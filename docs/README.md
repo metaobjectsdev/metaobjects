@@ -110,6 +110,7 @@ this tree is documentation, not the source of truth.
 | See which conformance fixtures gate each feature (and which port passes which) | [`CONFORMANCE.md`](CONFORMANCE.md) |
 | See a worked, non-toy model end to end (projections, value objects, TPH, prompt payloads on one runnable spine) | [`../examples/advanced-modeling/`](../examples/advanced-modeling/) |
 | Serve and render every entity from the loaded metadata instead of generating a route, grid and form per entity (TypeScript; one grid and one form component, measured against the generators, with what it cannot do) | [`features/metadata-driven-runtime.md`](features/metadata-driven-runtime.md), [`../examples/dynamic-grid/`](../examples/dynamic-grid/) |
+| Compare MetaObjects with a do-it-yourself stack on the same app (drift scenarios, self-measured scorecard) | [`../examples/head-to-head/`](../examples/head-to-head/) |
 | Read the canonical spec (target-agnostic) | [`../spec/`](../spec/) |
 | Start a new app, or see MetaObjects on a small one with no database (a file store, a TypeScript server and a browser page) | [`recipes/small-app-file-store.md`](recipes/small-app-file-store.md) |
 | Find a release recipe (Cloudflare D1, etc.) | [`recipes/`](recipes/) |

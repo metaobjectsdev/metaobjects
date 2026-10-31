@@ -343,7 +343,8 @@ metaobjects/
 │   └── RELEASING.md                # npm publish procedure
 ├── examples/
 │   ├── advanced-modeling/          # a worked, runnable non-toy model
-│   └── dynamic-grid/               # runtime metadata: one grid, form and route mount for every entity (TypeScript)
+│   ├── dynamic-grid/               # runtime metadata: one grid, form and route mount for every entity (TypeScript)
+│   └── head-to-head/               # the same app set up twice (DIY stack vs MetaObjects), self-measured scorecard
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`
 │   ├── ai/                         #   the LLM-call trace envelope (stable)
 │   └── iam/                        #   users, groups, roles, grants (preview)
