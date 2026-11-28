@@ -40,6 +40,33 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- The shipped agent files (agent-context-shipped/README.md is the contract), bundled
+                 from the repo-root tree so `metaobjects:agent-docs` writes them with no Node. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>bundle-agent-context-shipped</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/metaobjects/agent-context-shipped</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../../../agent-context-shipped</directory>
+                                    <excludes>
+                                        <exclude>README.md</exclude>
+                                    </excludes>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-site-plugin</artifactId>

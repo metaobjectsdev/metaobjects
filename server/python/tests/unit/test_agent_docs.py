@@ -2,8 +2,9 @@
 
 The contract is ``agent-context-shipped/README.md``: the embedded tree, one stack, guide
 links pinned to the release tag, each file written at its path. The result must equal
-what the TypeScript scaffolder writes, which ``fixtures/agent-context-conformance/python``
-holds as the shared golden.
+what the TypeScript scaffolder writes, which ``fixtures/agent-context-conformance/`` holds as
+the shared goldens. Every port reproduces every case there, whatever its default server, so
+the corpus is cross-port conformance and not a per-port snapshot.
 """
 from __future__ import annotations
 
@@ -27,7 +28,8 @@ from metaobjects.cli import main
 REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "agent-context-shipped").is_dir())
 SHIPPED_ROOT = REPO_ROOT / "agent-context-shipped"
 EMBEDDED_ROOT = Path(__file__).resolve().parents[2] / "src/metaobjects/agent_context/shipped"
-GOLDEN = REPO_ROOT / "fixtures/agent-context-conformance/python"
+CORPUS = REPO_ROOT / "fixtures/agent-context-conformance"
+CORPUS_CASES = sorted(p.name for p in CORPUS.iterdir() if (p / "stack.json").is_file())
 RELEASE = "1.3.0"
 
 _TREE = json.loads((SHIPPED_ROOT / "manifest.json").read_text(encoding="utf-8"))
@@ -48,7 +50,7 @@ def _without_manifest(tree: dict[str, str]) -> dict[str, str]:
 def test_embedded_copy_matches_the_repo_root_tree() -> None:
     root, copy = _tree(SHIPPED_ROOT), _tree(EMBEDDED_ROOT)
     root.pop("README.md")
-    assert copy == root, "stale copy: run scripts/sync-python-agent-context.sh"
+    assert copy == root, "stale copy: run scripts/sync-agent-context-shipped.sh"
 
 
 @pytest.mark.parametrize("stack", PYTHON_STACKS, ids=lambda s: s["id"])
@@ -72,14 +74,25 @@ def test_every_python_stack_equals_the_tree_after_link_pinning(stack: dict[str, 
     assert {k: v for k, v in _without_manifest(_tree(tmp_path)).items() if k != ".metaobjects/config.json"} == expected
 
 
-def test_the_shared_golden_is_reproduced_byte_for_byte(tmp_path: Path) -> None:
-    stack = json.loads((GOLDEN / "stack.json").read_text(encoding="utf-8"))
-    # The golden is written by a prerelease-or-main build, so its links stay on main.
+def test_the_corpus_has_every_case() -> None:
+    assert len(CORPUS_CASES) >= 6 and "python" in CORPUS_CASES
+
+
+@pytest.mark.parametrize("case", CORPUS_CASES)
+def test_every_corpus_case_is_reproduced_byte_for_byte(case: str, tmp_path: Path) -> None:
+    stack = json.loads((CORPUS / case / "stack.json").read_text(encoding="utf-8"))
+    if stack.get("migrate"):
+        (tmp_path / ".metaobjects").mkdir()
+        (tmp_path / ".metaobjects" / "config.json").write_text(
+            '{"schema_version": 1, "migrate": {"dialect": "postgres"}}\n', encoding="utf-8"
+        )
+    # The goldens are written by a prerelease-or-main build, so their links stay on main.
     run_agent_docs(
         servers=stack["servers"], clients=stack["clients"],
         out=tmp_path, wire_root=False, version="1.3.0-rc.1",
     )
-    assert _without_manifest(_tree(tmp_path)) == _tree(GOLDEN / "expected")
+    got = {k: v for k, v in _without_manifest(_tree(tmp_path)).items() if k != ".metaobjects/config.json"}
+    assert got == _tree(CORPUS / case / "expected")
 
 
 def test_a_prerelease_or_unresolvable_version_keeps_main() -> None:

@@ -26,7 +26,7 @@ command surface splits in two:
 | Capability | Tool | Invocation | Notes |
 |---|---|---|---|
 | Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" }`, the generated list routes' page size and the refusal of undeclared write keys ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators |
-| **Agent-context scaffold** (`agent-docs`) | **Node `meta`** | `npx meta agent-docs --server <lang>` | **any backend** — single assembler (ADR-0033); the Python CLI writes the same files itself (`metaobjects agent-docs`, no Node); the C# and Java/Kotlin CLIs still redirect here |
+| **Agent-context scaffold** (`agent-docs`) | **Node `meta`** | `npx meta agent-docs --server <lang>` | **any backend** — single assembler (ADR-0033); every port writes the same files itself with no Node: `metaobjects agent-docs` (Python), `dotnet meta agent-docs` (C#), `mvn metaobjects:agent-docs` (Java/Kotlin), `cargo meta agent-docs` (Rust) |
 | **Expected schema** (`schema`) | **Node `meta`** | `meta schema [--dialect <d>] [--as ddl\|json]` | **any backend** — read-only: prints the schema the metadata expects as DDL or as the neutral document ([schema-snapshot-format.md](schema-snapshot-format.md)); reads no database; writes nothing unless `--out` names a file |
 | **Schema migrate** | **Node `meta`** | `meta migrate` | **any backend** — the reference migration helper, one option beside each language's own tool (ADR-0015) |
 | **Schema drift** (`verify --db`) | **Node `meta`** | `meta verify --db` | **any backend** — live-DB drift, run by the Node CLI whichever tool built the schema (ADR-0015 Amendment 2) |
@@ -934,14 +934,28 @@ and Java with Kotlin, each with no client, React, React with TanStack or Angular
 committed at `agent-context-shipped/` (a manifest and each distinct file once), and a port's
 package embeds it so its command can copy one stack out with no Node on the path.
 `agent-context-shipped/README.md` is the contract that command follows, and the sdk's
-`shipped.test.ts` fails when the tree is stale. **Python's command has landed**:
-`metaobjects agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]`
-copies one stack out of a committed copy of the tree inside the wheel (refreshed by
-`scripts/sync-python-agent-context.sh`, gated for drift), pins the guide links to the release
-tag, and keeps the Node CLI's re-run rules: an identical file is not rewritten, a hand-edited
-file gets the fresh text beside it as `<file>.new`, and the `.metaobjects/.agent-context.json`
-manifest is rewritten only when its text changed. `--skills-dir` and `--no-skills` stay with
-the Node CLI. Until the other ports' commands land, their stubs below still redirect.
+`shipped.test.ts` fails when the tree is stale. **Every port's command has landed**:
+
+```bash
+metaobjects agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # Python
+dotnet meta agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # C#
+cargo meta agent-docs   [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # Rust
+mvn metaobjects:agent-docs [-Dmetaobjects.servers=java,kotlin] [-Dmetaobjects.clients=react] \
+    [-Dmetaobjects.outputDirectory=<dir>] [-Dmetaobjects.wireRoot=false]                      # Java/Kotlin
+```
+
+Each copies one stack out of the tree it carries (C# and the Maven plugin embed the repo-root
+tree at build time; the Python wheel and the Rust crate keep a committed copy, because a
+published sdist or crate holds only its own directory, refreshed by
+`scripts/sync-agent-context-shipped.sh` and gated for drift). With no `--server` and no
+`--client` it reuses the stack the last run recorded, else the port's own language. It pins
+the guide links to the release tag (the Maven plugin stamps the npm-line version, so `8.3.0`
+writes `v1.3.0` links), and keeps the Node CLI's re-run rules: an identical file is not
+rewritten, a hand-edited file gets the fresh text beside it as `<file>.new`, an orphan this tool
+wrote and nobody touched is deleted, and the `.metaobjects/.agent-context.json` manifest is
+rewritten only when its text changed. `fixtures/agent-context-conformance/` holds the goldens,
+and every port reproduces every case there, whatever its default. `--skills-dir` and
+`--no-skills` stay with the Node CLI.
 
 **The always-on file points at the agent pages only when they are wired.** When the project's
 committed `.metaobjects/.gen-state/.hashes/` record an agent page the last `gen` wrote
@@ -954,11 +968,9 @@ pages the section does not name, so they get no line rather than a wrong one, an
 only agent pages are such gets no section. The section's template is the shipped manifest's
 `agentPagesTemplate`, and `fixtures/agent-pages-pointer/` gates it.
 
-The C# and Java/Kotlin CLIs keep a **non-executing `agent-docs` pointer
-stub** that prints `agent-context scaffolding moved to the meta CLI — run: npx meta
-agent-docs --server <lang>` to stderr and exits non-zero. The **live staleness check**
-in `gen`/`verify` stays per-port (it only *reads* the scaffold to nudge when it drifts);
-its message now points at `npx meta agent-docs --server <lang>`. In the Node `meta`, `gen`
+The **live staleness check** in `gen`/`verify` stays per-port (it only *reads* the scaffold to
+nudge when it drifts); its message names the port's own command (`dotnet meta agent-docs`,
+`mvn metaobjects:agent-docs`, `metaobjects agent-docs`). In the Node `meta`, `gen`
 and `verify` also advise (exit code unchanged) when the model declares `requirement.*` nodes
 and the scaffolded context has no requirements pages, naming `meta init --docs-only
 --refresh-docs`; `gen` advises separately when no `requirement-tests` generator is wired,

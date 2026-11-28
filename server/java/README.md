@@ -150,16 +150,15 @@ Releases to Maven Central: see [docs/RELEASING-java.md](../../docs/RELEASING-jav
 
 To scaffold MetaObjects context files (`.metaobjects/AGENTS.md` and the `metaobjects-*` skills)
 into your project so your AI assistant understands how to author metadata and run codegen, use
-the Node `meta` CLI. The skills go to `.claude/skills/` unless you pass `--skills-dir` (for
-example `.agents/skills` for assistants that read that directory):
+the Maven goal. It needs no Node: the files ship inside the plugin. The skills go to
+`.claude/skills/` (a different directory, such as `.agents/skills`, stays with the Node CLI's
+`npx meta agent-docs --skills-dir`):
 
 ```bash
-npx meta agent-docs --server java
-# or for a Kotlin project:
-npx meta agent-docs --server kotlin
+mvn metaobjects:agent-docs
+# for a Kotlin project, or one with a web client:
+mvn metaobjects:agent-docs -Dmetaobjects.servers=kotlin -Dmetaobjects.clients=react
 ```
-
-(Running `mvn metaobjects:agent-docs` in the Maven plugin prints this redirect and exits.)
 
 ## License
 

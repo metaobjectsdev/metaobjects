@@ -24,8 +24,8 @@
   `requirements.md`; delete the committed copy (and its `.hashes/` entry goes with the run).
 
   **The always-on agent file points at the agent pages, only when they exist.** `meta init`
-  (and `--refresh-docs`), `meta agent-docs` (which the C# and Java commands hand off to) and
-  Python's `metaobjects agent-docs` now add a "Pages
+  (and `--refresh-docs`) and every port's `agent-docs` command (`meta`, `metaobjects`,
+  `dotnet meta`, `mvn metaobjects:`, `cargo meta`) now add a "Pages
   generated for this project" section to `.metaobjects/AGENTS.md`, naming each agent page the
   project's last `gen` wrote (read from the committed `.metaobjects/.gen-state/.hashes/`) and
   when to read it. A project that wires none of them gets the file unchanged. Refresh the agent

@@ -922,7 +922,7 @@ Project `metaobjects` → **Settings → Publishing → Add a new GitHub publish
 
    (The wheel carries the shipped agent files as a committed copy of `agent-context-shipped/`
    under `src/metaobjects/agent_context/shipped/`, so `metaobjects agent-docs` needs no Node.
-   Refresh it with `scripts/sync-python-agent-context.sh`; the `gates` lane and a Python test
+   Refresh it with `scripts/sync-agent-context-shipped.sh`; the `gates` lane and a Python test
    fail when it is stale. There is no build hook and no `force-include` of `../../agent-context`.)
 
 ## Procedure

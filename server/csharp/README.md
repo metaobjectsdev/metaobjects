@@ -25,14 +25,13 @@ Upgrading from 1.0.x: [upgrading-1.0-to-1.1.md](../../docs/features/migrations/u
 
 To scaffold MetaObjects context files (`.metaobjects/AGENTS.md` and the `metaobjects-*` skills)
 into your project so your AI assistant understands how to author metadata and run codegen, use
-the Node `meta` CLI. The skills go to `.claude/skills/` unless you pass `--skills-dir` (for
-example `.agents/skills` for assistants that read that directory):
+the .NET tool. It needs no Node: the files ship inside it. The skills go to `.claude/skills/`
+(a different directory, such as `.agents/skills`, stays with the Node CLI's
+`npx meta agent-docs --skills-dir`):
 
 ```bash
-npx meta agent-docs --server csharp
+dotnet meta agent-docs [--client react] [--out <dir>]
 ```
-
-(Running `dotnet meta agent-docs` prints this redirect and exits.)
 
 ## Running
 
