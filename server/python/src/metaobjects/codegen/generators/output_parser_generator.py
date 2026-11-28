@@ -286,7 +286,7 @@ class OutputParserGenerator:
         ``template.prompt``. Defaults to :func:`render_output_parser` (the strict
         ``parse_*`` + the FR-010 tolerant ``extract_lenient_*`` twins). Override to
         pre/post-process the emitted source, or to replace the strict-parser /
-        lenient-extractor emission entirely. """
+        lenient-extractor emission entirely."""
         return render_output_parser(template, root, scope)
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
