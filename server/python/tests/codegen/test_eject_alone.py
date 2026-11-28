@@ -37,6 +37,7 @@ import pytest
 import metaobjects
 from metaobjects.codegen import eject as owned
 from metaobjects.codegen.generator_registry import GENERATOR_REGISTRY
+from tests.codegen.layout_helpers import one_line
 from tests.conformance import eject_contract as contract
 
 REPO = Path(__file__).parents[4]
@@ -164,8 +165,10 @@ def _import_line(line: str) -> bool:
 def _shape(text: str) -> tuple[list[str], list[str]]:
     """A module as (its import lines, sorted; every other line, IN ORDER). Import sorting moves
     the now-relative imports of an owned router, so only their set is compared; everything
-    else must match line for line, so a reordered body still fails."""
-    lines = [ln for ln in text.splitlines() if ln.strip()]
+    else must match line for line, so a reordered body still fails. The writer breaks an
+    import that no longer fits once its module path changes length, so the text is read
+    with those breaks folded (:func:`one_line`)."""
+    lines = [ln for ln in one_line(text).splitlines() if ln.strip()]
     return sorted(ln for ln in lines if _import_line(ln)), [ln for ln in lines if not _import_line(ln)]
 
 

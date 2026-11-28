@@ -76,8 +76,8 @@ def test_derived_fields_over_a_credential_are_credentials() -> None:
 
 
 def test_router_hides_only_the_credential_columns() -> None:
-    assert "hidden=('pinHash',)" in render_router(_R["AccountsByPin"])
-    assert "hidden=('firstPin',)" in render_router(_R["AccountPinRange"])
+    assert 'hidden=("pinHash",)' in render_router(_R["AccountsByPin"])
+    assert 'hidden=("firstPin",)' in render_router(_R["AccountPinRange"])
     assert "hidden=" not in render_router(_R["AccountsByName"])
 
 

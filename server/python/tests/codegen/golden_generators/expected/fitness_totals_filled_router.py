@@ -17,30 +17,23 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
 from metaobjects.codegen.runtime.decimal_wire import (
     WireOutput,
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel
+from typing import Annotated, Any, Protocol
 
 from .fitness_totals_filled_filter_allowlist import (
     FITNESSTOTALSFILLED_FILTER_FIELDS,
     FITNESSTOTALSFILLED_FILTER_OPS_BY_FIELD,
 )
 
-router = APIRouter(
-    prefix="/api/fitness_totals_filleds", tags=["fitness_totals_filleds"]
-)
+router = APIRouter(prefix="/api/fitness_totals_filleds", tags=["fitness_totals_filleds"])
 
 
 class _SortClause(BaseModel):
@@ -50,21 +43,13 @@ class _SortClause(BaseModel):
     direction: str
 
 
-_SORT_ALLOWLIST: set[str] = {
-    "weeks",
-    "totalMinutesOrZero",
-    "longShareOrZero",
-}
+_SORT_ALLOWLIST: set[str] = {"weeks", "totalMinutesOrZero", "longShareOrZero"}
 
 
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
-_DECIMAL_FIELDS: frozenset[str] = frozenset(
-    {
-        "longShareOrZero",
-    }
-)
+_DECIMAL_FIELDS: frozenset[str] = frozenset({"longShareOrZero"})
 _DURATION_FIELDS: dict[str, object] = {}
 
 
@@ -90,7 +75,8 @@ class FitnessTotalsFilledRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
 
     Read-only: a report is not writable, so the seam offers no
-    create / update / delete."""
+    create / update / delete.
+    """
 
     def list(
         self,
@@ -105,7 +91,7 @@ class FitnessTotalsFilledRepository(Protocol):
 def get_repository() -> FitnessTotalsFilledRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 

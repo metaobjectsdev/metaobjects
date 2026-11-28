@@ -71,7 +71,7 @@ def _router(name: str) -> str:
 
 def test_create_and_update_name_both_denied_fields() -> None:
     out = _router("Account")
-    assert '_DENIED_FIELDS: frozenset[str] = frozenset({\n    "tokenHash",\n    "pinHash",\n})' in out
+    assert '_DENIED_FIELDS: frozenset[str] = frozenset({"tokenHash", "pinHash"})' in out
     # The strip sits in create AND update (PATCH + PUT share one handler), before validation.
     assert out.count("for _denied in _DENIED_FIELDS:") == 2
     create = out[out.index("def create_account("):out.index("def update_account(")]
@@ -82,14 +82,14 @@ def test_create_and_update_name_both_denied_fields() -> None:
 
 def test_only_the_credential_is_hidden_on_read() -> None:
     out = _router("Account")
-    assert "hidden=('pinHash',)" in out
-    assert "tokenHash'" not in out.split("WireOutput(")[1].split(")")[0]
+    assert 'hidden=("pinHash",)' in out
+    assert '"tokenHash"' not in out.split("WireOutput(")[1].split(")")[0]
 
 
 def test_inherited_credential_counts() -> None:
     out = _router("Child")
-    assert '_DENIED_FIELDS: frozenset[str] = frozenset({\n    "secret",\n})' in out
-    assert "hidden=('secret',)" in out
+    assert '_DENIED_FIELDS: frozenset[str] = frozenset({"secret"})' in out
+    assert 'hidden=("secret",)' in out
 
 
 def test_model_with_neither_mark_is_unchanged() -> None:

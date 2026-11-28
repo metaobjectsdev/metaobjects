@@ -17,21 +17,16 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
 from metaobjects.codegen.runtime.decimal_wire import (
     WireOutput,
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel
+from typing import Annotated, Any, Protocol
 
 from .entry_totals_filter_allowlist import (
     ENTRYTOTALS_FILTER_FIELDS,
@@ -63,16 +58,14 @@ _SORT_ALLOWLIST: set[str] = {
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
-_DECIMAL_FIELDS: frozenset[str] = frozenset(
-    {
-        "total",
-        "totalOrZero",
-        "mean",
-        "top",
-        "flaggedShare",
-        "perFlagged",
-    }
-)
+_DECIMAL_FIELDS: frozenset[str] = frozenset({
+    "total",
+    "totalOrZero",
+    "mean",
+    "top",
+    "flaggedShare",
+    "perFlagged",
+})
 _DURATION_FIELDS: dict[str, object] = {}
 
 
@@ -98,7 +91,8 @@ class EntryTotalsRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
 
     Read-only: a report is not writable, so the seam offers no
-    create / update / delete."""
+    create / update / delete.
+    """
 
     def list(
         self,
@@ -113,7 +107,7 @@ class EntryTotalsRepository(Protocol):
 def get_repository() -> EntryTotalsRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 
@@ -167,7 +161,9 @@ def list_entry_totals(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, ENTRYTOTALS_FILTER_FIELDS, ENTRYTOTALS_FILTER_OPS_BY_FIELD
+        request.query_params,
+        ENTRYTOTALS_FILTER_FIELDS,
+        ENTRYTOTALS_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)

@@ -32,6 +32,7 @@ import metaobjects.core_types  # noqa: F401 — side-effect: registers attr clas
 from metaobjects import MetaDataLoader
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.codegen.generators.router_generator import render_router
+from tests.codegen.layout_helpers import one_line
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
 
@@ -121,12 +122,12 @@ def _render() -> str:
     index = build_object_index(list(entities.values()))
     out = render_router(entities["Sponsor"], index)
     assert out is not None
-    return out
+    return one_line(out)
 
 
 def test_protocol_seam_gains_target_subtype_param_for_a_tph_target() -> None:
     out = _render()
-    assert (
+    assert one_line(
         "def find_related_bridgeAuths(self, id: int, target_subtype: str) -> _list[Any]: ..."
     ) in out
 
@@ -134,7 +135,7 @@ def test_protocol_seam_gains_target_subtype_param_for_a_tph_target() -> None:
 def test_route_body_passes_the_resolved_discriminator_value_literal() -> None:
     out = _render()
     assert '@router.get("/{sponsor_id}/bridgeAuths")' in out
-    assert (
+    assert one_line(
         "def list_sponsor_bridgeAuths(\n"
         "    sponsor_id: int,\n"
         "    repo: Annotated[SponsorRepository, Depends(get_repository)],\n"

@@ -99,10 +99,10 @@ def test_entity_model_class_header_override() -> None:
 
 def test_router_repository_protocol_override() -> None:
     class _CustomRouterGen(RouterGenerator):
-        def _emit_repository_protocol(self, repo_class, m2m, pk_type):
-            lines = super()._emit_repository_protocol(repo_class, m2m, pk_type)
-            lines.append("    def custom_finder(self, q: str) -> list: ...")
-            return lines
+        def _emit_repository_protocol(self, w, repo_class, m2m, pk_type):
+            # The base writes the Protocol and leaves it open, so a line here is a member.
+            super()._emit_repository_protocol(w, repo_class, m2m, pk_type)
+            w.line("def custom_finder(self, q: str) -> list: ...")
 
     e = _table_entity(
         "Author",

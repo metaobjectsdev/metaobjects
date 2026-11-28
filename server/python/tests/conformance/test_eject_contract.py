@@ -30,6 +30,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.codegen.layout_helpers import one_line
+
 import metaobjects
 import metaobjects.codegen
 from metaobjects.codegen import eject as owned
@@ -324,7 +326,9 @@ def _run_alone(name: str, root: Path) -> dict[str, dict[str, dict[str, str]]]:
 
 
 def _lines(text: str) -> Counter[str]:
-    return Counter(line for line in text.splitlines() if line.strip())
+    # The writer breaks an import that stops fitting once its module path changes length,
+    # so the comparison folds those breaks first.
+    return Counter(line for line in one_line(text).splitlines() if line.strip())
 
 
 @pytest.mark.parametrize("name", sorted(e.name for e in owned.ejectable()))

@@ -14,12 +14,8 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ValidationError
-
 from metaobjects.codegen.runtime.constraint_errors import (
     classify_constraint_error,
     pydantic_issues,
@@ -36,16 +32,15 @@ from metaobjects.codegen.runtime.decimal_wire import (
     parse_json_object,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel, ValidationError
+from typing import Annotated, Any, Protocol
 
+from .PostReferral import PostReferralCreate, PostReferralPatch
 from .post_referral_filter_allowlist import (
     POSTREFERRAL_FILTER_FIELDS,
     POSTREFERRAL_FILTER_OPS_BY_FIELD,
 )
-from .PostReferral import PostReferralCreate, PostReferralPatch
 
 router = APIRouter(prefix="/api/post_referrals", tags=["post_referrals"])
 
@@ -57,21 +52,13 @@ class _SortClause(BaseModel):
     direction: str
 
 
-_SORT_ALLOWLIST: set[str] = {
-    "postId",
-    "referralId",
-}
+_SORT_ALLOWLIST: set[str] = {"postId", "referralId"}
 
 
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
-_REQUIRED_FIELDS: frozenset[str] = frozenset(
-    {
-        "postId",
-        "referralId",
-    }
-)
+_REQUIRED_FIELDS: frozenset[str] = frozenset({"postId", "referralId"})
 
 
 _DECIMAL_FIELDS: frozenset[str] = frozenset()
@@ -118,12 +105,7 @@ def _validated_value(valid: Any, raw: Any) -> Any:
 _FROZEN_FIELDS: frozenset[str] = frozenset()
 
 
-_KNOWN_FIELDS: frozenset[str] = frozenset(
-    {
-        "postId",
-        "referralId",
-    }
-)
+_KNOWN_FIELDS: frozenset[str] = frozenset({"postId", "referralId"})
 
 
 def _parse_sort(raw: str) -> _SortClause | None:
@@ -158,18 +140,20 @@ class PostReferralRepository(Protocol):
     def delete(self, id: int) -> bool: ...
     def find_post_referrals_by_post(self, post_id: Any) -> _list[Any]: ...
     def find_post_referrals_by_post_in(
-        self, post_id_values: _list[Any]
+        self,
+        post_id_values: _list[Any],
     ) -> _list[Any]: ...
     def find_post_referrals_by_referral(self, referral_id: Any) -> _list[Any]: ...
     def find_post_referrals_by_referral_in(
-        self, referral_id_values: _list[Any]
+        self,
+        referral_id_values: _list[Any],
     ) -> _list[Any]: ...
 
 
 def get_repository() -> PostReferralRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 
@@ -227,9 +211,7 @@ def create_post_referral(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[PostReferralRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -239,9 +221,7 @@ def create_post_referral(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -274,9 +254,7 @@ def update_post_referral(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[PostReferralRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -286,9 +264,7 @@ def update_post_referral(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))

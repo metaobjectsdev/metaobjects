@@ -17,21 +17,16 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
 from metaobjects.codegen.runtime.decimal_wire import (
     WireOutput,
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel
+from typing import Annotated, Any, Protocol
 
 from .programs_over_time_filter_allowlist import (
     PROGRAMSOVERTIME_FILTER_FIELDS,
@@ -62,11 +57,7 @@ _SORT_ALLOWLIST: set[str] = {
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
-_DECIMAL_FIELDS: frozenset[str] = frozenset(
-    {
-        "avgPrice",
-    }
-)
+_DECIMAL_FIELDS: frozenset[str] = frozenset({"avgPrice"})
 _DURATION_FIELDS: dict[str, object] = {}
 
 
@@ -92,7 +83,8 @@ class ProgramsOverTimeRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
 
     Read-only: a report is not writable, so the seam offers no
-    create / update / delete."""
+    create / update / delete.
+    """
 
     def list(
         self,
@@ -107,7 +99,7 @@ class ProgramsOverTimeRepository(Protocol):
 def get_repository() -> ProgramsOverTimeRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 

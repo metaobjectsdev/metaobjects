@@ -17,21 +17,16 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
 from metaobjects.codegen.runtime.decimal_wire import (
     WireOutput,
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel
+from typing import Annotated, Any, Protocol
 
 from .program_stat_filter_allowlist import (
     PROGRAMSTAT_FILTER_FIELDS,
@@ -87,7 +82,8 @@ class ProgramStatRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
 
     Read-only: a projection is not writable, so the seam offers no
-    create / update / delete."""
+    create / update / delete.
+    """
 
     def list(
         self,
@@ -103,7 +99,7 @@ class ProgramStatRepository(Protocol):
 def get_repository() -> ProgramStatRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 
@@ -127,7 +123,9 @@ def list_program_stats(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, PROGRAMSTAT_FILTER_FIELDS, PROGRAMSTAT_FILTER_OPS_BY_FIELD
+        request.query_params,
+        PROGRAMSTAT_FILTER_FIELDS,
+        PROGRAMSTAT_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)

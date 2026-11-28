@@ -32,6 +32,7 @@ import metaobjects.core_types  # noqa: F401  — side-effect: registers attr cla
 from metaobjects import MetaDataLoader
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.codegen.generators.router_generator import render_router
+from tests.codegen.layout_helpers import one_line
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
 
@@ -158,7 +159,7 @@ def _render() -> str:
     index = build_object_index(list(entities.values()))
     out = render_router(entities["Auth"], index)
     assert out is not None
-    return out
+    return one_line(out)
 
 
 def test_shadowed_name_seam_threads_target_subtype_for_the_whole_name() -> None:
@@ -169,10 +170,10 @@ def test_shadowed_name_seam_threads_target_subtype_for_the_whole_name() -> None:
         "def find_related_helpers(self, subtype: str | None, id: int"
         ", target_subtype: str | None) -> _list[Any]: ..."
     ) == 1
-    assert (
+    assert one_line(
         "def find_related_helpers(self, subtype: str | None, id: int) -> _list[Any]: ..."
     ) not in out
-    assert (
+    assert one_line(
         "def find_related_helpers(self, subtype: str | None, id: int, target_subtype: str)"
         " -> list[Any]: ..."
     ) not in out
@@ -183,13 +184,13 @@ def test_every_mount_of_the_shadowed_name_passes_the_threaded_parameter() -> Non
     out = _render()
     assert "    rows: list[Any] = render_wire(repo.find_related_helpers(None, auth_id, None), _WIRE_TAG)" in out
     # Non-shadowing subtype (inherits the base's vanilla target): gated, None literal.
-    assert (
+    assert one_line(
         '    if repo.find_by_id("Coupon", auth_id) is None:\n'
         "        return []\n"
         '    rows: list[Any] = render_wire(repo.find_related_helpers("Coupon", auth_id, None), _WIRE_TAG)'
     ) in out
     # Shadowing subtype: its OWN target's discriminator literal.
-    assert (
+    assert one_line(
         '    if repo.find_by_id("Bridge", auth_id) is None:\n'
         "        return []\n"
         '    rows: list[Any] = render_wire(repo.find_related_helpers("Bridge", auth_id, "Priority"), _WIRE_PRIORITY_TICKET)'

@@ -1063,12 +1063,11 @@ already have it. The `[email]` extra is needed as soon as any field carries
 generator types that field `EmailStr`, which imports `email-validator` when the class is
 defined. Without it the generated module fails at import, not at `gen`.
 
-**Note on emitted output.** The entity generator lays its modules out with the
+**Note on emitted output.** Every Python generator lays its modules out with the
 Python code writer (ADR-0063); no formatter runs over them, so what is written does
-not depend on whether `ruff` is installed. The output-parser generator still runs
-`ruff_format(content)` on the file until it is converted, so its literal layout may
-reflow whitespace slightly vs the snippets above. Function signatures, class
-definitions, and import lines are stable.
+not depend on whether `ruff` is installed. A line that does not fit 88 columns breaks
+its last bracketed list one item per line, and imports are grouped `__future__`,
+absolute, then relative, each in code-point order.
 
 ## Capability snapshot
 

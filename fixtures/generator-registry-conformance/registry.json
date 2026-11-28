@@ -593,7 +593,6 @@
           "metaobjects.apidocs.naming",
           "metaobjects.codegen.config",
           "metaobjects.codegen.constants",
-          "metaobjects.codegen.format",
           "metaobjects.codegen.generator",
           "metaobjects.codegen.generator_registry",
           "metaobjects.codegen.generators.find_inbound",

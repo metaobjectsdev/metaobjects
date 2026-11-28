@@ -31,6 +31,8 @@ from metaobjects.meta.persistence.source.source_constants import (
 )
 from metaobjects.shared.base_types import TYPE_FIELD, TYPE_IDENTITY, TYPE_OBJECT, TYPE_SOURCE
 
+from tests.codegen.layout_helpers import one_line
+
 
 def _entity(
     name: str,
@@ -227,7 +229,7 @@ def test_router_list_handler_calls_parse_filter() -> None:
     Request, call `parse_filter(request.query_params, FIELDS, OPS)`, raise
     400 on `error_envelope`, and thread `predicates` into `repo.list` /
     `repo.count`."""
-    out = _require(_author())
+    out = one_line(_require(_author()))
     # Handler takes the Request (so it can read raw bracketed-qs params).
     assert "request: Request" in out
     # FastAPI's Request import must be present in the import line.

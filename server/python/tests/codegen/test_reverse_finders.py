@@ -40,6 +40,8 @@ from metaobjects.codegen.generators.router_generator import (
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
 
+from tests.codegen.layout_helpers import one_line
+
 
 def _find_fixture() -> Path:
     cur = Path(__file__).resolve()
@@ -83,7 +85,7 @@ _INDEX = build_object_index(list(_ENTITIES.values()))
 def _game_session_router() -> str:
     out = render_router(_ENTITIES["GameSession"], _INDEX)
     assert out is not None
-    return out
+    return one_line(out)
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +219,7 @@ def test_router_reverse_finder_name_unaffected_by_dotted_references() -> None:
     bug corrupted a returned data field, not the emitted router source."""
     entities = _load_dotted_reference_entities()
     index = build_object_index(list(entities.values()))
-    src = render_router(entities["Match"], index)
+    src = one_line(render_router(entities["Match"], index))
     assert src is not None
     assert "def find_matches_by_team_fk(self, team_fk: Any) -> _list[Any]: ..." in src
     assert (
@@ -307,7 +309,7 @@ def test_declared_collection_name_names_the_reverse_finders() -> None:
     declared_entities = _load_dotted_reference_entities({"@collectionName": "CaseHistory"})
     declared = declared_entities["Match"]
     index = build_object_index(list(declared_entities.values()))
-    src = render_router(declared, index)
+    src = one_line(render_router(declared, index))
     assert src is not None
     assert "def find_case_history_by_team_fk(self, team_fk: Any) -> _list[Any]: ..." in src
     assert (
@@ -328,7 +330,7 @@ def test_reference_over_a_flattened_member_names_its_flat_key() -> None:
     objects = {c.name: c for c in result.root.children() if isinstance(c, MetaObject)}
     plan = objects["Plan"]
     assert [r.fk_field for r in reverse_fks_for(plan)] == ["addressCountryId"]
-    src = render_router(plan, build_object_index(list(objects.values())))
+    src = one_line(render_router(plan, build_object_index(list(objects.values()))))
     assert src is not None
     compile(src, "plan_router.py", "exec")
     assert "def find_plans_by_address_country(self, address_country_id: Any) -> _list[Any]: ..." in src
