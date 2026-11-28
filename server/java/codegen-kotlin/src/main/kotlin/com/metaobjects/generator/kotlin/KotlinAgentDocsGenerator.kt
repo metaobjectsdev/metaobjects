@@ -22,13 +22,13 @@ import java.nio.file.Path
  * page says to change the schema with `meta migrate` when the project's `.metaobjects/config.json` sets
  * `migrate.dialect`.
  *
- * Args: `outputDir` (required), `subDir` (where under it the pages land, default empty: the root) and
- * `templateDir` (a directory holding `agent/<page>.mustache` and `requirements/<page>.mustache` overrides).
+ * Args: `outputDir` (required), `subDir` (the directory under it the pages land in, default `agent`; empty
+ * writes them at its root) and `templateDir` (a directory holding `agent/<page>.mustache` and `requirements/<page>.mustache` overrides).
  */
 open class KotlinAgentDocsGenerator : FileEmittingGenerator() {
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
-        val subDir = getArg(ARG_SUB_DIR, "")
+        val subDir = getArg(ARG_SUB_DIR, DocsPagesEmitter.DEFAULT_AGENT_DIR)
         val templateDir: Path? = if (hasArg(ARG_TEMPLATE_DIR)) Path.of(getArg(ARG_TEMPLATE_DIR)) else null
         val view = DocsView.build(loader.root)
         return DocsPagesEmitter.agentPages(view, choseMigrateDialect(loader), subDir, templateDir, DocsPagesEmitter.inLedger(loader))

@@ -371,7 +371,9 @@ views, relationships and enums, named by this port's naming helpers). Both build
 the docs view (`MetaObjects.DocsView`, its `storage` section for the schema) and render the
 shared `templates/requirements/` and `templates/agent/` Mustache pages, byte for byte what
 `fixtures/docs-page-conformance/` pins (`DocsPageConformanceTests`). A `<group>/<page>.mustache`
-under `TemplateRoot` overrides a shipped page. `agent/ui.md` and the physical schema (SQL types,
+under `TemplateRoot` overrides a shipped page. `agent-docs`'s `SubDir` is the directory the pages
+land in, `agent` by default (`"llm"` writes `llm/schema.md`; `""` writes at the root), as in every
+port. `agent/ui.md` and the physical schema (SQL types,
 defaults, indexes) stay TypeScript's. The always-on agent file comes from the Node CLI
 (`npx meta agent-docs`), which names these pages once a `gen` has written them.
 

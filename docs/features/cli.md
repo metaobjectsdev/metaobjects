@@ -948,8 +948,11 @@ committed `.metaobjects/.gen-state/.hashes/` record an agent page the last `gen`
 (`agent/schema.md`, `agent/ui.md`, `agent/requirements.md`, `AGENT-API.md`, `requirements.toon`),
 both `meta agent-docs` and Python's `metaobjects agent-docs` add a section above `## Rules` in
 `.metaobjects/AGENTS.md` that names each one by its path. With none recorded the file is exactly
-as shipped, so it never sends an agent to a page that does not exist. The section's template
-is the shipped manifest's `agentPagesTemplate`, and `fixtures/agent-pages-pointer/` gates it.
+as shipped, so it never sends an agent to a page that does not exist. It recognises the pages
+by those default paths only: an `agent-docs` run with a custom `subDir` (`llm/schema.md`) writes
+pages the section does not name, so they get no line rather than a wrong one, and a project whose
+only agent pages are such gets no section. The section's template is the shipped manifest's
+`agentPagesTemplate`, and `fixtures/agent-pages-pointer/` gates it.
 
 The C# and Java/Kotlin CLIs keep a **non-executing `agent-docs` pointer
 stub** that prints `agent-context scaffolding moved to the meta CLI — run: npx meta

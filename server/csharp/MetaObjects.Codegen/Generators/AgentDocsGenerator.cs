@@ -23,8 +23,11 @@ public sealed class AgentDocsGenerator : IGenerator
     /// <summary>The docs output root the pages are written under; <c>null</c> writes under the run's <c>--out</c>.</summary>
     public string? OutDir { get; init; }
 
-    /// <summary>Where under <see cref="OutDir"/> the pages land; <c>""</c> writes them at its root.</summary>
-    public string SubDir { get; init; } = "";
+    /// <summary>The directory under <see cref="OutDir"/> the pages land in, in place of <c>agent</c>; <c>""</c> writes them at its root.</summary>
+    public string SubDir { get; init; } = DefaultSubDir;
+
+    /// <summary>Where the pages land when the entry names no <see cref="SubDir"/>.</summary>
+    public const string DefaultSubDir = "agent";
 
     /// <summary>A project template directory: <c>agent/&lt;page&gt;.mustache</c> there overrides the shipped one.</summary>
     public string? TemplateRoot { get; init; }
@@ -37,10 +40,10 @@ public sealed class AgentDocsGenerator : IGenerator
         var view = DocsView.Build(ctx.Root);
         // The project chose `meta migrate` (migrate.dialect in .metaobjects/config.json).
         bool hasMigrate = !string.IsNullOrEmpty(ctx.Config.Dialect);
-        string prefix = SubDir.TrimEnd('/') is { Length: > 0 } sub ? sub + "/" : "";
+        string prefix = SubDir.Trim('/') is { Length: > 0 } sub ? sub + "/" : "";
         foreach (var (path, content) in DocsViewPages.Render(
                      view, hasMigrate, TemplateRoot, fqn => imports?.InLedger(fqn) ?? true,
                      includeRequirements: false, includeAgent: true))
-            yield return new EmittedFile(prefix + path, content) { WholeModel = true };
+            yield return new EmittedFile(prefix + Path.GetFileName(path), content) { WholeModel = true };
     }
 }

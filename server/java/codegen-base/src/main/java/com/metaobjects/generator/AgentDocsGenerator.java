@@ -26,15 +26,15 @@ import java.util.Optional;
  * {@code agent/ui.md} stays a TypeScript page. No requirement, no requirement page; no table and no
  * view, no schema page.
  *
- * <p>Args: {@code outputDir} (required), {@code subDir} (where under it the pages land, default empty:
- * the root) and {@code templateDir} (a directory holding {@code agent/<page>.mustache} and
- * {@code requirements/<page>.mustache} overrides). The schema page says to change the schema with
+ * <p>Args: {@code outputDir} (required), {@code subDir} (the directory under it the pages land in,
+ * default {@code agent}; empty writes them at its root) and {@code templateDir} (a directory holding
+ * {@code agent/<page>.mustache} and {@code requirements/<page>.mustache} overrides). The schema page says to change the schema with
  * {@code meta migrate} when the project's {@code .metaobjects/config.json} sets {@code migrate.dialect}.
  * Give it an {@code outputDir} that holds generated files only.</p>
  */
 public class AgentDocsGenerator extends FileEmittingGenerator {
 
-    /** Arg: where under {@code outputDir} the pages land. */
+    /** Arg: the directory under {@code outputDir} the pages land in, in place of {@code agent}. */
     public static final String ARG_SUB_DIR = "subDir";
 
     /** Arg: a directory holding {@code agent/<page>.mustache} that win over the packaged templates. */
@@ -42,7 +42,7 @@ public class AgentDocsGenerator extends FileEmittingGenerator {
 
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
-        String subDir = getArg(ARG_SUB_DIR, "");
+        String subDir = getArg(ARG_SUB_DIR, DocsPagesEmitter.DEFAULT_AGENT_DIR);
         Path templateDir = hasArg(ARG_TEMPLATE_DIR) ? Path.of(getArg(ARG_TEMPLATE_DIR)) : null;
         JsonObject view = DocsView.build(loader.getRoot());
         List<EmittedFile> files = new ArrayList<>();

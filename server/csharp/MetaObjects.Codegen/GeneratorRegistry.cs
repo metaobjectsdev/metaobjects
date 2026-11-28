@@ -349,7 +349,7 @@ public static class GeneratorRegistry
                 Tier = GeneratorTier.Neutral,
                 Layer = GeneratorLayer.Docs,
                 Factory = ctx => new AgentDocsGenerator { TemplateRoot = ctx.TemplateRoot },
-                Options = "OutDir, SubDir (default \"\"), TemplateRoot (init properties on the entry in codegen/Generators.cs)",
+                Options = "OutDir, SubDir (default \"agent\"; \"\" writes at the root), TemplateRoot (init properties on the entry in codegen/Generators.cs)",
                 Note = "A model with no requirement gets no requirements page, and one with no table and no view gets no schema page. A project's agent/<page>.mustache under the template root overrides the shipped template.",
                 SourceFileName = "AgentDocsGenerator.cs",
                 Companions = ["Docs/DocsViewPages.cs"],

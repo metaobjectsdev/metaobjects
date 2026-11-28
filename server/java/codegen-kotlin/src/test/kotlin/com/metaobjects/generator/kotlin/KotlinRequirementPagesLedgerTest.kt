@@ -145,4 +145,23 @@ class KotlinRequirementPagesLedgerTest {
 
     @Test fun `a scope include naming the dependency lists none of its requirements`() =
         assertPagesListTheLedger("a-scope-include-naming-the-package-does-not-inherit-its-requirements")
+
+    /**
+     * `subDir` names the directory the agent pages land in, in place of `agent`, as the TypeScript
+     * `agentDocsFile({ subDir })`, Python `AgentDocsGenerator(sub_dir=...)` and Rust `agent-docs`
+     * options do: `llm` writes `llm/schema.md`, never `llm/agent/schema.md`.
+     */
+    @Test fun `subDir replaces the agent directory`() {
+        val loader = load(case("an-own-requirement-beside-an-uninherited-dependency-ledger-is-the-whole-ledger"))
+        val out = tempDir("kreq-ledger-subdir-")
+        GeneratedFileWriter.beginRun().use { run ->
+            val gen = KotlinAgentDocsGenerator()
+            run.attributeTo(gen.javaClass.simpleName)
+            gen.setArgs(mapOf("outputDir" to out.toString(), "subDir" to "llm")).execute(loader)
+        }
+        val written = Files.walk(out).use { s ->
+            s.filter { Files.isRegularFile(it) }.map { out.relativize(it).toString().replace('\\', '/') }.toList().toSet()
+        }
+        assertTrue(written == setOf("llm/requirements.md", "llm/schema.md"), "written: $written")
+    }
 }

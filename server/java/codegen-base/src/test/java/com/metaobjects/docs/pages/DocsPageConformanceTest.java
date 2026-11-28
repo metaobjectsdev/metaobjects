@@ -109,7 +109,7 @@ public class DocsPageConformanceTest {
             Map<String, Object> agentRequirements = DocsViewPages.agentRequirementsPageData(view, null, ledger -> "");
             if (agentRequirements != null) {
                 // The ledger is the rendered embedded template; compare the data through the real renderer.
-                Map<String, String> pages = DocsPagesEmitter.agentPages(view, migrate, "", null, null);
+                Map<String, String> pages = DocsPagesEmitter.agentPages(view, migrate, DocsPagesEmitter.DEFAULT_AGENT_DIR, null, null);
                 actual.put("data/agent-requirements.md.json", "");
                 assertTrue(name + ": agent/requirements.md written", pages.containsKey("agent/requirements.md"));
             }
@@ -124,7 +124,7 @@ public class DocsPageConformanceTest {
             // 3. bytes
             Map<String, String> pages = new TreeMap<>();
             pages.putAll(DocsPagesEmitter.requirementsPages(view, "", null, null));
-            pages.putAll(DocsPagesEmitter.agentPages(view, migrate, "", null, null));
+            pages.putAll(DocsPagesEmitter.agentPages(view, migrate, DocsPagesEmitter.DEFAULT_AGENT_DIR, null, null));
             actual.putAll(pages);
 
             // The agent requirements data carries the rendered ledger: check it against the pinned data too.

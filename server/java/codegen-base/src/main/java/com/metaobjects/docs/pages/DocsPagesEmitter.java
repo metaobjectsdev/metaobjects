@@ -31,8 +31,10 @@ import java.util.regex.Pattern;
 public final class DocsPagesEmitter {
 
     public static final String TOON_PATH = "requirements.toon";
-    public static final String AGENT_REQUIREMENTS_PATH = "agent/requirements.md";
-    public static final String AGENT_SCHEMA_PATH = "agent/schema.md";
+    /** The directory the agent pages land in when the generator names none. */
+    public static final String DEFAULT_AGENT_DIR = "agent";
+    public static final String AGENT_REQUIREMENTS_PAGE = "requirements.md";
+    public static final String AGENT_SCHEMA_PAGE = "schema.md";
 
     private DocsPagesEmitter() {
     }
@@ -101,20 +103,23 @@ public final class DocsPagesEmitter {
         return out;
     }
 
-    /** {@code agent/requirements.md} and the model-only {@code agent/schema.md}, each only when the model has one. */
-    public static Map<String, String> agentPages(JsonObject view, boolean hasMigrate, String subDir, Path templateDir,
+    /**
+     * {@code requirements.md} and the model-only {@code schema.md}, each only when the model has one, under
+     * {@code dir} ({@link #DEFAULT_AGENT_DIR} for the standard {@code agent/} pages; empty writes them at the root).
+     */
+    public static Map<String, String> agentPages(JsonObject view, boolean hasMigrate, String dir, Path templateDir,
                                                  Predicate<String> inLedger) {
         Map<String, String> out = new LinkedHashMap<>();
         Provider provider = provider(templateDir);
-        String prefix = prefix(subDir);
+        String prefix = prefix(dir);
         Map<String, Object> requirements = DocsViewPages.agentRequirementsPageData(view, inLedger,
             ledger -> render(DocsViewPages.REQUIREMENTS_LEDGER_REF, ledger, provider));
         if (requirements != null) {
-            out.put(prefix + AGENT_REQUIREMENTS_PATH, render(DocsViewPages.AGENT_REQUIREMENTS_REF, requirements, provider));
+            out.put(prefix + AGENT_REQUIREMENTS_PAGE, render(DocsViewPages.AGENT_REQUIREMENTS_REF, requirements, provider));
         }
         Map<String, Object> schema = DocsViewPages.agentSchemaPageData(view, hasMigrate);
         if (schema != null) {
-            out.put(prefix + AGENT_SCHEMA_PATH,
+            out.put(prefix + AGENT_SCHEMA_PAGE,
                 DocsViewPages.keepOneTrailingNewline(render(DocsViewPages.AGENT_SCHEMA_REF, schema, provider)));
         }
         return out;

@@ -98,4 +98,25 @@ public sealed class DocsPageConformanceTests
         foreach (var (path, content) in expectedPages)
             Assert.True(content == written[path], $"bytes differ for {path}");
     }
+
+    // SubDir names the directory the agent pages land in, in place of agent/, as TypeScript's
+    // agentDocsFile({ subDir }), Python's sub_dir and Rust's subDir do: "llm" writes llm/schema.md,
+    // never llm/agent/schema.md.
+    [Fact]
+    public void SubDirReplacesTheAgentDirectory()
+    {
+        string input = Path.Combine(Corpus, "ledger-and-claims", "input");
+        var root = Load(input);
+        var ctx = new GenContext
+        {
+            Entities = root.Objects(),
+            Root = root,
+            Config = new GenConfig { OutDir = "/tmp", Namespace = "Acme", Dialect = Dialect(input) },
+        };
+        var expected = new AgentDocsGenerator().Generate(ctx)
+            .Select(f => "llm/" + f.Path["agent/".Length..]).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, new AgentDocsGenerator { SubDir = "llm" }.Generate(ctx)
+            .Select(f => f.Path).OrderBy(p => p, StringComparer.Ordinal).ToList());
+    }
 }
