@@ -920,9 +920,7 @@ The always-on `.metaobjects/AGENTS.md` and the `metaobjects-*` skills (under
 `.claude/skills/` by default, or wherever `--skills-dir` puts them, such as `.agents/skills/`
 for assistants that read that) are assembled by **one** tool: the
 Node `meta agent-docs` command. Per [ADR-0033](../../spec/decisions/ADR-0033-single-agent-context-assembler.md)
-the per-port native assemblers (Python/Java/C#) and their byte-identity conformance
-gates were removed — that content is effectively one static artifact, and every port
-needs no more than the Node `meta` CLI or its binary, and only for the reference migration helper or `verify --db` (ADR-0015 Amendment 2).
+the per-port assemblers do not re-derive the content: each port copies a pre-built tree (see below), so no port needs Node for `agent-docs`. Node is needed only for the reference migration helper or `verify --db` (ADR-0015 Amendment 2).
 
 ```bash
 npx meta agent-docs --server <lang>    # csharp | java | kotlin | python | rust | node

@@ -789,7 +789,7 @@ Five packages, version-locked at the C# port version (the `<Version>` in
 | `MetaObjects.Render` | Mustache render + payload-VO + `verify` |
 | `MetaObjects.Codegen` | EF Core + ASP.NET codegen (writes EF and ASP.NET code as text; depends on neither) |
 | `MetaObjects.AspNetCore` | The helper runtime generated routes call (filter parser, EF Core filter dispatch, validation, wire forms); the APP references it, the tool does not |
-| `MetaObjects.Cli` | The `dotnet meta` .NET tool (`gen` / `verify`; `agent-docs` is a redirect stub to the Node `meta` CLI) |
+| `MetaObjects.Cli` | The `dotnet meta` .NET tool (`gen` / `verify` / `agent-docs`; `agent-docs` copies the shipped agent files, no Node) |
 
 Shared package metadata lives in [`server/csharp/Directory.Build.props`](../server/csharp/Directory.Build.props);
 per-package `PackageId`/`Title`/`Description` live in each `.csproj`. Test/integration projects set
