@@ -3277,5 +3277,307 @@
         "acme::shop::Shop.Checkout.Orders.Recorded.Quotable"
       ]
     }
-  ]
+  ],
+  "storage": {
+    "physical": false,
+    "dialect": "",
+    "tables": [
+      {
+        "name": "audit_entries",
+        "schema": "",
+        "declaredBy": {
+          "label": "AuditEntry",
+          "id": "acme::shop::AuditEntry",
+          "path": "model/acme/shop/AuditEntry.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "AuditEntry",
+            "id": "acme::shop::AuditEntry",
+            "path": "model/acme/shop/AuditEntry.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "AuditEntry.id",
+              "id": "acme::shop::AuditEntry.id",
+              "path": "model/acme/shop/AuditEntry.html#m-id",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "message",
+            "field": {
+              "label": "AuditEntry.message",
+              "id": "acme::shop::AuditEntry.message",
+              "path": "model/acme/shop/AuditEntry.html#m-message",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      },
+      {
+        "name": "customers",
+        "schema": "",
+        "declaredBy": {
+          "label": "Customer",
+          "id": "acme::shop::Customer",
+          "path": "model/acme/shop/Customer.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Customer.id",
+              "id": "acme::shop::Customer.id",
+              "path": "model/acme/shop/Customer.html#m-id",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "field": {
+              "label": "Customer.createdAt",
+              "id": "acme::shop::Customer.createdAt",
+              "path": "model/acme/shop/Customer.html#m-createdAt",
+              "kind": "field.timestamp",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "name",
+            "field": {
+              "label": "Customer.name",
+              "id": "acme::shop::Customer.name",
+              "path": "model/acme/shop/Customer.html#m-name",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "email",
+            "field": {
+              "label": "Customer.email",
+              "id": "acme::shop::Customer.email",
+              "path": "model/acme/shop/Customer.html#m-email",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "shipping_address",
+            "field": {
+              "label": "Customer.shippingAddress",
+              "id": "acme::shop::Customer.shippingAddress",
+              "path": "model/acme/shop/Customer.html#m-shippingAddress",
+              "kind": "field.object",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      },
+      {
+        "name": "orders",
+        "schema": "",
+        "declaredBy": {
+          "label": "Order",
+          "id": "acme::shop::Order",
+          "path": "model/acme/shop/Order.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Order.id",
+              "id": "acme::shop::Order.id",
+              "path": "model/acme/shop/Order.html#m-id",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "field": {
+              "label": "Order.createdAt",
+              "id": "acme::shop::Order.createdAt",
+              "path": "model/acme/shop/Order.html#m-createdAt",
+              "kind": "field.timestamp",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "customer_id",
+            "field": {
+              "label": "Order.customerId",
+              "id": "acme::shop::Order.customerId",
+              "path": "model/acme/shop/Order.html#m-customerId",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "reference",
+            "field": {
+              "label": "Order.reference",
+              "id": "acme::shop::Order.reference",
+              "path": "model/acme/shop/Order.html#m-reference",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "total",
+            "field": {
+              "label": "Order.total",
+              "id": "acme::shop::Order.total",
+              "path": "model/acme/shop/Order.html#m-total",
+              "kind": "field.decimal",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "state",
+            "field": {
+              "label": "Order.state",
+              "id": "acme::shop::Order.state",
+              "path": "model/acme/shop/Order.html#m-state",
+              "kind": "field.enum",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "customer_id"
+            ],
+            "refTable": "customers",
+            "refColumns": [
+              "id"
+            ],
+            "name": null,
+            "onDelete": null,
+            "onUpdate": null
+          }
+        ],
+        "indexes": null,
+        "checks": null
+      }
+    ],
+    "views": []
+  }
 }

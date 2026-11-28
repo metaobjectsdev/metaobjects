@@ -328,6 +328,32 @@ public static class GeneratorRegistry
                 Note = "Reads no model objects. A project's metamodel/<page>.mustache under the template root overrides the shipped template.",
                 SourceFileName = "MetamodelDocsGenerator.cs",
             },
+            // The requirement ledger as requirements.toon: the shared templates/requirements/ Mustache page over the docs view.
+            ["requirements"] = new()
+            {
+                Name = "requirements",
+                Description = "The requirement ledger as requirements.toon, for tools; people read it in the explorer (docs-site).",
+                Tier = GeneratorTier.Neutral,
+                Layer = GeneratorLayer.Docs,
+                Factory = ctx => new RequirementsGenerator { TemplateRoot = ctx.TemplateRoot },
+                Options = "OutDir, SubDir (default \"\"), TemplateRoot (init properties on the entry in codegen/Generators.cs)",
+                Note = "A model that declares no requirement.* node gets no file. A project's requirements/requirements.toon.mustache under the template root overrides the shipped template.",
+                SourceFileName = "RequirementsGenerator.cs",
+                Companions = ["Docs/DocsViewPages.cs"],
+            },
+            // The pages for a coding agent: agent/requirements.md and the model-only agent/schema.md, over the docs view.
+            ["agent-docs"] = new()
+            {
+                Name = "agent-docs",
+                Description = "Pages written for a coding agent working in the project: the model-only schema and the requirements (agent/ui.md and the physical schema are TypeScript's).",
+                Tier = GeneratorTier.Neutral,
+                Layer = GeneratorLayer.Docs,
+                Factory = ctx => new AgentDocsGenerator { TemplateRoot = ctx.TemplateRoot },
+                Options = "OutDir, SubDir (default \"agent\"; \"\" writes at the root), TemplateRoot (init properties on the entry in codegen/Generators.cs)",
+                Note = "A model with no requirement gets no requirements page, and one with no table and no view gets no schema page. A project's agent/<page>.mustache under the template root overrides the shipped template.",
+                SourceFileName = "AgentDocsGenerator.cs",
+                Companions = ["Docs/DocsViewPages.cs"],
+            },
             // The model explorer over the docs view (no Node). Exempt from eject (registry.json): the site
             // builder is engine; a project owns the explorer's theme and page templates under codegen/docs-site/.
             ["docs-site"] = new()

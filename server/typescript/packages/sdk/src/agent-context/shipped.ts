@@ -9,7 +9,10 @@
 // `docsLinkPrefix + <its release tag> + "/"` in every file (what `pinDocsRefs` does), and
 // writes each file at its `path`.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { DOCS_DEFAULT_REF, DOCS_REPO_URL } from "@metaobjectsdev/metadata";
+import { AGENT_PAGES_TEMPLATE } from "./agent-pages.js";
 import { assemble } from "./assemble.js";
 import { makeStack } from "./resolve.js";
 import {
@@ -103,6 +106,10 @@ export interface ShippedManifest {
   readonly docsLinkPrefix: string;
   /** The directory the skills' paths start with. */
   readonly skillsDir: string;
+  /** The stored file holding the template of the always-on file's agent-pages section
+   *  (`agent-pages.ts`): a port inserts it above the rules when the project's `.hashes/`
+   *  record an agent page, and fixtures/agent-pages-pointer/ pins what it renders. */
+  readonly agentPagesTemplate: string;
   readonly stacks: readonly ShippedStack[];
 }
 
@@ -140,11 +147,15 @@ export function buildShippedAgentContext(contentRoot: string): ShippedAgentConte
       });
     stacks.push({ id: shippedStackId(stack), servers: stack.servers, clients: stack.clients, migration, files: refs });
   }
+  const pagesTemplate = readFileSync(join(contentRoot, "templates", AGENT_PAGES_TEMPLATE), "utf8");
+  const agentPagesTemplate = storedName(pagesTemplate);
+  files.set(agentPagesTemplate, pagesTemplate);
   const manifest: ShippedManifest = {
     schema: SHIPPED_AGENT_CONTEXT_SCHEMA,
     docsRef: DOCS_DEFAULT_REF,
     docsLinkPrefix: `${DOCS_REPO_URL}/blob/`,
     skillsDir: DEFAULT_SKILLS_DIR,
+    agentPagesTemplate,
     stacks,
   };
   const sorted = new Map([...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

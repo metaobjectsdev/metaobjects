@@ -461,6 +461,21 @@ export {
   type AgentSchemaPageData,
   type AgentSchemaPageOptions,
 } from "./generators/agent-schema-page.js";
+// The agent pages' rows, read off the docs view: what every port's builders are ports of.
+export {
+  AGENT_PAGE_MARKER,
+  agentSchemaPageDataFromView,
+  renderAgentSchemaPageFromView,
+  withPhysicalStorage,
+  nodeIndexFromView,
+  requirementRowsFromView,
+  schemaRowsFromView,
+  type AgentSchemaViewPageData,
+  type NodeIndexClaim,
+  type NodeIndexEntry,
+  type SchemaRowsLayer,
+  type SchemaRowsTable,
+} from "./generators/docs-view-pages.js";
 // The rows layer beneath the model-only schema page (1.3.0 D0a): a subset of the
 // `meta schema --as json` shape, pinned by the docs-page corpus and shared with the docs site.
 export {

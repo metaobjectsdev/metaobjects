@@ -182,10 +182,10 @@ public sealed class DocsSiteGeneratorTests : IDisposable
         var view = (JsonObject)JsonNode.Parse(File.ReadAllText(
             Path.Combine(RepoRoot(), "fixtures", "explorer-conformance", "model-alone", "expected.json")))!;
         var m = ExplorerModelScript.Of("T \u2028", "f", new Dictionary<string, string> { ["b"] = "2", ["a"] = "1" }, null, view);
-        Assert.Equal("8ae24964eac47e67", m.Stamp);
-        Assert.Equal(10014, m.Script.Length);
-        Assert.Equal("3ae42a3977b053c76481fd1d5e7ca83f5f84fc1902608dbaec21bfe2cdc3019e",
+        Assert.Equal("950cb20a9b1bc1ca", m.Stamp);
+        Assert.Equal(12216, m.Script.Length);
+        Assert.Equal("a6a2e3094c558ab1823ebb782fa3f22747b13c2912f4be673a1a5d23c584c2e1",
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(m.Script))).ToLowerInvariant());
-        Assert.Equal("window.MO_STAMP = \"8ae24964eac47e67\";\n", ExplorerModelScript.StampScript(m.Stamp));
+        Assert.Equal("window.MO_STAMP = \"950cb20a9b1bc1ca\";\n", ExplorerModelScript.StampScript(m.Stamp));
     }
 }

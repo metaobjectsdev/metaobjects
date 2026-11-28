@@ -389,9 +389,11 @@ describe("agent/schema.md", () => {
     expect(page).not.toContain("ALTER TABLE");
   });
 
-  test("emits NO schema page when no schema is supplied", async () => {
+  test("emits the model-only schema page when no schema is supplied", async () => {
     const files = await emit(await load(MODEL));
-    expect(files.has("agent/schema.md")).toBe(false);
+    const page = files.get("agent/schema.md") ?? "";
+    // Built from the docs view, as every port writes it: no SQL type, no physical facts.
+    expect(page).toContain("The tables, columns and keys this model declares.");
     // The other two still emit — a missing dialect must not take the whole surface down.
     expect(files.has("agent/ui.md")).toBe(true);
     expect(files.has("agent/requirements.md")).toBe(true);

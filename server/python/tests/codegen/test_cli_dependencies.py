@@ -55,6 +55,7 @@ def _consumer(
     *,
     scope_include: list[str] | None = None,
     target_entities: list[str] | None = None,
+    generators: str = "names",
 ) -> Path:
     """A consumer project: APP + SNAP + CONFIG_REF + LOCK_V1, with one
     `metaobjects.config.yaml` target (`generators: [names]`)."""
@@ -82,7 +83,7 @@ def _consumer(
         "targets:\n"
         "  main:\n"
         "    outDir: gen\n"
-        f"    generators: [names]{entities_line}\n"
+        f"    generators: [{generators}]{entities_line}\n"
     )
     return tmp_path / "metaobjects.config.yaml"
 
@@ -93,6 +94,17 @@ def test_gen_excludes_the_dependencys_entities_by_default(tmp_path: Path) -> Non
     assert rc == 0
     assert (tmp_path / "gen" / "order_names.py").exists()
     assert not (tmp_path / "gen" / "customer_names.py").exists()
+
+
+def test_agent_schema_page_leaves_the_dependencys_objects_out(tmp_path: Path) -> None:
+    # agent/schema.md documents the project's own storage: the local Order, never an import.
+    cfg = _consumer(tmp_path, generators="agent-docs")
+    rc = main(["gen", "--config", str(cfg)])
+    assert rc == 0
+    schema = (tmp_path / "gen" / "agent" / "schema.md").read_text()
+    assert "app::Order" in schema
+    for imported in ("Customer", "Address", "Audited", "acme::common"):
+        assert imported not in schema, imported
 
 
 def test_gen_scope_include_naming_the_package_opts_it_in(tmp_path: Path) -> None:

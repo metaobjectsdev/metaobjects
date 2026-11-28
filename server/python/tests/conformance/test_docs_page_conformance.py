@@ -1,9 +1,9 @@
 """Cross-port docs-page corpus: fixtures/docs-page-conformance/.
 
-The requirements page, the agent requirements page and the MODEL-ONLY agent schema page are
-shared Mustache templates fed data a per-port builder computes. TypeScript is the source of
-the expected bytes; this runner holds the Python builders to them in three layers, so a
-failure says where it is: the ROWS each builder starts from (JSON value equality), the PAGE
+The requirements TOON page, the agent requirements page and the MODEL-ONLY agent schema page are
+shared Mustache templates fed data a per-port builder reads off the docs view. TypeScript is the
+source of the expected bytes; this runner holds the Python builders to them in three layers, so a
+failure says where it is: the ROWS each builder reads off the view (JSON value equality), the PAGE
 DATA each template is fed (JSON value equality), then the BYTES. The SET of pages is pinned
 too: a page the case does not list must not be written.
 """
@@ -20,6 +20,7 @@ from metaobjects.codegen.generator import GenContext
 from metaobjects.codegen.generators.agent_docs_generator import AgentDocsGenerator
 from metaobjects.codegen.generators.requirements_generator import RequirementsGenerator
 from metaobjects.codegen.runtime.docs_requirements import (
+    AGENT_REQUIREMENTS_PAGE_REF,
     REQUIREMENTS_PAGE_REF,
     REQUIREMENTS_TOON_REF,
     agent_requirements_page_data,
@@ -28,9 +29,10 @@ from metaobjects.codegen.runtime.docs_requirements import (
     requirements_toon_data,
     toon_cell,
 )
-from metaobjects.codegen.runtime.docs_schema import agent_schema_page_data, schema_rows
+from metaobjects.codegen.runtime.docs_schema import AGENT_SCHEMA_PAGE_REF, agent_schema_page_data, schema_rows
 from metaobjects.config.neutral_config import chose_migrate_dialect
-from metaobjects.render.doc_pages import doc_provider, render_doc_page
+from metaobjects.docs_view import build_docs_view
+from metaobjects.render.doc_pages import doc_provider, end_with_one_newline, render_doc_page
 
 
 def _corpus() -> Path:
@@ -76,45 +78,49 @@ def test_the_corpus_is_not_empty() -> None:
 
 
 @pytest.mark.parametrize("case", CASES)
-def test_rows_data_and_bytes(case: str) -> None:
+def test_view_rows_data_and_bytes(case: str) -> None:
     root = _load(case)
     expected = _expected(case)
     provider = doc_provider()
-
-    rows = requirement_rows(root)
-    if rows:
-        assert rows == _json(expected, "rows/requirements.json"), "requirement rows"
-        assert requirements_ledger_data(rows) == _json(expected, "data/requirements.md.json")
-        assert requirements_toon_data(rows) == _json(expected, "data/requirements.toon.json")
-        assert (
-            render_doc_page(REQUIREMENTS_PAGE_REF, requirements_ledger_data(rows), provider, "requirements.md")
-            == expected["requirements.md"]
-        )
-        assert (
-            render_doc_page(REQUIREMENTS_TOON_REF, requirements_toon_data(rows), provider, "requirements.toon")
-            == expected["requirements.toon"]
-        )
+    has_migrate = chose_migrate_dialect(CORPUS / case / "input")
+    # Every page starts from the docs view; the layers are checked in order: rows, data, bytes.
+    view = build_docs_view(root)
 
     def ledger(data: dict[str, Any]) -> str:
         return render_doc_page(REQUIREMENTS_PAGE_REF, data, provider, "requirements.md")
 
-    agent = agent_requirements_page_data(root, None, ledger)
+    produced: dict[str, str] = {}
+    rows = requirement_rows(view)
+    if rows:
+        assert rows == _json(expected, "rows/requirements.json"), "requirement rows"
+        assert requirements_ledger_data(rows, embedded=True) == _json(expected, "data/ledger.md.json")
+        assert requirements_toon_data(rows) == _json(expected, "data/requirements.toon.json")
+        produced["requirements.toon"] = render_doc_page(
+            REQUIREMENTS_TOON_REF, requirements_toon_data(rows), provider, "requirements.toon"
+        )
+    agent = agent_requirements_page_data(view, None, ledger)
     if agent is not None:
         assert agent == _json(expected, "data/agent-requirements.md.json"), "agent requirements data"
-
-    srows = schema_rows(root)
-    data = agent_schema_page_data(root, srows, chose_migrate_dialect(CORPUS / case / "input"))
+        produced["agent/requirements.md"] = render_doc_page(
+            AGENT_REQUIREMENTS_PAGE_REF, agent, provider, "agent/requirements.md"
+        )
+    data = agent_schema_page_data(view, has_migrate)
     if data is not None:
-        assert srows == _json(expected, "rows/schema.json"), "schema rows"
+        assert schema_rows(view) == _json(expected, "rows/schema.json"), "schema rows"
         assert data == _json(expected, "data/agent-schema.md.json"), "schema page data"
+        produced["agent/schema.md"] = end_with_one_newline(
+            render_doc_page(AGENT_SCHEMA_PAGE_REF, data, provider, "agent/schema.md")
+        )
 
     # The generators write exactly the pinned pages, byte for byte (the set is pinned too).
     ctx = _ctx(root, CORPUS / case / "input")
     written = {f.path: f.content for f in RequirementsGenerator().generate(ctx)}
     written.update({f.path: f.content for f in AgentDocsGenerator().generate(ctx)})
     pages = {k: v for k, v in expected.items() if not k.startswith(("data/", "rows/"))}
+    assert sorted(produced) == sorted(pages)
     assert sorted(written) == sorted(pages)
     for path, content in pages.items():
+        assert produced[path] == content, path
         assert written[path] == content, path
 
 
@@ -148,4 +154,4 @@ def test_a_project_template_overrides_the_bundled_page(tmp_path: Path) -> None:
     (override / "requirements.toon.mustache").write_text("custom {{{count}}}", encoding="utf-8")
     files = {f.path: f.content for f in RequirementsGenerator(template_root=str(tmp_path)).generate(_ctx(root, CORPUS / "ledger-unclaimed" / "input"))}
     assert files["requirements.toon"] == "custom 1"
-    assert files["requirements.md"].startswith("# Requirements")
+    assert "requirements.md" not in files

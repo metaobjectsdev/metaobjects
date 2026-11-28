@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 
 use crate::json::{js_quote, to_js_compact, to_js_pretty};
 use crate::loader::{is_ref_bearing_attr, reference_targets, split_child_tail};
+use crate::naming::{NamingRegistry, PhysicalNaming};
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
 use crate::parser::TYPE_OBJECT;
 use crate::serializer::normalize;
@@ -113,8 +114,32 @@ pub fn build(
     manifest: Option<&Value>,
     routes: Option<&Value>,
 ) -> Value {
-    Build::new(tree, root).run(verify, manifest, routes)
+    build_with_naming(
+        tree,
+        root,
+        verify,
+        manifest,
+        routes,
+        &NamingRegistry::builtin(),
+        &PhysicalNaming::default(),
+    )
 }
+
+/// [`build`] with the project's physical naming (the `naming` block of
+/// `.metaobjects/config.json`), which names the tables and columns of the `storage` section.
+pub fn build_with_naming(
+    tree: &Tree,
+    root: NodeId,
+    verify: Option<&Value>,
+    manifest: Option<&Value>,
+    routes: Option<&Value>,
+    registry: &NamingRegistry,
+    naming: &PhysicalNaming,
+) -> Value {
+    Build::new(tree, root, registry, naming).run(verify, manifest, routes)
+}
+
+mod storage;
 
 // ---- the walk ------------------------------------------------------------------------------
 
@@ -149,6 +174,8 @@ struct Ledger {
 }
 
 struct Build<'t> {
+    registry: &'t NamingRegistry,
+    naming: &'t PhysicalNaming,
     tree: &'t Tree,
     root: NodeId,
     objects: ObjectIndex,
@@ -161,8 +188,15 @@ struct Build<'t> {
 }
 
 impl<'t> Build<'t> {
-    fn new(tree: &'t Tree, root: NodeId) -> Self {
+    fn new(
+        tree: &'t Tree,
+        root: NodeId,
+        registry: &'t NamingRegistry,
+        naming: &'t PhysicalNaming,
+    ) -> Self {
         let mut b = Self {
+            registry,
+            naming,
             tree,
             root,
             objects: ObjectIndex::build(tree, root),
@@ -886,6 +920,7 @@ impl<'t> Build<'t> {
             "requirements": reqs,
             "advisories": advisories,
             "slices": slices,
+            "storage": self.storage(),
         })
     }
 

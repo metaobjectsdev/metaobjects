@@ -2229,5 +2229,173 @@
         "acme::tax::tax"
       ]
     }
-  ]
+  ],
+  "storage": {
+    "physical": false,
+    "dialect": "",
+    "tables": [
+      {
+        "name": "accounts",
+        "schema": "",
+        "declaredBy": {
+          "label": "Account",
+          "id": "acme::crm::Account",
+          "path": "model/acme/crm/Account.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Account",
+            "id": "acme::crm::Account",
+            "path": "model/acme/crm/Account.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Account.id",
+              "id": "acme::crm::Account.id",
+              "path": "model/acme/crm/Account.html#m-id",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "name",
+            "field": {
+              "label": "Account.name",
+              "id": "acme::crm::Account.name",
+              "path": "model/acme/crm/Account.html#m-name",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      },
+      {
+        "name": "leads",
+        "schema": "",
+        "declaredBy": {
+          "label": "Lead",
+          "id": "acme::crm::Lead",
+          "path": "model/acme/crm/Lead.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Lead",
+            "id": "acme::crm::Lead",
+            "path": "model/acme/crm/Lead.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "A prospective customer.",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "score",
+            "field": {
+              "label": "Lead.score",
+              "id": "acme::crm::Lead.score",
+              "path": "model/acme/crm/Lead.html#m-score",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "id",
+            "field": {
+              "label": "Lead.id",
+              "id": "acme::crm::Lead.id",
+              "path": "model/acme/crm/Lead.html#m-id",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "email",
+            "field": {
+              "label": "Lead.email",
+              "id": "acme::crm::Lead.email",
+              "path": "model/acme/crm/Lead.html#m-email",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "account_id",
+            "field": {
+              "label": "Lead.accountId",
+              "id": "acme::crm::Lead.accountId",
+              "path": "model/acme/crm/Lead.html#m-accountId",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "account_id"
+            ],
+            "refTable": "accounts",
+            "refColumns": [
+              "id"
+            ],
+            "name": null,
+            "onDelete": null,
+            "onUpdate": null
+          }
+        ],
+        "indexes": null,
+        "checks": null
+      }
+    ],
+    "views": []
+  }
 }

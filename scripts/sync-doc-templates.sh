@@ -39,13 +39,16 @@ DEST_ROOTS=(
 PYTHON_DEST_ROOT="${REPO_ROOT}/server/python/src/metaobjects/render/bundled_templates"
 PYTHON_GROUPS=(requirements agent metamodel)
 
-# The metamodel reference pages (the metamodel-docs generator) render in every port, so
-# the metamodel group also ships in the C#, JVM (Java and Kotlin) and Rust packages. The
-# group carries one data file beside its templates, provider-descriptions.json.
-METAMODEL_EXTRA_DESTS=(
-  "${REPO_ROOT}/server/csharp/MetaObjects.Codegen/Templates/metamodel"
-  "${REPO_ROOT}/server/java/codegen-base/src/main/resources/metaobjects/templates/metamodel"
-  "${REPO_ROOT}/server/rust/metaobjects-codegen/templates/metamodel"
+# The metamodel reference pages (the metamodel-docs generator) and the agent pages
+# (requirements.toon, agent/requirements.md, the model-only agent/schema.md) render in every
+# port, so those groups also ship in the C#, JVM (Java and Kotlin) and Rust packages, each
+# under <root>/<group>. The metamodel group carries one data file beside its templates,
+# provider-descriptions.json.
+PORT_GROUPS=(requirements agent metamodel)
+PORT_DEST_ROOTS=(
+  "${REPO_ROOT}/server/csharp/MetaObjects.Codegen/Templates"
+  "${REPO_ROOT}/server/java/codegen-base/src/main/resources/metaobjects/templates"
+  "${REPO_ROOT}/server/rust/metaobjects-codegen/templates"
 )
 
 for group in "${TEMPLATE_GROUPS[@]}"; do
@@ -74,15 +77,18 @@ for group in "${TEMPLATE_GROUPS[@]}"; do
     done
   done
 
-  if [[ "${group}" == "metamodel" ]]; then
-    for dest in "${METAMODEL_EXTRA_DESTS[@]}"; do
-      mkdir -p "${dest}"
-      for src in "${src_files[@]}"; do
-        cp "${src}" "${dest}/$(basename "${src}")"
-        echo "synced: ${src} -> ${dest}/$(basename "${src}")"
+  for port_group in "${PORT_GROUPS[@]}"; do
+    if [[ "${port_group}" == "${group}" ]]; then
+      for dest_root in "${PORT_DEST_ROOTS[@]}"; do
+        dest="${dest_root}/${group}"
+        mkdir -p "${dest}"
+        for src in "${src_files[@]}"; do
+          cp "${src}" "${dest}/$(basename "${src}")"
+          echo "synced: ${src} -> ${dest}/$(basename "${src}")"
+        done
       done
-    done
-  fi
+    fi
+  done
 
   for py_group in "${PYTHON_GROUPS[@]}"; do
     if [[ "${py_group}" == "${group}" ]]; then

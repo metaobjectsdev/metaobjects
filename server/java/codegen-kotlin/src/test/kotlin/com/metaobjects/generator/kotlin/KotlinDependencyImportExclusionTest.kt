@@ -69,7 +69,7 @@ class KotlinDependencyImportExclusionTest {
                 KotlinEntityGenerator(), KotlinExposedTableGenerator(), KotlinRelationsGenerator(),
                 KotlinRepositoryGenerator(), KotlinNamesGenerator(), KotlinFilterAllowlistGenerator(),
                 KotlinSpringControllerGenerator(), KotlinReportExportGenerator(),
-                KotlinStoredProcGenerator(), KotlinExtractorGenerator(),
+                KotlinStoredProcGenerator(), KotlinExtractorGenerator(), KotlinAgentDocsGenerator(),
             )
             GeneratedFileWriter.beginRun().use { run ->
                 for (gen in generators) {
@@ -81,6 +81,14 @@ class KotlinDependencyImportExclusionTest {
             val files = Files.walk(outDir).use { s -> s.filter { Files.isRegularFile(it) }.toList() }
             assertTrue(files.any { it.fileName.toString().startsWith("Order") },
                 "the project's own Order must still generate: $files")
+            // agent/schema.md documents the project's own storage: the local Order, never an imported table.
+            val schema = outDir.resolve("agent/schema.md")
+            assertTrue(Files.isRegularFile(schema), "agent-docs writes the project's schema page: $files")
+            val schemaBody = Files.readString(schema)
+            assertTrue("app::Order" in schemaBody, "agent/schema.md names the local Order")
+            for (imported in listOf("Customer", "Address", "Audited", "acme::common")) {
+                assertFalse(imported in schemaBody, "agent/schema.md names the imported $imported")
+            }
             for (f in files) {
                 val rel = outDir.relativize(f).toString()
                 assertFalse("acme" in rel || "Customer" in rel || "Address" in rel,

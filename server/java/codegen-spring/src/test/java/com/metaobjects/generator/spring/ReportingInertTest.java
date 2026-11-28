@@ -83,11 +83,13 @@ public class ReportingInertTest extends SharedRegistryTestBase {
 
     /**
      * The files that LIST every unit rather than describe one, by generator stable name: the api
-     * reference's index and agent page. They differ between the two models by the served report's
+     * reference's index and agent page, and the agent schema page. They differ between the two models by the served report's
      * entry, so each is checked to name it and then left out of the byte comparison.
      */
     private static final Map<String, List<String>> UNIT_LISTINGS = Map.of(
-        "api-docs", List.of("api/java/README.md", "api/java/AGENT-API.md"));
+        "api-docs", List.of("api/java/README.md", "api/java/AGENT-API.md"),
+        // The agent schema page lists every table and view, and the served report reads one.
+        "agent-docs", List.of("agent/schema.md"));
 
     private static Path model(String variant) {
         return SpringTestFixtures.findCorpusRoot().getParent()

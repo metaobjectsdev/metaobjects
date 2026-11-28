@@ -113,7 +113,7 @@ class ReportingInertTest {
     }
 
     /**
-     * Every generator that writes code. `api-docs` writes the api reference, not code, and is
+     * Every generator that writes code. `agent-docs` writes pages, held to its own test below. `api-docs` writes the api reference, not code, and is
      * held to the same inertness by [api docs gain exactly the view-backed report's page], which
      * compares its pages unit by unit.
      */
@@ -121,7 +121,25 @@ class ReportingInertTest {
     // which a bare in-memory model does not have. Its bytes are gated by the shared-model corpus.
     // docs-site documents every node, so it is held to its own line (DocsSiteInert), below.
     private val codeGenerators get() = GENERATOR_REGISTRY.values.filter {
-        it.name != "api-docs" && it.name != "shared-model" && it.name != DocsSiteInert.GENERATOR
+        it.name != "api-docs" && it.name != "agent-docs" && it.name != "shared-model" && it.name != DocsSiteInert.GENERATOR
+    }
+
+    @Test
+    fun `agent docs list the view-backed report's view and no sourceless report`() {
+        // agent-docs writes pages, not code: its schema page lists every table and view, so the served
+        // report's view is one more entry there, and nothing else moves.
+        val info = GENERATOR_REGISTRY.getValue("agent-docs")
+        val without = emit("without", listOf(info))
+        val with = emit("with", listOf(info))
+        assertEquals(without.keys, with.keys)
+        val schema = "agent/schema.md"
+        assertTrue("StoreTotals" in with.getValue(schema), "the served report is not on the schema page")
+        assertFalse("StoreTotals" in without.getValue(schema), "the schema page names the report without it")
+        for (report in SOURCELESS_REPORTS) {
+            assertFalse(with.any { (path, text) -> report in path || report in text }, "$report is on an agent page")
+        }
+        val differing = without.keys.filter { it != schema && without[it] != with[it] }
+        assertTrue(differing.isEmpty(), "$differing differ once reporting nodes are declared")
     }
 
     @Test

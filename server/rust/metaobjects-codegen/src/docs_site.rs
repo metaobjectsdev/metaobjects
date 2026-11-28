@@ -243,12 +243,14 @@ impl Generator for DocsSite {
             }
         };
         let manifest = files.map(|f| Value::Object(f.clone()));
-        let view = docs_view::build(
+        let view = docs_view::build_with_naming(
             ctx.tree,
             ctx.root,
             verify.as_ref(),
             manifest.as_ref(),
             routes.as_ref(),
+            &metaobjects::naming::NamingRegistry::builtin(),
+            &ctx.collection.physical_naming,
         );
         let owned = project.join(OWNED_DOCS_SITE_DIR);
         let title = self.title.clone().unwrap_or_else(|| {

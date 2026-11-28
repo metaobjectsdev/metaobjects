@@ -2103,3 +2103,10 @@ fn strongly_connected(adjacency: &[Vec<usize>]) -> Vec<usize> {
 // The shipped Mustache templates of the `metamodel-docs` generator, reached through the
 // engine surface so an owned copy of that generator reads them without a path into this crate.
 pub use crate::metamodel_templates::{shipped_provider_descriptions, shipped_template};
+
+// The docs page builders of the `requirements` and `agent-docs` generators (rows, page data and
+// the rendered pages, read off the docs view), reached through the same surface.
+pub use crate::docs_pages::{
+    DocsTemplates, agent_requirements_page, agent_schema_page, has_migrate, requirements_toon_page,
+    view_of,
+};

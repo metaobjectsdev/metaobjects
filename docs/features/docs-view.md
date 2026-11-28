@@ -126,6 +126,7 @@ interface DocsView {
   requirements: DocsViewRequirement[];
   advisories: DocsViewAdvisory[];
   slices: DocsViewSlice[];
+  storage: DocsViewStorage;
 }
 ```
 
@@ -263,6 +264,39 @@ Named node sets a map view opens on, all derived, each `{ id, kind, anchor, node
   every node the subtree claims, and the top-level node holding each claimed member.
 - `prompt:<id>`: one per template. It holds the template and what its own attributes reference
   (its payload and reply).
+
+### `storage`
+
+Where the model's objects are stored, as names: what the model-only `agent/schema.md` page is
+built from in every port (`fixtures/docs-page-conformance/`).
+
+```ts
+interface DocsViewStorage {
+  physical: boolean;        // true only when TypeScript filled the physical facts below
+  dialect: string;          // the dialect they are for, or ""
+  tables: DocsViewTable[];  // sorted by name
+  views: DocsViewStoredView[]; // sorted by name
+}
+```
+
+- **A table** is `{ name, schema, declaredBy, objects, description, primaryKey, columns,
+  foreignKeys, indexes, checks }`: one per concrete object whose primary source is a writable,
+  managed table. A TPH subtype shares its base's table and adds its columns there, nullable;
+  an `@unmanaged` table is only a foreign-key target. `declaredBy` links the declaring object,
+  `objects` every concrete object stored there.
+- **A column** is `{ name, field, nullable, identity, description, sqlType, default }`. `field`
+  links the field's member row (first writer wins on a shared table); `nullable` is false for a
+  primary-key column and a required field; `identity` is the increment kind of a generated key.
+- **A foreign key** is `{ columns, refTable, refColumns, name, onDelete, onUpdate }`, from each
+  `identity.reference` (one with `@enforce: false` is left out).
+- **A view** is `{ name, schema, declaredBy, objects, columns }`, a column being `{ name, field }`;
+  the lineage is read from the linked field's `origin.*` member.
+
+Table, view and column names come from each port's own naming helpers (`naming` in
+`.metaobjects/config.json`). The physical facts (`sqlType`, `default`, `indexes`, `checks`, a
+foreign key's `name` and actions) are `null` in every port. The TypeScript `docs-site` run fills
+them from the expected schema `meta migrate` diffs against when the project has a dialect, and
+sets `physical` and `dialect`; the committed cases are built without one.
 
 ## Verified by
 

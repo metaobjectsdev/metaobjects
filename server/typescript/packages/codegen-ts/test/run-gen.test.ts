@@ -20,6 +20,7 @@ import { barrel } from "../src/generators/barrel.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { queriesFile } from "../src/generators/queries-file.js";
 import { routesFile } from "../src/generators/routes-file.js";
+import { agentDocsFile } from "../src/generators/agent-docs-file.js";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 
@@ -382,6 +383,33 @@ describe("runGen — scope", () => {
     const barrelContent = readFileSync(join(tmp, "index.ts"), "utf-8");
     expect(barrelContent).toContain('export * from "./Post"');
     expect(barrelContent).not.toContain("User");
+  });
+
+  test("the model-only agent/schema.md documents the in-scope objects only", async () => {
+    const loader = new MetaDataLoader();
+    const result = await loader.load([new FileSource(join(FIXTURE_DIR, "two-entities-fk.json"))]);
+    expect(result.errors).toEqual([]);
+
+    // No `agentSchema` is handed to the run, so the page is the model-only one read off the
+    // docs view. An object outside the run's scope (a dependency's, in `meta gen`) is not the
+    // project's schema: its table and its heading stay off the page.
+    await runGen({
+      config: defineConfig({
+        outDir: tmp,
+        extStyle: "none",
+        dbImport: "~/server/db",
+        outputLayout: "flat" as const, dialect: "postgres",
+        targets: { docs: { outDir: join(tmp, "docs") } },
+        generators: [agentDocsFile()],
+      }),
+      metadata: result.root,
+      scope: (fqn) => fqn === "demo::Post",
+    });
+
+    const schema = readFileSync(join(tmp, "docs", "agent", "schema.md"), "utf-8");
+    expect(schema).toContain("Declared by `demo::Post`");
+    expect(schema).not.toContain("Declared by `demo::User`");
+    expect(schema).not.toContain("### `users`");
   });
 
   test("no scope option produces byte-identical output to an always-matching scope predicate", async () => {

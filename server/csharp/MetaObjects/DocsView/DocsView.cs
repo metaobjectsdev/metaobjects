@@ -26,7 +26,7 @@ using MetaObjects.Meta;
 namespace MetaObjects;
 
 /// <summary>The docs view of a loaded model (<c>docs/features/docs-view.md</c>).</summary>
-public static class DocsView
+public static partial class DocsView
 {
     /// <summary>Bumped when a field changes meaning or is removed.</summary>
     public const string Format = "metaobjects-docs-view/1";
@@ -594,7 +594,11 @@ public static class DocsView
                 .Set("nodes", nodes)
                 .Set("requirements", requirements)
                 .Set("advisories", advisories)
-                .Set("slices", Slices(nodes, requirements));
+                .Set("slices", Slices(nodes, requirements))
+                .Set("storage", BuildStorage(_root, md => LinkTo(md, md.Name), (owner, field) =>
+                    _canonical.TryGetValue(owner, out var top) && top.Children.FirstOrDefault(c => ReferenceEquals(c.Md, field)) is { } row
+                        ? Link(row)
+                        : null));
         }
 
         private List<J> Slices(List<J> nodes, List<J> requirements)

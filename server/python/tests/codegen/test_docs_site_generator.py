@@ -50,10 +50,10 @@ def test_model_script_is_typescripts_bytes() -> None:
     script, stamp = explorer_model_script(
         "Shop  <x>", "v1", {"b": "B\n", "a": "A é"}, {"explorer-head.mustache": "<h>"}, expected_view("shop")
     )
-    assert stamp == "2600a8bb3cb5d29d"
-    assert len(script) == 50657
-    assert hashlib.sha256(script.encode("utf-8")).hexdigest() == "87643095df7b9c679871c21420f8a3ae71128ba60f71f97b2b8bc99dfc482cfb"
-    assert explorer_stamp_script(stamp) == 'window.MO_STAMP = "2600a8bb3cb5d29d";\n'
+    assert stamp == "d4fdee1b6a14ff03"
+    assert len(script) == 55371
+    assert hashlib.sha256(script.encode("utf-8")).hexdigest() == "c3359765dc5274a1837ec945a9faa3eba528f7bd885080e6c983f06ab6694b5b"
+    assert explorer_stamp_script(stamp) == 'window.MO_STAMP = "d4fdee1b6a14ff03";\n'
 
 
 def test_app_files_are_the_canonical_copy() -> None:

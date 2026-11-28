@@ -128,6 +128,9 @@ function applyTemplate(
   });
 }
 
+/** Where the always-on file goes, relative to the project root. */
+export const ALWAYS_ON_PATH = ".metaobjects/AGENTS.md";
+
 /**
  * Assemble the consumer files for a resolved stack. Pure given the content tree.
  *
@@ -161,7 +164,7 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
     // dialect; any other project migrates with its own tool.
     { migration: stack.migration },
   );
-  out.push({ path: ".metaobjects/AGENTS.md", contents: alwaysOn });
+  out.push({ path: ALWAYS_ON_PATH, contents: alwaysOn });
 
   // 2. Skills: body + only the references whose token is in the stack.
   for (const skill of SKILL_NAMES) {

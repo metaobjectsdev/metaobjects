@@ -252,6 +252,7 @@ def run_gen(
             warn=_warn_collector(gen.name, result.warnings),
             generators=tuple(g.name for g in generators),
             in_ledger=in_ledger,
+            in_scope=select,
             claims=claims,
             selected=is_selected if narrowed else None,
             run_provenance=(

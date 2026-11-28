@@ -5,6 +5,7 @@ import { INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT, UNKNOWN_FIELDS_REJECT } from "@meta
 import { DEFAULT_CONFIG, ConfigSchema, saveConfig, PACKAGE_MANIFEST_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR, DEPS_DIR, LOCK_FILE } from "@metaobjectsdev/sdk";
 import {
   assemble, resolveAgentContextRoot, planScaffold,
+  ALWAYS_ON_PATH, AGENT_PAGES_TEMPLATE, renderAgentPagesSection, wiredAgentPages, withAgentPagesSection,
   AGENT_CONTEXT_MANIFEST_PATH, DEFAULT_SKILLS_DIR, normalizeSkillsDir, type Manifest, type Stack,
 } from "@metaobjectsdev/sdk/agent-context";
 import { assertKnownStackValues, resolveStack } from "../lib/detect-stack.js";
@@ -423,7 +424,14 @@ async function writeAgentContext(opts: InitOptions, result: InitResult): Promise
   // An explicit --skills-dir wins; otherwise the directory this project chose last time, so a
   // refresh never quietly moves the skills back to the default.
   const skillsDir = normalizeSkillsDir(opts.skillsDir ?? prior?.skillsDir ?? DEFAULT_SKILLS_DIR);
-  let assembled = assemble({ contentRoot: resolveAgentContextRoot(), stack, docsRef: docsRefForVersion(cliVersion()), skillsDir });
+  const contentRoot = resolveAgentContextRoot();
+  let assembled = assemble({ contentRoot, stack, docsRef: docsRefForVersion(cliVersion()), skillsDir });
+  // The always-on file points at the agent pages only when the project's last `gen` wrote one.
+  const pagesSection = renderAgentPagesSection(
+    readFileSyncWrap(join(contentRoot, "templates", AGENT_PAGES_TEMPLATE), "utf8"),
+    wiredAgentPages(opts.cwd),
+  );
+  assembled = assembled.map((f) => (f.path === ALWAYS_ON_PATH ? { ...f, contents: withAgentPagesSection(f.contents, pagesSection) } : f));
   if (opts.noSkills) assembled = assembled.filter((f) => !f.path.startsWith(`${skillsDir}/`));
 
   const generatedBy = cliVersion();

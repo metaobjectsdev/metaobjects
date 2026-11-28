@@ -527,8 +527,8 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
     "requirements": GeneratorEntry(
         name="requirements",
         description=(
-            "The requirement ledger as documentation: requirements.md for people and "
-            "requirements.toon for tools (shared Mustache templates). No requirement.* node, no file."
+            "The requirement ledger as requirements.toon, for tools (a shared Mustache template over "
+            "the docs view); people read it in the explorer (docs-site). No requirement.* node, no file."
         ),
         tier="neutral",
         layer="docs",

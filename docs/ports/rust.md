@@ -37,7 +37,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Report shapes | `metaobjects::report_shape::report_shape` derives an `object.report`'s fields (FR-044 Table B, with Table C's `required`): each dimension and measure, its subtype, and the `@of` field it takes its type from. It byte-matches `fixtures/persistence-conformance/report-shapes.json`, as every port does. |
 | Docs view | `metaobjects::docs_view::build` builds the port-neutral docs view (`docs/features/docs-view.md`) from the loaded model, with the requirement ledger, the generated files and the routes when it is given them. It byte-matches `fixtures/explorer-conformance/`, as every port does. |
 | Metadata routes | `metaobjects::meta_endpoint` holds the bodies of `GET /_meta` (`meta_json`) and `GET /_meta/docs` (`docs`, with its ETag and the `If-None-Match` check), framework-free, for the host to mount ([Metadata API](../features/metadata-api.md#rust--axum)). |
-| Code generation (`cargo meta`) | The run engine, thirteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, and two opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
+| Code generation (`cargo meta`) | The run engine, fifteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
 
 ## The command: `cargo meta`
 
@@ -70,8 +70,8 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 The generators a project runs are the list in `metaobjects.config.json` at the project root, the way the
 other ports choose theirs (`metaobjects.config.ts`, `codegen/Generators.cs`, the pom,
 `metaobjects.config.yaml`). `cargo meta init` writes every shipped generator but the opt-in
-ones: the transport, `service-routes`, which `cargo meta init --transport` adds, and the two docs
-generators, `metamodel-docs` and `docs-site`, which you add by name. Delete a line to stop running
+ones: the transport, `service-routes`, which `cargo meta init --transport` adds, and the four docs
+generators, `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, which you add by name. Delete a line to stop running
 one, and no eject is needed:
 
 ```json
@@ -81,10 +81,10 @@ one, and no eject is needed:
 The file takes that one key: a layer is only a generator, so there are no layer settings. An entry is a
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
-naming the options it takes). Of the shipped generators only the two docs generators take options
-(`metamodel-docs` takes `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer)), so
+naming the options it takes). Of the shipped generators only the docs generators take options
+(`metamodel-docs` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer)), so
 any other option fails the run, also a run `--generators` narrows to other generators. A project with
-no such file runs every generator but `service-routes`, `metamodel-docs` and `docs-site`, which run
+no such file runs every generator but `service-routes` and the four docs generators, which run
 only when they are listed: an HTTP server is a choice the project makes, not a default, and so are
 the metamodel reference pages and the model explorer. A generator that leaves the list has its files removed
 on the next `gen` (a file somebody edited is refused by name instead), and the run fails, naming the
@@ -486,6 +486,26 @@ refused. A credential field (one with a password view) is never written or retur
 An entity whose source has a read-only view beside its table (`source.rdb @kind: view` in the read
 role) is written to the table and read back through the view, so the fields that view derives
 (`origin.*`) are in every answer, a write's included.
+
+### `requirements` and `agent-docs`: the requirement and agent pages
+
+`requirements` writes the requirement ledger as `requirements.toon`, for tools; `agent-docs` writes
+`agent/requirements.md` (the node index and the embedded ledger) and the model-only `agent/schema.md`
+(tables, views, relationships and enums, without the SQL types, defaults, indexes and checks only the
+TypeScript migration engine knows; a reference node's table, view and relationships are left out,
+as another run's to generate). Both read the docs view alone and render the shared
+`templates/requirements/` and `templates/agent/` Mustache pages, so the bytes are every port's
+(`fixtures/docs-page-conformance/`, run by `tests/docs_page_conformance.rs`). A same-path file under
+the project's `templates/` wins. No `requirement.*` node, no requirement page; no table and no view,
+no schema page. The schema page says to change the schema with `meta migrate` when
+`.metaobjects/config.json` sets `migrate.dialect`. Nobody reads a human `requirements.md` any more:
+the explorer shows the ledger. `agent/ui.md` stays a TypeScript page.
+
+What is absent here: this port has no requirement ledger of its own (no `requirements.inherit`
+collection and no requirement gate in `cargo meta verify`, the RS-V2 work), so the pages list every
+requirement the view carries, an imported package's included, where a port with the ledger lists
+only those the collection counts. The project has no always-on agent file to point at the pages
+either: `cargo meta` scaffolds no agent context.
 
 ### `docs-site`: the model explorer
 

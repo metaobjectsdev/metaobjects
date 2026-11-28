@@ -359,8 +359,14 @@ interface ModelFacts {
   readonly enums: readonly AgentSchemaEnumRow[];
 }
 
-function modelFacts(root: MetaRoot, schema: AgentSchemaInput, columnNamingStrategy: ColumnNamingStrategy): ModelFacts {
-  const objects = root.objects();
+function modelFacts(
+  root: MetaRoot,
+  schema: AgentSchemaInput,
+  columnNamingStrategy: ColumnNamingStrategy,
+  inScope: ((fqn: string) => boolean) | undefined,
+): ModelFacts {
+  // A dependency's object the project did not take into scope is not the project's schema.
+  const objects = root.objects().filter((o) => inScope === undefined || inScope(o.resolutionKey()));
   // The qualified names the snapshot actually holds. An object whose physical name is not
   // one of these contributes nothing to the physical schema (an abstract base, a sourceless
   // value, an `@unmanaged` object) and must not appear on a page describing it —
@@ -471,6 +477,9 @@ export interface AgentSchemaPageOptions {
   readonly physical?: boolean;
   /** Where the template is resolved. Default: the package's own templates. */
   readonly provider?: Provider;
+  /** Keeps only the project's own objects (the run's `ctx.select`); a table or view a
+   *  dependency's object declares is left out. Default: every object. */
+  readonly inScope?: (fqn: string) => boolean;
 }
 
 /**
@@ -481,11 +490,18 @@ export function agentSchemaPageData(
   root: MetaRoot,
   input: AgentSchemaInput,
   columnNamingStrategy: ColumnNamingStrategy,
-  opts?: { readonly physical?: boolean },
+  opts?: { readonly physical?: boolean; readonly inScope?: (fqn: string) => boolean },
 ): AgentSchemaPageData | undefined {
-  if (input.tables.length === 0 && input.views.length === 0) return undefined;
+  const inScope = opts?.inScope;
+  const own = (t: { name: string; schema?: string | undefined }): boolean => {
+    const fqn = input.provenance.get(input.qualify(t));
+    return inScope === undefined || fqn === undefined || inScope(fqn);
+  };
+  const ownTables = input.tables.filter(own);
+  const ownViews = input.views.filter(own);
+  if (ownTables.length === 0 && ownViews.length === 0) return undefined;
   const physical = opts?.physical !== false;
-  const facts = modelFacts(root, input, columnNamingStrategy);
+  const facts = modelFacts(root, input, columnNamingStrategy, inScope);
 
   // The semantics nudge. A schema page carrying business meaning beside the columns is
   // worth more to a reader working from it than any format choice this page could make —
@@ -493,18 +509,18 @@ export function agentSchemaPageData(
   // snapshot already threads here to emit `COMMENT ON`. A model declaring none renders a
   // page of names with nothing to disambiguate them, and says so, because silently
   // omitting the highest-value content teaches an adopter that it does not exist.
-  const anyDescription = input.tables.some(
+  const anyDescription = ownTables.some(
     (t) =>
       (t.description !== undefined && t.description !== "") ||
       t.columns.some((c) => c.description !== undefined && c.description !== ""),
   );
-  const tables = [...input.tables]
+  const tables = [...ownTables]
     .sort((a, b) => compareCodeUnits(a.name, b.name))
     .map((table) => {
       const key = input.qualify(table);
       return tableOf(table, input, physical, input.provenance.get(key), facts.declaredBy.get(key) ?? new Map());
     });
-  const views = [...input.views]
+  const views = [...ownViews]
     .sort((a, b) => compareCodeUnits(a.name, b.name))
     .map((view): AgentSchemaView => {
       const key = input.qualify(view);
@@ -522,13 +538,13 @@ export function agentSchemaPageData(
     physical,
     dialect: physical ? input.dialect : "",
     hasMigrate: input.migrate,
-    descriptionNudge: !anyDescription && input.tables.length > 0,
+    descriptionNudge: !anyDescription && ownTables.length > 0,
     hasTables: tables.length > 0,
     tables,
     hasViews: views.length > 0,
     // A model with no report view must render exactly what it rendered before FR-044
     // (no-churn: `meta verify --codegen` would flag drift after an upgrade otherwise).
-    hasReportView: input.views.some((v) => facts.reportViews.has(input.qualify(v))),
+    hasReportView: ownViews.some((v) => facts.reportViews.has(input.qualify(v))),
     views,
     hasRelationships: facts.relationships.length > 0,
     relationships: facts.relationships,

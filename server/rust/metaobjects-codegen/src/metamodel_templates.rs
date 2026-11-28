@@ -1,4 +1,4 @@
-//! The shipped templates of the `metamodel-docs` generator: the shared `templates/metamodel/`
+//! The shipped templates of the `metamodel-docs`, `requirements` and `agent-docs` generators: the shared `templates/metamodel/`
 //! Mustache set every port renders, synced into this crate by `scripts/sync-doc-templates.sh`
 //! and embedded here, so an ejected copy of the generator (which cannot `include_str!` them
 //! from its own directory) reads them through [`shipped_template`].
@@ -8,6 +8,11 @@ use std::collections::BTreeMap;
 const INDEX: &str = include_str!("../templates/metamodel/index.md.mustache");
 const PROVIDERS: &str = include_str!("../templates/metamodel/providers.md.mustache");
 const TYPE_PAGE: &str = include_str!("../templates/metamodel/type-page.md.mustache");
+const REQUIREMENTS_MD: &str = include_str!("../templates/requirements/requirements.md.mustache");
+const REQUIREMENTS_TOON: &str =
+    include_str!("../templates/requirements/requirements.toon.mustache");
+const AGENT_REQUIREMENTS: &str = include_str!("../templates/agent/requirements.md.mustache");
+const AGENT_SCHEMA: &str = include_str!("../templates/agent/schema.md.mustache");
 const PROVIDER_DESCRIPTIONS: &str =
     include_str!("../templates/metamodel/provider-descriptions.json");
 
@@ -17,6 +22,10 @@ pub fn shipped_template(reference: &str) -> Option<&'static str> {
         "metamodel/index.md" => Some(INDEX),
         "metamodel/providers.md" => Some(PROVIDERS),
         "metamodel/type-page.md" => Some(TYPE_PAGE),
+        "requirements/requirements.md" => Some(REQUIREMENTS_MD),
+        "requirements/requirements.toon" => Some(REQUIREMENTS_TOON),
+        "agent/requirements.md" => Some(AGENT_REQUIREMENTS),
+        "agent/schema.md" => Some(AGENT_SCHEMA),
         _ => None,
     }
 }

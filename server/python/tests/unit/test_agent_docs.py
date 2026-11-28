@@ -206,3 +206,37 @@ def test_command_writes_into_out_and_refuses_an_unknown_stack(
     assert main(["agent-docs", "--server", "python", "--client", "tanstack", "--out", str(tmp_path / "no")]) == 2
     assert "python-react-tanstack" in capsys.readouterr().err
     assert not (tmp_path / "no").exists()
+
+
+# --- the always-on pointer at the agent pages (fixtures/agent-pages-pointer/) ---------------
+
+POINTER_CASES = REPO_ROOT / "fixtures/agent-pages-pointer/cases"
+
+
+def _pages_template() -> str:
+    tree = load_shipped()
+    return (tree.root / "files" / str(tree.manifest["agentPagesTemplate"])).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("case", sorted(p.name for p in POINTER_CASES.iterdir() if p.is_dir()))
+def test_agent_pages_section_matches_the_corpus(case: str) -> None:
+    from metaobjects.agent_context.agent_pages import render_agent_pages_section, wired_agent_pages
+
+    expected = (POINTER_CASES / case / "expected-section.md").read_text(encoding="utf-8")
+    assert render_agent_pages_section(_pages_template(), wired_agent_pages(POINTER_CASES / case)) == expected
+
+
+def test_the_pointer_lands_above_the_rules_and_an_empty_section_changes_nothing(tmp_path: Path) -> None:
+    import shutil
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    run_agent_docs(servers=["python"], clients=[], out=plain, version=RELEASE)
+    wired = tmp_path / "wired"
+    shutil.copytree(POINTER_CASES / "wired" / ".metaobjects", wired / ".metaobjects")
+    run_agent_docs(servers=["python"], clients=[], out=wired, version=RELEASE)
+    before = (plain / ".metaobjects/AGENTS.md").read_text(encoding="utf-8")
+    after = (wired / ".metaobjects/AGENTS.md").read_text(encoding="utf-8")
+    section = (POINTER_CASES / "wired" / "expected-section.md").read_text(encoding="utf-8")
+    at = before.index("\n## Rules\n") + 1
+    assert after == before[:at] + section + before[at:]

@@ -56,6 +56,7 @@ import {
   type DocsViewSlice,
   type DocsViewStatusCount,
 } from "./types.js";
+import { buildStorage } from "./storage.js";
 
 export interface DocsViewInput {
   /** The loaded, resolved model. */
@@ -660,6 +661,14 @@ export function buildDocsView(input: DocsViewInput): DocsView {
     requirements,
     advisories,
     slices: slicesOf(b, nodes, requirements),
+    storage: buildStorage(b.root, {
+      node: (md) => b.linkTo(md, md.name),
+      member: (owner, field) => {
+        const top = b.canonical.get(owner);
+        const row = top?.children.find((c) => c.md === field);
+        return row === undefined ? null : b.link(row);
+      },
+    }),
   };
 }
 

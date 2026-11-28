@@ -252,6 +252,33 @@ pub const REFERENCES: &[Reference] = &[
         source: include_str!("metamodel_docs.rs"),
     },
     Reference {
+        name: "requirements",
+        tier: "neutral",
+        opt_in: true,
+        package_only: false,
+        layer: "docs",
+        module: "requirements_docs",
+        type_name: "RequirementsGenerator",
+        needs: &[],
+        summary: "the requirement ledger as requirements.toon, for tools, read off the docs \
+                  view (templates/requirements/ in the project wins)",
+        source: include_str!("requirements_docs.rs"),
+    },
+    Reference {
+        name: "agent-docs",
+        tier: "neutral",
+        opt_in: true,
+        package_only: false,
+        layer: "docs",
+        module: "agent_docs",
+        type_name: "AgentDocsGenerator",
+        needs: &[],
+        summary: "pages for a coding agent: agent/requirements.md (node index and ledger) and \
+                  the model-only agent/schema.md, read off the docs view (templates/agent/ in \
+                  the project wins; agent/ui.md stays TypeScript)",
+        source: include_str!("agent_docs.rs"),
+    },
+    Reference {
         name: "docs-site",
         tier: "neutral",
         opt_in: true,

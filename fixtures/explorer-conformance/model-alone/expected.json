@@ -702,5 +702,158 @@
         "acme::library::Book"
       ]
     }
-  ]
+  ],
+  "storage": {
+    "physical": false,
+    "dialect": "",
+    "tables": [
+      {
+        "name": "authors",
+        "schema": "",
+        "declaredBy": {
+          "label": "Author",
+          "id": "acme::library::Author",
+          "path": "model/acme/library/Author.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Author",
+            "id": "acme::library::Author",
+            "path": "model/acme/library/Author.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Author.id",
+              "id": "acme::library::Author.id",
+              "path": "model/acme/library/Author.html#m-id",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "name",
+            "field": {
+              "label": "Author.name",
+              "id": "acme::library::Author.name",
+              "path": "model/acme/library/Author.html#m-name",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      },
+      {
+        "name": "books",
+        "schema": "",
+        "declaredBy": {
+          "label": "Book",
+          "id": "acme::library::Book",
+          "path": "model/acme/library/Book.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Book",
+            "id": "acme::library::Book",
+            "path": "model/acme/library/Book.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Book.id",
+              "id": "acme::library::Book.id",
+              "path": "model/acme/library/Book.html#m-id",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "title",
+            "field": {
+              "label": "Book.title",
+              "id": "acme::library::Book.title",
+              "path": "model/acme/library/Book.html#m-title",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "author_id",
+            "field": {
+              "label": "Book.authorId",
+              "id": "acme::library::Book.authorId",
+              "path": "model/acme/library/Book.html#m-authorId",
+              "kind": "field.uuid",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "author_id"
+            ],
+            "refTable": "authors",
+            "refColumns": [
+              "id"
+            ],
+            "name": null,
+            "onDelete": null,
+            "onUpdate": null
+          }
+        ],
+        "indexes": null,
+        "checks": null
+      }
+    ],
+    "views": []
+  }
 }

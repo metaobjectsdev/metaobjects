@@ -189,6 +189,8 @@ const BARREL = `${OUT}/index.ts`;
 /** The agent UI page, which `agent-docs` writes when the run also wires the client tier. It
  *  is one page for the whole model, so a served report adds its section to it. */
 const AGENT_UI_PAGE = `${OUT}/agent/ui.md`;
+/** The model-only schema page (no dialect in this run): a served report adds its view. */
+const AGENT_SCHEMA_PAGE = `${OUT}/agent/schema.md`;
 /** The OpenAPI document, one for the whole model, so a served report adds to it. */
 const OPENAPI_DOC = `${OUT}/openapi.json`;
 /** The client UI generators that emit NOTHING for a report: a report has a list hook and no
@@ -408,7 +410,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     expect(expected["<threw>"]).toBeUndefined();
     expect(actual["<threw>"]).toBeUndefined();
     expect(Object.keys(expected).length).toBeGreaterThan(10);
-    expectOnlyAdds(expected, actual, Object.values(ADDED_FOR_WITH).flat(), [AGENT_UI_PAGE, OPENAPI_DOC, ...Object.values(SERVICE_GROWS).flat()]);
+    expectOnlyAdds(expected, actual, Object.values(ADDED_FOR_WITH).flat(), [AGENT_UI_PAGE, AGENT_SCHEMA_PAGE, OPENAPI_DOC, ...Object.values(SERVICE_GROWS).flat()]);
     // The agent UI page moves by the served report's section alone: every line it had is
     // still there, in order, and the section names the report.
     const before = expected[AGENT_UI_PAGE]!.split("\n");
@@ -418,6 +420,10 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     expect(kept).toBe(before.length);
     expect(after.filter((l) => !before.includes(l)).join("\n")).toContain("StoreTotals");
     for (const name of SOURCELESS_REPORTS) expect(actual[AGENT_UI_PAGE]).not.toContain(name);
+    // The schema page gains the served report's view, and nothing names a sourceless one.
+    expect(actual[AGENT_SCHEMA_PAGE]).toContain("`v_store_totals`");
+    expect(expected[AGENT_SCHEMA_PAGE]).not.toContain("v_store_totals");
+    for (const name of SOURCELESS_REPORTS) expect(actual[AGENT_SCHEMA_PAGE]).not.toContain(name);
     // In the full suite the barrel re-exports the report's modules.
     expect(actual[BARREL]).toContain("StoreTotals");
     expect(expected[BARREL]).not.toContain("StoreTotals");

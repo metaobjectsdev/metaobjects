@@ -3,6 +3,7 @@
   "docsRef": "main",
   "docsLinkPrefix": "https://github.com/metaobjectsdev/metaobjects/blob/",
   "skillsDir": ".claude/skills",
+  "agentPagesTemplate": "5497499d5dddc2cc.md",
   "stacks": [
     {
       "id": "typescript",

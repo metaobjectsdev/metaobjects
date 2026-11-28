@@ -330,20 +330,20 @@
       "ports": ["typescript"]
     },
     "requirements": {
-      "concept": "The requirement ledger as documentation: requirements.md for people and requirements.toon for tools.",
+      "concept": "The requirement ledger as requirements.toon, for tools; people read it in the explorer (docs-site).",
       "tier": "neutral",
       "layer": "docs",
-      "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9). A project that declares no requirement.* node gets no file.",
+      "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9). A project that declares no requirement.* node gets no file. Every port renders the shared templates/requirements/ Mustache page over its docs view, gated by fixtures/docs-page-conformance/; the human requirements.md page was retired in 1.3.0.",
       "eject": "full",
-      "ports": ["typescript", "python"]
+      "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "agent-docs": {
       "concept": "Pages written for a coding agent working in the project: the schema, the UI surface and the requirements.",
       "tier": "neutral",
       "layer": "docs",
-      "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9).",
+      "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9). Every port renders agent/requirements.md and the model-only agent/schema.md from the shared templates/agent/ Mustache pages over its docs view, gated by fixtures/docs-page-conformance/; agent/ui.md and the physical schema (SQL types, defaults, indexes) are TypeScript's.",
       "eject": "full",
-      "ports": ["typescript", "python"]
+      "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "metamodel-docs": {
       "concept": "The reference of the built-in metamodel: every type, subtype and attribute the build registers, by provider.",

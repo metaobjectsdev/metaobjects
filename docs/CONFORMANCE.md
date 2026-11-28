@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **48 shared conformance corpora** under
+The MetaObjects standard ships **49 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -54,8 +54,9 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | — |
 | [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | — |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) | 6 | ✓ (the emitter is TS-owned) | — | — | — | — | — |
+| [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | — (`metaobjects:agent-docs` runs the Node CLI) | — | — (`dotnet meta agent-docs` runs the Node CLI) | ✓ | — (no agent-context scaffold) |
 | [`fixtures/list-query-conformance/`](../fixtures/list-query-conformance/) (how a list route reads its query string: filter tree, search, sort, page, or the named 400) | 95 cases | ✓ (reference; the source of the expected answers) | planned (R-JV) | planned (R-KT) | ✓ (`ListQueryConformanceTests`) | planned (R-PY) | ✓ (`list_query_conformance.rs`, the parser `meta_http` ships) |
-| [`fixtures/docs-page-conformance/`](../fixtures/docs-page-conformance/) (the requirements pages and the model-only schema page: each page's data and bytes) | 4 cases | ✓ (reference; the source of the expected bytes) | planned | planned (through Java) | ✓ | planned | planned (G-RS-1) |
+| [`fixtures/docs-page-conformance/`](../fixtures/docs-page-conformance/) (the requirement pages and the model-only schema page, built from the docs view: each page's rows, data and bytes) | 4 cases | ✓ (reference; the source of the expected bytes) | ✓ (`DocsPageConformanceTest`) | ✓ (through Java: the Kotlin generators call the JVM page builder) | ✓ | ✓ | ✓ (rows from the view; no requirement ledger, RS-V2) |
 | [`fixtures/metamodel-docs/`](../fixtures/metamodel-docs/) (the vocabulary reference pages: each page's data and bytes, shared `templates/metamodel/`) | 1 (23 pages) | ✓ (reference; the source of the expected bytes) | ✓ (`MetamodelDocsCorpusTest`) | ✓ (through Java's builder and emitter) | ✓ (`MetamodelDocsTests`) | ✓ (`test_metamodel_docs_conformance.py`) | ✓ (`tests/metamodel_docs.rs`) |
 | [`fixtures/fmt-conformance/`](../fixtures/fmt-conformance/) (#304 — `meta fmt`) | 13 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — (no `fmt`) |
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
@@ -108,7 +109,7 @@ the contracts and the conformance corpora this repository runs against every por
   `jinja-render-conformance/` and `jinja-verify-conformance/` (the Jinja engine and its
   payload check, Python and TypeScript only, ADR-0061),
   `persistence-conformance/` (runtime reads and writes, and the migration scenarios of
-  the TypeScript reference helper), `agent-context-conformance/`, `metamodel-docs/`, `fmt-conformance/`
+  the TypeScript reference helper), `agent-context-conformance/`, `agent-pages-pointer/`, `metamodel-docs/`, `fmt-conformance/`
   (the canonical serializer, surfaced per-file — ADR-0034's "canonical format" is core),
   `field-lint-conformance/` (the advisory field lint every port's `verify` prints),
   `model-lint-conformance/` (the advisory overlay, node-name and deprecated-reference lints),
@@ -833,16 +834,32 @@ REST-standard work lands, and each port's change flips its own entry. The decisi
 All 4 cases → [features/requirements.md](features/requirements.md) (the documentation
 surfaces) and [features/templates-and-payloads.md](features/templates-and-payloads.md) (the
 shared templates). Each case is a model under `input/` and, under `expected/`, every page it
-yields (`requirements.md`, `requirements.toon`, `agent/requirements.md`, the model-only
-`agent/schema.md`) plus the data each page's shared template is fed and, under `rows/`, the
-ledger and model-only schema rows that data is built from (the shapes the docs site reuses). The TypeScript
-builders are the source of the expected bytes. The corpus README writes down what a
-non-TypeScript schema page contains and what it leaves out.
+yields (`requirements.toon`, `agent/requirements.md`, the model-only `agent/schema.md`) plus the
+data each page's shared template is fed and, under `rows/`, the ledger and model-only schema
+rows that data is built from (the shapes the docs site reuses). Every builder reads the docs view
+alone, its `storage` section included, so no port walks the model for a page. The TypeScript
+builders are the source of the expected bytes. The human `requirements.md` page is retired: the
+explorer shows the ledger. The corpus README writes down what a model-only schema page contains
+and what it leaves out.
 
-**Held to it:** `server/typescript/packages/cli/test/docs-page-conformance.test.ts` and
-`server/python/tests/conformance/test_docs_page_conformance.py` (rows, page data, then bytes;
-the Python builders derive the schema rows from the model with the port's own naming helpers).
-The C#, Java (Kotlin through Java) and Rust page generators are planned.
+**Held to it, in every port** (rows, page data, then bytes, and the set of files written):
+`server/typescript/packages/cli/test/docs-page-conformance.test.ts`,
+`server/csharp/MetaObjects.Codegen.Tests/DocsPageConformanceTests.cs`,
+`server/java/codegen-base/src/test/java/com/metaobjects/docs/pages/DocsPageConformanceTest.java`
+(Kotlin's generators call the same JVM page builder),
+`server/python/tests/conformance/test_docs_page_conformance.py` and
+`server/rust/metaobjects-codegen/tests/docs_page_conformance.rs`. Rust has no requirement ledger
+of its own (RS-V2), so its pages list every requirement the view carries.
+
+### `fixtures/agent-pages-pointer/` (3 cases)
+
+All 3 cases → [features/cli.md](features/cli.md#agent-context-scaffold). Each case is a project
+root and the section the always-on `.metaobjects/AGENTS.md` gains above `## Rules`: the agent
+pages the committed `.metaobjects/.gen-state/.hashes/` record, in a fixed order, and nothing at
+all when none is recorded. **Held to it:**
+`server/typescript/packages/sdk/test/agent-context/agent-pages.test.ts` and
+`server/python/tests/unit/test_agent_docs.py`, the two ports that write the always-on file. C#
+and Java hand `agent-docs` to the Node CLI, and Rust scaffolds no agent context.
 
 ### `fixtures/requirement-test-identity-conformance/` (27 cases)
 

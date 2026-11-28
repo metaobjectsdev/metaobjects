@@ -55,6 +55,8 @@
     <EmbeddedResource Include="Generators/ReportExportGenerator.cs" />
     <EmbeddedResource Include="Generators/ApiDocsGenerator.cs" />
     <EmbeddedResource Include="Generators/MetamodelDocsGenerator.cs" />
+    <EmbeddedResource Include="Generators/RequirementsGenerator.cs" />
+    <EmbeddedResource Include="Generators/AgentDocsGenerator.cs" />
     <!-- Emitters handed over with the generators above (their `Companions`). -->
     <EmbeddedResource Include="Generators/ExtractDelegateEmitter.cs" />
     <EmbeddedResource Include="Generators/Fr010FieldMapping.cs" />
@@ -64,6 +66,7 @@
     <EmbeddedResource Include="Generators/OutputFormatSpecEmitter.cs" />
     <EmbeddedResource Include="Generators/ReverseFinders.cs" />
     <EmbeddedResource Include="Docs/XmlDocBuilder.cs" />
+    <EmbeddedResource Include="Docs/DocsViewPages.cs" />
     <EmbeddedResource Include="ApiDocs/CSharpApiModel.cs" />
     <EmbeddedResource Include="ApiDocs/CSharpApiModelBuilder.cs" />
     <EmbeddedResource Include="ApiDocs/CSharpApiDocsRenderer.cs" />
@@ -78,6 +81,8 @@
   <!-- The shared metamodel-docs templates (synced from templates/metamodel/ by scripts/sync-doc-templates.sh). -->
   <ItemGroup>
     <EmbeddedResource Include="Templates/metamodel/*" LogicalName="MetaObjects.Codegen.Templates.metamodel.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates/requirements/*" LogicalName="MetaObjects.Codegen.Templates.requirements.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates/agent/*" LogicalName="MetaObjects.Codegen.Templates.agent.%(Filename)%(Extension)" />
   </ItemGroup>
   <!--
     The HELPER RUNTIME (HelperRuntime.cs): the MetaObjects.AspNetCore files generated routes import.

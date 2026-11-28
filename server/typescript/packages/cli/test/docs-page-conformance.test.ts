@@ -20,21 +20,24 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { InMemoryStringSource, MetaDataLoader, physicalNamingOf } from "@metaobjectsdev/metadata";
+import { buildDocsView, InMemoryStringSource, MetaDataLoader, physicalNamingOf } from "@metaobjectsdev/metadata";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { resolveSchemaConventions } from "@metaobjectsdev/migrate-ts";
 import {
   agentRequirementsPageData,
   agentSchemaPageData,
+  agentSchemaPageDataFromView,
   renderAgentRequirementsPage,
   renderAgentSchemaPage,
-  renderRequirementsMarkdown,
   renderRequirementsToon,
   requirementRows,
+  requirementRowsFromView,
   requirementsLedgerData,
   requirementsToonData,
   schemaInputFromRows,
   schemaRows,
+  schemaRowsFromView,
+  renderAgentSchemaPageFromView,
 } from "@metaobjectsdev/codegen-ts";
 import { buildAgentSchemaInput } from "../src/lib/agent-schema.js";
 
@@ -55,11 +58,14 @@ async function outputsOf(root: MetaRoot, migrate: boolean): Promise<Map<string, 
   const out = new Map<string, string>();
   const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
-  const rows = requirementRows(root);
+  // Every page starts from the docs view: the rows each port reads off its own view.
+  const view = buildDocsView({ root });
+  const rows = requirementRowsFromView(view);
+  expect(requirementRows(root)).toEqual(rows);
   if (rows.length > 0) {
-    out.set("requirements.md", renderRequirementsMarkdown(rows));
     out.set("requirements.toon", renderRequirementsToon(rows));
-    out.set("data/requirements.md.json", json(requirementsLedgerData(rows)));
+    // The ledger agent/requirements.md embeds: the requirements template in its embedded form.
+    out.set("data/ledger.md.json", json(requirementsLedgerData(rows, { embedded: true })));
     out.set("data/requirements.toon.json", json(requirementsToonData(rows)));
     // The rows layer (D0a): what both requirements pages, and the docs site, are built from.
     out.set("rows/requirements.json", json(rows));
@@ -82,14 +88,20 @@ async function outputsOf(root: MetaRoot, migrate: boolean): Promise<Map<string, 
     const naming = physicalNamingOf(root).columns;
     const data = agentSchemaPageData(root, schema, naming, { physical: false });
     if (data !== undefined) {
-      out.set("agent/schema.md", renderAgentSchemaPage(root, schema, naming, { physical: false }));
-      out.set("data/agent-schema.md.json", json(data));
-      // The rows layer (D0a). The page data must follow from the rows and the model alone:
-      // that is all a port without the expected schema has.
+      // The rows layer (D0a), from the expected schema; the view's storage must say the same.
       const rowsLayer = schemaRows(schema);
-      out.set("rows/schema.json", json(rowsLayer));
+      expect(schemaRowsFromView(view)).toEqual(JSON.parse(JSON.stringify(rowsLayer)));
       expect(agentSchemaPageData(root, schemaInputFromRows(rowsLayer, migrate), naming, { physical: false })).toEqual(data);
     }
+  }
+  // What every port writes: the page built from the view alone.
+  const fromView = agentSchemaPageDataFromView(view, migrate);
+  if (fromView !== undefined) {
+    expect(JSON.parse(JSON.stringify(fromView))).toEqual(JSON.parse(JSON.stringify(agentSchemaPageData(root, schema!, physicalNamingOf(root).columns, { physical: false }))));
+    out.set("agent/schema.md", renderAgentSchemaPageFromView(view, migrate));
+    out.set("data/agent-schema.md.json", json(fromView));
+    out.set("rows/schema.json", json(schemaRowsFromView(view)));
+    expect(out.get("agent/schema.md")).toBe(renderAgentSchemaPage(root, schema!, physicalNamingOf(root).columns, { physical: false }));
   }
   return out;
 }

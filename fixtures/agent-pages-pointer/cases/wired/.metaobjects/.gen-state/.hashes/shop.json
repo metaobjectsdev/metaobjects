@@ -1,0 +1,12 @@
+{
+  "docs/api/AGENT-API.md": {
+    "hash": "6666666666666666666666666666666666666666666666666666666666666666",
+    "generatedBy": "api-docs",
+    "sourceNode": "shop"
+  },
+  "generated/shop/src/order.rs": {
+    "hash": "7777777777777777777777777777777777777777777777777777777777777777",
+    "generatedBy": "entity",
+    "sourceNode": "shop::Order"
+  }
+}

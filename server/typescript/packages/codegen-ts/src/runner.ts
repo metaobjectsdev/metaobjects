@@ -162,7 +162,8 @@ export interface RunGenOpts {
    * Builds the physical schema `agent/schema.md` describes, with the project's dialect and
    * column naming. codegen-ts cannot build it (the schema builder is `migrate-ts`'s), so the
    * caller that can supplies it; the runner calls it at most once, and only when a generator
-   * asks (`ctx.docs.agentSchema`). Absent: `agentDocsFile()` writes no schema page.
+   * asks (`ctx.docs.agentSchema`). Absent: `agentDocsFile()` writes the model-only
+   * `agent/schema.md` built from the docs view, and the view's physical storage facts stay null.
    */
   agentSchema?: () => AgentSchemaInput | undefined;
   /** Threaded onto `GenContext.schemaSettings`; see there. */
