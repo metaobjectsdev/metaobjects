@@ -187,7 +187,7 @@ Universal web client (`client/web/packages/`): `@metaobjectsdev/runtime-web`, `@
 All published to Maven Central under `com.metaobjects:*` at `8.3.0`:
 
 - `metaobjects-metadata`, `metaobjects-metadata-ktx`
-- `metaobjects-codegen-base`, `metaobjects-codegen-mustache`, `metaobjects-codegen-spring`, `metaobjects-codegen-kotlin`, `metaobjects-codegen-plantuml`
+- `metaobjects-codegen-base`, `metaobjects-codegen-spring`, `metaobjects-codegen-kotlin`, `metaobjects-codegen-plantuml`
 - `metaobjects-render`
 - `metaobjects-om`, `metaobjects-omdb`
 - `metaobjects-dynamic-core`, `metaobjects-core-spring`

@@ -548,7 +548,7 @@ The token alone decides only when no manifest is configured, which `mvn metaobje
 never does (an embedder driving a generator directly can).
 
 **Output that cannot carry the `GENERATED` token takes the unmarked path.** User-supplied
-templates (`TemplateScopeGenerator`, `MustacheTemplateGenerator`), the api, HTML, JSON and
+templates (`TemplateScopeGenerator`), the api, HTML, JSON and
 PlantUML documentation pages and the `META-INF/services` registration (a bare fully-qualified
 name, with nowhere to put a token) are recorded in the manifest like every other generated file.
 An unchanged file is not rewritten, and a hand edit is refused by name. The one difference is
@@ -1136,15 +1136,20 @@ naming and type-mapping tables, the model walks and the loader. A table that dec
 or a type is a question about the model, and the generators, the docs and the runtime must
 agree on it, so it stays one packaged, public copy.
 
-**A copy you ejected before this release** keeps running. It imports the emitters from the
-paths they had (`metaobjects.codegen.fr010_field_mapping`,
-`metaobjects.codegen.generators.m2m_codegen` and the others in the CHANGELOG), and each of
-those is now a deprecated alias of the module in `metaobjects.codegen.runtime`, so your copy
-calls the packaged emitter exactly as before and a `DeprecationWarning` names the new path.
-`metaobjects gen --list` marks it `DIFFERS: N behind`. To own the emitters, eject the same name
-into a scratch directory (`metaobjects eject <name> --root <scratch>`), copy the `runtime/`
-files over into `codegen/runtime/`, and change your imports to the relative form the new copy
-uses (`from ..runtime import fr010_field_mapping as fm`).
+**A copy you ejected before 1.1.0** imports the emitters from the paths they had
+(`metaobjects.codegen.fr010_field_mapping`, `metaobjects.codegen.generators.m2m_codegen` and
+the others in the CHANGELOG). Those paths were deprecated aliases of the modules in
+`metaobjects.codegen.runtime` from 1.1.0, and 1.3.0 removes them, so such a copy fails with
+`ImportError` (or its subclass `ModuleNotFoundError`) until you change each import to its
+`metaobjects.codegen.runtime` path. For `output-parser` that is not enough: the old copy calls
+`nested_mirror_dataclasses`, `nested_mappers` and `delegate_helpers`, which 1.3.0 removes.
+Re-eject it, or move it to `write_nested_mirror_dataclasses`, `write_nested_mappers` and
+`write_delegate_helpers`, which take a code writer and write into it.
+`metaobjects gen --list` marks an old copy `DIFFERS: N behind`. To own the emitters, eject the
+same name into a scratch directory (`metaobjects eject <name> --root <scratch>`), copy the
+`runtime/` files over into `codegen/runtime/`, and change your imports to the relative form the
+new copy uses (`from ..runtime import fr010_field_mapping as fm`). An `output-parser` copy you
+keep also needs those three calls moved.
 
 **An existing `shared_predicates.py` needs two new functions.** `routes` now reads
 `is_read_only_routed` from it, and `api-docs` reads that and `emits_writable_router`. A
@@ -1275,7 +1280,8 @@ field, a constructor or an accessor, edit the writer. You subclass nothing. `-Dl
 `entity` one verdict over all seven files.
 
 What stays in the package holds no emit: `MultiFileDirectGeneratorBase` (the
-one-file-per-object loop), `FileDirectWriter` (indentation and `println`) and
+one-file-per-object loop), the code writer (`CodeWriter`, `JavaWriter`, `WriterOptions`: the
+writers say what each line holds and it lays the lines out, ADR-0063) and
 `GeneratedFileWriter` (the write guard: the hash manifest decides, and a file with no record
 and no `GENERATED` marker is left alone).
 `entity` writes no extractors; those are the `extractor` generator's, below.
@@ -1566,7 +1572,7 @@ have no edits of your own (`-Dlist` says `identical`), re-eject with `-Dforce`.
 
 `-Dport` is needed only when a name exists in both ports and your project's dependencies
 do not say which. Every Kotlin generator is ejectable. Every Java generator is too, except
-`template` and the deprecated `mustache`. `template` is the Mustache primitive: the template you
+`template` (the old `mustache` generator was removed in 1.3.0; `template` replaces it). `template` is the Mustache primitive: the template you
 supply is its emit logic, so the generator has none of its own to hand over. That holds in every
 port that ships it.
 

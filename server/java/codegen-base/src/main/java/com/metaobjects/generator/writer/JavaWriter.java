@@ -23,6 +23,7 @@ import java.util.TreeSet;
 public class JavaWriter extends CodeWriter {
 
   private static final String JAVA_LANG = "java.lang";
+  private static final String ON_DEMAND = "*";
 
   /** Simple name to the fully qualified name that owns it, so one name cannot come from two types. */
   protected final Map<String, String> locals = new TreeMap<>();
@@ -80,9 +81,14 @@ public class JavaWriter extends CodeWriter {
    * Reference a type by its fully qualified name; returns the name to write (its simple name).
    * A type in {@code java.lang} or in this file's package imports nothing. A nested type
    * ({@code java.util.Map.Entry}) is imported as written and written by its last segment.
+   * An on-demand import ({@code java.util.*}) is imported as written and claims no name.
    */
   public String use(String qualifiedName) {
     String local = simpleName(qualifiedName);
+    if (local.equals(ON_DEMAND)) {
+      imports.add(qualifiedName);
+      return local;
+    }
     String owner = locals.get(local);
     if (owner != null && !owner.equals(qualifiedName)) {
       throw new WriterException(
@@ -95,9 +101,14 @@ public class JavaWriter extends CodeWriter {
 
   /**
    * Reference a static member by {@code pkg.Type.member}; returns the name to write (the member).
+   * An on-demand import ({@code pkg.Type.*}) is imported as written and claims no name.
    */
   public String useStatic(String qualifiedMember) {
     String member = simpleName(qualifiedMember);
+    if (member.equals(ON_DEMAND)) {
+      staticImports.add(qualifiedMember);
+      return member;
+    }
     String owner = staticLocals.get(member);
     if (owner != null && !owner.equals(qualifiedMember)) {
       throw new WriterException(

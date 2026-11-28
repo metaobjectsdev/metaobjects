@@ -368,6 +368,29 @@ def test_a_renderer_hook_replaces_one_test_and_receives_the_digest(tmp_path: Pat
     assert (recorded.disposition, recorded.tracked_by) == (None, ())
 
 
+def test_a_renderer_hooks_source_is_written_byte_for_byte(tmp_path: Path) -> None:
+    # The hook owns its text: a triple-quoted expectation with two blank lines and a line
+    # ending in spaces must reach the file unchanged, or the test it encodes changes meaning.
+    hook_source = (
+        'def _helper():\n    return 1\n\n\n'
+        'def test_custom():\n'
+        '    expected = """a  \n\n\nb"""\n'
+        '    assert expected.count("\\n") == 3'
+    )
+
+    def renderer(args: RequirementTestArgs) -> RenderedTest | None:
+        if args.identity.path != "Orders.Recorded":
+            return None
+        return RenderedTest(imports=(), source=hook_source + "\n")
+
+    files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=renderer)
+    source = files["requirements/test_acme_shop_requirements.py"]
+    assert hook_source in source
+    namespace: dict[str, Any] = {}
+    exec(compile(hook_source, "<hook>", "exec"), namespace)
+    namespace["test_custom"]()
+
+
 def test_a_hook_returning_none_keeps_the_default(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=lambda _a: None)
     assert files["requirements/test_acme_shop_requirements.py"] == WORKED_EXAMPLE
@@ -382,6 +405,22 @@ def test_the_hooks_imports_are_merged_deduplicated_and_sorted(tmp_path: Path) ->
     source = files["requirements/test_acme_shop_requirements.py"]
     assert "import importlib\n\nimport pytest\n\nimport abc\nimport json\n\n_WITNESS_MODULE" in source
     assert source.count("import abc") == 1 and source.count("import importlib") == 1
+    ast.parse(source, feature_version=(3, 9))
+
+
+def test_a_hooks_multi_line_and_newline_terminated_imports_are_written(tmp_path: Path) -> None:
+    # RenderedTest.imports are "complete import statements": Python lets one span lines.
+    parenthesized = "from os.path import (\n    basename,\n    dirname,\n)"
+
+    def renderer(args: RequirementTestArgs) -> RenderedTest:
+        return RenderedTest(
+            imports=(parenthesized, "import json\n"),
+            source=f"def test_{args.identity.witness_key}():\n    pass\n",
+        )
+
+    files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=renderer)
+    source = files["requirements/test_acme_shop_requirements.py"]
+    assert f"import pytest\n\n{parenthesized}\nimport json\n\n_WITNESS_MODULE" in source
     ast.parse(source, feature_version=(3, 9))
 
 

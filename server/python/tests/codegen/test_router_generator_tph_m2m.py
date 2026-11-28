@@ -43,6 +43,7 @@ import metaobjects.core_types  # noqa: F401  — side-effect: registers attr cla
 from metaobjects import MetaDataLoader
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.codegen.generators.router_generator import render_router
+from tests.codegen.layout_helpers import one_line
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
 
@@ -241,7 +242,7 @@ def _render() -> str:
     index = build_object_index(list(entities.values()))
     out = render_router(entities["Auth"], index)
     assert out is not None
-    return out
+    return one_line(out)
 
 
 def test_base_declared_m2m_mounted_at_base_path_with_no_subtype_gate() -> None:
@@ -249,7 +250,7 @@ def test_base_declared_m2m_mounted_at_base_path_with_no_subtype_gate() -> None:
     # path, so the handler body is a bare pass-through — no find_by_id gate.
     out = _render()
     assert '@router.get("/{auth_id}/tags")' in out
-    assert (
+    assert one_line(
         "def list_auth_tags(\n"
         "    auth_id: int,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
@@ -281,7 +282,7 @@ def _gated_body(
     *target_subtype*, when given, is the additional literal a TPH-target relation
     carries (FW-8 follow-up) — independent of the SOURCE-side gate above."""
     tail = f', "{target_subtype}"' if target_subtype is not None else ""
-    return (
+    return one_line(
         f'    if repo.find_by_id("{subtype}", {pk_param}) is None:\n'
         "        return []\n"
         f'    rows: list[Any] = render_wire(repo.find_related_{relation}("{subtype}", {pk_param}{tail}), '
@@ -327,7 +328,7 @@ def test_priority_tickets_target_discriminator_independent_of_source_gate() -> N
     # not the same value read twice.
     out = _render()
     assert '@router.get("/{auth_id}/priorityTickets")' in out
-    assert (
+    assert one_line(
         "def list_auth_priorityTickets(\n"
         "    auth_id: int,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"

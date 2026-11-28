@@ -56,6 +56,10 @@ def group(open_: str, items: "list[Piece] | tuple[Piece, ...]", close: str, pad:
 _ANY_LINE_BREAK = re.compile(r"\r\n?|\n")
 _NEWLINE = "\n"
 
+#: A two-space indent unit, for text laid out that way (a nested message line, YAML). The
+#: writer is the one place indentation is spelled, so a caller names this instead.
+TWO_SPACE_INDENT = "  "
+
 
 def flat(p: Piece) -> str:
     """A piece printed on one line."""
@@ -145,6 +149,18 @@ class CodeWriter:
                 self.blank()
             else:
                 self._put(ln[margin:])
+        return self
+
+    def verbatim(self, snippet: str) -> "CodeWriter":
+        """Source the generator did not author, such as what a project hook returns,
+        written exactly as given: no margin removed, no re-indent, no trailing whitespace
+        stripped and blank lines kept as they are. A pending blank-line request is honoured
+        before it."""
+        if not self._at_block_start:
+            self._out.extend([""] * self._want_blank)
+        self._want_blank = 0
+        self._at_block_start = False
+        self._out.extend(snippet.split(_NEWLINE))
         return self
 
     def to_string(self) -> str:

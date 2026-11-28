@@ -27,6 +27,7 @@ import pytest
 from metaobjects.cli import main
 from metaobjects.codegen import eject as owned
 from metaobjects.codegen.generator_registry import GENERATOR_REGISTRY
+from tests.codegen.layout_helpers import one_line
 
 REPO = Path(__file__).parents[4]
 FITNESS = REPO / "fixtures" / "persistence-conformance" / "canonical" / "meta.fitness.json"
@@ -192,9 +193,10 @@ def test_owned_output_differs_from_packaged_only_in_the_runtime_imports(tmp_path
     runtime = {Path("_runtime") / f"{m}.py" for m in RUNTIME_MODULES} | {Path("_runtime/__init__.py")}
     assert set(b) - set(a) == runtime
     # Import sorting moves the now-relative imports below the third-party block, so the
-    # comparison is over lines, not positions.
+    # comparison is over lines, not positions; and the writer breaks an import that stops
+    # fitting once its module path changes length, so those breaks are folded first.
     def lines(text: str) -> Counter[str]:
-        return Counter(ln for ln in text.splitlines() if ln.strip())
+        return Counter(ln for ln in one_line(text).splitlines() if ln.strip())
 
     for rel, text in a.items():
         assert lines(b[rel]) == lines(text.replace(f"from {INSTALLED_RUNTIME}.", "from ._runtime.")), rel

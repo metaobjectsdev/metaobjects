@@ -89,6 +89,14 @@ public class LayoutRatchetTest {
   }
 
   @Test
+  public void anIndentedPrintIsLayoutTypedWithoutALiteral() {
+    assertEquals(sorted(Kind.INDENTED_PRINT), kinds("println(true, \"return x;\");"));
+    assertEquals(sorted(Kind.INDENTED_PRINT), kinds("print(true, name);"));
+    assertEquals(List.of(), kinds("println(false, name);"));
+    assertEquals(List.of(), kinds("w.line(\"return x;\");"));
+  }
+
+  @Test
   public void a_newline_hidden_behind_a_constant_is_caught_where_it_is_used() {
     String source = "class F { static final String NL = \"\\n\"; String f() { return String.join(NL, rows); } }";
     List<Finding> found = LayoutAnalyzer.analyze("F.java", source);

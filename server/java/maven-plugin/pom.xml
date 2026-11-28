@@ -94,13 +94,15 @@
         </dependency>
         <dependency>
             <groupId>com.metaobjects</groupId>
-            <artifactId>metaobjects-codegen-mustache</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.metaobjects</groupId>
             <artifactId>metaobjects-codegen-plantuml</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <!-- EjectRuntimeRoundTripTest reads JSON with Jackson. It used to arrive through
+             metaobjects-codegen-mustache, removed in 1.3.0. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
         </dependency>
         <!-- The Java (codegen-spring) and Kotlin (codegen-kotlin) generators, the api-docs
              generators among them, which a pom lists in <generators> and

@@ -31,17 +31,17 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
-from metaobjects.codegen.constants import generated_header
-from metaobjects.codegen.format import ruff_format
+from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.generators.find_inbound import (
     inbound_templates,
     is_xml,
     response_shape,
 )
-from metaobjects.codegen.import_path import ModuleScope
+from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import local_name, pkg_of
+from metaobjects.codegen.writer import PyWriter, call, seq, str_lit
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.meta_data import MetaData
 
@@ -134,18 +134,12 @@ def render_output_parser(
     extracted_class = rde.mirror_name(payload)
     extract_lenient_fn = f"extract_lenient_{snake}"
 
-    lines: list[str] = [
-        generated_header(template_name, fqn),
-        "from __future__ import annotations\n",
-    ]
-
-    lines.append("from dataclasses import dataclass")
-    lines.append("")
-    lines.append("from metaobjects.render import (")
-    lines.append("    Format,")
-    lines.append("    ExtractOptions,")
-    lines.append("    ExtractionResult,")
-    lines.append(")")
+    w = PyWriter()
+    w.header(*generated_header_lines(template_name, fqn))
+    w.use_future()
+    w.use("dataclass", "dataclasses")
+    for name in ("Format", "ExtractOptions", "ExtractionResult"):
+        w.use(name, "metaobjects.render")
     # FR-010: the single metadata-driven extract path resolves the payload
     # MetaObject from a loaded MetaRoot and delegates to the runtime extract
     # (which assembles the FULL nested object graph reflection-free by reading
@@ -158,45 +152,36 @@ def render_output_parser(
     # no `MetaObject` import) — so exactly ONE of these two imports is emitted,
     # never both, keeping the generated module import-clean either way.
     if payload_name_collides:
-        lines.append("from metaobjects.naming_refs import resolve_object_ref")
+        w.use("resolve_object_ref", "metaobjects.naming_refs")
     else:
-        lines.append(
-            "from metaobjects.meta.core.object.meta_object import MetaObject"
-        )
-    lines.append(
-        "from metaobjects.meta.core.object.object_extract import extract_object"
-    )
-    lines.append("from metaobjects.meta.meta_root import MetaRoot")
-    lines.append("")
-
+        w.use("MetaObject", "metaobjects.meta.core.object.meta_object")
+    w.use("extract_object", "metaobjects.meta.core.object.object_extract")
+    w.use("MetaRoot", "metaobjects.meta.meta_root")
     # The model is imported ONLY by the strict tier — an XML reply's module would
     # otherwise carry an unused import (the tolerant tier's return type is the
     # all-nullable ``…Extracted`` mirror declared right here).
     if emit_strict:
-        lines.append(scope.import_object(payload))
-    lines.append("")
-    lines.append("")
+        use_import(w, scope.import_object(payload))
+
+    w.gap()
     if emit_strict:
-        lines.extend(
-            [
-                f"def {parse_fn}(text: str) -> {payload_class}:",
-                f'    """Parse an LLM response into a typed ``{payload_class}``.',
-                "",
-                "    Raises:",
-                "        pydantic.ValidationError: when the input does not match the schema.",
-                '    """',
-                f"    return {payload_class}.model_validate_json(text)",
-                "",
-                "",
-            ]
-        )
+        w.open(f"def {parse_fn}(text: str) -> {payload_class}:")
+        w.text(f'''
+            """Parse an LLM response into a typed ``{payload_class}``.
+
+            Raises:
+                pydantic.ValidationError: when the input does not match the schema.
+            """
+        ''')
+        w.line(f"return {payload_class}.model_validate_json(text)")
+        w.dedent()
+        w.gap()
 
     # FR-010 nested-AWARE extracted mirror: one ``<Vo>Extracted`` dataclass for the
     # response value object and every reachable nested one, each named after its value
     # object's model (ADR-0056 rule 3). The single (delegating) extract path returns it.
-    lines.extend(rde.nested_mirror_dataclasses(payload, root))
-    lines.append("")
-    lines.append("")
+    rde.write_nested_mirror_dataclasses(w, payload, root)
+    w.gap()
 
     # ---- Runtime-delegating extract (the single metadata-driven extract path) ----
     # The baked PAYLOAD_NAME is normally the resolved payload VO's SIMPLE name: the
@@ -211,85 +196,75 @@ def render_output_parser(
     # ``_payload_name_collides``). When it does, PAYLOAD_NAME bakes the FQN
     # (``resolution_key()``) and the lookup resolves via the canonical ADR-0042
     # ``resolve_object_ref`` (FQN-exact, load-order-independent) instead of the
-    # scan. A non-colliding payload keeps the bare name + the scan — byte-identical
-    # to pre-#228 output.
+    # scan. A non-colliding payload keeps the bare name + the scan.
     format_enum = "Format.XML" if is_xml(shape.format) else "Format.JSON"
     root_mapper = rde.mapper_name(payload)
     extract_lenient_with_fn = f"{extract_lenient_fn}_with_loader"
     baked_payload_name = (
         payload.resolution_key() if payload_name_collides else payload.name
     )
-    lines.append("#: Payload value-object name this parser extracts — resolved")
+    w.line("#: Payload value-object name this parser extracts — resolved")
     if payload_name_collides:
-        lines.append("#: against a loaded MetaRoot at runtime. ADR-0042 FQN (this")
-        lines.append("#: payload's bare name collides with a same-short-name")
-        lines.append("#: object elsewhere in the run).")
+        w.line("#: against a loaded MetaRoot at runtime. ADR-0042 FQN (this")
+        w.line("#: payload's bare name collides with a same-short-name")
+        w.line("#: object elsewhere in the run).")
     else:
-        lines.append("#: against a loaded MetaRoot at runtime.")
-    lines.append(f'PAYLOAD_NAME = "{baked_payload_name}"')
-    lines.append("")
-    lines.append("")
-    lines.extend(rde.nested_mappers(payload, root))
-    lines.append("")
-    lines.append("")
-    lines.extend(rde.delegate_helpers(rde.used_helpers(payload, root)))
-    lines.append("")
-    lines.append("")
-    lines.append(
-        f"def {extract_lenient_with_fn}("
-        "root: MetaRoot, text: str, opts: ExtractOptions | None = None"
-        f") -> ExtractionResult[{extracted_class}]:"
+        w.line("#: against a loaded MetaRoot at runtime.")
+    w.line(f"PAYLOAD_NAME = {str_lit(baked_payload_name)}")
+    w.gap()
+    rde.write_nested_mappers(w, payload, root)
+    w.gap()
+    rde.write_delegate_helpers(w, rde.used_helpers(payload, root))
+    w.gap()
+    w.open(
+        call(
+            f"def {extract_lenient_with_fn}",
+            ["root: MetaRoot", "text: str", "opts: ExtractOptions | None = None"],
+        ),
+        f" -> ExtractionResult[{extracted_class}]:",
     )
-    lines.append(
-        '    """Runtime-delegating tolerant best-effort extraction; never raises.'
+    w.doc(
+        "Runtime-delegating tolerant best-effort extraction; never raises.",
+        "FULLY populates nested-object and array-of-object components by",
+        "delegating to the metadata-driven runtime ``extract_object`` (which",
+        "assembles the whole graph reflection-free via the Phase A object",
+        "model, reading the live metadata directly), then maps the assembled",
+        f"graph into the typed ``{extracted_class}`` mirror.",
+        "",
+        f":param root: a loaded ``MetaRoot`` that declares the ``{payload.name}`` value-object.",
     )
-    lines.append("    FULLY populates nested-object and array-of-object components by")
-    lines.append("    delegating to the metadata-driven runtime ``extract_object`` (which")
-    lines.append("    assembles the whole graph reflection-free via the Phase A object")
-    lines.append("    model, reading the live metadata directly), then maps the assembled")
-    lines.append(f"    graph into the typed ``{extracted_class}`` mirror.")
-    lines.append("")
-    lines.append("    :param root: a loaded ``MetaRoot`` that declares the")
-    lines.append(f'                 ``{payload.name}`` value-object."""')
     if payload_name_collides:
         # ADR-0044 (#228) — PAYLOAD_NAME is a baked FQN; resolve it via the
         # canonical ADR-0042 package-local contract (FQN-exact here, so the
         # "" referrer package is inert) rather than a bare load-order-dependent
         # scan.
-        lines.append('    mo = resolve_object_ref(root, PAYLOAD_NAME, "")')
+        w.line('mo = resolve_object_ref(root, PAYLOAD_NAME, "")')
     else:
-        lines.append("    mo = None")
+        w.line("mo = None")
         # Emits a root-scan into generated code: root is the loader ROOT (never
         # extended, so own == effective) — ADR-0039 sanctioned own in emitted code.
-        lines.append("    for child in root.own_children():")
-        lines.append("        if (")
-        lines.append("            isinstance(child, MetaObject)")
-        lines.append("            and child.name == PAYLOAD_NAME")
-        lines.append("        ):")
-        lines.append("            mo = child")
-        lines.append("            break")
-    lines.append("    if mo is None:")
-    lines.append("        raise ValueError(")
-    lines.append(
-        f'            f"{extract_lenient_with_fn}: payload \'{{PAYLOAD_NAME}}\' not found "'
-    )
-    lines.append('            "in the supplied MetaRoot"')
-    lines.append("        )")
-    lines.append(
-        f"    outcome = extract_object(mo, text, {format_enum}, opts)"
-    )
-    lines.append(f"    data = {root_mapper}(outcome.data)")
-    lines.append("    return ExtractionResult(data=data, report=outcome.report)")
-    lines.append("")
-    lines.append("")
+        w.open("for child in root.own_children():")
+        w.open("if isinstance(child, MetaObject) and child.name == PAYLOAD_NAME:")
+        w.line("mo = child")
+        w.line("break")
+        w.dedent()
+        w.dedent()
+    w.open("if mo is None:")
+    w.open("raise ValueError(")
+    w.line(f'f"{extract_lenient_with_fn}: payload \'{{PAYLOAD_NAME}}\' not found "')
+    w.line('"in the supplied MetaRoot"')
+    w.close(")")
+    w.dedent()
+    w.line(f"outcome = extract_object(mo, text, {format_enum}, opts)")
+    w.line(f"data = {root_mapper}(outcome.data)")
+    w.line("return ExtractionResult(data=data, report=outcome.report)")
+    w.dedent()
+    w.gap()
     exported = [extract_lenient_with_fn, extracted_class, "PAYLOAD_NAME"]
     if emit_strict:
         exported.insert(0, parse_fn)
-    joined = ", ".join(f'"{n}"' for n in exported)
-    lines.append(f"__all__ = [{joined}]")
-
-    lines.append("")
-    return "\n".join(lines)
+    w.line("__all__ = ", seq([str_lit(n) for n in exported]))
+    return w.to_string()
 
 
 class OutputParserGenerator:
@@ -311,8 +286,7 @@ class OutputParserGenerator:
         ``template.prompt``. Defaults to :func:`render_output_parser` (the strict
         ``parse_*`` + the FR-010 tolerant ``extract_lenient_*`` twins). Override to
         pre/post-process the emitted source, or to replace the strict-parser /
-        lenient-extractor emission entirely. Output is byte-identical to the default
-        when not overridden."""
+        lenient-extractor emission entirely."""
         return render_output_parser(template, root, scope)
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
@@ -338,7 +312,7 @@ class OutputParserGenerator:
                         ctx.claims, ctx.config, pkg_of(tmpl),
                         f"{_snake_case(tmpl.name)}_response_parser", tmpl.resolution_key(),
                     ),
-                    content=ruff_format(content),
+                    content=content,
                     source_node=tmpl.resolution_key(),
                 )
             )

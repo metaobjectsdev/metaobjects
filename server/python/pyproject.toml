@@ -118,9 +118,9 @@ dev = [
     # imports pydantic to exercise the generated Pydantic models, so it must be here
     # or the CI `uv run pytest` collection fails with ModuleNotFoundError.
     "pydantic>=2.8",
-    # ruff is the Python codegen format pass (src/metaobjects/codegen/format.py); the
-    # cli-registry corpus runs codegen, so without ruff in the group `uv run pytest`
-    # fails at format time with "No module named ruff".
+    # ruff is not part of codegen (the generators lay out their own output, ADR-0063):
+    # the codegen-compile gate and the ejected-router test lint the emitted code with
+    # `ruff check` (F821, undefined names), so the group carries it for those tests.
     "ruff>=0.6",
     # The generated-router mypy gate (tests/codegen/test_router_mypy_strict.py) type-checks
     # the emitted FastAPI routers under `mypy --strict`. The framework those routers import

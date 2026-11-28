@@ -17,21 +17,16 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
 from metaobjects.codegen.runtime.decimal_wire import (
     WireOutput,
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel
+from typing import Annotated, Any, Protocol
 
 from .live_intro_programs_filter_allowlist import (
     LIVEINTROPROGRAMS_FILTER_FIELDS,
@@ -48,12 +43,7 @@ class _SortClause(BaseModel):
     direction: str
 
 
-_SORT_ALLOWLIST: set[str] = {
-    "status",
-    "programs",
-    "notDrafts",
-    "listValue",
-}
+_SORT_ALLOWLIST: set[str] = {"status", "programs", "notDrafts", "listValue"}
 
 
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
@@ -85,7 +75,8 @@ class LiveIntroProgramsRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
 
     Read-only: a report is not writable, so the seam offers no
-    create / update / delete."""
+    create / update / delete.
+    """
 
     def list(
         self,
@@ -100,7 +91,7 @@ class LiveIntroProgramsRepository(Protocol):
 def get_repository() -> LiveIntroProgramsRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 

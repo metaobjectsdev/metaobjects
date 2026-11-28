@@ -1,6 +1,5 @@
 package com.metaobjects.generator.direct.metadata.file.json;
 
-import com.metaobjects.generator.CodeGenMetaDataProvider;
 import com.metaobjects.generator.GeneratorIOException;
 import com.metaobjects.generator.direct.metadata.json.SingleJsonDirectGeneratorBase;
 import com.metaobjects.generator.direct.metadata.json.JsonDirectWriter;
@@ -77,44 +76,4 @@ public class MetaDataFileJsonSchemaGenerator extends SingleJsonDirectGeneratorBa
         return sb.toString();
     }
 
-    ///////////////////////////////////////////////////
-    // Service Provider Pattern Registration
-    //
-    // The attributes and their registration live in CodeGenMetaDataProvider, which the loader
-    // consults, so a copy of this generator made by `mvn metaobjects:eject` owns emit code only.
-    // These names stay here for existing callers.
-
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_SCHEMA_VERSION} */
-    @Deprecated
-    public static final String JSON_SCHEMA_VERSION = CodeGenMetaDataProvider.JSON_SCHEMA_VERSION;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_SCHEMA_ID} */
-    @Deprecated
-    public static final String JSON_SCHEMA_ID = CodeGenMetaDataProvider.JSON_SCHEMA_ID;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_TITLE} */
-    @Deprecated
-    public static final String JSON_TITLE = CodeGenMetaDataProvider.JSON_TITLE;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_DESCRIPTION} */
-    @Deprecated
-    public static final String JSON_DESCRIPTION = CodeGenMetaDataProvider.JSON_DESCRIPTION;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_FORMAT} */
-    @Deprecated
-    public static final String JSON_FORMAT = CodeGenMetaDataProvider.JSON_FORMAT;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_PATTERN} */
-    @Deprecated
-    public static final String JSON_PATTERN = CodeGenMetaDataProvider.JSON_PATTERN;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_ENUM} */
-    @Deprecated
-    public static final String JSON_ENUM = CodeGenMetaDataProvider.JSON_ENUM;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_MINIMUM} */
-    @Deprecated
-    public static final String JSON_MINIMUM = CodeGenMetaDataProvider.JSON_MINIMUM;
-    /** @deprecated use {@link CodeGenMetaDataProvider#JSON_MAXIMUM} */
-    @Deprecated
-    public static final String JSON_MAXIMUM = CodeGenMetaDataProvider.JSON_MAXIMUM;
-
-    /** @deprecated use {@link CodeGenMetaDataProvider#registerJsonSchemaAttributes} */
-    @Deprecated
-    public static void registerJsonSchemaAttributes(com.metaobjects.registry.MetaDataRegistry registry) {
-        CodeGenMetaDataProvider.registerJsonSchemaAttributes(registry);
-    }
 }

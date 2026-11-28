@@ -17,21 +17,16 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
 from metaobjects.codegen.runtime.decimal_wire import (
     WireOutput,
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel
+from typing import Annotated, Any, Protocol
 
 from .program_view_filter_allowlist import (
     PROGRAMVIEW_FILTER_FIELDS,
@@ -48,11 +43,7 @@ class _SortClause(BaseModel):
     direction: str
 
 
-_SORT_ALLOWLIST: set[str] = {
-    "id",
-    "title",
-    "status",
-}
+_SORT_ALLOWLIST: set[str] = {"id", "title", "status"}
 
 
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
@@ -84,7 +75,8 @@ class ProgramViewRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
 
     Read-only: a projection is not writable, so the seam offers no
-    create / update / delete."""
+    create / update / delete.
+    """
 
     def list(
         self,
@@ -100,7 +92,7 @@ class ProgramViewRepository(Protocol):
 def get_repository() -> ProgramViewRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 
@@ -124,7 +116,9 @@ def list_program_views(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, PROGRAMVIEW_FILTER_FIELDS, PROGRAMVIEW_FILTER_OPS_BY_FIELD
+        request.query_params,
+        PROGRAMVIEW_FILTER_FIELDS,
+        PROGRAMVIEW_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)

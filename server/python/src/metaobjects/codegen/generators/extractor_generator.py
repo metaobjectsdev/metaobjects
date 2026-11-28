@@ -38,9 +38,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
-from metaobjects.codegen.constants import generated_header
-from metaobjects.codegen.format import ruff_format
-from metaobjects.codegen.import_path import ModuleScope, import_line
+from metaobjects.codegen.constants import generated_header_lines
+from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.generators.find_inbound import (
@@ -48,6 +47,7 @@ from metaobjects.codegen.generators.find_inbound import (
     response_shape,
 )
 from metaobjects.codegen.value_objects import is_field_required, local_name, pkg_of
+from metaobjects.codegen.writer import PyWriter, call, seq, str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.meta_data import MetaData
@@ -104,21 +104,56 @@ def _strict_kwarg(field: MetaData, root: MetaData) -> str:
     return f"{name}=({value} if {mirror} is not None else None)"
 
 
-def _emit_mapper(vo: MetaData, root: MetaData) -> list[str]:
+def _emit_mapper(w: PyWriter, vo: MetaData, root: MetaData) -> None:
     """One ``_to_strict_<vo>(m) -> <Vo>`` mapper, one-shot-constructing the value object's
     model from the mirror ``m``."""
-    fn = _mapper_name(vo)
     strict = local_name(vo)
-    lines: list[str] = [
-        f"def {fn}(m) -> {strict}:",
-        f'    """Map the all-nullable extracted mirror onto the strict ``{strict}``.',
-        '    One-shot constructed; generated."""',
-        f"    return {strict}(",
-    ]
+    w.open(f"def {_mapper_name(vo)}(m) -> {strict}:")
+    w.doc(
+        f"Map the all-nullable extracted mirror onto the strict ``{strict}``.",
+        "One-shot constructed; generated.",
+    )
+    w.open(f"return {strict}(")
     for f in fm.fields(vo):
-        lines.append(f"        {_strict_kwarg(f, root)},")
-    lines.append("    )")
-    return lines
+        w.line(_strict_kwarg(f, root), ",")
+    w.close(")")
+    w.dedent()
+
+
+def _emit_extract(
+    w: PyWriter, extract_fn: str, lenient_with_fn: str, root_strict: str, payload: MetaData,
+    root_mapper: str,
+) -> None:
+    """``extract_<snake>``: run the tolerant extract, then map onto the strict payload,
+    raising on a lost or malformed required field."""
+    w.open(f"def {extract_fn}(root, text, opts=None) -> {root_strict}:")
+    w.doc(
+        f"Extract a fully-typed ``{root_strict}`` from dirty ``text`` using the",
+        f"loaded ``root`` (which must declare the ``{payload.name}`` payload",
+        "value-object). Runs the tolerant nested-capable extract, then maps the",
+        "extracted mirror graph onto the strict Pydantic payload graph.",
+        "",
+        ":raises ValueError: iff a ``@required`` field was lost, or present but",
+        "unusable (MALFORMED: an undeclared enum member, text for a number).",
+    )
+    w.line(f"r = {lenient_with_fn}(root, text, opts)")
+    w.open("if r.report.has_lost_required() or r.report.has_malformed_required():")
+    w.line("unusable = []")
+    w.open("if r.report.has_lost_required():")
+    w.line(call("unusable.append", ['"lost required field(s): " + ", ".join(r.report.lost_required())']))
+    w.dedent()
+    w.open("if r.report.has_malformed_required():")
+    w.line(
+        call(
+            "unusable.append",
+            ['"malformed required field(s): " + ", ".join(r.report.malformed_required())'],
+        )
+    )
+    w.dedent()
+    w.line(f'raise ValueError("{extract_fn}: " + "; ".join(unusable))')
+    w.dedent()
+    w.line(f"return {root_mapper}(r.data)")
+    w.dedent()
 
 
 def render_extractor(
@@ -132,7 +167,7 @@ def render_extractor(
 
     When *generator* is supplied, its ``_emit_mapper`` override is used for each
     mirror→strict mapper (the extension seam); when ``None`` the module-level
-    :func:`_emit_mapper` is used (byte-identical back-compat path).
+    :func:`_emit_mapper` is used.
 
     Returns ``None`` when the template declares no ``@responseRef`` or the ref can't
     be resolved to a payload target. ADR-0052: no format gate remains —
@@ -158,69 +193,38 @@ def render_extractor(
     # value object's model, each imported from the entity generator's `<Vo>.py` (the
     # module name IS the class name). Reachable through @objectRef, deduped, cycle-safe.
     vos = rde.reachable_vos(payload, root)
-    root_mapper = _mapper_name(payload)
-    strict_imports = sorted({scope.import_object(vo) for vo in vos})
 
-    lines: list[str] = [
-        generated_header(template_name, fqn),
-        "from __future__ import annotations\n",
-        import_line(scope.sibling(pkg_of(template), parser_module), extract_lenient_with_fn),
-        *strict_imports,
-    ]
-    lines.append("")
-    lines.append("")
+    w = PyWriter()
+    w.header(*generated_header_lines(template_name, fqn))
+    w.use_future()
+    w.use(extract_lenient_with_fn, scope.sibling(pkg_of(template), parser_module))
+    for statement in sorted({scope.import_object(vo) for vo in vos}):
+        use_import(w, statement)
 
-    # extract — extract then map onto the strict payload, raising on lost-required.
-    lines.append(f"def {extract_fn}(root, text, opts=None) -> {root_strict}:")
-    lines.append(f'    """Extract a fully-typed ``{root_strict}`` from dirty ``text`` using the')
-    lines.append(f"    loaded ``root`` (which must declare the ``{payload.name}`` payload")
-    lines.append("    value-object). Runs the tolerant nested-capable extract, then maps the")
-    lines.append("    extracted mirror graph onto the strict Pydantic payload graph.")
-    lines.append("")
-    lines.append("    :raises ValueError: iff a ``@required`` field was lost, or present but")
-    lines.append("        unusable (MALFORMED: an undeclared enum member, text for a number).")
-    lines.append('    """')
-    lines.append(f"    r = {extract_lenient_with_fn}(root, text, opts)")
-    lines.append("    if r.report.has_lost_required() or r.report.has_malformed_required():")
-    lines.append("        unusable = []")
-    lines.append("        if r.report.has_lost_required():")
-    lines.append(
-        '            unusable.append("lost required field(s): "'
-        ' + ", ".join(r.report.lost_required()))'
+    w.gap()
+    _emit_extract(
+        w, extract_fn, extract_lenient_with_fn, root_strict, payload, _mapper_name(payload)
     )
-    lines.append("        if r.report.has_malformed_required():")
-    lines.append(
-        '            unusable.append("malformed required field(s): "'
-        ' + ", ".join(r.report.malformed_required()))'
-    )
-    lines.append(f'        raise ValueError("{extract_fn}: " + "; ".join(unusable))')
-    lines.append(f"    return {root_mapper}(r.data)")
-    lines.append("")
-    lines.append("")
-
+    w.gap()
     # extract — re-exposed under the public name, delegating to the nested-capable path.
-    lines.append(f"def {extract_lenient_fn}(root, text, opts=None):")
-    lines.append(f'    """Extract a best-effort ``{rde.mirror_name(payload)}`` mirror from dirty')
-    lines.append("    ``text`` using the loaded ``root``; never raises. Re-exposes the")
-    lines.append("    nested-capable extract; inspect ``report`` for lost / defaulted fields.")
-    lines.append('    """')
-    lines.append(f"    return {extract_lenient_with_fn}(root, text, opts)")
-    lines.append("")
-    lines.append("")
+    w.open(f"def {extract_lenient_fn}(root, text, opts=None):")
+    w.doc(
+        f"Extract a best-effort ``{rde.mirror_name(payload)}`` mirror from dirty",
+        "``text`` using the loaded ``root``; never raises. Re-exposes the",
+        "nested-capable extract; inspect ``report`` for lost / defaulted fields.",
+    )
+    w.line(f"return {extract_lenient_with_fn}(root, text, opts)")
+    w.dedent()
 
     # One mirror→strict mapper per reachable VO (root + nested), in BFS order.
     emit_mapper = generator._emit_mapper if generator is not None else _emit_mapper
-    for i, vo in enumerate(vos):
-        if i > 0:
-            lines.append("")
-            lines.append("")
-        lines.extend(emit_mapper(vo, root))
+    for vo in vos:
+        w.gap()
+        emit_mapper(w, vo, root)
 
-    lines.append("")
-    lines.append("")
-    lines.append(f'__all__ = ["{extract_fn}", "{extract_lenient_fn}"]')
-    lines.append("")
-    return "\n".join(lines)
+    w.gap()
+    w.line("__all__ = ", seq([str_lit(extract_fn), str_lit(extract_lenient_fn)]))
+    return w.to_string()
 
 
 class ExtractorGenerator:
@@ -232,12 +236,12 @@ class ExtractorGenerator:
     def __init__(self, *, filter: Callable[[MetaObject], bool] | None = None) -> None:
         self.filter = filter
 
-    def _emit_mapper(self, vo: MetaData, root: MetaData) -> list[str]:
+    def _emit_mapper(self, w: PyWriter, vo: MetaData, root: MetaData) -> None:
         """EXTENSION SEAM — one ``_to_strict_<vo>(m) -> <Vo>`` mirror→strict mapper
         block. Defaults to the module-level :func:`_emit_mapper`; override to customize
         how the extracted mirror graph is mapped onto the value objects' models (e.g.
         coercion, post-validation, default-filling)."""
-        return _emit_mapper(vo, root)
+        _emit_mapper(w, vo, root)
 
     def _render_module(
         self, template: MetaData, root: MetaData, scope: ModuleScope = ModuleScope()
@@ -269,7 +273,7 @@ class ExtractorGenerator:
                         ctx.claims, ctx.config, pkg_of(tmpl),
                         f"{_snake_case(tmpl.name)}_extractor", tmpl.resolution_key(),
                     ),
-                    content=ruff_format(content),
+                    content=content,
                     source_node=tmpl.resolution_key(),
                 )
             )

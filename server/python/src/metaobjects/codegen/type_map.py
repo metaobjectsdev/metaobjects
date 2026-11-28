@@ -57,8 +57,8 @@ def field_is_array(field: MetaField) -> bool:
 
 def _py_str_literal(value: str) -> str:
     """A double-quoted Python string literal (JSON-safe escaping) for embedding an
-    enum member into a ``Literal[...]`` annotation — quote-style is stable across
-    ruff formatting."""
+    enum member into a ``Literal[...]`` annotation, double-quoted like every other
+    string the generators write."""
     import json
 
     return json.dumps(str(value), ensure_ascii=False)
@@ -106,8 +106,7 @@ def py_type_for(field: MetaField) -> PyType:
     elif field.sub_type == fc.FIELD_SUBTYPE_ENUM:
         values = effective_enum_values(field)
         if values:
-            # Double-quoted members so the annotation reads identically whether or not
-            # the emitted module is ruff-formatted (ruff normalizes to double quotes).
+            # Double-quoted members, like every string literal the generators write.
             members = ", ".join(_py_str_literal(v) for v in values)
             base = PyType(f"Literal[{members}]", ("from typing import Literal",))
         else:

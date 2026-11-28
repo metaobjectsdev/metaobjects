@@ -1,6 +1,5 @@
 package com.metaobjects.generator.direct.metadata.ai;
 
-import com.metaobjects.generator.CodeGenMetaDataProvider;
 import com.metaobjects.generator.direct.metadata.json.SingleJsonDirectGeneratorBase;
 import com.metaobjects.generator.direct.metadata.json.JsonDirectWriter;
 import com.metaobjects.loader.MetaDataLoader;
@@ -143,44 +142,4 @@ public class MetaDataAIDocumentationGenerator extends SingleJsonDirectGeneratorB
         return summary.toString();
     }
 
-    ///////////////////////////////////////////////////
-    // Service Provider Pattern Registration
-    //
-    // The attributes and their registration live in CodeGenMetaDataProvider, which the loader
-    // consults, so a copy of this generator made by `mvn metaobjects:eject` owns emit code only.
-    // These names stay here for existing callers.
-
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_VERSION} */
-    @Deprecated
-    public static final String AI_VERSION = CodeGenMetaDataProvider.AI_VERSION;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_DESCRIPTION} */
-    @Deprecated
-    public static final String AI_DESCRIPTION = CodeGenMetaDataProvider.AI_DESCRIPTION;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_BUSINESS_RULE} */
-    @Deprecated
-    public static final String AI_BUSINESS_RULE = CodeGenMetaDataProvider.AI_BUSINESS_RULE;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_USAGE_CONTEXT} */
-    @Deprecated
-    public static final String AI_USAGE_CONTEXT = CodeGenMetaDataProvider.AI_USAGE_CONTEXT;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_VALIDATION_RULES} */
-    @Deprecated
-    public static final String AI_VALIDATION_RULES = CodeGenMetaDataProvider.AI_VALIDATION_RULES;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_EXAMPLES} */
-    @Deprecated
-    public static final String AI_EXAMPLES = CodeGenMetaDataProvider.AI_EXAMPLES;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_CONSTRAINTS} */
-    @Deprecated
-    public static final String AI_CONSTRAINTS = CodeGenMetaDataProvider.AI_CONSTRAINTS;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_EXTENSION_GUIDANCE} */
-    @Deprecated
-    public static final String AI_EXTENSION_GUIDANCE = CodeGenMetaDataProvider.AI_EXTENSION_GUIDANCE;
-    /** @deprecated use {@link CodeGenMetaDataProvider#AI_CROSS_LANGUAGE_INFO} */
-    @Deprecated
-    public static final String AI_CROSS_LANGUAGE_INFO = CodeGenMetaDataProvider.AI_CROSS_LANGUAGE_INFO;
-
-    /** @deprecated use {@link CodeGenMetaDataProvider#registerAIDocAttributes} */
-    @Deprecated
-    public static void registerAIDocAttributes(com.metaobjects.registry.MetaDataRegistry registry) {
-        CodeGenMetaDataProvider.registerAIDocAttributes(registry);
-    }
 }

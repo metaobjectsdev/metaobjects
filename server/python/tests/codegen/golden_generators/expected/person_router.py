@@ -14,12 +14,8 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ValidationError
-
 from metaobjects.codegen.runtime.constraint_errors import (
     classify_constraint_error,
     pydantic_issues,
@@ -36,10 +32,9 @@ from metaobjects.codegen.runtime.decimal_wire import (
     parse_json_object,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel, ValidationError
+from typing import Annotated, Any, Protocol
 
 from .Person import PersonCreate, PersonPatch
 from .person_filter_allowlist import PERSON_FILTER_FIELDS, PERSON_FILTER_OPS_BY_FIELD
@@ -54,20 +49,13 @@ class _SortClause(BaseModel):
     direction: str
 
 
-_SORT_ALLOWLIST: set[str] = {
-    "id",
-    "name",
-}
+_SORT_ALLOWLIST: set[str] = {"id", "name"}
 
 
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
-_REQUIRED_FIELDS: frozenset[str] = frozenset(
-    {
-        "name",
-    }
-)
+_REQUIRED_FIELDS: frozenset[str] = frozenset({"name"})
 
 
 _DECIMAL_FIELDS: frozenset[str] = frozenset()
@@ -117,12 +105,7 @@ def _validated_value(valid: Any, raw: Any) -> Any:
 _FROZEN_FIELDS: frozenset[str] = frozenset()
 
 
-_KNOWN_FIELDS: frozenset[str] = frozenset(
-    {
-        "id",
-        "name",
-    }
-)
+_KNOWN_FIELDS: frozenset[str] = frozenset({"id", "name"})
 
 
 def _parse_sort(raw: str) -> _SortClause | None:
@@ -162,7 +145,7 @@ class PersonRepository(Protocol):
 def get_repository() -> PersonRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 
@@ -186,7 +169,9 @@ def list_persons(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, PERSON_FILTER_FIELDS, PERSON_FILTER_OPS_BY_FIELD
+        request.query_params,
+        PERSON_FILTER_FIELDS,
+        PERSON_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)
@@ -218,9 +203,7 @@ def create_person(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[PersonRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -230,9 +213,7 @@ def create_person(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -265,9 +246,7 @@ def update_person(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[PersonRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -277,9 +256,7 @@ def update_person(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))

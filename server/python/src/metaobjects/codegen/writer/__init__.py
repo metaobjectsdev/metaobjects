@@ -5,6 +5,7 @@ from .code_writer import (
     ERR_WRITER_UNBALANCED_CLOSE,
     ERR_WRITER_UNCLOSED_BLOCK,
     ERR_WRITER_UNKNOWN_PIECE,
+    TWO_SPACE_INDENT,
     CodeWriter,
     Group,
     Piece,
@@ -18,5 +19,5 @@ __all__ = [
     "CodeWriter", "PyWriter", "Group", "Piece", "WriterError", "flat", "group", "call",
     "kwarg", "mapping", "seq", "str_lit",
     "ERR_WRITER_IMPORT_CONFLICT", "ERR_WRITER_NEWLINE_IN_LINE", "ERR_WRITER_UNBALANCED_CLOSE",
-    "ERR_WRITER_UNCLOSED_BLOCK", "ERR_WRITER_UNKNOWN_PIECE",
+    "ERR_WRITER_UNCLOSED_BLOCK", "ERR_WRITER_UNKNOWN_PIECE", "TWO_SPACE_INDENT",
 ]

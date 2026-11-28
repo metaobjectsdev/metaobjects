@@ -14,12 +14,8 @@ those endpoints.
 from __future__ import annotations
 
 from builtins import list as _list
-from typing import Annotated, Any, Protocol
-
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ValidationError
-
 from metaobjects.codegen.runtime.constraint_errors import (
     classify_constraint_error,
     pydantic_issues,
@@ -36,16 +32,15 @@ from metaobjects.codegen.runtime.decimal_wire import (
     parse_json_object,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import (
-    FilterPredicate,
-    parse_filter,
-)
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from pydantic import BaseModel, ValidationError
+from typing import Annotated, Any, Protocol
 
-from .auth_filter_allowlist import AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
 from .BridgeAuth import BridgeAuthCreate, BridgeAuthPatch
 from .CouponAuth import CouponAuthCreate, CouponAuthPatch
 from .PermitAuth import PermitAuthCreate, PermitAuthPatch
 from .ReferralAuth import ReferralAuthCreate, ReferralAuthPatch
+from .auth_filter_allowlist import AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
 
 router = APIRouter(prefix="/api/auths", tags=["auths"])
 
@@ -71,20 +66,10 @@ _SORT_ALLOWLIST: set[str] = {
 _SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
-_REQUIRED_FIELDS: frozenset[str] = frozenset(
-    {
-        "reference",
-        "quantity",
-        "urgency",
-    }
-)
+_REQUIRED_FIELDS: frozenset[str] = frozenset({"reference", "quantity", "urgency"})
 
 
-_DECIMAL_FIELDS: frozenset[str] = frozenset(
-    {
-        "couponAmount",
-    }
-)
+_DECIMAL_FIELDS: frozenset[str] = frozenset({"couponAmount"})
 _DURATION_FIELDS: dict[str, object] = {}
 
 
@@ -131,17 +116,15 @@ def _validated_value(valid: Any, raw: Any) -> Any:
 _FROZEN_FIELDS: frozenset[str] = frozenset()
 
 
-_KNOWN_FIELDS: frozenset[str] = frozenset(
-    {
-        "id",
-        "type",
-        "reference",
-        "quantity",
-        "couponAmount",
-        "approver",
-        "urgency",
-    }
-)
+_KNOWN_FIELDS: frozenset[str] = frozenset({
+    "id",
+    "type",
+    "reference",
+    "quantity",
+    "couponAmount",
+    "approver",
+    "urgency",
+})
 
 
 def _parse_sort(raw: str) -> _SortClause | None:
@@ -166,7 +149,8 @@ class AuthRepository(Protocol):
     For `subtype=None` the base collection is the discriminated union: each row
     carries its OWN subtype's fields, and `find_by_id(None, id)` likewise. The
     route returns what this returns. ObjectManager's base read projects only the
-    base's columns, so read a base row through its own subtype entity."""
+    base's columns, so read a base row through its own subtype entity.
+    """
 
     def list(
         self,
@@ -187,7 +171,7 @@ class AuthRepository(Protocol):
 def get_repository() -> AuthRepository:
     """GENERATED — consumer overrides via `app.dependency_overrides[get_repository]`."""
     raise NotImplementedError(
-        "Override get_repository via FastAPI dependency_overrides in the consumer app"
+        "Override get_repository via FastAPI dependency_overrides in the consumer app",
     )
 
 
@@ -211,7 +195,9 @@ def list_auths_bridge(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
+        request.query_params,
+        AUTH_FILTER_FIELDS,
+        AUTH_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)
@@ -232,9 +218,7 @@ def create_auths_bridge(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -244,9 +228,7 @@ def create_auths_bridge(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -290,9 +272,7 @@ def update_auths_bridge(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -302,9 +282,7 @@ def update_auths_bridge(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -372,7 +350,9 @@ def list_auths_coupon(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
+        request.query_params,
+        AUTH_FILTER_FIELDS,
+        AUTH_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)
@@ -393,9 +373,7 @@ def create_auths_coupon(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -405,9 +383,7 @@ def create_auths_coupon(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -451,9 +427,7 @@ def update_auths_coupon(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -463,9 +437,7 @@ def update_auths_coupon(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -533,7 +505,9 @@ def list_auths_permit(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
+        request.query_params,
+        AUTH_FILTER_FIELDS,
+        AUTH_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)
@@ -554,9 +528,7 @@ def create_auths_permit(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -566,9 +538,7 @@ def create_auths_permit(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -612,9 +582,7 @@ def update_auths_permit(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -624,9 +592,7 @@ def update_auths_permit(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -694,7 +660,9 @@ def list_auths_referral(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
+        request.query_params,
+        AUTH_FILTER_FIELDS,
+        AUTH_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)
@@ -715,9 +683,7 @@ def create_auths_referral(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -727,9 +693,7 @@ def create_auths_referral(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -773,9 +737,7 @@ def update_auths_referral(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    if (
-        dto is None
-    ):  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
+    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
         )
@@ -785,9 +747,7 @@ def update_auths_referral(
             status_code=400, content={"error": "unknown_fields", "fields": _unknown}
         )
     try:
-        dto = coerce_decimal_fields(
-            dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS
-        )
+        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
     except ValueError as _exc:
         return JSONResponse(
             status_code=400, content=validation_envelope(value_error_issues(_exc))
@@ -843,7 +803,8 @@ def list_auths_referral_posts(
     if repo.find_by_id("Referral", auth_id) is None:
         return []
     rows: list[Any] = render_wire(
-        repo.find_related_posts("Referral", auth_id), _WIRE_POST
+        repo.find_related_posts("Referral", auth_id),
+        _WIRE_POST,
     )
     return rows
 
@@ -868,7 +829,9 @@ def list_auths(
                 content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
             )
     filter_result = parse_filter(
-        request.query_params, AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
+        request.query_params,
+        AUTH_FILTER_FIELDS,
+        AUTH_FILTER_OPS_BY_FIELD,
     )
     if filter_result.error_envelope is not None:
         return JSONResponse(status_code=400, content=filter_result.error_envelope)
