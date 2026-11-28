@@ -56,6 +56,10 @@ def group(open_: str, items: "list[Piece] | tuple[Piece, ...]", close: str, pad:
 _ANY_LINE_BREAK = re.compile(r"\r\n?|\n")
 _NEWLINE = "\n"
 
+#: A two-space indent unit, for text laid out that way (a nested message line, YAML). The
+#: writer is the one place indentation is spelled, so a caller names this instead.
+TWO_SPACE_INDENT = "  "
+
 
 def flat(p: Piece) -> str:
     """A piece printed on one line."""

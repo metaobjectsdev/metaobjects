@@ -56,6 +56,7 @@ from metaobjects.codegen.import_path import (
     ModuleScope,
     import_line,
     output_path,
+    use_import,
 )
 from metaobjects.codegen.name_claims import claim_local_name, claim_module
 from metaobjects.codegen.value_objects import (
@@ -1018,20 +1019,6 @@ def _discriminator_member(name: str, value: str) -> str:
     return f'{name}: Literal["{value}"] = "{value}"'
 
 
-def _use_import(w: PyWriter, statement: str) -> None:
-    """Hand one import statement to the writer, which prints it in its own section and order.
-    The model helpers this generator shares with the router produce whole statements
-    (``from .X import Y as Z``, ``import datetime``); this splits one into its parts."""
-    if statement.startswith("from "):
-        module, _, names = statement[len("from "):].partition(" import ")
-        for item in names.split(","):
-            name, _, alias = item.strip().partition(" as ")
-            w.use(name, module, alias or None)
-        return
-    module, _, alias = statement[len("import "):].partition(" as ")
-    w.use_module(module, alias or None)
-
-
 def _effective_fqn(entity: MetaObject) -> str:
     """`package::name` via the canonical :meth:`MetaData.resolution_key` — own
     package, else the file-default package (captured at parse), else the nearest
@@ -1381,7 +1368,7 @@ class EntityModelGenerator:
         w.header(*generated_header_lines(entity.name, _effective_fqn(entity)))
         w.use_future()
         for statement in sorted(imports - deferred):
-            _use_import(w, statement)
+            use_import(w, statement)
         if deferred:
             w.use("TYPE_CHECKING", "typing")
         for name in pyd_names:

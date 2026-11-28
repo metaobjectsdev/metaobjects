@@ -39,8 +39,11 @@ their own copy without clashing.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from . import fr010_field_mapping as fm
 from metaobjects.codegen.value_objects import local_name
+from metaobjects.codegen.writer import PyWriter
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.naming_refs import ref_target
@@ -158,32 +161,28 @@ def has_nested(vo: MetaData, root: MetaData) -> bool:
 # =============================================================================
 
 
-def nested_mirror_dataclasses(vo: MetaData, root: MetaData) -> list[str]:
-    """Emit the nested-aware mirror dataclass for ``vo`` and every reachable nested VO
-    (deduped), each named :func:`mirror_name`. Returns source lines (blank-line
-    separated)."""
-    lines: list[str] = []
+def write_nested_mirror_dataclasses(w: PyWriter, vo: MetaData, root: MetaData) -> None:
+    """Write the nested-aware mirror dataclass for ``vo`` and every reachable nested VO
+    (deduped), each named :func:`mirror_name`, two blank lines apart."""
     for i, cur in enumerate(reachable_vos(vo, root)):
         if i > 0:
-            lines.append("")
-            lines.append("")
-        lines.extend(_one_mirror(cur, root))
-    return lines
+            w.gap()
+        _write_one_mirror(w, cur, root)
 
 
-def _one_mirror(vo: MetaData, root: MetaData) -> list[str]:
-    lines: list[str] = [
-        "@dataclass(frozen=True, slots=True)",
-        f"class {mirror_name(vo)}:",
-        f'    """Best-effort extracted twin of ``{local_name(vo)}`` — every field nullable',
-        '    (``None`` where the value was lost or malformed)."""',
-    ]
-    field_lines = [
-        f"    {f.name}: {_nested_mirror_type(f, root)} = None"
-        for f in fm.fields(vo)
-    ]
-    lines.extend(field_lines or ["    pass"])
-    return lines
+def _write_one_mirror(w: PyWriter, vo: MetaData, root: MetaData) -> None:
+    w.line("@dataclass(frozen=True, slots=True)")
+    w.open(f"class {mirror_name(vo)}:")
+    w.doc(
+        f"Best-effort extracted twin of ``{local_name(vo)}`` — every field nullable",
+        "(``None`` where the value was lost or malformed).",
+    )
+    fields = fm.fields(vo)
+    for f in fields:
+        w.line(f"{f.name}: {_nested_mirror_type(f, root)} = None")
+    if not fields:
+        w.line("pass")
+    w.dedent()
 
 
 # =============================================================================
@@ -191,43 +190,42 @@ def _one_mirror(vo: MetaData, root: MetaData) -> list[str]:
 # =============================================================================
 
 
-def nested_mappers(vo: MetaData, root: MetaData) -> list[str]:
-    """Emit one ``_from_<model>_extracted(o)`` mapper per reachable VO (payload +
-    nested, deduped), each named :func:`mapper_name`. Returns source lines
-    (blank-line separated)."""
-    lines: list[str] = []
+def write_nested_mappers(w: PyWriter, vo: MetaData, root: MetaData) -> None:
+    """Write one ``_from_<model>_extracted(o)`` mapper per reachable VO (payload +
+    nested, deduped), each named :func:`mapper_name`, two blank lines apart."""
     for i, cur in enumerate(reachable_vos(vo, root)):
         if i > 0:
-            lines.append("")
-            lines.append("")
-        lines.extend(_one_mapper(cur, root))
-    return lines
+            w.gap()
+        _write_one_mapper(w, cur, root)
 
 
-def _one_mapper(vo: MetaData, root: MetaData) -> list[str]:
-    fn = mapper_name(vo)
+def _write_one_mapper(w: PyWriter, vo: MetaData, root: MetaData) -> None:
     mirror = mirror_name(vo)
-    lines: list[str] = [
-        f'def {fn}(o: object | None) -> "{mirror} | None":',
-        f"    \"\"\"Map an assembled ValueObject graph into a typed ``{mirror}`` mirror;"
-        " null-tolerant.\"\"\"",
-        "    if o is None:",
-        "        return None",
-        f"    return {mirror}(",
-    ]
+    w.open(f'def {mapper_name(vo)}(o: object | None) -> "{mirror} | None":')
+    w.doc(f"Map an assembled ValueObject graph into a typed ``{mirror}`` mirror; null-tolerant.")
+    w.open("if o is None:")
+    w.line("return None")
+    w.dedent()
+    w.open(f"return {mirror}(")
     for f in fm.fields(vo):
-        lines.append(f"        {f.name}={_mapper_arg(f, root)},")
-    lines.append("    )")
-    return lines
+        arg = _mapper_arg(f, root)
+        if arg is None:
+            # An unresolved @objectRef: the slot stays None, and says why.
+            w.line(f"{f.name}=None,  # unresolved @objectRef")
+        else:
+            w.line(f"{f.name}={arg},")
+    w.close(")")
+    w.dedent()
 
 
-def _mapper_arg(field: MetaData, root: MetaData) -> str:
-    """The mirror-field initializer that reads ``field`` from the assembled object ``o``."""
+def _mapper_arg(field: MetaData, root: MetaData) -> str | None:
+    """The mirror-field initializer that reads ``field`` from the assembled object ``o``;
+    ``None`` for a nested object whose ``@objectRef`` does not resolve."""
     key = f'"{field.name}"'
     if _is_object_field(field):
         target = ref_vo(field, root)
         if target is None:
-            return "None  # unresolved @objectRef"
+            return None
         fn = mapper_name(target)
         if fm.is_array(field):
             return f"_map_object_list(_read_prop(o, {key}), {fn})"
@@ -286,63 +284,63 @@ def used_helpers(vo: MetaData, root: MetaData) -> set[str]:
     return used
 
 
-# Each helper: name -> source block (lines).
-_HELPER_BLOCKS: dict[str, list[str]] = {
-    "_read_prop": [
-        "def _read_prop(o: object | None, name: str) -> object | None:",
-        '    """Read a property from an assembled backing object, mirroring the',
-        "    MetaField get SPI (``ValueObject.get(name)`` else plain-attribute access).",
-        '    Keeps the mappers reflection-free + backing-agnostic."""',
-        "    if o is None:",
-        "        return None",
-        '    getter = getattr(o, "get", None)',
-        "    if callable(getter):",
-        "        return getter(name)",
-        "    return getattr(o, name, None)",
-    ],
-    "_map_object_list": [
-        "def _map_object_list(v: object | None, fn) -> list | None:",
-        '    """Map each element of an assembled array via ``fn``; non-list -> None."""',
-        "    if not isinstance(v, list):",
-        "        return None",
-        "    return [fn(e) for e in v]",
-    ],
-    "_dlg_str": [
-        "def _dlg_str(v: object | None) -> str | None:",
-        "    return None if v is None else str(v)",
-    ],
-    "_dlg_int": [
-        "def _dlg_int(v: object | None) -> int | None:",
-        "    if v is None:",
-        "        return None",
-        "    try:",
-        "        return int(v)  # type: ignore[arg-type, call-overload]",
-        "    except (TypeError, ValueError):",
-        "        return None",
-    ],
-    "_dlg_float": [
-        "def _dlg_float(v: object | None) -> float | None:",
-        "    if v is None:",
-        "        return None",
-        "    try:",
-        "        return float(v)  # type: ignore[arg-type]",
-        "    except (TypeError, ValueError):",
-        "        return None",
-    ],
-    "_dlg_bool": [
-        "def _dlg_bool(v: object | None) -> bool | None:",
-        "    if v is None:",
-        "        return None",
-        "    if isinstance(v, bool):",
-        "        return v",
-        '    return str(v).lower() == "true"',
-    ],
-    "_dlg_str_list": [
-        "def _dlg_str_list(v: object | None) -> list | None:",
-        "    if not isinstance(v, list):",
-        "        return None",
-        "    return [None if e is None else str(e) for e in v]",
-    ],
+# Each helper: name -> its source, as it reads.
+_HELPER_BLOCKS: dict[str, Callable[[PyWriter], object]] = {
+    "_read_prop": lambda w: w.text("""
+        def _read_prop(o: object | None, name: str) -> object | None:
+            \"\"\"Read a property from an assembled backing object, mirroring the
+            MetaField get SPI (``ValueObject.get(name)`` else plain-attribute access).
+            Keeps the mappers reflection-free + backing-agnostic.\"\"\"
+            if o is None:
+                return None
+            getter = getattr(o, "get", None)
+            if callable(getter):
+                return getter(name)
+            return getattr(o, name, None)
+    """),
+    "_map_object_list": lambda w: w.text("""
+        def _map_object_list(v: object | None, fn) -> list | None:
+            \"\"\"Map each element of an assembled array via ``fn``; non-list -> None.\"\"\"
+            if not isinstance(v, list):
+                return None
+            return [fn(e) for e in v]
+    """),
+    "_dlg_str": lambda w: w.text("""
+        def _dlg_str(v: object | None) -> str | None:
+            return None if v is None else str(v)
+    """),
+    "_dlg_int": lambda w: w.text("""
+        def _dlg_int(v: object | None) -> int | None:
+            if v is None:
+                return None
+            try:
+                return int(v)  # type: ignore[arg-type, call-overload]
+            except (TypeError, ValueError):
+                return None
+    """),
+    "_dlg_float": lambda w: w.text("""
+        def _dlg_float(v: object | None) -> float | None:
+            if v is None:
+                return None
+            try:
+                return float(v)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                return None
+    """),
+    "_dlg_bool": lambda w: w.text("""
+        def _dlg_bool(v: object | None) -> bool | None:
+            if v is None:
+                return None
+            if isinstance(v, bool):
+                return v
+            return str(v).lower() == "true"
+    """),
+    "_dlg_str_list": lambda w: w.text("""
+        def _dlg_str_list(v: object | None) -> list | None:
+            if not isinstance(v, list):
+                return None
+            return [None if e is None else str(e) for e in v]
+    """),
 }
 
 # Stable emission order (deterministic output).
@@ -357,15 +355,11 @@ _HELPER_ORDER: tuple[str, ...] = (
 )
 
 
-def delegate_helpers(used: set[str]) -> list[str]:
-    """The shared helper block the generated mappers rely on, scoped to ``used`` and
-    emitted in stable order. Returns source lines (blank-line separated)."""
-    lines: list[str] = [
-        "# ---- runtime-delegating extract helpers (generated) ----"
-    ]
+def write_delegate_helpers(w: PyWriter, used: set[str]) -> None:
+    """Write the shared helper block the generated mappers rely on, scoped to ``used``
+    and in stable order, two blank lines apart."""
+    w.line("# ---- runtime-delegating extract helpers (generated) ----")
     for name in _HELPER_ORDER:
         if name in used:
-            lines.append("")
-            lines.append("")
-            lines.extend(_HELPER_BLOCKS[name])
-    return lines
+            w.gap()
+            _HELPER_BLOCKS[name](w)

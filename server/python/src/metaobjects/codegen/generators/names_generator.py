@@ -81,11 +81,11 @@ import re
 from dataclasses import dataclass
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
-from metaobjects.codegen.constants import generated_header
-from metaobjects.codegen.format import ruff_format
+from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.import_path import ModuleScope
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
+from metaobjects.codegen.writer import PyWriter
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.meta.core.identity.identity_constants import IDENTITY_SUBTYPE_SECONDARY
 from metaobjects.meta.core.index.index_constants import INDEX_SUBTYPE_LOOKUP
@@ -558,62 +558,48 @@ def render_names(
                 )
             seen[const.member] = const.path
 
-    lines: list[str] = [
-        generated_header(entity.name, _effective_fqn(entity)).rstrip() + "\n"
-        + f'"""GENERATED — per-object physical database names for '
-        f'{entity.name} (#248)."""\n',
-        "from __future__ import annotations",
-        "",
-        "from typing import Final",
-        "",
-    ]
+    w = PyWriter()
+    w.header(*generated_header_lines(entity.name, _effective_fqn(entity)))
+    w.module_doc(f"GENERATED — per-object physical database names for {entity.name} (#248).")
+    w.use_future()
+    w.use("Final", "typing")
 
-    body: list[str] = []
-    # EVERY name this module references must be imported. Collected from the emitted
-    # lines themselves rather than reconstructed alongside them: an inherited member
-    # referenced but not imported is a NameError at IMPORT time, and a hand-assembled
-    # list is how the source-level constants came to be left out of one.
-    imports: set[str] = set()
+    # EVERY name this module references must be imported. Collected while the lines are
+    # written rather than reconstructed alongside them: an inherited member referenced
+    # but not imported is a NameError at IMPORT time, and a hand-assembled list is how
+    # the source-level constants came to be left out of one.
     section = ""
     for group_section, consts, inherited in groups:
         if section and group_section != section:
-            body.append("")
+            w.blank()
         section = group_section
         for const in consts:
             name = f"{upper}_{const.member}"
             if inherited:
                 assert super_upper is not None  # carried_by_super implies a super module
-                referenced = f"{super_upper}_{const.member}"
-                imports.add(referenced)
-                body.append(f"{name}: Final[str] = {referenced}")
+                assert super_obj is not None  # an import can only name the super module
+                referenced = w.use(
+                    f"{super_upper}_{const.member}",
+                    scope.sibling(pkg_of(super_obj), _snake_case(super_obj.name) + "_names"),
+                )
+                w.line(f"{name}: Final[str] = {referenced}")
             else:
-                body.append(f"{name}: Final[str] = {const.literal}")
-    body.append("")
-
-    if imports:
-        assert super_obj is not None  # an import can only name the super module
-        lines.append(
-            f"from {scope.sibling(pkg_of(super_obj), _snake_case(super_obj.name) + '_names')} import (\n"
-            + "".join(f"    {m},\n" for m in sorted(imports))
-            + ")"
-        )
-        lines.append("")
-    lines.extend(body)
+                w.line(f"{name}: Final[str] = {const.literal}")
+    w.blank()
 
     # Stays COMPLETE — every field, inherited included — because it is the lookup
     # surface, and a miss on an inherited field is exactly the fallback-to-literal this
     # artifact removes. It repeats no LITERAL: an inherited entry's value is this
     # module's re-exported reference to the base's own constant. Always emitted, even
     # when empty, so a consumer can read it unconditionally.
-    lines.append(f"{upper}_COLUMNS_BY_FIELD: Final[dict[str, str]] = {{")
+    w.open(f"{upper}_COLUMNS_BY_FIELD: Final[dict[str, str]] = {{")
     for key, member in sorted(columns):
         # _q, not a bare f-string: the KEY is an author-supplied field name, and every
         # other literal in this module goes through the escaper. Spliced raw, a name
         # holding a quote emitted a module that does not parse.
-        lines.append(f"    {_q(key)}: {upper}_{member},")
-    lines.append("}")
-    lines.append("")
-    return "\n".join(lines)
+        w.line(f"{_q(key)}: {upper}_{member},")
+    w.close("}")
+    return w.to_string()
 
 
 class NamesGenerator:
@@ -639,7 +625,7 @@ class NamesGenerator:
                         ctx.claims, ctx.config, pkg_of(entity),
                         f"{_snake_case(entity.name)}_names", entity.resolution_key(),
                     ),
-                    content=ruff_format(source),
+                    content=source,
                     source_node=entity.resolution_key(),
                 )
             ]

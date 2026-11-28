@@ -15,6 +15,8 @@ mirror the Java / C# renderers so the polyglot doc tree coheres.
 """
 from __future__ import annotations
 
+from metaobjects.codegen.writer import CodeWriter
+
 from .api_docs_model import ApiModel, ApiSymbolKind, ApiUnit
 from .api_docs_paths import Layout, doc_page_output_path, index_label, surface_cross_href
 
@@ -63,39 +65,54 @@ def _md_cell(text: str) -> str:
     return text.replace("|", "\\|")
 
 
+def _prose(w: CodeWriter, text: str) -> None:
+    """Text that may run over several lines: each line written as it is, at the margin."""
+    for line in text.splitlines() or [""]:
+        w.line(line)
+
+
 def render_unit_page(unit: ApiUnit, model_href: str | None) -> str:
     """Render one per-unit human reference page. *model_href* (when non-empty) is a
     pre-computed relative href back to this unit's model/metadata page — the caller
     derives it via :func:`metaobjects.codegen.runtime.api_docs_paths.model_cross_href`; the renderer
     only places it (as the contract ``**Model / metadata:**`` back-link)."""
-    out: list[str] = [f"# {unit.node} API\n"]
+    w = CodeWriter()
+    w.line(f"# {unit.node} API")
     if model_href:
-        out.append(f"\n**Model / metadata:** [{unit.node}]({model_href})\n")
-    out.append(
-        "\n> Import paths are relative to the generated package; add it to your "
-        "Python path.\n"
-    )
+        w.blank()
+        w.line(f"**Model / metadata:** [{unit.node}]({model_href})")
+    w.blank()
+    w.line("> Import paths are relative to the generated package; add it to your Python path.")
 
     for kind in _KIND_ORDER:
         syms = [s for s in unit.symbols if s.kind == kind]
         if not syms:
             continue
-        out.append(f"\n## {_HEADINGS[kind]}\n")
+        w.blank()
+        w.line(f"## {_HEADINGS[kind]}")
         for sym in syms:
-            out.append(f"\n### `{sym.signature}`\n")
-            out.append(f"\n{sym.usage}\n")
-            out.append(f"\n```python\n{sym.module}\n```\n")
+            w.blank()
+            w.line(f"### `{sym.signature}`")
+            w.blank()
+            _prose(w, sym.usage)
+            w.blank()
+            w.line("```python")
+            _prose(w, sym.module)
+            w.line("```")
             if sym.returns:
-                out.append(f"\nReturns: {sym.returns}\n")
+                w.blank()
+                w.line(f"Returns: {sym.returns}")
             if sym.fields:
-                out.append("\n| Field | Type | Required | Notes |\n|---|---|---|---|\n")
+                w.blank()
+                w.line("| Field | Type | Required | Notes |")
+                w.line("|---|---|---|---|")
                 for f in sym.fields:
                     required = "no" if f.optional else "yes"
-                    out.append(
+                    w.line(
                         f"| `{f.name}` | `{_md_cell(f.type)}` | {required} | "
-                        f"{_md_cell(f.note or '')} |\n"
+                        f"{_md_cell(f.note or '')} |"
                     )
-    return "".join(out)
+    return w.to_string()
 
 
 def render_index(model: ApiModel, layout: Layout) -> str:
@@ -109,19 +126,19 @@ def render_index(model: ApiModel, layout: Layout) -> str:
         (u for u in model.units if u.kind == "template"), key=lambda u: u.node
     )
 
-    out: list[str] = [
-        "# API Reference\n\nGenerated public API surface, one page per entity and "
-        "output template.\n"
-    ]
-    if entities:
-        out.append("\n## Entities\n\n")
-        for u in entities:
-            out.append(_index_row(u, layout, entities))
-    if templates:
-        out.append("\n## Templates\n\n")
-        for u in templates:
-            out.append(_index_row(u, layout, templates))
-    return "".join(out)
+    w = CodeWriter()
+    w.line("# API Reference")
+    w.blank()
+    w.line("Generated public API surface, one page per entity and output template.")
+    for heading, units in (("Entities", entities), ("Templates", templates)):
+        if not units:
+            continue
+        w.blank()
+        w.line(f"## {heading}")
+        w.blank()
+        for u in units:
+            w.line(_index_row(u, layout, units))
+    return w.to_string()
 
 
 def _index_row(unit: ApiUnit, layout: Layout, siblings: list[ApiUnit]) -> str:
@@ -130,10 +147,7 @@ def _index_row(unit: ApiUnit, layout: Layout, siblings: list[ApiUnit]) -> str:
     )
     # Readable when two units share a short name: the label carries the package.
     label = index_label(unit.node, unit.package, [s.node for s in siblings])
-    return (
-        f"- [{label}]({href}) — {_summary(unit)} "
-        f"({len(unit.symbols)} symbols)\n"
-    )
+    return f"- [{label}]({href}) — {_summary(unit)} ({len(unit.symbols)} symbols)"
 
 
 def _summary(unit: ApiUnit) -> str:
@@ -151,26 +165,27 @@ def render_agent_api(model: ApiModel) -> str:
     """Render the condensed agent/LLM form (AGENT-API.md): per unit, symbols grouped
     under a single import-line header then one compact ``` `signature` — usage ``` line
     each. NO prose / field-tables (token budget). Units + symbols keep their IR order."""
-    out: list[str] = [
-        f"# Agent API Reference\n\nGenerated Python API reference for "
-        f"{model.project}; call these exactly as written. Import paths are relative "
-        "to the generated package.\n"
-    ]
+    w = CodeWriter()
+    w.line("# Agent API Reference")
+    w.blank()
+    w.line(
+        f"Generated Python API reference for {model.project}; call these exactly as "
+        "written. Import paths are relative to the generated package."
+    )
     for unit in model.units:
         if not unit.symbols:
             continue
-        out.append(f"\n## {unit.node}\n")
+        w.blank()
+        w.line(f"## {unit.node}")
         groups: dict[str, list[str]] = {}
-        order: list[str] = []
         for s in unit.symbols:
-            if s.module not in groups:
-                groups[s.module] = []
-                order.append(s.module)
-            groups[s.module].append(f"- `{s.signature}` — {s.usage}\n")
-        for module in order:
-            out.append(f"\n`{module}`\n")
-            out.extend(groups[module])
-    return "".join(out)
+            groups.setdefault(s.module, []).append(f"- `{s.signature}` — {s.usage}")
+        for module, rows in groups.items():
+            w.blank()
+            w.line(f"`{module}`")
+            for row in rows:
+                w.line(row)
+    return w.to_string()
 
 
 class PythonApiDocsRenderer:

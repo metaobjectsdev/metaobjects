@@ -42,12 +42,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from metaobjects.codegen.constants import generated_header
-from metaobjects.codegen.format import ruff_format
+from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.generators.find_inbound import response_format_of
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import bound_payload_vo, pkg_of
+from metaobjects.codegen.writer import PyWriter, seq, str_lit
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_ENTITY
 from metaobjects.meta.meta_data import MetaData
@@ -200,122 +200,101 @@ def render_trace_helper(entity: MetaObject, root: MetaData) -> str | None:
     # no response VO (only @payloadRef set) the schema is an empty descriptor whose
     # extract yields ``{}``.
     if response_vo is not None:
-        schema_literal = rse.schema_literal(response_vo, reply_fmt, response_vo.name)
+        schema: object = rse.schema_piece(response_vo, reply_fmt, response_vo.name)
         helpers = rse.extract_map_imports(response_vo)
     else:
-        schema_literal = f'ExtractSchema({_format_enum(reply_fmt)}, "response", [])'
+        schema = f'ExtractSchema({_format_enum(reply_fmt)}, "response", [])'
         helpers = []
 
     request_doc = payload_ref if payload_ref else "the structured request object"
 
-    lines: list[str] = [
-        generated_header(entity_name, fqn),
-        "from __future__ import annotations",
-        "",
-        "import dataclasses",
-        "from dataclasses import dataclass",
-        "",
-        "from metaobjects.render.extract import (",
-        "    ExtractSchema,",
-        "    FieldKind,",
-        "    FieldSpec,",
-        "    Format,",
-        "    extract,",
-        ")",
-    ]
-    if helpers:
-        lines.append("from metaobjects.render.extract.extract_map import (")
-        for h in helpers:
-            lines.append(f"    {h},")
-        lines.append(")")
-    lines.extend(
-        [
-            "from metaobjects.runtime import (",
-            "    LlmCallInput,",
-            "    LlmCallRecorder,",
-            "    LlmCallRow,",
-            "    STATUS_ERROR,",
-            "    STATUS_OK,",
-            "    build_llm_call_row,",
-            "    persist_llm_call_row,",
-            ")",
-            "",
-            "from collections.abc import Callable",
-            "",
-            "",
-            "# AI-trace baked response-extract descriptor — the format/root/field shape",
-            "# the tolerant parser repairs the model's raw response text against.",
-            f"_RESPONSE_SCHEMA: ExtractSchema = {schema_literal}",
-            "",
-            "",
-            "@dataclass(frozen=True, slots=True)",
-            f"class {result_class}:",
-            f'    """Typed result of ``{record_fn}``: the derived call outcome plus the',
-            "    best-effort extracted response VO.",
-            "",
-            "    * ``status`` — ``STATUS_OK`` | ``STATUS_ERROR`` (a lost ``@required``",
-            "      response field → ``STATUS_ERROR``).",
-            "    * ``error_detail`` — a ``\"lost required: …\"`` summary when ``status`` is",
-            "      ``STATUS_ERROR``, else ``None``.",
-            "    * ``vo_response`` — the extracted response mirror dict (``None`` only when",
-            '      extraction produced nothing)."""',
-            "    status: str",
-            "    error_detail: str | None",
-            "    vo_response: dict | None",
-            "",
-            "",
-            f"def {record_fn}(",
-            "    recorder: LlmCallRecorder,",
-            "    input: LlmCallInput,",
-            "    redact: Callable[[LlmCallRow], LlmCallRow] | None = None,",
-            f") -> {result_class}:",
-            f'    """Record a single ``{entity_name}`` LLM call: extract the typed response',
-            "    VO from ``input.llm_response_text`` and persist ONE trace row (the base",
-            "    envelope + raw I/O + typed voRequest/voResponse) via ``recorder`` —",
-            "    regardless of whether extraction succeeded.",
-            "",
-            "    The tolerant ``extract`` NEVER raises; a lost ``@required`` response field",
-            "    drives ``status``/``error_detail`` (it does not abort the persist). The",
-            f"    request payload (``input.llm_request``, typed as ``{request_doc}`` at the",
-            "    call site) is threaded through as the typed ``voRequest`` column.",
-            "",
-            "    :param recorder: the never-throwing write-side seam (Slice-1 recorder).",
-            "    :param input:    the LLM call fields (envelope + raw request/response text).",
-            "    :param redact:   optional row redaction applied before the single record.",
-            '    """',
-            "    outcome = extract(input.llm_response_text, _RESPONSE_SCHEMA)",
-            "    # A required field lost OR malformed (present but unusable) has no value,",
-            "    # so either fails the call.",
-            "    unusable = []",
-            "    if outcome.report.has_lost_required():",
-            '        unusable.append("lost required: " + ", ".join(outcome.report.lost_required()))',
-            "    if outcome.report.has_malformed_required():",
-            "        unusable.append(",
-            '            "malformed required: " + ", ".join(outcome.report.malformed_required())',
-            "        )",
-            "    failed = bool(unusable)",
-            "    status = STATUS_ERROR if failed else STATUS_OK",
-            '    error_detail = "; ".join(unusable) if failed else None',
-            "    # Extraction owns the derived status/error_detail — fold them into the input",
-            "    # before building the base row (dataclasses.replace, leaving the original",
-            "    # input untouched).",
-            "    effective = dataclasses.replace(",
-            "        input, status=status, error_detail=error_detail",
-            "    )",
-            "    row = build_llm_call_row(effective)",
-            "    # Typed columns → native jsonb (pg8000 binds dict/list straight to jsonb).",
-            "    row[\"voResponse\"] = outcome.data",
-            "    row[\"voRequest\"] = input.llm_request",
-            "    # Persist ONCE (redact-then-record; the recorder never raises).",
-            "    persist_llm_call_row(recorder, row, redact)",
-            f"    return {result_class}(status, error_detail, outcome.data)",
-            "",
-            "",
-            f'__all__ = ["{record_fn}", "{result_class}"]',
-            "",
-        ]
-    )
-    return "\n".join(lines)
+    w = PyWriter()
+    w.header(*generated_header_lines(entity_name, fqn))
+    w.use_future()
+    w.use_module("dataclasses")
+    w.use("dataclass", "dataclasses")
+    for name in ("ExtractSchema", "FieldKind", "FieldSpec", "Format", "extract"):
+        w.use(name, "metaobjects.render.extract")
+    for h in helpers:
+        w.use(h, "metaobjects.render.extract.extract_map")
+    for name in (
+        "LlmCallInput", "LlmCallRecorder", "LlmCallRow", "STATUS_ERROR", "STATUS_OK",
+        "build_llm_call_row", "persist_llm_call_row",
+    ):
+        w.use(name, "metaobjects.runtime")
+    w.use("Callable", "collections.abc")
+
+    w.gap()
+    w.line("# AI-trace baked response-extract descriptor — the format/root/field shape")
+    w.line("# the tolerant parser repairs the model's raw response text against.")
+    w.line("_RESPONSE_SCHEMA: ExtractSchema = ", schema)
+    w.gap()
+    w.text(f'''
+        @dataclass(frozen=True, slots=True)
+        class {result_class}:
+            """Typed result of ``{record_fn}``: the derived call outcome plus the
+            best-effort extracted response VO.
+
+            * ``status`` — ``STATUS_OK`` | ``STATUS_ERROR`` (a lost ``@required``
+              response field → ``STATUS_ERROR``).
+            * ``error_detail`` — a ``"lost required: …"`` summary when ``status`` is
+              ``STATUS_ERROR``, else ``None``.
+            * ``vo_response`` — the extracted response mirror dict (``None`` only when
+              extraction produced nothing)."""
+
+            status: str
+            error_detail: str | None
+            vo_response: dict | None
+    ''')
+    w.gap()
+    w.text(f'''
+        def {record_fn}(
+            recorder: LlmCallRecorder,
+            input: LlmCallInput,
+            redact: Callable[[LlmCallRow], LlmCallRow] | None = None,
+        ) -> {result_class}:
+            """Record a single ``{entity_name}`` LLM call: extract the typed response
+            VO from ``input.llm_response_text`` and persist ONE trace row (the base
+            envelope + raw I/O + typed voRequest/voResponse) via ``recorder`` —
+            regardless of whether extraction succeeded.
+
+            The tolerant ``extract`` NEVER raises; a lost ``@required`` response field
+            drives ``status``/``error_detail`` (it does not abort the persist). The
+            request payload (``input.llm_request``, typed as ``{request_doc}`` at the
+            call site) is threaded through as the typed ``voRequest`` column.
+
+            :param recorder: the never-throwing write-side seam (Slice-1 recorder).
+            :param input:    the LLM call fields (envelope + raw request/response text).
+            :param redact:   optional row redaction applied before the single record.
+            """
+            outcome = extract(input.llm_response_text, _RESPONSE_SCHEMA)
+            # A required field lost OR malformed (present but unusable) has no value,
+            # so either fails the call.
+            unusable = []
+            if outcome.report.has_lost_required():
+                unusable.append("lost required: " + ", ".join(outcome.report.lost_required()))
+            if outcome.report.has_malformed_required():
+                unusable.append(
+                    "malformed required: " + ", ".join(outcome.report.malformed_required())
+                )
+            failed = bool(unusable)
+            status = STATUS_ERROR if failed else STATUS_OK
+            error_detail = "; ".join(unusable) if failed else None
+            # Extraction owns the derived status/error_detail — fold them into the input
+            # before building the base row (dataclasses.replace, leaving the original
+            # input untouched).
+            effective = dataclasses.replace(input, status=status, error_detail=error_detail)
+            row = build_llm_call_row(effective)
+            # Typed columns → native jsonb (pg8000 binds dict/list straight to jsonb).
+            row["voResponse"] = outcome.data
+            row["voRequest"] = input.llm_request
+            # Persist ONCE (redact-then-record; the recorder never raises).
+            persist_llm_call_row(recorder, row, redact)
+            return {result_class}(status, error_detail, outcome.data)
+    ''')
+    w.gap()
+    w.line("__all__ = ", seq([str_lit(record_fn), str_lit(result_class)]))
+    return w.to_string()
 
 
 def _format_enum(fmt: str) -> str:
@@ -371,7 +350,7 @@ class TraceHelperGenerator:
                         ctx.claims, ctx.config, pkg_of(entity), f"record_{_snake_case(entity.name)}",
                         entity.resolution_key(),
                     ),
-                    content=ruff_format(content),
+                    content=content,
                     source_node=entity.resolution_key(),
                 )
             )

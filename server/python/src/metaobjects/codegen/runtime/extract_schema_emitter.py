@@ -3,12 +3,10 @@ codegen:
 
 * :func:`schema_literal`       — a ``ExtractSchema(Format.X, "root", [FieldSpec(...), …])``
                                  baked descriptor for the emitted parser module.
-* :func:`mirror_dataclass`     — an all-nullable mirror dataclass ``<Payload>Extracted``
-                                 (every field ``X | None = None``; the extract entry
-                                 returns this nullable twin rather than the strict
-                                 Pydantic payload — same reasoning as the Kotlin / C#
-                                 nullable mirror).
-* :func:`mirror_initializer`   — ``<Name>Extracted(field=as_string(d, "field"), …)``.
+* :func:`schema_piece`         — the same descriptor as a writer piece.
+* :func:`extract_map_imports`  — the ``extract_map`` accessors the descriptor's specs read.
+
+The nullable mirror dataclasses live in ``extract_delegate_emitter``.
 
 Mirrors the C# / Java ``ExtractSchemaEmitter`` adapted to Python syntax + the
 nullable-mirror shape. Bounded scope: scalar / enum / scalar-array. Nested object +
@@ -19,6 +17,7 @@ from __future__ import annotations
 from . import fr010_field_mapping as fm
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.codegen.writer import Piece, flat, seq, str_lit
 
 # The extract_map accessors a generated module may import (sorted, deduped subset).
 ALL_EXTRACT_MAP_HELPERS: tuple[str, ...] = (
@@ -90,43 +89,16 @@ def _field_spec_literal(field: MetaData, owner: MetaData) -> str:
     return f'FieldSpec.scalar("{name}", FieldKind.{kind}, {req})'
 
 
-def schema_literal(vo: MetaData, fmt: str, root_name: str) -> str:
-    """Emit ``ExtractSchema(Format.X, "rootName", [FieldSpec(...), …])``."""
-    format_enum = _format_enum(fmt)
+def schema_piece(vo: MetaData, fmt: str, root_name: str) -> Piece:
+    """``ExtractSchema(Format.X, "rootName", [FieldSpec(...), …])`` as a writer piece, so the
+    writer breaks the field list one spec per line when it does not fit."""
     specs = [_field_spec_literal(f, vo) for f in fm.fields(vo)]
-    if not specs:
-        return f'ExtractSchema({format_enum}, "{root_name}", [])'
-    body = ", ".join(specs)
-    return f'ExtractSchema({format_enum}, "{root_name}", [{body}])'
+    return (f"ExtractSchema({_format_enum(fmt)}, {str_lit(root_name)}, ", seq(specs), ")")
 
 
-def mirror_dataclass(vo: MetaData, record_name: str) -> list[str]:
-    """Emit the all-nullable mirror dataclass declaration (source lines)."""
-    base = (
-        record_name[: -len("Extracted")]
-        if record_name.endswith("Extracted")
-        else record_name
-    )
-    lines: list[str] = [
-        "@dataclass(frozen=True, slots=True)",
-        f"class {record_name}:",
-        f'    """Best-effort extracted twin of ``{base}`` — every field nullable',
-        '    (``None`` where the value was lost or malformed)."""',
-    ]
-    field_lines = [
-        f"    {f.name}: {fm.mirror_type(f)} = None" for f in fm.fields(vo)
-    ]
-    if field_lines:
-        lines.extend(field_lines)
-    else:
-        lines.append("    pass")
-    return lines
-
-
-def mirror_initializer(vo: MetaData, record_name: str) -> str:
-    """Emit ``<recordName>(field=as_string(d, "field"), …)``."""
-    assigns = [f"{f.name}={fm.extract_map_call(f)}" for f in fm.fields(vo)]
-    return f"{record_name}({', '.join(assigns)})"
+def schema_literal(vo: MetaData, fmt: str, root_name: str) -> str:
+    """Emit ``ExtractSchema(Format.X, "rootName", [FieldSpec(...), …])`` on one line."""
+    return flat(schema_piece(vo, fmt, root_name))
 
 
 def extract_map_imports(vo: MetaData) -> list[str]:

@@ -8,11 +8,11 @@ from __future__ import annotations
 from typing import Final
 
 from .auth_names import (
-    AUTH_ID_COLUMN,
-    AUTH_ID_FIELD,
     AUTH_IDENTITY_ID_NAME,
     AUTH_IDENTITY_ID_SUB_TYPE,
     AUTH_IDENTITY_ID_TYPE,
+    AUTH_ID_COLUMN,
+    AUTH_ID_FIELD,
     AUTH_REFERENCE_COLUMN,
     AUTH_REFERENCE_FIELD,
     AUTH_SOURCE_PRIMARY_KIND,

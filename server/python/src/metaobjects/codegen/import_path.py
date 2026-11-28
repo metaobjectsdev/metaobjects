@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from metaobjects.codegen.value_objects import local_name, pkg_of
+from metaobjects.codegen.writer import PyWriter
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.shared.separators import PACKAGE_SEP
 
@@ -62,6 +63,20 @@ def root_module_specifier(layout: str, from_pkg: str, module: str) -> str:
 
 def import_line(spec: str, *names: str) -> str:
     return f"from {spec} import {', '.join(names)}"
+
+
+def use_import(w: PyWriter, statement: str) -> None:
+    """Hand one import statement to the writer, which prints it in its own section and
+    order. The helpers here produce whole statements (``from .X import Y as Z``,
+    ``import datetime``); this splits one into its parts."""
+    if statement.startswith("from "):
+        module, _, names = statement[len("from "):].partition(" import ")
+        for item in names.split(","):
+            name, _, alias = item.strip().partition(" as ")
+            w.use(name, module, alias or None)
+        return
+    module, _, alias = statement[len("import "):].partition(" as ")
+    w.use_module(module, alias or None)
 
 
 @dataclass(frozen=True)

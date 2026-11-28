@@ -8,11 +8,11 @@ from __future__ import annotations
 from typing import Final
 
 from .labeled_names import (
-    LABELED_ID_COLUMN,
-    LABELED_ID_FIELD,
     LABELED_IDENTITY_ID_NAME,
     LABELED_IDENTITY_ID_SUB_TYPE,
     LABELED_IDENTITY_ID_TYPE,
+    LABELED_ID_COLUMN,
+    LABELED_ID_FIELD,
 )
 
 GADGET_TYPE: Final[str] = "object"

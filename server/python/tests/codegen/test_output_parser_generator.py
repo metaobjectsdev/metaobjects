@@ -213,7 +213,8 @@ def test_xml_reply_emits_no_strict_parser_but_keeps_the_tolerant_extract() -> No
     assert "from .NpcAnswer import" not in out
     assert "def extract_lenient_npc_response_prompt_with_loader(" in out
     assert "Format.XML" in out
-    assert '__all__ = ["extract_lenient_npc_response_prompt_with_loader"' in out
+    exported = out.split("__all__ = [", 1)[1].split("]", 1)[0]
+    assert exported.split(",")[0].strip() == '"extract_lenient_npc_response_prompt_with_loader"'
 
 
 def test_a_text_bodied_prompt_still_gets_the_json_strict_tier() -> None:

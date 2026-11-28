@@ -51,12 +51,12 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
-from metaobjects.codegen.constants import generated_header
-from metaobjects.codegen.format import ruff_format
+from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
-from metaobjects.codegen.import_path import ModuleScope
+from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import bound_payload_vo, local_name, pkg_of
+from metaobjects.codegen.writer import Group, Piece, PyWriter, call, flat, kwarg, seq, str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
@@ -127,22 +127,44 @@ def _derive_payload_field_tree(
     return fields
 
 
-def _field_tree_literal(fields: list[PayloadField]) -> str:
-    """Emit a ``list[PayloadField]`` as a deterministic Python literal:
+def _field_tree_piece(fields: list[PayloadField]) -> Group:
+    """A ``list[PayloadField]`` as a deterministic writer piece:
     ``[PayloadField("name"), PayloadField("nested", [PayloadField("x")])]``.
 
     The array flag is emitted only when true, so a helper with no array field
-    stays byte-identical to before ``is_array`` existed."""
-    parts: list[str] = []
+    reads the same as before ``is_array`` existed."""
+    parts: list[Piece] = []
     for f in fields:
-        args = [_py_str(f.name)]
+        args: list[object] = [_py_str(f.name)]
         if f.fields is not None:
-            args.append(_field_tree_literal(f.fields))
+            args.append(_field_tree_piece(f.fields))
         elif f.is_array:
             args.append("None")  # fill the positional `fields` slot before the kwarg
-        kw = ", is_array=True" if f.is_array else ""
-        parts.append(f"PayloadField({', '.join(args)}{kw})")
-    return "[" + ", ".join(parts) + "]"
+        if f.is_array:
+            args.append(kwarg("is_array", "True"))
+        parts.append(call("PayloadField", args))
+    return seq(parts)
+
+
+def _field_tree_literal(fields: list[PayloadField]) -> str:
+    """:func:`_field_tree_piece` on one line."""
+    return flat(_field_tree_piece(fields))
+
+
+def _render_call(
+    ref: str, fmt: str, engine: str, fields: list[PayloadField], max_chars: int | None = None
+) -> Group:
+    """``render(RenderRequest(payload=payload, provider=provider, ref=..., ...))``."""
+    args: list[object] = [
+        kwarg("payload", "payload"),
+        kwarg("provider", "provider"),
+        kwarg("ref", _py_str(ref)),
+        kwarg("format", _py_str(fmt)),
+    ]
+    if max_chars is not None:
+        args.append(kwarg("max_chars", str(max_chars)))
+    args.extend(_jinja_request_args(engine, fields))
+    return call("render", [call("RenderRequest", args)])
 
 
 # ---------------------------------------------------------------------------
@@ -253,7 +275,7 @@ class RenderHelperGenerator:
                         ctx.claims, ctx.config, pkg_of(tmpl),
                         f"{_snake_case(tmpl.name)}_render_helper", tmpl.resolution_key(),
                     ),
-                    content=ruff_format(content),
+                    content=content,
                     source_node=tmpl.resolution_key(),
                 )
             )
@@ -308,7 +330,7 @@ class RenderHelperGenerator:
             if getattr(vo, "package", None)
             else template_name
         )
-        header = generated_header(template_name, fqn)
+        header = generated_header_lines(template_name, fqn)
         payload_class = local_name(vo)
         payload_import = scope.import_object(vo)
 
@@ -324,7 +346,7 @@ class RenderHelperGenerator:
 
     def _emit_document(
         self,
-        header: str,
+        header: list[str],
         template_name: str,
         snake: str,
         payload_ref: str,
@@ -346,47 +368,30 @@ class RenderHelperGenerator:
         # BUILD-TIME drift gate (THE headline) — raises on drift.
         engine = self._gate_ref(template_name, text_ref, fields)
 
-        request_lines = [
-            "        RenderRequest(",
-            "            payload=payload,",
-            "            provider=provider,",
-            f"            ref={_py_str(text_ref)},",
-            f"            format={_py_str(fmt)},",
-        ]
-        if max_chars is not None:
-            request_lines.append(f"            max_chars={max_chars},")
-        request_lines.extend(_jinja_request_lines(engine, fields, "            "))
-        request_lines.append("        )")
-
-        lines = [
-            header,
-            "from __future__ import annotations",
+        w = PyWriter()
+        w.header(*header)
+        w.use_future()
+        w.use("render", "metaobjects.render.renderer")
+        w.use("RenderRequest", "metaobjects.render.renderer")
+        _use_verify_imports(w)
+        use_import(w, payload_import or f"from .{payload_class} import {payload_class}")
+        w.gap()
+        w.open(f"def render_{snake}(payload: {payload_class}, provider) -> str:")
+        w.doc(
+            f"Render the ``{template_name}`` document from a typed ``{payload_ref}`` payload.",
             "",
-            "from metaobjects.render.renderer import render, RenderRequest",
-            *_jinja_imports(engine),
-            "",
-            payload_import or f"from .{payload_class} import {payload_class}",
-            "",
-            "",
-            f"def render_{snake}(payload: {payload_class}, provider) -> str:",
-            f'    """Render the ``{template_name}`` document from a typed '
-            f"``{payload_ref}`` payload.",
-            "",
-            "    Wraps the render engine; the mustache↔payload-VO drift check ran at",
-            '    BUILD time (codegen fails on drift)."""',
-            "    return render(",
-            *request_lines,
-            "    )",
-            "",
-            "",
-            f'__all__ = ["render_{snake}"]',
-            "",
-        ]
-        return "\n".join(lines)
+            "Wraps the render engine; the mustache↔payload-VO drift check ran at",
+            "BUILD time (codegen fails on drift).",
+        )
+        w.line("return ", _render_call(text_ref, fmt, engine, fields, max_chars))
+        w.dedent()
+        w.gap()
+        w.line("__all__ = ", seq([str_lit(f"render_{snake}")]))
+        return w.to_string()
 
     def _emit_email(
         self,
-        header: str,
+        header: list[str],
         template_name: str,
         snake: str,
         payload_ref: str,
@@ -416,66 +421,41 @@ class RenderHelperGenerator:
         text_engine = (
             self._gate_ref(template_name, text_ref, fields) if text_ref is not None else TEMPLATE_ENGINE_MUSTACHE
         )
-        pad = "                "
-        text_body_expr = (
-            "render(\n"
-            "            RenderRequest(\n"
-            "                payload=payload,\n"
-            "                provider=provider,\n"
-            f"                ref={_py_str(text_ref or '')},\n"
-            '                format="text",\n'
-            + "".join(f"{line}\n" for line in _jinja_request_lines(text_engine, fields, pad))
-            + "            )\n"
-            "        )"
-            if has_text
-            else "None"
+        w = PyWriter()
+        w.header(*header)
+        w.use_future()
+        w.use("EmailDocument", "metaobjects.render.email_document")
+        w.use("render", "metaobjects.render.renderer")
+        w.use("RenderRequest", "metaobjects.render.renderer")
+        _use_verify_imports(w)
+        use_import(w, payload_import or f"from .{payload_class} import {payload_class}")
+        w.gap()
+        w.open(f"def render_{snake}(payload: {payload_class}, provider) -> EmailDocument:")
+        w.doc(
+            f"Render the ``{template_name}`` email (subject + html body"
+            f"{' + text body' if has_text else ''}) from a typed ``{payload_ref}`` payload.",
+            "",
+            "Wraps the render engine; the mustache↔payload-VO drift check ran at",
+            "BUILD time (codegen fails on drift).",
         )
-        any_jinja = TEMPLATE_ENGINE_JINJA in (subject_engine, html_engine, text_engine)
-
-        lines = [
-            header,
-            "from __future__ import annotations",
-            "",
-            "from metaobjects.render.email_document import EmailDocument",
-            "from metaobjects.render.renderer import render, RenderRequest",
-            *_jinja_imports(TEMPLATE_ENGINE_JINJA if any_jinja else TEMPLATE_ENGINE_MUSTACHE),
-            "",
-            payload_import or f"from .{payload_class} import {payload_class}",
-            "",
-            "",
-            f"def render_{snake}(payload: {payload_class}, provider) -> EmailDocument:",
-            f'    """Render the ``{template_name}`` email (subject + html body'
-            f'{" + text body" if has_text else ""}) from a typed ``{payload_ref}`` payload.',
-            "",
-            "    Wraps the render engine; the mustache↔payload-VO drift check ran at",
-            '    BUILD time (codegen fails on drift)."""',
-            "    return EmailDocument(",
-            "        subject=render(",
-            "            RenderRequest(",
-            "                payload=payload,",
-            "                provider=provider,",
-            f"                ref={_py_str(subject_ref)},",
-            '                format="text",',
-            *_jinja_request_lines(subject_engine, fields, pad),
-            "            )",
-            "        ),",
-            "        html_body=render(",
-            "            RenderRequest(",
-            "                payload=payload,",
-            "                provider=provider,",
-            f"                ref={_py_str(html_body_ref)},",
-            '                format="html",',
-            *_jinja_request_lines(html_engine, fields, pad),
-            "            )",
-            "        ),",
-            f"        text_body={text_body_expr},",
-            "    )",
-            "",
-            "",
-            f'__all__ = ["render_{snake}"]',
-            "",
-        ]
-        return "\n".join(lines)
+        text_body: object = (
+            _render_call(text_ref, "text", text_engine, fields) if text_ref is not None else "None"
+        )
+        w.line(
+            "return ",
+            call(
+                "EmailDocument",
+                [
+                    kwarg("subject", _render_call(subject_ref, "text", subject_engine, fields)),
+                    kwarg("html_body", _render_call(html_body_ref, "html", html_engine, fields)),
+                    kwarg("text_body", text_body),
+                ],
+            ),
+        )
+        w.dedent()
+        w.gap()
+        w.line("__all__ = ", seq([str_lit(f"render_{snake}")]))
+        return w.to_string()
 
 
 def render_helper_generator(
@@ -488,18 +468,18 @@ def render_helper_generator(
     return RenderHelperGenerator(template_root, filter=filter)
 
 
-def _jinja_imports(engine: str) -> list[str]:
+def _use_verify_imports(w: PyWriter) -> None:
     """The import every helper needs: the ``PayloadField`` type its baked-in ``verify=`` tree is
     written with. (A Mustache helper used to need none, before it passed ``verify``.)"""
-    return ["from metaobjects.render.verify import PayloadField"]
+    w.use("PayloadField", "metaobjects.render.verify")
 
 
-def _jinja_request_lines(engine: str, fields: list[PayloadField], pad: str) -> list[str]:
+def _jinja_request_args(engine: str, fields: list[PayloadField]) -> list[object]:
     """Run the payload check again at render time against the field tree the build gate used,
     for either engine. A Jinja body also names its engine (ADR-0061), so a runtime provider that
     cannot tell, such as an in-memory one, still renders it as Jinja."""
-    lines = []
+    args: list[object] = []
     if engine == TEMPLATE_ENGINE_JINJA:
-        lines.append(f"{pad}engine={_py_str(TEMPLATE_ENGINE_JINJA)},")
-    lines.append(f"{pad}verify={_field_tree_literal(fields)},")
-    return lines
+        args.append(kwarg("engine", _py_str(TEMPLATE_ENGINE_JINJA)))
+    args.append(kwarg("verify", _field_tree_piece(fields)))
+    return args
