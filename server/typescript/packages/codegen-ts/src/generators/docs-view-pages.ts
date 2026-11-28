@@ -238,9 +238,17 @@ function cardinalityPhrase(cardinality: unknown, through: string | undefined): s
  * The data `agent/schema.md.mustache` renders for the model-only page, built from the view
  * alone. `hasMigrate`: the project chose a `meta migrate` dialect (`migrate.dialect` in
  * `.metaobjects/config.json`). Undefined when the model declares no table and no view: no page.
+ * `inScope` keeps only the project's own objects (the run's `ctx.select`; undefined keeps every
+ * object): a dependency's object is not the project's schema.
  */
-export function agentSchemaPageDataFromView(view: DocsView, hasMigrate: boolean): AgentSchemaViewPageData | undefined {
-  const { tables, views } = view.storage;
+export function agentSchemaPageDataFromView(
+  view: DocsView,
+  hasMigrate: boolean,
+  inScope?: (fqn: string) => boolean,
+): AgentSchemaViewPageData | undefined {
+  const scoped = (id: string): boolean => inScope === undefined || inScope(id);
+  const tables = view.storage.tables.filter((t) => scoped(t.declaredBy.id));
+  const views = view.storage.views.filter((v) => scoped(v.declaredBy.id));
   if (tables.length === 0 && views.length === 0) return undefined;
   const members = membersById(view);
   const byOrder = [...view.nodes].sort((a, b) => a.order - b.order);
@@ -290,7 +298,7 @@ export function agentSchemaPageDataFromView(view: DocsView, hasMigrate: boolean)
   // Every relationship as written, in declaration order of its object.
   const relationships: string[] = [];
   for (const n of byOrder) {
-    if (n.type !== TYPE_OBJECT) continue;
+    if (n.type !== TYPE_OBJECT || !scoped(n.id)) continue;
     for (const rel of directMembers(n, TYPE_RELATIONSHIP)) {
       const through = attrText(rel.attrs, "through");
       const onDelete = attrText(rel.attrs, "onDelete");
@@ -342,8 +350,13 @@ export function agentSchemaPageDataFromView(view: DocsView, hasMigrate: boolean)
 
 /** The model-only `agent/schema.md`, rendered from the view; "" when the model declares no
  *  table and no view. The page ends with exactly one line break. */
-export function renderAgentSchemaPageFromView(view: DocsView, hasMigrate: boolean, provider?: Provider): string {
-  const data = agentSchemaPageDataFromView(view, hasMigrate);
+export function renderAgentSchemaPageFromView(
+  view: DocsView,
+  hasMigrate: boolean,
+  provider?: Provider,
+  inScope?: (fqn: string) => boolean,
+): string {
+  const data = agentSchemaPageDataFromView(view, hasMigrate, inScope);
   if (data === undefined) return "";
   const page = renderDocPage("agent/schema.md", data, provider ?? frameworkTemplatesProvider, "agent/schema.md");
   // Keep one of the page's own trailing breaks (the template ends with one).

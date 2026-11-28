@@ -97,7 +97,7 @@ fn built(view: &Value, has_migrate: bool) -> BTreeMap<String, Value> {
     if let Some(d) = agent_requirements_page_data(view, ledger).unwrap() {
         out.insert("data/agent-requirements.md.json".into(), d);
     }
-    if let Some(d) = agent_schema_page_data(view, has_migrate) {
+    if let Some(d) = agent_schema_page_data(view, has_migrate, &Default::default()) {
         out.insert("data/agent-schema.md.json".into(), d);
         out.insert("rows/schema.json".into(), schema_rows(view));
     }

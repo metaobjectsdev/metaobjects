@@ -110,7 +110,13 @@ fn pages_under(dir: &str, ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenE
     let templates = DocsTemplates::new(ctx);
     let mut files = Vec::new();
     let path = at("schema.md");
-    if let Some(page) = agent_schema_page(&view, has_migrate(ctx), &templates, &path)? {
+    if let Some(page) = agent_schema_page(
+        &view,
+        has_migrate(ctx),
+        ctx.reference_nodes,
+        &templates,
+        &path,
+    )? {
         files.push(EmittedFile::new(path, page));
     }
     let path = at("requirements.md");

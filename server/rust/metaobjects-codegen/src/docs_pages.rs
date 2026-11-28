@@ -16,7 +16,7 @@
 //! every `requirement.*` node of the model, and a dependency's requirement the project did not
 //! inherit is not left out.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use metaobjects::docs_view;
 use metaobjects::naming::NamingRegistry;
@@ -626,10 +626,17 @@ fn cardinality_phrase(cardinality: Option<&Value>, through: bool) -> &'static st
 /// The data `agent/schema.md.mustache` renders for the model-only page, built from the view
 /// alone. `has_migrate`: the project chose a `meta migrate` dialect (`migrate.dialect` in
 /// `.metaobjects/config.json`). `None` when the model declares no table and no view: no page.
-pub fn agent_schema_page_data(view: &Value, has_migrate: bool) -> Option<Value> {
+/// `not_own` names the objects that are another run's to generate (the run's reference nodes):
+/// they are not the project's schema, so the page leaves them out.
+pub fn agent_schema_page_data(
+    view: &Value,
+    has_migrate: bool,
+    not_own: &BTreeSet<String>,
+) -> Option<Value> {
     let storage = &view["storage"];
-    let tables = arr(storage, "tables");
-    let views = arr(storage, "views");
+    let own = |v: &&Value| !not_own.contains(s(&v["declaredBy"], "id"));
+    let tables: Vec<&Value> = arr(storage, "tables").iter().filter(own).collect();
+    let views: Vec<&Value> = arr(storage, "views").iter().filter(own).collect();
     if tables.is_empty() && views.is_empty() {
         return None;
     }
@@ -728,7 +735,7 @@ pub fn agent_schema_page_data(view: &Value, has_migrate: bool) -> Option<Value> 
     // Every relationship as written, in declaration order of its object.
     let mut relationships: Vec<String> = Vec::new();
     for n in &by_order {
-        if s(n, "type") != "object" {
+        if s(n, "type") != "object" || not_own.contains(s(n, "id")) {
             continue;
         }
         for rel in direct_members(n, "relationship") {
@@ -938,10 +945,11 @@ pub fn agent_requirements_page(
 pub fn agent_schema_page(
     view: &Value,
     has_migrate: bool,
+    not_own: &BTreeSet<String>,
     templates: &DocsTemplates,
     path: &str,
 ) -> Result<Option<String>, GenError> {
-    match agent_schema_page_data(view, has_migrate) {
+    match agent_schema_page_data(view, has_migrate, not_own) {
         Some(data) => {
             let page = render_doc_page(AGENT_SCHEMA_PAGE_REF, &data, templates, path)?;
             Ok(Some(end_with_one_newline(&page)))

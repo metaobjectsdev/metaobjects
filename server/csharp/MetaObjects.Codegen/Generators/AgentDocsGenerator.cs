@@ -40,10 +40,12 @@ public sealed class AgentDocsGenerator : IGenerator
         var view = DocsView.Build(ctx.Root);
         // The project chose `meta migrate` (migrate.dialect in .metaobjects/config.json).
         bool hasMigrate = !string.IsNullOrEmpty(ctx.Config.Dialect);
+        // An object a dependency brought and the project did not take into scope is left out of the schema.
+        var inScope = ctx.Root.Objects().Where(ctx.Root.InScope).Select(o => o.ResolutionKey()).ToHashSet(StringComparer.Ordinal);
         string prefix = SubDir.Trim('/') is { Length: > 0 } sub ? sub + "/" : "";
         foreach (var (path, content) in DocsViewPages.Render(
                      view, hasMigrate, TemplateRoot, fqn => imports?.InLedger(fqn) ?? true,
-                     includeRequirements: false, includeAgent: true))
+                     includeRequirements: false, includeAgent: true, inScope.Contains))
             yield return new EmittedFile(prefix + Path.GetFileName(path), content) { WholeModel = true };
     }
 }

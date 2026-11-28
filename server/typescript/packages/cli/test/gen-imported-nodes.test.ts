@@ -12,7 +12,7 @@
 // dependency-conformance corpus (fixtures/dependency-conformance/) uses for
 // "a-dependency-adds-its-artifact-to-the-resolved-set".
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { METAMODEL_VERSION } from "@metaobjectsdev/metadata";
@@ -74,7 +74,7 @@ function genOutDir(root: string): string {
 }
 
 /** Scaffold a consumer of `acme-common`, optionally declaring `scope.include`. */
-function setupRepo(opts: { scopeInclude?: string[] } = {}): string {
+function setupRepo(opts: { scopeInclude?: string[]; agentDocs?: boolean } = {}): string {
   mkdirSync(WORKSPACE_TMP, { recursive: true });
   const root = mkdtempSync(join(WORKSPACE_TMP, "forge-gen-imported-"));
 
@@ -115,6 +115,25 @@ function setupRepo(opts: { scopeInclude?: string[] } = {}): string {
     "utf8",
   );
 
+  if (opts.agentDocs === true) {
+    writeFileSync(
+      join(root, "metaobjects.config.ts"),
+      `
+import { defineConfig } from "@metaobjectsdev/codegen-ts";
+import { agentDocsFile } from "@metaobjectsdev/codegen-ts/generators";
+export default defineConfig({
+  outDir: ${JSON.stringify(genOutDir(root))},
+  outputLayout: "flat",
+  dialect: "sqlite",
+  dbImport: "~/db",
+  extStyle: "none",
+  targets: { docs: { outDir: ${JSON.stringify(join(root, "docs"))} } },
+  generators: [agentDocsFile()],
+});
+`,
+    );
+    return root;
+  }
   writeFileSync(
     join(root, "metaobjects.config.ts"),
     `
@@ -170,6 +189,21 @@ describe("meta gen — imported nodes are excluded by default (FR-023)", () => {
       expect(await run(["gen", "--cwd", root])).toBe(0);
       const files = readdirSync(genOutDir(root));
       expect(files).toContain("Customer.ts");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // agent/schema.md documents the project's own storage: the local Order, never an import.
+  test("(a2) agent/schema.md names no imported node", async () => {
+    const root = setupRepo({ agentDocs: true });
+    try {
+      expect(await run(["gen", "--cwd", root])).toBe(0);
+      const schema = readFileSync(join(root, "docs", "agent", "schema.md"), "utf8");
+      expect(schema).toContain("app::Order");
+      for (const imported of ["Customer", "customers", "Address", "acme::common"]) {
+        expect(schema).not.toContain(imported);
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

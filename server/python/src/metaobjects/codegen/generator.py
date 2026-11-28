@@ -44,6 +44,11 @@ class GenContext:
     #: (``Collection.in_ledger``)? A dependency's requirement the project did not inherit
     #: gets no generated test. ``None``: every loaded requirement is the project's.
     in_ledger: Callable[[str], bool] | None = None
+    #: FR-023 — is the object at this resolution key the project's own to generate
+    #: (``run_gen``'s ``select``, normally ``Collection.in_scope``)? A whole-model page built
+    #: from the docs view reads it to leave a dependency's objects out. ``None``: every
+    #: loaded object is the project's.
+    in_scope: Callable[[str], bool] | None = None
     #: The run's one claim registry : a generator claims each module it emits in
     #: its generated package directory, and a second claimant is refused with
     #: ``ERR_NAME_COLLISION``. ``run_gen`` shares one across every generator of the run.

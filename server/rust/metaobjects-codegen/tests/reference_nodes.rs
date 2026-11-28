@@ -6,7 +6,7 @@ mod common;
 use common::Scratch;
 use metaobjects_codegen::generator::GenContext;
 use metaobjects_codegen::project::load_project;
-use metaobjects_codegen::{EntityGenerator, Generator};
+use metaobjects_codegen::{AgentDocsGenerator, EntityGenerator, Generator};
 
 const CONFIG: &str = r#"{ "schema_version": 1, "sources": [
   { "path": "model" }, { "path": "replies", "reference": true } ] }"#;
@@ -59,5 +59,54 @@ fn a_reference_node_is_loaded_and_not_generated() {
     assert!(
         !all.contains("Answer"),
         "the reference value object is not emitted:\n{all}"
+    );
+}
+
+const OWN_TABLES: &str = r#"{ "metadata.root": { "package": "acme", "children": [
+  { "object.entity": { "name": "Ticket", "children": [
+    { "source.rdb": { "@table": "tickets" } },
+    { "field.long": { "name": "id" } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+  ] } }
+] } }"#;
+
+const REPLY_TABLES: &str = r#"{ "metadata.root": { "package": "acme", "children": [
+  { "object.entity": { "name": "Archive", "children": [
+    { "source.rdb": { "@table": "archives" } },
+    { "field.long": { "name": "id" } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+  ] } }
+] } }"#;
+
+#[test]
+fn the_agent_schema_page_leaves_a_reference_node_out() {
+    // agent/schema.md documents the project's own storage; a reference node is another run's.
+    let project = Scratch::project(
+        "reference-schema",
+        &[
+            (".metaobjects/config.json", CONFIG),
+            ("model/meta.own.json", OWN_TABLES),
+            ("replies/meta.replies.json", REPLY_TABLES),
+        ],
+    );
+    let loaded = load_project(project.path(), None, false).expect("the model loads clean");
+    let ctx = GenContext {
+        tree: &loaded.result.tree,
+        root: loaded.result.root,
+        entities: &[],
+        collection: &loaded.collection,
+        reference_nodes: &loaded.reference_nodes,
+        generated_files: None,
+    };
+    let files = AgentDocsGenerator.generate(&ctx).expect("generates");
+    let schema = files
+        .iter()
+        .find(|f| f.path == "agent/schema.md")
+        .expect("agent-docs writes the schema page");
+    assert!(schema.content.contains("acme::Ticket"), "the project's own table is listed");
+    assert!(
+        !schema.content.contains("Archive") && !schema.content.contains("archives"),
+        "the reference node's table is not listed:\n{}",
+        schema.content
     );
 }

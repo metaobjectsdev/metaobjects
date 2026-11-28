@@ -490,12 +490,16 @@ public final class DocsViewPages {
     /**
      * The data {@code agent/schema.md.mustache} renders for the model-only page, built from the view
      * alone. {@code hasMigrate}: the project chose a {@code meta migrate} dialect. Null when the model
-     * declares no table and no view: no page.
+     * declares no table and no view: no page. {@code inScope} keeps only the objects that are the
+     * project's own (null keeps every object): a dependency's object is not the project's schema.
      */
-    public static Map<String, Object> agentSchemaPageData(JsonObject view, boolean hasMigrate) {
+    public static Map<String, Object> agentSchemaPageData(JsonObject view, boolean hasMigrate, Predicate<String> inScope) {
         JsonObject storage = view.getAsJsonObject("storage");
-        List<JsonObject> tables = objects(arr(storage, "tables"));
-        List<JsonObject> views = objects(arr(storage, "views"));
+        Predicate<String> scoped = inScope == null ? id -> true : inScope;
+        List<JsonObject> tables = new ArrayList<>();
+        for (JsonObject t : objects(arr(storage, "tables"))) if (scoped.test(str(t.getAsJsonObject("declaredBy"), "id"))) tables.add(t);
+        List<JsonObject> views = new ArrayList<>();
+        for (JsonObject v : objects(arr(storage, "views"))) if (scoped.test(str(v.getAsJsonObject("declaredBy"), "id"))) views.add(v);
         if (tables.isEmpty() && views.isEmpty()) return null;
         Map<String, JsonObject> members = membersById(view);
         List<JsonObject> byOrder = new ArrayList<>(objects(arr(view, "nodes")));
@@ -569,7 +573,7 @@ public final class DocsViewPages {
         // Every relationship as written, in declaration order of its object.
         List<String> relationships = new ArrayList<>();
         for (JsonObject n : byOrder) {
-            if (!TYPE_OBJECT.equals(str(n, "type"))) continue;
+            if (!TYPE_OBJECT.equals(str(n, "type")) || !scoped.test(str(n, "id"))) continue;
             for (JsonObject rel : directMembers(n, TYPE_RELATIONSHIP)) {
                 String through = attrText(rel, "through");
                 String onDelete = attrText(rel, "onDelete");

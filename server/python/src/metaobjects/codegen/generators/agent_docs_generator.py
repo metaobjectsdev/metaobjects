@@ -59,7 +59,7 @@ class AgentDocsGenerator:
 
         # `.metaobjects/config.json` is already part of the run's skip key (cli `_skip_identity`).
         has_migrate = chose_migrate_dialect(ctx.config.project_root)
-        schema_data = agent_schema_page_data(view, has_migrate)
+        schema_data = agent_schema_page_data(view, has_migrate, ctx.in_scope)
         if schema_data is not None:
             path = f"{self._dir}/schema.md"
             page = render_doc_page(AGENT_SCHEMA_PAGE_REF, schema_data, self._provider, path)

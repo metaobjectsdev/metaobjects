@@ -3,16 +3,20 @@ package com.metaobjects.docs.pages;
 import com.google.gson.JsonObject;
 import com.metaobjects.config.DependencySet;
 import com.metaobjects.docs.metamodel.MetamodelDocsEmitter;
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.object.MetaObject;
 import com.metaobjects.render.Escapers;
 import com.metaobjects.render.Provider;
 import com.metaobjects.render.RenderRequest;
 import com.metaobjects.render.Renderer;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -92,6 +96,18 @@ public final class DocsPagesEmitter {
         return deps.isEmpty() ? null : deps::inLedger;
     }
 
+    /**
+     * The objects that are this project's own to document in its schema: not a dependency's object
+     * outside {@code scope.include}, and not a reference node ({@link GeneratorUtil#isImported}).
+     * Null when nothing is imported: every object in the view is the project's own.
+     */
+    public static Predicate<String> inScope(MetaDataLoader loader) {
+        List<MetaObject> objects = loader.getMetaObjects();
+        Set<String> own = new HashSet<>();
+        for (MetaObject o : GeneratorUtil.ownMetaObjects(loader)) own.add(o.getName());
+        return own.size() == objects.size() ? null : own::contains;
+    }
+
     /** {@code requirements.toon}, or nothing for an empty ledger. Keyed by path relative to {@code subDir}. */
     public static Map<String, String> requirementsPages(JsonObject view, String subDir, Path templateDir,
                                                         Predicate<String> inLedger) {
@@ -106,9 +122,10 @@ public final class DocsPagesEmitter {
     /**
      * {@code requirements.md} and the model-only {@code schema.md}, each only when the model has one, under
      * {@code dir} ({@link #DEFAULT_AGENT_DIR} for the standard {@code agent/} pages; empty writes them at the root).
+     * {@code inLedger} filters the requirements ({@link #inLedger}); {@code inScope} the schema's objects ({@link #inScope}).
      */
     public static Map<String, String> agentPages(JsonObject view, boolean hasMigrate, String dir, Path templateDir,
-                                                 Predicate<String> inLedger) {
+                                                 Predicate<String> inLedger, Predicate<String> inScope) {
         Map<String, String> out = new LinkedHashMap<>();
         Provider provider = provider(templateDir);
         String prefix = prefix(dir);
@@ -117,7 +134,7 @@ public final class DocsPagesEmitter {
         if (requirements != null) {
             out.put(prefix + AGENT_REQUIREMENTS_PAGE, render(DocsViewPages.AGENT_REQUIREMENTS_REF, requirements, provider));
         }
-        Map<String, Object> schema = DocsViewPages.agentSchemaPageData(view, hasMigrate);
+        Map<String, Object> schema = DocsViewPages.agentSchemaPageData(view, hasMigrate, inScope);
         if (schema != null) {
             out.put(prefix + AGENT_SCHEMA_PAGE,
                 DocsViewPages.keepOneTrailingNewline(render(DocsViewPages.AGENT_SCHEMA_REF, schema, provider)));

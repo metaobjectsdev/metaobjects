@@ -111,8 +111,11 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
         // With no expected schema (no dialect, so no `meta migrate` either), the model-only
         // page every port writes, read off the docs view.
         const content = schemaInput !== undefined
-          ? renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, { provider })
-          : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider);
+          ? renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, {
+              provider,
+              ...(ctx.select !== undefined && { inScope: ctx.select }),
+            })
+          : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider, ctx.select);
         if (content !== "") files.push({ path: `${dir}/schema.md`, content });
       }
 

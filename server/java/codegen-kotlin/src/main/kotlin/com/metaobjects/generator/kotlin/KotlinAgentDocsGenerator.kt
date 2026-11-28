@@ -31,7 +31,8 @@ open class KotlinAgentDocsGenerator : FileEmittingGenerator() {
         val subDir = getArg(ARG_SUB_DIR, DocsPagesEmitter.DEFAULT_AGENT_DIR)
         val templateDir: Path? = if (hasArg(ARG_TEMPLATE_DIR)) Path.of(getArg(ARG_TEMPLATE_DIR)) else null
         val view = DocsView.build(loader.root)
-        return DocsPagesEmitter.agentPages(view, choseMigrateDialect(loader), subDir, templateDir, DocsPagesEmitter.inLedger(loader))
+        return DocsPagesEmitter.agentPages(view, choseMigrateDialect(loader), subDir, templateDir,
+            DocsPagesEmitter.inLedger(loader), DocsPagesEmitter.inScope(loader))
             .map { (path, content) -> EmittedFile(path, content) }
     }
 

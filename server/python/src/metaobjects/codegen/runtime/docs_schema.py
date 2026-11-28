@@ -13,7 +13,7 @@ Rows and page data are plain dicts so they compare as JSON values against the co
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Callable
 
 from .docs_requirements import GENERATED_MARKER
 
@@ -166,12 +166,20 @@ def _cardinality_phrase(cardinality: Any, through: str | None) -> str:
     return "cardinality not declared"
 
 
-def agent_schema_page_data(view: Json, has_migrate: bool = False) -> Json | None:
+def agent_schema_page_data(
+    view: Json, has_migrate: bool = False, in_scope: Callable[[str], bool] | None = None
+) -> Json | None:
     """The data ``agent/schema.md.mustache`` renders (``physical: false``), built from the docs
     view alone. ``has_migrate``: the project chose a ``meta migrate`` dialect
     (``metaobjects.config.neutral_config.chose_migrate_dialect``). ``None`` when the model
-    declares no table and no view: no page."""
-    tables, views = view["storage"]["tables"], view["storage"]["views"]
+    declares no table and no view: no page. ``in_scope`` keeps only the project's own objects
+    (``None`` keeps every object): a dependency's object is not the project's schema."""
+
+    def scoped(node_id: str) -> bool:
+        return in_scope is None or in_scope(node_id)
+
+    tables = [t for t in view["storage"]["tables"] if scoped(t["declaredBy"]["id"])]
+    views = [v for v in view["storage"]["views"] if scoped(v["declaredBy"]["id"])]
     if not tables and not views:
         return None
     members = _members_by_id(view)
@@ -225,7 +233,7 @@ def agent_schema_page_data(view: Json, has_migrate: bool = False) -> Json | None
     # Every relationship as written, in declaration order of its object.
     relationships: list[str] = []
     for n in by_order:
-        if n["type"] != _TYPE_OBJECT:
+        if n["type"] != _TYPE_OBJECT or not scoped(n["id"]):
             continue
         for rel in _direct_members(n, _TYPE_RELATIONSHIP):
             through = _attr_text(rel["attrs"], "through")

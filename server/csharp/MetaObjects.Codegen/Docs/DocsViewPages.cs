@@ -405,11 +405,13 @@ public static class DocsViewPages
     /// view alone. <paramref name="hasMigrate"/>: the project chose a <c>meta migrate</c> dialect
     /// (<c>migrate.dialect</c> in <c>.metaobjects/config.json</c>). Null when the model declares no table
     /// and no view: no page.</summary>
-    public static Dictionary<string, object?>? AgentSchemaData(JsonObject view, bool hasMigrate)
+    public static Dictionary<string, object?>? AgentSchemaData(JsonObject view, bool hasMigrate, Func<string, bool>? inScope = null)
     {
         var storage = Obj(view["storage"]);
-        var tables = Objs(storage["tables"]).ToList();
-        var views = Objs(storage["views"]).ToList();
+        // A dependency's node the project did not take into scope is not the project's schema.
+        bool Scoped(string id) => inScope is null || inScope(id);
+        var tables = Objs(storage["tables"]).Where(t => Scoped(Str(Obj(t["declaredBy"])["id"]))).ToList();
+        var views = Objs(storage["views"]).Where(v => Scoped(Str(Obj(v["declaredBy"])["id"]))).ToList();
         if (tables.Count == 0 && views.Count == 0) return null;
         var members = MembersById(view);
         string FieldName(string id) => members.TryGetValue(id, out var m) ? Str(m["name"]) : "";
@@ -473,7 +475,7 @@ public static class DocsViewPages
         var relationships = new List<object?>();
         foreach (var n in byOrder)
         {
-            if (Str(n["type"]) != "object") continue;
+            if (Str(n["type"]) != "object" || !Scoped(Str(n["id"]))) continue;
             foreach (var rel in DirectMembers(n, "relationship"))
             {
                 string? through = AttrText(rel, "through");
@@ -565,7 +567,7 @@ public static class DocsViewPages
     /// <c>requirements</c> and the <c>agent-docs</c> generator's pages.</summary>
     public static IEnumerable<(string Path, string Content)> Render(
         JsonObject view, bool hasMigrate, string? templateRoot, Func<string, bool>? inLedger,
-        bool includeRequirements, bool includeAgent)
+        bool includeRequirements, bool includeAgent, Func<string, bool>? inScope = null)
     {
         var rows = RequirementRows(view, inLedger);
         if (includeRequirements && rows.Count > 0)
@@ -575,7 +577,7 @@ public static class DocsViewPages
             view, RenderTemplate(Template("requirements", LedgerTemplate, templateRoot), LedgerData(rows, embedded: true)), inLedger);
         if (data is not null)
             yield return (AgentRequirementsPath, RenderTemplate(Template("agent", AgentRequirementsTemplate, templateRoot), data));
-        if (AgentSchemaData(view, hasMigrate) is { } schema)
+        if (AgentSchemaData(view, hasMigrate, inScope) is { } schema)
             yield return (AgentSchemaPath, RenderTemplate(Template("agent", AgentSchemaTemplate, templateRoot), schema).TrimEnd('\n') + "\n");
     }
 
