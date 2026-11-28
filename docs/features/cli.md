@@ -365,7 +365,7 @@ documentation never lands in the code's output directory by default.
 |---|---|---|
 | `docs` | `docsFile()` | The NEUTRAL per-entity + per-template pages plus a README index, with the ER diagrams. Makes no language assumption at all (ADR-0020). |
 | `api-docs` | `apiDocsFile()` | The generated SDK reference under `api/` — types, endpoints, filter operators — plus `AGENT-API.md`, its condensed agent form. |
-| `requirements` | `requirementsFile()` | The declared ledger, as `requirements.md` + `requirements.toon`; nothing for a model with no `requirement.*` node. |
+| `requirements` | `requirementsFile()` | The declared ledger, as `requirements.toon` (people read it in the explorer, `docs-site`); nothing for a model with no `requirement.*` node. |
 | `agent-docs` | `agentDocsFile()` | Three pages an agent reads BEFORE touching a tier (below), under `agent/`. |
 | `metamodel-docs` | `metamodelDocsFile()` | The reference of the BUILT-IN metamodel (every registered type, subtype and attribute), not your model, under `metamodel/`. Its rendered form is published at <https://metaobjects.dev/reference>. |
 | `docs-site` | `docsSiteFile()` | The HTML site under `site/`: the model explorer by default ([explorer-site.md](explorer-site.md)), the earlier site with `site: "classic"`; `meta eject docs-site` copies its templates and assets to `codegen/docs-site/` for you to change. |
@@ -408,19 +408,20 @@ Two properties worth knowing:
 
 **Every page is derived from a builder that already exists**, and none has a derivation of
 its own. The schema page reads the expected-schema snapshot `meta migrate` diffs and emits
-from; the UI page reads the same descriptor emitted as the `<Entity>` const that
-`useEntityForm` consumes at runtime; the requirements page reads the same walk the ledger
-surface and the generated test stubs are built on. A page an agent is told to trust has to
+from (with no dialect, it is the model-only page every port writes, read off the docs view's
+`storage` section); the UI page reads the same descriptor emitted as the `<Entity>` const that
+`useEntityForm` consumes at runtime; the requirements page reads the docs view's requirements, as the ledger surface does in every
+port. A page an agent is told to trust has to
 be true, and this is the only way to keep three more of them true.
 
 **An empty page is no file.** Each renders nothing when its tier has nothing to describe —
-no physical schema, no generated UI, no ledger — so a project sees only the pages it has
+no table or view, no generated UI, no ledger — so a project sees only the pages it has
 content for, and one with none sees no `agent/` directory at all.
 
 Physical names, the dialect and view dispatch all come from `metaobjects.config.ts`, which
 `meta gen` always has. The neutral model pages make no use of them and stay neutral. `agent/schema.md` asks the same
 guard `meta gen` does — a model that emits database code must declare a `dialect`, and
-`DEFAULT_DIALECT` is inert — so the page is skipped, with the runner's own message, exactly
+`DEFAULT_DIALECT` is inert — so the physical page is skipped, with the runner's own message, exactly
 when `meta gen` would refuse the model, and also when the expected schema cannot be built at
 all (a primary-key move, a duplicate physical name: conditions `meta migrate` reports
 properly, and docs must not be the command that fails on them).

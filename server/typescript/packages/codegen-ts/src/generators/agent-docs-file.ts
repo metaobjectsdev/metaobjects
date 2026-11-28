@@ -40,6 +40,8 @@ import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import { physicalNamingOf, physicalNamingRemovedMessage } from "@metaobjectsdev/metadata";
 import type { EmittedFile, Generator, GeneratorFactory } from "../generator.js";
 import { renderAgentSchemaPage } from "./agent-schema-page.js";
+import { renderAgentSchemaPageFromView } from "./docs-view-pages.js";
+import { buildDocsView } from "@metaobjectsdev/metadata";
 import { renderAgentUiPage } from "./agent-ui-page.js";
 import { renderAgentRequirementsPage } from "./agent-requirements-page.js";
 import type { AgentSchemaInput } from "./agent-schema-input.js";
@@ -57,8 +59,8 @@ export interface AgentDocsFileOpts {
   /**
    * The physical schema, with its resolvers injected by whoever owns them. Default: the one
    * `meta gen` builds with the project's dialect and column naming (`ctx.docs.agentSchema`).
-   * ABSENT both ways is a supported state: a project with no physical schema gets no schema
-   * page rather than a page of unknowns.
+   * ABSENT both ways (no dialect), the page is the model-only one every port writes, built
+   * from the docs view.
    */
   schema?: AgentSchemaInput;
   /** Directory whose `templates/agent/{schema,requirements}.md.mustache` (and
@@ -93,8 +95,12 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
       // ---- schema.md
       // The model walk (column → declaring field, view lineage, relationships, enums) is
       // the page builder's; this passes it the model, the schema and the naming.
-      if (schemaInput !== undefined) {
-        const content = renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, { provider });
+      {
+        // With no expected schema (no dialect, so no `meta migrate` either), the model-only
+        // page every port writes, read off the docs view.
+        const content = schemaInput !== undefined
+          ? renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, { provider })
+          : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider);
         if (content !== "") files.push({ path: `${dir}/schema.md`, content });
       }
 

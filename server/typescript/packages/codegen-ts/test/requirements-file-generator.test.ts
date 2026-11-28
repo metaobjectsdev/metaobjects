@@ -94,19 +94,10 @@ async function ctxFor(model: unknown): Promise<GenContext> {
 }
 
 describe("requirementsFile()", () => {
-  test("emits BOTH artifacts for a project with a ledger", async () => {
+  // The human requirements.md page is retired (1.3.0): people read the ledger in the explorer.
+  test("emits requirements.toon, and only that, for a project with a ledger", async () => {
     const files = await requirementsFile().generate(await ctxFor(WITH_LEDGER));
-    expect(files.map((f) => f.path).sort()).toEqual([
-      "requirements.md",
-      "requirements.toon",
-    ]);
-  });
-
-  test("the markdown carries the ledger's nesting", async () => {
-    const files = await requirementsFile().generate(await ctxFor(WITH_LEDGER));
-    const md = files.find((f) => f.path === "requirements.md")?.content ?? "";
-    expect(md).toContain("## checkout");
-    expect(md).toContain("### checkout.capture");
+    expect(files.map((f) => f.path)).toEqual(["requirements.toon"]);
   });
 
   test("the TOON declares the row count", async () => {
@@ -124,9 +115,6 @@ describe("requirementsFile()", () => {
 
   test("honours an outDir prefix without changing the filenames", async () => {
     const files = await requirementsFile({ outDir: "ledger" }).generate(await ctxFor(WITH_LEDGER));
-    expect(files.map((f) => f.path).sort()).toEqual([
-      "ledger/requirements.md",
-      "ledger/requirements.toon",
-    ]);
+    expect(files.map((f) => f.path)).toEqual(["ledger/requirements.toon"]);
   });
 });

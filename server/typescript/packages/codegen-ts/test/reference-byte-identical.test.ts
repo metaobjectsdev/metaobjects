@@ -1551,8 +1551,8 @@ describe("ADR-0034 Amendments 8 and 9 — the requirements and agent-docs refere
       const a = await run(root, builtinRequirements());
       const b = await run(root, refRequirements());
       expect(b).toEqual(a);
-      // A ledger writes both forms; no ledger writes none — and the copy keeps that.
-      expect(paths(a)).toEqual(corpus.ledger ? ["requirements.md", "requirements.toon"] : []);
+      // A ledger writes the TOON; no ledger writes none — and the copy keeps that.
+      expect(paths(a)).toEqual(corpus.ledger ? ["requirements.toon"] : []);
       // The options an owned copy keeps: a directory and a target.
       expect(await run(root, refRequirements({ outDir: "ledger/" }))).toEqual(
         await run(root, builtinRequirements({ outDir: "ledger/" })),

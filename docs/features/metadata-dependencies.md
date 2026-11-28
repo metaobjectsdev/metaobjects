@@ -407,7 +407,7 @@ A dependency published with `requirements: true` carries its requirements, and t
 with its model: an overlay of one resolves, and `meta verify` can see it. By default they
 stay the **publisher's** ledger, not yours. The requirement gate does not check, count,
 summarise or lint them, the `requirement-tests` generator writes no test for them, and the
-requirements pages (`requirementsFile()`, the agent docs' `requirements.md`, an entity page's
+requirements pages (`requirementsFile()`'s `requirements.toon`, the agent docs' `agent/requirements.md`, an entity page's
 "Required by") do not list them.
 That is the same default as an imported entity's code generation, for the same reason:
 you did not declare them.

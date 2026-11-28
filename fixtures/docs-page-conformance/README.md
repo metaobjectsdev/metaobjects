@@ -1,8 +1,14 @@
 # docs-page-conformance
 
-The shared corpus for the documentation pages every port writes from the requirement
-ledger and the model: `requirements.md`, `requirements.toon`, `agent/requirements.md` and
-the **model-only** `agent/schema.md`.
+The shared corpus for the documentation pages every port writes from its docs view
+(`docs/features/docs-view.md`): `requirements.toon`, `agent/requirements.md` and the
+**model-only** `agent/schema.md`. Each port's builders read the view and nothing else: the
+requirement rows from its `requirements`, the node index from each requirement's resolved
+`implementedBy`, and the schema from its `storage` section plus the members of the nodes it
+links (reference: `server/typescript/packages/codegen-ts/src/generators/docs-view-pages.ts`).
+
+The human `requirements.md` page was retired in 1.3.0: people read the ledger in the explorer
+(`docs-site`). Its template stays, as the ledger `agent/requirements.md` embeds.
 
 **The TypeScript generators are the source of the expected bytes.** A port that disagrees
 with a case is wrong, not the case.
@@ -13,7 +19,7 @@ Every page is a shared Mustache template fed the data a builder computes:
 
 | Page | Template (canonical copy) | Data |
 |---|---|---|
-| `requirements.md` | `templates/requirements/requirements.md.mustache` | `data/requirements.md.json` |
+| the ledger inside `agent/requirements.md` | `templates/requirements/requirements.md.mustache`, embedded form | `data/ledger.md.json` |
 | `requirements.toon` | `templates/requirements/requirements.toon.mustache` | `data/requirements.toon.json` |
 | `agent/requirements.md` | `templates/agent/requirements.md.mustache` | `data/agent-requirements.md.json` |
 | `agent/schema.md` | `templates/agent/schema.md.mustache` | `data/agent-schema.md.json` |
@@ -26,6 +32,7 @@ has two checks:
 1. **Builder.** The port's builder, run on `input/`, produces `expected/data/<page>.json`
    (compare as JSON values).
 2. **Page.** Rendering the template with that data produces `expected/<page>` byte for byte.
+   (The embedded ledger has no page of its own; it is checked inside `agent/requirements.md`.)
 
 Under the page data sits one more layer, `expected/rows/`, the rows each builder starts from:
 
@@ -34,30 +41,30 @@ Under the page data sits one more layer, `expected/rows/`, the rows each builder
 | `rows/requirements.json` | One row per requirement in the ledger, in declaration order: `path`, `depth`, `title`, `subType`, `level`, `status`, `disposition`, `trackedBy`, `statement`, `counterexample`, `description`, `implementedBy` (as written), `claimedConcerns` (the `type.subType` of each target that resolves). Both requirements pages are built from these. | What the docs site's explorer graph holds: the requirement node's attributes plus its verify ledger row |
 | `rows/schema.json` | The model-only schema: tables (name, schema, description, primary key, columns with `nullable`, `identity` and `description`, foreign keys as columns → table and columns), views (name, schema), and `declaredBy` (each table or view → the declaring object). | A subset of `meta schema --as json` (the `serializeSnapshot` format), the storage lens's input |
 
-These rows are how the 1.3.0 docs-page design pass (D0a) settles the shapes: the docs site
-reuses the rows rather than pinning a second shape for the same facts, so a later site lens is
-built over these rows, not a new extraction. A port checks its rows first (compare as JSON
-values), then its page data, then the bytes. The model-only page data follows from the rows
-and the model alone; the TypeScript runner proves it by rebuilding the page from
-`rows/schema.json` (`schemaInputFromRows`). `cli/test/docs-page-shapes.test.ts` holds the
+Both are read off the docs view: `rows/requirements.json` from its `requirements`
+(`requirementRowsFromView`), `rows/schema.json` from its `storage` (`schemaRowsFromView`). A
+port checks its rows first (compare as JSON values), then its page data, then the bytes. The
+TypeScript runner also holds the view-built rows and page equal to the ones it builds from the
+expected schema (`schemaRows`, `agentSchemaPageData` with `physical: false`), so the model-only
+page is the physical page less its physical facts. `cli/test/docs-page-shapes.test.ts` holds the
 requirement rows equal to the docs view's (on `fixtures/explorer-conformance/shop/`) and
 the schema rows to a subset of `meta schema`'s output.
 
 A page the case does not list is a page the port must NOT write: a model with no
 `requirement.*` node gets neither requirements page, and a model with no table and no view
-gets no schema page.
+gets no schema page. Every case builds its view with no verify ledger, manifest or routes.
 
 Two rules a port must keep. `agent/requirements.md` carries the ledger as its `ledger`
 value: the `requirements.md` template rendered in its `embedded` form (no `# Requirements`
 title, every heading one level down, capped at h6), with its trailing line breaks removed.
 The TOON page ends without a line break; the other pages end with exactly one.
 
-## What a non-TypeScript schema page contains (design call 17)
+## What the model-only schema page contains (design call 17)
 
-A port without the expected schema builds the schema page from the model with its own
-naming helpers. TypeScript writes the same page with `physical: false`: it builds its input
-from the expected schema and then leaves out every fact only that schema knows. The page
-contains:
+Every port builds this page from its docs view's `storage` section, whose table and column
+names come from the port's own naming helpers. TypeScript writes it the same way when the
+project has no dialect, and with a dialect writes the physical page from the expected schema
+instead. The page contains:
 
 - **Tables**: one per object whose primary source is a table in the schema (abstract bases
   and sourceless values have none; a TPH subtype shares its base's table and adds its own
@@ -100,7 +107,9 @@ the project's own migration tool, from the schema `meta schema` prints. A case s
 - TypeScript: `server/typescript/packages/cli/test/docs-page-conformance.test.ts`.
   Regenerate with `UPDATE_DOCS_PAGE_FIXTURES=1 bun test test/docs-page-conformance.test.ts`
   from that package, and review the diff: it is the cross-port contract.
-- Python: `server/python/tests/conformance/test_docs_page_conformance.py` (rows, page data,
-  then the bytes the `requirements` and `agent-docs` generators write).
-- C#, Java (Kotlin through Java) and Rust: their page generators are planned and will run
-  every case.
+- Python: `server/python/tests/conformance/test_docs_page_conformance.py`.
+- C#: `server/csharp/MetaObjects.Codegen.Tests/DocsPageConformanceTests.cs`.
+- Java and Kotlin: `server/java/codegen-base/src/test/java/com/metaobjects/generator/docs/DocsPageConformanceTest.java`.
+- Rust: `server/rust/metaobjects-codegen/tests/docs_page_conformance.rs`.
+
+Each checks rows, page data, then the bytes its `requirements` and `agent-docs` generators write.
