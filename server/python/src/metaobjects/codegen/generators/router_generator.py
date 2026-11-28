@@ -597,7 +597,7 @@ def _frozen_names(entity: MetaObject) -> list[str]:
     ADR-0045: the OUTERMOST generated write artifact enforces the mode, and for
     FastAPI that is the ROUTER, not the ``<Entity>Patch`` model — the handler binds
     ``dto`` as a dict. Since 1.2.1 the router hands the repository only the keys the
-    patch model validated (:func:`_validated_input_lines`), which already drops these;
+    patch model validated (:func:`_write_validated_check`), which already drops these;
     the explicit pop stays as the FR-037 seam an owned router edits."""
     return [
         f.name
@@ -784,7 +784,7 @@ def _target_subtype_params(discs: set[str | None]) -> list[str]:
 
 
 def _target_subtype_arg(d: M2mDescriptor, discs: set[str | None]) -> str:
-    """The call-site counterpart of :func:`_target_subtype_param`, derived from
+    """The call-site counterpart of :func:`_target_subtype_params`, derived from
     the SAME per-name decision: nothing when the name has no parameter, this
     mount's resolved ``@discriminatorValue`` literal when it does, and an
     explicit ``None`` literal for a non-TPH mount of a name that threads it."""

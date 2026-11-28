@@ -56,7 +56,7 @@ from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import bound_payload_vo, local_name, pkg_of
-from metaobjects.codegen.writer import Group, Piece, PyWriter, call, flat, kwarg, seq, str_lit
+from metaobjects.codegen.writer import Group, Piece, PyWriter, call, kwarg, seq, str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
@@ -144,11 +144,6 @@ def _field_tree_piece(fields: list[PayloadField]) -> Group:
             args.append(kwarg("is_array", "True"))
         parts.append(call("PayloadField", args))
     return seq(parts)
-
-
-def _field_tree_literal(fields: list[PayloadField]) -> str:
-    """:func:`_field_tree_piece` on one line."""
-    return flat(_field_tree_piece(fields))
 
 
 def _render_call(

@@ -192,7 +192,7 @@ def render_trace_helper(entity: MetaObject, root: MetaData) -> str | None:
 
     # Baked response-extract schema. REUSE the extract_schema_emitter exactly as the
     # output-parser generator does for its tolerant ``extract_lenient_*`` twin:
-    # ``schema_literal(vo, fmt, root_name)`` emits an
+    # ``schema_piece(vo, fmt, root_name)`` builds an
     # ``ExtractSchema(Format.X, "<root>", [FieldSpec(...), …])`` literal, and
     # ``extract_map_imports(vo)`` returns the sorted/deduped ``extract_map`` accessor
     # names the literal's FieldSpec helpers reference. ``root_name`` is the response
