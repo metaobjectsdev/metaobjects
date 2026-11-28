@@ -286,6 +286,93 @@ export interface DocsViewSlice {
   nodes: string[];
 }
 
+/** A column of a table the model declares. */
+export interface DocsViewColumn {
+  name: string;
+  /** The field that declares it (the first writer on a shared table; its `kind` is the
+   *  declared `field.<subType>`); null for a column no field names by itself (a member of a
+   *  flattened value object). */
+  field: DocsViewLink | null;
+  nullable: boolean;
+  /** `increment` or `uuid` on a generated primary-key column; "" otherwise. */
+  identity: string;
+  description: string;
+  /** Physical: the dialect's SQL type. Null unless `storage.physical`. */
+  sqlType: string | null;
+  /** Physical: the column default as SQL. Null unless `storage.physical` (and when none). */
+  default: string | null;
+}
+
+export interface DocsViewForeignKey {
+  columns: string[];
+  refTable: string;
+  refColumns: string[];
+  /** Physical: the constraint name. Null unless `storage.physical`. */
+  name: string | null;
+  /** Physical: the referential actions. Null unless `storage.physical` (and when none). */
+  onDelete: string | null;
+  onUpdate: string | null;
+}
+
+/** Physical: an index on a table. */
+export interface DocsViewIndex {
+  name: string;
+  columns: string[];
+  unique: boolean;
+}
+
+/** Physical: a check constraint on a table. */
+export interface DocsViewCheck {
+  name: string;
+  expression: string;
+}
+
+export interface DocsViewTable {
+  name: string;
+  /** The `@schema` as declared; "" without one. */
+  schema: string;
+  /** The object whose source declares the table. */
+  declaredBy: DocsViewLink;
+  /** Every concrete object stored in it (the declaring one and its TPH subtypes), in
+   *  declaration order. */
+  objects: DocsViewLink[];
+  description: string;
+  /** Column names. */
+  primaryKey: string[];
+  /** In declaration order; a TPH subtype's own columns follow its base's. */
+  columns: DocsViewColumn[];
+  foreignKeys: DocsViewForeignKey[];
+  /** Physical. Null unless `storage.physical`. */
+  indexes: DocsViewIndex[] | null;
+  checks: DocsViewCheck[] | null;
+}
+
+export interface DocsViewViewColumn {
+  name: string;
+  /** The field that declares it (the first writer). */
+  field: DocsViewLink | null;
+}
+
+export interface DocsViewStoredView {
+  name: string;
+  schema: string;
+  declaredBy: DocsViewLink;
+  objects: DocsViewLink[];
+  columns: DocsViewViewColumn[];
+}
+
+/** The tables and views the model declares, named by the port's naming helpers. */
+export interface DocsViewStorage {
+  /** The physical facts are filled: the TypeScript run had the expected schema. */
+  physical: boolean;
+  /** The dialect of those facts; "" unless `physical`. */
+  dialect: string;
+  /** Sorted by name. */
+  tables: DocsViewTable[];
+  /** Sorted by name. */
+  views: DocsViewStoredView[];
+}
+
 export interface DocsView {
   format: typeof DOCS_VIEW_FORMAT;
   sources: DocsViewSources;
@@ -296,4 +383,5 @@ export interface DocsView {
   requirements: DocsViewRequirement[];
   advisories: DocsViewAdvisory[];
   slices: DocsViewSlice[];
+  storage: DocsViewStorage;
 }

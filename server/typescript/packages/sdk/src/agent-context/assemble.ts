@@ -139,6 +139,9 @@ function applyTemplate(
  * `skillsDir` is where the skills install (default {@link DEFAULT_SKILLS_DIR}); the always-on
  * text names it, so an assistant that does not load skills can open them by path.
  */
+/** Where the always-on file goes, relative to the project root. */
+export const ALWAYS_ON_PATH = ".metaobjects/AGENTS.md";
+
 export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: string; skillsDir?: string }): AssembledFile[] {
   const { contentRoot, stack } = opts;
   const docsRef = opts.docsRef ?? "main";
@@ -161,7 +164,7 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
     // dialect; any other project migrates with its own tool.
     { migration: stack.migration },
   );
-  out.push({ path: ".metaobjects/AGENTS.md", contents: alwaysOn });
+  out.push({ path: ALWAYS_ON_PATH, contents: alwaysOn });
 
   // 2. Skills: body + only the references whose token is in the stack.
   for (const skill of SKILL_NAMES) {

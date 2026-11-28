@@ -92,7 +92,7 @@ describe("the stacks shipped", () => {
   });
 
   test("a file shared by many stacks is stored once", () => {
-    const refs = built.manifest.stacks.flatMap((s) => s.files.map((f) => f.file));
+    const refs = [...built.manifest.stacks.flatMap((s) => s.files.map((f) => f.file)), built.manifest.agentPagesTemplate];
     expect(built.files.size).toBe(new Set(refs).size);
     expect(built.files.size).toBeLessThan(refs.length / 10);
   });

@@ -17,13 +17,12 @@
 // this port's generators emit. Like every generator it runs when the project lists it, and
 // only then (ADR-0034 Amendment 9).
 //
-// THE POINTER IS NO LONGER DEFERRED. This header used to record "surfacing the agent form
-// (AGENT-API.md) to a coding agent via a pointer from the installed `.metaobjects/`
-// context" as an agent-context-coordination follow-up. It was deferred, no roadmap item
-// tracked it, and for as long as that held, the page existed and nothing routed an agent
-// to it. `agent-context/templates/always-on.md.mustache` now names this file and the three
-// `agent/` pages, and says when to read each. If you rename or move this artifact, that
-// template is the other half.
+// THE POINTER. The always-on file `meta init` writes (`.metaobjects/AGENTS.md`) names this file
+// and the `agent/` pages, and says when to read each, but only once a `gen` has written them:
+// `sdk/src/agent-context/agent-pages.ts` reads the committed `.gen-state/.hashes/` and inserts
+// the section (`agent-context/templates/agent-pages.md.mustache`) above the rules, so a project
+// that does not wire this generator is never sent to a file that is not there. If you rename
+// this artifact, `AGENT_PAGES` there is the other half.
 
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import type { Generator, GeneratorFactory, EmittedFile } from "../generator.js";

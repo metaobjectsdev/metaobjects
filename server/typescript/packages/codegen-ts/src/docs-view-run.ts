@@ -6,6 +6,7 @@
 import { buildDocsView, type DocsView } from "@metaobjectsdev/metadata";
 import type { GenContext } from "./generator.js";
 import { buildApiModelForRun } from "./generators/api-model.js";
+import { withPhysicalStorage } from "./generators/docs-view-pages.js";
 
 /** A route the run mounts, keyed by its node's resolution key: the docs view's `routes` input. */
 interface RunRoute {
@@ -50,10 +51,14 @@ export function runDocsView(ctx: GenContext, who: string): DocsView {
   // No route at all means this run recorded none (no routes generator, or REST off), which the
   // view says as such; an empty list would claim the run mounted nothing.
   const routes = runRoutes(ctx);
-  return buildDocsView({
+  const view = buildDocsView({
     root: ctx.loadedRoot,
     ...(ledger !== undefined && { verify: ledger }),
     ...(runFiles !== undefined && { manifest }),
     ...(routes.length > 0 && { routes }),
   });
+  // The storage section's physical facts come from the expected schema, which only a run with
+  // a dialect has; without one they stay null, as in every other port.
+  const schema = ctx.docs?.agentSchema?.();
+  return schema === undefined ? view : withPhysicalStorage(view, schema);
 }

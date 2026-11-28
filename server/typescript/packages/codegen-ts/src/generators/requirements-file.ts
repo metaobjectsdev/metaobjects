@@ -13,9 +13,9 @@
 // AN EMPTY LEDGER EMITS ZERO FILES, not an empty page, so a project without a ledger that
 // lists this generator gets nothing rather than a page saying there is nothing.
 //
-// BOTH FILES, UNCONDITIONALLY — deliberately not behind an option: a drift gate wants the
-// machine-readable artifact committed regardless of who ran it or from what kind of
-// terminal.
+// ONE FILE, the machine-readable `requirements.toon` with its declared row count. The
+// human page `requirements.md` is retired: people read the ledger in the explorer (the
+// `docs-site` generator), and agents read it embedded in `agent/requirements.md`.
 
 import {
   type EmittedFile,
@@ -23,14 +23,11 @@ import {
   type GeneratorFactory,
   oncePerRun,
 } from "../generator.js";
-import { renderRequirementsMarkdown } from "./requirements-markdown.js";
 import { renderRequirementsToon } from "./requirements-toon.js";
 import { requirementRows } from "./requirements-view.js";
 import { DOCS_TARGET_NAME } from "../docs-run.js";
 import { docsTemplateRoot, projectProvider } from "../render-engine/framework-provider.js";
 
-/** The human-facing index. */
-const MARKDOWN_FILENAME = "requirements.md";
 /** The machine-facing artifact — see requirements-toon.ts for why TOON. */
 const TOON_FILENAME = "requirements.toon";
 
@@ -39,8 +36,8 @@ export interface RequirementsFileOpts {
   outDir?: string;
   /** Named output target. Default `"docs"`, which `targets` must declare. */
   target?: string;
-  /** Directory whose `templates/requirements/requirements.{md,toon}.mustache` override the
-   *  shipped pages, relative to the project. Default: the project's own `templates/`. */
+  /** Directory whose `templates/requirements/requirements.toon.mustache` overrides the
+   *  shipped page, relative to the project. Default: the project's own `templates/`. */
   templates?: string;
 }
 
@@ -61,7 +58,6 @@ export const requirementsFile = function requirementsFile(
 
       const provider = projectProvider(docsTemplateRoot(ctx, opts?.templates));
       const files: EmittedFile[] = [
-        { path: `${dirPrefix}${MARKDOWN_FILENAME}`, content: renderRequirementsMarkdown(rows, { provider }) },
         { path: `${dirPrefix}${TOON_FILENAME}`, content: renderRequirementsToon(rows, provider) },
       ];
       return files;

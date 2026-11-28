@@ -4,12 +4,10 @@
 //
 // Design: docs/superpowers/specs/2026-08-21-requirements-doc-surface-design.md
 //
-// PROJECTS OVER `walkRequirements()`, NEVER RE-WALKS. That walk already resolves the
-// depth-first traversal, the dotted `path` (hierarchy IS nesting), and the
-// `@implementedBy` targets, and it is what `requirementTests()` is built on. Sharing it
-// means the doc view and the generated stubs agree about what the ledger contains by
-// construction; two walks kept in step by hand is exactly the drift this surface exists
-// to remove.
+// READ OFF THE DOCS VIEW, NEVER RE-WALKED. The view's `requirements` already hold the
+// depth-first order, the dotted address (hierarchy IS nesting) and each `@implementedBy`
+// as written and as resolved, through the resolver the requirement gate uses; every port
+// builds the same view, so every port's pages start from the same rows.
 //
 // `notes` IS DELIBERATELY ABSENT FROM THIS TYPE, not merely unread. `documentation.json`
 // charters it internal-only, never emitted to a user-facing doc surface, and the
@@ -17,19 +15,12 @@
 // cannot leak a field the projection never carries — which is a stronger guarantee than
 // asking every renderer to remember.
 //
-// RESOLVING ACCESSORS ONLY (ADR-0039). Every read below goes through MetaRequirement's
-// resolving accessors or the resolving `attr()`, so a requirement that `extends` an
-// abstract parent inherits its `@level` / `@status` / statement rather than projecting
-// them as undefined. No `own*()` call belongs in this file.
+// The view reads effective attributes (ADR-0039), so a requirement that `extends` an
+// abstract parent carries its inherited `@level` / `@status` / statement.
 
-import {
-  DOC_ATTR_DESCRIPTION,
-  DOC_ATTR_TITLE,
-  REQUIREMENT_ATTR_STATEMENT,
-  REQUIREMENT_ATTR_COUNTEREXAMPLE,
-} from "@metaobjectsdev/metadata";
+import { buildDocsView } from "@metaobjectsdev/metadata";
 import type { MetaData } from "@metaobjectsdev/metadata";
-import { walkRequirements } from "../requirement-walk.js";
+import { requirementRowsFromView } from "./docs-view-pages.js";
 
 /** One requirement, projected for rendering. Ordered depth-first, declaration order. */
 export interface RequirementRow {
@@ -62,20 +53,11 @@ export interface RequirementRow {
   readonly claimedConcerns: readonly string[];
 }
 
-/** Reads a resolving string attr, normalising "declared but empty" to undefined so a
- *  renderer has one absent-case to handle rather than two. */
-function stringAttr(node: MetaData, name: string): string | undefined {
-  // `attr()` is the RESOLVING accessor in TypeScript (ADR-0039). Note the cross-port
-  // naming inversion this repo records: Python's `attr()` is own-only, TS's resolves.
-  const raw = node.attr(name);
-  if (typeof raw !== "string") return undefined;
-  return raw.length > 0 ? raw : undefined;
-}
-
 /**
  * Project every `requirement.*` node in the project's ledger — nested ones included — into
- * render-ready rows. `inLedger` is the collection's ledger predicate, as `walkRequirements`
- * reads it: a dependency's requirement the project did not inherit is not listed.
+ * render-ready rows, read off the docs view (`requirementRowsFromView`), which every port
+ * builds alike. `inLedger` is the collection's ledger predicate: a dependency's requirement
+ * the project did not inherit is not listed.
  *
  * Returns `[]` for a model declaring no requirements, which is what lets the surface
  * emit NOTHING rather than an empty page, and is in turn what makes turning the surface
@@ -85,24 +67,5 @@ export function requirementRows(
   root: MetaData,
   inLedger?: (fqn: string) => boolean,
 ): RequirementRow[] {
-  return walkRequirements(root, inLedger).map((walked) => {
-    const { node, view, targets } = walked;
-    return {
-      path: view.path,
-      // Derived rather than threaded: a separately-tracked depth could drift from the
-      // path that renders beside it, and there is only one right answer.
-      depth: view.path.split(".").length - 1,
-      title: stringAttr(node, DOC_ATTR_TITLE),
-      subType: view.subType,
-      level: view.level,
-      status: view.status,
-      disposition: node.disposition(),
-      trackedBy: node.trackedBy(),
-      statement: stringAttr(node, REQUIREMENT_ATTR_STATEMENT),
-      counterexample: stringAttr(node, REQUIREMENT_ATTR_COUNTEREXAMPLE),
-      description: stringAttr(node, DOC_ATTR_DESCRIPTION),
-      implementedBy: node.implementedBy(),
-      claimedConcerns: [...new Set(targets.map((t) => t.concern))],
-    };
-  });
+  return requirementRowsFromView(buildDocsView({ root }), inLedger);
 }
