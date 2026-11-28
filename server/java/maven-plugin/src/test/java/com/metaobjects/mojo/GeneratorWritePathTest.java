@@ -140,7 +140,8 @@ public class GeneratorWritePathTest {
 
     /** Generators keyed off model nodes the fitness corpus does not declare, so they write nothing over it. */
     private static final List<String> NO_INPUT_IN_CORPUS =
-            List.of("java-trace-helper", "java-requirement-tests", "kotlin-stored-proc", "kotlin-requirement-tests");
+            List.of("java-trace-helper", "java-requirement-tests", "java-requirements", "kotlin-stored-proc", "kotlin-requirements",
+                    "kotlin-requirement-tests");
 
     /** What each run wrote: the files left on disk, and the paths the writer was asked for. */
     private record Result(Map<Path, byte[]> disk, Set<Path> emitted) {}

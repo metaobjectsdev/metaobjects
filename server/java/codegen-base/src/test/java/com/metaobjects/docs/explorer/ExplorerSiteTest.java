@@ -62,10 +62,10 @@ public class ExplorerSiteTest {
             Map.of("explorer-head.mustache", "<h>"), expectedView("shop"));
         // explorerModelScript({ title: "Shop  <x>", footer: "v1", texts, templates, view })
         // in @metaobjectsdev/docs-site, over the same shop view, gives this stamp and these bytes.
-        assertEquals("05b57283a47416e2", m.stamp());
-        assertEquals(50657, m.script().length());
-        assertEquals("02f2d4321101c0ab9fa9e22db542ff8f71f1e952748e8f894d388bd43feeb6bc", sha256(m.script()));
-        assertEquals("window.MO_STAMP = \"05b57283a47416e2\";\n", ExplorerSite.stampScript(m.stamp()));
+        assertEquals("33fd741544d5a480", m.stamp());
+        assertEquals(55371, m.script().length());
+        assertEquals("c649aa99ef4c570149d6ce06f102738524db766915829a889b39f884af061070", sha256(m.script()));
+        assertEquals("window.MO_STAMP = \"33fd741544d5a480\";\n", ExplorerSite.stampScript(m.stamp()));
     }
 
     @Test

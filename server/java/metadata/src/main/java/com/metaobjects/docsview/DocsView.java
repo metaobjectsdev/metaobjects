@@ -606,6 +606,12 @@ public final class DocsView {
             view.add("requirements", array(reqs));
             view.add("advisories", advisories);
             view.add("slices", slices(nodes, reqs));
+            view.add("storage", DocsViewStorage.build(root, DocsView::children, md -> linkTo(md, md.getName()), (owner, field) -> {
+                Walked top = canonical.get(owner);
+                if (top == null) return null;
+                for (Walked c : top.children) if (c.md == field) return link(c);
+                return null;
+            }));
             return view;
         }
 
@@ -818,7 +824,7 @@ public final class DocsView {
         return pkg.isEmpty() ? nameOf(md) : pkg + PKG + nameOf(md);
     }
 
-    private static boolean isAbstract(MetaData md) {
+    static boolean isAbstract(MetaData md) {
         // ADR-0039: own — @isAbstract is a declaration-layer marker, never inherited.
         return md.hasMetaAttr(MetaData.ATTR_IS_ABSTRACT, false)
             && Boolean.TRUE.equals(md.getMetaAttr(MetaData.ATTR_IS_ABSTRACT, false).getValue());

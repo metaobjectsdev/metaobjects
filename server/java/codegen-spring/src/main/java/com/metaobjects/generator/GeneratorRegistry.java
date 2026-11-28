@@ -12,7 +12,9 @@ import com.metaobjects.generator.apidocs.JavaApiModel;
 import com.metaobjects.generator.apidocs.JavaApiModelBuilder;
 import com.metaobjects.generator.apidocs.JavaFieldShapes;
 import com.metaobjects.generator.apidocs.UnitExample;
+import com.metaobjects.generator.AgentDocsGenerator;
 import com.metaobjects.generator.MetamodelDocsGenerator;
+import com.metaobjects.generator.RequirementsGenerator;
 import com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationGenerator;
 import com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationWriter;
 import com.metaobjects.generator.direct.metadata.file.json.MetaDataFileJsonSchemaGenerator;
@@ -497,6 +499,14 @@ public final class GeneratorRegistry {
                     + "by provider, rendered from the shared templates/metamodel/ Mustache set "
                     + "(INDEX.md, providers.md, one types/<family>.md per type family). Reads no model objects.",
                 Tier.NEUTRAL, Layer.DOCS, ejectPath(MetamodelDocsGenerator.class));
+        register(m, "requirements", RequirementsGenerator.class.getName(),
+                "The requirement ledger as requirements.toon, for tools (a shared Mustache template over "
+                    + "the docs view); people read it in the explorer (docs-site). No requirement.* node, no file.",
+                Tier.NEUTRAL, Layer.DOCS, ejectPath(RequirementsGenerator.class));
+        register(m, "agent-docs", AgentDocsGenerator.class.getName(),
+                "Pages written for a coding agent: agent/requirements.md and the model-only agent/schema.md "
+                    + "(shared Mustache templates over the docs view; agent/ui.md stays TypeScript-only).",
+                Tier.NEUTRAL, Layer.DOCS, ejectPath(AgentDocsGenerator.class));
         // Exempt from eject (registry.json): the site builder is engine; what a project changes is the
         // explorer's theme, which it owns under codegen/docs-site/ and this generator reads from there.
         register(m, "docs-site", DocsSiteGenerator.class.getName(),

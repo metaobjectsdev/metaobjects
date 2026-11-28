@@ -313,6 +313,24 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         factory = ::KotlinMetamodelDocsGenerator,
         ejectResourcePath = ejectPath("KotlinMetamodelDocsGenerator"),
     ),
+    "requirements" to GeneratorInfo(
+        name = "requirements",
+        description = "The requirement ledger as requirements.toon, for tools (a shared Mustache template over " +
+            "the docs view); people read it in the explorer (docs-site). No requirement.* node, no file.",
+        tier = GeneratorTier.NEUTRAL,
+        layer = GeneratorLayer.DOCS,
+        factory = ::KotlinRequirementsGenerator,
+        ejectResourcePath = ejectPath("KotlinRequirementsGenerator"),
+    ),
+    "agent-docs" to GeneratorInfo(
+        name = "agent-docs",
+        description = "Pages written for a coding agent: agent/requirements.md and the model-only agent/schema.md " +
+            "(shared Mustache templates over the docs view; agent/ui.md stays TypeScript-only).",
+        tier = GeneratorTier.NEUTRAL,
+        layer = GeneratorLayer.DOCS,
+        factory = ::KotlinAgentDocsGenerator,
+        ejectResourcePath = ejectPath("KotlinAgentDocsGenerator"),
+    ),
     // Exempt from eject (registry.json): the site builder is engine, and the site is language-neutral,
     // so Kotlin runs the JVM DocsSiteGenerator itself and writes the same bytes as Java.
     "docs-site" to GeneratorInfo(

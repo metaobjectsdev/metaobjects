@@ -145,6 +145,8 @@
                                     <includes>
                                         <include>SharedModelGenerator.java</include>
                                         <include>MetamodelDocsGenerator.java</include>
+                                        <include>RequirementsGenerator.java</include>
+                                        <include>AgentDocsGenerator.java</include>
                                     </includes>
                                 </resource>
                                 <!-- "html-docs", "ai-docs" and "json-schema": each a generator and
