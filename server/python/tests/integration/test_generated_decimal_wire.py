@@ -29,6 +29,7 @@ from metaobjects.codegen.runtime.filter_parser import FilterPredicate
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.runtime import ObjectManagerDb, SqliteDriver
 from metaobjects.wire import WireFormat
+from tests.codegen.layout_helpers import one_line
 
 
 def _is_validation(body: object) -> bool:
@@ -501,7 +502,7 @@ def test_a_generated_router_carries_the_setting_only_as_data() -> None:
     sample = next(c for c in root.children() if c.name.endswith("Sample"))
     assert '_WIRE = WireOutput(decimals="native", null_members="native")' in (render_router(sample) or "")
     root.wire = _PORTABLE  # type: ignore[attr-defined]
-    src = render_router(sample) or ""
+    src = one_line(render_router(sample) or "")
     assert '_WIRE = WireOutput(decimals="string", null_members="omit", shapes=' in src
 
 
