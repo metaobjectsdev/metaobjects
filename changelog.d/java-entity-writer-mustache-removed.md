@@ -22,3 +22,10 @@
   `mvn metaobjects:eject -Dnames=entity`) keeps working as it is; to take the new layout,
   re-eject, or write through `out()` (a `CodeWriter`; `java()` in `JavaCodeWriter`) instead of
   `println`/`inc`/`dec`, which the entity writers no longer have.
+
+  The deprecated shims in the documentation generators are removed too: the attribute-name
+  constants and `register*Attributes` methods on `MetaDataAIDocumentationGenerator` and
+  `MetaDataFileJsonSchemaGenerator` (use the same names on `CodeGenMetaDataProvider`),
+  `MetaDataFileSchemaWriter.addConstraintFile` (a no-op since registry-based discovery), and the
+  old `SingleHtmlDirectGeneratorBase.writeHtml(MetaDataHtmlDocumentationWriter)` hook (override
+  `writeHtml(HtmlDirectWriter)`).

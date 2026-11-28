@@ -17,8 +17,6 @@ package com.metaobjects.generator;
 
 import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaDataException;
-import com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationGenerator;
-import com.metaobjects.generator.direct.metadata.file.json.MetaDataFileJsonSchemaGenerator;
 import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.RegistryManifest;
 import org.junit.Test;
@@ -52,7 +50,7 @@ public class SealedRegistryCodegenGateTest {
     public void aiDocGenerator_registeringMetamodelAttrs_hardFailsWhenSealed() {
         MetaDataRegistry registry = sealedRegistry();
         try {
-            MetaDataAIDocumentationGenerator.registerAIDocAttributes(registry);
+            CodeGenMetaDataProvider.registerAIDocAttributes(registry);
             fail("A codegen generator registering ai* attrs into a sealed registry must hard-fail");
         } catch (MetaDataException e) {
             assertEquals("codegen self-registration must hard-fail with ERR_REGISTRY_SEALED",
@@ -64,7 +62,7 @@ public class SealedRegistryCodegenGateTest {
     public void jsonSchemaGenerator_registeringMetamodelAttrs_hardFailsWhenSealed() {
         MetaDataRegistry registry = sealedRegistry();
         try {
-            MetaDataFileJsonSchemaGenerator.registerJsonSchemaAttributes(registry);
+            CodeGenMetaDataProvider.registerJsonSchemaAttributes(registry);
             fail("A codegen generator registering json* attrs into a sealed registry must hard-fail");
         } catch (MetaDataException e) {
             assertEquals("codegen self-registration must hard-fail with ERR_REGISTRY_SEALED",

@@ -79,13 +79,6 @@ public class MetaDataFileSchemaWriter extends JsonDirectWriter<MetaDataFileSchem
         return this;
     }
 
-    // Registry-based generation - no constraint files needed
-    @Deprecated
-    public MetaDataFileSchemaWriter addConstraintFile(String constraintFile) {
-        log.warn("Constraint files are deprecated - using registry-based type discovery instead");
-        return this;
-    }
-
     /////////////////////////////////////////////////////////////////////////
     // Generator Methods
 
