@@ -5,11 +5,10 @@
 //   1. The pure decision — AgentContextScaffold.AgentContextStaleness(manifest, current):
 //        null manifest                 -> null (no agent context here)
 //        manifest.GeneratedBy == cur   -> null (in sync; exact equality on purpose)
-//        differs / null GeneratedBy    -> a one-line nudge naming both versions + npx meta agent-docs
+//        differs / null GeneratedBy    -> a one-line nudge naming both versions + dotnet meta agent-docs
 //   2. The version source — the installed-assembly version is read, never hardcoded.
 //
-// The stamp test (agent-docs writes generatedBy into the manifest) is removed: agent-docs
-// is now a redirect to the Node meta CLI and no longer writes the manifest.
+// The stamp (agent-docs writes generatedBy into the manifest) is covered in AgentDocsCommandTests.
 
 using MetaObjects.AgentContext;
 using MetaObjects.Cli;
@@ -42,7 +41,7 @@ public sealed class AgentContextStalenessTests
         Assert.NotNull(msg);
         Assert.Contains("1.0.0", msg);
         Assert.Contains("2.0.0", msg);
-        Assert.Contains("npx meta agent-docs", msg);
+        Assert.Contains("dotnet meta agent-docs", msg);
         Assert.DoesNotContain("--server", msg); // an explicit --server replaces the recorded stack
     }
 
@@ -54,7 +53,7 @@ public sealed class AgentContextStalenessTests
         Assert.NotNull(msg);
         Assert.Contains("an older MetaObjects", msg);
         Assert.Contains("2.0.0", msg);
-        Assert.Contains("npx meta agent-docs", msg);
+        Assert.Contains("dotnet meta agent-docs", msg);
         Assert.DoesNotContain("--server", msg); // an explicit --server replaces the recorded stack
     }
 

@@ -1130,9 +1130,17 @@ gate_doc_template_drift() {
     return 1
   fi
 }
-# The Python wheel's copy of the shipped agent files must equal the repo-root tree.
-gate_python_agent_context_drift() {
-  diff -r -x README.md agent-context-shipped server/python/src/metaobjects/agent_context/shipped
+# The Python wheel's and the Rust crate's copies of the shipped agent files must equal the
+# repo-root tree (scripts/sync-agent-context-shipped.sh refreshes them).
+gate_agent_context_copy_drift() {
+  local copy rc=0
+  # Keep this list in step with the dests in scripts/sync-agent-context-shipped.sh.
+  for copy in \
+    server/python/src/metaobjects/agent_context/shipped \
+    server/rust/metaobjects-cli/agent-context-shipped; do
+    diff -r -x README.md agent-context-shipped "$copy" || { echo "  stale copy: $copy (run scripts/sync-agent-context-shipped.sh)"; rc=1; }
+  done
+  return $rc
 }
 # The explorer app (explorer-app/) must be what its TypeScript sources build, and every port's
 # copy must equal it (scripts/sync-explorer-app.sh refreshes the copies).
@@ -1523,7 +1531,7 @@ run_gates_offline() {
   if want gates; then step    "positioning claims"               gate_positioning_claims;     fi
   if want gates; then step    "hosted assess prompt builds"      gate_assess_prompt;          fi
   if want gates; then step    "migration guides vs registry"     gate_migration_guides;       fi
-  if want gates; then step    "python agent-context copy"        gate_python_agent_context_drift; fi
+  if want gates; then step    "agent-context copies"             gate_agent_context_copy_drift; fi
 }
 # Every gate below runs bun over workspace TypeScript, and on a FRESH CI checkout there is
 # no node_modules — so a bare `@metaobjectsdev/*` specifier either fails to resolve (what

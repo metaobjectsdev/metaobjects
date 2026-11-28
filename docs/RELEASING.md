@@ -789,7 +789,7 @@ Five packages, version-locked at the C# port version (the `<Version>` in
 | `MetaObjects.Render` | Mustache render + payload-VO + `verify` |
 | `MetaObjects.Codegen` | EF Core + ASP.NET codegen (writes EF and ASP.NET code as text; depends on neither) |
 | `MetaObjects.AspNetCore` | The helper runtime generated routes call (filter parser, EF Core filter dispatch, validation, wire forms); the APP references it, the tool does not |
-| `MetaObjects.Cli` | The `dotnet meta` .NET tool (`gen` / `verify`; `agent-docs` is a redirect stub to the Node `meta` CLI) |
+| `MetaObjects.Cli` | The `dotnet meta` .NET tool (`gen` / `verify` / `agent-docs`; `agent-docs` copies the shipped agent files, no Node) |
 
 Shared package metadata lives in [`server/csharp/Directory.Build.props`](../server/csharp/Directory.Build.props);
 per-package `PackageId`/`Title`/`Description` live in each `.csproj`. Test/integration projects set
@@ -922,7 +922,7 @@ Project `metaobjects` → **Settings → Publishing → Add a new GitHub publish
 
    (The wheel carries the shipped agent files as a committed copy of `agent-context-shipped/`
    under `src/metaobjects/agent_context/shipped/`, so `metaobjects agent-docs` needs no Node.
-   Refresh it with `scripts/sync-python-agent-context.sh`; the `gates` lane and a Python test
+   Refresh it with `scripts/sync-agent-context-shipped.sh`; the `gates` lane and a Python test
    fail when it is stale. There is no build hook and no `force-include` of `../../agent-context`.)
 
 ## Procedure

@@ -71,7 +71,9 @@ if (args.Length == 0 || helpRequested)
         "                                                     and `gen --list` show identical copies\n" +
         "    fmt [<metadataDir>] [--check]                    rewrite metadata into canonical form (#304);\n" +
         "                                                     --check lists drift, exits non-zero, changes nothing\n" +
-        "    agent-docs                                           see `npx meta agent-docs`\n" +
+        "    agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]\n" +
+        "                                                     write .metaobjects/AGENTS.md and the metaobjects-*\n" +
+        "                                                     skills for this stack (default --server csharp); no Node\n" +
         "    --version, -v, -V                                print the version\n" +
         "    <command> --help                                 that command's usage");
     return helpRequested ? 0 : 2;
@@ -93,7 +95,7 @@ return args[0] switch
     "init" => RunInit(args[1..]),
     "fmt" => RunFmt(args[1..]),
     "eject" => RunEject(args[1..]),
-    "agent-docs" => AgentDocsRedirect(),
+    "agent-docs" => AgentDocsCommand.Execute(args[1..], Console.Out, Console.Error),
     _ => Unknown(args[0]),
 };
 
@@ -365,13 +367,6 @@ static int Unknown(string cmd)
 {
     Console.Error.WriteLine($"dotnet meta: unknown command \"{cmd}\"");
     return 2;
-}
-
-static int AgentDocsRedirect()
-{
-    Console.Error.WriteLine("agent-context scaffolding moved to the meta CLI — run: "
-        + "npx meta agent-docs --server csharp [--client <fw>] [--out <dir>]");
-    return 1;
 }
 
 // `dotnet meta verify` — ADR-0021 D2 explicit subverbs. Parses --templates /
@@ -772,6 +767,7 @@ partial class Program
         ["verify"] = "usage: dotnet meta verify <metadataDir> [--templates [--prompts <dir>]] [--codegen --out <dir> [--namespace <ns>] [--generators <a,b,c>] [--entities <A,B>] [--template-root <dir>]] [--deps] [--db] [--lax] [--no-field-lint] [--no-overlay-lint] [--no-name-lint] [--no-deprecation-lint] [--require-implementers] [--full]\n" +
                     "  --full: render and compare even when a local run could answer from the stored key (CI always renders)",
         ["fmt"] = "usage: dotnet meta fmt [<metadataDir>] [--check]",
+        ["agent-docs"] = AgentDocsCommand.Usage,
         ["eject"] = "usage: dotnet meta eject <name>... [--force] [--root <dir>]\n" +
                     "       dotnet meta eject --undo [<name>...] [--force] [--root <dir>]\n" +
                     "  --undo drops owned copies identical to the shipped generators (every one, or the names given);\n" +

@@ -120,14 +120,12 @@ hand-written layer the model fully describes, resolves to a generator the projec
 matters. Recommend it; it is the
 primary path. Worked template example: `docs/ports/csharp.md`.
 
-To re-scaffold the agent-context into a C# project, use the Node `meta` CLI (the
-single agent-docs assembler per ADR-0033):
+To re-scaffold the agent-context into a C# project, run the .NET tool. It writes the
+files the single assembler built (ADR-0033 Amendment 1), with no Node:
 
 ```bash
-npx meta agent-docs --server csharp [--out <dir>]
+dotnet meta agent-docs [--client <fw>] [--out <dir>]
 ```
-
-(`dotnet meta agent-docs` is a non-executing stub — it prints this redirect and exits 1.)
 
 ---
 

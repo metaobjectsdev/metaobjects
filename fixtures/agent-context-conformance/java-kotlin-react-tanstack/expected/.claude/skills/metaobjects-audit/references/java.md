@@ -119,11 +119,11 @@ class in a `<generator>` element — the plugin loads it from the project classp
 SHAPE is the thing being iterated on or the same output is wanted in another language;
 prefer code when the logic is gnarly. See `docs/features/codegen-concepts.md` §3.
 
-To re-scaffold the agent-context into a Java project, use the Node `meta` CLI (the
-single agent-docs assembler per ADR-0033):
+To re-scaffold the agent-context into a Java project, run the Maven goal. It writes the
+files the single assembler built (ADR-0033 Amendment 1), with no Node:
 
 ```bash
-npx meta agent-docs --server java [--out <dir>]
+mvn metaobjects:agent-docs -Dmetaobjects.servers=java [-Dmetaobjects.clients=<fw>]
 ```
 
 ---

@@ -92,7 +92,7 @@ exclude = ["**/KNOWN_GAPS.md"]
 # The shipped agent files (`metaobjects agent-docs`) are a COMMITTED copy of the repo-root
 # agent-context-shipped/ tree under src/metaobjects/agent_context/shipped/, so the default
 # package inclusion above puts them in the wheel and sdist and the command needs no Node.
-# scripts/sync-python-agent-context.sh refreshes the copy; a gate and
+# scripts/sync-agent-context-shipped.sh refreshes the copy; a gate and
 # tests/unit/test_agent_docs.py fail when it drifts. No build hook is involved.
 
 [tool.pytest.ini_options]

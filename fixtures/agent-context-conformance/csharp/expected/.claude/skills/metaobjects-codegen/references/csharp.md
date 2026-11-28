@@ -329,8 +329,7 @@ consuming fields reference a hand-written/third-party enum, and the C# namespace
 
 ## Re-scaffold this context
 
-Agent-context scaffolding is owned by the Node `meta` CLI (ADR-0015). `dotnet meta
-agent-docs` only prints a redirect and exits non-zero — it does **not** scaffold.
-(Re)scaffold the slim always-on Markdown + these `metaobjects-*` skills with
-`npx meta agent-docs --server csharp [--client <fw>] [--out <dir>]`. A C# consumer
-needs Node `meta` (npx) for this one scaffold step; codegen + verify stay on `dotnet meta`.
+Run `dotnet meta agent-docs` to (re)scaffold the slim always-on Markdown and these
+`metaobjects-*` skills into the project. It needs no Node: the files ship inside the
+`MetaObjects.Cli` tool. Add `--client <fw>` for a web client and `--out <dir>` for another
+project root.

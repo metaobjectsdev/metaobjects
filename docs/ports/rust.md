@@ -61,6 +61,7 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 | `cargo meta gen [ENTITY...]` | Generates the crates. It skips the whole run when the model, the project config and the generators are unchanged ([ADR-0064](../../spec/decisions/ADR-0064-skip-codegen-when-nothing-changed.md)), writes only files whose bytes changed, removes a generated file nothing emits any more, and refuses to overwrite or delete a generated file that was edited by hand. It prints what it created, updated and removed, and the crates to re-check. |
 | `cargo meta verify [--codegen] [--templates] [--full]` | The codegen drift gate: renders in memory, compares with disk, writes nothing, and exits 1 on drift, naming each file. Locally it may answer from the stored skip key; `--full`, or a set `CI` variable, always renders. `--codegen` runs that gate alone. `--templates` is the template drift gate: each `template.*` body (under `prompts/`, or `--prompts <dir>`) against its payload value object, and each prompt's `@responseRef` reply; a bare `verify` runs it too, and a Jinja body is refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`). A bare `verify` also runs the business-rules gate ([ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)) on the loaded model, and prints nothing about it when the model declares no operation and no transition; an error-severity finding (a `rules.permissions.names` of `require`, or `verify.lifecycle.unreachable` of `error`) exits 1. `--db` and `--deps` exit 2 with the reason and where that check lives. |
 | `cargo meta eject <generator>...` | Copies a shipped generator into the project to own. An existing copy is refused; `--force` replaces it with the reference, and leaves a copy that already matches untouched. `--undo` takes back copies still identical to the shipped source; `--list` shows what can be ejected and how each owned copy compares. See [Owning a generator](#owning-a-generator). |
+| `cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]` | Writes the static agent files, `.metaobjects/AGENTS.md`, the `metaobjects-*` skills under `.claude/skills/` and the `.metaobjects/.agent-context.json` manifest, byte for byte what every other port's `agent-docs` writes (`fixtures/agent-context-conformance/`), with no Node: the files are embedded in the crate. With no `--server` and no `--client` it reuses the stack the last run recorded, else `rust`. A re-run writes nothing for an unchanged file and puts fresh text beside a hand-edited one as `<file>.new`; it also adds the `@.metaobjects/AGENTS.md` import to the root `AGENTS.md` / `CLAUDE.md` unless `--no-wire-root`. An unknown stack exits 2. |
 
 `gen` and `verify` share `--project <dir>`, `--out <dir>` (default `generated`), `--generators <a,b>`,
 `--strict` and `--timings`. `gen` adds `--force` and `--list`. `cargo meta --help` is the reference.
@@ -504,8 +505,8 @@ the explorer shows the ledger. `agent/ui.md` stays a TypeScript page.
 What is absent here: this port has no requirement ledger of its own (no `requirements.inherit`
 collection and no requirement gate in `cargo meta verify`, the RS-V2 work), so the pages list every
 requirement the view carries, an imported package's included, where a port with the ledger lists
-only those the collection counts. The project has no always-on agent file to point at the pages
-either: `cargo meta` scaffolds no agent context.
+only those the collection counts. The always-on agent file comes from
+`cargo meta agent-docs` (no Node), which names these pages once a `gen` has written them.
 
 ### `docs-site`: the model explorer
 

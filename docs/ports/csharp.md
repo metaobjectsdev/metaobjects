@@ -374,8 +374,8 @@ shared `templates/requirements/` and `templates/agent/` Mustache pages, byte for
 under `TemplateRoot` overrides a shipped page. `agent-docs`'s `SubDir` is the directory the pages
 land in, `agent` by default (`"llm"` writes `llm/schema.md`; `""` writes at the root), as in every
 port. `agent/ui.md` and the physical schema (SQL types,
-defaults, indexes) stay TypeScript's. The always-on agent file comes from the Node CLI
-(`npx meta agent-docs`), which names these pages once a `gen` has written them.
+defaults, indexes) stay TypeScript's. The always-on agent file comes from
+`dotnet meta agent-docs` (no Node), which names these pages once a `gen` has written them.
 
 **Generators write through a code writer.** `MetaObjects.Codegen.Writer.CsWriter` is where a
 generator's layout lives (ADR-0063): it owns the indent, the braces, the `using` lines and the

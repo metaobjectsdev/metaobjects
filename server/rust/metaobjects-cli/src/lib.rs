@@ -28,6 +28,7 @@ use metaobjects_codegen::generator_list::{self, GENERATOR_LIST_FILE};
 use metaobjects_codegen::project::load_project;
 use metaobjects_codegen::{Generator, run, shipped_generators, verify};
 
+pub mod agent_docs;
 pub mod templates;
 
 /// The tool's name in messages.
@@ -43,6 +44,7 @@ USAGE:
     cargo meta eject  <generator>... [--force] [--engine <source>]
     cargo meta eject  --undo [<generator>...] [--force]
     cargo meta eject  --list
+    cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
 
 COMMANDS:
     init       Scaffold a project: .metaobjects/config.json, a first metadata file, the
@@ -60,6 +62,13 @@ COMMANDS:
                --undo takes back copies that are still identical to the shipped generator.
                The owned crate builds against this release of the engine from crates.io;
                --engine <dir | git-url[#rev]> names a checkout or a git revision instead.
+    agent-docs Write .metaobjects/AGENTS.md and the metaobjects-* skills for the project's
+               stack, with no Node: --server typescript|java|kotlin|csharp|python|rust and
+               --client react|tanstack|angular (repeatable; with neither, the stack the last
+               run recorded, else rust), --out the project directory (default: the current
+               one), --no-wire-root to leave the root AGENTS.md / CLAUDE.md alone. A re-run
+               writes nothing for an unchanged file and puts fresh text beside a hand-edited
+               one as <file>.new.
 
 OPTIONS (gen and verify):
     --project <dir>      The project root (the directory holding .metaobjects/config.json).
@@ -126,6 +135,12 @@ const fn valued(name: &'static str) -> Flag {
     Flag { name, value: true }
 }
 
+const AGENT_DOCS_FLAGS: &[Flag] = &[
+    valued("--client"),
+    switch("--no-wire-root"),
+    valued("--out"),
+    valued("--server"),
+];
 const INIT_FLAGS: &[Flag] = &[valued("--project"), switch("--transport")];
 const GEN_FLAGS: &[Flag] = &[
     switch("--force"),
@@ -167,6 +182,14 @@ struct Split {
 impl Split {
     fn has(&self, name: &str) -> bool {
         self.flags.iter().any(|(n, _)| *n == name)
+    }
+
+    fn values(&self, name: &str) -> Vec<String> {
+        self.flags
+            .iter()
+            .filter(|(n, _)| *n == name)
+            .filter_map(|(_, v)| v.clone())
+            .collect()
     }
 
     fn value(&self, name: &str) -> Option<&str> {
@@ -716,6 +739,52 @@ fn cmd_eject(
     }
 }
 
+fn cmd_agent_docs(
+    args: &[String],
+    cwd: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<i32, Usage> {
+    let s = split(args, "agent-docs", AGENT_DOCS_FLAGS)?;
+    if let Some(word) = s.words.first() {
+        return Err(Usage(format!(
+            "`{TOOL} agent-docs` takes no argument (got {word}); name the directory with --out"
+        )));
+    }
+    let root = match s.value("--out") {
+        Some(dir) if Path::new(dir).is_absolute() => PathBuf::from(dir),
+        Some(dir) => cwd.join(dir),
+        None => cwd.to_path_buf(),
+    };
+    match agent_docs::run_agent_docs(
+        &s.values("--server"),
+        &s.values("--client"),
+        &root,
+        !s.has("--no-wire-root"),
+        env!("CARGO_PKG_VERSION"),
+    ) {
+        Ok(outcome) => {
+            let _ = writeln!(
+                out,
+                "Wrote the MetaObjects agent context ({} files changed): .metaobjects/AGENTS.md + the metaobjects-* skills.",
+                outcome.created.len()
+            );
+            for note in &outcome.notes {
+                let _ = writeln!(out, "  {note}");
+            }
+            let _ = writeln!(
+                out,
+                "Re-run agent-docs to update; --no-wire-root skips the root AGENTS.md/CLAUDE.md @import."
+            );
+            Ok(0)
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{TOOL} agent-docs: {e}");
+            Ok(2)
+        }
+    }
+}
+
 /// What `init` writes when it is missing: a path from the project root and its text.
 fn init_files(transport: bool) -> [(&'static str, String); 4] {
     [
@@ -886,7 +955,8 @@ fn dispatch(
         ("verify", Host::Owned) => cmd_verify(tail, cwd, generators, out, err),
         ("init", Host::Shipped) => cmd_init(tail, cwd, out, err),
         ("eject", Host::Shipped) => cmd_eject(tail, cwd, out, err),
-        ("init" | "eject", Host::Owned) => Err(Usage(format!(
+        ("agent-docs", Host::Shipped) => cmd_agent_docs(tail, cwd, out, err),
+        ("init" | "eject" | "agent-docs", Host::Owned) => Err(Usage(format!(
             "`{command}` is not a command of a project's codegen crate; run `{TOOL} {command}`"
         ))),
         (flag, _) if flag.starts_with('-') => Err(Usage(format!(

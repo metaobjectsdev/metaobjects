@@ -23,6 +23,13 @@
     <ProjectReference Include="../MetaObjects.Codegen/MetaObjects.Codegen.csproj" />
   </ItemGroup>
 
+  <!-- The shipped agent files (agent-context-shipped/README.md is the contract), embedded from
+       the repo-root tree so `dotnet meta agent-docs` writes them with no Node on the path. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../../agent-context-shipped/manifest.json" LogicalName="agent-context-shipped/manifest.json" Visible="false" />
+    <EmbeddedResource Include="../../../agent-context-shipped/files/*" LogicalName="agent-context-shipped/files/%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+
   <!-- The test project drives the internal command entry points (e.g. AgentDocsCommand). -->
   <ItemGroup>
     <InternalsVisibleTo Include="MetaObjects.Cli.Tests" />
