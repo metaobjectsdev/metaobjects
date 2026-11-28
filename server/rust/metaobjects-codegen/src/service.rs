@@ -130,10 +130,13 @@ pub fn render<P: ServiceParts + ?Sized>(
         files.push(file("rustfmt.toml", RUSTFMT_TOML.to_string()));
         files.push(file("src/lib.rs", parts.lib_file(&s)));
         for e in &s.entities {
-            files.push(file(
-                &format!("src/{}.rs", e.store.module),
-                parts.entity_file(&s, e),
-            ));
+            files.push(
+                file(
+                    &format!("src/{}.rs", e.store.module),
+                    parts.entity_file(&s, e),
+                )
+                .from_node(ctx.tree.resolution_key(e.store.node)),
+            );
         }
         if !s.operations.is_empty() {
             files.push(file("src/operations.rs", parts.operations_file(&s)));

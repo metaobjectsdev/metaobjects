@@ -21,6 +21,7 @@ extern crate self as metaobjects_codegen;
 pub mod client;
 pub mod commands;
 pub mod contract_types;
+pub mod docs_site;
 pub mod eject;
 pub mod emitted;
 pub mod engine;
@@ -49,6 +50,7 @@ pub mod writer;
 pub use client::ClientGenerator;
 pub use commands::CommandsGenerator;
 pub use contract_types::ContractTypesGenerator;
+pub use docs_site::DocsSiteGenerator;
 pub use engine::{
     Change, ChangeKind, ExtraFile, FileCounts, Outcome, Refusal, RunError, RunOptions, RunReport,
     VerifyReport, run, verify,
@@ -82,5 +84,6 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
         Box::new(MetamodelDocsGenerator),
+        Box::new(DocsSiteGenerator),
     ]
 }

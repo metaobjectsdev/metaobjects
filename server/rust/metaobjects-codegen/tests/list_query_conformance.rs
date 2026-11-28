@@ -60,6 +60,7 @@ fn ticket_spec() -> ListSpec {
         entities: &[],
         collection: &loaded.collection,
         reference_nodes: &loaded.reference_nodes,
+        generated_files: None,
     };
     let plan = Plan::of(&ctx).expect("the model plans");
     let ticket = plan

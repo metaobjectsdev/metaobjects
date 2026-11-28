@@ -14,11 +14,27 @@ use serde_json::{Map, Number, Value};
 /// Serialize `value` as `JSON.stringify(value, null, 2)` would.
 pub fn to_js_pretty(value: &Value) -> String {
     let mut out = String::new();
-    write_value(&mut out, value, 0);
+    write_value(&mut out, value, Some(0));
     out
 }
 
-fn write_value(out: &mut String, value: &Value, depth: usize) {
+/// Serialize `value` as `JSON.stringify(value)` would: no whitespace.
+pub fn to_js_compact(value: &Value) -> String {
+    let mut out = String::new();
+    write_value(&mut out, value, None);
+    out
+}
+
+/// A string as a JSON string literal, as `JSON.stringify(s)` writes it.
+pub fn js_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    write_string(&mut out, s);
+    out
+}
+
+/// `depth` is the indentation level of a pretty write, `None` for a compact one.
+fn write_value(out: &mut String, value: &Value, depth: Option<usize>) {
+    let inner = depth.map(|d| d + 1);
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -34,8 +50,8 @@ fn write_value(out: &mut String, value: &Value, depth: usize) {
                 if i > 0 {
                     out.push(',');
                 }
-                newline(out, depth + 1);
-                write_value(out, item, depth + 1);
+                newline(out, inner);
+                write_value(out, item, inner);
             }
             newline(out, depth);
             out.push(']');
@@ -50,10 +66,10 @@ fn write_value(out: &mut String, value: &Value, depth: usize) {
                 if i > 0 {
                     out.push(',');
                 }
-                newline(out, depth + 1);
+                newline(out, inner);
                 write_string(out, key);
-                out.push_str(": ");
-                write_value(out, item, depth + 1);
+                out.push_str(if depth.is_some() { ": " } else { ":" });
+                write_value(out, item, inner);
             }
             newline(out, depth);
             out.push('}');
@@ -61,7 +77,10 @@ fn write_value(out: &mut String, value: &Value, depth: usize) {
     }
 }
 
-fn newline(out: &mut String, depth: usize) {
+fn newline(out: &mut String, depth: Option<usize>) {
+    let Some(depth) = depth else {
+        return;
+    };
     out.push('\n');
     for _ in 0..depth {
         out.push_str("  ");
@@ -203,6 +222,14 @@ mod tests {
             to_js_pretty(&json!([1.0, 2.5, []])),
             "[\n  1,\n  2.5,\n  []\n]"
         );
+    }
+
+    #[test]
+    fn compact_has_no_whitespace() {
+        let v: Value = serde_json::from_str(r#"{"b":[1.0,{"2":true}],"1":"x"}"#).unwrap();
+        assert_eq!(to_js_compact(&v), r#"{"1":"x","b":[1,{"2":true}]}"#);
+        assert_eq!(to_js_compact(&json!([])), "[]");
+        assert_eq!(js_quote("a\u{1}<>&"), "\"a\\u0001<>&\"");
     }
 
     #[test]

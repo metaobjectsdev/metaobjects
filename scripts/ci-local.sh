@@ -1138,7 +1138,8 @@ gate_explorer_app_drift() {
     server/typescript/packages/docs-site/app \
     server/python/src/metaobjects/documentation/explorer_app \
     server/java/codegen-base/src/main/resources/metaobjects/explorer-app \
-    server/csharp/MetaObjects.Codegen/ExplorerApp; do
+    server/csharp/MetaObjects.Codegen/ExplorerApp \
+    server/rust/metaobjects-codegen/explorer-app; do
     diff -r -x README.md explorer-app "$copy" || { echo "  stale copy: $copy (run scripts/sync-explorer-app.sh)"; rc=1; }
   done
   return $rc

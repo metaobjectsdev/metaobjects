@@ -27,6 +27,7 @@ fn generate_named(
         entities: &names,
         collection: &loaded.collection,
         reference_nodes: &loaded.reference_nodes,
+        generated_files: None,
     };
     EntityGenerator
         .generate(&ctx)

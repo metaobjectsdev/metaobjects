@@ -155,6 +155,8 @@ pub fn render<P: OutputPromptParts + ?Sized>(
 /// What one prompt's fragment needs.
 pub struct FragmentPlan {
     pub template: String,
+    /// The template's resolution key: the node its file is rendered from.
+    pub key: String,
     pub module: String,
     pub response: NodeId,
     pub response_name: String,
@@ -166,6 +168,7 @@ fn fragment_of(tree: &Tree, index: &ObjectIndex, t: NodeId) -> Option<FragmentPl
     let n = tree.node(t);
     Some(FragmentPlan {
         template: n.name.clone(),
+        key: tree.resolution_key(t),
         module: snake(&n.name),
         response,
         response_name: tree.node(response).name.clone(),
@@ -188,10 +191,13 @@ fn formats_crate<P: OutputPromptParts + ?Sized>(
     files: &mut Vec<EmittedFile>,
 ) -> Result<(), GenError> {
     for f in &c.fragments {
-        files.push(EmittedFile::new(
-            format!("{name}/src/{}.rs", f.module),
-            parts.fragment_file(f)?,
-        ));
+        files.push(
+            EmittedFile::new(
+                format!("{name}/src/{}.rs", f.module),
+                parts.fragment_file(f)?,
+            )
+            .from_node(&f.key),
+        );
     }
     files.push(EmittedFile::new(
         format!("{name}/Cargo.toml"),

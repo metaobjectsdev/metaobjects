@@ -73,7 +73,8 @@ same model and inputs: every port that builds the docs view is held to
 | TypeScript | `docsSiteFile()` (`meta gen`) | `output: "app"` (default) or `"static"`; `site: "classic"` for the earlier site | The model, the requirement ledger, the files and routes this run wrote and mounts |
 | Java | `com.metaobjects.generator.DocsSiteGenerator` (`mvn metaobjects:generate`), no Node | The app only | The model, the files generated per node (this execution's, and what the committed hash manifest records for the module's other executions), and a `verify --format json` payload when you name one (`verifyFile`) |
 | Kotlin | the same JVM `DocsSiteGenerator`, through `codegen-kotlin`'s registry | The app only | As Java; the Kotlin generators do not record provenance in the manifest yet, so their files are not listed |
-| C#, Python, Rust | not yet | | |
+| C#, Python | not yet | | |
+| Rust | `docs-site` (`cargo meta gen`, `metaobjects_codegen::DocsSiteGenerator`), no Node | The app only | The model, the files generated per node (this run's, and what the committed hash manifest records outside the directories the run clears), and a `verify --format json` payload (`verifyFile`) and a routes file (`routesFile`) when you name them. Options and the owned theme: [the Rust port](../ports/rust.md#docs-site-the-model-explorer) |
 
 On the JVM, wire it like any other generator, with its own output directory:
 
@@ -297,16 +298,17 @@ a dangling link. `createExplorer` (the page table both outputs draw from) and
 
 - An LLM-written summary, a test-result overlay, zoom levels and lenses on the map, and
   publishing the site.
-- The docs view route in C#, Python and Rust: the contract is in
+- The docs view route in C# and Python: the contract is in
   [metadata-api.md](metadata-api.md#the-docs-view-endpoint-get-_metadocs), and each port serves
-  it once it has its docs view builder. Java and Kotlin ship it (`MetaEndpoint.docs(root)`).
-- The app in C#, Python and Rust: its files are in each port's package already (see
+  it once it has its docs view builder. Java and Kotlin ship it (`MetaEndpoint.docs(root)`), and
+  Rust (`metaobjects::meta_endpoint::docs`).
+- The app in C# and Python: its files are in each port's package already (see
   `explorer-app/README.md`), and each port's docs-site generator is still to write them.
 - The static export and the classic site outside TypeScript.
 - "Hand-written code that imports it": the site reads no import graph, so the object pages say
   it was not scanned.
-- Generated-file provenance from the Kotlin and Rust generators (see
-  [explorer-data.md](explorer-data.md)), so for those ports the generated-file lists are empty.
+- Generated-file provenance from the Kotlin generators (see
+  [explorer-data.md](explorer-data.md)), so for that port the generated-file lists are empty.
 
 ## Verified by
 
@@ -317,6 +319,13 @@ a dangling link. `createExplorer` (the page table both outputs draw from) and
   stamp, an owned theme wins, and the generator lists the manifest's files.
 - `server/java/metadata/src/test/java/com/metaobjects/io/json/MetaDocsEndpointTest.java`: the
   JVM docs view route body is the `model-alone` view, and its ETag is TypeScript's.
+- `server/rust/metaobjects/tests/docs_view_conformance.rs`: the Rust docs view builder writes
+  every `fixtures/explorer-conformance/` case byte for byte, and the `/_meta/docs` body is the
+  `model-alone` view with TypeScript's ETag.
+- `server/rust/metaobjects-codegen/tests/docs_site.rs`: the Rust site's app files are the
+  canonical copy, its model script has TypeScript's bytes and stamp, an owned theme wins, prompt
+  texts are read only inside the prompt directories, and a `cargo meta gen` run writes the shop
+  case's `explorer.json` over the manifest's files and verifies clean.
 - `server/typescript/packages/docs-site/test/explorer-app.test.ts`: the files the app output
   writes, the model and stamp files, owned templates and theme, and the committed bundle, run
   outside a browser, drawing every page the static export writes byte for byte on the shop, crm

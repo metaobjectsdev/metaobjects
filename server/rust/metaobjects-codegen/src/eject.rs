@@ -50,6 +50,10 @@ pub struct Reference {
     /// unless asked, and a project with no list does not run it. The transport is one: it
     /// brings a web framework into the build.
     pub opt_in: bool,
+    /// Listed and run like any other, never ejected: the generator is engine and what an
+    /// adopter owns is something it reads (the shared registry's eject exemption). `source` is
+    /// empty, and `gen --list` marks it `[package-only]`.
+    pub package_only: bool,
     /// One line for `gen --list`.
     pub summary: &'static str,
     /// The shipped source, which is also the owned copy's text.
@@ -79,6 +83,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "entity",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "model",
         module: "entity",
         type_name: "EntityGenerator",
@@ -91,6 +96,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "rules-names",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "model",
         module: "rules_names",
         type_name: "RulesNamesGenerator",
@@ -104,6 +110,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "contract-types",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "model",
         module: "contract_types",
         type_name: "ContractTypesGenerator",
@@ -117,6 +124,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "repository",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "persistence",
         module: "repository",
         type_name: "RepositoryGenerator",
@@ -130,6 +138,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "service",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "service",
         module: "service",
         type_name: "ServiceGenerator",
@@ -144,6 +153,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "service-routes",
         tier: "native",
         opt_in: true,
+        package_only: false,
         layer: "api",
         module: "service_routes",
         type_name: "ServiceRoutesGenerator",
@@ -164,6 +174,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "client",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "client",
         module: "client",
         type_name: "ClientGenerator",
@@ -176,6 +187,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "commands",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "client",
         module: "commands",
         type_name: "CommandsGenerator",
@@ -188,6 +200,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "render-helper",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "capability",
         module: "render_helper",
         type_name: "RenderHelperGenerator",
@@ -201,6 +214,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "output-parser",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "capability",
         module: "output_parser",
         type_name: "OutputParserGenerator",
@@ -214,6 +228,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "output-prompt",
         tier: "native",
         opt_in: false,
+        package_only: false,
         layer: "capability",
         module: "output_prompt",
         type_name: "OutputPromptGenerator",
@@ -226,6 +241,7 @@ pub const REFERENCES: &[Reference] = &[
         name: "metamodel-docs",
         tier: "neutral",
         opt_in: true,
+        package_only: false,
         layer: "docs",
         module: "metamodel_docs",
         type_name: "MetamodelDocsGenerator",
@@ -234,6 +250,20 @@ pub const REFERENCES: &[Reference] = &[
                   registers, by type family and by provider, from the shared Mustache set \
                   (reads no model; templates/metamodel/ in the project wins)",
         source: include_str!("metamodel_docs.rs"),
+    },
+    Reference {
+        name: "docs-site",
+        tier: "neutral",
+        opt_in: true,
+        package_only: true,
+        layer: "docs",
+        module: "docs_site",
+        type_name: "DocsSiteGenerator",
+        needs: &[],
+        summary: "the model explorer: one browser app over the docs view (explorer.json), with \
+                  each node's generated files; run last. Own its theme in codegen/docs-site/ \
+                  (assets/explorer.css, assets/explorer.js, templates/explorer-*.mustache)",
+        source: "",
     },
 ];
 
@@ -245,6 +275,7 @@ pub fn reference(name: &str) -> Option<&'static Reference> {
 fn names_list() -> String {
     REFERENCES
         .iter()
+        .filter(|r| !r.package_only)
         .map(|r| r.name)
         .collect::<Vec<_>>()
         .join(", ")
@@ -320,6 +351,7 @@ pub struct OwnedCopy {
 pub fn owned_copies(project_root: &Path) -> Vec<OwnedCopy> {
     REFERENCES
         .iter()
+        .filter(|r| !r.package_only)
         .filter_map(|r| {
             let text = std::fs::read_to_string(project_root.join(r.owned_path())).ok()?;
             Some(OwnedCopy {
@@ -371,6 +403,20 @@ fn io(what: &str, path: &Path, e: &std::io::Error) -> EjectError {
 }
 
 fn resolve(names: &[String]) -> Result<Vec<&'static Reference>, EjectError> {
+    let package_only: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| reference(n).is_some_and(|r| r.package_only))
+        .collect();
+    if !package_only.is_empty() {
+        return Err(EjectError::Usage(format!(
+            "{} stays in the package and has no copy to eject: what a project owns is what it \
+             reads (for docs-site, its theme under {}/); ejectable: {}",
+            package_only.join(", "),
+            crate::docs_site::OWNED_DOCS_SITE_DIR,
+            names_list()
+        )));
+    }
     let unknown: Vec<&str> = names
         .iter()
         .map(String::as_str)

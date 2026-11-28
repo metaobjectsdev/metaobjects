@@ -424,9 +424,14 @@ fn list_generators(
             Some(c) => format!(" [owned: {}]", c.state),
             None => String::new(),
         };
+        let package_only = if r.package_only {
+            " [package-only]"
+        } else {
+            ""
+        };
         let _ = writeln!(
             out,
-            "{} - {} (layer: {}){}{state}",
+            "{} - {} (layer: {}){}{package_only}{state}",
             r.name,
             r.summary,
             r.layer,

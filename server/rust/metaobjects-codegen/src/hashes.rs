@@ -32,6 +32,9 @@ pub const HASHES_DIR: &str = ".hashes";
 pub const ROOT_FILE: &str = ".root.json";
 
 const PACKAGE_SEP: &str = "::";
+const HASH_FIELD: &str = "hash";
+const GENERATED_BY_FIELD: &str = "generatedBy";
+const SOURCE_NODE_FIELD: &str = "sourceNode";
 const GITIGNORE_RULE: &str = ".gen-state/*";
 const GITIGNORE_LEGACY: &str = "!.gen-state/.hashes.json";
 const GITIGNORE_DIR: &str = "!.gen-state/.hashes/";
@@ -44,7 +47,7 @@ pub fn content_hash(content: &str) -> String {
 fn entry_hash(value: &Value) -> Option<&str> {
     match value {
         Value::String(s) => Some(s),
-        Value::Object(o) => o.get("hash").and_then(Value::as_str),
+        Value::Object(o) => o.get(HASH_FIELD).and_then(Value::as_str),
         _ => None,
     }
 }
@@ -78,7 +81,7 @@ pub fn package_file_name(package: Option<&str>) -> String {
 pub fn place(path: &str, entry: &Value, objects: &[(String, String)]) -> Option<String> {
     if let Some(node) = entry
         .as_object()
-        .and_then(|o| o.get("sourceNode"))
+        .and_then(|o| o.get(SOURCE_NODE_FIELD))
         .and_then(Value::as_str)
     {
         let object = node.split('.').next().unwrap_or(node);
@@ -305,13 +308,66 @@ impl HashManifest {
         }
         match self.entries.get_mut(key) {
             Some(Value::Object(o)) => {
-                o.insert("hash".into(), Value::String(hash.into()));
+                o.insert(HASH_FIELD.into(), Value::String(hash.into()));
             }
             _ => {
                 self.entries.insert(key.into(), Value::String(hash.into()));
             }
         }
         self.dirty = true;
+    }
+
+    /// Record which generator wrote `key` and, for a file rendered from one node, that
+    /// node's resolution key (the docs view's `files`). With a source node the entry becomes
+    /// `{ hash, <owner fields in order>, generatedBy, sourceNode }`; without one it returns to
+    /// the plain hash, or to `{ hash, <owner fields> }`. A path with no recorded hash is left
+    /// alone: provenance never records a write. A no-op when nothing changes.
+    pub fn record_provenance(&mut self, key: &str, generated_by: &str, source_node: Option<&str>) {
+        let Some(current) = self.entries.get(key) else {
+            return;
+        };
+        let Some(hash) = entry_hash(current).map(str::to_string) else {
+            return;
+        };
+        let mut next = Map::new();
+        next.insert(HASH_FIELD.into(), Value::String(hash.clone()));
+        if let Value::Object(o) = current {
+            for (k, v) in o {
+                if k != HASH_FIELD && k != GENERATED_BY_FIELD && k != SOURCE_NODE_FIELD {
+                    next.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        if let Some(node) = source_node {
+            next.insert(
+                GENERATED_BY_FIELD.into(),
+                Value::String(generated_by.into()),
+            );
+            next.insert(SOURCE_NODE_FIELD.into(), Value::String(node.into()));
+        }
+        let next = if next.len() == 1 {
+            Value::String(hash)
+        } else {
+            Value::Object(next)
+        };
+        if self.entries.get(key) != Some(&next) {
+            self.entries.insert(key.into(), next);
+            self.dirty = true;
+        }
+    }
+
+    /// The generator and source node recorded for `key`, when it has both.
+    pub fn provenance_of(&self, key: &str) -> Option<(&str, &str)> {
+        let o = self.entries.get(key)?.as_object()?;
+        Some((
+            o.get(GENERATED_BY_FIELD)?.as_str()?,
+            o.get(SOURCE_NODE_FIELD)?.as_str()?,
+        ))
+    }
+
+    /// Every recorded entry as the docs view reads the manifest: path to its raw entry.
+    pub fn entries(&self) -> &Map<String, Value> {
+        &self.entries
     }
 
     /// Drop the record for `key`.

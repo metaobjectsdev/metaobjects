@@ -40,6 +40,7 @@ Bun stops with an error that names the required version.
 | Python | `server/python/src/metaobjects/documentation/explorer_app/` |
 | Java and Kotlin | `server/java/codegen-base/src/main/resources/metaobjects/explorer-app/` |
 | C# | `server/csharp/MetaObjects.Codegen/ExplorerApp/` |
+| Rust | `server/rust/metaobjects-codegen/explorer-app/` (compiled into the crate with `include_str!`, so it ships in the published package) |
 
 ## What a port writes beside the app
 

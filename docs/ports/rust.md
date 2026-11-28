@@ -35,7 +35,9 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Frozen tree | The loader freezes the tree when it finishes. A frozen tree memoizes its resolved reads (effective children, attributes and array-ness), so many readers can share one. |
 | Timings | Every load records how long each phase and each validation pass took (`LoadResult::timings`). |
 | Report shapes | `metaobjects::report_shape::report_shape` derives an `object.report`'s fields (FR-044 Table B, with Table C's `required`): each dimension and measure, its subtype, and the `@of` field it takes its type from. It byte-matches `fixtures/persistence-conformance/report-shapes.json`, as every port does. |
-| Code generation (`cargo meta`) | The run engine, twelve generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, and the opt-in `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
+| Docs view | `metaobjects::docs_view::build` builds the port-neutral docs view (`docs/features/docs-view.md`) from the loaded model, with the requirement ledger, the generated files and the routes when it is given them. It byte-matches `fixtures/explorer-conformance/`, as every port does. |
+| Metadata routes | `metaobjects::meta_endpoint` holds the bodies of `GET /_meta` (`meta_json`) and `GET /_meta/docs` (`docs`, with its ETag and the `If-None-Match` check), framework-free, for the host to mount ([Metadata API](../features/metadata-api.md#rust--axum)). |
+| Code generation (`cargo meta`) | The run engine, thirteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, and two opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
 
 ## The command: `cargo meta`
 
@@ -78,15 +80,17 @@ one, and no eject is needed:
 The file takes that one key: a layer is only a generator, so there are no layer settings. An entry is a
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
-naming the options it takes). Of the shipped generators only `metamodel-docs` takes one (`subDir`), so
+naming the options it takes). Of the shipped generators only the two docs generators take options
+(`metamodel-docs` takes `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer)), so
 any other option fails the run, also a run `--generators` narrows to other generators. A project with
-no such file runs every generator but `service-routes` and `metamodel-docs`, which run only when they
-are listed: an HTTP server is a choice the project makes, not a default, and so are the metamodel
-reference pages. A generator that leaves the list has its files removed
+no such file runs every generator but `service-routes`, `metamodel-docs` and `docs-site`, which run
+only when they are listed: an HTTP server is a choice the project makes, not a default, and so are
+the metamodel reference pages and the model explorer. A generator that leaves the list has its files removed
 on the next `gen` (a file somebody edited is refused by name instead), and the run fails, naming the
 file, for a name nothing offers, a duplicate, an unknown key, or a generator listed without one it
 builds on (`client`, `render-helper` and `output-parser` need `entity`; `commands` needs `entity` and `client`; each layer needs the one beneath it, up to `service-routes`, which needs `service`). `cargo meta gen --list` shows each generator
-as `[configured]` or `[not configured]`, marks the opt-in one `[opt-in]`, and `--generators` narrows one run to some of the list.
+as `[configured]` or `[not configured]`, marks the opt-in ones `[opt-in]` and the one that cannot be
+ejected `[package-only]`, and `--generators` narrows one run to some of the list.
 
 **Exit codes** are the ones every port's tool uses: 0 success, 1 the run failed (a model that does not
 load, a refused file, drift), 2 a usage error. An unknown flag names the flags the command takes.
@@ -482,6 +486,49 @@ An entity whose source has a read-only view beside its table (`source.rdb @kind:
 role) is written to the table and read back through the view, so the fields that view derives
 (`origin.*`) are in every answer, a write's included.
 
+### `docs-site`: the model explorer
+
+The model explorer ([Explorer site](../features/explorer-site.md)), written with no Node: the
+generator builds the docs view from the model this run loaded, and writes it with the explorer app
+under `site/` in the output directory:
+
+```text
+generated/site/
+  index.html, assets/          the app: the same bytes in every port (the repository's explorer-app/)
+  explorer.json                the docs view, byte for byte what every port writes for the model
+  explorer-model.js            the docs view, the prompt texts, the title and the footer, as one script
+  explorer-stamp.js            the model's hash, which the open app polls to reload itself
+```
+
+List it with its options:
+
+```json
+{ "generators": ["entity", "client", { "name": "docs-site", "options": { "prompts": "prompts" } }] }
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `subDir` | `site` | The directory under the output it writes to; `""` writes at the output root |
+| `title` | the project directory's name | The header and the home page title |
+| `stamp` | none | Footer text, such as a version; none keeps the site a function of the model alone |
+| `prompts` | none | A directory, relative to the project, of prompt `.mustache` sources outside the metadata directories and `templates/` (those two are always searched) |
+| `verifyFile` | none | A `verify --format json` payload whose requirement rows the explorer shows. `cargo meta verify` has no requirement gate, so write it with another port's `verify` |
+| `routesFile` | none | The routes the application mounts, `[{ node, method, path }]` with `node` a resolution key |
+
+Each node's page lists the files generated for it, read from the provenance the generators record
+in the hash manifest (`generatedBy` and `sourceNode` on each file written for one node; a shared
+crate's files stay a plain hash): the files this run wrote, and what the
+committed manifest records outside the directories the run clears. The engine runs the generator
+after every other one, so `cargo meta verify` renders the same lists the write run wrote.
+
+The site builder is engine, not a reference generator: `cargo meta eject docs-site` refuses, and
+`gen --list` marks it `[package-only]`. What a project owns is the theme. Files in
+`codegen/docs-site/` replace the shipped ones: `assets/explorer.css`, `assets/explorer.js`, and
+`templates/explorer-*.mustache`, which the app uses in place of its own. Editing one regenerates.
+
+To read the docs view from the running application instead, mount `GET /_meta/docs`
+([Metadata API](../features/metadata-api.md#rust--axum)) and open `index.html?source=<url>`.
+
 ### Owning a generator
 
 A generator is a reference helper
@@ -607,7 +654,8 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
 
 ## What does not exist yet
 
-- **Other generators.** There is no documentation generator. Projections and reports get no route,
+- **Other generators.** The documentation generators are `metamodel-docs` and `docs-site`: there is no
+  per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. Projections and reports get no route,
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
 - **The rest of the API-contract corpus.** The transport passes `core`, `write-through`,

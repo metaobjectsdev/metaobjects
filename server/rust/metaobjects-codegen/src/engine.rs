@@ -17,6 +17,8 @@
 //! compares with disk (`compare`), and writes nothing at all.
 
 use std::collections::{BTreeMap, HashSet};
+
+use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -758,31 +760,94 @@ fn prepare<'g>(
     })
 }
 
-/// Run the selected generators in memory. Two files claiming one path is an error.
-fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<EmittedFile>, RunError> {
+/// A file a generator emitted, with the name of the generator that emitted it.
+struct Rendered {
+    file: EmittedFile,
+    generated_by: String,
+}
+
+/// Run the selected generators in memory. Two files claiming one path is an error. A
+/// generator that reads the run's output runs after every other, and sees what they
+/// emitted plus what the manifest records outside this run.
+fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunError> {
     let start = Instant::now();
-    let ctx = GenContext {
+    let mut ctx = GenContext {
         tree: &p.loaded.result.tree,
         root: p.loaded.result.root,
         entities: &opts.entities,
         collection: &p.loaded.collection,
         reference_nodes: &p.loaded.reference_nodes,
+        generated_files: None,
     };
-    let mut emitted: Vec<EmittedFile> = Vec::new();
-    for g in &p.selected {
-        emitted.extend(g.generate(&ctx).map_err(RunError::Generator)?);
+    let mut emitted: Vec<Rendered> = Vec::new();
+    let emit = |g: &Selected<'_>, ctx: &GenContext<'_>, out: &mut Vec<Rendered>| {
+        let files = g.generate(ctx).map_err(RunError::Generator)?;
+        out.extend(files.into_iter().map(|file| Rendered {
+            file,
+            generated_by: g.name().to_string(),
+        }));
+        Ok::<(), RunError>(())
+    };
+    for g in p.selected.iter().filter(|g| !g.reads_run_output()) {
+        emit(g, &ctx, &mut emitted)?;
+    }
+    let readers: Vec<&Selected<'_>> = p.selected.iter().filter(|g| g.reads_run_output()).collect();
+    let run_files;
+    if !readers.is_empty() {
+        run_files = generated_files(p, opts, &emitted);
+        ctx.generated_files = Some(&run_files);
+        for g in readers {
+            emit(g, &ctx, &mut emitted)?;
+        }
     }
     let mut seen: HashSet<&str> = HashSet::with_capacity(emitted.len());
-    for f in &emitted {
-        if !seen.insert(f.path.as_str()) {
+    for r in &emitted {
+        if !seen.insert(r.file.path.as_str()) {
             return Err(RunError::Generator(GenError::new(
                 ERR_PATH_COLLISION,
-                format!("two generated files claim the path {}", f.path),
+                format!("two generated files claim the path {}", r.file.path),
             )));
         }
     }
     p.timings.add_phase(STAGE_RENDER, start.elapsed());
     Ok(emitted)
+}
+
+/// The generated files a reader of the run's output sees: every manifest entry that names
+/// its generator and node, less the ones this run owns (under its output directory, unless
+/// the run is narrowed and cannot tell), then this run's own files.
+fn generated_files(
+    p: &Prepared<'_>,
+    opts: &RunOptions,
+    emitted: &[Rendered],
+) -> Map<String, Value> {
+    let prefix = format!("{}/", p.out_rel);
+    let narrowed = narrowed(opts);
+    let mut out = Map::new();
+    for (key, _) in p.manifest.records() {
+        if !narrowed && key.starts_with(&prefix) {
+            continue;
+        }
+        if let Some((by, node)) = p.manifest.provenance_of(key) {
+            out.insert(key.to_string(), provenance(by, Some(node)));
+        }
+    }
+    for r in emitted {
+        out.insert(
+            p.key_of(&r.file),
+            provenance(&r.generated_by, r.file.source_node.as_deref()),
+        );
+    }
+    out
+}
+
+fn provenance(generated_by: &str, source_node: Option<&str>) -> Value {
+    let mut o = Map::new();
+    o.insert("generatedBy".into(), Value::String(generated_by.into()));
+    if let Some(n) = source_node {
+        o.insert("sourceNode".into(), Value::String(n.into()));
+    }
+    Value::Object(o)
 }
 
 /// Run `generators` over the project: the whole pipeline.
@@ -844,7 +909,8 @@ pub fn run(opts: &RunOptions, generators: &[Box<dyn Generator>]) -> Result<RunRe
     let mut refusal = Refusal::default();
     let mut known_dirs: HashSet<PathBuf> = HashSet::new();
     let mut written_hashes: BTreeMap<String, String> = BTreeMap::new();
-    for f in &emitted {
+    for r in &emitted {
+        let f = &r.file;
         let key = p.key_of(f);
         let path = p.project_root.join(&key);
         let fresh_hash = content_hash(&f.content);
@@ -879,6 +945,8 @@ pub fn run(opts: &RunOptions, generators: &[Box<dyn Generator>]) -> Result<RunRe
             }
             Err(e) => return Err(io_error("reading", &path, &e)),
         }
+        p.manifest
+            .record_provenance(&key, &r.generated_by, f.source_node.as_deref());
         written_hashes.insert(key, fresh_hash);
     }
 
@@ -1035,7 +1103,8 @@ pub fn verify(
     let mut drifted = Vec::new();
     let mut missing = Vec::new();
     let mut emitted_keys: HashSet<String> = HashSet::with_capacity(emitted.len());
-    for f in &emitted {
+    for r in &emitted {
+        let f = &r.file;
         let key = p.key_of(f);
         let path = p.project_root.join(&key);
         match std::fs::read(&path) {

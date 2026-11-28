@@ -269,10 +269,9 @@ fn model_crate<P: EntityParts + ?Sized>(
         exports.extend(s.enums.iter().map(|e| e.type_name.clone()));
         lib_items.push((s.module(), exports));
         let text = parts.struct_file(plan, s, cname, &q)?;
-        files.push(EmittedFile::new(
-            format!("{cname}/src/{}.rs", s.module()),
-            text,
-        ));
+        files.push(
+            EmittedFile::new(format!("{cname}/src/{}.rs", s.module()), text).from_node(&s.key),
+        );
     }
     for (_, e) in &c.shared_enums {
         let module = module_name(&e.type_name);

@@ -184,10 +184,9 @@ fn command_crate<P: CommandsParts + ?Sized>(
         let route = s.route.as_ref().expect("a served entity has a route");
         groups.push((s.module(), s.type_name.clone(), route.path.clone()));
         let text = parts.entity_file(s, route, cname, &client_crate)?;
-        files.push(EmittedFile::new(
-            format!("{name}/src/{}.rs", s.module()),
-            text,
-        ));
+        files.push(
+            EmittedFile::new(format!("{name}/src/{}.rs", s.module()), text).from_node(&s.key),
+        );
     }
     groups.sort();
     let manifest = parts.manifest(&name, c, &[cname, &client_crate]);

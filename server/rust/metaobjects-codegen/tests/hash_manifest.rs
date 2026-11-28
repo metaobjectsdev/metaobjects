@@ -159,6 +159,62 @@ fn a_legacy_manifest_splits_exactly_as_the_vector_says() {
 }
 
 #[test]
+fn provenance_follows_the_vectors() {
+    let v = vectors();
+    let prov = &v["provenance"];
+    let root = scratch("provenance");
+    let gs = gen_state(&root);
+    std::fs::create_dir_all(gs.join(HASHES_DIR)).unwrap();
+    for (name, entries) in prov["beforeFiles"].as_object().unwrap() {
+        let mut text = serde_json::to_string_pretty(entries).unwrap();
+        text.push('\n');
+        std::fs::write(gs.join(HASHES_DIR).join(name), text).unwrap();
+    }
+    let record = |gs: &Path| {
+        let mut m = HashManifest::load(gs);
+        m.set_objects(objects(&v));
+        for r in prov["records"].as_array().unwrap() {
+            m.record_provenance(
+                r["path"].as_str().unwrap(),
+                r["generatedBy"].as_str().unwrap(),
+                r["sourceNode"].as_str(),
+            );
+        }
+        m.save().unwrap()
+    };
+    assert!(record(&gs));
+    let got = files_of(&gs);
+    let want = prov["afterFiles"].as_object().unwrap();
+    let mut want_names: Vec<&String> = want.keys().collect();
+    want_names.sort();
+    assert_eq!(got.keys().collect::<Vec<_>>(), want_names);
+    for (name, text) in &got {
+        // Byte-compare: field order inside an entry is part of the contract.
+        let mut expect = serde_json::to_string_pretty(&want[name]).unwrap();
+        expect.push('\n');
+        let parsed: Value = serde_json::from_str(&expect).unwrap();
+        let sorted: Map<String, Value> = {
+            let mut keys: Vec<_> = parsed.as_object().unwrap().keys().cloned().collect();
+            keys.sort();
+            keys.into_iter()
+                .map(|k| (k.clone(), parsed[&k].clone()))
+                .collect()
+        };
+        let mut expect = serde_json::to_string_pretty(&Value::Object(sorted)).unwrap();
+        expect.push('\n');
+        assert_eq!(text, &expect, "{name}");
+    }
+    let golden = prov["goldenFile"].as_str().unwrap();
+    assert_eq!(got[golden], prov["goldenText"].as_str().unwrap());
+
+    // Recording the same records again changes no file.
+    let before = files_of(&gs);
+    assert!(!record(&gs), "a second identical recording writes nothing");
+    assert_eq!(files_of(&gs), before);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn the_gitignore_is_left_alone_when_it_has_the_line_or_no_rule() {
     let after = vectors()["legacySplit"]["gitignoreAfter"]
         .as_str()

@@ -14,6 +14,7 @@ dests=(
   "$root/server/python/src/metaobjects/documentation/explorer_app"
   "$root/server/java/codegen-base/src/main/resources/metaobjects/explorer-app"
   "$root/server/csharp/MetaObjects.Codegen/ExplorerApp"
+  "$root/server/rust/metaobjects-codegen/explorer-app"
 )
 for dst in "${dests[@]}"; do
   mkdir -p "$dst"
