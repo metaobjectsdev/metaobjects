@@ -323,25 +323,6 @@ public final class GeneratorRegistry {
             "com.metaobjects.generator.direct.plantuml.PlantUMLWriter";
 
     /**
-     * Generator classes that were removed, each mapped to the message that names what replaces
-     * it. A pom still naming one fails the build with that message rather than a bare
-     * {@code ClassNotFoundException}. {@code MustacheTemplateGenerator} (the {@code mustache}
-     * stable name and the {@code metaobjects-codegen-mustache} module) was removed in 1.3.0;
-     * {@code template} replaces it.
-     */
-    public static final Map<String, String> RETIRED_GENERATORS = Map.of(
-            "com.metaobjects.generator.mustache.MustacheTemplateGenerator",
-            "The `mustache` generator (MustacheTemplateGenerator, module metaobjects-codegen-mustache) was removed "
-                + "in 1.3.0. Use the `template` generator instead: "
-                + "com.metaobjects.generator.template.TemplateScopeGenerator with the args templatesDir, template, "
-                + "scope and outputPattern (docs/features/codegen-concepts.md).");
-
-    /** The removal message for a retired generator class, or null when the class is not retired. */
-    public static String retiredMessage(String classname) {
-        return classname == null ? null : RETIRED_GENERATORS.get(classname);
-    }
-
-    /**
      * What each generator's output references from another generator's output, by stable name
      * — the Java peer of the {@code requires} the TypeScript, C# and Python registries carry.
      * Without it a pom that listed {@code SpringControllerGenerator} alone generated, exited 0,

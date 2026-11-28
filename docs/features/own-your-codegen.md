@@ -1136,11 +1136,11 @@ naming and type-mapping tables, the model walks and the loader. A table that dec
 or a type is a question about the model, and the generators, the docs and the runtime must
 agree on it, so it stays one packaged, public copy.
 
-**A copy you ejected before this release** keeps running. It imports the emitters from the
-paths they had (`metaobjects.codegen.fr010_field_mapping`,
-`metaobjects.codegen.generators.m2m_codegen` and the others in the CHANGELOG), and each of
-those is now a deprecated alias of the module in `metaobjects.codegen.runtime`, so your copy
-calls the packaged emitter exactly as before and a `DeprecationWarning` names the new path.
+**A copy you ejected before 1.1.0** imports the emitters from the paths they had
+(`metaobjects.codegen.fr010_field_mapping`, `metaobjects.codegen.generators.m2m_codegen` and
+the others in the CHANGELOG). Those paths were deprecated aliases of the modules in
+`metaobjects.codegen.runtime` from 1.1.0, and 1.3.0 removes them, so such a copy fails with
+`ModuleNotFoundError` until you change each import to its `metaobjects.codegen.runtime` path.
 `metaobjects gen --list` marks it `DIFFERS: N behind`. To own the emitters, eject the same name
 into a scratch directory (`metaobjects eject <name> --root <scratch>`), copy the `runtime/`
 files over into `codegen/runtime/`, and change your imports to the relative form the new copy

@@ -8,7 +8,6 @@ import com.metaobjects.agentcontext.AgentContextScaffold;
 import com.metaobjects.generator.DocsSiteGenerator;
 import com.metaobjects.generator.Generator;
 import com.metaobjects.generator.GeneratorBase;
-import com.metaobjects.generator.GeneratorRegistry;
 import com.metaobjects.generator.ProjectClassLoaderAware;
 import com.metaobjects.generator.RunAware;
 import com.metaobjects.generator.SharedModelGenerator;
@@ -915,12 +914,6 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
 
         if ( getGenerators() != null ) {
             for ( GeneratorParam g : getGenerators() ) {
-                // A removed generator fails with the name of its replacement, not a bare
-                // ClassNotFoundException.
-                String retired = GeneratorRegistry.retiredMessage( g.getClassname() );
-                if ( retired != null ) {
-                    throw new MetaDataException( "Generator [" + g.getClassname() + "]: " + retired );
-                }
                 try {
                     // Reflective no-arg instantiation — the same SPI for every Generator
                     // impl regardless of source module (codegen-spring, codegen-kotlin, ...).

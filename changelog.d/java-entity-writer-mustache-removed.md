@@ -13,7 +13,7 @@
   The deprecated `mustache` generator (`MustacheTemplateGenerator`) and its module
   `metaobjects-codegen-mustache` are removed; `template` (`TemplateScopeGenerator`, in
   `codegen-base`) replaces them. A pom that still names `MustacheTemplateGenerator` fails the build
-  with a message naming `template`, instead of a `ClassNotFoundException`.
+  with a `ClassNotFoundException`.
 
   Upgrading: replace a `MustacheTemplateGenerator` `<generator>` with
   `com.metaobjects.generator.template.TemplateScopeGenerator` and its args `templatesDir`,

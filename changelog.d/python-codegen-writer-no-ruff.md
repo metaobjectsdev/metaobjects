@@ -33,5 +33,19 @@
   `output-parser` and `extractor` share `codegen/runtime/extract_delegate_emitter.py`: delete
   it, then re-eject every one of the two that you own. For `trace-helper`, delete
   `codegen/runtime/extract_schema_emitter.py`, then re-eject `trace-helper`. `ruff` stays a
-  dev dependency for the compile gate's `ruff check` lint only. The 1.1.0 alias modules
-  (`metaobjects.codegen.apidocs.*` and the other moved modules) stay until 2.0, as announced.
+  dev dependency for the compile gate's `ruff check` lint only.
+
+  Removed: the deprecated module aliases added in 1.1.0. An import of an old path now fails with
+  `ModuleNotFoundError`; import from the new path instead:
+  `metaobjects.codegen.extract_delegate_emitter` is `metaobjects.codegen.runtime.extract_delegate_emitter`,
+  `metaobjects.codegen.extract_schema_emitter` is `metaobjects.codegen.runtime.extract_schema_emitter`,
+  `metaobjects.codegen.fr010_field_mapping` is `metaobjects.codegen.runtime.fr010_field_mapping`,
+  `metaobjects.codegen.output_format_spec_emitter` is `metaobjects.codegen.runtime.output_format_spec_emitter`,
+  `metaobjects.codegen.generators.fr019_shared_enum` is `metaobjects.codegen.runtime.fr019_shared_enum`,
+  `metaobjects.codegen.generators.m2m_codegen` is `metaobjects.codegen.runtime.m2m_codegen`,
+  `metaobjects.apidocs.api_model` is `metaobjects.codegen.runtime.api_docs_model`,
+  `metaobjects.apidocs.builder` is `metaobjects.codegen.runtime.api_docs_builder`,
+  `metaobjects.apidocs.renderer` is `metaobjects.codegen.runtime.api_docs_renderer` and
+  `metaobjects.apidocs.paths` is `metaobjects.codegen.runtime.api_docs_paths`. The
+  `metaobjects.apidocs` package and `metaobjects.apidocs.naming` stay. An owned copy ejected
+  before 1.1.0 that still imports an old path needs its imports changed, or re-eject it.

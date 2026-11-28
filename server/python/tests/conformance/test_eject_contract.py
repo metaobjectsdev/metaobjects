@@ -236,9 +236,9 @@ def test_depth_the_scan_reads_string_imports_as_well_as_import_statements(tmp_pa
     probe.write_text(
         "import importlib\n"
         "from importlib import import_module\n"
-        "a = importlib.import_module('metaobjects.codegen.extract_delegate_emitter')\n"
+        "a = importlib.import_module('metaobjects.codegen.runtime.extract_delegate_emitter')\n"
         "b = import_module('metaobjects.codegen.type_map')\n"
-        "c = __import__('metaobjects.codegen.fr010_field_mapping')\n"
+        "c = __import__('metaobjects.codegen.runtime.fr010_field_mapping')\n"
         "d = importlib.import_module(name)\n"
         "from metaobjects.apidocs import PythonApiDocsRenderer\n"
         "from metaobjects.apidocs import naming\n",
@@ -246,17 +246,17 @@ def test_depth_the_scan_reads_string_imports_as_well_as_import_statements(tmp_pa
     )
     found = _imports(probe, "codegen.generators.probe")
     assert {
-        "metaobjects.codegen.extract_delegate_emitter",
+        "metaobjects.codegen.runtime.extract_delegate_emitter",
         "metaobjects.codegen.type_map",
-        "metaobjects.codegen.fr010_field_mapping",
+        "metaobjects.codegen.runtime.fr010_field_mapping",
         "metaobjects.apidocs",
         "metaobjects.apidocs.naming",
     } <= found
     surface = contract.EngineSurface()
     assert sorted(m for m in found if surface.outside(m)) == [
         "metaobjects.apidocs",
-        "metaobjects.codegen.extract_delegate_emitter",
-        "metaobjects.codegen.fr010_field_mapping",
+        "metaobjects.codegen.runtime.extract_delegate_emitter",
+        "metaobjects.codegen.runtime.fr010_field_mapping",
     ]
 
 
