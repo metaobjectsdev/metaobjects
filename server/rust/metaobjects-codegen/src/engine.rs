@@ -728,12 +728,10 @@ fn prepare<'g>(
             let digest = hash_tree(&project_root.join(&extra));
             entries.push(InputEntry::new(KIND_EXTRA, extra, digest));
         }
-        if g.reads_source_dirs() {
-            for dir in crate::generator::source_dirs(&loaded.collection.source_roots) {
-                let name = dir.strip_prefix(&project_root).unwrap_or(&dir);
-                let name = name.to_string_lossy().replace('\\', "/");
-                entries.push(InputEntry::new(KIND_EXTRA, name, hash_tree(&dir)));
-            }
+        for file in g.model_inputs(tree, loaded.result.root, &loaded.collection) {
+            let name = file.strip_prefix(&project_root).unwrap_or(&file);
+            let name = name.to_string_lossy().replace('\\', "/");
+            entries.push(InputEntry::new(KIND_EXTRA, name, hash_file(&file)));
         }
     }
     // The owned generator crate, whole: the generator list is the adopter's file and may pull

@@ -33,10 +33,12 @@
 //! `codegen/docs-site/assets/explorer.css`, `assets/explorer.js` and
 //! `templates/explorer-*.mustache` used in place of the shipped ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use metaobjects::collection::Collection;
 use metaobjects::docs_view;
+use metaobjects::node::{NodeId, Tree};
 use serde_json::Value;
 
 use crate::generator::{EmittedFile, GenContext, GenError, Generator, Options, unknown_options};
@@ -167,8 +169,8 @@ impl Generator for DocsSiteGenerator {
         true
     }
 
-    fn reads_source_dirs(&self) -> bool {
-        true
+    fn model_inputs(&self, tree: &Tree, root: NodeId, collection: &Collection) -> Vec<PathBuf> {
+        DocsSite::default().model_inputs(tree, root, collection)
     }
 
     fn configure(&self, options: &Options) -> Result<Box<dyn Generator>, GenError> {
@@ -190,8 +192,8 @@ impl Generator for DocsSite {
     }
 
     /// The owned theme, `templates/`, the prompts directory and the verify and routes files are
-    /// read beside the model (ADR-0064), and so are the metadata directories
-    /// ([`Generator::reads_source_dirs`]): editing one regenerates. The hash manifest is not an
+    /// read beside the model (ADR-0064), and so is each prompt text the model names
+    /// ([`Generator::model_inputs`]): editing one regenerates. The hash manifest is not an
     /// input here: the whole-run skip already re-runs when a recorded file changes or goes.
     fn extra_inputs(&self) -> Vec<String> {
         let mut inputs = vec![OWNED_DOCS_SITE_DIR.to_string(), TEMPLATES_DIR.to_string()];
@@ -205,8 +207,18 @@ impl Generator for DocsSite {
         true
     }
 
-    fn reads_source_dirs(&self) -> bool {
-        true
+    /// Every path a prompt's `@textRef` may be read from, in every directory searched.
+    fn model_inputs(&self, tree: &Tree, root: NodeId, collection: &Collection) -> Vec<PathBuf> {
+        let dirs = self.prompt_dirs(collection);
+        let mut files = BTreeSet::new();
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            if let Some(r) = tree.attr(id, ATTR_TEXT_REF).and_then(Value::as_str) {
+                files.extend(prompt_candidates(r, &dirs).into_iter().flatten());
+            }
+            stack.extend(tree.children(id).iter().copied());
+        }
+        files.into_iter().collect()
     }
 
     fn generate(&self, ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenError> {
@@ -245,7 +257,7 @@ impl Generator for DocsSite {
                 |n| n.to_string_lossy().into_owned(),
             )
         });
-        let texts = read_prompt_texts(&view, &self.prompt_dirs(ctx));
+        let texts = read_prompt_texts(&view, &self.prompt_dirs(ctx.collection));
         let site = emit(&SiteInput {
             view: &view,
             title: &title,
@@ -293,16 +305,20 @@ impl DocsSite {
 
     /// Where prompt `.mustache` sources are looked for: the directories the model was loaded
     /// from, the project's `templates/` and the `prompts` directory, each once.
-    fn prompt_dirs(&self, ctx: &GenContext<'_>) -> Vec<PathBuf> {
-        let project = &ctx.collection.config_dir;
+    fn prompt_dirs(&self, collection: &Collection) -> Vec<PathBuf> {
+        let project = &collection.config_dir;
         let mut dirs: Vec<PathBuf> = Vec::new();
         let mut add = |d: PathBuf| {
             if d.is_dir() && !dirs.contains(&d) {
                 dirs.push(d);
             }
         };
-        for dir in crate::generator::source_dirs(&ctx.collection.source_roots) {
-            add(dir);
+        for root in &collection.source_roots {
+            add(if root.is_dir() {
+                root.clone()
+            } else {
+                root.parent().map(Path::to_path_buf).unwrap_or_default()
+            });
         }
         add(project.join(TEMPLATES_DIR));
         if let Some(p) = &self.prompts {
@@ -431,26 +447,10 @@ pub fn read_prompt_texts(view: &Value, dirs: &[PathBuf]) -> BTreeMap<String, Str
                 text_ref = Some(v);
             }
         }
-        let Some(r) = text_ref else {
+        let Some(candidates) = text_ref.and_then(|r| prompt_candidates(r, dirs)) else {
             continue;
         };
-        let segments: Vec<&str> = r.split(['/', '\\']).collect();
-        let unsafe_ref = Path::new(r).is_absolute()
-            || r.starts_with('/')
-            || r.starts_with('\\')
-            || segments.iter().any(|s| s.is_empty() || *s == "..");
-        if unsafe_ref {
-            continue;
-        }
-        for d in dirs {
-            let mut p = d.clone();
-            for (i, s) in segments.iter().enumerate() {
-                if i == segments.len() - 1 {
-                    p.push(format!("{s}{MUSTACHE}"));
-                } else {
-                    p.push(s);
-                }
-            }
+        for p in candidates {
             if let Ok(text) = std::fs::read_to_string(&p) {
                 if let Some(id) = n["id"].as_str() {
                     out.insert(id.to_string(), text);
@@ -460,4 +460,32 @@ pub fn read_prompt_texts(view: &Value, dirs: &[PathBuf]) -> BTreeMap<String, Str
         }
     }
     out
+}
+
+/// Where a `@textRef` is looked for, in search order: `<dir>/<ref>.mustache` for each of
+/// `dirs`. `None` for a ref that is absolute or climbs out with `..`, which is never read.
+fn prompt_candidates(r: &str, dirs: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    let segments: Vec<&str> = r.split(['/', '\\']).collect();
+    let unsafe_ref = Path::new(r).is_absolute()
+        || r.starts_with('/')
+        || r.starts_with('\\')
+        || segments.iter().any(|s| s.is_empty() || *s == "..");
+    if unsafe_ref {
+        return None;
+    }
+    Some(
+        dirs.iter()
+            .map(|d| {
+                let mut p = d.clone();
+                for (i, s) in segments.iter().enumerate() {
+                    if i == segments.len() - 1 {
+                        p.push(format!("{s}{MUSTACHE}"));
+                    } else {
+                        p.push(s);
+                    }
+                }
+                p
+            })
+            .collect(),
+    )
 }

@@ -111,17 +111,20 @@ def read_prompt_texts(view: dict[str, Any], dirs: list[Path]) -> dict[str, str]:
         for a in n["attrs"]:
             if a["name"] == TEMPLATE_ATTR_TEXT_REF and isinstance(a["value"], str):
                 ref = a["value"]
-        if ref is None:
-            continue
-        segments = ref.replace("\\", "/").split("/")
-        if ref.startswith(("/", "\\")) or os.path.isabs(ref) or any(s in ("", "..") for s in segments):
-            continue
-        for d in dirs:
-            p = d.joinpath(*segments[:-1], segments[-1] + ".mustache")
+        for p in _prompt_candidates(ref, dirs) if ref is not None else ():
             if p.is_file():
                 out[n["id"]] = p.read_text(encoding="utf-8")
                 break
     return dict(sorted(out.items()))
+
+
+def _prompt_candidates(ref: str, dirs: list[Path]) -> list[Path]:
+    """Where a ``@textRef`` is looked for, in search order: ``<dir>/<ref>.mustache`` for each of
+    *dirs*. Empty for a ref that is absolute or climbs out with ``..``, which is never read."""
+    segments = ref.replace("\\", "/").split("/")
+    if ref.startswith(("/", "\\")) or os.path.isabs(ref) or any(s in ("", "..") for s in segments):
+        return []
+    return [d.joinpath(*segments[:-1], segments[-1] + ".mustache") for d in dirs]
 
 
 def emit_site(
@@ -166,8 +169,6 @@ class DocsSiteGenerator:
     name = "docs-site"
     #: The runner runs a generator that reads the run's output after every other one.
     reads_run_output = True
-    #: Prompt texts beside the metadata are read, so the metadata directory is an input.
-    reads_metadata_dir = True
 
     def __init__(
         self,
@@ -177,6 +178,7 @@ class DocsSiteGenerator:
         prompts: str | None = None,
         verify_file: str | None = None,
         routes_file: str | None = None,
+        source_files: tuple[str, ...] = (),
     ) -> None:
         self.sub_dir = sub_dir.strip("/")
         self.title = title
@@ -184,9 +186,11 @@ class DocsSiteGenerator:
         self.prompts = prompts
         self.verify_file = verify_file
         self.routes_file = routes_file
+        #: The project's own metadata files: a prompt text is looked for beside them.
+        self.source_files = source_files
         #: The owned theme, ``templates/``, the prompts directory and the verify and routes files
-        #: are read beside the model (ADR-0064), and so is the metadata directory
-        #: (``reads_metadata_dir``): editing one regenerates. The hash manifest is not an input:
+        #: are read beside the model (ADR-0064), and so is each prompt text the model names
+        #: (``model_inputs``): editing one regenerates. The hash manifest is not an input:
         #: the files the site lists are this run's and the manifest's, and the whole-run skip
         #: already re-runs when the manifest gains, loses or changes a file.
         self.declared_extra_inputs: tuple[str, ...] = tuple(
@@ -213,7 +217,7 @@ class DocsSiteGenerator:
             view,
             self.title if self.title is not None else ((project.name if known else "") or "Metadata"),
             self.stamp,
-            read_prompt_texts(view, self._prompt_dirs(root, project, known)),
+            read_prompt_texts(view, self._prompt_dirs(project, known)),
             owned / "assets" if known and (owned / "assets").is_dir() else None,
             owned / "templates" if known and (owned / "templates").is_dir() else None,
         )
@@ -241,14 +245,26 @@ class DocsSiteGenerator:
                 out[path] = {"generatedBy": entry.get("generatedBy", ""), "sourceNode": entry["sourceNode"]}
         return out if raw else None
 
-    def _prompt_dirs(self, root: Any, project: Path, config_known: bool = True) -> list[Path]:
-        """Where prompt ``.mustache`` sources are looked for: the directories the model was
-        loaded from, the project's ``templates/`` and the ``prompts`` directory, each once."""
+    def model_inputs(self, root: Any, project_root: Path) -> list[Path]:
+        """Every path a prompt's ``@textRef`` may be read from, in every directory searched."""
+        dirs = self._prompt_dirs(project_root.resolve())
+        files: set[Path] = set()
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            ref = node.attrs().get(TEMPLATE_ATTR_TEXT_REF)
+            if isinstance(ref, str):
+                files.update(_prompt_candidates(ref, dirs))
+            stack.extend(node.children())
+        return sorted(files)
+
+    def _prompt_dirs(self, project: Path, config_known: bool = True) -> list[Path]:
+        """Where prompt ``.mustache`` sources are looked for: the directories the project's own
+        metadata files are in, the project's ``templates/`` and the ``prompts`` directory, each
+        once."""
         dirs: dict[Path, None] = {}
-        for node in root.children():
-            for f in getattr(node.source, "files", ()) or ():
-                parent = Path(f).resolve().parent
-                dirs.setdefault(parent, None)
+        for f in self.source_files:
+            dirs.setdefault(Path(f).resolve().parent, None)
         templates = project / "templates"
         if config_known and templates.is_dir():
             dirs.setdefault(templates, None)

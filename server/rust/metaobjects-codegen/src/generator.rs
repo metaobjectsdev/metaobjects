@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use metaobjects::collection::Collection;
 use metaobjects::node::{NodeId, Tree};
@@ -177,27 +177,12 @@ pub trait Generator {
         false
     }
 
-    /// Whether this generator reads files beside the metadata, in the directories the model was
-    /// loaded from (prompt texts). Those directories are then part of the skip key, whole.
-    fn reads_source_dirs(&self) -> bool {
-        false
+    /// The files this generator reads because the loaded model names them (a prompt's
+    /// `@textRef` text), each one present or not. Their content is part of the skip key.
+    fn model_inputs(&self, _tree: &Tree, _root: NodeId, _collection: &Collection) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     /// Produce the generator's files for the loaded model.
     fn generate(&self, ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenError>;
-}
-
-/// The directories the model was loaded from: each source root, or the directory of a root
-/// that is a file.
-pub(crate) fn source_dirs(roots: &[PathBuf]) -> Vec<PathBuf> {
-    roots
-        .iter()
-        .map(|root| {
-            if root.is_dir() {
-                root.clone()
-            } else {
-                root.parent().map(Path::to_path_buf).unwrap_or_default()
-            }
-        })
-        .collect()
 }

@@ -3,6 +3,7 @@ Mirrors server/typescript/packages/codegen-ts/src/generator.ts."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Protocol
 
 from metaobjects.meta.core.object.meta_object import MetaObject
@@ -79,9 +80,9 @@ class Generator(Protocol):
     - ``declared_extra_inputs: tuple[str, ...]`` (default ``()``). Project-relative paths
       the generator reads beyond the model, the config and the template roots; their
       content is part of the run's key.
-    - ``reads_metadata_dir: bool`` (default ``False``). ``True`` means the generator reads
-      files beside the metadata (prompt texts); the metadata directory is then part of the
-      run's key, whole.
+    - ``model_inputs(root, project_root) -> list[Path]`` (default none). The files the
+      generator reads because the loaded model names them (a prompt's ``@textRef`` text),
+      each one present or not; their content is part of the run's key.
     """
 
     name: str
@@ -146,9 +147,10 @@ def generator_extra_inputs(gen: object) -> tuple[str, ...]:
     return tuple(getattr(gen, "declared_extra_inputs", ()) or ())
 
 
-def generator_reads_metadata_dir(gen: object) -> bool:
-    """Whether ``gen`` reads files beside the metadata, in the metadata directory."""
-    return bool(getattr(gen, "reads_metadata_dir", False))
+def generator_model_inputs(gen: object, root: object, project_root: Path) -> list[Path]:
+    """The files ``gen`` reads because the loaded model names them."""
+    inputs = getattr(gen, "model_inputs", None)
+    return list(inputs(root, project_root)) if callable(inputs) else []
 
 
 def per_entity(

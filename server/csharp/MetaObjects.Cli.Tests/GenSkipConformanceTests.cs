@@ -326,7 +326,7 @@ public sealed class GenSkipConformanceTests : IDisposable
     }
 
     [Fact]
-    public void Editing_a_prompt_beside_the_metadata_regenerates_the_docs_site()
+    public void An_unchanged_run_skips_and_an_edited_prompt_beside_the_metadata_regenerates_the_docs_site()
     {
         File.WriteAllText(P("metaobjects/meta.note.json"), NotePrompt);
         File.WriteAllText(P("metaobjects/note-text.mustache"), "first text");
@@ -335,6 +335,7 @@ public sealed class GenSkipConformanceTests : IDisposable
         Assert.True(first.Exit == 0, first.Out + first.Err);
         var model = Path.Combine(OutDir, "site", "explorer-model.js");
         Assert.Contains("first text", File.ReadAllText(model));
+        Assert.Equal("skip", GenDecision(declared, []));
 
         File.WriteAllText(P("metaobjects/note-text.mustache"), "second text");
         Assert.Equal("regenerate", GenDecision(declared, []));

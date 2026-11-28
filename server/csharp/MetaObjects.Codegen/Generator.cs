@@ -675,10 +675,10 @@ public interface IGenerator
     bool ReadsRunOutput => false;
 
     /// <summary>
-    /// ADR-0064 — whether this entry reads files beside the metadata, in the metadata directory
-    /// (prompt texts). That directory then joins the run's identity, whole.
+    /// ADR-0064 — the files this entry reads because the loaded model names them (a prompt's
+    /// <c>@textRef</c> text), each one present or not. Their content joins the run's identity.
     /// </summary>
-    bool ReadsMetadataDirectory => false;
+    IReadOnlyList<string> ModelInputs(MetaRoot root, string projectRoot) => [];
 }
 
 /// <summary>A generator entry's <c>handEdits</c> setting: what a run does with a hand-edited file.</summary>
@@ -720,7 +720,7 @@ internal sealed class HandEditsGenerator(IGenerator inner, HandEdits handEdits) 
     public IReadOnlyList<string> ExtraInputs => Inner.ExtraInputs;
     public bool ReadsRunOutput => Inner.ReadsRunOutput;
     /// <inheritdoc/>
-    public bool ReadsMetadataDirectory => Inner.ReadsMetadataDirectory;
+    public IReadOnlyList<string> ModelInputs(MetaRoot root, string projectRoot) => Inner.ModelInputs(root, projectRoot);
     /// <inheritdoc/>
     public IEnumerable<EmittedFile> Generate(GenContext ctx) => Inner.Generate(ctx);
 }
