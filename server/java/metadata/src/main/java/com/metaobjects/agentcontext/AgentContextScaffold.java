@@ -96,9 +96,10 @@ public final class AgentContextScaffold {
      * {@link #staleness} for a consumer whose installed version sits on a DIFFERENT VERSION
      * LINE from the one that stamped the manifest.
      *
-     * <p>This exists because of a fact peculiar to the JVM. The manifest is always stamped by
-     * the Node CLI — {@code meta agent-docs} is the canonical scaffolder for every port and the
-     * others redirect to it — so {@code generatedBy} is always an npm version ({@code 0.24.1}).
+     * <p>This exists because of a fact peculiar to the JVM. The manifest is stamped on the npm
+     * line, by the Node CLI's {@code meta agent-docs} and by the Maven goal
+     * {@code metaobjects:agent-docs} alike, so {@code generatedBy} is an npm-line version
+     * ({@code 0.24.1}).
      * The JVM's {@link #installedVersion()} reads the Maven artifact version ({@code 7.24.1}),
      * which carries a historical major of {@code 7} by design. Exact equality between those two
      * is false and always will be, so the plain {@link #staleness} nudged on EVERY build, in

@@ -960,7 +960,7 @@ and every port reproduces every case there, whatever its default. `--skills-dir`
 **The always-on file points at the agent pages only when they are wired.** When the project's
 committed `.metaobjects/.gen-state/.hashes/` record an agent page the last `gen` wrote
 (`agent/schema.md`, `agent/ui.md`, `agent/requirements.md`, `AGENT-API.md`, `requirements.toon`),
-both `meta agent-docs` and Python's `metaobjects agent-docs` add a section above `## Rules` in
+every port's `agent-docs` command (`meta agent-docs` included) adds a section above `## Rules` in
 `.metaobjects/AGENTS.md` that names each one by its path. With none recorded the file is exactly
 as shipped, so it never sends an agent to a page that does not exist. It recognises the pages
 by those default paths only: an `agent-docs` run with a custom `subDir` (`llm/schema.md`) writes
