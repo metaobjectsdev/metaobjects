@@ -16,8 +16,8 @@ references must be refreshed.
 
 ## What gets published
 
-The reactor (`server/java/pom.xml`) lists 14 publishable modules; with the parent
-POM (`com.metaobjects:metaobjects`) that is 15 artifacts on Central. As of
+The reactor (`server/java/pom.xml`) lists 13 publishable modules; with the parent
+POM (`com.metaobjects:metaobjects`) that is 14 artifacts on Central. As of
 7.0.0 the reactor explicitly **excludes** `archetype` and `examples` — they
 were aggregator entries but not consumer-facing dependencies, and keeping
 them in the reactor required `-pl` exclusions that didn't transitively
@@ -200,7 +200,7 @@ is published, which is the safe failure mode.
 What the command does:
 
 - Activates the `release` profile (triggered by `-DperformRelease=true`).
-- Includes all 14 reactor modules (no `-pl` exclusions needed since
+- Includes all 13 reactor modules (no `-pl` exclusions needed since
   archetype/examples are out of `<modules>`).
 - Generates javadoc + sources jars for each module. **Kotlin modules use
   `dokka-maven-plugin` to produce javadoc** (added to each Kotlin pom

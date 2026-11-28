@@ -477,7 +477,8 @@ name in every port.
 | `json-schema` | `MetaDataFileJsonSchemaGenerator` | `metaobjects-codegen-base` | A JSON Schema that validates metadata files, built from the type registry (`outputDir`, `outputFilename`). Ejectable: the copy takes `MetaDataFileSchemaWriter` with it. |
 
 The `mustache` generator (`MustacheTemplateGenerator`, module `metaobjects-codegen-mustache`) was
-removed in 1.3.0: a pom that names it fails with a message naming `template`, its replacement.
+removed in 1.3.0: a pom that names it fails with a `ClassNotFoundException`. Use `template`, its
+replacement.
 
 Wire any generator via the Maven plugin's `<generator>` entry pointing at its class.
 Every one is independently configurable; the typical starting set is
