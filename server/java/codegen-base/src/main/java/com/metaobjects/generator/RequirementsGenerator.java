@@ -39,18 +39,9 @@ public class RequirementsGenerator extends FileEmittingGenerator {
         Path templateDir = hasArg(ARG_TEMPLATE_DIR) ? Path.of(getArg(ARG_TEMPLATE_DIR)) : null;
         JsonObject view = DocsView.build(loader.getRoot());
         List<EmittedFile> files = new ArrayList<>();
-        for (Map.Entry<String, String> page : DocsPagesEmitter.requirementsPages(view, subDir, templateDir, inLedger(loader)).entrySet()) {
+        for (Map.Entry<String, String> page : DocsPagesEmitter.requirementsPages(view, subDir, templateDir, DocsPagesEmitter.inLedger(loader)).entrySet()) {
             files.add(new EmittedFile(page.getKey(), page.getValue()));
         }
         return files;
-    }
-
-    /**
-     * The requirements this project's ledger counts: its own, and a dependency's only when
-     * {@code requirements.inherit} names that dependency's package ({@code DependencySet#inLedger}).
-     */
-    static java.util.function.Predicate<String> inLedger(MetaDataLoader loader) {
-        com.metaobjects.config.DependencySet deps = loader.getRoot().getDependencySet();
-        return deps.isEmpty() ? null : deps::inLedger;
     }
 }

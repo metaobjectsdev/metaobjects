@@ -1,7 +1,9 @@
 package com.metaobjects.docs.pages;
 
 import com.google.gson.JsonObject;
+import com.metaobjects.config.DependencySet;
 import com.metaobjects.docs.metamodel.MetamodelDocsEmitter;
+import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.render.Escapers;
 import com.metaobjects.render.Provider;
 import com.metaobjects.render.RenderRequest;
@@ -76,6 +78,16 @@ public final class DocsPagesEmitter {
 
     private static String render(String ref, Map<String, Object> data, Provider provider) {
         return new Renderer().render(new RenderRequest(null, ref, data, provider, Escapers.FORMAT_MARKDOWN, null, null));
+    }
+
+    /**
+     * The requirements this project's ledger counts: its own, and a dependency's only when
+     * {@code requirements.inherit} names that dependency's package ({@link DependencySet#inLedger}).
+     * Null for a project with no dependency: every requirement in the view is its own.
+     */
+    public static Predicate<String> inLedger(MetaDataLoader loader) {
+        DependencySet deps = loader.getRoot().getDependencySet();
+        return deps.isEmpty() ? null : deps::inLedger;
     }
 
     /** {@code requirements.toon}, or nothing for an empty ledger. Keyed by path relative to {@code subDir}. */

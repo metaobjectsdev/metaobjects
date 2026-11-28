@@ -65,8 +65,9 @@ export function docsRunFacts(
 
 /**
  * Memoize a schema builder so it runs at most once per run, and only when a generator asks:
- * a run that lists no `agentDocsFile()` never builds a schema, and never prints the reasons
- * one could not be built.
+ * `agentDocsFile()` and every generator that builds the docs view (`docsSiteFile()`, a
+ * view-scoped template) ask. A run that lists none of them never builds a schema, and never
+ * prints the reasons one could not be built.
  */
 export function onceAgentSchema(
   build: () => AgentSchemaInput | undefined,

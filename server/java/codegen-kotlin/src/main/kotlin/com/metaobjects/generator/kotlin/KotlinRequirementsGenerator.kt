@@ -26,7 +26,7 @@ open class KotlinRequirementsGenerator : FileEmittingGenerator() {
         val subDir = getArg(ARG_SUB_DIR, "")
         val templateDir: Path? = if (hasArg(ARG_TEMPLATE_DIR)) Path.of(getArg(ARG_TEMPLATE_DIR)) else null
         val view = DocsView.build(loader.root)
-        return DocsPagesEmitter.requirementsPages(view, subDir, templateDir, null).map { (path, content) -> EmittedFile(path, content) }
+        return DocsPagesEmitter.requirementsPages(view, subDir, templateDir, DocsPagesEmitter.inLedger(loader)).map { (path, content) -> EmittedFile(path, content) }
     }
 
     companion object {
