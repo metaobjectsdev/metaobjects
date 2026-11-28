@@ -35,6 +35,7 @@ from .meta.meta_data import MetaData
 from .requirement_check import effective_package
 from .naming_refs import effective_package_of, is_ref_bearing_attr, split_child_tail
 from .documentation.doc_constants import DOC_ATTR_DESCRIPTION, DOC_ATTR_SUMMARY, DOC_ATTR_TITLE
+from .docs_view_storage import build_storage
 from .serializer_json import _normalize
 from .shared.base_types import TYPE_FIELD, TYPE_OBJECT, TYPE_REQUIREMENT, TYPE_TEMPLATE
 from .shared.separators import PACKAGE_SEP
@@ -761,7 +762,15 @@ def build_docs_view(
         "requirements": requirements,
         "advisories": advisories,
         "slices": _slices_of(b, nodes, requirements),
+        "storage": build_storage(root, lambda md: b.link_to(md, md.name), lambda owner, field: _member_link(b, owner, field)),
     }
+
+
+def _member_link(b: _Builder, owner: MetaData, field: MetaData) -> Json | None:
+    """The link to *field* as a member of the top-level *owner*: its own row of an inherited one."""
+    top = b.canonical.get(id(owner))
+    row = None if top is None else next((c for c in top.children if c.md is field), None)
+    return None if row is None else b.link(row)
 
 
 def _slices_of(b: _Builder, nodes: list[Json], requirements: list[Json]) -> list[Json]:

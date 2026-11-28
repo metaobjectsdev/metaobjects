@@ -14,6 +14,12 @@ from pathlib import Path
 
 from metaobjects.config.neutral_config import chose_migrate_dialect
 
+from .agent_pages import (
+    ALWAYS_ON_PATH,
+    render_agent_pages_section,
+    wired_agent_pages,
+    with_agent_pages_section,
+)
 from .scaffold import (
     AGENT_CONTEXT_MANIFEST_PATH,
     Manifest,
@@ -123,6 +129,11 @@ def run_agent_docs(
     # Read from the project config on every run, as TypeScript does at init and refresh.
     migration = chose_migrate_dialect(out)
     assembled = materialize(tree, servers, clients, docs_ref_for_version(version), migration)
+    if ALWAYS_ON_PATH in assembled:
+        # The always-on file points at the agent pages only when the project's last `gen` wrote one.
+        template = (tree.root / "files" / str(tree.manifest["agentPagesTemplate"])).read_text(encoding="utf-8")
+        section = render_agent_pages_section(template, wired_agent_pages(out))
+        assembled[ALWAYS_ON_PATH] = with_agent_pages_section(assembled[ALWAYS_ON_PATH], section)
     decision = plan_scaffold(
         assembled=assembled,
         prior=prior,

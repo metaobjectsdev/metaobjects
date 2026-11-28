@@ -1,8 +1,9 @@
-"""The requirements pages' builders: the ledger rows and the page data of ``requirements.md``,
-``requirements.toon`` and ``agent/requirements.md``.
+"""The requirements pages' builders: the ledger rows and the page data of ``requirements.toon``
+and ``agent/requirements.md`` (with its embedded ledger), all read off the docs view.
 
-Mirrors the TypeScript ``requirements-view.ts``, ``requirements-markdown.ts``,
-``requirements-toon.ts`` and ``agent-requirements-page.ts``. Every page is a shared Mustache
+Mirrors the TypeScript ``docs-view-pages.ts``, ``requirements-markdown.ts``,
+``requirements-toon.ts`` and ``agent-requirements-page.ts``. The human ``requirements.md`` page is
+retired: its template renders only as the ledger embedded in ``agent/requirements.md``. Every page is a shared Mustache
 template (``templates/requirements/`` and ``templates/agent/``) fed the data built here; the
 builder makes every decision (heading depth, which title survives, the fact bar, the
 demotion of the embedded ledger, every table cell, TOON quoting) and the template only lays
@@ -19,13 +20,6 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
-from metaobjects.codegen.requirement_walk import walk_requirements
-from metaobjects.documentation.doc_constants import DOC_ATTR_DESCRIPTION, DOC_ATTR_TITLE
-from metaobjects.meta.core.requirement.requirement_constants import (
-    REQUIREMENT_ATTR_COUNTEREXAMPLE,
-    REQUIREMENT_ATTR_STATEMENT,
-)
-from metaobjects.meta.meta_data import MetaData
 
 #: The shared template refs (``<group>/<file>``, resolved by a provider).
 REQUIREMENTS_PAGE_REF = "requirements/requirements.md"
@@ -42,44 +36,37 @@ REQUIREMENTS_TOON_FIELDS = ("path", "subType", "level", "status", "disposition",
 # --- rows -----------------------------------------------------------------------------
 
 
-def _string_attr(node: MetaData, name: str) -> str | None:
-    """A resolving string attr; "declared but empty" is absent."""
-    raw = node.get_meta_attr(name)
-    return raw if isinstance(raw, str) and raw != "" else None
+def _opt(text: Any) -> str | None:
+    """A view string as a row value: "" is absent."""
+    return text if isinstance(text, str) and text != "" else None
 
 
 def requirement_rows(
-    root: MetaData, in_ledger: Callable[[str], bool] | None = None
+    view: dict[str, Any], in_ledger: Callable[[str], bool] | None = None
 ) -> list[dict[str, Any]]:
-    """Every ``requirement.*`` node in the project's ledger, nested ones included, as render-ready
-    rows in declaration order. Projects over :func:`walk_requirements`, never re-walks. ``[]`` for a
-    model declaring none, which is what lets the surface write nothing."""
+    """Every requirement of the docs view in the project's ledger, nested ones included, as
+    render-ready rows in document order. ``in_ledger`` is the collection's ledger predicate: a
+    dependency's requirement the project did not inherit is left out. ``[]`` for a model declaring
+    none, which is what lets the surface write nothing."""
     rows: list[dict[str, Any]] = []
-    for walked in walk_requirements(root, in_ledger):
-        node, view = walked.node, walked.view
-        row: dict[str, Any] = {"path": view.path, "depth": view.path.count(".")}
-        title = _string_attr(node, DOC_ATTR_TITLE)
-        if title is not None:
-            row["title"] = title
-        row["subType"] = view.sub_type
-        if view.level is not None:
-            row["level"] = view.level
-        if view.status is not None:
-            row["status"] = view.status
-        disposition = node.disposition()
-        if disposition is not None:
-            row["disposition"] = disposition
-        row["trackedBy"] = list(node.tracked_by())
-        for key, attr in (
-            ("statement", REQUIREMENT_ATTR_STATEMENT),
-            ("counterexample", REQUIREMENT_ATTR_COUNTEREXAMPLE),
-            ("description", DOC_ATTR_DESCRIPTION),
-        ):
-            value = _string_attr(node, attr)
-            if value is not None:
-                row[key] = value
-        row["implementedBy"] = list(node.implemented_by())
-        row["claimedConcerns"] = list(dict.fromkeys(t.concern for t in walked.targets))
+    for r in view["requirements"]:
+        if in_ledger is not None and not in_ledger(r["qualifiedPath"]):
+            continue
+        row: dict[str, Any] = {"path": r["address"], "depth": r["depth"]}
+        if _opt(r["title"]) is not None:
+            row["title"] = r["title"]
+        row["subType"] = r["subType"]
+        if r["level"] is not None:
+            row["level"] = r["level"]
+        for key in ("status", "disposition"):
+            if _opt(r[key]) is not None:
+                row[key] = r[key]
+        row["trackedBy"] = list(r["trackedBy"])
+        for key in ("statement", "counterexample", "description"):
+            if _opt(r[key]) is not None:
+                row[key] = r[key]
+        row["implementedBy"] = [lk["ref"] for lk in r["implementedBy"]]
+        row["claimedConcerns"] = list(dict.fromkeys(lk["target"]["kind"] for lk in r["implementedBy"] if lk["resolves"]))
         rows.append(row)
     return rows
 
@@ -225,43 +212,33 @@ def requirements_toon_data(rows: list[dict[str, Any]]) -> dict[str, Any]:
 # --- agent/requirements.md ------------------------------------------------------------
 
 
-def _node_address(node: MetaData) -> str:
-    """The ROOT-level node's resolution key, then the child-name path down to *node*. A claimed
-    field has a bare name, so the owner is part of the address."""
-    segments: list[str] = []
-    cur: MetaData | None = node
-    while cur is not None:
-        parent = cur.parent
-        if parent is None or parent.parent is None:
-            segments.append(cur.resolution_key())
-            break
-        segments.append(cur.name)
-        cur = parent
-    return ".".join(reversed(segments))
-
-
 def build_node_index(
-    root: MetaData, in_ledger: Callable[[str], bool] | None = None
+    view: dict[str, Any], in_ledger: Callable[[str], bool] | None = None
 ) -> list[dict[str, Any]]:
-    """Invert the walk: claimed node -> the requirements that claim it, sorted by address."""
+    """Invert the view's resolved ``implementedBy``: claimed node -> the requirements that claim
+    it, sorted by the node's id. A claim that does not resolve is left out (``meta verify``
+    reports it)."""
     by_address: dict[str, dict[str, Any]] = {}
-    for walked in walk_requirements(root, in_ledger):
-        statement = walked.node.get_meta_attr(REQUIREMENT_ATTR_STATEMENT)
-        for target in walked.targets:
-            address = _node_address(target.node)
+    for r in view["requirements"]:
+        if in_ledger is not None and not in_ledger(r["qualifiedPath"]):
+            continue
+        for link in r["implementedBy"]:
+            if not link["resolves"]:
+                continue
+            target = link["target"]
             entry = by_address.setdefault(
-                address, {"address": address, "concern": target.concern, "claims": []}
+                target["id"], {"address": target["id"], "concern": target["kind"], "claims": []}
             )
             entry["claims"].append(
                 {
-                    "path": walked.view.path,
-                    "subType": walked.view.sub_type,
-                    "level": walked.view.level,
-                    "status": walked.view.status,
-                    "statement": statement if isinstance(statement, str) and statement != "" else None,
+                    "path": r["address"],
+                    "subType": r["subType"],
+                    "level": r["level"],
+                    "status": _opt(r["status"]),
+                    "statement": _opt(r["statement"]),
                 }
             )
-    return sorted(by_address.values(), key=lambda e: e["address"])
+    return sorted(by_address.values(), key=lambda e: e["address"].encode("utf-16-be"))
 
 
 def md_cell(text: str) -> str:
@@ -274,17 +251,17 @@ def one_line(text: str) -> str:
 
 
 def agent_requirements_page_data(
-    root: MetaData,
+    view: dict[str, Any],
     in_ledger: Callable[[str], bool] | None,
     render_ledger: Callable[[dict[str, Any]], str],
 ) -> dict[str, Any] | None:
     """The data ``agent/requirements.md.mustache`` renders, or ``None`` for a model declaring no
     requirements (no page). *render_ledger* renders the ``requirements`` template from ledger
     data, so the embedded ledger is that page's own template and cannot disagree with it."""
-    rows = requirement_rows(root, in_ledger)
+    rows = requirement_rows(view, in_ledger)
     if not rows:
         return None
-    index = build_node_index(root, in_ledger)
+    index = build_node_index(view, in_ledger)
     stated: dict[str, dict[str, str]] = {}
     for entry in index:
         for c in entry["claims"]:
