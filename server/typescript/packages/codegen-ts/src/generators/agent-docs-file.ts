@@ -17,11 +17,12 @@
 //   schema        ← the expected-schema snapshot `meta migrate` diffs and emits from
 //                   (injected; see agent-schema-input.ts for why codegen-ts refuses to
 //                   compute it) + `resolveObjectNames`, the field→column resolver the
-//                   names artifact and the DDL already share
+//                   names artifact and the DDL already share; with no dialect, the
+//                   model-only page every port writes, read off the docs view
 //   ui            ← `buildEntityUiDescriptor`, the same derivation emitted as the
 //                   `<Entity>` const that `useEntityForm` reads at runtime
-//   requirements  ← `walkRequirements` + `requirementRows`, the same walk the ledger
-//                   surface and the generated test stubs are built on
+//   requirements  ← the docs view's requirement rows and resolved `implementedBy`, the
+//                   same view every port's page builders read
 //
 // RUN-DEPENDENT, like the api reference. Physical names, the dialect and view dispatch all
 // depend on the gen config, which `meta gen` reads before it builds the schema.
@@ -29,7 +30,7 @@
 // different contract, not a relaxation of that one.
 //
 // AN EMPTY PAGE IS NO FILE. Each renderer returns "" when its tier has nothing to
-// describe — no physical schema, no UI, no ledger — and an empty render emits nothing.
+// describe — no table and no view, no UI, no ledger — and an empty render emits nothing.
 // That is what makes the surface safe to leave on: a headless project with no ledger sees
 // no `agent/` directory rather than three pages of headings.
 //
