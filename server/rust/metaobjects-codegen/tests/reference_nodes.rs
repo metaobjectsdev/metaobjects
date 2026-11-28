@@ -103,7 +103,10 @@ fn the_agent_schema_page_leaves_a_reference_node_out() {
         .iter()
         .find(|f| f.path == "agent/schema.md")
         .expect("agent-docs writes the schema page");
-    assert!(schema.content.contains("acme::Ticket"), "the project's own table is listed");
+    assert!(
+        schema.content.contains("acme::Ticket"),
+        "the project's own table is listed"
+    );
     assert!(
         !schema.content.contains("Archive") && !schema.content.contains("archives"),
         "the reference node's table is not listed:\n{}",
