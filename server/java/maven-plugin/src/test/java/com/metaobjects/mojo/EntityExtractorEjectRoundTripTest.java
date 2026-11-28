@@ -275,7 +275,7 @@ public class EntityExtractorEjectRoundTripTest {
         edit(ownedDir.resolve("BaseObjectCodeWriter.java"),
                 "\"MetaObject:               \" + mo.getName()", "\"MetaObject (owned base):  \" + mo.getName()");
         edit(ownedDir.resolve("JavaCodeWriter.java"),
-                "println(true, \"// \"+comment);", "println(true, \"// owned: \"+comment);");
+                "out().line(\"// \" + comment);", "out().line(\"// owned: \" + comment);");
         edit(ownedDir.resolve("PojoAwareCodeWriter.java"),
                 "\"return this.\" + fieldName + \";\"", "\"return this.\" + fieldName + \"; // owned pojo\"");
         edit(ownedDir.resolve("ValueObjectCodeWriter.java"),
@@ -308,8 +308,8 @@ public class EntityExtractorEjectRoundTripTest {
     public void theOwnedExtractorNamesItsClassesThroughTheOwnedWriter() throws Exception {
         Path ownedDir = ejectBoth(tempFolder.newFolder("adopter").toPath());
         edit(ownedDir.resolve("JavaCodeWriter.java"),
-                "return GeneratorUtil.toCamelCase(name, true);\n    }\n\n    @Override\n    protected void writeGetter",
-                "return GeneratorUtil.toCamelCase(name, true) + \"Row\";\n    }\n\n    @Override\n    protected void writeGetter");
+                "return GeneratorUtil.toCamelCase(name, true);\n    }\n\n    /** The Java writer:",
+                "return GeneratorUtil.toCamelCase(name, true) + \"Row\";\n    }\n\n    /** The Java writer:");
         ClassLoader classes = compileOwned(ownedDir);
 
         String program = generate(owned(classes, OWNED_ENTITY), POJO).get("fitness/Program.java");
@@ -379,7 +379,7 @@ public class EntityExtractorEjectRoundTripTest {
         // A writer is part of the generator it was copied with: an edit to one only entity
         // has shows on entity's row and leaves the extractor's count where it was.
         edit(ownedDir.resolve("PojoAwareCodeWriter.java"),
-                "println(true, \"super(mo);\");", "println(true, \"super(mo); // mine\");");
+                "out().line(\"super(mo);\");", "out().line(\"super(mo); // mine\");");
         String writerEdited = list(projectDir);
         assertTrue(row(writerEdited, "entity"),
                 row(writerEdited, "entity").contains("[owned — DIFFERS: 1 behind, 1 of your own; differing: "));

@@ -64,8 +64,6 @@ import java.util.regex.Pattern;
  *       which emit no marker and are under no obligation to.</li>
  *   <li>{@code TemplateScopeGenerator} — emits whatever a user's {@code --template-spec}
  *       renders (SQL, markdown, CSV); the content is not ours to require a marker of.</li>
- *   <li>{@code MustacheTemplateGenerator} — same reason: the body comes from a user-supplied
- *       mustache template, in an output format we do not choose.</li>
  *   <li>The HTML, JSON and PlantUML documentation generators.</li>
  *   <li>{@code JavaObjectCodeGenerator}'s {@code META-INF/services} registration — the file's
  *       entire content is a bare provider FQN, with nowhere to put a marker.</li>

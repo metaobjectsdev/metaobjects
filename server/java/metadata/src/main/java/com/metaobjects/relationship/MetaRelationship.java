@@ -40,7 +40,7 @@ public abstract class MetaRelationship extends MetaData {
     // SP-G: the legacy {@code @referencedBy} attr (the own FK-field name implementing
     // an N:1/1:1 association) was REMOVED. FK direction is the SSOT of
     // {@code identity.reference} ({@code @fields} / {@code @references}); consumers
-    // derive FK-field-ness from those references (see codegen-mustache HelperRegistry).
+    // derive FK-field-ness from those references.
 
     // === FR-017 M:N SLIM VOCABULARY ===
     /** Junction (through) entity name for M:N relationships — a third entity declaring two

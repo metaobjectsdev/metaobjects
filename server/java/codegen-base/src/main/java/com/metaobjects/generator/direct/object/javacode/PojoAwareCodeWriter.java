@@ -59,10 +59,8 @@ public class PojoAwareCodeWriter extends JavaCodeWriter {
      */
     @Override
     protected void writeObjectMethods(MetaObject mo) {
-        inc();
         writeFields(mo);
         writeConstructor(mo);
-        dec();
 
         super.writeObjectMethods(mo);
     }
@@ -75,7 +73,7 @@ public class PojoAwareCodeWriter extends JavaCodeWriter {
         for (MetaField mf : emittedFields(mo)) {
             String typeName = getLanguageType(mf);
             String fieldName = getParameterName(mf);
-            println(true, "private " + typeName + " " + fieldName + ";");
+            out().line("private " + typeName + " " + fieldName + ";");
         }
     }
 
@@ -85,11 +83,9 @@ public class PojoAwareCodeWriter extends JavaCodeWriter {
      */
     protected void writeConstructor(MetaObject mo) {
         writeNewLine();
-        println(true, "public " + name + "(" + MetaObject.class.getName() + " mo) {");
-        inc();
-        println(true, "super(mo);");
-        dec();
-        println(true, "}");
+        try (var ctor = out().block("public " + name + "(" + MetaObject.class.getName() + " mo) {")) {
+            out().line("super(mo);");
+        }
     }
 
     /**
@@ -99,15 +95,10 @@ public class PojoAwareCodeWriter extends JavaCodeWriter {
     protected void writeGetter(String getterName, String typeName, MetaField field) {
         String fieldName = getParameterName(field);
 
-        println(true, "/**");
-        println(true, " * " + getterName + " is a code generated Getter method");
-        println(true, " * @return " + typeName + " value");
-        println(true, " */");
-        println(true, "public " + typeName + " " + getterName + "() {");
-        inc();
-        println(true, "return this." + fieldName + ";");
-        dec();
-        println(true, "}");
+        java().doc(getterName + " is a code generated Getter method", "@return " + typeName + " value");
+        try (var body = out().block("public " + typeName + " " + getterName + "() {")) {
+            out().line("return this." + fieldName + ";");
+        }
     }
 
     /**
@@ -127,15 +118,10 @@ public class PojoAwareCodeWriter extends JavaCodeWriter {
     protected void writeSetter(String setterName, String paramName, String typeName, MetaField field) {
         String fieldName = getParameterName(field);
 
-        println(true, "/**");
-        println(true, " * " + setterName + " is a code generated Setter method");
-        println(true, " * @param " + paramName + " value to set");
-        println(true, " */");
-        println(true, "public void " + setterName + "(" + typeName + " " + paramName + ") {");
-        inc();
-        println(true, "this." + fieldName + " = " + paramName + ";");
-        dec();
-        println(true, "}");
+        java().doc(setterName + " is a code generated Setter method", "@param " + paramName + " value to set");
+        try (var body = out().block("public void " + setterName + "(" + typeName + " " + paramName + ") {")) {
+            out().line("this." + fieldName + " = " + paramName + ";");
+        }
 
         if (isSingleNestedObjectField(field)) {
             writeNestedObjectBridgeSetter(setterName, typeName);
@@ -156,13 +142,9 @@ public class PojoAwareCodeWriter extends JavaCodeWriter {
      * can populate the nested object on a generated POJO.
      */
     protected void writeNestedObjectBridgeSetter(String setterName, String typeName) {
-        println(true, "/**");
-        println(true, " * " + setterName + " bridge accepting Object, for the runtime set-by-name SPI.");
-        println(true, " */");
-        println(true, "public void " + setterName + "(Object value) {");
-        inc();
-        println(true, setterName + "((" + typeName + ") value);");
-        dec();
-        println(true, "}");
+        java().doc(setterName + " bridge accepting Object, for the runtime set-by-name SPI.");
+        try (var body = out().block("public void " + setterName + "(Object value) {")) {
+            out().line(setterName + "((" + typeName + ") value);");
+        }
     }
 }

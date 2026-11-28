@@ -75,10 +75,8 @@ public class ValueObjectCodeWriter extends JavaCodeWriter {
      */
     @Override
     protected void writeObjectMethods(MetaObject mo) {
-        inc();
         writeFields(mo);
         writeConstructor(mo);
-        dec();
 
         super.writeObjectMethods(mo);
     }
@@ -93,7 +91,7 @@ public class ValueObjectCodeWriter extends JavaCodeWriter {
         writeNewLine();
         for (MetaField mf : emittedFields(mo)) {
             String holderName = getHolderFieldName(mf);
-            println(true, "private final " + VALUE_HOLDER_FQN + " " + holderName
+            out().line("private final " + VALUE_HOLDER_FQN + " " + holderName
                     + " = valueHolder(\"" + mf.getName() + "\");");
         }
     }
@@ -103,11 +101,9 @@ public class ValueObjectCodeWriter extends JavaCodeWriter {
      */
     protected void writeConstructor(MetaObject mo) {
         writeNewLine();
-        println(true, "public " + name + "(" + MetaObject.class.getName() + " mo) {");
-        inc();
-        println(true, "super(mo);");
-        dec();
-        println(true, "}");
+        try (var ctor = out().block("public " + name + "(" + MetaObject.class.getName() + " mo) {")) {
+            out().line("super(mo);");
+        }
     }
 
     /**
@@ -118,15 +114,10 @@ public class ValueObjectCodeWriter extends JavaCodeWriter {
     protected void writeGetter(String getterName, String typeName, MetaField field) {
         String holderName = getHolderFieldName(field);
 
-        println(true, "/**");
-        println(true, " * " + getterName + " is a code generated Getter method");
-        println(true, " * @return " + typeName + " value");
-        println(true, " */");
-        println(true, "public " + typeName + " " + getterName + "() {");
-        inc();
-        println(true, "return (" + typeName + ") " + holderName + ".getValue();");
-        dec();
-        println(true, "}");
+        java().doc(getterName + " is a code generated Getter method", "@return " + typeName + " value");
+        try (var body = out().block("public " + typeName + " " + getterName + "() {")) {
+            out().line("return (" + typeName + ") " + holderName + ".getValue();");
+        }
     }
 
     /**
@@ -137,15 +128,10 @@ public class ValueObjectCodeWriter extends JavaCodeWriter {
     protected void writeSetter(String setterName, String paramName, String typeName, MetaField field) {
         String holderName = getHolderFieldName(field);
 
-        println(true, "/**");
-        println(true, " * " + setterName + " is a code generated Setter method");
-        println(true, " * @param " + paramName + " value to set");
-        println(true, " */");
-        println(true, "public void " + setterName + "(" + typeName + " " + paramName + ") {");
-        inc();
-        println(true, holderName + ".setValue(" + paramName + ");");
-        dec();
-        println(true, "}");
+        java().doc(setterName + " is a code generated Setter method", "@param " + paramName + " value to set");
+        try (var body = out().block("public void " + setterName + "(" + typeName + " " + paramName + ") {")) {
+            out().line(holderName + ".setValue(" + paramName + ");");
+        }
     }
 
     /**

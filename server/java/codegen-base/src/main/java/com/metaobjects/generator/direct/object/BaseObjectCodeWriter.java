@@ -2,9 +2,12 @@ package com.metaobjects.generator.direct.object;
 
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.GeneratorIOException;
-import com.metaobjects.generator.direct.FileDirectWriter;
+import com.metaobjects.generator.GeneratorIOWriter;
 import com.metaobjects.generator.direct.GenerationContext;
 import com.metaobjects.generator.util.GeneratorUtil;
+import com.metaobjects.generator.writer.CodeWriter;
+import com.metaobjects.generator.writer.WriterException;
+import com.metaobjects.generator.writer.WriterOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.util.MetaDataUtil;
@@ -18,8 +21,13 @@ import java.util.*;
  * Base class for Object Code Writers that support language-agnostic object generation.
  * This provides common functionality for writing code from MetaObjects while allowing
  * language-specific implementations to customize syntax and conventions.
+ *
+ * <p>Every line goes through the code writer ({@link #out()}, ADR-0063): an emission step
+ * writes lines and opens and closes blocks on it, and the writer owns indentation, blank
+ * lines and line width. {@link #close()} prints the finished file to the {@link PrintWriter}
+ * the generator handed in.</p>
  */
-public abstract class BaseObjectCodeWriter extends FileDirectWriter<BaseObjectCodeWriter> {
+public abstract class BaseObjectCodeWriter extends GeneratorIOWriter<BaseObjectCodeWriter> {
 
     private static final Logger log = LoggerFactory.getLogger(BaseObjectCodeWriter.class);
 
@@ -52,6 +60,12 @@ public abstract class BaseObjectCodeWriter extends FileDirectWriter<BaseObjectCo
     protected Map<MetaField,MetaObject> objectReferenceMap = new HashMap<>();
     protected List<String> importList = new ArrayList<>();
     protected Map<MetaObject,String> pkgPrefixMap = new HashMap<>();
+
+    /** Where the finished file is printed on {@link #close()}. */
+    protected final PrintWriter pw;
+    /** The indent unit the writer lays the file out with ({@link #withIndentor}). */
+    protected String indent = WriterOptions.JAVA.indent();
+    private CodeWriter out;
 
     //////////////////////////////////////////////////////////////////////
     // Abstract methods for language-specific implementation
@@ -125,13 +139,47 @@ public abstract class BaseObjectCodeWriter extends FileDirectWriter<BaseObjectCo
     // Constructors
 
     public BaseObjectCodeWriter(MetaDataLoader loader, PrintWriter pw) {
-        super(loader, pw);
+        super(loader);
+        this.pw = pw;
         this.context = new GenerationContext(loader);
     }
     
     public BaseObjectCodeWriter(MetaDataLoader loader, PrintWriter pw, GenerationContext context) {
-        super(loader, pw);
+        super(loader);
+        this.pw = pw;
         this.context = context;
+    }
+
+    //////////////////////////////////////////////////////////////////////
+    // The code writer
+
+    /** The indent unit to lay the file out with. Set it before the first line is written. */
+    public BaseObjectCodeWriter withIndentor(String indent) {
+        this.indent = indent;
+        return this;
+    }
+
+    /** The writer every emission step writes to, created on first use. */
+    protected CodeWriter out() {
+        if (out == null) out = createCodeWriter(WriterOptions.JAVA.withIndent(indent));
+        return out;
+    }
+
+    /** The writer for this language. Override to supply a dialect (the Java writer does). */
+    protected CodeWriter createCodeWriter(WriterOptions options) {
+        return new CodeWriter(options);
+    }
+
+    /** Print the finished file. The writer refuses a file whose blocks are not all closed. */
+    @Override
+    public void close() throws GeneratorIOException {
+        try {
+            if (out != null) pw.print(out.toString());
+        } catch (WriterException e) {
+            throw new GeneratorIOException(this, "Error laying out Object Code: " + e.getMessage(), e);
+        } finally {
+            pw.close();
+        }
     }
 
     //////////////////////////////////////////////////////////////////////
@@ -246,8 +294,6 @@ public abstract class BaseObjectCodeWriter extends FileDirectWriter<BaseObjectCo
     
 
     protected void writeObjectMethods(MetaObject mo) {
-        inc();
-
         for (MetaField mf : emittedFields(mo)) {
             context.setCurrentField(mf);
             
@@ -277,8 +323,6 @@ public abstract class BaseObjectCodeWriter extends FileDirectWriter<BaseObjectCo
             }
             
         }
-
-        dec();
     }
 
     //////////////////////////////////////////////////////////////////////

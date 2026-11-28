@@ -35,7 +35,6 @@
   <modules>
     <module>metadata</module>
     <module>codegen-base</module>
-    <module>codegen-mustache</module>
     <module>codegen-spring</module>
     <module>render</module>
     <module>metadata-ktx</module>
@@ -162,11 +161,6 @@
       <dependency>
         <groupId>com.metaobjects</groupId>
         <artifactId>metaobjects-codegen-base</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.metaobjects</groupId>
-        <artifactId>metaobjects-codegen-mustache</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

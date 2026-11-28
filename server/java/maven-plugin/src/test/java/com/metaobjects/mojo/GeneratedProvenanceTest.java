@@ -126,15 +126,6 @@ public class GeneratedProvenanceTest {
         Files.createDirectories(module.resolve("templates"));
         Files.writeString(module.resolve("templates/one.mustache"), "{{name}}\n");
         Files.writeString(module.resolve("templates/all.mustache"), "model\n");
-        Files.writeString(module.resolve("templates/names.mustache.yaml"), """
-                name: "Names"
-                version: "1.0.0"
-                targetLanguage: "java"
-                outputFileExtension: "txt"
-                packagePath: false
-                template: |
-                  {{className}}
-                """);
         MetaDataGeneratorMojo mojo = new MetaDataGeneratorMojo();
         MavenProject project = Mockito.mock(MavenProject.class);
         Mockito.when(project.getBasedir()).thenReturn(module.toFile());
@@ -155,11 +146,7 @@ public class GeneratedProvenanceTest {
                 GeneratorParam.builder(com.metaobjects.generator.template.TemplateScopeGenerator.class.getName())
                         .withArg("outputDir", "generated-template").withArg("templatesDir", "templates")
                         .withArg("template", "all").withArg("scope", "perModel")
-                        .withArg("outputPattern", "model.txt").build(),
-                GeneratorParam.builder(com.metaobjects.generator.mustache.MustacheTemplateGenerator.class.getName())
-                        .withArg("outputDir", module.resolve("generated-mustache").toString())
-                        .withArg("templatePath", module.resolve("templates").toString())
-                        .withArg("templateName", "names").build())));
+                        .withArg("outputPattern", "model.txt").build())));
         mojo.setGlobals(java.util.Collections.emptyMap());
         mojo.execute();
 
@@ -167,10 +154,6 @@ public class GeneratedProvenanceTest {
                 entry("acme.shop.json", "acme/shop/GreetingCallTraceHelper.java").get("sourceNode").getAsString());
         assertEquals("acme::shop::GreetingCall",
                 entry("acme.shop.json", "generated-template/GreetingCall.txt").get("sourceNode").getAsString());
-        assertEquals("acme::shop::GreetRequest",
-                entry("acme.shop.json", "generated-mustache/GreetRequest.txt").get("sourceNode").getAsString());
-        assertEquals("acme::shop::GreetingCall",
-                entry("acme.shop.json", "generated-mustache/GreetingCall.txt").get("sourceNode").getAsString());
 
         // The per-model template file is rendered from the whole model: no sourceNode.
         Path dir = module.resolve(".metaobjects/.gen-state/.hashes");

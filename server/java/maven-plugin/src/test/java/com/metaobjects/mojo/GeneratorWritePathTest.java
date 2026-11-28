@@ -128,11 +128,6 @@ public class GeneratorWritePathTest {
                 a.put("files", canonical.resolve("meta.fitness.json").toString());
                 a.put("version", "1.0.0");
             }
-            case "java-mustache" -> {
-                a.put("templatePath", repo.resolve("server/java/codegen-mustache/src/test/resources/templates").toString());
-                a.put("targetLanguage", "java");
-                a.put("templateName", "basic-entity");
-            }
             default -> { }
         }
         return a;

@@ -46,7 +46,7 @@ import javax.tools.ToolProvider;
  * {@code String NL = "\n"; xs.join(NL, ...)} is a finding at the join as well as at the
  * declaration.
  *
- * <p>Four rules:
+ * <p>Five rules:
  *
  * <ul>
  *   <li>{@code newline-literal}: a string or char literal, text block, {@code %n} format
@@ -57,6 +57,9 @@ import javax.tools.ToolProvider;
  *       {@code new StringJoiner(sep)} whose separator contains a line break, resolved through
  *       same-file constants.
  *   <li>{@code indent-repeat}: {@code s.repeat(n)} where {@code s} resolves to whitespace.
+ *   <li>{@code indented-print}: {@code print(true, ...)} or {@code println(true, ...)}, the
+ *       old direct writers' call that asks their indentor to type the current indent before the
+ *       text. It types layout without a single literal, which is how that family went unseen.
  * </ul>
  *
  * <p>Places a literal is not output, and so is not layout, are ruled out by position: a search or
@@ -73,7 +76,8 @@ public final class LayoutAnalyzer {
     NEWLINE_LITERAL("newline-literal"),
     INDENT_LITERAL("indent-literal"),
     NEWLINE_JOIN("newline-join"),
-    INDENT_REPEAT("indent-repeat");
+    INDENT_REPEAT("indent-repeat"),
+    INDENTED_PRINT("indented-print");
 
     private final String label;
 
@@ -107,6 +111,8 @@ public final class LayoutAnalyzer {
   private static final String SNIPPET_METHOD = "text";
   private static final Set<String> JOIN_METHODS = Set.of("join", "joining");
   private static final String REPEAT_METHOD = "repeat";
+  /** The direct writers' print calls; a {@code true} first argument types the indent. */
+  private static final Set<String> PRINT_METHODS = Set.of("print", "println");
   private static final String LINE_SEPARATOR = "lineSeparator";
   private static final String STRING_JOINER = "StringJoiner";
   private static final int MAX_RESOLVE_DEPTH = 8;
@@ -209,6 +215,11 @@ public final class LayoutAnalyzer {
           if (unit != null && unit.complete() && WHITESPACE.matcher(unit.text()).find()) report(Kind.INDENT_REPEAT, call);
         } else if (method.equals(LINE_SEPARATOR) && call.getArguments().isEmpty()) {
           report(Kind.NEWLINE_LITERAL, call);
+        } else if (PRINT_METHODS.contains(method)
+            && !call.getArguments().isEmpty()
+            && call.getArguments().get(0) instanceof LiteralTree first
+            && Boolean.TRUE.equals(first.getValue())) {
+          report(Kind.INDENTED_PRINT, call);
         }
       }
       return super.visitMethodInvocation(call, unused);
@@ -322,7 +333,7 @@ public final class LayoutAnalyzer {
 
   /** The modules whose {@code src/main/java} holds generator source, relative to {@code server/java/}. */
   public static final List<String> SCANNED_MODULES =
-      List.of("codegen-base", "codegen-spring", "codegen-plantuml", "codegen-mustache");
+      List.of("codegen-base", "codegen-spring", "codegen-plantuml");
 
   /** The writer itself: the one package that lays text out, so the one allowed to type layout. */
   private static final String WRITER_DIR = "codegen-base/src/main/java/com/metaobjects/generator/writer/";

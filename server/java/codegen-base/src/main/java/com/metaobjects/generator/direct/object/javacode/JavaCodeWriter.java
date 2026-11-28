@@ -6,6 +6,9 @@ import com.metaobjects.generator.direct.object.BaseObjectCodeWriter;
 import com.metaobjects.generator.direct.GenerationContext;
 import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.util.JavaIdentifiers;
+import com.metaobjects.generator.writer.CodeWriter;
+import com.metaobjects.generator.writer.JavaWriter;
+import com.metaobjects.generator.writer.WriterOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
 
@@ -120,19 +123,24 @@ public class JavaCodeWriter extends BaseObjectCodeWriter {
         return GeneratorUtil.toCamelCase(name, true);
     }
 
+    /** The Java writer: the package line and imports are its, so a class header names them once. */
+    @Override
+    protected CodeWriter createCodeWriter(WriterOptions options) {
+        return new JavaWriter(options);
+    }
+
+    /** {@link #out()} as the Java writer it is. */
+    protected JavaWriter java() {
+        return (JavaWriter) out();
+    }
+
     @Override
     protected void writeGetter(String getterName, String typeName, MetaField field) {
         if (!type.equals("interface"))
             throw new UnsupportedOperationException("Cannot draw method ["+getterName+"] for type ["+type+"]");
 
-        // Simple JavaDoc for deprecated generator
-        println(true,"/**");
-        println(true," * "+getterName+" is a code generated Getter method");
-        println(true," * @returns "+typeName+" Value to get");
-        println(true," */");
-
-        // Method signature
-        println(true, "public " + typeName + " " + getterName + "();");
+        java().doc(getterName + " is a code generated Getter method", "@returns " + typeName + " Value to get");
+        java().line("public " + typeName + " " + getterName + "();");
     }
 
     @Override
@@ -140,38 +148,17 @@ public class JavaCodeWriter extends BaseObjectCodeWriter {
         if (!type.equals("interface"))
             throw new UnsupportedOperationException("Cannot draw method ["+setterName+"] for type ["+type+"]");
 
-        // Simple JavaDoc for deprecated generator
-        println(true,"/**");
-        println(true," * "+setterName+" is a code generated Setter method");
-        println(true," * @param "+paramName+" Value to set");
-        println(true," */");
-
-        // Method signature
-        println(true, "public void " + setterName + "(" + typeName + " " + paramName + ");");
+        java().doc(setterName + " is a code generated Setter method", "@param " + paramName + " Value to set");
+        java().line("public void " + setterName + "(" + typeName + " " + paramName + ");");
     }
 
     @Override
     protected void writeObjectHeader(List<String> docs, String pkg, String name, List<String> importList, String fullSuperName) {
-        // Print package declaration
-        println("package "+pkg+";");
+        JavaWriter w = java();
+        if (isNotBlank(pkg)) w.packageName(pkg);
+        for (String imp : new TreeSet<>(importList)) w.use(imp);
 
-        // Print Imports
-        if (!importList.isEmpty()) {
-            println();
-            // Remove duplicates and sort
-            Set<String> uniqueImports = new TreeSet<>(importList);
-            for (String imp : uniqueImports) {
-                println("import " + imp + ";");
-            }
-        }
-
-        // Print JavaDoc header
-        println();
-        println("/**");
-        for (String doc : docs) {
-            println(" * " + doc);
-        }
-        println(" */");
+        w.doc(docs.toArray(new String[0]));
 
         // Class header. Honor the object's abstract flag (MetaData.ATTR_IS_ABSTRACT): an abstract
         // object emits `public abstract class` so it cannot be instantiated and serves only as the
@@ -180,24 +167,22 @@ public class JavaCodeWriter extends BaseObjectCodeWriter {
         String extendsClause = (fullSuperName != null && !fullSuperName.isEmpty()) ? " extends " + fullSuperName : "";
         String abstractMod = ("class".equals(type) && metaObject != null
                 && GeneratorUtil.isAbstract(metaObject)) ? "abstract " : "";
-        println("public " + abstractMod + type + " " + name + extendsClause + " {");
+        w.open("public " + abstractMod + type + " " + name + extendsClause + " {");
     }
 
     @Override
     protected void writeObjectFooter() {
-        println();
-        println("}");
-        println();
+        out().close("}");
     }
 
     @Override
     protected void writeComment(String comment) {
-        println(true, "// "+comment);
+        out().line("// " + comment);
     }
 
     @Override
     protected void writeNewLine() {
-        println();
+        out().blank();
     }
 
     @Override

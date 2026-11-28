@@ -29,7 +29,6 @@ the reactor and not deployed.
 |---|---|
 | `metadata/` | `metaobjects-metadata` |
 | `codegen-base/` | `metaobjects-codegen-base` |
-| `codegen-mustache/` | `metaobjects-codegen-mustache` |
 | `codegen-spring/` | `metaobjects-codegen-spring` |
 | `codegen-kotlin/` | `metaobjects-codegen-kotlin` |
 | `codegen-plantuml/` | `metaobjects-codegen-plantuml` |

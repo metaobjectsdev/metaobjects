@@ -548,7 +548,7 @@ The token alone decides only when no manifest is configured, which `mvn metaobje
 never does (an embedder driving a generator directly can).
 
 **Output that cannot carry the `GENERATED` token takes the unmarked path.** User-supplied
-templates (`TemplateScopeGenerator`, `MustacheTemplateGenerator`), the api, HTML, JSON and
+templates (`TemplateScopeGenerator`), the api, HTML, JSON and
 PlantUML documentation pages and the `META-INF/services` registration (a bare fully-qualified
 name, with nowhere to put a token) are recorded in the manifest like every other generated file.
 An unchanged file is not rewritten, and a hand edit is refused by name. The one difference is
@@ -1275,7 +1275,8 @@ field, a constructor or an accessor, edit the writer. You subclass nothing. `-Dl
 `entity` one verdict over all seven files.
 
 What stays in the package holds no emit: `MultiFileDirectGeneratorBase` (the
-one-file-per-object loop), `FileDirectWriter` (indentation and `println`) and
+one-file-per-object loop), the code writer (`CodeWriter`, `JavaWriter`, `WriterOptions`: the
+writers say what each line holds and it lays the lines out, ADR-0063) and
 `GeneratedFileWriter` (the write guard: the hash manifest decides, and a file with no record
 and no `GENERATED` marker is left alone).
 `entity` writes no extractors; those are the `extractor` generator's, below.
@@ -1566,7 +1567,7 @@ have no edits of your own (`-Dlist` says `identical`), re-eject with `-Dforce`.
 
 `-Dport` is needed only when a name exists in both ports and your project's dependencies
 do not say which. Every Kotlin generator is ejectable. Every Java generator is too, except
-`template` and the deprecated `mustache`. `template` is the Mustache primitive: the template you
+`template` (the old `mustache` generator was removed in 1.3.0; `template` replaces it). `template` is the Mustache primitive: the template you
 supply is its emit logic, so the generator has none of its own to hand over. That holds in every
 port that ships it.
 

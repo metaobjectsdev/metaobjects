@@ -391,17 +391,6 @@
       "layer": "capability",
       "eject": "full",
       "ports": ["java"]
-    },
-    "mustache": {
-      "concept": "The pre-`template` Mustache generator, kept so a pom that names its class keeps building.",
-      "tier": "native",
-      "layer": "capability",
-      "note": "Deprecated (ADR-0021 D4). Use `template`.",
-      "eject": {
-        "exempt": "Deprecated in favour of `template` (ADR-0021 D4) and kept only so existing poms build. A deprecated generator is not handed over.",
-        "ruling": "ADR-0034 Amendment 8, ruling 4"
-      },
-      "ports": ["java"]
     }
   },
   "eject": {
@@ -544,6 +533,7 @@
           "com.metaobjects.generator.util.RestSurfaceGate",
           "com.metaobjects.generator.writer.CodeWriter",
           "com.metaobjects.generator.writer.JavaWriter",
+          "com.metaobjects.generator.writer.WriterException",
           "com.metaobjects.generator.writer.WriterOptions"
         ]
       },

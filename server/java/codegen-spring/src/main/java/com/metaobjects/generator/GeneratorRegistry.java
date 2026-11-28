@@ -148,7 +148,7 @@ public final class GeneratorRegistry {
          *      reads this field to resolve {@code -Dnames}. Which generators may carry none
          *      is ruled in the shared manifest ({@code fixtures/generator-registry-conformance/
          *      registry.json}, the {@code eject} entries) and asserted by {@code
-         *      EjectContractTest}: "template" and "mustache" are exempt, with reasons.
+         *      EjectContractTest}: "template" is exempt, with its reason.
          * @param ejectRuntime simple names of the helper-runtime classes this generator's
          *      OUTPUT imports (from {@link #RUNTIME_PACKAGE}), closed over their own references
          *      to each other. {@code mvn metaobjects:eject} copies their source (shipped under
@@ -314,15 +314,32 @@ public final class GeneratorRegistry {
     /** The prompt-tier writer behind {@code output-prompt}: the format-spec literal. */
     private static final List<String> PROMPT_EMIT = List.of(OutputFormatSpecEmitter.class.getName());
 
-    /** The two generators that live in modules this one does not depend on
-     *  ({@code codegen-plantuml}, {@code codegen-mustache}), so they are named, not
-     *  referenced. {@code GeneratorRegistryConformanceTest} loads every registered class. */
+    /** The generator that lives in a module this one does not depend on
+     *  ({@code codegen-plantuml}), so it is named, not referenced.
+     *  {@code GeneratorRegistryConformanceTest} loads every registered class. */
     private static final String PLANTUML_GENERATOR =
             "com.metaobjects.generator.direct.plantuml.PlantUMLGenerator";
     private static final String PLANTUML_WRITER =
             "com.metaobjects.generator.direct.plantuml.PlantUMLWriter";
-    private static final String MUSTACHE_GENERATOR =
-            "com.metaobjects.generator.mustache.MustacheTemplateGenerator";
+
+    /**
+     * Generator classes that were removed, each mapped to the message that names what replaces
+     * it. A pom still naming one fails the build with that message rather than a bare
+     * {@code ClassNotFoundException}. {@code MustacheTemplateGenerator} (the {@code mustache}
+     * stable name and the {@code metaobjects-codegen-mustache} module) was removed in 1.3.0;
+     * {@code template} replaces it.
+     */
+    public static final Map<String, String> RETIRED_GENERATORS = Map.of(
+            "com.metaobjects.generator.mustache.MustacheTemplateGenerator",
+            "The `mustache` generator (MustacheTemplateGenerator, module metaobjects-codegen-mustache) was removed "
+                + "in 1.3.0. Use the `template` generator instead: "
+                + "com.metaobjects.generator.template.TemplateScopeGenerator with the args templatesDir, template, "
+                + "scope and outputPattern (docs/features/codegen-concepts.md).");
+
+    /** The removal message for a retired generator class, or null when the class is not retired. */
+    public static String retiredMessage(String classname) {
+        return classname == null ? null : RETIRED_GENERATORS.get(classname);
+    }
 
     /**
      * What each generator's output references from another generator's output, by stable name
@@ -488,8 +505,7 @@ public final class GeneratorRegistry {
                 ejectPath(SpringNamesGenerator.class));
         // The generators below were wirable by class name and in no registry, so no catalog,
         // eject command or test saw them (ADR-0034 Amendment 8). Each is a generator and the writer
-        // that emits its file; eject copies both. "mustache" never ejects: it is deprecated in
-        // favour of "template".
+        // that emits its file; eject copies both.
         register(m, "api-docs", JavaApiDocsGenerator.class.getName(),
                 "Per-entity/template SDK API reference (generated-code API; human + agent forms).",
                 Tier.NATIVE, Layer.DOCS, ejectPath(JavaApiDocsGenerator.class), List.of(), null,
@@ -532,9 +548,6 @@ public final class GeneratorRegistry {
                 Tier.NATIVE, Layer.CAPABILITY,
                 ejectPath(MetaDataFileJsonSchemaGenerator.class), List.of(), null,
                 List.of(MetaDataFileSchemaWriter.class.getName()));
-        register(m, "mustache", MUSTACHE_GENERATOR,
-                "The pre-`template` Mustache generator, kept so a pom that names its class keeps "
-                    + "building. Deprecated: use `template`.", Tier.NATIVE, Layer.CAPABILITY);
         return Collections.unmodifiableMap(m);
     }
 
