@@ -346,7 +346,8 @@ export function renderAgentSchemaPageFromView(view: DocsView, hasMigrate: boolea
   const data = agentSchemaPageDataFromView(view, hasMigrate);
   if (data === undefined) return "";
   const page = renderDocPage("agent/schema.md", data, provider ?? frameworkTemplatesProvider, "agent/schema.md");
-  return `${page.replace(/\n+$/, "")}\n`;
+  // Keep one of the page's own trailing breaks (the template ends with one).
+  return page.replace(/(\n)\n+$/, "$1");
 }
 
 /**
