@@ -3,26 +3,19 @@
 This document tracks deliberate Day-1 deferrals in the Python codegen
 (`metaobjects.codegen.generators`).
 
-## Single-field, `int`-typed primary keys only
+## Composite primary keys are not served
 
-**Status:** assumption baked into Day 1.
+**Status:** deliberate; the single-field key types are NOT a gap.
 
-The generated router assumes the entity's primary key is a single field
-of type `int` (the canonical `BaseEntity` convention across the shared
-corpus). The path-parameter type is hard-coded to `int` (e.g.
-`def get_author(author_id: int, ...)`); the `find_by_id` / `update` /
-`delete` repository methods take `id: int`.
+The generated router derives the key's Python type from the `identity.primary` field through
+the same mapper the Pydantic model uses: `field.uuid` is `uuid.UUID`, `field.string` is `str`,
+`field.int` and `field.long` are `int`. The path parameter, the repository Protocol's
+`find_by_id` / `update` / `delete` and the M:N traversal all take that type. The shared
+`api-contract-conformance/key-types/` sub-corpus gates it in the generated lane.
 
-Composite PKs would require a URL grammar for composite ids
-(`/api/<entity>/{id_a}_{id_b}` or similar) that the cross-port contract
-has not yet specified. Entities with non-`int` single-field PKs (e.g.
-`UUID`) still generate, but the `: int` typing in the generated code
-will need a hand-edit until typed-PK threading lands in the generator.
-
-**Why deferred:** non-`int` PKs are uncommon and composite PKs are
-rarer still. Adding generic PK-type threading to the generator is a
-non-trivial spec change that should be discussed at the cross-port
-contract level first.
+A composite key would need a URL grammar for composite ids (`/api/<entity>/{id_a}_{id_b}` or
+similar) that the cross-port contract has not specified, so a composite key routes by its first
+`@fields` member, as TypeScript does.
 
 ## DTO equals `dict[str, Any]` (no separate request / response Pydantic models)
 

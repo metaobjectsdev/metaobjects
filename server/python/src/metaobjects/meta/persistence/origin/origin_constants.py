@@ -1,4 +1,6 @@
 """Origin subtype vocabulary (colocated)."""
+import re
+
 from ....shared.base_types import SUBTYPE_BASE
 
 ORIGIN_SUBTYPE_PASSTHROUGH = "passthrough"
@@ -28,6 +30,10 @@ ORIGIN_SUBTYPES = (
 ORIGIN_ATTR_FUNCTION = "function"
 ORIGIN_ATTR_SCHEMA = "schema"
 ORIGIN_ATTR_ARGS = "args"
+ORIGIN_ATTR_PARAMS = "params"
+ORIGIN_ATTR_RETURNS = "returns"
+#: A plain SQL identifier: what @function and @schema may hold (never free SQL).
+ORIGIN_FUNCTION_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 # #210 — the ASSEMBLY origins: they derive a value by rolling up, computing, or
 # collecting from a backing store, which is what an object.projection is for.
