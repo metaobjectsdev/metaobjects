@@ -398,10 +398,11 @@ public class NoMagicPhysicalNamesTests
     /// <para><c>render-helper</c> needs a <c>--template-root</c> and <c>template</c> is a
     /// primitive with no default walk; neither can emit here. <c>docs-site</c> writes the model
     /// explorer's data, which shows each field's physical column as documentation: it is data the
-    /// page displays, not code that could reference a constant.</para>
+    /// page displays, not code that could reference a constant. <c>agent-docs</c> is the same
+    /// case: its <c>agent/schema.md</c> names every table and column for an agent to read.</para>
     /// </remarks>
     private static readonly IReadOnlyList<string> GeneratorNames =
-        [.. GeneratorRegistry.Entries.Keys.Where(n => n is not ("render-helper" or "template" or "shared-model" or "docs-site"))];
+        [.. GeneratorRegistry.Entries.Keys.Where(n => n is not ("render-helper" or "template" or "shared-model" or "docs-site" or "agent-docs"))];
 
     /// <summary>Run the generator suite over the fixture.</summary>
     private static IReadOnlyList<EmittedFile> Generate()

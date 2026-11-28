@@ -132,6 +132,10 @@ public class ReportingInertTests
     /// <summary>The index and the agent page, which gain lines for a served report and lose none.</summary>
     private static readonly string[] ApiDocsSharedPages = ["api/csharp/README.md", "api/csharp/AGENT-API.md"];
 
+    private const string AgentDocsGeneratorName = "agent-docs";
+    /// <summary>The model-only schema page, which gains the served report's view and loses no line.</summary>
+    private const string AgentSchemaPage = "agent/schema.md";
+
     // Every derived field is filterable: a count and a sum of a currency take the ordered band.
     private const string ExpectedAllowlist =
         """
@@ -283,7 +287,8 @@ public class ReportingInertTests
                 Assert.Equal(ExpectedDbContextLines, AddedLines(content, actual[path]));
                 continue;
             }
-            if (ApiDocsSharedPages.Contains(path) && selection.Contains(ApiDocsGeneratorName))
+            if ((ApiDocsSharedPages.Contains(path) && selection.Contains(ApiDocsGeneratorName))
+                || (path == AgentSchemaPage && selection.Contains(AgentDocsGeneratorName)))
             {
                 var added = AddedLines(content, actual[path]);
                 Assert.NotEmpty(added);
@@ -374,11 +379,12 @@ public class ReportingInertTests
             Assert.DoesNotContain(files.Keys, k => k.Contains(sourceless, StringComparison.Ordinal));
             Assert.DoesNotContain(files.Values, c => c.Contains(sourceless, StringComparison.Ordinal));
         }
-        // Outside those three, the DbContext and the api reference, no generated file mentions the report.
+        // Outside those three, the DbContext, the api reference and the schema page (its view), no
+        // generated file mentions the report.
         var mentions = files.Where(f => f.Value.Contains("StoreTotals", StringComparison.Ordinal))
             .Select(f => f.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
         Assert.Equal(
-            ((string[])[DbContextFile, RowFile, AllowlistFile, RoutesFile, ExportModuleFile, ApiDocsReportPage, .. ApiDocsSharedPages])
+            ((string[])[DbContextFile, RowFile, AllowlistFile, RoutesFile, ExportModuleFile, ApiDocsReportPage, AgentSchemaPage, .. ApiDocsSharedPages])
                 .OrderBy(k => k, StringComparer.Ordinal).ToList(),
             mentions);
     }

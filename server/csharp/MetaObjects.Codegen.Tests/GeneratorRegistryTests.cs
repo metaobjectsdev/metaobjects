@@ -38,6 +38,9 @@ public sealed class GeneratorRegistryTests
         "api-docs",
         // The metamodel reference — the shared Mustache set over this port's registry.
         "metamodel-docs",
+        // The shared requirements / agent Mustache pages over the docs view.
+        "requirements",
+        "agent-docs",
     ];
 
     [Fact]
