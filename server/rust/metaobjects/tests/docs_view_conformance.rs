@@ -112,8 +112,8 @@ fn the_docs_route_serves_the_model_alone_view() {
         std::fs::read_to_string(dir.join("expected.json")).unwrap()
     );
     // metaDocsEtag(body) in @metaobjectsdev/runtime-ts over the same bytes.
-    assert_eq!(d.etag, "\"4c8c-0068e2ba\"");
-    assert!(d.matches(Some("\"4c8c-0068e2ba\"")));
+    assert_eq!(d.etag, "\"5c90-d00d12d4\"");
+    assert!(d.matches(Some("\"5c90-d00d12d4\"")));
     assert_eq!(META_DOCS_ROUTE_PATH, format!("{META_ROUTE_PATH}/docs"));
     assert!(meta_json(&loaded.tree, loaded.root).starts_with('{'));
 }

@@ -18,9 +18,11 @@
 // compiles here and as a project's owned copy (`cargo meta eject`).
 extern crate self as metaobjects_codegen;
 
+pub mod agent_docs;
 pub mod client;
 pub mod commands;
 pub mod contract_types;
+pub mod docs_pages;
 pub mod docs_site;
 pub mod eject;
 pub mod emitted;
@@ -41,12 +43,14 @@ pub mod plan;
 pub mod project;
 pub mod render_helper;
 pub mod repository;
+pub mod requirements_docs;
 pub mod rules_names;
 pub mod service;
 pub mod service_routes;
 pub mod sha256;
 pub mod writer;
 
+pub use agent_docs::AgentDocsGenerator;
 pub use client::ClientGenerator;
 pub use commands::CommandsGenerator;
 pub use contract_types::ContractTypesGenerator;
@@ -65,6 +69,7 @@ pub use output_parser::OutputParserGenerator;
 pub use output_prompt::OutputPromptGenerator;
 pub use render_helper::{RenderHelperGenerator, TemplateCheck, check_templates};
 pub use repository::RepositoryGenerator;
+pub use requirements_docs::RequirementsGenerator;
 pub use rules_names::RulesNamesGenerator;
 pub use service::ServiceGenerator;
 pub use service_routes::ServiceRoutesGenerator;
@@ -84,6 +89,8 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
         Box::new(MetamodelDocsGenerator),
+        Box::new(RequirementsGenerator),
+        Box::new(AgentDocsGenerator),
         Box::new(DocsSiteGenerator),
     ]
 }

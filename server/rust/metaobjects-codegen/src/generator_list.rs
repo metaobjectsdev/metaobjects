@@ -14,7 +14,7 @@
 //! ignored. Of the shipped generators only `metamodel-docs` takes one (`subDir`). The list carries no layer or set settings,
 //! because a layer is only a generator. A project with no such file runs every generator its host
 //! offers but the opt-in ones (the `service-routes` transport, which brings a web framework into
-//! the build, and `metamodel-docs`, which writes reference pages no project asked for), which is
+//! the build, and the docs generators `metamodel-docs`, `requirements` and `agent-docs`, which write pages no project asked for), which is
 //! what a project did before the file existed. A list may leave a generator
 //! out; generated files of a generator that left the list are swept like those of any
 //! generator that stops emitting them (an edited one is refused by name).
@@ -246,12 +246,14 @@ mod tests {
         assert_eq!(all.len(), without_transport.len() + 1);
         assert_eq!(without_transport, names(&parse(&scaffold(false)).unwrap()));
         assert!(check(&all, &shipped_names()).is_ok());
-        for docs in ["metamodel-docs", "docs-site"] {
+        for docs in ["metamodel-docs", "requirements", "agent-docs", "docs-site"] {
             assert!(!all.iter().any(|n| n == docs), "{docs}");
         }
         assert!(
             !runs_unlisted("service-routes")
                 && !runs_unlisted("metamodel-docs")
+                && !runs_unlisted("requirements")
+                && !runs_unlisted("agent-docs")
                 && !runs_unlisted("docs-site")
                 && runs_unlisted("entity")
         );
@@ -316,7 +318,7 @@ mod tests {
         let e = check(&s(&["entity", "nope"]), &available).unwrap_err();
         assert!(
             e.contains("\"nope\"")
-                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, metamodel-docs"),
+                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, metamodel-docs, requirements, agent-docs"),
             "{e}"
         );
         let e = check(&s(&["client"]), &available).unwrap_err();

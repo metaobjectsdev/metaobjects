@@ -180,13 +180,19 @@ pub fn cargo(dir: &Path, args: &[&str]) -> std::process::Output {
         .expect("cargo runs")
 }
 
-/// The shipped generators that write crates: every one but the two docs generators,
-/// `metamodel-docs` and `docs-site`, whose pages are not a crate. Each is held to its own corpus
-/// (`tests/metamodel_docs.rs`, `tests/docs_site.rs`).
+/// The shipped generators that write crates: every one but the docs generators,
+/// `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, whose pages are not a crate.
+/// Each is held to its own corpus (`tests/metamodel_docs.rs`, `tests/docs_page_conformance.rs`,
+/// `tests/docs_site.rs`).
 pub fn crate_generators() -> Vec<Box<dyn metaobjects_codegen::Generator>> {
     shipped_generators()
         .into_iter()
-        .filter(|g| !matches!(g.name(), "metamodel-docs" | "docs-site"))
+        .filter(|g| {
+            !matches!(
+                g.name(),
+                "metamodel-docs" | "requirements" | "agent-docs" | "docs-site"
+            )
+        })
         .collect()
 }
 
