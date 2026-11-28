@@ -26,10 +26,12 @@
   eject hands over, `extract_delegate_emitter.nested_mirror_dataclasses`, `nested_mappers` and
   `delegate_helpers` are now `write_nested_mirror_dataclasses(w, vo, root)`,
   `write_nested_mappers(w, vo, root)` and `write_delegate_helpers(w, used)`, and
-  `extract_schema_emitter.mirror_dataclass` and `mirror_initializer` are removed (use
-  `schema_piece`). Eject never overwrites an existing `codegen/runtime/` copy, even with
-  `--force`, so when you re-eject `output-parser` or `extractor`, delete
-  `codegen/runtime/extract_delegate_emitter.py` and `codegen/runtime/extract_schema_emitter.py`
-  first, so eject writes fresh copies of both. `ruff` stays a dev dependency for the
-  compile gate's `ruff check` lint only. The 1.1.0 alias modules (`metaobjects.codegen.apidocs.*`
-  and the other moved modules) stay until 2.0, as announced.
+  `extract_schema_emitter.mirror_dataclass` and `mirror_initializer` are removed (the
+  mirror dataclasses come from `write_nested_mirror_dataclasses`; the new `schema_piece` is the
+  schema descriptor that `trace-helper` writes). Eject never overwrites an existing
+  `codegen/runtime/` copy, even with `--force`, so delete the old copy before you re-eject.
+  `output-parser` and `extractor` share `codegen/runtime/extract_delegate_emitter.py`: delete
+  it, then re-eject every one of the two that you own. For `trace-helper`, delete
+  `codegen/runtime/extract_schema_emitter.py`, then re-eject `trace-helper`. `ruff` stays a
+  dev dependency for the compile gate's `ruff check` lint only. The 1.1.0 alias modules
+  (`metaobjects.codegen.apidocs.*` and the other moved modules) stay until 2.0, as announced.
