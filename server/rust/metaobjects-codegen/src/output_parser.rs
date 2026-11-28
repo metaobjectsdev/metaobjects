@@ -168,6 +168,8 @@ pub fn render<P: OutputParserParts + ?Sized>(
 /// What one prompt's parser needs.
 pub struct ParserPlan {
     pub template: String,
+    /// The template's resolution key: the node its file is rendered from.
+    pub key: String,
     pub module: String,
     pub response_name: String,
     pub response_crate: String,
@@ -205,6 +207,7 @@ fn parser_of(
     let format = reply_format(tree, t);
     Ok(ParserPlan {
         template: n.name.clone(),
+        key: tree.resolution_key(t),
         module: snake(&n.name),
         response_name: tree.node(response).name.clone(),
         response_crate: s.crate_name.clone(),
@@ -230,10 +233,10 @@ fn parsers_crate<P: OutputParserParts + ?Sized>(
     files: &mut Vec<EmittedFile>,
 ) -> Result<(), GenError> {
     for p in &c.parsers {
-        files.push(EmittedFile::new(
-            format!("{name}/src/{}.rs", p.module),
-            parts.parser_file(p)?,
-        ));
+        files.push(
+            EmittedFile::new(format!("{name}/src/{}.rs", p.module), parts.parser_file(p)?)
+                .from_node(&p.key),
+        );
     }
     files.push(EmittedFile::new(
         format!("{name}/Cargo.toml"),

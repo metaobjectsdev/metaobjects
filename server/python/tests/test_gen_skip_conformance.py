@@ -429,3 +429,54 @@ def test_a_run_that_names_entities_renders_and_leaves_the_full_run_key_alone(
     # It neither wrote nor forgot the full-run key, so the next full run still skips.
     assert stored.read_bytes() == key
     assert h.gen() == (0, True)
+
+
+_NOTE_PROMPT = {
+    "metadata.root": {
+        "package": "skip",
+        "children": [
+            {"object.value": {"name": "NoteRequest", "children": [
+                {"field.string": {"name": "text"}},
+            ]}},
+            {"template.prompt": {
+                "name": "NotePrompt", "@payloadRef": "NoteRequest",
+                "@textRef": "note-text", "@format": "text",
+            }},
+        ],
+    }
+}
+
+
+@pytest.mark.parametrize("case", ["metaobjects", "templates", "root-file"])
+def test_an_unchanged_run_skips_and_an_edited_prompt_regenerates_the_docs_site(
+    case: str, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    # A prompt beside the metadata, in `templates/`, or beside a model file at the project root.
+    project = _project(tmp_path)
+    if case == "root-file":
+        (tmp_path / "meta.note.json").write_text(json.dumps(_NOTE_PROMPT))
+        prompt = tmp_path / "note-text.mustache"
+        project.config.write_text(
+            "metadata: meta.note.json\n"
+            "targets:\n  app:\n    outDir: generated\n    generators: [docs-site]\n",
+            encoding="utf-8",
+        )
+    else:
+        (tmp_path / "metaobjects" / "meta.note.json").write_text(json.dumps(_NOTE_PROMPT))
+        (tmp_path / case).mkdir(exist_ok=True)
+        prompt = tmp_path / case / "note-text.mustache"
+        project.write_config("[entity, docs-site]")
+    prompt.write_text("first text")
+    h = Harness(project, monkeypatch, capsys)
+    rc, skipped = h.gen()
+    assert rc == 0 and not skipped, h.out + h.err
+    model = tmp_path / "generated" / "site" / "explorer-model.js"
+    assert "first text" in model.read_text()
+    rc, skipped = h.gen()
+    assert rc == 0 and skipped, f"{case}: nothing changed\n{h.out}{h.err}"
+
+    prompt.write_text("second text")
+    rc, skipped = h.gen()
+    assert rc == 0 and not skipped, f"{case}: an edited prompt is an input"
+    text = model.read_text()
+    assert "second text" in text and "first text" not in text

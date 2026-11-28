@@ -8,11 +8,13 @@
 
 pub mod collection;
 pub mod config;
+pub mod docs_view;
 pub mod errors;
 pub mod json;
 pub mod library;
 pub mod loader;
 pub mod manifest;
+pub mod meta_endpoint;
 pub mod metamodel_docs;
 pub mod naming;
 pub mod node;

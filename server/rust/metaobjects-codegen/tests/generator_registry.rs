@@ -69,16 +69,29 @@ fn completeness_every_generator_ships_eject_source_in_run_order() {
     let registry = registry();
     let generators = shipped_generators();
     let shipped: Vec<&str> = generators.iter().map(|g| g.name()).collect();
-    let ejectable: Vec<&str> = REFERENCES.iter().map(|r| r.name).collect();
+    let listed: Vec<&str> = REFERENCES.iter().map(|r| r.name).collect();
     assert_eq!(
-        ejectable, shipped,
-        "`eject` offers exactly the shipped generators, in run order"
+        listed, shipped,
+        "`eject` knows exactly the shipped generators, in run order"
     );
     for (name, entry) in expected(&registry) {
-        assert_eq!(
-            entry["eject"], "full",
-            "{name}: the Rust port has no eject exemption"
-        );
+        let r = REFERENCES.iter().find(|r| r.name == name).unwrap();
+        if r.package_only {
+            // An exemption is the shared file's ruling, with its reason; the port only follows it.
+            assert!(
+                entry["eject"]["exempt"].is_string() && entry["eject"]["ruling"].is_string(),
+                "{name}: package-only here, but the registry does not exempt it"
+            );
+            assert!(
+                r.source.is_empty(),
+                "{name}: a package-only generator ships no copy"
+            );
+        } else {
+            assert_eq!(
+                entry["eject"], "full",
+                "{name}: ejectable here, but the registry exempts it"
+            );
+        }
     }
     let pending = registry["eject"]["pending"].as_array().unwrap();
     assert!(
@@ -153,7 +166,7 @@ fn depth_an_owned_copy_names_nothing_outside_the_engine_surface() {
         exported_engine_modules(),
         "the registry's engine surface and the modules the crate exports differ; edit both together"
     );
-    for r in REFERENCES {
+    for r in REFERENCES.iter().filter(|r| !r.package_only) {
         assert!(
             !engine.contains(r.module),
             "{}: a generator's own module is not engine",

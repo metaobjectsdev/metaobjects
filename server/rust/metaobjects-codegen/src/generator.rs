@@ -6,16 +6,23 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::path::PathBuf;
 
 use metaobjects::collection::Collection;
 use metaobjects::node::{NodeId, Tree};
+use serde_json::{Map, Value};
 
-/// One generated file: its path relative to the output directory (always `/`-separated)
-/// and its text.
+/// One generated file: its path relative to the output directory (always `/`-separated),
+/// its text and, for a file rendered from one node, that node's resolution key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmittedFile {
     pub path: String,
     pub content: String,
+    /// The resolution key of the node this file was rendered from (`acme::shop::Order`), or
+    /// `None` for a file drawn from the whole model. The engine records it, with the
+    /// generator's name, in the hash manifest (`generatedBy`, `sourceNode`): the docs view
+    /// lists a node's files from it.
+    pub source_node: Option<String>,
 }
 
 impl EmittedFile {
@@ -23,7 +30,15 @@ impl EmittedFile {
         Self {
             path: path.into(),
             content: content.into(),
+            source_node: None,
         }
+    }
+
+    /// This file, rendered from the node whose resolution key is `key`.
+    #[must_use]
+    pub fn from_node(mut self, key: impl Into<String>) -> Self {
+        self.source_node = Some(key.into());
+        self
     }
 }
 
@@ -39,6 +54,11 @@ pub struct GenContext<'a> {
     pub collection: &'a Collection,
     /// Resolution keys of the nodes only reference sources declare (computed once at load).
     pub reference_nodes: &'a BTreeSet<String>,
+    /// The generated files a generator that reads the run's output sees
+    /// ([`Generator::reads_run_output`]): project-relative path to
+    /// `{ generatedBy, sourceNode }`, this run's and the ones the manifest records outside
+    /// it. `None` for every other generator, and outside a run.
+    pub generated_files: Option<&'a Map<String, Value>>,
 }
 
 /// A generator failed: a shared-style error code and a message for people.
@@ -148,6 +168,19 @@ pub trait Generator {
     /// carry the options, since they can change what it emits).
     fn configure(&self, options: &Options) -> Result<Box<dyn Generator>, GenError> {
         Err(unknown_options(self.name(), options, &[]))
+    }
+
+    /// Whether this generator reads what the rest of the run generated
+    /// ([`GenContext::generated_files`]). The engine runs every such generator after every
+    /// other, so a write run and `verify` list the same files.
+    fn reads_run_output(&self) -> bool {
+        false
+    }
+
+    /// The files this generator reads because the loaded model names them (a prompt's
+    /// `@textRef` text), each one present or not. Their content is part of the skip key.
+    fn model_inputs(&self, _tree: &Tree, _root: NodeId, _collection: &Collection) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     /// Produce the generator's files for the loaded model.

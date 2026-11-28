@@ -61,6 +61,25 @@ fn a_first_run_writes_every_file_and_records_them_all() {
 }
 
 #[test]
+fn a_run_records_which_generator_and_node_each_file_came_from() {
+    let p = Scratch::project("provenance", &shop_files());
+    gen_ok(&p);
+    let manifest: serde_json::Value = serde_json::from_str(&p.read(MANIFEST)).unwrap();
+    let order = &manifest["generated/shop/src/order.rs"];
+    assert_eq!(order["generatedBy"], "entity", "{manifest}");
+    assert_eq!(order["sourceNode"], "shop::Order", "{manifest}");
+    let root: serde_json::Value =
+        serde_json::from_str(&p.read(".metaobjects/.gen-state/.hashes/.root.json")).unwrap();
+    assert!(
+        root["generated/shop/Cargo.toml"].is_string(),
+        "a whole-crate file is the plain hash: {root}"
+    );
+    // A second run records the same thing and so writes no manifest.
+    let again = gen_with(&p, |o| o.force = true).unwrap();
+    assert!(!again.manifest_written);
+}
+
+#[test]
 fn an_unchanged_project_skips_without_touching_any_file() {
     let p = Scratch::project("skip", &shop_files());
     gen_ok(&p);
@@ -203,9 +222,10 @@ fn an_orphan_with_a_hand_edit_is_never_deleted_and_fails_the_run_by_name() {
             other => panic!("expected a refusal, got {other}"),
         }
         assert_eq!(p.read(orphan), "// mine\n", "the edit is left in place");
-        // The object is gone, so nothing places the orphan any more: it is filed under the root.
+        // The object is gone, but the entry still names the node it was rendered from
+        // (`sourceNode`), and that places it: it stays in its package's manifest.
         assert!(
-            p.read(".metaobjects/.gen-state/.hashes/.root.json")
+            p.read(".metaobjects/.gen-state/.hashes/shop.billing.json")
                 .contains(orphan),
             "and it stays recorded"
         );

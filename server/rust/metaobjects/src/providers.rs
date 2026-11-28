@@ -238,6 +238,10 @@ fn children_of(v: &Value) -> Vec<ChildDef> {
 fn parse_definition(file: &str, raw: &str) -> ProviderDefinition {
     let doc: Value = serde_json::from_str(raw)
         .unwrap_or_else(|e| panic!("spec/metamodel/{file}.json is not valid JSON: {e}"));
+    definition_of(&doc)
+}
+
+fn definition_of(doc: &Value) -> ProviderDefinition {
     let types = doc
         .get("types")
         .and_then(Value::as_array)
@@ -276,7 +280,7 @@ fn parse_definition(file: &str, raw: &str) -> ProviderDefinition {
         })
         .unwrap_or_default();
     ProviderDefinition {
-        provider: s(&doc, "provider").unwrap_or_default(),
+        provider: s(doc, "provider").unwrap_or_default(),
         types,
         extends,
     }
@@ -482,6 +486,17 @@ fn define_from_data(
         out.push(def);
     }
     Ok(out)
+}
+
+/// Register a provider definition written in the shared `spec/metamodel/*.json` format
+/// (its `types` and its `extends`), as the built-in providers register theirs. This is how
+/// an application, or a test, adds vocabulary the core does not ship from data: call it
+/// inside [`TypeRegistry::run_as_provider`] before sealing the registry.
+pub fn apply_provider_definition(
+    registry: &mut TypeRegistry,
+    definition: &Value,
+) -> Result<(), MetaError> {
+    apply_definition(registry, &definition_of(definition))
 }
 
 fn apply_definition(

@@ -130,10 +130,13 @@ pub fn render<P: RepositoryParts + ?Sized>(
     let mut files = Vec::new();
     for sc in stored_crates_in(ctx, &plan)? {
         for e in &sc.entities {
-            files.push(EmittedFile::new(
-                format!("{}/src/{}.rs", sc.name, e.module),
-                parts.entity_file(e)?,
-            ));
+            files.push(
+                EmittedFile::new(
+                    format!("{}/src/{}.rs", sc.name, e.module),
+                    parts.entity_file(e)?,
+                )
+                .from_node(ctx.tree.resolution_key(e.node)),
+            );
         }
         let mut modules: Vec<String> = sc.entities.iter().map(|e| e.module.clone()).collect();
         modules.sort();

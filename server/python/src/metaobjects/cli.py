@@ -137,6 +137,7 @@ from metaobjects.codegen.generator import (
     SelectedGenerator,
     generator_cacheable,
     generator_extra_inputs,
+    generator_model_inputs,
 )
 from metaobjects.codegen import model_key, skip
 from metaobjects.codegen.generators.entity_model import entity_model
@@ -1844,6 +1845,13 @@ def _run_gen_targets(
         every = [g for _t, gens, spec_gens, _o in plan for g in (*gens, *spec_gens)]
         skip_info.cacheable = all(generator_cacheable(g) for g in every)
         skip_info.extras = {p for g in every for p in generator_extra_inputs(g)}
+        base = Path(project_root or ".").resolve()
+        for g in every:
+            for f in generator_model_inputs(g, root, base):
+                try:
+                    skip_info.extras.add(f.relative_to(base).as_posix())
+                except ValueError:
+                    skip_info.extras.add(str(f))
         skip_info.extra_entries = skip.extras_entries(
             Path(project_root or "."), skip_info.extras)
 

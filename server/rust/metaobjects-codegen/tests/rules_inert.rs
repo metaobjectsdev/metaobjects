@@ -51,6 +51,8 @@ enum Pick {
     DataAccess,
     Service,
     Transport,
+    /// The model explorer: it documents every node, so it is meant to show the rules.
+    Docs,
 }
 
 fn pick_of(name: &str) -> Pick {
@@ -62,6 +64,8 @@ fn pick_of(name: &str) -> Pick {
         Pick::Service
     } else if TRANSPORT.contains(&name) {
         Pick::Transport
+    } else if name == "docs-site" {
+        Pick::Docs
     } else {
         Pick::Flat
     }
@@ -87,6 +91,7 @@ fn emit(variant: &str, pick: Pick) -> BTreeMap<String, String> {
         entities: &[],
         collection: &loaded.collection,
         reference_nodes: &loaded.reference_nodes,
+        generated_files: None,
     };
     let mut files = BTreeMap::new();
     for g in shipped_generators() {
@@ -118,6 +123,18 @@ fn a_model_with_operations_and_transitions_generates_what_it_does_without_them()
     for (path, text) in &without {
         assert_eq!(&with[path], text, "{path}");
     }
+}
+
+#[test]
+fn the_model_explorer_documents_operations_and_transitions() {
+    let with = emit("with", Pick::Docs);
+    let without = emit("without", Pick::Docs);
+    let view = "site/explorer.json";
+    assert!(with.contains_key(view) && without.contains_key(view));
+    assert_ne!(
+        with[view], without[view],
+        "the explorer lists the rules nodes"
+    );
 }
 
 #[test]

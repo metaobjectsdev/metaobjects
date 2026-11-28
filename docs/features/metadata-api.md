@@ -63,12 +63,13 @@ the package, including consumers with no HTTP surface at all.
 | Java (`metaobjects-metadata`) | `com.metaobjects.io.json.MetaEndpoint.META_ROUTE_PATH`, `MetaEndpoint.metaJson(MetaData root)` | Host mounts — `core-spring` carries `spring-context` but no `spring-web` |
 | Kotlin | consumes the Java `MetaEndpoint` symbol directly via the `metadata-ktx` facade — there is no separate Kotlin implementation | Host mounts |
 | Python (`metaobjects`) | `META_ROUTE_PATH`, `meta_json(root)` (both exported from the package root) | Host mounts — neither `metaobjects.runtime` nor `metaobjects.codegen.runtime` imports a web framework |
+| Rust (`metaobjects`) | `metaobjects::meta_endpoint::META_ROUTE_PATH`, `meta_endpoint::meta_json(&tree, root)` | Host mounts — the `metaobjects` crate depends on no web framework |
 
 The response body is not a new thing to gate: each helper is a thin wrapper
 over that port's already-conformance-gated effective serializer
 (`canonicalSerializeEffective` / `SerializerJson.CanonicalSerializeEffective`
 / `CanonicalJsonSerializer.canonicalSerializeEffective` /
-`canonical_serialize_effective`), so `/_meta`'s bytes ride on the existing
+`canonical_serialize_effective`, in Python and in Rust), so `/_meta`'s bytes ride on the existing
 metadata conformance corpus rather than a new one built for this endpoint.
 The exact `content-type` header value is a per-port detail, not a pinned
 cross-port byte — TypeScript's mounts emit
@@ -151,6 +152,20 @@ from metaobjects import META_ROUTE_PATH, meta_json
 @app.get(f"/api{META_ROUTE_PATH}")
 def meta() -> Response:
     return Response(meta_json(root), media_type="application/json")
+```
+
+### Rust — axum
+
+```rust
+use axum::{Router, routing::get};
+use metaobjects::meta_endpoint::{META_ROUTE_PATH, meta_json};
+
+// tree, root: the model this app loaded. Serialized once: the model does not change after load.
+let body = meta_json(&tree, root);
+let app = Router::new().route(
+    &format!("/api{META_ROUTE_PATH}"),
+    get(move || async move { ([("content-type", "application/json")], body) }),
+);
 ```
 
 ## Exposure
@@ -263,7 +278,31 @@ under the same guard. C#: `MetaEndpoint.MetaDocs(root)` gives the body, `ETag` a
 `Matches(ifNoneMatch)` (`MetaEndpoint.MetaDocsRoutePath`, `MetaDocsJson(root, routes)`).
 Python: `meta_docs(root)` gives `body`, `etag` and `matches(if_none_match)`
 (`META_DOCS_ROUTE_PATH`, `meta_docs_json(root, routes)`). Each helper's doc comment shows the
-ASP.NET or FastAPI mount. Rust serves the route once it has its docs view builder.
+ASP.NET or FastAPI mount.
+
+Rust ships the same helper in `metaobjects::meta_endpoint`, framework-free, and leaves the mount
+to the host under the same guard: `docs(&tree, root, routes)` builds the view once and gives
+`body`, `etag` and `matches(if_none_match)` (`META_DOCS_ROUTE_PATH`,
+`meta_docs_json(&tree, root, routes)`, `meta_docs_etag`). With axum:
+
+```rust
+use axum::{http::{HeaderMap, StatusCode, header}, response::IntoResponse, routing::get};
+use metaobjects::meta_endpoint::{META_DOCS_ROUTE_PATH, docs};
+
+let docs = std::sync::Arc::new(docs(&tree, root, None));
+let app = app.route(
+    &format!("/api{META_DOCS_ROUTE_PATH}"),
+    get(move |headers: HeaderMap| async move {
+        let tag = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok());
+        let common = [(header::ETAG, docs.etag.clone()), (header::CACHE_CONTROL, "no-cache".into())];
+        if docs.matches(tag) {
+            (StatusCode::NOT_MODIFIED, common).into_response()
+        } else {
+            (common, [(header::CONTENT_TYPE, "application/json")], docs.body.clone()).into_response()
+        }
+    }),
+);
+```
 
 ## Browser consumption
 

@@ -709,6 +709,11 @@ public static class CodegenCli
         TemplateSpec = a.TemplateSpecPath, Entities = a.Entities, EmitAbstractShapes = a.EmitAbstractShapes, Strict = a.Strict, Baseline = a.Baseline,
     };
 
+    /// <summary>The extra inputs of a run: every entry's <see cref="IGenerator.ExtraInputs"/> and
+    /// <see cref="IGenerator.ModelInputs"/>.</summary>
+    private static IEnumerable<string> KeyExtras(IReadOnlyList<IGenerator> suite, MetaRoot root, string projectRoot) =>
+        suite.SelectMany(g => g.ExtraInputs).Concat(suite.SelectMany(g => g.ModelInputs(root, projectRoot)));
+
     private static int RunGenCore(string[] rest, IReadOnlyList<IGenerator> declared, KeyGate gate, Func<GenConfig, GenConfig>? configure)
     {
         var a = OwnedArgs.Parse(rest, GenCommandName, GenValueFlags, GenBoolFlags);
@@ -841,7 +846,7 @@ public static class CodegenCli
         var cwd = Directory.GetCurrentDirectory();
         var modelHash = ModelHash.Of(genLoad.Root).Model;
         var identity = GenFingerprint.Key(GenFingerprint.IdentityEntries(
-            projectRoot, cwd, KeyOptions(a, a.OutDir, a.Namespace ?? meta.Namespace), suite.SelectMany(g => g.ExtraInputs)));
+            projectRoot, cwd, KeyOptions(a, a.OutDir, a.Namespace ?? meta.Namespace), KeyExtras(suite, genLoad.Root, projectRoot)));
         // An --entities run is narrowed and forces exactly those entities: it never skips, never
         // stores a key, and leaves the stored full-run key alone (it can neither write nor satisfy it).
         var wholeRun = a.Entities is null;
@@ -1098,7 +1103,7 @@ public static class CodegenCli
                 projectRoot, ModelHash.Of(load.Root).Model,
                 GenFingerprint.Key(GenFingerprint.IdentityEntries(
                     projectRoot, Directory.GetCurrentDirectory(), KeyOptions(a, a.OutDir, a.Namespace ?? meta.Namespace),
-                    suite.SelectMany(g => g.ExtraInputs))),
+                    KeyExtras(suite, load.Root, projectRoot))),
                 a.Full))
         {
             Console.WriteLine($"{VerifyCommandName}: OK (nothing changed since the last gen; --full renders and compares)");

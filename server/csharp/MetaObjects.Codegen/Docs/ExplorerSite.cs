@@ -97,22 +97,31 @@ public static class ExplorerSite
                     && attr["value"] is JsonValue v && v.TryGetValue<string>(out var s))
                     textRef = s;
             }
-            if (textRef is null) continue;
-            var segments = textRef.Split('/', '\\');
-            bool unsafeRef = Path.IsPathRooted(textRef) || textRef.StartsWith('/') || textRef.StartsWith('\\')
-                || segments.Any(seg => seg.Length == 0 || seg == "..");
-            if (unsafeRef) continue;
-            foreach (var dir in dirs)
+            if (textRef is null || PromptCandidates(textRef, dirs) is not { } candidates) continue;
+            foreach (var p in candidates)
             {
-                var parts = segments.ToArray();
-                parts[^1] += ".mustache";
-                var p = Path.Combine([dir, .. parts]);
                 if (!File.Exists(p)) continue;
                 texts[node["id"]!.GetValue<string>()] = File.ReadAllText(p);
                 break;
             }
         }
         return texts;
+    }
+
+    /// <summary>
+    /// Where a <c>@textRef</c> is looked for, in search order: <c>&lt;dir&gt;/&lt;ref&gt;.mustache</c> for
+    /// each of <paramref name="dirs"/>. <c>null</c> for a ref that is absolute or climbs out with
+    /// <c>..</c>, which is never read.
+    /// </summary>
+    public static IReadOnlyList<string>? PromptCandidates(string textRef, IReadOnlyList<string> dirs)
+    {
+        var segments = textRef.Split('/', '\\');
+        bool unsafeRef = Path.IsPathRooted(textRef) || textRef.StartsWith('/') || textRef.StartsWith('\\')
+            || segments.Any(seg => seg.Length == 0 || seg == "..");
+        if (unsafeRef) return null;
+        var parts = segments.ToArray();
+        parts[^1] += ".mustache";
+        return [.. dirs.Select(dir => Path.Combine([dir, .. parts]))];
     }
 
     private static string? ReadIfPresent(string? dir, string name)

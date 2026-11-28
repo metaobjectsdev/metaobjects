@@ -360,6 +360,8 @@ pub struct PartPlan<'t> {
 /// What one template's helper needs.
 pub struct HelperPlan<'t> {
     pub template: String,
+    /// The template's resolution key: the node its file is rendered from.
+    pub key: String,
     pub function: String,
     pub module: String,
     pub is_email: bool,
@@ -435,6 +437,7 @@ fn helper_of<'t>(
     let module = snake(&n.name);
     Ok(HelperPlan {
         template: n.name.clone(),
+        key: tree.resolution_key(t),
         function: format!("render_{module}"),
         module,
         is_email,
@@ -539,10 +542,10 @@ fn prompts_crate<P: RenderHelperParts + ?Sized>(
 ) -> Result<(), GenError> {
     let mut modules: Vec<(&str, &str)> = Vec::new();
     for h in &c.helpers {
-        files.push(EmittedFile::new(
-            format!("{name}/src/{}.rs", h.module),
-            parts.helper_file(h)?,
-        ));
+        files.push(
+            EmittedFile::new(format!("{name}/src/{}.rs", h.module), parts.helper_file(h)?)
+                .from_node(&h.key),
+        );
         modules.push((&h.module, &h.function));
     }
     modules.sort();

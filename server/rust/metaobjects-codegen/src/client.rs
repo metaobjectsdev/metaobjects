@@ -206,10 +206,9 @@ fn client_crate<P: ClientParts + ?Sized>(
         }
         lib_items.push((s.module(), exports));
         let text = parts.entity_file(plan, s, route, &mut deps)?;
-        files.push(EmittedFile::new(
-            format!("{name}/src/{}.rs", s.module()),
-            text,
-        ));
+        files.push(
+            EmittedFile::new(format!("{name}/src/{}.rs", s.module()), text).from_node(&s.key),
+        );
     }
     lib_items.sort();
     files.push(EmittedFile::new(

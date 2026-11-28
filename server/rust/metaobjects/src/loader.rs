@@ -969,7 +969,7 @@ fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel) {
                 .map(|(k, _)| k.clone())
                 .collect();
             for name in names {
-                let ref_pkg = referrer_package(tree, top, id, &name, &decl_pkg);
+                let ref_pkg = referrer_package(tree, &top.objects, id, &name, &decl_pkg);
                 resolve_attr(tree, top, id, &name, &ref_pkg, &decl_pkg);
             }
         }
@@ -996,14 +996,20 @@ fn resolve_one(
 /// dimension's `@of` resolves in the package of the entity its `@via` walk reaches;
 /// a report's `@spine` in the package of its `@from`; everything else in the package
 /// of the top-level node that declares it.
-fn referrer_package(tree: &Tree, top: &TopLevel, id: NodeId, attr: &str, decl_pkg: &str) -> String {
+fn referrer_package(
+    tree: &Tree,
+    objects: &ObjectIndex,
+    id: NodeId,
+    attr: &str,
+    decl_pkg: &str,
+) -> String {
     let node = tree.node(id);
     if node.type_name == "dimension" && attr == "of" {
         // ADR-0039: resolving: the @via that governs this @of may be inherited.
         if let (Some(Value::String(via)), Some(declaring)) = (tree.attr(id, "via"), node.parent)
             && !via.is_empty()
         {
-            return match dimension_via_terminal(tree, top, declaring, via) {
+            return match dimension_via_terminal(tree, objects, declaring, via) {
                 Some(t) => tree.effective_package(t),
                 None => decl_pkg.to_string(),
             };
@@ -1013,7 +1019,7 @@ fn referrer_package(tree: &Tree, top: &TopLevel, id: NodeId, attr: &str, decl_pk
         // ADR-0039: resolving: @from may be inherited.
         if let Some(Value::String(from)) = tree.attr(id, "from")
             && !from.is_empty()
-            && let Some(from_node) = top.objects.resolve(from, decl_pkg)
+            && let Some(from_node) = objects.resolve(from, decl_pkg)
         {
             return tree.effective_package(from_node);
         }
@@ -1026,7 +1032,7 @@ fn referrer_package(tree: &Tree, top: &TopLevel, id: NodeId, attr: &str, decl_pk
 /// when the walk fails (the reporting pass reports why).
 fn dimension_via_terminal(
     tree: &Tree,
-    top: &TopLevel,
+    objects: &ObjectIndex,
     declaring: NodeId,
     via: &str,
 ) -> Option<NodeId> {
@@ -1037,9 +1043,44 @@ fn dimension_via_terminal(
     for hop_name in parts {
         any = true;
         let (hop, is_ref) = find_hop(tree, current, hop_name)?;
-        current = top.objects.hop_target(tree, hop, is_ref)?;
+        current = objects.hop_target(tree, hop, is_ref)?;
     }
     any.then_some(current)
+}
+
+/// The object each value of the reference attribute `attr` that `id` declares itself
+/// resolves to, as the loader resolved it (ADR-0059 R3-R5): one entry for a string value,
+/// one per item for a list of strings, none for anything else. An entry is `None` for a
+/// value that resolves to no object. `objects` is the loaded root's [`ObjectIndex`].
+///
+/// The loader rewrites a resolved value to its canonical spelling and keeps no node for it,
+/// so a reader that needs the node (the docs view's links) asks here, in the package the
+/// loader resolved that attribute in.
+pub fn reference_targets(
+    tree: &Tree,
+    objects: &ObjectIndex,
+    id: NodeId,
+    attr: &str,
+) -> Vec<Option<NodeId>> {
+    // ADR-0039: own — the layer that declares the attribute is the one the loader resolved.
+    let Some(a) = tree.own_attr(id, attr) else {
+        return Vec::new();
+    };
+    let decl_pkg = tree.effective_package(tree.top_level_of(id));
+    let pkg = referrer_package(tree, objects, id, attr, &decl_pkg);
+    let one = |s: &str| {
+        (!s.is_empty())
+            .then(|| objects.resolve(split_child_tail(s).0, &pkg))
+            .flatten()
+    };
+    match &a.value {
+        Value::String(s) => vec![one(s)],
+        Value::Array(items) if items.iter().all(Value::is_string) => items
+            .iter()
+            .map(|v| one(v.as_str().unwrap_or_default()))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn resolve_attr(

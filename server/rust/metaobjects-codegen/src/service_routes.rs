@@ -425,8 +425,14 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
         files.push(file("rustfmt.toml", RUSTFMT_TOML.to_string()));
         files.push(file("src/lib.rs", parts.lib_file(&r)));
         for e in &r.entities {
-            let module = &r.service.entities[e.index].store.module;
-            files.push(file(&format!("src/{module}.rs"), parts.entity_file(&r, e)));
+            let store = &r.service.entities[e.index].store;
+            files.push(
+                file(
+                    &format!("src/{}.rs", store.module),
+                    parts.entity_file(&r, e),
+                )
+                .from_node(ctx.tree.resolution_key(store.node)),
+            );
         }
     }
     if !files.is_empty() {

@@ -110,3 +110,9 @@ Then review the diff: every changed line is a change to what a docs page can sho
   `hashes.json` as the gen-state manifest.
 - `server/java/metadata/src/test/java/com/metaobjects/io/json/MetaDocsEndpointTest.java`: the
   JVM docs view route body is `model-alone/expected.json`.
+- `server/rust/metaobjects/tests/docs_view_conformance.rs`: the Rust builder reproduces every
+  case (it applies `provider.json` the same way), and the `/_meta/docs` body
+  (`metaobjects::meta_endpoint`) is `model-alone/expected.json`.
+- `server/rust/metaobjects-codegen/tests/docs_site.rs`: the Rust `docs-site` generator writes
+  the shop case's `explorer.json` in a `cargo meta gen` run, reading `hashes.json` as the
+  gen-state manifest and `prompts/` for the prompt text.

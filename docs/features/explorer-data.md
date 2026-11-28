@@ -120,10 +120,10 @@ manifest reader takes `hash` from either form.
 `gen --list` shows, in every port. The provenance field is named `generatedBy`, not `generator`. In a Java or Kotlin module's
 manifest, `generator` means that generator owns the file (ADR-0060), and the orphan sweep acts
 on that ownership, so a JVM entry carries both: `{ "hash", "generator", "outputDir",
-"generatedBy", "sourceNode" }`. The four ports that write provenance write the same entry for the
+"generatedBy", "sourceNode" }`. The five ports that write provenance write the same entry for the
 same records; the shared vector `provenance` in
 [`fixtures/codegen-skip-conformance/manifests.json`](../../fixtures/codegen-skip-conformance/manifests.json)
-holds TypeScript, C#, Java and Python to it. Kotlin and Rust write no provenance yet.
+holds TypeScript, C#, Java, Python and Rust to it. Kotlin writes no provenance yet.
 
 ## Building it by hand
 
@@ -157,10 +157,8 @@ malformed leaves its part of the view empty.
 
 - **`usage`**: which hand-written modules import a generated module. The design marks it
   optional, and nothing builds it yet.
-- **Provenance from the Kotlin and Rust generators.** Their manifest entries have no
-  `sourceNode` yet, so for those ports a node lists no files.
-- **The docs view in Rust.** TypeScript, Java, Kotlin, C# and Python build it today, each held
-  to the corpus byte for byte; Rust will be held to the same corpus.
+- **Provenance from the Kotlin generators.** Their manifest entries have no
+  `sourceNode` yet, so for that port a node lists no files.
 
 ## Verified by
 

@@ -278,7 +278,11 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
         "{out}"
     );
     assert_eq!(out.matches("[configured]").count(), 10, "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 2, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 3, "{out}");
+    assert!(
+        out.contains("(layer: docs) [not configured] [package-only]"),
+        "docs-site is listed as package-only: {out}"
+    );
     // An edited list is never overwritten by a second init.
     p.write(
         "metaobjects.config.json",
@@ -291,7 +295,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
     );
     let out = ok(&p.run(&["meta", "gen", "--list"]));
     assert!(out.contains("runs: entity\n"), "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 11, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 12, "{out}");
 }
 
 #[test]
@@ -602,6 +606,14 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
     assert!(
         !p.exists("codegen"),
         "every name is checked before anything is written"
+    );
+    let r = p.run(&["meta", "eject", "docs-site"]);
+    assert_eq!(r.status.code(), Some(2));
+    assert!(
+        text(&r.stderr).contains("docs-site stays in the package and has no copy to eject")
+            && text(&r.stderr).contains("codegen/docs-site/"),
+        "{}",
+        text(&r.stderr)
     );
 
     let out = ok(&p.run(&["meta", "eject", "entity"]));

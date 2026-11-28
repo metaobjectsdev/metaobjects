@@ -95,7 +95,8 @@ OPTIONS (everywhere):
 
 GENERATORS: a project chooses what runs in metaobjects.config.json, `{ \"generators\": [..] }`,
 by name. Edit the list; no eject is needed. With no such file every generator runs but the
-opt-in transport (service-routes), which `init --transport` lists.
+opt-in ones: the transport (service-routes), which `init --transport` lists, and the docs
+generators (metamodel-docs, docs-site), which run only when listed.
 
 ENTITY names limit `gen` to the crates that contain them plus the crates those depend on.
 Such a run never skips, never stores the skip key and never removes a file.
@@ -424,9 +425,14 @@ fn list_generators(
             Some(c) => format!(" [owned: {}]", c.state),
             None => String::new(),
         };
+        let package_only = if r.package_only {
+            " [package-only]"
+        } else {
+            ""
+        };
         let _ = writeln!(
             out,
-            "{} - {} (layer: {}){}{state}",
+            "{} - {} (layer: {}){}{package_only}{state}",
             r.name,
             r.summary,
             r.layer,

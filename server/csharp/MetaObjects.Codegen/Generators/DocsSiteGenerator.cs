@@ -11,6 +11,8 @@
 using System.Text.Json.Nodes;
 using MetaObjects.Codegen.Docs;
 using MetaObjects.Config;
+using MetaObjects.Meta;
+using static MetaObjects.Template.TemplateConstants;
 
 namespace MetaObjects.Codegen.Generators;
 
@@ -54,6 +56,22 @@ public sealed class DocsSiteGenerator : IGenerator
     public IReadOnlyList<string> ExtraInputs =>
         new[] { OwnedDocsSiteDir, Prompts, VerifyFile, RoutesFile }.OfType<string>().ToList();
 
+    /// <summary>Every path a prompt's <c>@textRef</c> may be read from, in every directory searched.</summary>
+    public IReadOnlyList<string> ModelInputs(MetaRoot root, string projectRoot)
+    {
+        var dirs = PromptDirs(Path.GetFullPath(projectRoot), projectKnown: true, warn: null);
+        var files = new SortedSet<string>(StringComparer.Ordinal);
+        var stack = new Stack<MetaData>([root]);
+        while (stack.TryPop(out var node))
+        {
+            if (node.Attr(TEMPLATE_ATTR_TEXT_REF) is string textRef
+                && ExplorerSite.PromptCandidates(textRef, dirs) is { } candidates)
+                files.UnionWith(candidates);
+            foreach (var child in node.Children()) stack.Push(child);
+        }
+        return [.. files];
+    }
+
     public IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         // A run that names no project reads nothing beside the model it was handed: no committed
@@ -77,7 +95,7 @@ public sealed class DocsSiteGenerator : IGenerator
             view,
             Title ?? (known is not null && Path.GetFileName(project.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } dir ? dir : "Metadata"),
             Stamp,
-            ExplorerSite.ReadPromptTexts(view, PromptDirs(ctx, project, known is not null)),
+            ExplorerSite.ReadPromptTexts(view, PromptDirs(project, known is not null, ctx.Warn)),
             known is not null && Directory.Exists(assets) ? assets : null,
             known is not null && Directory.Exists(templates) ? templates : null));
         var prefix = SubDir.TrimEnd('/') is { Length: > 0 } sub ? sub + "/" : "";
@@ -99,7 +117,7 @@ public sealed class DocsSiteGenerator : IGenerator
 
     /// <summary>Where a template's <c>@textRef</c> is looked up: the metadata directory, the
     /// project's <c>templates/</c> and <c>prompts/</c>, then <see cref="Prompts"/>.</summary>
-    private List<string> PromptDirs(GenContext ctx, string project, bool projectKnown)
+    private List<string> PromptDirs(string project, bool projectKnown, Action<string>? warn)
     {
         var dirs = new List<string>();
         void Add(string? d)
@@ -119,7 +137,7 @@ public sealed class DocsSiteGenerator : IGenerator
         if (Prompts is not null)
         {
             if (Directory.Exists(Path.Combine(project, Prompts))) Add(Prompts);
-            else ctx.Warn($"docs-site: the prompts directory does not exist: {Prompts}");
+            else warn?.Invoke($"docs-site: the prompts directory does not exist: {Prompts}");
         }
         return dirs;
     }

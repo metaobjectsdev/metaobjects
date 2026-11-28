@@ -43,8 +43,8 @@ vectors in `manifests.json` are run by each port's manifest unit tests, beside t
   as the loaded model, and the directory must hold exactly `afterFiles` (`goldenText` is one file's
   bytes in full). A record with a `sourceNode` makes the entry `{ "hash", <other fields kept>,
   "generatedBy", "sourceNode" }`; one without returns it to the plain hash; a path with no recorded
-  hash is left out. Recording the same records again changes no file. TypeScript, C#, Java and
-  Python run it.
+  hash is left out. Recording the same records again changes no file. TypeScript, C#, Java,
+  Python and Rust run it (Rust in `server/rust/metaobjects-codegen/tests/hash_manifest.rs`).
 
 A port's tests also assert what the vectors cannot: two writes that change entries in two packages
 change two files and no third, a save that changes nothing writes nothing, a package that loses its

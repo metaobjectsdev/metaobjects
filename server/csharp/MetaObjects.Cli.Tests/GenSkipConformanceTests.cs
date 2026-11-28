@@ -53,6 +53,15 @@ public sealed class GenSkipConformanceTests : IDisposable
     ]}}
     """;
 
+    private const string NotePrompt = """
+    { "metadata.root": { "package": "acme", "children": [
+      { "object.value": { "name": "NoteRequest", "children": [
+        { "field.string": { "name": "text" } }
+      ]}},
+      { "template.prompt": { "name": "NotePrompt", "@payloadRef": "NoteRequest", "@textRef": "note-text", "@format": "text" } }
+    ]}}
+    """;
+
     /// <summary>A generator that declares an extra input and can mark itself uncacheable.</summary>
     private sealed class Custom(bool cacheable) : IGenerator
     {
@@ -314,6 +323,24 @@ public sealed class GenSkipConformanceTests : IDisposable
         Assert.Equal(key, File.ReadAllBytes(FingerprintPath()));
 
         Assert.Contains(GenSkipped, RunGen(Declared()).Out);
+    }
+
+    [Fact]
+    public void An_unchanged_run_skips_and_an_edited_prompt_beside_the_metadata_regenerates_the_docs_site()
+    {
+        File.WriteAllText(P("metaobjects/meta.note.json"), NotePrompt);
+        File.WriteAllText(P("metaobjects/note-text.mustache"), "first text");
+        IReadOnlyList<IGenerator> declared = [.. Declared(), new DocsSiteGenerator()];
+        var first = RunGen(declared);
+        Assert.True(first.Exit == 0, first.Out + first.Err);
+        var model = Path.Combine(OutDir, "site", "explorer-model.js");
+        Assert.Contains("first text", File.ReadAllText(model));
+        Assert.Equal("skip", GenDecision(declared, []));
+
+        File.WriteAllText(P("metaobjects/note-text.mustache"), "second text");
+        Assert.Equal("regenerate", GenDecision(declared, []));
+        Assert.Contains("second text", File.ReadAllText(model));
+        Assert.DoesNotContain("first text", File.ReadAllText(model));
     }
 
     [Fact]

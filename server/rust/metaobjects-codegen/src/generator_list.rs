@@ -177,6 +177,9 @@ pub fn check(names: &[String], available: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// The opt-in axum transport, the one opt-in generator `cargo meta init --transport` lists.
+const TRANSPORT: &str = "service-routes";
+
 /// Every shipped generator's name, in the order a run applies them.
 pub fn shipped_names() -> Vec<&'static str> {
     eject::REFERENCES.iter().map(|r| r.name).collect()
@@ -198,13 +201,13 @@ fn example() -> String {
     )
 }
 
-/// The text `cargo meta init` writes: every shipped generator but the opt-in ones, and those
-/// too with `opt_in`, so a new project generates what it always has and removes one by deleting
-/// a line.
-pub fn scaffold(opt_in: bool) -> String {
+/// The text `cargo meta init` writes: every shipped generator but the opt-in ones, and the axum
+/// transport (`service-routes`) too with `transport`, so a new project generates what it always
+/// has and removes one by deleting a line. The docs generators are never listed.
+pub fn scaffold(transport: bool) -> String {
     let items = eject::REFERENCES
         .iter()
-        .filter(|r| opt_in || !r.opt_in)
+        .filter(|r| !r.opt_in || (transport && r.name == TRANSPORT))
         .map(|r| format!("    \"{}\"", r.name))
         .collect::<Vec<_>>()
         .join(",\n");
@@ -238,11 +241,18 @@ mod tests {
         );
         assert!(check(&names(&parse(&scaffold(false)).unwrap()), &shipped_names()).is_ok());
         let all = names(&parse(&scaffold(true)).unwrap());
-        assert_eq!(all, s(&shipped_names()));
+        let mut without_transport = all.clone();
+        without_transport.retain(|n| n != "service-routes");
+        assert_eq!(all.len(), without_transport.len() + 1);
+        assert_eq!(without_transport, names(&parse(&scaffold(false)).unwrap()));
         assert!(check(&all, &shipped_names()).is_ok());
+        for docs in ["metamodel-docs", "docs-site"] {
+            assert!(!all.iter().any(|n| n == docs), "{docs}");
+        }
         assert!(
             !runs_unlisted("service-routes")
                 && !runs_unlisted("metamodel-docs")
+                && !runs_unlisted("docs-site")
                 && runs_unlisted("entity")
         );
     }

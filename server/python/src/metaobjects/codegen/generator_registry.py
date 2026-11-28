@@ -573,7 +573,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         ),
         tier="neutral",
         layer="docs",
-        factory=lambda ctx: docs_site_generator(**ctx.options),
+        factory=lambda ctx: docs_site_generator(**ctx.options, source_files=ctx.source_files or ()),
         # Not ejectable: the site builder is engine (ADR-0034 Amendment 9); what an adopter owns
         # is the theme under codegen/docs-site/.
         source=None,
