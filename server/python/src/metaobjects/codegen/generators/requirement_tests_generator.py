@@ -295,7 +295,7 @@ class _RequirementTestsGenerator:
         if extra:
             w.blank()
             for statement in extra:
-                w.line(statement)
+                w.verbatim(statement.rstrip())
         w.blank()
         w.line(f"_WITNESS_MODULE = {_string_literal(self._witness_module)}")
         w.gap()

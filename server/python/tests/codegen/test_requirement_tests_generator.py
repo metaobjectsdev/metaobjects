@@ -408,6 +408,22 @@ def test_the_hooks_imports_are_merged_deduplicated_and_sorted(tmp_path: Path) ->
     ast.parse(source, feature_version=(3, 9))
 
 
+def test_a_hooks_multi_line_and_newline_terminated_imports_are_written(tmp_path: Path) -> None:
+    # RenderedTest.imports are "complete import statements": Python lets one span lines.
+    parenthesized = "from os.path import (\n    basename,\n    dirname,\n)"
+
+    def renderer(args: RequirementTestArgs) -> RenderedTest:
+        return RenderedTest(
+            imports=(parenthesized, "import json\n"),
+            source=f"def test_{args.identity.witness_key}():\n    pass\n",
+        )
+
+    files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=renderer)
+    source = files["requirements/test_acme_shop_requirements.py"]
+    assert f"import pytest\n\n{parenthesized}\nimport json\n\n_WITNESS_MODULE" in source
+    ast.parse(source, feature_version=(3, 9))
+
+
 def test_a_model_with_no_requirement_emits_nothing_and_warns_nothing(tmp_path: Path) -> None:
     root = _load_yaml("metadata:\n  package: acme::shop\n  children:" + _ENTITY)
     files, warnings = generate(root, tmp_path)
