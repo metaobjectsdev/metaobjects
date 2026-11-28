@@ -135,6 +135,19 @@ def test_the_default_server_is_python(tmp_path: Path) -> None:
     assert manifest["generatedBy"] == RELEASE
 
 
+def test_a_client_alone_takes_the_recorded_server_else_python(tmp_path: Path) -> None:
+    def stack(out: Path) -> tuple[list[str], list[str]]:
+        manifest = json.loads((out / AGENT_CONTEXT_MANIFEST_PATH).read_text(encoding="utf-8"))
+        return manifest["servers"], manifest["clients"]
+
+    fresh, recorded = tmp_path / "fresh", tmp_path / "recorded"
+    run_agent_docs(servers=[], clients=["react"], out=fresh, wire_root=False, version=RELEASE)
+    assert stack(fresh) == (["python"], ["react"])
+    run_agent_docs(servers=["java"], clients=[], out=recorded, wire_root=False, version=RELEASE)
+    run_agent_docs(servers=[], clients=["react"], out=recorded, wire_root=False, version=RELEASE)
+    assert stack(recorded) == (["java"], ["react"])
+
+
 def test_a_rerun_writes_nothing_and_keeps_the_recorded_stack(tmp_path: Path) -> None:
     run_agent_docs(servers=["python"], clients=["react"], out=tmp_path, version=RELEASE)
     files = [p for p in tmp_path.rglob("*") if p.is_file()]

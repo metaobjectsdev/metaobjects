@@ -627,13 +627,15 @@ pub fn run_agent_docs(
 ) -> Result<Outcome> {
     let (mut srv, mut cli) = canonical_stack(servers, clients)?;
     let prior = read(out, MANIFEST_PATH).and_then(|t| Manifest::parse(&t));
-    if srv.is_empty() && cli.is_empty() {
-        // No flags: reuse the recorded stack, so a refresh keeps it without repeating them.
+    if srv.is_empty() {
+        // No --server: reuse the recorded stack, so a refresh keeps it without repeating it.
+        if let Some(p) = &prior
+            && cli.is_empty()
+        {
+            cli.clone_from(&p.clients);
+        }
         match &prior {
-            Some(p) if !p.servers.is_empty() || !p.clients.is_empty() => {
-                srv.clone_from(&p.servers);
-                cli.clone_from(&p.clients);
-            }
+            Some(p) if !p.servers.is_empty() => srv.clone_from(&p.servers),
             _ => srv = vec![DEFAULT_SERVER.to_string()],
         }
     }

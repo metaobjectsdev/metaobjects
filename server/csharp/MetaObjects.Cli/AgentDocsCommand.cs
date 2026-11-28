@@ -486,15 +486,11 @@ public static class AgentDocsCommand
         version ??= EjectCommand.ToolVersion();
         var (srv, cli) = CanonicalStack(servers, clients);
         var prior = Read(outDir, AgentContextScaffold.ManifestPath) is { } priorText ? Manifest.Parse(priorText) : null;
-        if (srv.Count == 0 && cli.Count == 0)
+        if (srv.Count == 0)
         {
-            // No flags: reuse the recorded stack, so a refresh keeps it without repeating them.
-            if (prior is not null && (prior.Servers.Count > 0 || prior.Clients.Count > 0))
-            {
-                srv = [.. prior.Servers];
-                cli = [.. prior.Clients];
-            }
-            else srv = [DefaultServer];
+            // No --server: reuse the recorded stack, so a refresh keeps it without repeating it.
+            if (cli.Count == 0 && prior is not null) cli = [.. prior.Clients];
+            srv = prior is not null && prior.Servers.Count > 0 ? [.. prior.Servers] : [DefaultServer];
         }
         var tree = LoadShipped();
         var shippedSkills = tree.SkillsDir;

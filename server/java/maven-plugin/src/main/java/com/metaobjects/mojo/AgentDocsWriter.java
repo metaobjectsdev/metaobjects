@@ -575,14 +575,14 @@ public final class AgentDocsWriter {
         List<String> cli = stack.get(1);
         String priorText = read(out, AgentContextScaffold.MANIFEST_PATH);
         Manifest prior = priorText != null ? Manifest.parse(priorText) : null;
-        if (srv.isEmpty() && cli.isEmpty()) {
-            // No values: reuse the recorded stack, so a refresh keeps it without repeating them.
-            if (prior != null && (!prior.servers().isEmpty() || !prior.clients().isEmpty())) {
-                srv = new ArrayList<>(prior.servers());
+        if (srv.isEmpty()) {
+            // No server values: reuse the recorded stack, so a refresh keeps it without repeating it.
+            if (cli.isEmpty() && prior != null) {
                 cli = new ArrayList<>(prior.clients());
-            } else {
-                srv = List.of(DEFAULT_SERVER);
             }
+            srv = prior != null && !prior.servers().isEmpty()
+                    ? new ArrayList<>(prior.servers())
+                    : List.of(DEFAULT_SERVER);
         }
         ShippedTree tree = loadShipped();
         String shippedSkills = tree.skillsDir();

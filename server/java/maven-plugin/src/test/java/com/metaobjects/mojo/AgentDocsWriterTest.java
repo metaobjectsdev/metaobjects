@@ -184,6 +184,23 @@ public class AgentDocsWriterTest {
     }
 
     @Test
+    public void aClientAloneTakesTheRecordedServerElseJava() throws IOException {
+        Path fresh = tmp.newFolder("client-fresh").toPath();
+        run(List.of(), List.of("react"), fresh, false, RELEASE);
+        JsonObject m = JsonParser.parseString(Files.readString(fresh.resolve(AgentContextScaffold.MANIFEST_PATH)))
+                .getAsJsonObject();
+        assertEquals(List.of("java"), strings(m.getAsJsonArray("servers")));
+        assertEquals(List.of("react"), strings(m.getAsJsonArray("clients")));
+        Path recorded = tmp.newFolder("client-recorded").toPath();
+        run(List.of("kotlin"), List.of(), recorded, false, RELEASE);
+        run(List.of(), List.of("react"), recorded, false, RELEASE);
+        m = JsonParser.parseString(Files.readString(recorded.resolve(AgentContextScaffold.MANIFEST_PATH)))
+                .getAsJsonObject();
+        assertEquals(List.of("kotlin"), strings(m.getAsJsonArray("servers")));
+        assertEquals(List.of("react"), strings(m.getAsJsonArray("clients")));
+    }
+
+    @Test
     public void aRerunWritesNothingAndKeepsTheRecordedStack() throws IOException {
         Path out = tmp.newFolder("rerun").toPath();
         run(List.of("kotlin"), List.of("react"), out, true, RELEASE);

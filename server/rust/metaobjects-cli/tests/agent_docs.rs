@@ -242,6 +242,23 @@ fn the_default_server_is_rust_and_the_manifest_is_stamped() {
 }
 
 #[test]
+fn a_client_alone_takes_the_recorded_server_else_rust() {
+    let stack = |dir: &Path| {
+        let m: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(MANIFEST_PATH)).unwrap())
+                .unwrap();
+        (strings(&m["servers"]), strings(&m["clients"]))
+    };
+    let fresh = Scratch::new("client-fresh");
+    run(&[], &["react"], &fresh.0, false, RELEASE);
+    assert_eq!(stack(&fresh.0), (s(&["rust"]), s(&["react"])));
+    let recorded = Scratch::new("client-recorded");
+    run(&["java"], &[], &recorded.0, false, RELEASE);
+    run(&[], &["react"], &recorded.0, false, RELEASE);
+    assert_eq!(stack(&recorded.0), (s(&["java"]), s(&["react"])));
+}
+
+#[test]
 fn a_rerun_writes_nothing_and_keeps_the_recorded_stack() {
     let scratch = Scratch::new("rerun");
     run(&["rust"], &["react"], &scratch.0, true, RELEASE);

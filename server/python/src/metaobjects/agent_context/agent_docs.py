@@ -110,12 +110,11 @@ def run_agent_docs(
     version = installed_metaobjects_version() if version is None else version
     servers, clients = canonical_stack(servers, clients)
     prior = _prior_manifest(out)
-    if not servers and not clients:
-        # No flags: reuse the recorded stack, so a refresh keeps it without repeating them.
-        if prior is not None and (prior.servers or prior.clients):
-            servers, clients = list(prior.servers), list(prior.clients)
-        else:
-            servers = [DEFAULT_SERVER]
+    if not servers:
+        # No --server: reuse the recorded stack, so a refresh keeps it without repeating it.
+        if not clients and prior is not None:
+            clients = list(prior.clients)
+        servers = list(prior.servers) if prior is not None and prior.servers else [DEFAULT_SERVER]
     tree = load_shipped()
     shipped_skills = str(tree.manifest["skillsDir"])
     if prior is not None and prior.skills_dir not in (None, shipped_skills):

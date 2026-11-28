@@ -161,6 +161,24 @@ public sealed class AgentDocsCommandTests : IDisposable
     }
 
     [Fact]
+    public void A_client_alone_takes_the_recorded_server_else_csharp()
+    {
+        static string Stack(string dir)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, AgentContextScaffold.ManifestPath)));
+            string Names(string key) => string.Join(",", doc.RootElement.GetProperty(key).EnumerateArray().Select(e => e.GetString()));
+            return Names("servers") + "|" + Names("clients");
+        }
+        var fresh = Dir("client-fresh");
+        AgentDocsCommand.Run([], ["react"], fresh, wireRoot: false, version: Release);
+        Assert.Equal("csharp|react", Stack(fresh));
+        var recorded = Dir("client-recorded");
+        AgentDocsCommand.Run(["java"], [], recorded, wireRoot: false, version: Release);
+        AgentDocsCommand.Run([], ["react"], recorded, wireRoot: false, version: Release);
+        Assert.Equal("java|react", Stack(recorded));
+    }
+
+    [Fact]
     public void A_rerun_writes_nothing_and_keeps_the_recorded_stack()
     {
         var outDir = Dir("rerun");
