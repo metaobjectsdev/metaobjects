@@ -72,7 +72,8 @@ import. So the owned generator extends and calls the owned copies: an adopter ch
 class body by editing a writer, not by subclassing one. What a copy may still rely on in
 this module, and so what has to keep working for it:
 
-- `MultiFileDirectGeneratorBase` and `FileDirectWriter`, which the copies extend;
+- `MultiFileDirectGeneratorBase` and `GeneratorIOWriter`, which the copies extend;
+- `CodeWriter`, `JavaWriter`, `WriterOptions` and `WriterException`, the code writer they write through;
 - `GenerationContext`, `GeneratorUtil`, `JavaIdentifiers` and `GeneratedFileWriter`.
 
 Two rules keep a copy set ejectable, and `EjectedBaseGeneratorsCompileTest` fails when

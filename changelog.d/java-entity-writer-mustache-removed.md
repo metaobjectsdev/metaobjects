@@ -29,3 +29,14 @@
   `MetaDataFileSchemaWriter.addConstraintFile` (a no-op since registry-based discovery), and the
   old `SingleHtmlDirectGeneratorBase.writeHtml(MetaDataHtmlDocumentationWriter)` hook (override
   `writeHtml(HtmlDirectWriter)`).
+
+  So are the 1.0.x forwarding shims in `codegen-spring`. The static field and annotation helpers
+  on `SpringDtoGenerator` (`settableFields`, `scalarFields`, `dtoComponentFields`,
+  `valueObjectJsonbFields`, `valueObjectMapFields`, `isValueObjectJsonbField`, `componentType`,
+  `isRequired`, `originGuaranteedNonNull`, `validationAnnotations`, `sizeAnnotation`, `attrBool`,
+  `attrInt`, `hasValidator`, `escapeJavaString`) and on `SpringRepositoryGenerator`
+  (`m2mFinderName`, `m2mFinderNameForSubtype`, `targetSubtypeParam`) are gone: call the same name
+  on `SpringGeneratorSupport`, and `SpringGeneratorSupport.repositoryAppliesTo` for
+  `SpringRepositoryGenerator.appliesTo`. The `AutoSetSupport` selectors `stampFields`,
+  `onUpdateFields`, `hasAutoSetFields` and `hasOnUpdateFields` move the same way, to
+  `SpringGeneratorSupport`.
