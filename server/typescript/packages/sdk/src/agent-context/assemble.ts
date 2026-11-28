@@ -128,6 +128,9 @@ function applyTemplate(
   });
 }
 
+/** Where the always-on file goes, relative to the project root. */
+export const ALWAYS_ON_PATH = ".metaobjects/AGENTS.md";
+
 /**
  * Assemble the consumer files for a resolved stack. Pure given the content tree.
  *
@@ -139,9 +142,6 @@ function applyTemplate(
  * `skillsDir` is where the skills install (default {@link DEFAULT_SKILLS_DIR}); the always-on
  * text names it, so an assistant that does not load skills can open them by path.
  */
-/** Where the always-on file goes, relative to the project root. */
-export const ALWAYS_ON_PATH = ".metaobjects/AGENTS.md";
-
 export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: string; skillsDir?: string }): AssembledFile[] {
   const { contentRoot, stack } = opts;
   const docsRef = opts.docsRef ?? "main";

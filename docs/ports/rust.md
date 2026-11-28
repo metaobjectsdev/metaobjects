@@ -82,7 +82,7 @@ The file takes that one key: a layer is only a generator, so there are no layer 
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
 naming the options it takes). Of the shipped generators only the docs generators take options
-(`metamodel-docs`, `requirements` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer)), so
+(`metamodel-docs` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer)), so
 any other option fails the run, also a run `--generators` narrows to other generators. A project with
 no such file runs every generator but `service-routes` and the four docs generators, which run
 only when they are listed: an HTTP server is a choice the project makes, not a default, and so are
