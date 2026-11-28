@@ -79,6 +79,9 @@ class Generator(Protocol):
     - ``declared_extra_inputs: tuple[str, ...]`` (default ``()``). Project-relative paths
       the generator reads beyond the model, the config and the template roots; their
       content is part of the run's key.
+    - ``reads_metadata_dir: bool`` (default ``False``). ``True`` means the generator reads
+      files beside the metadata (prompt texts); the metadata directory is then part of the
+      run's key, whole.
     """
 
     name: str
@@ -141,6 +144,11 @@ def generator_cacheable(gen: object) -> bool:
 def generator_extra_inputs(gen: object) -> tuple[str, ...]:
     """The project-relative paths ``gen`` declared as extra inputs."""
     return tuple(getattr(gen, "declared_extra_inputs", ()) or ())
+
+
+def generator_reads_metadata_dir(gen: object) -> bool:
+    """Whether ``gen`` reads files beside the metadata, in the metadata directory."""
+    return bool(getattr(gen, "reads_metadata_dir", False))
 
 
 def per_entity(

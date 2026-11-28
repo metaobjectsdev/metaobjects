@@ -429,3 +429,41 @@ def test_a_run_that_names_entities_renders_and_leaves_the_full_run_key_alone(
     # It neither wrote nor forgot the full-run key, so the next full run still skips.
     assert stored.read_bytes() == key
     assert h.gen() == (0, True)
+
+
+_NOTE_PROMPT = {
+    "metadata.root": {
+        "package": "skip",
+        "children": [
+            {"object.value": {"name": "NoteRequest", "children": [
+                {"field.string": {"name": "text"}},
+            ]}},
+            {"template.prompt": {
+                "name": "NotePrompt", "@payloadRef": "NoteRequest",
+                "@textRef": "note-text", "@format": "text",
+            }},
+        ],
+    }
+}
+
+
+def test_editing_a_prompt_in_templates_regenerates_the_docs_site(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    project = _project(tmp_path)
+    (tmp_path / "metaobjects" / "meta.note.json").write_text(json.dumps(_NOTE_PROMPT))
+    (tmp_path / "templates").mkdir()
+    prompt = tmp_path / "templates" / "note-text.mustache"
+    prompt.write_text("first text")
+    project.write_config("[entity, docs-site]")
+    h = Harness(project, monkeypatch, capsys)
+    rc, skipped = h.gen()
+    assert rc == 0 and not skipped, h.out + h.err
+    model = tmp_path / "generated" / "site" / "explorer-model.js"
+    assert "first text" in model.read_text()
+
+    prompt.write_text("second text")
+    rc, skipped = h.gen()
+    assert rc == 0 and not skipped, "an edited prompt is an input"
+    text = model.read_text()
+    assert "second text" in text and "first text" not in text

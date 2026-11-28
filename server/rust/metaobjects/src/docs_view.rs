@@ -104,11 +104,6 @@ pub fn stamp_script(stamp: &str) -> String {
     format!("window.MO_STAMP = {};\n", js_quote(stamp))
 }
 
-/// The docs view of the model alone.
-pub fn build_model(tree: &Tree, root: NodeId) -> Value {
-    build(tree, root, None, None, None)
-}
-
 /// Build the docs view of the model at `root`. `verify`, `manifest` and `routes` are optional;
 /// a malformed one only leaves its part out.
 pub fn build(

@@ -167,6 +167,10 @@ impl Generator for DocsSiteGenerator {
         true
     }
 
+    fn reads_source_dirs(&self) -> bool {
+        true
+    }
+
     fn configure(&self, options: &Options) -> Result<Box<dyn Generator>, GenError> {
         Ok(Box::new(DocsSite::from_options(options)?))
     }
@@ -185,11 +189,12 @@ impl Generator for DocsSite {
         format!("{NAME}:{FORMAT}:{self:?}")
     }
 
-    /// The owned theme, the prompts directory and the verify and routes files are read beside
-    /// the model (ADR-0064): editing one regenerates. The hash manifest is not an input here:
-    /// the whole-run skip already re-runs when a recorded file changes or goes.
+    /// The owned theme, `templates/`, the prompts directory and the verify and routes files are
+    /// read beside the model (ADR-0064), and so are the metadata directories
+    /// ([`Generator::reads_source_dirs`]): editing one regenerates. The hash manifest is not an
+    /// input here: the whole-run skip already re-runs when a recorded file changes or goes.
     fn extra_inputs(&self) -> Vec<String> {
-        let mut inputs = vec![OWNED_DOCS_SITE_DIR.to_string()];
+        let mut inputs = vec![OWNED_DOCS_SITE_DIR.to_string(), TEMPLATES_DIR.to_string()];
         inputs.extend(self.prompts.clone());
         inputs.extend(self.verify_file.clone());
         inputs.extend(self.routes_file.clone());
@@ -197,6 +202,10 @@ impl Generator for DocsSite {
     }
 
     fn reads_run_output(&self) -> bool {
+        true
+    }
+
+    fn reads_source_dirs(&self) -> bool {
         true
     }
 
@@ -292,12 +301,8 @@ impl DocsSite {
                 dirs.push(d);
             }
         };
-        for root in &ctx.collection.source_roots {
-            add(if root.is_dir() {
-                root.clone()
-            } else {
-                root.parent().map(Path::to_path_buf).unwrap_or_default()
-            });
+        for dir in crate::generator::source_dirs(&ctx.collection.source_roots) {
+            add(dir);
         }
         add(project.join(TEMPLATES_DIR));
         if let Some(p) = &self.prompts {

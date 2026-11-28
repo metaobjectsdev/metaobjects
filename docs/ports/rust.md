@@ -70,7 +70,8 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 The generators a project runs are the list in `metaobjects.config.json` at the project root, the way the
 other ports choose theirs (`metaobjects.config.ts`, `codegen/Generators.cs`, the pom,
 `metaobjects.config.yaml`). `cargo meta init` writes every shipped generator but the opt-in
-transport, `service-routes`, which `cargo meta init --transport` adds; delete a line to stop running
+ones: the transport, `service-routes`, which `cargo meta init --transport` adds, and the two docs
+generators, `metamodel-docs` and `docs-site`, which you add by name. Delete a line to stop running
 one, and no eject is needed:
 
 ```json

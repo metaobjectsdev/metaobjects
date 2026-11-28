@@ -673,6 +673,12 @@ public interface IGenerator
     /// The runner runs every such entry after every other one, keeping their declared order.
     /// </summary>
     bool ReadsRunOutput => false;
+
+    /// <summary>
+    /// ADR-0064 — whether this entry reads files beside the metadata, in the metadata directory
+    /// (prompt texts). That directory then joins the run's identity, whole.
+    /// </summary>
+    bool ReadsMetadataDirectory => false;
 }
 
 /// <summary>A generator entry's <c>handEdits</c> setting: what a run does with a hand-edited file.</summary>
@@ -713,6 +719,8 @@ internal sealed class HandEditsGenerator(IGenerator inner, HandEdits handEdits) 
     /// <inheritdoc/>
     public IReadOnlyList<string> ExtraInputs => Inner.ExtraInputs;
     public bool ReadsRunOutput => Inner.ReadsRunOutput;
+    /// <inheritdoc/>
+    public bool ReadsMetadataDirectory => Inner.ReadsMetadataDirectory;
     /// <inheritdoc/>
     public IEnumerable<EmittedFile> Generate(GenContext ctx) => Inner.Generate(ctx);
 }

@@ -54,6 +54,9 @@ public sealed class DocsSiteGenerator : IGenerator
     public IReadOnlyList<string> ExtraInputs =>
         new[] { OwnedDocsSiteDir, Prompts, VerifyFile, RoutesFile }.OfType<string>().ToList();
 
+    /// <summary>Prompt texts beside the metadata are read too, so the metadata directory is an input.</summary>
+    public bool ReadsMetadataDirectory => true;
+
     public IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         // A run that names no project reads nothing beside the model it was handed: no committed

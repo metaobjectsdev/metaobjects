@@ -166,6 +166,8 @@ class DocsSiteGenerator:
     name = "docs-site"
     #: The runner runs a generator that reads the run's output after every other one.
     reads_run_output = True
+    #: Prompt texts beside the metadata are read, so the metadata directory is an input.
+    reads_metadata_dir = True
 
     def __init__(
         self,
@@ -182,12 +184,13 @@ class DocsSiteGenerator:
         self.prompts = prompts
         self.verify_file = verify_file
         self.routes_file = routes_file
-        #: The owned theme, the prompts directory and the verify and routes files are read beside
-        #: the model (ADR-0064): editing one regenerates. The hash manifest is not an input: the
-        #: files the site lists are this run's and the manifest's, and the whole-run skip already
-        #: re-runs when the manifest gains, loses or changes a file.
+        #: The owned theme, ``templates/``, the prompts directory and the verify and routes files
+        #: are read beside the model (ADR-0064), and so is the metadata directory
+        #: (``reads_metadata_dir``): editing one regenerates. The hash manifest is not an input:
+        #: the files the site lists are this run's and the manifest's, and the whole-run skip
+        #: already re-runs when the manifest gains, loses or changes a file.
         self.declared_extra_inputs: tuple[str, ...] = tuple(
-            p for p in (OWNED_DOCS_SITE_DIR, prompts, verify_file, routes_file) if p
+            p for p in (OWNED_DOCS_SITE_DIR, "templates", prompts, verify_file, routes_file) if p
         )
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:

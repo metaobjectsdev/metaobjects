@@ -20,10 +20,12 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     for p in entries {
         if p.is_dir() {
             collect(&p, out);
-        } else if p
-            .extension()
-            .is_some_and(|e| e == "rs" || e == "toml" || e == "mustache" || e == "json")
-        {
+        } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            matches!(
+                e,
+                "rs" | "toml" | "mustache" | "json" | "js" | "css" | "html"
+            )
+        }) {
             out.push(p);
         }
     }
@@ -39,6 +41,8 @@ fn main() {
         // The shipped Mustache templates and the embedded metamodel provider definitions.
         manifest.join("templates"),
         manifest.join("../metaobjects/data"),
+        // The shipped explorer app the docs-site generator copies.
+        manifest.join("explorer-app"),
     ];
     let mut hasher = sha256::Sha256::new();
     for root in &roots {

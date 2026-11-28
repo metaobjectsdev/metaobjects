@@ -12,7 +12,7 @@ use metaobjects_codegen::docs_site::{
     read_prompt_texts,
 };
 use metaobjects_codegen::sha256::sha256_hex;
-use metaobjects_codegen::{RunOptions, run, shipped_generators, verify};
+use metaobjects_codegen::{Outcome, RunOptions, run, shipped_generators, verify};
 use serde_json::Value;
 
 fn repo() -> PathBuf {
@@ -216,6 +216,38 @@ fn a_run_writes_the_explorer_over_the_files_the_manifest_records() {
         report.drifted,
         report.missing
     );
+}
+
+#[test]
+fn editing_a_prompt_beside_the_metadata_or_in_templates_regenerates_the_site() {
+    for dir in ["metaobjects", "templates"] {
+        let p = Scratch::project(&format!("docs-site-prompt-{dir}"), &[]);
+        copy_dir(&fixture("shop").join("project"), p.path());
+        std::fs::remove_dir_all(p.path().join("prompts")).unwrap();
+        let prompt = format!("{dir}/shop/order-note.mustache");
+        p.write(&prompt, "first text");
+        p.write(
+            "metaobjects.config.json",
+            r#"{ "generators": [{ "name": "docs-site", "options": { "subDir": "" } }] }"#,
+        );
+        let mut opts = RunOptions::new(p.path());
+        opts.out_dir = PathBuf::from("generated");
+        run(&opts, &shipped_generators()).unwrap_or_else(|e| panic!("gen failed: {e}"));
+        assert!(p.read("generated/explorer-model.js").contains("first text"));
+
+        p.write(&prompt, "second text");
+        let r = run(&opts, &shipped_generators()).unwrap_or_else(|e| panic!("gen failed: {e}"));
+        assert_ne!(
+            r.outcome,
+            Outcome::Skipped,
+            "{dir}: an edited prompt is an input"
+        );
+        let model = p.read("generated/explorer-model.js");
+        assert!(
+            model.contains("second text") && !model.contains("first text"),
+            "{dir}: the site carries the edited prompt"
+        );
+    }
 }
 
 #[test]
