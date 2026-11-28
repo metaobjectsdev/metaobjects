@@ -1140,11 +1140,16 @@ agree on it, so it stays one packaged, public copy.
 (`metaobjects.codegen.fr010_field_mapping`, `metaobjects.codegen.generators.m2m_codegen` and
 the others in the CHANGELOG). Those paths were deprecated aliases of the modules in
 `metaobjects.codegen.runtime` from 1.1.0, and 1.3.0 removes them, so such a copy fails with
-`ModuleNotFoundError` until you change each import to its `metaobjects.codegen.runtime` path.
-`metaobjects gen --list` marks it `DIFFERS: N behind`. To own the emitters, eject the same name
-into a scratch directory (`metaobjects eject <name> --root <scratch>`), copy the `runtime/`
-files over into `codegen/runtime/`, and change your imports to the relative form the new copy
-uses (`from ..runtime import fr010_field_mapping as fm`).
+`ImportError` (or its subclass `ModuleNotFoundError`) until you change each import to its
+`metaobjects.codegen.runtime` path. For `output-parser` that is not enough: the old copy calls
+`nested_mirror_dataclasses`, `nested_mappers` and `delegate_helpers`, which 1.3.0 removes.
+Re-eject it, or move it to `write_nested_mirror_dataclasses`, `write_nested_mappers` and
+`write_delegate_helpers`, which take a code writer and write into it.
+`metaobjects gen --list` marks an old copy `DIFFERS: N behind`. To own the emitters, eject the
+same name into a scratch directory (`metaobjects eject <name> --root <scratch>`), copy the
+`runtime/` files over into `codegen/runtime/`, and change your imports to the relative form the
+new copy uses (`from ..runtime import fr010_field_mapping as fm`). An `output-parser` copy you
+keep also needs those three calls moved.
 
 **An existing `shared_predicates.py` needs two new functions.** `routes` now reads
 `is_read_only_routed` from it, and `api-docs` reads that and `emits_writable_router`. A

@@ -36,7 +36,8 @@
   dev dependency for the compile gate's `ruff check` lint only.
 
   Removed: the deprecated module aliases added in 1.1.0. An import of an old path now fails with
-  `ModuleNotFoundError`; import from the new path instead:
+  `ImportError` (or its subclass `ModuleNotFoundError`, depending on the import form); import
+  from the new path instead:
   `metaobjects.codegen.extract_delegate_emitter` is `metaobjects.codegen.runtime.extract_delegate_emitter`,
   `metaobjects.codegen.extract_schema_emitter` is `metaobjects.codegen.runtime.extract_schema_emitter`,
   `metaobjects.codegen.fr010_field_mapping` is `metaobjects.codegen.runtime.fr010_field_mapping`,
@@ -48,4 +49,7 @@
   `metaobjects.apidocs.renderer` is `metaobjects.codegen.runtime.api_docs_renderer` and
   `metaobjects.apidocs.paths` is `metaobjects.codegen.runtime.api_docs_paths`. The
   `metaobjects.apidocs` package and `metaobjects.apidocs.naming` stay. An owned copy ejected
-  before 1.1.0 that still imports an old path needs its imports changed, or re-eject it.
+  before 1.1.0 that still imports an old path needs its imports changed, or re-eject it. For
+  `output-parser`, changing the imports is not enough, because that copy calls the removed
+  `nested_mirror_dataclasses`, `nested_mappers` and `delegate_helpers`: re-eject it, or move it to
+  `write_nested_mirror_dataclasses`, `write_nested_mappers` and `write_delegate_helpers`.

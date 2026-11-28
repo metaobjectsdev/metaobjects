@@ -1,6 +1,6 @@
 # MetaObjects — Java
 
-The Java port of the cross-language MetaObjects metadata standard. Published to Maven Central under `com.metaobjects:*` across 13 modules, at `8.2.0` for the 1.2.0 release (the Maven major is the npm major + 7). Apache 2.0.
+The Java port of the cross-language MetaObjects metadata standard. Published to Maven Central under `com.metaobjects:*` (the Maven major is the npm major + 7). The reactor has 13 modules. Apache 2.0.
 
 For the standard itself (metamodel, conformance corpora, ADRs) see the [repository-level docs](../../spec/) and the parent [README](../../README.md). This document is scoped to the Java implementation.
 
@@ -25,7 +25,7 @@ so they are maintained in one place rather than restated per port.
 
 ## Modules
 
-All published to Maven Central under `com.metaobjects:*` (`8.2.0` for the 1.2.0 release):
+All published to Maven Central under `com.metaobjects:*`:
 
 | Module | Purpose |
 |---|---|

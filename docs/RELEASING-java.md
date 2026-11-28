@@ -174,7 +174,7 @@ git push origin main
 cd server/java && mvn clean verify
 ```
 
-All 14 publishable modules should reach SUCCESS with the full test suite green. Use `verify`, not
+All 13 publishable modules should reach SUCCESS with the full test suite green. Use `verify`, not
 `install`: a reactor build needs no installed artifacts, and installing writes this version into the
 shared `~/.m2`, where every other checkout building the same number then resolves it.
 
