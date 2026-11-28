@@ -48,6 +48,20 @@ public class JavaWriterTest {
   }
 
   @Test
+  public void on_demand_imports_from_two_packages_are_both_written() {
+    JavaWriter w = new JavaWriter().packageName("com.acme");
+    w.use("java.util.*");
+    w.use("java.io.*");
+    w.useStatic("java.util.Objects.*");
+    w.useStatic("java.util.Arrays.*");
+    w.line("class A {}");
+    assertEquals(
+        "package com.acme;\n\nimport static java.util.Arrays.*;\nimport static java.util.Objects.*;\n\n"
+            + "import java.io.*;\nimport java.util.*;\n\nclass A {}\n",
+        w.toString());
+  }
+
+  @Test
   public void a_call_group_breaks_at_the_last_list_without_a_trailing_comma() {
     JavaWriter w = new JavaWriter(WriterOptions.JAVA.withWidth(30));
     w.line("return ", JavaWriter.call("build", "alpha", "beta", "gamma", "delta"), ";");

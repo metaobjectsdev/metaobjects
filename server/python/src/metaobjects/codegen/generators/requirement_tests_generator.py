@@ -302,7 +302,7 @@ class _RequirementTestsGenerator:
         _write_prelude(w)
         for r in rendered:
             w.gap()
-            w.text(r.source.rstrip())
+            w.verbatim(r.source.rstrip())
         return w.to_string()
 
 

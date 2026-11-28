@@ -151,6 +151,18 @@ class CodeWriter:
                 self._put(ln[margin:])
         return self
 
+    def verbatim(self, snippet: str) -> "CodeWriter":
+        """Source the generator did not author, such as what a project hook returns,
+        written exactly as given: no margin removed, no re-indent, no trailing whitespace
+        stripped and blank lines kept as they are. A pending blank-line request is honoured
+        before it."""
+        if not self._at_block_start:
+            self._out.extend([""] * self._want_blank)
+        self._want_blank = 0
+        self._at_block_start = False
+        self._out.extend(snippet.split(_NEWLINE))
+        return self
+
     def to_string(self) -> str:
         """The finished file: ``\\n`` line endings, no trailing whitespace, one final
         newline (none when empty). Raises if a block is still open."""

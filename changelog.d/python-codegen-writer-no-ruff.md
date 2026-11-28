@@ -10,10 +10,26 @@
   `x=None,  # unresolved @objectRef`. Generated-output change — regenerate to pick it up;
   three-way merge preserves hand edits.
 
-  Upgrading: `metaobjects.codegen.format` (`ruff_format`) is removed. An owned generator that
-  called it drops the call, or runs `ruff format` over its own output. Two subclass hooks now take
-  the writer and write, instead of returning lines:
-  `RouterGenerator._emit_repository_protocol(self, w, repo_class, m2m, pk_type)` and
-  `ExtractorGenerator._emit_mapper(self, w, vo, root)`. `ruff` stays a dev dependency for the
+  Upgrading: no reference generator calls `metaobjects.codegen.format.ruff_format` any more. It
+  stays exported, so an owned copy ejected from an earlier release that imports it still loads and
+  still formats its own output. These subclass hooks now take the writer `w` first and write,
+  instead of returning lines or a string:
+  `RouterGenerator._emit_repository_protocol(self, w, repo_class, m2m, pk_type)`,
+  `_emit_reverse_finders(self, w, entity)`, `_emit_route_handler(self, w, name, ...)`,
+  `_emit_m2m_route(self, w, d, ...)`, `_emit_tph_m2m_route(self, w, d, ...)`,
+  `_emit_tph_list_body(self, w, subtype_expr, ...)`,
+  `_emit_readonly_reject_handlers(self, w, snake, ...)`, `_report_list_with_export(self, w, ...)`
+  and `ExtractorGenerator._emit_mapper(self, w, vo, root)`. In `_emit_route_handler` the
+  `create_autoset`, `update_autoset`, `frozen_strip` and `denied_strip` arguments are now
+  `BodyStep` callables that write into `w`, not line lists. `RenderHelperGenerator._emit_document`
+  and `_emit_email` take `header` as `list[str]` instead of `str`. In the runtime emitters that
+  eject hands over, `extract_delegate_emitter.nested_mirror_dataclasses`, `nested_mappers` and
+  `delegate_helpers` are now `write_nested_mirror_dataclasses(w, vo, root)`,
+  `write_nested_mappers(w, vo, root)` and `write_delegate_helpers(w, used)`, and
+  `extract_schema_emitter.mirror_dataclass` and `mirror_initializer` are removed (use
+  `schema_piece`). Eject never overwrites an existing `codegen/runtime/` copy, even with
+  `--force`, so when you re-eject `output-parser` or `extractor`, delete
+  `codegen/runtime/extract_delegate_emitter.py` and `codegen/runtime/extract_schema_emitter.py`
+  first, so eject writes fresh copies of both. `ruff` stays a dev dependency for the
   compile gate's `ruff check` lint only. The 1.1.0 alias modules (`metaobjects.codegen.apidocs.*`
   and the other moved modules) stay until 2.0, as announced.

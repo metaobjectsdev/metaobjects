@@ -368,6 +368,29 @@ def test_a_renderer_hook_replaces_one_test_and_receives_the_digest(tmp_path: Pat
     assert (recorded.disposition, recorded.tracked_by) == (None, ())
 
 
+def test_a_renderer_hooks_source_is_written_byte_for_byte(tmp_path: Path) -> None:
+    # The hook owns its text: a triple-quoted expectation with two blank lines and a line
+    # ending in spaces must reach the file unchanged, or the test it encodes changes meaning.
+    hook_source = (
+        'def _helper():\n    return 1\n\n\n'
+        'def test_custom():\n'
+        '    expected = """a  \n\n\nb"""\n'
+        '    assert expected.count("\\n") == 3'
+    )
+
+    def renderer(args: RequirementTestArgs) -> RenderedTest | None:
+        if args.identity.path != "Orders.Recorded":
+            return None
+        return RenderedTest(imports=(), source=hook_source + "\n")
+
+    files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=renderer)
+    source = files["requirements/test_acme_shop_requirements.py"]
+    assert hook_source in source
+    namespace: dict[str, Any] = {}
+    exec(compile(hook_source, "<hook>", "exec"), namespace)
+    namespace["test_custom"]()
+
+
 def test_a_hook_returning_none_keeps_the_default(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=lambda _a: None)
     assert files["requirements/test_acme_shop_requirements.py"] == WORKED_EXAMPLE
