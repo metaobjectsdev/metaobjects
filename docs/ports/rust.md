@@ -492,7 +492,8 @@ role) is written to the table and read back through the view, so the fields that
 `requirements` writes the requirement ledger as `requirements.toon`, for tools; `agent-docs` writes
 `agent/requirements.md` (the node index and the embedded ledger) and the model-only `agent/schema.md`
 (tables, views, relationships and enums, without the SQL types, defaults, indexes and checks only the
-TypeScript migration engine knows). Both read the docs view alone and render the shared
+TypeScript migration engine knows; a reference node's table, view and relationships are left out,
+as another run's to generate). Both read the docs view alone and render the shared
 `templates/requirements/` and `templates/agent/` Mustache pages, so the bytes are every port's
 (`fixtures/docs-page-conformance/`, run by `tests/docs_page_conformance.rs`). A same-path file under
 the project's `templates/` wins. No `requirement.*` node, no requirement page; no table and no view,

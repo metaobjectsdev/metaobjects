@@ -87,6 +87,11 @@ It leaves out the dialect facts: the SQL type and default columns, indexes (and 
 them), foreign-key constraint names and referential actions. Only the TypeScript page,
 written from the expected schema, carries those; `agent/ui.md` stays a TypeScript page.
 
+It also leaves out what is not the project's own storage: a dependency's object that
+`scope.include` does not name (in Rust, which loads no dependency, a reference node) gives the
+page no table, view, relationship or enum, in the physical TypeScript page too. These cases load
+no dependency; each port's dependency-import test holds that rule.
+
 One project setting reaches the page: `hasMigrate` is true when the project's
 `.metaobjects/config.json` sets `migrate.dialect` (it chose `meta migrate`, the reference
 migration helper). The page then says to change the schema with `meta migrate`; otherwise with
