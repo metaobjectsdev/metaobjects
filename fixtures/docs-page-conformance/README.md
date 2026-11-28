@@ -109,7 +109,7 @@ the project's own migration tool, from the schema `meta schema` prints. A case s
   from that package, and review the diff: it is the cross-port contract.
 - Python: `server/python/tests/conformance/test_docs_page_conformance.py`.
 - C#: `server/csharp/MetaObjects.Codegen.Tests/DocsPageConformanceTests.cs`.
-- Java and Kotlin: `server/java/codegen-base/src/test/java/com/metaobjects/generator/docs/DocsPageConformanceTest.java`.
+- Java and Kotlin: `server/java/codegen-base/src/test/java/com/metaobjects/docs/pages/DocsPageConformanceTest.java` (the Kotlin generators call the same JVM page builder).
 - Rust: `server/rust/metaobjects-codegen/tests/docs_page_conformance.rs`.
 
 Each checks rows, page data, then the bytes its `requirements` and `agent-docs` generators write.

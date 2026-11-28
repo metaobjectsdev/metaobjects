@@ -943,6 +943,14 @@ file gets the fresh text beside it as `<file>.new`, and the `.metaobjects/.agent
 manifest is rewritten only when its text changed. `--skills-dir` and `--no-skills` stay with
 the Node CLI. Until the other ports' commands land, their stubs below still redirect.
 
+**The always-on file points at the agent pages only when they are wired.** When the project's
+committed `.metaobjects/.gen-state/.hashes/` record an agent page the last `gen` wrote
+(`agent/schema.md`, `agent/ui.md`, `agent/requirements.md`, `AGENT-API.md`, `requirements.toon`),
+both `meta agent-docs` and Python's `metaobjects agent-docs` add a section above `## Rules` in
+`.metaobjects/AGENTS.md` that names each one by its path. With none recorded the file is exactly
+as shipped, so it never sends an agent to a page that does not exist. The section's template
+is the shipped manifest's `agentPagesTemplate`, and `fixtures/agent-pages-pointer/` gates it.
+
 The C# and Java/Kotlin CLIs keep a **non-executing `agent-docs` pointer
 stub** that prints `agent-context scaffolding moved to the meta CLI — run: npx meta
 agent-docs --server <lang>` to stderr and exits non-zero. The **live staleness check**

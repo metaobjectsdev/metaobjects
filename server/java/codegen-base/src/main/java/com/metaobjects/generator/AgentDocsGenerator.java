@@ -46,7 +46,7 @@ public class AgentDocsGenerator extends FileEmittingGenerator {
         Path templateDir = hasArg(ARG_TEMPLATE_DIR) ? Path.of(getArg(ARG_TEMPLATE_DIR)) : null;
         JsonObject view = DocsView.build(loader.getRoot());
         List<EmittedFile> files = new ArrayList<>();
-        for (Map.Entry<String, String> page : DocsPagesEmitter.agentPages(view, choseMigrateDialect(loader), subDir, templateDir, null).entrySet()) {
+        for (Map.Entry<String, String> page : DocsPagesEmitter.agentPages(view, choseMigrateDialect(loader), subDir, templateDir, RequirementsGenerator.inLedger(loader)).entrySet()) {
             files.add(new EmittedFile(page.getKey(), page.getValue()));
         }
         return files;

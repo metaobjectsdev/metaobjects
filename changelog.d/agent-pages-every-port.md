@@ -5,7 +5,8 @@
   `templates/requirements/` and `templates/agent/` Mustache pages, byte for byte what
   `fixtures/docs-page-conformance/` pins. A TypeScript project with no dialect now gets the
   model-only `agent/schema.md` too (it used to get no schema page); with a dialect it keeps the
-  physical page. `agent/ui.md` stays TypeScript's.
+  physical page. `agent/ui.md` stays TypeScript's. Rust has no requirement ledger of its own
+  yet, so its pages list every requirement the view carries, an uninherited import's included.
 
   The docs view gains a `storage` section (`docs/features/docs-view.md`): every table and view
   the model stores into, its columns (names from the port's naming helpers, each linked to its
@@ -19,7 +20,8 @@
   `requirements.md`; delete the committed copy (and its `.hashes/` entry goes with the run).
 
   **The always-on agent file points at the agent pages, only when they exist.** `meta init`
-  (and `--refresh-docs`) and the C#, Java and Python agent-docs commands now add a "Pages
+  (and `--refresh-docs`), `meta agent-docs` (which the C# and Java commands hand off to) and
+  Python's `metaobjects agent-docs` now add a "Pages
   generated for this project" section to `.metaobjects/AGENTS.md`, naming each agent page the
   project's last `gen` wrote (read from the committed `.metaobjects/.gen-state/.hashes/`) and
   when to read it. A project that wires none of them gets the file unchanged. Refresh the agent
