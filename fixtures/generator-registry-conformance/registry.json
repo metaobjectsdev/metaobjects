@@ -321,14 +321,6 @@
       "eject": "full",
       "ports": ["typescript"]
     },
-    "docs": {
-      "concept": "Neutral per-entity / per-template Markdown documentation pages.",
-      "tier": "neutral",
-      "layer": "docs",
-      "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9).",
-      "eject": "full",
-      "ports": ["typescript"]
-    },
     "requirements": {
       "concept": "The requirement ledger as requirements.toon, for tools; people read it in the explorer (docs-site).",
       "tier": "neutral",
@@ -413,7 +405,6 @@
           "codegen-ts/src/enum-shared.ts",
           "codegen-ts/src/flattened.ts",
           "codegen-ts/src/foreign-key-indexes.ts",
-          "codegen-ts/src/format.ts",
           "codegen-ts/src/generator.ts",
           "codegen-ts/src/generators/agent-schema-input.ts",
           "codegen-ts/src/generators/api-label.ts",
@@ -426,7 +417,6 @@
           "codegen-ts/src/naming/name-claims.ts",
           "codegen-ts/src/owned-runtime.ts",
           "codegen-ts/src/pk-resolver.ts",
-          "codegen-ts/src/poet.ts",
           "codegen-ts/src/projection/build-projection-views.ts",
           "codegen-ts/src/projection/extract-view-spec.ts",
           "codegen-ts/src/projection/projection-detector.ts",
@@ -449,6 +439,7 @@
           "codegen-ts/src/tph.ts",
           "codegen-ts/src/view-context.ts",
           "codegen-ts/src/writer/code-writer.ts",
+          "codegen-ts/src/writer/ts-fragment.ts",
           "codegen-ts/src/writer/ts-writer.ts"
         ]
       },
@@ -637,8 +628,8 @@
       ],
       "writer": [
         "codegen-ts/src/writer/code-writer.ts",
-        "codegen-ts/src/writer/ts-writer.ts",
-        "codegen-ts/src/poet.ts"
+        "codegen-ts/src/writer/ts-fragment.ts",
+        "codegen-ts/src/writer/ts-writer.ts"
       ],
       "naming": [
         "codegen-ts/src/naming.ts",

@@ -16,7 +16,7 @@
 // the existing queries-file template). The entity's Drizzle table const is
 // imported alongside the Zod schemas + constants from the sibling Entity.ts.
 
-import type { Code } from "@metaobjectsdev/codegen-ts/engine";
+import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
   TYPE_FIELD,
@@ -281,9 +281,9 @@ interface TphM2mSource {
   /** The base table const this subtype's rows live in. */
   table: string;
   /** Physical PK column of the base table. */
-  pkColumn: Code | string;
+  pkColumn: Frag | string;
   /** Physical discriminator column of the base table. */
-  discriminatorColumn: Code | string;
+  discriminatorColumn: Frag | string;
   /** This subtype's `@discriminatorValue`. */
   value: string;
 }
@@ -380,7 +380,7 @@ function writeM2mMount(
 
 /**
  * Resolve a field's physical column name on an entity (defaults if missing), as a
- * `Code` fragment (its `<Entity>Names` import is collected where it is written).
+ * `Frag` fragment (its `<Entity>Names` import is collected where it is written).
  *
  * §A6/§B2 — references `<Entity>Names.fields.<field>.column` whenever the names
  * artifact is in this run AND carries the field (the same two-condition shape as every
@@ -402,7 +402,7 @@ function resolveJunctionColumn(
   fieldName: string,
   ctx: RenderContext,
   fromPackage: string | undefined,
-): Code | string {
+): Frag | string {
   // ADR-0039: resolving — a junction FK field may be inherited via extends.
   const field = entity.children().find((c) => c.type === TYPE_FIELD && c.name === fieldName);
   if (!field) return str(fieldName);

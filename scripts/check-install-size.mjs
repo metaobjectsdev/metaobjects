@@ -48,7 +48,7 @@ const MB = 1024 * 1024;
 /** Packages that must not be installed by installing the CLI, and why. */
 const FORBIDDEN = {
   "drizzle-orm": "only generated code imports it; codegen-ts lists it as an optional peer",
-  "@biomejs/biome": "generation runs no formatter; the CLI compares owned copies through the WebAssembly build",
+  "@biomejs/biome": "generation runs no formatter, and the CLI loads none",
   "dprint-node": "seven native binaries; codegen-ts runs dprint as WebAssembly",
   "ts-poet": "requires dprint-node on load; codegen-ts vendors the printer",
   "@libsql/kysely-libsql": "an optional peer: a SQLite project declares it (`meta init` does), because it carries a native binary per platform and libc",

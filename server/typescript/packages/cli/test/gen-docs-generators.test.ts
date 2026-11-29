@@ -85,7 +85,7 @@ function project(opts: ProjectOpts): string {
       join(root, "metaobjects.config.ts"),
       `import { defineConfig } from "@metaobjectsdev/codegen-ts";
 import {
-  agentDocsFile, apiDocsFile, docsFile, docsSiteFile, metamodelDocsFile, requirementsFile, routesFile, routesFileHono,
+  agentDocsFile, apiDocsFile, docsSiteFile, metamodelDocsFile, requirementsFile, routesFile, routesFileHono,
 } from "@metaobjectsdev/codegen-ts/generators";
 import { tanstackQuery } from "@metaobjectsdev/codegen-ts-tanstack";
 ${opts.extra ?? ""}
@@ -120,7 +120,7 @@ const stderr = (): string => err.join("\n");
 
 describe("the removed docs commands say where they went (ADR-0034 Amendment 9)", () => {
   test("`meta docs` prints the fixed line and exits 2", async () => {
-    const root = project({ config: base("[docsFile()]") });
+    const root = project({ config: base("[apiDocsFile()]") });
     expect(await run(["docs", "--cwd", root])).toBe(2);
     expect(stderr()).toContain(REMOVED_DOCS_COMMAND);
     expect(REMOVED_DOCS_COMMAND).toBe(
@@ -132,7 +132,7 @@ describe("the removed docs commands say where they went (ADR-0034 Amendment 9)",
   });
 
   test("`meta verify --docs` prints the fixed line and exits 2", async () => {
-    const root = project({ config: base("[docsFile()]") });
+    const root = project({ config: base("[apiDocsFile()]") });
     expect(await run(["verify", "--docs", "--cwd", root])).toBe(2);
     expect(stderr()).toContain(REMOVED_VERIFY_DOCS);
     expect(REMOVED_VERIFY_DOCS).toBe(
@@ -143,7 +143,7 @@ describe("the removed docs commands say where they went (ADR-0034 Amendment 9)",
   });
 
   test("`meta verify --docs` says it once, as plain text, in every output format", async () => {
-    const root = project({ config: base("[docsFile()]") });
+    const root = project({ config: base("[apiDocsFile()]") });
     for (const format of ["toon", "json", "text"]) {
       out.length = 0;
       err.length = 0;
@@ -166,7 +166,7 @@ describe("meta gen refuses a config it cannot read the list from", () => {
   });
 
   test("a 1.0 `docs` block: the fixed line, exit 2, nothing written", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`, `\n  docs: { outDir: "./docs/generated" },`) });
+    const root = project({ config: base(`["entity", apiDocsFile()]`, `\n  docs: { outDir: "./docs/generated" },`) });
     const before = filesUnder(root);
     expect(await run(["gen", "--cwd", root])).toBe(2);
     expect(stderr()).toContain(legacyDocsConfigMessage("meta gen"));
@@ -184,14 +184,34 @@ describe("meta gen refuses a config it cannot read the list from", () => {
     expect(stderr()).toContain(legacyDocsConfigMessage("meta verify"));
   });
 
+  test("the removed `docs` generator, listed by name, is refused naming the removal, and nothing is written", async () => {
+    const root = project({ config: base(`["entity", "docs"]`) });
+    const before = filesUnder(root);
+    expect(await run(["gen", "--cwd", root])).not.toBe(0);
+    expect(stderr()).toContain('generator "docs" (docsFile(), the per-object Markdown pages) was removed in 1.3.0');
+    expect(stderr()).toContain("docs-site");
+    expect(filesUnder(root)).toEqual(before);
+  });
+
+  test("a config importing the removed docsFile() is refused naming the removal", async () => {
+    const root = project({
+      config: base(`["entity", gone()]`),
+      extra: `import { docsFile as gone } from "@metaobjectsdev/codegen-ts/generators";`,
+    });
+    expect(await run(["gen", "--cwd", root])).not.toBe(0);
+    expect(stderr()).toContain("1.3.0 removed that generator");
+    expect(stderr()).toContain("docsSiteFile()");
+    expect(existsSync(join(root, "generated"))).toBe(false);
+  });
+
   test("a docs generator with no docs target is refused, naming it, and nothing is written", async () => {
     const root = project({ config: `
   outDir: "generated",
   dialect: "sqlite",
   dbImport: "../db",
-  generators: ["entity", docsFile()],` });
+  generators: ["entity", apiDocsFile()],` });
     expect(await run(["gen", "--cwd", root])).not.toBe(0);
-    expect(stderr()).toContain('"docs-file" writes documentation to the "docs" target');
+    expect(stderr()).toContain('"api-docs" writes documentation to the "docs" target');
     expect(existsSync(join(root, "generated"))).toBe(false);
   });
 });
@@ -206,20 +226,21 @@ describe("a config that declares nothing writes nothing", () => {
 });
 
 describe("meta gen writes the documentation the list declares", () => {
-  test("model, api, agent and metamodel pages land in the docs target and link to each other", async () => {
+  test("api, agent and metamodel pages land in the docs target", async () => {
     const root = project({
-      config: base(`["entity", docsFile(), apiDocsFile(), requirementsFile(), agentDocsFile(), metamodelDocsFile()]`),
+      config: base(`["entity", apiDocsFile(), requirementsFile(), agentDocsFile(), metamodelDocsFile()]`),
     });
     expect(await run(["gen", "--cwd", root])).toBe(0);
     const docs = filesUnder(join(root, "docs", "generated"));
     expect(docs).toEqual(expect.arrayContaining([
-      "README.md", "app/Talk.md", "api/README.md", "api/AGENT-API.md", "api/app/Talk.md",
+      "api/README.md", "api/AGENT-API.md", "api/app/Talk.md",
       "agent/schema.md", "metamodel/INDEX.md", "metamodel/providers.md",
     ]));
     // A model with no requirement.* node gets no ledger file.
     expect(docs.some((p) => p.startsWith("requirements."))).toBe(false);
-    expect(readFileSync(join(root, "docs", "generated", "app", "Talk.md"), "utf8")).toContain("api/app/Talk.md");
-    expect(readFileSync(join(root, "docs", "generated", "api", "app", "Talk.md"), "utf8")).toContain("../../app/Talk.md");
+    // No model page is written beside them, so an api page links to none.
+    expect(docs).not.toContain("app/Talk.md");
+    expect(readFileSync(join(root, "docs", "generated", "api", "app", "Talk.md"), "utf8")).not.toContain("../../app/Talk.md");
     // The schema page describes the project's dialect.
     expect(readFileSync(join(root, "docs", "generated", "agent", "schema.md"), "utf8")).toContain("talks");
     // Nothing of the documentation lands among the code.
@@ -272,37 +293,31 @@ describe("meta gen writes the documentation the list declares", () => {
     expect(readFileSync(join(site, "assets", "explorer.css"), "utf8")).toBe("/* owned theme */\n");
   });
 
-  test("site: \"classic\" builds the site that shipped before the explorer", async () => {
+  test("site: \"classic\" is refused, naming the removal", async () => {
     const root = project({ config: base(`[docsSiteFile({ site: "classic" })]`) });
-    expect(await run(["gen", "--cwd", root])).toBe(0);
-    const site = join(root, "docs", "generated", "site");
-    expect(readFileSync(join(site, "index.html"), "utf8")).toContain("generated · metadata-docs");
-    expect(existsSync(join(site, "assets", "site.css"))).toBe(true);
-    expect(existsSync(join(site, "explorer.json"))).toBe(false);
+    expect(await run(["gen", "--cwd", root])).not.toBe(0);
   });
 });
 
 describe("meta gen --generators narrows a run to declared entries", () => {
-  const generators = `["entity", routesFile(), routesFileHono(), docsFile(), apiDocsFile()]`;
+  const generators = `["entity", routesFile(), routesFileHono(), agentDocsFile(), apiDocsFile()]`;
 
   test("names the docs entries: only the pages are written", async () => {
     const root = project({ config: base(generators) });
-    expect(await run(["gen", "--generators", "docs,api-docs", "--cwd", root])).toBe(0);
+    expect(await run(["gen", "--generators", "agent-docs,api-docs", "--cwd", root])).toBe(0);
     expect(existsSync(join(root, "generated"))).toBe(false);
-    expect(filesUnder(join(root, "docs", "generated"))).toEqual(expect.arrayContaining(["app/Talk.md", "api/app/Talk.md"]));
+    expect(filesUnder(join(root, "docs", "generated"))).toEqual(expect.arrayContaining(["agent/schema.md", "api/app/Talk.md"]));
   });
 
   test("a narrowed run reads the run's facts from the whole list: the Hono routes are documented", async () => {
     const root = project({ config: base(generators) });
     expect(await run(["gen", "--generators", "api-docs", "--cwd", root])).toBe(0);
     expect(readFileSync(join(root, "docs", "generated", "api", "AGENT-API.md"), "utf8")).toContain("routes.hono");
-    // ...and the model pages it did not write are still linked from it, because the list declares them.
-    expect(readFileSync(join(root, "docs", "generated", "api", "app", "Talk.md"), "utf8")).toContain("../../app/Talk.md");
   });
 
   test("a name the config does not declare is refused, exit 2, nothing written", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`) });
-    expect(await run(["gen", "--generators", "docs,api-docs", "--cwd", root])).toBe(2);
+    const root = project({ config: base(`["entity", agentDocsFile()]`) });
+    expect(await run(["gen", "--generators", "agent-docs,api-docs", "--cwd", root])).toBe(2);
     expect(stderr()).toContain('--generators names "api-docs", which metaobjects.config.ts does not declare');
     expect(existsSync(join(root, "docs"))).toBe(false);
   });
@@ -310,17 +325,15 @@ describe("meta gen --generators narrows a run to declared entries", () => {
 
 describe("meta verify --codegen checks the documentation the list declares", () => {
   test("clean after gen; a model change not regenerated is drift in the pages", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`), ownRepo: true });
+    const root = project({ config: base(`["entity", apiDocsFile()]`), ownRepo: true });
     expect(await run(["gen", "--cwd", root])).toBe(0);
     expect(await run(["verify", "--codegen", "--cwd", root])).toBe(0);
-    // A new object: a page a fresh run writes and the committed tree does not hold.
-    const model = JSON.parse(MODEL) as { "metadata.root": { children: unknown[] } };
-    model["metadata.root"].children.push({
-      "object.value": { name: "Speaker", children: [{ "field.string": { name: "name" } }] },
-    });
+    // A new field: a page a fresh run writes differently from the committed one.
+    const model = JSON.parse(MODEL) as { "metadata.root": { children: Array<Record<string, { children: unknown[] }>> } };
+    model["metadata.root"].children[0]!["object.entity"]!.children.push({ "field.string": { name: "venue" } });
     writeFileSync(join(root, "metaobjects", "meta.app.json"), JSON.stringify(model), "utf8");
     expect(await run(["verify", "--codegen", "--cwd", root])).toBe(1);
-    expect(stderr()).toContain("Speaker.md");
+    expect(stderr()).toContain("Talk.md");
   });
 
   test("a column renamed in the metadata and not regenerated is drift in agent/schema.md", async () => {
@@ -343,10 +356,10 @@ describe("meta verify --codegen checks the documentation the list declares", () 
   // few on purpose, git-ignoring the rest. The check is asked of the repository, so a CI
   // runner without the ignored pages answers as the machine that generated them does.
   test("a git-ignored page is not checked, and the run says how many were not", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`), ownRepo: true });
-    writeFileSync(join(root, ".gitignore"), "docs/generated/app/Talk.md\n", "utf8");
+    const root = project({ config: base(`["entity", apiDocsFile()]`), ownRepo: true });
+    writeFileSync(join(root, ".gitignore"), "docs/generated/api/app/Talk.md\n", "utf8");
     expect(await run(["gen", "--cwd", root])).toBe(0);
-    rmSync(join(root, "docs", "generated", "app", "Talk.md"));
+    rmSync(join(root, "docs", "generated", "api", "app", "Talk.md"));
     expect(await run(["verify", "--codegen", "--cwd", root])).toBe(0);
     expect([...out, ...err].join("\n")).toContain(
       "1 generated documentation page(s) are git-ignored and were not checked",
@@ -354,11 +367,11 @@ describe("meta verify --codegen checks the documentation the list declares", () 
   });
 
   test("a docs directory the repository ignores whole is not compared, and the run names it", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`), ownRepo: true });
+    const root = project({ config: base(`["entity", apiDocsFile()]`), ownRepo: true });
     writeFileSync(join(root, ".gitignore"), "docs/\n", "utf8");
     expect(await run(["gen", "--cwd", root])).toBe(0);
     // A stale page in the ignored directory is not drift: nothing there is compared.
-    writeFileSync(join(root, "docs", "generated", "app", "Talk.md"), "stale\n", "utf8");
+    writeFileSync(join(root, "docs", "generated", "api", "app", "Talk.md"), "stale\n", "utf8");
     expect(await run(["verify", "--codegen", "--cwd", root])).toBe(0);
     expect([...out, ...err].join("\n")).toContain(
       "docs/generated: the repository git-ignores every documentation page generated there, so they were not compared.",
@@ -366,7 +379,7 @@ describe("meta verify --codegen checks the documentation the list declares", () 
   });
 
   test("on a fresh clone, where the ignored docs directory does not exist, it is still not compared", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`), ownRepo: true });
+    const root = project({ config: base(`["entity", apiDocsFile()]`), ownRepo: true });
     writeFileSync(join(root, ".gitignore"), "docs/\n", "utf8");
     expect(await run(["gen", "--cwd", root])).toBe(0);
     rmSync(join(root, "docs"), { recursive: true, force: true });
@@ -378,17 +391,17 @@ describe("meta verify --codegen checks the documentation the list declares", () 
 });
 
 describe("an owned docs generator is wired like any other", () => {
-  test("`meta eject docs` prints a `generators` entry, and the copy writes the same pages", async () => {
-    const packaged = project({ config: base(`["entity", docsFile()]`) });
+  test("`meta eject api-docs` prints a `generators` entry, and the copy writes the same pages", async () => {
+    const packaged = project({ config: base(`["entity", apiDocsFile()]`) });
     expect(await run(["gen", "--cwd", packaged])).toBe(0);
 
     const owned = project({
       config: base(`["entity", ownedDocs()]`),
-      extra: `import { docsFile as ownedDocs } from "./codegen/generators/docs.js";`,
+      extra: `import { apiDocsFile as ownedDocs } from "./codegen/generators/api-docs.js";`,
     });
-    expect(await run(["eject", "docs", "--cwd", owned])).toBe(0);
+    expect(await run(["eject", "api-docs", "--cwd", owned])).toBe(0);
     const printed = out.join("\n");
-    expect(printed).toContain("docsFile()");
+    expect(printed).toContain("apiDocsFile()");
     expect(printed).not.toContain("docs: { generators");
     expect(await run(["gen", "--cwd", owned])).toBe(0);
 
@@ -401,7 +414,7 @@ describe("an owned docs generator is wired like any other", () => {
 
 describe("upgrading from 1.0: pages `meta docs` wrote without recording them", () => {
   test("the first `meta gen` refuses them; the migration guide's fresh-baseline run takes them over, and code stays protected", async () => {
-    const root = project({ config: base(`["entity", docsFile()]`) });
+    const root = project({ config: base(`["entity", apiDocsFile()]`) });
     expect(await run(["gen", "--cwd", root])).toBe(0);
     const docsDir = join(root, "docs", "generated");
     const fresh = Object.fromEntries(filesUnder(docsDir).map((f) => [f, readFileSync(join(docsDir, f), "utf8")]));
@@ -415,49 +428,17 @@ describe("upgrading from 1.0: pages `meta docs` wrote without recording them", (
     writeFileSync(codeFile, editedCode, "utf8");
 
     await run(["gen", "--cwd", root]);
-    expect(readFileSync(join(docsDir, "README.md"), "utf8")).toBe("1.0 page README.md\n");
+    expect(readFileSync(join(docsDir, "api", "README.md"), "utf8")).toBe("1.0 page api/README.md\n");
 
     // https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/docs-are-generators.md, "The first run after the upgrade".
-    expect(await run(["gen", "--generators", "docs", "--baseline=fresh", "--cwd", root])).toBe(0);
+    expect(await run(["gen", "--generators", "api-docs", "--baseline=fresh", "--cwd", root])).toBe(0);
     for (const [f, content] of Object.entries(fresh)) expect(readFileSync(join(docsDir, f), "utf8")).toBe(content);
     expect(readFileSync(codeFile, "utf8")).toBe(editedCode);
 
     // The pages are recorded now: an ordinary run over them refuses nothing.
     err = [];
-    expect(await run(["gen", "--generators", "docs", "--cwd", root])).toBe(0);
+    expect(await run(["gen", "--generators", "api-docs", "--cwd", root])).toBe(0);
     expect(stderr()).not.toContain("Refused");
-  });
-});
-
-describe("a 1.0 owned docs copy, which sets no target", () => {
-  // The shape of a 1.0 `meta eject docs` copy: the packaged implementation name, no `target`,
-  // and the retired `docsSurface` marker.
-  const extra = `
-const oldDocs = () => ({
-  name: "docs-file",
-  docsSurface: "model",
-  generate: () => [{ path: "README.md", content: "# model\\n" }],
-});`;
-
-  test("writes to the docs target, not into the code's output directory", async () => {
-    const root = project({ config: base(`["entity", oldDocs()]`), extra });
-    expect(await run(["gen", "--cwd", root])).toBe(0);
-    expect(existsSync(join(root, "docs", "generated", "README.md"))).toBe(true);
-    expect(existsSync(join(root, "generated", "README.md"))).toBe(false);
-  });
-
-  test("is refused, naming it, when targets declares no docs entry", async () => {
-    const root = project({
-      config: `
-  outDir: "generated",
-  dialect: "sqlite",
-  dbImport: "../db",
-  generators: ["entity", oldDocs()],`,
-      extra,
-    });
-    expect(await run(["gen", "--cwd", root])).not.toBe(0);
-    expect(stderr()).toContain('"docs-file" writes documentation to the "docs" target');
-    expect(existsSync(join(root, "generated"))).toBe(false);
   });
 });
 
@@ -511,7 +492,7 @@ describe("meta gen --list — documentation rows are wired like the rest", () =>
     }>;
     const docs = list.filter((r) => r.layer === "docs");
     expect(docs.map((r) => r.name).sort()).toEqual(
-      ["agent-docs", "api-docs", "docs", "docs-site", "metamodel-docs", "requirements"],
+      ["agent-docs", "api-docs", "docs-site", "metamodel-docs", "requirements"],
     );
     for (const r of docs) expect(r.wire?.import, r.name).toContain("@metaobjectsdev/codegen-ts/generators");
     expect(list.some((r) => r.name === "mermaid-er")).toBe(false);

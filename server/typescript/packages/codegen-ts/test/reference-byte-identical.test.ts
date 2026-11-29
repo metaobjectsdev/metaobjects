@@ -64,8 +64,6 @@ import { traceHelperFile as builtinTraceHelper } from "../src/generators/trace-h
 import { traceHelperFile as refTraceHelper } from "../src/reference/trace-helper.js";
 import { sharedModelFile as builtinSharedModel } from "../src/generators/shared-model-file.js";
 import { sharedModelFile as refSharedModel } from "../src/reference/shared-model.js";
-import { docsFile as builtinDocs } from "../src/generators/docs-file.js";
-import { docsFile as refDocs } from "../src/reference/docs.js";
 import { apiDocsFile as builtinApiDocs } from "../src/generators/api-docs-file.js";
 import { apiDocsFile as refApiDocs } from "../src/reference/api-docs.js";
 import { requirementsFile as builtinRequirements } from "../src/generators/requirements-file.js";
@@ -234,8 +232,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   },
   // The documentation generators (ADR-0034 Amendment 9), run like the rest into the `docs`
   // target. The describes at the end of this file run each pair over corpora with reports,
-  // templates, a ledger and a physical schema, and with the cross-link facts varied.
-  docs: { builtin: builtinDocs, ref: refDocs },
+  // templates, a ledger and a physical schema, and with the cross-link options varied.
   "api-docs": { builtin: builtinApiDocs, ref: refApiDocs },
   requirements: { builtin: builtinRequirements, ref: refRequirements },
   "agent-docs": { builtin: builtinAgentDocs, ref: refAgentDocs },
@@ -1278,12 +1275,10 @@ describe("ADR-0034 Amendment 7 — the shared-model reference publishes the same
   });
 });
 
-// `docs` and `api-docs` link to each other, from facts the runner reads off the generators a
-// target declares (`ctx.docs`, docs-run.ts). The pair is compared with `.generate(ctx)` and
-// those facts varied directly, so every combination is reached without a run per case: the
-// reference writes what the built-in writes, the facts and the factory options agree, and the
-// markers the runner reads are the same on both.
-describe("ADR-0034 Amendments 7 and 9 — the docs and api-docs references write the same pages from the same facts", () => {
+// `api-docs` is compared with `.generate(ctx)` and its cross-link options varied directly, so
+// every combination is reached without a run per case: the reference writes what the built-in
+// writes, and the markers the runner reads are the same on both.
+describe("ADR-0034 Amendments 7 and 9 — the api-docs reference writes the same pages as the built-in", () => {
   interface Corpus { label: string; files: string[]; projectRoot?: string }
   const CORPORA: Corpus[] = [
     ...FIXTURES.map((f) => ({ label: f, files: [join(FIXTURE_DIR, f)] })),
@@ -1299,14 +1294,6 @@ describe("ADR-0034 Amendments 7 and 9 — the docs and api-docs references write
     },
   ];
   const LAYOUTS: OutputLayout[] = ["flat", "package"];
-  const API_SURFACES = [
-    { label: "TypeScript", subDir: "api" },
-    { label: "Java", subDir: "api/java", baseUrl: "https://docs.example.test/java/" },
-  ];
-  /** The facts of a target holding the model pages and no api pages. */
-  const NO_API: DocsRunFacts = { apiSurfaces: [], modelPages: true };
-  /** The facts of a target holding both. */
-  const BOTH: DocsRunFacts = { apiSurfaces: [{ label: "TypeScript", subDir: "api" }], modelPages: true };
 
   /** The context the runner builds for a docs generator, with the facts given directly. */
   function doorCtx(
@@ -1358,33 +1345,14 @@ describe("ADR-0034 Amendments 7 and 9 — the docs and api-docs references write
 
   for (const corpus of CORPORA) {
     for (const layout of LAYOUTS) {
-      test(`model pages — ${corpus.label}, ${layout} layout`, async () => {
-        const root = await loadFiles(corpus.files);
-        const run = corpus.projectRoot !== undefined ? { projectRoot: corpus.projectRoot } : {};
-        // With no api surface beside it, and with two (one in the tree, one federated).
-        for (const door of [NO_API, { ...NO_API, apiSurfaces: API_SURFACES }] satisfies DocsRunFacts[]) {
-          const a = await emit(root, builtinDocs(), layout, door, run);
-          const b = await emit(root, refDocs(), layout, door, run);
-          expect(b).toEqual(a);
-          // Vacuity guard: the overview page first, then a page per node. A flat layout
-          // over a model with one short name in two packages is REFUSED, by both.
-          if ("files" in a) {
-            expect(a.files[0]?.[0]).toBe("README.md");
-            expect(a.files.length).toBeGreaterThan(1);
-          } else {
-            expect(a.threw).toMatch(/duplicate output path/);
-          }
-        }
-      });
-
       test(`api pages — ${corpus.label}, ${layout} layout`, async () => {
         const root = await loadFiles(corpus.files);
         const run = corpus.projectRoot !== undefined ? { projectRoot: corpus.projectRoot } : {};
-        const cases: Array<{ opts?: { subDir?: string; modelBaseUrl?: string }; door: DocsRunFacts | undefined; run: Parameters<typeof doorCtx>[4] }> = [
-          { door: BOTH, run },
-          { opts: { subDir: "reference/ts" }, door: { apiSurfaces: [], modelPages: false }, run },
-          { opts: { modelBaseUrl: "https://docs.example.test/model/" }, door: { apiSurfaces: [], modelPages: false }, run },
-          { door: BOTH, run: { ...run, includeHonoRoutes: true, apiPrefix: "/api" } },
+        const cases: Array<{ opts?: { subDir?: string; modelBaseUrl?: string; modelSurface?: boolean }; door: DocsRunFacts | undefined; run: Parameters<typeof doorCtx>[4] }> = [
+          { opts: { modelSurface: true }, door: {}, run },
+          { opts: { subDir: "reference/ts" }, door: {}, run },
+          { opts: { modelBaseUrl: "https://docs.example.test/model/" }, door: {}, run },
+          { opts: { modelSurface: true }, door: {}, run: { ...run, includeHonoRoutes: true, apiPrefix: "/api" } },
           // No facts at all: a direct call, in the default directory, in both.
           { door: undefined, run },
         ];
@@ -1404,57 +1372,24 @@ describe("ADR-0034 Amendments 7 and 9 — the docs and api-docs references write
     }
   }
 
-  test("the corpora reach the branches: a report page, a template page, a served report's api page, a Hono route", async () => {
+  test("the corpora reach the branches: a served report's api page, a Hono route", async () => {
     const fitness = await loadFiles(CORPORA.find((c) => c.label.startsWith("persistence"))!.files);
-    const model = await emit(fitness, refDocs(), "flat", { ...NO_API, apiSurfaces: API_SURFACES });
-    const readme = "files" in model ? model.files[0]![1] : "";
-    // The diagrams are the model pages': the whole model on the overview page, and one
-    // entity's neighbourhood on its own page. (The standalone `mermaid-er` generator that
-    // also drew the first one was removed in 1.1.)
-    expect(readme).toContain("## Diagram\n\n```mermaid\nerDiagram\n");
-    const week = ("files" in model ? model.files : []).find(([p]) => p === "fitness/Week.md")?.[1] ?? "";
-    expect(week).toContain("```mermaid\nflowchart TB\n");
-    expect(readme).toContain("## Reports");
-    expect(readme).toContain("## Templates");
-    expect(readme).toContain("## API reference");
-    expect(readme).toContain("https://docs.example.test/java/README.md");
-    const api = await emit(fitness, refApiDocs(), "flat", BOTH, { includeHonoRoutes: true, apiPrefix: "/api" });
+    const api = await emit(fitness, refApiDocs({ modelSurface: true }), "flat", {}, { includeHonoRoutes: true, apiPrefix: "/api" });
     const pages = "files" in api ? new Map(api.files) : new Map<string, string>();
     expect(pages.has("api/fitness/ProgramRoster.md")).toBe(true);
     expect([...pages.values()].some((c) => c.includes("hono"))).toBe(true);
     expect([...pages.values()].some((c) => c.includes("/api/"))).toBe(true);
   });
 
-  test("the `filter` option narrows the object pages, in both", async () => {
-    const root = await loadFiles([join(FIXTURE_DIR, "two-entities-fk.json")]);
-    const only = (e: { name: string }) => e.name === "User";
-    const a = await emit(root, builtinDocs({ filter: only }), "flat", NO_API);
-    const b = await emit(root, refDocs({ filter: only }), "flat", NO_API);
-    expect(paths(a)).toEqual(["README.md", "demo/User.md"]);
-    expect(b).toEqual(a);
-  });
-
-  // The facts and the factory options say the same thing: a page set linked by the runner is
-  // the page set the options would have written, so a project can state either.
-  test("the facts and the options agree, and the options win when both are given", async () => {
-    const corpus = CORPORA.find((c) => c.label.startsWith("persistence"))!;
-    const root = await loadFiles(corpus.files);
+  // With no option, an api page links to no model page: nothing in the run writes one.
+  test("modelSurface defaults to false, in both", async () => {
+    const root = await loadFiles(CORPORA.find((c) => c.label.startsWith("persistence"))!.files);
     for (const layout of LAYOUTS) {
-      for (const make of [builtinDocs, refDocs]) {
-        const viaOptions = await emit(root, make({ apiSurfaces: API_SURFACES }), layout, undefined);
-        const viaFacts = await emit(root, make(), layout, { ...NO_API, apiSurfaces: API_SURFACES });
-        expect(paths(viaFacts).length).toBeGreaterThan(1);
-        expect(viaFacts).toEqual(viaOptions);
-        expect(await emit(root, make({ apiSurfaces: API_SURFACES }), layout, NO_API)).toEqual(viaOptions);
-        expect(await emit(root, make(), layout, NO_API)).toEqual(await emit(root, make(), layout, undefined));
-      }
       for (const make of [builtinApiDocs, refApiDocs]) {
-        for (const modelPages of [true, false]) {
-          const viaOptions = await emit(root, make({ modelSurface: modelPages }), layout, undefined);
-          const viaFacts = await emit(root, make(), layout, { apiSurfaces: [], modelPages });
-          expect(paths(viaFacts).length).toBeGreaterThan(2);
-          expect(viaFacts).toEqual(viaOptions);
-        }
+        const byDefault = await emit(root, make(), layout, undefined);
+        expect(paths(byDefault).length).toBeGreaterThan(2);
+        expect(byDefault).toEqual(await emit(root, make({ modelSurface: false }), layout, undefined));
+        expect(byDefault).not.toEqual(await emit(root, make({ modelSurface: true }), layout, undefined));
       }
     }
   });
@@ -1468,9 +1403,8 @@ describe("ADR-0034 Amendments 7 and 9 — the docs and api-docs references write
       });
       expect(facts(ref), name).toBe(facts(builtin));
     }
-    expect(refDocs().provides?.modelDocs).toBe(true);
     expect(refApiDocs({ subDir: "reference/ts/" }).provides?.apiDocs).toEqual({ subDir: "reference/ts" });
-    for (const make of [refDocs, refApiDocs, refRequirements, refAgentDocs, refMetamodelDocs]) {
+    for (const make of [refApiDocs, refRequirements, refAgentDocs, refMetamodelDocs]) {
       expect(make().target).toBe("docs");
       expect(make({ target: "site" }).target).toBe("site");
     }
@@ -1564,7 +1498,7 @@ describe("ADR-0034 Amendments 8 and 9 — the requirements and agent-docs refere
       const schema = schemaFor(root);
       for (const ui of [true, false]) {
         // Through the run's facts, through the factory's options, and with no schema at all.
-        const door: DocsRunFacts = { apiSurfaces: [], modelPages: false, agentSchema: () => schema };
+        const door: DocsRunFacts = { agentSchema: () => schema };
         const viaDoor = await run(root, builtinAgentDocs(), door, ui);
         expect(await run(root, refAgentDocs(), door, ui)).toEqual(viaDoor);
         const viaOptions = await run(root, builtinAgentDocs({ schema }), undefined, ui);
@@ -1578,7 +1512,7 @@ describe("ADR-0034 Amendments 8 and 9 — the requirements and agent-docs refere
       }
       // Vacuity: the schema page is written when a schema is given, the requirements page
       // when there is a ledger, the UI page when the run emits a UI tier.
-      const full = await run(root, refAgentDocs(), { apiSurfaces: [], modelPages: false, agentSchema: () => schema }, true);
+      const full = await run(root, refAgentDocs(), { agentSchema: () => schema }, true);
       const written = paths(full);
       if (corpus.label.includes("fitness")) expect(written).toContain("agent/schema.md");
       expect(written.includes("agent/requirements.md")).toBe(corpus.ledger);

@@ -32,7 +32,7 @@ const PORT = "typescript" as const;
 
 // Walk UP from this test file's dir until we find a dir containing BOTH
 // fixtures/ and server/ — that's the repo root. No hardcoded absolute paths.
-// (Same strategy as templates-canonical / docs-file-conformance tests.)
+// (Same strategy as the templates-canonical test.)
 function findRepoRoot(start: string): string {
   let dir = start;
   // eslint-disable-next-line no-constant-condition

@@ -107,8 +107,7 @@
     "src",
     "templates",
     "README.md",
-    "LICENSE",
-    "LICENSE.ts-poet"
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p .",

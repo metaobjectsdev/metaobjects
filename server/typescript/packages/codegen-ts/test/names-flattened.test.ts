@@ -29,7 +29,7 @@ import {
 import { resolveObjectNames, type FieldNames } from "../src/names.js";
 import { renderNamesDecl } from "../src/templates/names-decl.js";
 import { renderProjectionDecl } from "../src/templates/projection-decl.js";
-import { code } from "../src/poet.js";
+import { frag } from "../src/writer/ts-fragment.js";
 
 const CORPUS = resolve(import.meta.dir, "../../../../../fixtures/naming-conformance/physical-names");
 
@@ -219,7 +219,7 @@ describe("names artifact — a projection over a flattened field", () => {
   test("the flattened field's dbCol is a literal, never names.fields.<field>.column (which does not exist)", async () => {
     const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(DOC))]);
     expect(errors).toEqual([]);
-    const names = { resolved: resolveObjectNames(root.findObject("Shipment") as MetaObject)!, symbol: code`ShipmentNames` };
+    const names = { resolved: resolveObjectNames(root.findObject("Shipment") as MetaObject)!, symbol: frag("ShipmentNames") };
     const out = renderProjectionDecl(root.findObject("ShipmentView") as MetaObject, root, {
       columnNamingStrategy: "snake_case", dialect: "postgres", names,
     });

@@ -14,7 +14,7 @@ import { defineConfig } from "../../src/metaobjects-config.js";
 import type { GenContext, Generator } from "../../src/generator.js";
 import { ERR_COLLECTION_NAME_COLLISION } from "../../src/naming/collection-name-collision.js";
 import { NameClaims, ERR_NAME_COLLISION, claimModuleNames } from "../../src/naming/name-claims.js";
-import { docsFile } from "../../src/generators/docs-file.js";
+import { agentDocsFile } from "../../src/generators/agent-docs-file.js";
 import { apiDocsFile } from "../../src/generators/api-docs-file.js";
 import { entityFile } from "../../src/generators/entity-file.js";
 import { queriesFile } from "../../src/generators/queries-file.js";
@@ -103,7 +103,7 @@ describe("the claims follow the wired generators", () => {
   const twoPackages = (a: Json, b: Json) => load({ pkg: "acme::alpha", children: [a] }, { pkg: "acme::beta", children: [b] });
 
   test("a docs-only run claims nothing, so it refuses no module-name collision", async () => {
-    await run(await twoPackages(entity("Payer"), entity("Payer")), [docsFile(), apiDocsFile()]);
+    await run(await twoPackages(entity("Payer"), entity("Payer")), [agentDocsFile(), apiDocsFile()]);
   });
 
   test("the entity modules claim their type name in the module directory", async () => {
@@ -208,7 +208,7 @@ describe("the route and collection scopes", () => {
   });
 
   test("a docs-only run claims nothing", async () => {
-    await run(await twins("Address", "Addresses"), [docsFile(), apiDocsFile()]);
+    await run(await twins("Address", "Addresses"), [agentDocsFile(), apiDocsFile()]);
   });
 
   test("a value object claims its type but no collection", async () => {

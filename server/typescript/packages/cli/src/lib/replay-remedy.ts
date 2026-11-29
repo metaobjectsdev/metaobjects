@@ -35,7 +35,7 @@ import { MigrationApplyError } from "@metaobjectsdev/migrate-ts";
  * process — a globally-installed or linked `meta` alongside a project-local dependency —
  * give the class object and the instance different identities, so `instanceof` returns
  * false for a real error and the remedy silently degrades to its un-positioned form. That
- * is the same class-identity defect that split ts-poet's `Code` in 0.21.6 and drove the
+ * is the same class-identity defect that split the vendored printer's `Code` in 0.21.6 and drove the
  * exported node guards in `metadata`. Unreachable through today's single import; costs one
  * line to make unreachable by construction.
  */

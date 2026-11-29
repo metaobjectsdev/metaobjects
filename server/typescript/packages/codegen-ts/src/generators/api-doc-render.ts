@@ -7,10 +7,10 @@
 // token-frugal agent form derive from the SAME IR, never re-derived. Rendering
 // goes through the SHARED `render()` Mustache engine against canonical templates
 // under `templates/api/` (resolved via the framework/project provider chain —
-// the same mechanism docs-file.ts uses), so adopters can override a template by
+// the same mechanism every docs page uses), so adopters can override a template by
 // dropping their own `templates/api/<ref>.mustache` into their project root.
 //
-// The view-models are pre-rendered here (mirroring docs-data-builder) so the
+// The view-models are pre-rendered here so the
 // Mustache templates stay logic-light: section grouping, symbol counts, and the
 // collision-safe index hrefs (docPageHref) are computed in TS.
 
@@ -21,6 +21,7 @@ import { inlineShape, type FieldShape } from "./api-field-shape.js";
 import { docIndexLabel, docPageHref, type DocPageNode } from "../docs-paths.js";
 import type { OutputLayout } from "../import-path.js";
 import { GENERATED_HEADER } from "../constants.js";
+import { CodeWriter } from "../writer/code-writer.js";
 
 // Template refs (resolved as `templates/api/<ref-tail>.mustache`).
 const ENTITY_PAGE_REF = "api/entity-api.md";
@@ -125,47 +126,57 @@ interface SetupHandleVM {
 /** The full set of handles a unit's example may reference. The per-unit page
  *  shows only the handles that unit's example actually uses; the agent + index
  *  forms show the full set once. */
+/** Lines laid out by the writer, as one block with no final newline (a Mustache value). */
+function block(lines: readonly string[]): string {
+  const w = new CodeWriter();
+  for (const l of lines) w.line(l);
+  return w.toString().trimEnd();
+}
+
 /** Build a setup row, deriving the single-line agent snippet from the block one
- *  (newlines → `; `, collapsing any blank lines / double semicolons). */
-function setupHandle(handle: string, note: string, snippet: string): SetupHandleVM {
-  const snippetInline = snippet
-    .split("\n")
+ *  (lines → `; `, collapsing any blank lines / double semicolons). */
+function setupHandle(handle: string, note: string, snippetLines: readonly string[]): SetupHandleVM {
+  const snippetInline = snippetLines
     .map((l) => l.trim())
     .filter((l) => l.length > 0)
     .map((l) => (l.endsWith(";") ? l.slice(0, -1) : l))
     .join("; ");
-  return { handle, note, snippet, snippetInline };
+  return { handle, note, snippet: block(snippetLines), snippetInline };
 }
 
 const SETUP_HANDLES: Record<"db" | "provider" | "root", SetupHandleVM> = {
   db: setupHandle(
     "db",
     "your Drizzle connection — the generated queries take `db: Db` (a `PgDatabase` / `BaseSQLiteDatabase` alias). Construct one over your own driver and pass any compatible Drizzle instance:",
-    `import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
-const db = drizzle(new Pool({ connectionString: process.env.DATABASE_URL }));`,
+    [
+      `import { drizzle } from "drizzle-orm/node-postgres";`,
+      `import { Pool } from "pg";`,
+      "const db = drizzle(new Pool({ connectionString: process.env.DATABASE_URL }));",
+    ],
   ),
   provider: setupHandle(
     "provider",
     "the render `Provider` (resolves a template ref to text) — import it from `@metaobjectsdev/render`; `InMemoryProvider` is built in (or supply your own filesystem-backed `Provider`):",
-    `import { InMemoryProvider } from "@metaobjectsdev/render";
-const provider = new InMemoryProvider({ "group/source": "Hello {{name}}" });`,
+    [
+      `import { InMemoryProvider } from "@metaobjectsdev/render";`,
+      `const provider = new InMemoryProvider({ "group/source": "Hello {{name}}" });`,
+    ],
   ),
   root: setupHandle(
     "root",
     "the loaded `MetaRoot` `extract<Name>` parses against — load your metadata via `@metaobjectsdev/metadata` (the result carries `.root`):",
-    `import { loadDirectory } from "@metaobjectsdev/metadata";
-const { root } = await loadDirectory("./metadata");`,
+    [`import { loadDirectory } from "@metaobjectsdev/metadata";`, `const { root } = await loadDirectory("./metadata");`],
   ),
 };
 
 /** Which handles a unit's example references (so the page shows only those). */
 function setupHandlesFor(unit: ApiUnitDoc): SetupHandleVM[] {
-  const text = unit.example ? unit.example.body.join("\n") : "";
+  const body = unit.example?.body ?? [];
+  const uses = (re: RegExp): boolean => body.some((l) => re.test(l));
   const out: SetupHandleVM[] = [];
-  if (/\bdb\b/.test(text)) out.push(SETUP_HANDLES.db);
-  if (/\bprovider\b/.test(text)) out.push(SETUP_HANDLES.provider);
-  if (/\broot\b/.test(text)) out.push(SETUP_HANDLES.root);
+  if (uses(/\bdb\b/)) out.push(SETUP_HANDLES.db);
+  if (uses(/\bprovider\b/)) out.push(SETUP_HANDLES.provider);
+  if (uses(/\broot\b/)) out.push(SETUP_HANDLES.root);
   return out;
 }
 
@@ -293,10 +304,11 @@ function unitExampleBlock(example: UnitExample | undefined): string | undefined 
   if (example === undefined) return undefined;
   // The example imports are pre-composed in the ApiModel from the symbols' bare
   // importPaths; `./`-prefix each at render time so the copy-paste block resolves.
-  const lines = example.imports.map(relImportLine);
-  if (example.imports.length > 0 && example.body.length > 0) lines.push("");
-  lines.push(...example.body);
-  return lines.join("\n");
+  const w = new CodeWriter();
+  for (const l of example.imports) w.line(relImportLine(l));
+  w.blank();
+  for (const l of example.body) w.line(l);
+  return w.toString().trimEnd();
 }
 
 function symbolVM(s: ApiSymbol): SymbolVM {
@@ -544,7 +556,7 @@ export function renderAgentApi(model: ApiModel, provider: Provider): string {
       // The compact agent example: body statements only (the imports are already
       // amortized into the group headers above the example).
       if (u.example !== undefined && u.example.body.length > 0) {
-        vm.example = u.example.body.join("\n");
+        vm.example = block(u.example.body);
       }
       return vm;
     });

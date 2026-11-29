@@ -393,7 +393,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
         "shipped, and how many files it would emit for YOUR model\n" +
         "  meta eject <name>...       copy one into your repo to change what it emits; it " +
         "prints the import to swap in, the entry to wire, and what to install\n" +
-        "Documentation is chosen the same way: docsFile(), apiDocsFile() and the rest, with a " +
+        "Documentation is chosen the same way: docsSiteFile(), apiDocsFile() and the rest, with a " +
         "`docs` target.",
     );
   }

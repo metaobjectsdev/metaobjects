@@ -45,7 +45,6 @@ import {
   outputPrompt,
   renderHelper,
   apiDocsFile,
-  docsFile,
   templateGenerator,
   traceHelperFile,
   sharedModelFile,
@@ -182,8 +181,7 @@ function ejectable(name: string): boolean {
 // The `template` generator is a PRIMITIVE: callers supply { name, walk,
 // template }. For registry identity + `--list` we expose a no-op default so the
 // factory constructs a valid Generator without throwing; real use passes opts
-// via the config factory-array path. (docsFile() is the first instance of this
-// primitive — see template-generator.ts.)
+// via the config factory-array path.
 function templatePrimitive(): Generator {
   return templateGenerator({
     name: "template",
@@ -446,22 +444,11 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     options: "subDir?, modelBaseUrl?, modelSurface?, filter?, target?",
     ejectable: ejectable("api-docs"),
   },
-  docs: {
-    name: "docs",
-    kind: "generator",
-    layer: "docs",
-    description: "Neutral per-entity / per-template Markdown documentation pages, with an overview and the ER diagram.",
-    tier: "neutral",
-    factory: () => docsFile(),
-    factoryExport: "docsFile",
-    options: "apiSurfaces?, templates?, filter?, target?",
-    ejectable: ejectable("docs"),
-  },
   requirements: {
     name: "requirements",
     kind: "generator",
     layer: "docs",
-    description: "The requirement ledger as documentation: requirements.md for people and requirements.toon for tools.",
+    description: "The requirement ledger as requirements.toon, for tools; people read it in the explorer (docs-site).",
     tier: "neutral",
     factory: () => requirementsFile(),
     factoryExport: "requirementsFile",

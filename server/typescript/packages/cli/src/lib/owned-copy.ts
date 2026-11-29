@@ -11,28 +11,19 @@
 // while being, in content, exactly the reference.
 //
 // So the comparison is made on a CANONICAL form instead, and the verdict grew a third
-// value — `reformatted`, meaning "same content, your layout". The canonical form is
-// produced by re-formatting both sides through the SAME formatter, deliberately at
-// `lineWidth: 1` so every construct explodes onto its own line, then sorting those
-// lines. That composition is what makes it survive each way a formatter rewrites a
-// file without changing it:
+// value — `reformatted`, meaning "same content, your layout". The canonical form is each
+// line trimmed, with a trailing comma stripped and blank lines dropped, and each run of
+// import statements sorted. That survives indentation, blank-line and trailing-comma
+// changes and import reordering; a re-wrap that joins or splits lines reads `differs`.
 //
-//   indentation, wrapping, quote style, semicolons  → the formatter normalizes them
-//   trailing commas                                 → `trailingCommas: "none"` + the
-//                                                     per-line strip below (reordering
-//                                                     a list moves which member is last)
-//   import statement AND specifier order            → exploded one per line, then sorted
+// Until 1.3.0 both sides were first re-formatted through Biome at `lineWidth: 1`, so a
+// copy formatted by Biome 1.2's generation read `reformatted`. Generation runs no formatter
+// now, and an owned 1.2 copy is expected to be re-ejected, so the comparison loads none.
 //
 // The sorted lines feed only the "N behind, M of your own" COUNTS, which are information.
 // The VERDICT is decided on the same canonical lines in their original ORDER: a pure
 // reordering of real code (swapping two statements) changes behaviour, and `eject --undo`
 // deletes a copy whose verdict is stock, so it must read `differs` and need `--force`.
-//
-// Fail-safe: if the formatter is unavailable or rejects the input (an adopter's copy is
-// theirs and may not even parse), canonicalization degrades to trimmed raw lines. The
-// verdict then reads `differs` where it might have read `reformatted` — the pre-existing
-// behaviour, never a false `reformatted`.
-import type { Biome } from "@biomejs/js-api";
 
 export type OwnedVerdict =
   /** Byte-for-byte the reference. */
@@ -49,31 +40,6 @@ export interface OwnedComparison {
   localOnly: number;
   /** Canonical lines the REFERENCE has that the copy does not — how far behind it is. */
   referenceOnly: number;
-}
-
-// One instance, created lazily and shared. Cache the PROMISE so concurrent first calls
-// (--list compares every owned copy) share one in-flight create rather than racing.
-// The WebAssembly build is also LOADED lazily: it is about 14 MB of module that every other
-// `meta` command (gen, verify, migrate, init) has no use for, so the import waits for the first
-// comparison instead of being paid at start-up.
-let _biome: Promise<Biome | undefined> | undefined;
-
-function getBiome(): Promise<Biome | undefined> {
-  if (!_biome) {
-    _biome = import("@biomejs/js-api")
-      .then(({ Biome: Formatter, Distribution }) => Formatter.create({ distribution: Distribution.NODE }))
-      .then((biome) => {
-        biome.applyConfiguration({
-          formatter: { enabled: true, indentStyle: "space", indentWidth: 2, lineWidth: 1 },
-          javascript: { formatter: { quoteStyle: "double", semicolons: "always", trailingCommas: "none" } },
-        });
-        return biome;
-      })
-      // A comparison is a REPORT LINE. If the formatter cannot load or start, say less — never
-      // fail the command the adopter actually ran.
-      .catch(() => undefined);
-  }
-  return _biome;
 }
 
 /**
@@ -104,22 +70,11 @@ function sortImportRuns(lines: string[]): string[] {
 }
 
 /** The canonical lines of one file, in file order apart from each run of imports. */
-async function orderedLines(src: string): Promise<string[]> {
-  let text = src;
-  const biome = await getBiome();
-  if (biome !== undefined) {
-    try {
-      const result = biome.formatContent(src, { filePath: "in-memory.ts" });
-      if (result.diagnostics.length === 0) text = result.content;
-    } catch {
-      /* keep the raw text — see the fail-safe note above */
-    }
-  }
-  return sortImportRuns(text
+function orderedLines(src: string): string[] {
+  return sortImportRuns(src
     .split("\n")
-    // The trailing-comma strip is per LINE and only meaningful because every construct
-    // is already on its own line: reordering an import list changes which specifier is
-    // last, and only the last one lacks a comma.
+    // The trailing-comma strip is per LINE: reordering a multi-line list changes which
+    // member is last, and only the last one lacks a comma.
     .map((l) => l.trim().replace(/,$/, ""))
     .filter((l) => l !== ""));
 }
@@ -127,7 +82,7 @@ async function orderedLines(src: string): Promise<string[]> {
 /** The canonical line multiset of one file, sorted. Exported for the tests that pin
  *  each formatter-insensitivity claim above against real reformatted input. */
 export async function canonicalLines(src: string): Promise<string[]> {
-  return (await orderedLines(src)).sort();
+  return orderedLines(src).sort();
 }
 
 /** How many members of `a` are not in `b`, counting duplicates. */
@@ -145,7 +100,8 @@ function countMissing(a: string[], b: string[]): number {
 
 export async function compareOwnedCopy(owned: string, reference: string): Promise<OwnedComparison> {
   if (owned === reference) return { verdict: "identical", localOnly: 0, referenceOnly: 0 };
-  const [ordA, ordB] = await Promise.all([orderedLines(owned), orderedLines(reference)]);
+  const ordA = orderedLines(owned);
+  const ordB = orderedLines(reference);
   const a = [...ordA].sort();
   const b = [...ordB].sort();
   const localOnly = countMissing(a, b);

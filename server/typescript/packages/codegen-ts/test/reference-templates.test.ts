@@ -16,7 +16,7 @@ describe("reference-templates reader", () => {
       "entity", "queries", "routes", "routes-hono", "barrel", "names", "rules-names", "contract-types", "service", "service-routes", "service-routes-hono", "report-export",
       "prompt-render", "output-parser", "extractor", "output-prompt", "render-helper",
       "requirement-tests", "cube-model", "prisma-schema", "contract-schema", "openapi", "callable", "trace-helper",
-      "shared-model", "docs", "api-docs", "requirements", "agent-docs", "metamodel-docs",
+      "shared-model", "api-docs", "requirements", "agent-docs", "metamodel-docs",
     ]);
   });
 

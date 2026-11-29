@@ -8,6 +8,11 @@
 // and the api surfaces cross-link — in PACKAGE layout, so `acme::shop` folds to
 // `acme/shop/...` and the api→model `..` math (4 levels up) is exercised.
 //
+// The model pages themselves are no longer emitted in TypeScript (the docs Markdown generator
+// was removed in 1.3.0), so the model → api hrefs are derived by the same relative-path math
+// the other surfaces use, which is what the committed manifest already records; the api pages
+// and their back-links to the model placement are still the real emit.
+//
 // The manifest is DERIVED FROM THE REAL TS EMIT (this port is the oracle). It is
 // generated once via `UPDATE_CONTRACT=1 bun test <this file>` (a golden-update
 // flag), inspected, and committed. On a normal run the test ASSERTS the live
@@ -20,7 +25,6 @@ import { dirname, join, posix as posixPath } from "node:path";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import type { GenContext } from "../../src/generator.js";
 import { apiDocsFile } from "../../src/generators/api-docs-file.js";
-import { docsFile } from "../../src/generators/docs-file.js";
 import type { OutputLayout } from "../../src/import-path.js";
 import { buildPkMap } from "../../src/pk-resolver.js";
 import { buildRelationMap } from "../../src/relation-resolver.js";
@@ -142,62 +146,22 @@ async function loadFixture() {
 	return res.root;
 }
 
-// The polyglot project case: the shared (TS-owned) model page DECLARES all five
-// native SDK surfaces, so every model entity page links each one. Only the api/ts
-// files are physically emitted here (the TS oracle); the other four surfaces are
-// emitted by their own ports' `docs` commands into the same tree, and each port's
-// runner asserts its slice against this manifest.
-const FIVE_SURFACES = [
-	{ label: "TypeScript", subDir: API_TS_SUBDIR },
-	{ label: "Java", subDir: API_JAVA_SUBDIR },
-	{ label: "C#", subDir: API_CSHARP_SUBDIR },
-	{ label: "Python", subDir: API_PYTHON_SUBDIR },
-	{ label: "Kotlin", subDir: API_KOTLIN_SUBDIR },
-];
-
-/** Emit the model surface + the api/ts surface (PACKAGE layout). The model page
- *  DECLARES all five api surfaces so it links each, even though only the api/ts
- *  files are physically emitted. */
-async function emit(): Promise<Emitted[]> {
+/** Emit the api/ts surface (PACKAGE layout), and name the units that are objects: a
+ *  template's model page carries no api links, so its model → api href is empty. */
+async function emit(): Promise<{ files: Emitted[]; objectNodes: Set<string> }> {
 	const root = await loadFixture();
 	const ctx = makeCtx(root, inputDir);
-	const model = (await docsFile({ apiSurfaces: FIVE_SURFACES }).generate(
-		ctx,
-	)) as Emitted[];
-	const tsApi = (await apiDocsFile({
+	const files = (await apiDocsFile({
 		subDir: API_TS_SUBDIR,
 		modelSurface: true,
 	}).generate(ctx)) as Emitted[];
-	return [...model, ...tsApi];
+	return { files, objectNodes: new Set(root.objects().map((o) => o.name)) };
 }
 
 // ── Link extraction (parse `[label](href)` lines) ────────────────────────────
 
 const MD_LINK_LABELLED = (label: string): RegExp =>
 	new RegExp(`\\[${label}\\]\\(([^)\\s]+)\\)`);
-
-/** From a model entity page, pull the api/ts + api/java hrefs out of the
- *  `**API reference:** [TypeScript](..) · [Java](..)` line. */
-function modelApiRefs(content: string): {
-	ts?: string;
-	java?: string;
-	csharp?: string;
-	python?: string;
-	kotlin?: string;
-} {
-	const tsHref = content.match(MD_LINK_LABELLED("TypeScript"))?.[1];
-	const javaHref = content.match(MD_LINK_LABELLED("Java"))?.[1];
-	const csHref = content.match(MD_LINK_LABELLED("C#"))?.[1];
-	const pyHref = content.match(MD_LINK_LABELLED("Python"))?.[1];
-	const ktHref = content.match(MD_LINK_LABELLED("Kotlin"))?.[1];
-	return {
-		...(tsHref !== undefined && { ts: tsHref }),
-		...(javaHref !== undefined && { java: javaHref }),
-		...(csHref !== undefined && { csharp: csHref }),
-		...(pyHref !== undefined && { python: pyHref }),
-		...(ktHref !== undefined && { kotlin: ktHref }),
-	};
-}
 
 /** From an api page, pull the model back-link out of the
  *  `**Model / metadata:** [<node>](..)` line. */
@@ -213,8 +177,7 @@ function resolveHref(fromPath: string, href: string): string {
 }
 
 async function buildManifest(): Promise<Manifest> {
-	const files = await emit();
-	const byPath = new Map(files.map((f) => [f.path, f]));
+	const { files, objectNodes } = await emit();
 
 	// Every api/ts per-unit page (excludes README / AGENT-API) names a documented
 	// unit. The page path is `api/ts/<pkgPath>/<Node>.md`.
@@ -239,10 +202,9 @@ async function buildManifest(): Promise<Manifest> {
 			const modelPath = placement;
 			const apiJavaPath = `${API_JAVA_SUBDIR}/${placement}`;
 
-			// model → api hrefs come straight off the model page's apiRefs line, when
-			// the model page is an ENTITY page (template model pages carry no apiRefs).
-			const modelFile = byPath.get(modelPath);
-			const refs = modelFile ? modelApiRefs(modelFile.content) : {};
+			// model → api hrefs: an object's model page links each surface; a template's
+			// model page carries no api links.
+			const isObject = objectNodes.has(node);
 
 			// api/ts → model back-link off the api page's `Model / metadata` line.
 			const apiTsToModel = apiModelRef(apiTsFile.content, node);
@@ -256,7 +218,7 @@ async function buildManifest(): Promise<Manifest> {
 				modelPath,
 			);
 			// model → api/java: relative path from the model page dir to the api/java
-			// page (the same rule docsFile's apiSurfaceHref uses).
+			// page (the rule apiSurfaceHref in docs-paths.ts uses).
 			const modelToApiJava = (() => {
 				const rel = posixPath.relative(
 					posixPath.dirname(modelPath),
@@ -281,6 +243,7 @@ async function buildManifest(): Promise<Manifest> {
 				const fromModel = rel.startsWith(".") ? rel : `./${rel}`;
 				return { apiPath, toModel, fromModel };
 			};
+			const ts = derivedSurface(API_TS_SUBDIR);
 			const cs = derivedSurface(API_CSHARP_SUBDIR);
 			const py = derivedSurface(API_PYTHON_SUBDIR);
 			const kt = derivedSurface(API_KOTLIN_SUBDIR);
@@ -293,11 +256,11 @@ async function buildManifest(): Promise<Manifest> {
 				apiCsharpPath: cs.apiPath,
 				apiPythonPath: py.apiPath,
 				apiKotlinPath: kt.apiPath,
-				modelToApiTs: refs.ts ?? "",
-				modelToApiJava: refs.java ?? modelToApiJava,
-				modelToApiCsharp: refs.csharp ?? cs.fromModel,
-				modelToApiPython: refs.python ?? py.fromModel,
-				modelToApiKotlin: refs.kotlin ?? kt.fromModel,
+				modelToApiTs: isObject ? ts.fromModel : "",
+				modelToApiJava,
+				modelToApiCsharp: cs.fromModel,
+				modelToApiPython: py.fromModel,
+				modelToApiKotlin: kt.fromModel,
 				apiTsToModel: apiTsToModel ?? "",
 				apiJavaToModel,
 				apiCsharpToModel: cs.toModel,
@@ -354,31 +317,20 @@ describe("api-docs cross-port layout contract (TS oracle)", () => {
 	// Per-unit assertions against the COMMITTED manifest (the contract).
 	describe("per-unit pages + cross-links exist where the contract says", () => {
 		// Emit lazily, once, shared across the per-unit cases.
-		let files: Emitted[];
-		let byPath: Map<string, Emitted>;
+		let byPath: Map<string, Emitted> | undefined;
 
 		for (const unit of manifest.units) {
 			it(`${unit.node}: pages land + links resolve per contract`, async () => {
-				if (files === undefined) {
-					files = await emit();
-					byPath = new Map(files.map((f) => [f.path, f]));
+				if (byPath === undefined) {
+					byPath = new Map((await emit()).files.map((f) => [f.path, f]));
 				}
 
-				// Model page exists at modelPath; api/ts page exists at apiTsPath.
-				const modelFile = byPath.get(unit.modelPath);
+				// The api/ts page exists at apiTsPath.
 				const apiTsFile = byPath.get(unit.apiTsPath);
-				expect(modelFile, `model page ${unit.modelPath}`).toBeDefined();
 				expect(apiTsFile, `api/ts page ${unit.apiTsPath}`).toBeDefined();
 
-				// Entity model pages carry the apiRefs line (template model pages don't).
+				// Object model pages link each api surface (template model pages don't).
 				const isEntity = unit.modelToApiTs !== "";
-				if (isEntity) {
-					const refs = modelApiRefs(modelFile!.content);
-					expect(refs.ts, `${unit.node} model→api/ts`).toBe(unit.modelToApiTs);
-					expect(refs.java, `${unit.node} model→api/java`).toBe(
-						unit.modelToApiJava,
-					);
-				}
 
 				// api/ts page's model back-link == apiTsToModel.
 				const back = apiModelRef(apiTsFile!.content, unit.node);

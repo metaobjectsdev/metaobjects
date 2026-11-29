@@ -1,5 +1,5 @@
 import { flatSurfaceFields } from "../flattened.js";
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import { MetaField, MetaObject } from "@metaobjectsdev/metadata";
 import {
@@ -199,10 +199,10 @@ function filterRuleLiteral(rule: FilterAllowlistRule): string {
   return `${out} }`;
 }
 
-export function renderFilterAllowlist(entity: MetaObject, exclude?: string, ctx?: RenderContext): Code {
+export function renderFilterAllowlist(entity: MetaObject, exclude?: string, ctx?: RenderContext): Frag {
   const w = new TsWriter();
   writeFilterAllowlist(w, entity, exclude, ctx);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write `<Entity>FilterAllowlist` into `w`, importing its type. */
@@ -245,10 +245,10 @@ export function sortAllowlistRules(
     });
 }
 
-export function renderSortAllowlist(entity: MetaObject, exclude?: string, ctx?: RenderContext): Code {
+export function renderSortAllowlist(entity: MetaObject, exclude?: string, ctx?: RenderContext): Frag {
   const w = new TsWriter();
   writeSortAllowlist(w, entity, exclude, ctx);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write `<Entity>SortAllowlist` into `w`, importing its type. */

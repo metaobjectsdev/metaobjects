@@ -265,10 +265,14 @@ export function defaultRequirementTestFilter(r: RequirementView): boolean {
 
 const DIGEST_VERSION = "requirement-digest/v1";
 
+/** The line feed that separates the digest's fields. These are bytes of a hash input, a persisted
+ *  fingerprint, not the layout of a generated file, so they are not written through a writer. */
+const FIELD_BREAK = String.fromCharCode(10);
+
 /** `<name> <byte length>\n<value>\n` — length-prefixed, so no value can be confused
  *  with the field that follows it, whatever it contains. */
 function digestField(name: string, value: string): string {
-  return `${name} ${Buffer.byteLength(value, "utf8")}\n${value}\n`;
+  return `${name} ${Buffer.byteLength(value, "utf8")}${FIELD_BREAK}${value}${FIELD_BREAK}`;
 }
 
 /**
@@ -284,18 +288,18 @@ export function requirementDigest(node: MetaRequirement): string {
   // attr() RESOLVES in TypeScript (ADR-0039): the digest is over the effective claim.
   const prose = (name: string): string => {
     const v = node.attr(name);
-    return typeof v === "string" ? v.replace(/\r\n?/g, "\n") : "";
+    return typeof v === "string" ? v.replace(/\r\n?/g, FIELD_BREAK) : "";
   };
   const level = node.level();
   const refs = node.implementedBy();
   const text =
-    `${DIGEST_VERSION}\n` +
+    `${DIGEST_VERSION}${FIELD_BREAK}` +
     digestField("subType", node.subType) +
     digestField("level", level === undefined ? "" : String(level)) +
     digestField("status", node.status() ?? "") +
     digestField("statement", prose(REQUIREMENT_ATTR_STATEMENT)) +
     digestField("counterexample", prose(REQUIREMENT_ATTR_COUNTEREXAMPLE)) +
-    `implementedBy ${refs.length}\n` +
+    `implementedBy ${refs.length}${FIELD_BREAK}` +
     refs.map((r) => digestField("ref", r)).join("");
   return createHash("sha256").update(text, "utf8").digest("hex");
 }

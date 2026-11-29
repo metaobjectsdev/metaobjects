@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { runGen } from "../../src/runner.js";
 import { defineConfig } from "../../src/metaobjects-config.js";
-import { docsFile } from "../../src/generators/docs-file.js";
+import { agentDocsFile } from "../../src/generators/agent-docs-file.js";
 import { apiDocsFile } from "../../src/generators/api-docs-file.js";
 import { entityFile } from "../../src/generators/entity-file.js";
 import { routesFile } from "../../src/generators/routes-file.js";
@@ -46,7 +46,7 @@ async function run(names: [string, string], generators: Parameters<typeof define
 describe("the collision refusal follows the wired generators", () => {
   test("a docs-only run refuses neither a module-name nor a route collision", async () => {
     // Address / Addresses claim one pluralized name AND one REST segment ("addresses").
-    await run(["Address", "Addresses"], [docsFile(), apiDocsFile()]);
+    await run(["Address", "Addresses"], [agentDocsFile(), apiDocsFile()]);
   });
 
   test("module names are checked when the entity modules are wired", async () => {

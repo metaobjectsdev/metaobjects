@@ -1,8 +1,7 @@
 // The docs site as a generator (`docsSiteFile()`, ADR-0034 Amendment 9; `meta docs --site`
-// until 1.1.0). The default site, the model explorer, reads the model `meta gen` loaded; the
-// classic site loads it again with a loader of its own, over whole source directories. Either
-// way these cases hold it to the project's own providers, every declared source directory, and
-// output that depends on the model alone.
+// until 1.1.0). The site, the model explorer, reads the model `meta gen` loaded. These cases
+// hold it to the project's own providers, every declared source directory, and output that
+// depends on the model alone.
 import { describe, test, expect, afterEach } from "bun:test";
 import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -116,15 +115,6 @@ describe("meta gen with docsSiteFile()", () => {
     const html = await readFile(join(root, "docs-out", "site", "map.html"), "utf8");
     expect(html).not.toContain("cdn.jsdelivr.net");
     expect(html).toContain('<script src="/vendor/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>');
-  });
-
-  test("docsSiteFile({ site: \"classic\", assetBase }) points the classic chrome at that base", async () => {
-    const cfg = config("").replace(`docsSiteFile({ output: "static" })`, `docsSiteFile({ site: "classic", assetBase: "/vendor/npm" })`);
-    const root = await project(META, cfg);
-    expect(await run(["gen", "--cwd", root])).toBe(0);
-    const html = await readFile(join(root, "docs-out", "site", "index.html"), "utf8");
-    expect(html).not.toContain("cdn.jsdelivr.net");
-    expect(html).toContain('<script src="/vendor/npm/mermaid@11/dist/mermaid.min.js"></script>');
   });
 
   test("two declared sources sharing a basename are both in the site", async () => {

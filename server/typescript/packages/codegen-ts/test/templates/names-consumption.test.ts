@@ -8,7 +8,7 @@
 // is what proves the change is additive.
 //
 // Both arms run through `runGen`, not through a hand-built RenderContext, so the whole
-// chain is under test: namesFile()'s `emitsNames` marker → the runner's aggregation →
+// chain is under test: namesFile()'s `provides.names` declaration → the runner's aggregation →
 // ResolvedGenConfig.includeNames + RenderContext.includeNames → the template.
 import { describe, test, expect, beforeEach, afterEach, setDefaultTimeout } from "bun:test";
 import { COMPILE_TEST_TIMEOUT_MS } from "../compile-timeout.js";

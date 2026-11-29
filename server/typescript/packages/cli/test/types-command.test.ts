@@ -71,8 +71,11 @@ describe("#357 every registered view subtype is findable", () => {
 
   test("kind-1 vocabulary is marked as pending elsewhere, not as outside the contract", async () => {
     const out = await run(["--type", "view", "--kind", "subtype", "--limit", "0"]);
-    // Both are cross-port; only TypeScript implements `view.text` so far.
-    expect(out).toMatch(/view\.text .*\[ts; pending elsewhere\]/);
+    // The generic controls are language-specific (the TypeScript client tier acts on them).
+    expect(out).toMatch(/view\.text .*\[ts-only\]/);
+    const origin = await run(["origin.function", "--limit", "0"]);
+    // Cross-port, implemented so far in C#, Python and TypeScript.
+    expect(origin).toMatch(/origin\.function .*\[csharp\+python\+ts; pending elsewhere\]/);
     expect(out).not.toMatch(/view\.currency .*pending elsewhere/);
     expect(out).toContain("every port loads and type-checks it, the others do not act on it yet");
     expect(out).not.toContain("does not carry it");
@@ -233,8 +236,9 @@ describe("meta types --format", () => {
   test("the legend's markers become FIELDS, not text appended to a name", async () => {
     const doc = await json(["--type", "view", "--kind", "subtype", "--limit", "0"]);
     const byName = (n: string) => doc.matches.find((m: any) => m.name === n);
-    // Cross-port vocabulary only TypeScript implements so far.
-    expect(byName("view.text").implementedIn).toEqual(["typescript"]);
+    // Language-specific: the TypeScript client tier acts on it, never pending elsewhere.
+    expect(byName("view.text").implementedIn).toBeUndefined();
+    expect(byName("view.text").ports).toEqual(["typescript"]);
     expect(byName("view.currency").implementedIn).toBeUndefined();
     expect(byName("view.base").sharedRoot).toBe(true);
     // `tsOnly` is deprecated: still emitted through 1.3.x, derived from implementedIn.
@@ -246,22 +250,24 @@ describe("meta types --format", () => {
 
   test("kind-1 and kind-2 vocabulary are marked in text and carried in JSON", async () => {
     const text = await run(["object.entity", "--limit", "0"]);
-    expect(text).toContain("[java; pending elsewhere]");
+    // @object is language-specific now (ports), so no row of the entity is marked pending.
+    expect(text.split("\n").filter((l) => l.startsWith("object.entity") && l.includes("pending elsewhere"))).toEqual([]);
     expect(text).toContain("[java+kotlin]");
     expect(text).not.toContain("[java-only]");
     expect(text).not.toContain("[csharp-only]");
     expect(text).not.toContain("[ts-only]");
     const doc = await json(["object.entity", "--kind", "attr", "--limit", "0"]);
     const attr = (n: string) => doc.matches.find((m: any) => m.name === `object.entity @${n}`);
-    expect(attr("object").implementedIn).toEqual(["java"]);
-    // Implemented in Java only, so the deprecated derived `tsOnly` is false.
+    expect(attr("object").implementedIn).toBeUndefined();
+    expect(attr("object").ports).toEqual(["java", "kotlin"]);
+    // Not a TypeScript-only attr, so the deprecated derived `tsOnly` is false.
     expect(attr("object").tsOnly).toBe(false);
     expect(attr("objectAdapter").ports).toEqual(["java", "kotlin"]);
     // Implemented in every port, so it carries no implementedIn.
     expect(attr("collectionName").implementedIn).toBeUndefined();
     // A view's attr inherits its type's kind-1 marking.
     const img = await json(["view.image", "--kind", "attr", "--limit", "0"]);
-    expect(img.matches.find((m: any) => m.name === "view.image @accept").implementedIn).toEqual(["typescript"]);
+    expect(img.matches.find((m: any) => m.name === "view.image @accept").ports).toEqual(["typescript"]);
   });
 
   test("a closed-enum attr carries its allowed values", async () => {

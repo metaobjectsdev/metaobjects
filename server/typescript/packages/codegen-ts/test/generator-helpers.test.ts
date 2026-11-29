@@ -64,9 +64,9 @@ describe("oncePerRun helper", () => {
 });
 
 describe("Generator interface — target fields", () => {
-  test("accepts optional target + emitsEntityModule", () => {
-    const g: Generator = { name: "x", generate: async () => [], target: "web", emitsEntityModule: true };
+  test("accepts optional target + provides", () => {
+    const g: Generator = { name: "x", generate: async () => [], target: "web", provides: { entityModule: true } };
     expect(g.target).toBe("web");
-    expect(g.emitsEntityModule).toBe(true);
+    expect(g.provides?.entityModule).toBe(true);
   });
 });

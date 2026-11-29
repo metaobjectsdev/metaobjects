@@ -23,6 +23,10 @@ documentation attributes are omitted here (see [providers.md](../providers.md)).
 **Implemented in:** {{{implementedIn}}} so far — every port loads and type-checks it; the others do not act on it yet.
 
 {{/hasImplementedIn}}
+{{#hasPorts}}
+**Language-specific to:** {{{ports}}} — every port loads and type-checks it; only {{{ports}}} act on it, so it is never pending elsewhere.
+
+{{/hasPorts}}
 {{#hasRules}}
 **Rules:** {{{rules}}}
 

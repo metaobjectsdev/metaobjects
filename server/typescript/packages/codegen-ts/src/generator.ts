@@ -215,14 +215,6 @@ export interface Generator {
   provides?: GeneratorProvides;
   /** Named output target (registry key). Defaults to "default". */
   target?: string;
-  /** Marks the generator that produces entity modules — the runner uses its
-   *  target as the entity-module target for cross-target import resolution, and
-   *  aggregates it into `ctx.config.includeEntityModule`, which the api reference reads
-   *  to document the model, its Zod schemas and its `relations()` only when something
-   *  emits them. A copy ejected before the marker is matched by its name. *
-   *  @deprecated Declare `provides: { entityModule: true }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsEntityModule?: boolean;
   /** FR-038 §8 — declare the output namespace this generator exclusively owns.
    *  A full `meta gen` run already removes every file it recorded writing in a
    *  target directory and no generator emits any more, refusing any edited by hand
@@ -262,42 +254,6 @@ export interface Generator {
    * next `meta gen` regenerate instead of skipping.
    */
   readsMetadataSources?: boolean;
-  /** Marks the OPT-IN Hono routes generator (routesFileHono). The runner
-   *  aggregates this across the active suite into `ctx.config.includeHonoRoutes`,
-   *  so a generator that documents the API surface (api-docs) can AUTO-DETECT
-   *  that Hono routes are actually being emitted and document them — rather than
-   *  silently omitting the Hono CRUD registrars whenever the variant is wired. *
-   *  @deprecated Declare `provides: { routes: { framework: "hono" } }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsHonoRoutes?: boolean;
-  /** Marks a generator that mounts the CRUD routes (`routesFile`, `routesFileHono`) and carries
-   *  the `expose` option it was built with. The runner aggregates it across the suite
-   *  (`runRoutesExpose`), per surface (a `emitsHonoRoutes` generator is the Hono one), so the API docs list the verbs each routes file actually mounts, not all five.
-   *  Absent `expose` means every verb. A copy ejected before this marker existed needs
-   *  `meta eject routes --force` (or the same one-line addition) to be honoured. *
-   *  @deprecated Declare `provides: { routes: { framework, expose, filter } }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  mountsRoutes?: {
-    readonly expose?: ExposeOption;
-    /** The generator's own `filter` option (not its built-in gates): an entity it rejects is
-     *  mounted nowhere, so the API docs list none of its routes. */
-    readonly filter?: (entity: MetaObject) => boolean;
-  };
-  /** Marks a generator that writes the per-object model pages and their index (`docsFile()`).
-   *  The runner reads it, per target, to tell an api reference generator in the same target
-   *  that there are model pages to link back to (`ctx.docs.modelPages`). It changes nothing
-   *  about whether or where this generator runs: the list decides that, as for every
-   *  generator (ADR-0034 Amendment 9). An owned copy keeps it. *
-   *  @deprecated Declare `provides: { modelDocs: true }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsModelDocs?: boolean;
-  /** Marks a generator that writes the api reference pages (`apiDocsFile()`), with the
-   *  directory under its target they go in. The runner reads it, per target, so the model
-   *  pages in the same target link to them (`ctx.docs.apiSurfaces`). Like `emitsModelDocs`,
-   *  a cross-link fact only. *
-   *  @deprecated Declare `provides: { apiDocs: { subDir } }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsApiDocs?: { readonly subDir: string };
   /** Marks a generator that reads the files the rest of the run generated
    *  (`ctx.runOutput`). The runner runs every marked generator after every unmarked one,
    *  in declared order, so the list it reads is complete. */
@@ -310,44 +266,6 @@ export interface Generator {
    * pages must land on a file and an anchor this run (or the disk) holds.
    */
   checkRunOutput?: (run: RunOutputCheck) => readonly string[];
-  /** §A6 — marks the generator that emits the <Entity>Names artifact. The runner
-   *  aggregates this across the suite into ResolvedGenConfig.includeNames, which the
-   *  entity generator reads to decide whether it may reference those constants.
-   *  Same mechanism as emitsHonoRoutes/includeHonoRoutes. *
-   *  @deprecated Declare `provides: { names: true }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsNames?: boolean;
-  /** Marks the `report-export` generator. The runner aggregates it, per target (as `emitsNames`),
-   *  into `ctx.config.includeReportExport` / `RenderContext.includeReportExport`, which the routes
-   *  generators read to emit the `format` branch on a report list route. Without a marked
-   *  generator in the route file's target the routes are byte-identical to before export existed. *
-   *  @deprecated Declare `provides: { reportExport: true }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsReportExport?: boolean;
-  /** Marks the generator that writes the `<Entity>.queries.ts` data-access modules
-   *  (`queriesFile()`). The runner aggregates it across the run into
-   *  `ctx.config.includeQueries`, which the api reference reads to document the query helpers
-   *  only when something emits them. A copy ejected before the marker is matched by its name. *
-   *  @deprecated Declare `provides: { queries: true }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsQueries?: boolean;
-  /** Marks a generator that emits a CLIENT UI artifact — a form, a hook, a grid or
-   *  its columns. The runner aggregates it across the suite into
-   *  ResolvedGenConfig.includeUiTier, which `agent/ui.md` reads to decide whether
-   *  there is a UI tier to describe at all.
-   *
-   *  This exists because the page's gate was metadata-only (`servesReadApi`), which
-   *  answers "could a UI be generated for this object?" and never "does this run
-   *  generate one?". A project with `generators: []` got a confident page naming
-   *  endpoints nothing serves and forms nothing emits — to an audience explicitly
-   *  told to read it BEFORE touching a tier. Whether an artifact exists is a
-   *  GENERATOR fact; no metadata predicate can answer it.
-   *
-   *  Run-scoped, like emitsHonoRoutes and unlike emitsNames: the page asks "is this
-   *  surface in the run?", not "does it land in my target?". *
-   *  @deprecated Declare `provides: { uiTier: true }` instead (ADR-0034 Amendment 12). Still read, through
-   *  {@link providesOf}, so an owned copy that sets it keeps working. */
-  emitsUiTier?: boolean;
 }
 
 /**
@@ -375,11 +293,7 @@ export interface GeneratorProvides {
   /** A client UI artifact: a form, a hook, a grid or its columns. `agent/ui.md` describes a UI
    *  tier only when the run provides one. */
   readonly uiTier?: boolean;
-  /** The per-object model pages and their index. An api reference in the same target links to
-   *  them. */
-  readonly modelDocs?: boolean;
-  /** The api reference pages, in `subDir` under the generator's target. The model pages in the
-   *  same target link to them. */
+  /** The api reference pages, in `subDir` under the generator's target. */
   readonly apiDocs?: { readonly subDir: string };
 }
 
@@ -393,32 +307,44 @@ export interface GeneratorRoutes {
 }
 
 /**
- * What a generator provides: its {@link Generator.provides} declaration, with the deprecated
- * single-purpose markers an owned copy ejected before the declaration still sets folded in. The
- * one reader of both; every consumer asks this.
+ * What a generator provides: its {@link Generator.provides} declaration, with every boolean key
+ * settled to `true` or `false`. The one reader; every consumer asks this.
  */
 export function providesOf(g: Generator): GeneratorProvides {
   const p = g.provides ?? {};
-  const legacyRoutes: GeneratorRoutes | undefined =
-    g.mountsRoutes !== undefined || g.emitsHonoRoutes === true
-      ? {
-          framework: g.emitsHonoRoutes === true ? "hono" : "fastify",
-          ...(g.mountsRoutes?.expose !== undefined && { expose: g.mountsRoutes.expose }),
-          ...(g.mountsRoutes?.filter !== undefined && { filter: g.mountsRoutes.filter }),
-        }
-      : undefined;
-  const routes = p.routes ?? legacyRoutes;
-  const apiDocs = p.apiDocs ?? g.emitsApiDocs;
   return {
-    entityModule: p.entityModule === true || g.emitsEntityModule === true,
-    queries: p.queries === true || g.emitsQueries === true,
-    names: p.names === true || g.emitsNames === true,
-    reportExport: p.reportExport === true || g.emitsReportExport === true,
-    uiTier: p.uiTier === true || g.emitsUiTier === true,
-    modelDocs: p.modelDocs === true || g.emitsModelDocs === true,
-    ...(routes !== undefined && { routes }),
-    ...(apiDocs !== undefined && { apiDocs }),
+    entityModule: p.entityModule === true,
+    queries: p.queries === true,
+    names: p.names === true,
+    reportExport: p.reportExport === true,
+    uiTier: p.uiTier === true,
+    ...(p.routes !== undefined && { routes: p.routes }),
+    ...(p.apiDocs !== undefined && { apiDocs: p.apiDocs }),
   };
+}
+
+/**
+ * The single-purpose markers a generator declared before `provides` (ADR-0034 Amendment 12),
+ * removed in 1.3.0, each with what replaces it. A generator that still sets one is an owned copy
+ * from 1.2 or earlier; the runner refuses it by name rather than run it with the fact it declares
+ * silently ignored ({@link removedGeneratorMarkers}).
+ */
+export const REMOVED_GENERATOR_MARKERS: Readonly<Record<string, string>> = {
+  emitsEntityModule: "provides: { entityModule: true }",
+  emitsQueries: "provides: { queries: true }",
+  emitsNames: "provides: { names: true }",
+  emitsReportExport: "provides: { reportExport: true }",
+  emitsUiTier: "provides: { uiTier: true }",
+  emitsHonoRoutes: 'provides: { routes: { framework: "hono" } }',
+  mountsRoutes: 'provides: { routes: { framework: "fastify", expose, filter } }',
+  emitsApiDocs: "provides: { apiDocs: { subDir } }",
+  emitsModelDocs: "nothing (the docs Markdown generator it marked was removed in 1.3.0)",
+};
+
+/** The removed markers `g` still sets, in {@link REMOVED_GENERATOR_MARKERS} order. */
+export function removedGeneratorMarkers(g: Generator): string[] {
+  const own = g as unknown as Record<string, unknown>;
+  return Object.keys(REMOVED_GENERATOR_MARKERS).filter((k) => own[k] !== undefined);
 }
 
 export type GeneratorFactory<TOpts = void> = TOpts extends void

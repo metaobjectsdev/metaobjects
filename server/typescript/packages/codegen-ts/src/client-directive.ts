@@ -10,6 +10,8 @@
 // Why this is a config knob and not metadata, and why it defaults OFF, is on
 // `MetaobjectsGenConfig.clientDirective`.
 
+import { CodeWriter } from "./writer/code-writer.js";
+
 /** The directive itself. Double-quoted to match the emitted code's own quote style. */
 export const CLIENT_DIRECTIVE = '"use client";';
 
@@ -32,5 +34,7 @@ export function withClientDirective(body: string, enabled: boolean): string {
   // Tolerate either quote style when checking, so an adopter's own `'use client'`
   // is not doubled — but always EMIT the canonical form.
   if (/^\s*['"]use client['"];?/.test(body)) return body;
-  return `${CLIENT_DIRECTIVE}\n\n${body}`;
+  const w = new CodeWriter();
+  w.line(CLIENT_DIRECTIVE).blank().verbatim(body);
+  return w.toString();
 }

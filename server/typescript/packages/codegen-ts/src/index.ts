@@ -10,7 +10,7 @@ export type { Generator, GenContext, EmittedFile, GeneratorFactory, RunOutputFil
 export { perEntity, perPackage, perModel, oncePerRun, selectedEntities } from "./generator.js";
 // The one aggregation of the UI-tier markers, Hono routes and the routes' `expose` option:
 // the run's own answers to "does this run emit a UI tier?" and "which verbs are mounted?".
-export { runEmitsUiTier, runEmitsHonoRoutes, runRoutesExpose, UI_TIER_GENERATOR_NAMES } from "./ui-tier-gate.js";
+export { runEmitsUiTier, runEmitsHonoRoutes, runRoutesExpose } from "./ui-tier-gate.js";
 
 // SP-1 declarative Mustache template-codegen — scope walks, neutral data dict,
 // output-pattern, and the JSON template-spec the CLI ports reuse.
@@ -54,14 +54,14 @@ export {
   stableNameIndex,
 } from "./catalog-gates.js";
 
-export type { MetaobjectsGenConfig, NormalizedMetaobjectsGenConfig, ResolvedGenConfig, Dialect, ExtStyle, ColumnNamingStrategy, MetaDataTypeProvider, NamingStrategies, GeneratorSpec, ApiSurface, VerifyConfig, Orm } from "./metaobjects-config.js";
+export type { MetaobjectsGenConfig, NormalizedMetaobjectsGenConfig, ResolvedGenConfig, Dialect, ExtStyle, ColumnNamingStrategy, MetaDataTypeProvider, NamingStrategies, GeneratorSpec, VerifyConfig, Orm } from "./metaobjects-config.js";
 export { defineConfig, normalizeConfig, resolveGenerators, removedGeneratorMessage, resolveOrm, ORMS, ORM_DRIZZLE, ORM_PRISMA, DRIZZLE_BOUND_GENERATORS } from "./metaobjects-config.js";
 // The dialect every generator falls back to when a config declares none, and where a
 // project's documentation goes when it has not chosen (`targets.docs`).
 export { DEFAULT_DIALECT, DEFAULT_DOCS_DIR } from "./metaobjects-config.js";
 // The facts the documentation generators of one target agree on (ADR-0034 Amendment 9).
 export { DOCS_TARGET_NAME } from "./docs-run.js";
-export type { DocsRunFacts, DocsApiSurface } from "./docs-run.js";
+export type { DocsRunFacts } from "./docs-run.js";
 // The runner's own "does this model need a dialect?" guard. The agent schema page asks it
 // rather than defaulting, because DEFAULT_DIALECT is inert and a DB project with no dialect is
 // one `meta gen` REFUSES — documenting it as sqlite states an answer the toolchain never gave.
@@ -112,9 +112,6 @@ export { CodegenError } from "./errors.js";
 export { GENERATED_HEADER, GENERATED_EDIT_NOTE, NAMES_FILE_SUFFIX, DEFAULT_OUT_DIR, RETIRED_CODEGEN_ATTRS, sidecarLine, type RetiredCodegenAttr } from "./constants.js";
 export { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
 
-// Kept so a generator copied out in 1.2 still loads; generation runs no formatter (format.ts).
-export { formatTs } from "./format.js";
-
 export { pluralize, columnNameFromField, tableNameFromEntity, viewNameFromProjection, routesHandlerName, hookListNameSegment } from "./naming.js";
 // ADR-0034 Amendment 4 — what a generator written FROM SCRATCH needs beyond the node
 // accessors: the engine's own case helpers, the enum members, the package-aware target of an
@@ -145,11 +142,10 @@ export {
 } from "./docs-paths.js";
 export type { DocPageNode, DocPagePlacement } from "./docs-paths.js";
 
-// The documentation generators' shared path math. `docsFile()` and `apiDocsFile()` are served
-// from `/generators`; an owned (ejected) copy holds their page builders and renderers too.
+// The documentation generators' shared path math. `apiDocsFile()` is served from
+// `/generators`; an owned (ejected) copy holds its page builders and renderers too.
 export { apiSurfaceHref, surfaceCrossHref } from "./docs-paths.js";
 export { renderDocPage } from "./render-engine/doc-page.js";
-export { renderMermaidErBlock } from "./templates/mermaid-er.js";
 export { buildApiModel, buildApiModelForRun } from "./generators/api-model.js";
 export type { ApiModel, ApiModelContext, ApiUnitDoc } from "./generators/api-model.js";
 export { renderAgentApi, renderApiIndex, renderEntityApiPage } from "./generators/api-doc-render.js";
@@ -157,7 +153,7 @@ export { renderAgentApi, renderApiIndex, renderEntityApiPage } from "./generator
 export { isProjection, isWriteThrough } from "./projection/projection-detector.js";
 export { isAbstract, emitsInstanceArtifacts, emitsWriteArtifacts } from "./instance-artifacts.js";
 // The UI tier asks THESE — "is there an endpoint?" — never the storage predicates.
-export { hasGeneratedForm, hasItemRoute, decimalColumnsMembers, paginationMembers, knownFieldsMembers, knownFieldNames, readOnlyMountMembers, writeDeniedColumnsMembers, decimalColumnsLine, paginationLine, knownFieldsLine, writeDeniedColumnsLine, isCredentialField, decimalFieldNames, itemRouteField, restPath, servesClientHooks, servesClientTier, servesReadApi, servesWriteApi } from "./api-surface.js";
+export { hasGeneratedForm, hasItemRoute, decimalColumnsMembers, paginationMembers, knownFieldsMembers, knownFieldNames, readOnlyMountMembers, idColumnMembers, writeDeniedColumnsMembers, decimalColumnsLine, paginationLine, knownFieldsLine, writeDeniedColumnsLine, isCredentialField, decimalFieldNames, itemRouteField, restPath, servesClientHooks, servesClientTier, servesReadApi, servesWriteApi } from "./api-surface.js";
 // #356 — every emitter selects a field's view by the SURFACE it renders, never by
 // declaration position. An owned generator (FR-040) composing the render layer must
 // use this too, or it reinstates the order-dependence in its own copy.
@@ -205,23 +201,9 @@ export { renderSharedEnumsFile, SHARED_ENUMS_BASENAME } from "./templates/enums-
 export { resolveReferenceRoot, readReferenceTemplate, REFERENCE_GENERATOR_NAMES, makeReferenceReader } from "./reference-templates.js";
 export type { ReferenceGeneratorName } from "./reference-templates.js";
 
-// Code-printing primitives (src/poet.ts, a vendored copy of ts-poet's printer; this package
-// no longer depends on ts-poet). Generators compose a `Code` with these, and the printer
-// recognises nested Code/Import placeholders by `instanceof`, so a Code built by this
-// package's render* primitives is only recognised by a `code`/`joinCode` from the SAME
-// physical module. An owned generator imports them from here or from the engine entry, never
-// from a second copy. Before the printer was vendored, a bare "ts-poet" import in the
-// project tree did exactly that and split the class identity: every cross-boundary section
-// was then printed standalone with its own import header (duplicate `import { eq } from
-// "drizzle-orm"`, TS2300 on the adopter's first tsc). `meta gen` still points a bare
-// "ts-poet" import in an older scaffold at the engine entry. Gated by
-// cli/test/gen-split-tree-single-import.test.ts.
-export { code, imp, joinCode } from "./poet.js";
-export type { Code } from "./poet.js";
-
 // The code writer (ADR-0063): generators say what a line contains, the writer decides where
-// it sits. No formatter runs over its output. `TsWriter` accepts the `Code` fragments above,
-// so a generator can move to it one function at a time.
+// it sits. No formatter runs over its output. `TsWriter` accepts fragments (`frag`,
+// `importName`, `importType`), collecting the imports they carry.
 export {
   CodeWriter,
   flat,
@@ -246,6 +228,7 @@ export {
   TsWriter,
   type TsWriterOptions,
 } from "./writer/ts-writer.js";
+export { Frag, frag, importName, importType, joinFrags, Needs, TsImport } from "./writer/ts-fragment.js";
 export { YamlWriter, type YamlWriterOptions } from "./writer/yaml-writer.js";
 
 export {
@@ -263,14 +246,6 @@ export {
   writeReverseFinderFns,
   reverseFksFor,
   useSchemaInputType,
-  renderFindByIdFn,
-  renderListFn,
-  renderCreateFn,
-  renderInsertPreservingFn,
-  renderUpdateFn,
-  renderDeleteByIdFn,
-  renderReverseFinderFns,
-  schemaInputType,
 } from "./templates/queries.js";
 export {
   getPkInfo,
@@ -378,8 +353,7 @@ export {
 } from "./templates/trace-helper.js";
 
 // Template-driven codegen (rc.12). Factory + framework Provider for adopters
-// who want to wire their own templateGenerator instances. The default
-// docsFile() uses this internally.
+// who want to wire their own templateGenerator instances.
 export {
   templateGenerator,
   type TemplateGeneratorOpts,
@@ -392,17 +366,6 @@ export {
   frameworkTemplatesProvider,
   projectProvider,
 } from "./render-engine/framework-provider.js";
-export type {
-  EntityDocData,
-  StorageFieldDoc,
-  IdentityDoc,
-  RelationshipDoc,
-  UsedByDoc,
-  ConstraintRow,
-} from "./generators/docs-data.js";
-export { buildEntityDocData } from "./generators/docs-data-builder.js";
-export type { TemplateDocData, TemplateOutputPart } from "./generators/template-doc-data.js";
-export { buildTemplateDocData } from "./generators/template-doc-builder.js";
 
 // FR-038 — requirement-derived test stubs.
 //

@@ -5,16 +5,16 @@
 // agent form). It is a thin wiring layer: it REUSES, without re-derivation,
 //   • Task-1's buildApiModel() — the accurate-by-construction IR, and
 //   • Task-2's renderEntityApiPage / renderApiIndex / renderAgentApi renderers,
-//   • the shared docs-paths placement (collision-safe, layout-aware) that
-//     docsFile() uses — so multi-package models never silently overwrite a page.
+//   • the shared docs-paths placement (collision-safe, layout-aware), so
+//     multi-package models never silently overwrite a page.
 //
 // Output (all under `api/` in the `docs` target, unless `subDir` / `target` say otherwise):
 //   • one `<Node>.md` per entity + template.output unit (the human page),
 //   • `README.md` — the consolidated human index (GitHub treats it as landing),
 //   • `AGENT-API.md` — the token-frugal agent form.
 //
-// Unlike `docs` (the language-neutral model pages), `api-docs` is NATIVE: it documents what
-// this port's generators emit. Like every generator it runs when the project lists it, and
+// Unlike the language-neutral docs (the explorer, the agent pages), `api-docs` is NATIVE: it
+// documents what this port's generators emit. Like every generator it runs when the project lists it, and
 // only then (ADR-0034 Amendment 9).
 //
 // THE POINTER. The always-on file `meta init` writes (`.metaobjects/AGENTS.md`) names this file
@@ -58,10 +58,9 @@ export interface ApiDocsFileOpts {
   subDir?: string;
   /** Where the model pages are hosted when they are not written beside these, so each api
    *  page links back to `<modelBaseUrl>/<its model page>`. ABSENT: an api page links to its
-   *  model page when `docsFile()` writes to the same target, and to none otherwise. */
+   *  model page only when `modelSurface` is set. */
   modelBaseUrl?: string;
-  /** Whether each api page links back to its model page beside it. Default: whether
-   *  `docsFile()` writes to the same target in this run (`ctx.docs.modelPages`). */
+  /** Whether each api page links back to a model page of your own beside it. Default `false`. */
   modelSurface?: boolean;
 }
 
@@ -78,9 +77,9 @@ export const apiDocsFile = function apiDocsFile(opts?: ApiDocsFileOpts): Generat
       const layout = DOCS_PAGE_LAYOUT;
 
       // Whether each page links back to its model page: the model pages are hosted
-      // elsewhere (`modelBaseUrl`), or `docsFile()` writes them to this same target.
+      // elsewhere (`modelBaseUrl`), or the project writes its own beside these (`modelSurface`).
       const modelBaseUrl = opts?.modelBaseUrl?.replace(/\/$/, "");
-      const modelSurface = opts?.modelSurface ?? ctx.docs?.modelPages ?? false;
+      const modelSurface = opts?.modelSurface ?? false;
       const indexFilename = `${apiDir}/README.md`;
       const agentFilename = `${apiDir}/AGENT-API.md`;
 
@@ -91,7 +90,7 @@ export const apiDocsFile = function apiDocsFile(opts?: ApiDocsFileOpts): Generat
       // behind on one.
       const model = buildApiModelForRun(ctx);
 
-      // Track (path, fqn) for the SAME hard collision backstop docsFile() uses —
+      // Track (path, fqn) for the hard collision backstop —
       // two units that resolve to one path (flat, cross-package short-name clash)
       // throw rather than silently overwrite.
       const placements: DocPagePlacement[] = [];
@@ -129,7 +128,7 @@ export const apiDocsFile = function apiDocsFile(opts?: ApiDocsFileOpts): Generat
       }
 
       // Hard backstop against silent overwrite (ALL layouts): throw naming both
-      // colliding FQNs + the path. Same guard docsFile() reuses.
+      // colliding FQNs + the path.
       assertNoDuplicateDocPaths(placements);
 
       return files;

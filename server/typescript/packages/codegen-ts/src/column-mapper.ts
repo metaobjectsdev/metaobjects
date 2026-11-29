@@ -321,7 +321,7 @@ export interface ColumnSpec {
   checkConstraintValues?: string;
   /**
    * Optional `.$type<...>()` chain target. Renderer (drizzle-schema.ts) emits
-   * it ahead of the modifiers chain, using ts-poet `imp()` for objectRef
+   * it ahead of the modifiers chain, using `importName()` for objectRef
    * variants so the cross-module type import auto-hoists. `array` controls the
    * `[]` suffix: a single value (`VO`) vs a collection (`VO[]`).
    * `kind: "scalar"` covers string[]/number[]/boolean[] — no import needed.

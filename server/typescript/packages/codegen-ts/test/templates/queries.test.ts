@@ -8,7 +8,7 @@ import { meta, metaRoot, metaObject, metaField } from "../_meta-build.js";
 import {
   renderFindByIdFn, renderListFn, renderCreateFn,
   renderUpdateFn, renderDeleteByIdFn,
-} from "../../src/templates/queries.js";
+} from "./render-fns.js";
 import { makeRenderContext } from "../../src/render-context.js";
 import { buildPkMap } from "../../src/pk-resolver.js";
 import { buildRelationMap } from "../../src/relation-resolver.js";

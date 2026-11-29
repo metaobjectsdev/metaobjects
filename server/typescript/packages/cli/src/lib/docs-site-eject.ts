@@ -1,4 +1,4 @@
-// `meta eject docs-site` (ADR-0034 Amendment 9): copy the HTML site's templates and assets
+// `meta eject docs-site` (ADR-0034 Amendment 9): copy the explorer site's templates and assets
 // into `codegen/docs-site/{templates,assets}`, where `docsSiteFile()` reads them in place of
 // the bundled ones. The site's BUILDER stays packaged (it assembles the page data the
 // templates read; Amendment 8 ruling 3); what an adopter changes is the look, and that is

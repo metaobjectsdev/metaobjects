@@ -63,7 +63,7 @@ describe("meta eject --undo", () => {
     try {
       await ejectCommand(["barrel"], dir, "text");
       const file = gen(dir, "barrel");
-      writeFileSync(file, readFileSync(file, "utf8").split("\n").map((l) => (/^\s*(import|export|const|return)\b.*;$/.test(l) ? `    ${l.slice(0, -1)}` : l)).join("\n"), "utf8");
+      writeFileSync(file, readFileSync(file, "utf8").split("\n").map((l) => (/^\s*(import|export|const|return)\b.*;$/.test(l) ? `    ${l}` : l)).join("\n"), "utf8");
       logged = []; erred = [];
       expect(await ejectCommand(["--undo"], dir, "text")).toBe(0);
       expect(existsSync(file)).toBe(false);

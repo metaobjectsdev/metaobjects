@@ -161,6 +161,29 @@ describe("runGen — error paths", () => {
   });
 });
 
+// 1.3.0 removed the single-purpose markers (`emitsQueries` and the rest). An owned copy from
+// 1.2 that still sets one would lose that fact silently, so the runner refuses it by name.
+describe("runGen — removed generator markers", () => {
+  test("a generator carrying emitsQueries is refused, naming it, the marker and its replacement", async () => {
+    const { root } = await new MetaDataLoader().load([new FileSource(FIXTURE)]);
+    const owned = { name: "house-queries", emitsQueries: true, generate: () => [] } as unknown as Generator;
+    let message = "";
+    try {
+      await runGen({
+        config: defineConfig({ outDir: tmp, extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [owned] }),
+        metadata: root,
+      });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain('Generator "house-queries"');
+    expect(message).toContain("`emitsQueries`");
+    expect(message).toContain("provides: { queries: true }");
+    expect(message).toContain("meta eject <generator> --force");
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+});
+
 describe("runGen — multi-target", () => {
   test("routes each generator's files to its target outDir; collision scoped per full path", async () => {
     const loader = new MetaDataLoader();
@@ -168,7 +191,7 @@ describe("runGen — multi-target", () => {
     const apiDir = join(tmp, "api");
 
     const entity: Generator = {
-      name: "entity-file", emitsEntityModule: true,
+      name: "entity-file", provides: { entityModule: true },
       generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "// entity" })),
     };
     const routes: Generator = {
@@ -208,7 +231,7 @@ describe("runGen — multi-target", () => {
   test("a generator that ACTUALLY resolves a cross-target import without importBase → throws", async () => {
     const loader = new MetaDataLoader();
     const { root } = await loader.load([new FileSource(FIXTURE)]);
-    const entity: Generator = { name: "entity-file", emitsEntityModule: true, generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "" })) };
+    const entity: Generator = { name: "entity-file", provides: { entityModule: true }, generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "" })) };
     // De-blinding: this generator RESOLVES the specifier, which is the only thing
     // importBase is for. The previous version of this test emitted `content: ""`
     // — it imported nothing, so it could not tell "importBase is genuinely
@@ -245,7 +268,7 @@ describe("runGen — multi-target", () => {
     // because a second target exists.
     const loader = new MetaDataLoader();
     const { root } = await loader.load([new FileSource(FIXTURE)]);
-    const entity: Generator = { name: "entity-file", emitsEntityModule: true, generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "" })) };
+    const entity: Generator = { name: "entity-file", provides: { entityModule: true }, generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "" })) };
     const standalone: Generator = {
       name: "standalone",
       target: "extra",

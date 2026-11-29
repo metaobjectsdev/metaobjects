@@ -1,14 +1,13 @@
 // ADR-0034 Amendment 9: documentation is written by generators the project lists, like every
 // other output. `meta gen` runs them; they write to the `docs` target unless told otherwise;
-// a run that lists one with no `docs` target is refused by name; and the model and api pages
-// in one target link to each other from facts the runner reads off the declared list.
+// and a run that lists one with no `docs` target is refused by name.
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { runGen } from "../src/runner.js";
 import { DEFAULT_DOCS_DIR, defineConfig, resolveGenerators } from "../src/metaobjects-config.js";
 import type { Generator } from "../src/generator.js";
-import { agentDocsFile, apiDocsFile, docsFile, metamodelDocsFile, requirementsFile } from "../src/generators/index.js";
+import { agentDocsFile, apiDocsFile, metamodelDocsFile, requirementsFile } from "../src/generators/index.js";
 import type { AgentSchemaInput } from "../src/generators/agent-schema-input.js";
 import { MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
@@ -44,10 +43,8 @@ const base = (generators: Generator[], withDocsTarget = true) =>
 
 describe("documentation generators under meta gen (ADR-0034 Amendment 9)", () => {
   test("the docs factories write into the docs target, and nothing into the code's directory", async () => {
-    await runGen({ config: base([docsFile(), apiDocsFile(), requirementsFile(), metamodelDocsFile()]), metadata: root, projectRoot: tmp });
+    await runGen({ config: base([apiDocsFile(), requirementsFile(), metamodelDocsFile()]), metadata: root, projectRoot: tmp });
     const docs = filesUnder(join(tmp, "docs"));
-    expect(docs).toContain("README.md");
-    expect(docs).toContain("demo/Post.md");
     expect(docs).toContain("api/README.md");
     expect(docs).toContain("api/AGENT-API.md");
     expect(docs).toContain("metamodel/INDEX.md");
@@ -55,36 +52,17 @@ describe("documentation generators under meta gen (ADR-0034 Amendment 9)", () =>
   });
 
   test("a docs generator with no docs target is refused, naming the generator and the target", async () => {
-    await expect(runGen({ config: base([docsFile()], false), metadata: root, projectRoot: tmp }))
-      .rejects.toThrow(/"docs-file" writes documentation to the "docs" target.*declares no targets\.docs/);
+    await expect(runGen({ config: base([apiDocsFile()], false), metadata: root, projectRoot: tmp }))
+      .rejects.toThrow(/"api-docs" writes documentation to the "docs" target.*declares no targets\.docs/);
     expect(filesUnder(tmp).filter((f) => !f.startsWith(".metaobjects/"))).toEqual([]);
   });
 
-  test("model and api pages in one target link to each other", async () => {
-    await runGen({ config: base([docsFile(), apiDocsFile()]), metadata: root, projectRoot: tmp });
-    const model = readFileSync(join(tmp, "docs", "demo", "Post.md"), "utf8");
-    const api = readFileSync(join(tmp, "docs", "api", "demo", "Post.md"), "utf8");
-    expect(model).toContain("api/demo/Post.md");
-    expect(api).toContain("../../demo/Post.md");
-  });
-
-  test("with only one of the two listed, neither links to pages nothing writes", async () => {
-    await runGen({ config: base([docsFile()]), metadata: root, projectRoot: tmp });
-    expect(readFileSync(join(tmp, "docs", "demo", "Post.md"), "utf8")).not.toContain("api/demo/Post.md");
-    removeTree(join(tmp, "docs"));
+  test("an api page links to a model page beside it only when modelSurface says one is there", async () => {
     await runGen({ config: base([apiDocsFile()]), metadata: root, projectRoot: tmp });
     expect(readFileSync(join(tmp, "docs", "api", "demo", "Post.md"), "utf8")).not.toContain("../../demo/Post.md");
-  });
-
-  test("apiSurfaces on docsFile() names the pages to link, another port's included", async () => {
-    await runGen({
-      config: base([docsFile({ apiSurfaces: [{ lang: "java", subDir: "api/java", baseUrl: "https://example.com/j" }] })]),
-      metadata: root,
-      projectRoot: tmp,
-    });
-    const model = readFileSync(join(tmp, "docs", "demo", "Post.md"), "utf8");
-    expect(model).toContain("Java");
-    expect(model).toContain("https://example.com/j/demo/Post.md");
+    removeTree(join(tmp, "docs"));
+    await runGen({ config: base([apiDocsFile({ modelSurface: true })]), metadata: root, projectRoot: tmp });
+    expect(readFileSync(join(tmp, "docs", "api", "demo", "Post.md"), "utf8")).toContain("../../demo/Post.md");
   });
 
   test("modelBaseUrl on apiDocsFile() links each api page to a hosted model page", async () => {
@@ -98,7 +76,7 @@ describe("documentation generators under meta gen (ADR-0034 Amendment 9)", () =>
       calls++;
       return undefined;
     };
-    await runGen({ config: base([docsFile()]), metadata: root, projectRoot: tmp, agentSchema });
+    await runGen({ config: base([apiDocsFile()]), metadata: root, projectRoot: tmp, agentSchema });
     expect(calls).toBe(0);
     await runGen({
       config: base([agentDocsFile(), agentDocsFile({ subDir: "agent2" })]),
@@ -110,9 +88,9 @@ describe("documentation generators under meta gen (ADR-0034 Amendment 9)", () =>
   });
 
   test("every documentation name resolves as a generator, neutral ones included", () => {
-    const names = ["docs", "api-docs", "requirements", "agent-docs", "metamodel-docs", "docs-site"];
+    const names = ["api-docs", "requirements", "agent-docs", "metamodel-docs", "docs-site"];
     expect(resolveGenerators(names).map((g) => g.name)).toEqual([
-      "docs-file", "api-docs", "requirements-file", "agent-docs", "metamodel-docs", "docs-site",
+      "api-docs", "requirements-file", "agent-docs", "metamodel-docs", "docs-site",
     ]);
     for (const g of resolveGenerators(names)) expect(g.target).toBe("docs");
   });

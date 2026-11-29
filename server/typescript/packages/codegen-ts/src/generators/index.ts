@@ -41,7 +41,6 @@ export { extractor, type ExtractorOpts } from "./extractor-file.js";
 export { outputPrompt, type OutputPromptOpts } from "./output-prompt-file.js";
 export { renderHelper, type RenderHelperOpts } from "./render-helper-file.js";
 export { apiDocsFile, type ApiDocsFileOpts } from "./api-docs-file.js";
-export { docsFile, type DocsFileOpts } from "./docs-file.js";
 export { metamodelDocsFile, type MetamodelDocsFileOpts } from "./metamodel-docs-file.js";
 export { docsSiteFile, type DocsSiteFileOpts } from "./docs-site-file.js";
 export {
@@ -62,17 +61,6 @@ export {
   ARTIFACT_SUFFIX as SHARED_MODEL_ARTIFACT_SUFFIX,
   INTEGRITY_PREFIX as SHARED_MODEL_INTEGRITY_PREFIX,
 } from "./shared-model-file.js";
-export type {
-  EntityDocData,
-  StorageFieldDoc,
-  IdentityDoc,
-  RelationshipDoc,
-  UsedByDoc,
-  ConstraintRow,
-} from "./docs-data.js";
-export { buildEntityDocData } from "./docs-data-builder.js";
-export type { TemplateDocData, TemplateOutputPart } from "./template-doc-data.js";
-export { buildTemplateDocData } from "./template-doc-builder.js";
 
 // FR-038 — requirement-derived test stubs. The factory is a convenience; the
 // primitives beside it are the real escape hatch, so an app needing different

@@ -7,7 +7,7 @@
 //   • index links resolve to files actually emitted in the run, in BOTH flat and
 //     package layout (collision-safe docPageHref placement);
 //   • the multi-package short-name collision contract is the SAME docs-paths
-//     guard docsFile() reuses: pages fold under package subdirs in every layout;
+//     guard every docs page uses: pages fold under package subdirs in every layout;
 //   • the `api-docs` entry is registered NATIVE + the factory constructs.
 
 import { describe, test, expect } from "bun:test";

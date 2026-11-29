@@ -2,7 +2,7 @@
 // ApiModel feeds: the per-unit HUMAN reference page + the consolidated HUMAN
 // index + the condensed AGENT/LLM form. All three render through the SHARED
 // render() Mustache engine against the canonical templates under templates/api/
-// (resolved via the framework provider — same mechanism as docs-file.ts).
+// (resolved via the framework provider, the mechanism every docs page uses).
 //
 // One ApiModel feeds all three forms (no duplicate derivation). The agent form
 // is asserted to stay under a per-symbol byte budget — the condensation

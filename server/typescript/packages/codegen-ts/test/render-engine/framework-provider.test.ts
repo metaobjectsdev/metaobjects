@@ -33,35 +33,35 @@ function makeTempProject(): string {
 
 describe("projectProvider() — D1 hybrid precedence", () => {
   test("a project's templates/<ref>.mustache wins over the framework default", () => {
-    // Both the framework and the project ship a `docs/entity-page.md`
+    // Both the framework and the project ship a `api/entity-api.md`
     // template. The framework's is the real shipped one (whatever it is);
     // the project's is a sentinel string. The chain MUST return the project
     // version for that ref.
     const projectRoot = makeTempProject();
-    const projectTemplatesDir = join(projectRoot, "templates", "docs");
+    const projectTemplatesDir = join(projectRoot, "templates", "api");
     mkdirSync(projectTemplatesDir, { recursive: true });
     const sentinel = "PROJECT OVERRIDE WINS\n";
     writeFileSync(
-      join(projectTemplatesDir, "entity-page.md.mustache"),
+      join(projectTemplatesDir, "entity-api.md.mustache"),
       sentinel,
     );
 
     const provider = projectProvider(projectRoot);
-    const resolved = provider.resolve("docs/entity-page.md");
+    const resolved = provider.resolve("api/entity-api.md");
 
     expect(resolved).toBe(sentinel);
   });
 
   test("a ref the project does NOT ship still resolves via the framework default", () => {
     // The project has its own templates/ directory but does NOT override
-    // docs/entity-page.md. The chain must fall through to the framework.
+    // api/entity-api.md. The chain must fall through to the framework.
     const projectRoot = makeTempProject();
     const projectTemplatesDir = join(projectRoot, "templates", "other");
     mkdirSync(projectTemplatesDir, { recursive: true });
     writeFileSync(join(projectTemplatesDir, "something.mustache"), "irrelevant\n");
 
     const provider = projectProvider(projectRoot);
-    const resolved = provider.resolve("docs/entity-page.md");
+    const resolved = provider.resolve("api/entity-api.md");
 
     // Framework default exists; whatever its content, it must be a
     // non-empty string.
@@ -72,7 +72,7 @@ describe("projectProvider() — D1 hybrid precedence", () => {
 
   test("projectProvider(undefined) returns the framework provider directly", () => {
     const provider = projectProvider(undefined);
-    const resolved = provider.resolve("docs/entity-page.md");
+    const resolved = provider.resolve("api/entity-api.md");
     expect(typeof resolved).toBe("string");
     expect(resolved!.length).toBeGreaterThan(0);
   });
@@ -81,7 +81,7 @@ describe("projectProvider() — D1 hybrid precedence", () => {
     const projectRoot = makeTempProject();
     // intentionally do NOT create projectRoot/templates
     const provider = projectProvider(projectRoot);
-    const resolved = provider.resolve("docs/entity-page.md");
+    const resolved = provider.resolve("api/entity-api.md");
     expect(typeof resolved).toBe("string");
     expect(resolved!.length).toBeGreaterThan(0);
   });
@@ -101,9 +101,9 @@ describe("ProviderChain", () => {
     // and the project hit only when the framework misses.
     const chain = new ProviderChain([a, b]);
 
-    // Framework has docs/entity-page.md — must resolve to that, not the
+    // Framework has api/entity-api.md — must resolve to that, not the
     // project's hypothetical override.
-    expect(chain.resolve("docs/entity-page.md")).not.toBe("FROM-PROJECT\n");
+    expect(chain.resolve("api/entity-api.md")).not.toBe("FROM-PROJECT\n");
     // Framework does NOT have `x` — must resolve to the project's.
     expect(chain.resolve("x")).toBe("FROM-PROJECT\n");
     // Nobody has `nope` — undefined.

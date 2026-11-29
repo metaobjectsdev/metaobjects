@@ -6,7 +6,7 @@
 
 This page documents the **metamodel itself**: the type, subtype and attribute
 vocabulary the loader accepts, generated from the strict registry. Your own
-entities are documented by the `docs` generator (`docsFile()`).
+entities are documented by the model explorer (the `docs-site` generator).
 
 Each row links to its type page, which has the full attribute table, the allowed
 children and the cardinality of that subtype. Documentation attributes

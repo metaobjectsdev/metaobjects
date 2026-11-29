@@ -44,7 +44,6 @@ const EXPECTED_NATIVE = [
 // NEUTRAL: language-neutral artifacts about the model. A description of the output only: every
 // entry, either tier, runs when the project lists it (ADR-0034 Amendment 9).
 const EXPECTED_NEUTRAL = [
-  "docs",
   "requirements",
   "agent-docs",
   "metamodel-docs",
@@ -88,7 +87,7 @@ describe("generator-registry (ADR-0021 D3)", () => {
   test("every docs-layer entry writes to the docs target by default", () => {
     const docsLayer = Object.values(generatorRegistry).filter((e) => e.layer === "docs");
     expect(docsLayer.map((e) => e.name).sort()).toEqual(
-      ["agent-docs", "api-docs", "docs", "docs-site", "metamodel-docs", "requirements"],
+      ["agent-docs", "api-docs", "docs-site", "metamodel-docs", "requirements"],
     );
     for (const entry of docsLayer) expect(entry.factory().target, entry.name).toBe("docs");
   });

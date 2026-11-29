@@ -434,7 +434,7 @@ meta migrate --dry-run                # preview without writing migration file
 meta migrate apply-pending            # replay the committed chain against --db (no diff, no metadata)
 meta verify --codegen --templates     # drift gates: generated code and docs pages, prompt bodies
 meta verify --db | --replay           # schema drift vs a live DB | the chain applies to an empty one
-meta gen --generators docs,api-docs   # only these declared entries; docs are generators (docsFile(), apiDocsFile(), agentDocsFile(), ...)
+meta gen --generators docs-site,api-docs # only these declared entries; docs are generators (docsSiteFile(), apiDocsFile(), agentDocsFile(), ...)
 meta upgrade --apply                  # rewrite metadata a retirement made illegal
 meta types [<type>] --format json|toon # what vocabulary this build actually registers
 meta fmt [<file>...] [--check]        # rewrite metadata into canonical form; --check lists drift (#304, every port)

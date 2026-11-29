@@ -109,10 +109,11 @@ describe("meta gen --list — how to wire a generator as shipped", () => {
   });
 
   test("a docs-layer entry prints its import like any other", () => {
-    const docs = catalogEntry("docs");
+    const docsSite = catalogEntry("docs-site");
     const apiDocs = catalogEntry("api-docs");
-    if (docs === undefined || apiDocs === undefined) throw new Error("catalog entry missing");
-    expect(packagedWiring(docs)).toEqual({ import: `import { docsFile } from "@metaobjectsdev/codegen-ts/generators";` });
+    if (docsSite === undefined || apiDocs === undefined) throw new Error("catalog entry missing");
+    expect(catalogEntry("docs")).toBeUndefined();
+    expect(packagedWiring(docsSite)).toEqual({ import: `import { docsSiteFile } from "@metaobjectsdev/codegen-ts/generators";` });
     expect(packagedWiring(apiDocs)).toEqual({ import: `import { apiDocsFile } from "@metaobjectsdev/codegen-ts/generators";` });
   });
 
