@@ -12,8 +12,8 @@ namespace MetaObjects.Presentation.View;
 /// Every port REGISTERS the full view vocabulary, so one metadata document
 /// loads in every port. The generic web-presentation control kinds (text/
 /// textarea/date/month/hotlink/dropdown/radio/checkbox/number/password/hidden/
-/// web/image) are kind-1 vocabulary: cross-port, in the registry manifest with
-/// <c>implementedIn: ["typescript"]</c>, and implemented only in TypeScript so far.
+/// web/image) are language-specific vocabulary: in the registry manifest with
+/// <c>ports: ["typescript"]</c> (the TypeScript client tier consumes them for every backend).
 /// C# loads them strictly (their attrs come from <c>UiWebMetaDataProvider</c>) and
 /// does not act on them.
 /// </summary>

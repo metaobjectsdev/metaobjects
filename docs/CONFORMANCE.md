@@ -165,38 +165,41 @@ back, because live rows already hold the ids it handed out. Tracked in
 - *Not applicable:* Java (OMDB is pure data access with no DDL, ADR-0015) and Python (no DDL
   path). The vocabulary loads in both; schema comes from `meta migrate`.
 
-**Cross-port vocabulary implemented in some ports so far (`implementedIn`).** Each entry
-below is in the shared registry and the registry manifest, marked `implementedIn`. A port that
-has not implemented it must still register it and load it strictly (and then ignore it); an
-unregistered attr on it still fails. Gated by the conformance fixtures `view-kind1-controls`,
+**Vocabulary not every port acts on (`implementedIn` and `ports`).** Each entry below is in the
+shared registry and the registry manifest. `implementedIn` marks cross-port vocabulary some
+ports have not implemented yet (the others are pending); `ports`, on a type or an attr, marks
+vocabulary that is language-specific by nature and is never pending. Either way, every port
+registers it and loads it strictly (and then ignores what it does not act on); an unregistered
+attr on it still fails. Gated by the conformance fixtures `view-kind1-controls`,
 `object-kind1-jvm-binding-attrs` and `error-kind1-view-unregistered-attr`, and by the registry
 canonical (`fixtures/registry-conformance/expected-registry.json`).
 
-- *Implemented in TypeScript only* (`implementedIn: ["typescript"]`). The TS web client and TS
-  form codegen act on them; no other port does yet.
+- *Implemented in C#, Python and TypeScript* (`implementedIn: ["csharp", "python",
+  "typescript"]`): the rc.21 view vocabulary, `origin.function` and the `object.projection`
+  attrs `@union`, `@unionAll`, `@grain`, `@grainOrdinal`. The TypeScript view emitter lowers
+  them; the C# and Python loaders validate them (mirroring the TypeScript checks), gated by
+  `error-origin-function-free-sql` and `projection-view-vocabulary-rc21`. Java (and so Kotlin)
+  loads them strictly, validates the `@union` / `@unionAll` / `@grain` / `@grainOrdinal` shape
+  rules and checks that an `origin.function` names plain identifiers, but does not yet resolve
+  its `@args`, `@params` and `@returns`: Java and Kotlin are the pending ports. No port other
+  than TypeScript lowers them to a view.
+- *Language-specific to TypeScript* (`ports: ["typescript"]`): the generic `view.*` controls,
+  which the TypeScript web client and TypeScript form codegen consume for every backend (a Java
+  or Python server serving React still uses them).
   - `view.checkbox`, `view.date`, `view.dropdown`, `view.hidden`, `view.hotlink`, `view.month`,
     `view.number`, `view.password`, `view.radio`, `view.text`, `view.web` (types, no attrs)
   - `view.textarea`, and its `@rows`
   - `view.image`, and its `@accept`, `@aspectRatio`, `@maxBytes`, `@maxEdge`, `@store`
-- *Implemented in Java only* (`implementedIn: ["java"]`): `object.* @object` (ADR-0001), the
-  native class an object binds to. Java's runtime acts on it; Java's own behaviour is unchanged.
-- *Implemented in TypeScript and C#* (`implementedIn: ["typescript", "csharp"]`): the rc.21
-  view vocabulary — `origin.function` and the `object.projection` attrs `@union`, `@unionAll`,
-  `@grain`, `@grainOrdinal`. The TypeScript view emitter lowers them; the C# loader validates
-  them (mirroring the TypeScript checks message for message). The Java (and so Kotlin) and Python
-  loaders also validate the `@union` / `@unionAll` / `@grain` / `@grainOrdinal` shape rules (the
-  `error-projection-union-shape` and `error-projection-grain-not-object-array` fixtures fail in
-  every port); no port other than TypeScript lowers them to a view, and Python does not yet check
-  `origin.function`.
+- *Language-specific to the JVM* (`ports: ["java", "kotlin"]`): `object.* @object` (ADR-0001),
+  the native class an object binds to, and `@objectAdapter` (ADR-0005). The JVM runtime acts on
+  them; Kotlin runs on the same `MetaObject` code.
 - *Loads strictly in every port.* Each port registers the `metaobjects-ui-web` provider
   (`view.textarea @rows`, the `view.image` attrs) and `@object` / `@objectAdapter` on
-  `object.*`, loads all three fixtures strictly, and emits `implementedIn` in its manifest, which
-  byte-matches the canonical in all six ports (`KindOneVocabularyTests` in C#;
+  `object.*`, loads all three fixtures strictly, and emits `implementedIn` and `ports` in its
+  manifest, which byte-matches the canonical in all six ports (`KindOneVocabularyTests` in C#;
   `registry-conformance.test.ts` in TypeScript; `RegistryManifestConformanceTest` in Java and
   Kotlin; `test_registry_conformance.py` in Python; `metaobjects/tests/registry_conformance.rs`
   in Rust).
-- *Port-scoped, for comparison* (`ports`, language-specific by nature, never "pending"):
-  `@objectAdapter` (`["java", "kotlin"]`).
 
 **Generated paths keyed by package** (ruling R39). Every port's generated output is keyed by
 the metadata package, so two packages that each declare an object of the same name never

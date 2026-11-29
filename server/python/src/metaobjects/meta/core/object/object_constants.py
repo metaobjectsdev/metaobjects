@@ -26,9 +26,8 @@ OBJECT_ATTR_DISCRIMINATOR_VALUE = "discriminatorValue"
 # object.entity / projection / report; no Python generator acts on it yet.
 OBJECT_ATTR_COLLECTION_NAME = "collectionName"
 # Deprecated alias of collectionName (ports ["csharp"]; rc.19): the EF Core DbSet property name.
-# On object.base, so every object subtype carries them. ``@object`` (ADR-0001) is
-# cross-port vocabulary only Java implements so far; ``@objectAdapter`` (ADR-0005) is
-# JVM-only (ports ["java", "kotlin"]). Python loads and type-checks both; it acts on neither.
+# On object.base, so every object subtype carries them. ``@object`` (ADR-0001) and
+# ``@objectAdapter`` (ADR-0005) are JVM-only (ports ["java", "kotlin"]). Python loads and type-checks both; it acts on neither.
 OBJECT_ATTR_OBJECT = "object"
 OBJECT_ATTR_OBJECT_ADAPTER = "objectAdapter"
 

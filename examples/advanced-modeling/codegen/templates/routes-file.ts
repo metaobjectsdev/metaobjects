@@ -36,6 +36,7 @@ import {
   paginationMembers,
   readOnlyMountMembers,
   writeDeniedColumnsMembers,
+  idColumnMembers,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
@@ -189,6 +190,7 @@ export function writeRoutesFile(
       `path: ${constRef}.$path,`,
       "db,",
       `table: ${tableRef},`,
+      ...idColumnMembers(entity),
       ...readView,
       `insertSchema: ${insertRef},`,
       `updateSchema: ${updateRef},`,
@@ -489,6 +491,7 @@ function writeTphRoutesFile(
       `path: ${baseConst}.$path,`,
       `db: ${db},`,
       `table: ${table},`,
+      ...idColumnMembers(base),
       `insertSchema: ${fromBase(`${baseName}InsertSchema`)},`,
       `updateSchema: ${fromBase(`${baseName}UpdateSchema`)},`,
       `filterAllowlist: ${fromBase(`${baseName}FilterAllowlist`)},`,
@@ -525,6 +528,7 @@ function writeTphRoutesFile(
         `path: ${baseConst}.$path + ${str(`/${segment}`)},`,
         `db: ${db},`,
         `table: ${table},`,
+        ...idColumnMembers(base),
         `insertSchema: ${insertBody},`,
         `updateSchema: ${fromSub(`${sub.name}UpdateSchema`)},`,
         `filterAllowlist: ${fromSub(`${sub.name}FilterAllowlist`)},`,

@@ -327,6 +327,7 @@ public static class MetamodelDocsPages
         var children = (t.TryGetProperty("children", out var ch) ? ch.EnumerateArray() : [])
             .Where(c => Str(c, "childType") != AttrChildType).Select(c => (object?)ChildLine(c)).ToList();
         var implementedIn = t.TryGetProperty("implementedIn", out var ii) ? Sorted(ii.EnumerateArray().Select(x => x.GetString()!)) : [];
+        var ports = t.TryGetProperty("ports", out var po) ? Sorted(po.EnumerateArray().Select(x => x.GetString()!)) : [];
         var parents = t.TryGetProperty("parents", out var pa) ? Sorted(pa.EnumerateArray().Select(x => x.GetString()!)) : [];
 
         var d = new Dictionary<string, object?>
@@ -338,6 +339,8 @@ public static class MetamodelDocsPages
         if (owner is not null) d["owner"] = owner;
         d["hasImplementedIn"] = implementedIn.Count > 0;
         if (implementedIn.Count > 0) d["implementedIn"] = string.Join(", ", implementedIn);
+        d["hasPorts"] = ports.Count > 0;
+        if (ports.Count > 0) d["ports"] = string.Join(", ", ports);
         foreach (var (flag, key) in new[] { ("hasRules", "rules"), ("hasWhenToUse", "whenToUse"), ("hasExample", "example") })
         {
             var v = OptStr(t, key);

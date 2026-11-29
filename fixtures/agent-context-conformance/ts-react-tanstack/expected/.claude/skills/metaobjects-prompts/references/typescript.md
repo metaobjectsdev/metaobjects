@@ -234,12 +234,10 @@ list with `{% if items | length %}` when the same template must render in Python
 
 ## See which fields a template consumes
 
-List `docsFile()` in `generators` and run `meta gen` to emit the model surface to the
-`docs` target — one page per `template.*` at `<outDir>/<Template>.md`. Each template page
-has a `## Template source` section that shows the Mustache source with every `{{var}}`
-linked to that field's doc page (`<outDir>/<Owner>.md#field-<name>`), plus a variables
-table — so you can see exactly which payload fields a template reads. Those links are
-build-time drift-gated against the render `verify()` engine, so a link can't claim a
-field that `verify()` would reject. (`docsFile()` writes the model surface; `apiDocsFile()`
-writes the SDK/API surface, by default under `api/` of the same target — both are ordinary
-entries in `generators`, there is no separate docs command.)
+List `docsSiteFile()` in `generators` and run `meta gen`: the model explorer (`docs-site`,
+under `site/` of the `docs` target) shows each `template.*` with its payload fields, so you can
+see which fields a template reads. `meta verify --templates` is the drift gate: it checks
+each `{{var}}` against the render `verify()` engine, so a template can't name a field that
+`verify()` would reject. (The per-object Markdown pages `docsFile()` wrote were removed in
+1.3.0. `apiDocsFile()` writes the SDK/API surface, by default under `api/` of the `docs`
+target; both are ordinary entries in `generators`, there is no separate docs command.)

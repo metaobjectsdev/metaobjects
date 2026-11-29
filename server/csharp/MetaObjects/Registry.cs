@@ -116,6 +116,14 @@ public sealed class TypeDefinition
     public IReadOnlyList<string> ImplementedIn { get; internal set; } = [];
 
     /// <summary>
+    /// The ports that act on this type when it is language-specific by nature
+    /// (<c>["typescript"]</c> for the <c>view.*</c> controls the TypeScript client tier consumes).
+    /// Never pending: every port still registers it and loads it strictly. Empty = every port.
+    /// Sourced from the embedded spec.
+    /// </summary>
+    public IReadOnlyList<string> Ports { get; internal set; } = [];
+
+    /// <summary>
     /// Max children of this (type, subType) per parent. 0 = unbounded (the default);
     /// 1 = singleton. Loader-enforced (ERR_TOO_MANY_OCCURRENCES). Config-driven —
     /// declared on the type, not special-cased in the loader.
@@ -823,6 +831,7 @@ public sealed class TypeRegistry
                 def.DefaultName));
             // From the spec, which is its only source.
             _defs[key].ImplementedIn = typeDoc?.ImplementedIn ?? [];
+            _defs[key].Ports = typeDoc?.Ports ?? [];
         }
 
         // Common-attr descriptions from the universal *.* documentation entry.
@@ -870,6 +879,7 @@ public sealed class TypeRegistry
         rebuilt.References = source.References;
         rebuilt.Validate = source.Validate;
         rebuilt.ImplementedIn = source.ImplementedIn;
+        rebuilt.Ports = source.Ports;
         return rebuilt;
     }
 

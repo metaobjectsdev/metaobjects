@@ -342,9 +342,9 @@ public final class RegistryManifest {
     //  - metadata.base is Java's internal inheritance anchor — other ports
     //    register only metadata.root (the deferred inheritsFrom anchor).
     //  - NOT carved out: vocabulary only some ports act on. Cross-port vocabulary
-    //    only some ports implement so far (the generic view.* controls, @object,
-    //    @collectionName) carries `implementedIn`; language-specific vocabulary
-    //    (@objectAdapter) carries `ports`. Both are IN the manifest.
+    //    only some ports implement so far (@collectionName, the rc.21 view
+    //    vocabulary) carries `implementedIn`; language-specific vocabulary (the
+    //    generic view.* controls, @object, @objectAdapter) carries `ports`. Both are IN the manifest.
     // ------------------------------------------------------------------
 
     /**
@@ -390,7 +390,7 @@ public final class RegistryManifest {
      * the emitter (no-op for TS/C#/Python). They remain REGISTERED (the loader
      * must accept an authored {@code extends:}). {@code object} (ADR-0001) and
      * {@code objectAdapter} (ADR-0005) are NOT carved out: they are in the manifest,
-     * marked {@code implementedIn: ["java"]} and {@code ports: ["java", "kotlin"]}.</p>
+     * marked {@code ports: ["java", "kotlin"]}.</p>
      */
     private static final Map<String, ExclusionReason> EXCLUDED_PER_TYPE_ATTRS = Map.of(
             MetaField.ATTR_IS_ARRAY, ExclusionReason.STRUCTURAL_KEYWORD,
@@ -410,7 +410,7 @@ public final class RegistryManifest {
     /**
      * Classify a {@code (type, subType)} row: the {@code metadata.base} inheritance
      * anchor (C-5) / {@link ExclusionReason#INCLUDED}. The generic {@code view.*}
-     * controls are NOT carved out: they are in the manifest with {@code implementedIn}.
+     * controls are NOT carved out: they are in the manifest with {@code ports}.
      */
     public static ExclusionReason classifyTypeSubType(String type, String subType) {
         if (MetaData.TYPE_METADATA.equals(type) && MetaData.SUBTYPE_BASE.equals(subType)) {
@@ -465,7 +465,8 @@ public final class RegistryManifest {
      * structural constraint graph (FR-033). {@code rules}/{@code example}/
      * {@code whenToUse} are null when absent; {@code parents} is empty when absent.
      */
-    private record ManifestType(String type, String subType, List<String> implementedIn, String description,
+    private record ManifestType(String type, String subType, List<String> implementedIn, List<String> ports,
+                                String description,
                                 String rules, String example, String whenToUse,
                                 List<ManifestAttr> attrs, List<ManifestChild> children,
                                 List<String> parents) {}
@@ -748,7 +749,8 @@ public final class RegistryManifest {
             // The ports that implement this cross-port type so far, from the spec.
             var typeDoc = SPEC.typeDoc(id.type(), id.subType());
             List<String> implementedIn = sortedOrNull(typeDoc != null ? typeDoc.implementedIn() : null);
-            types.add(new ManifestType(id.type(), id.subType(), implementedIn, description,
+            List<String> typePorts = sortedOrNull(typeDoc != null ? typeDoc.ports() : null);
+            types.add(new ManifestType(id.type(), id.subType(), implementedIn, typePorts, description,
                 rules, example, whenToUse,
                 attrsOf(registry, id.type(), id.subType(), arrayAttrNames),
                 childrenOf(registry, id.type(), id.subType()),
@@ -815,6 +817,12 @@ public final class RegistryManifest {
                 if (t.implementedIn() != null) {
                     sb.append("      \"implementedIn\": ");
                     appendStringArray(sb, t.implementedIn(), "      ");
+                    sb.append(",\n");
+                }
+                // The ports that act on a language-specific type, only when named.
+                if (t.ports() != null) {
+                    sb.append("      \"ports\": ");
+                    appendStringArray(sb, t.ports(), "      ");
                     sb.append(",\n");
                 }
                 sb.append("      \"description\": ").append(jsonString(t.description())).append(",\n");

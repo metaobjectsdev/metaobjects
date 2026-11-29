@@ -245,6 +245,7 @@ function sectionData(
     });
   const children = t.children.filter((c) => c.childType !== ATTR_CHILD_TYPE).map(childLine);
   const implementedIn = t.implementedIn !== undefined ? [...t.implementedIn].sort(compareStrings) : [];
+  const ports = t.ports !== undefined ? [...t.ports].sort(compareStrings) : [];
   const parents = t.parents !== undefined ? [...t.parents].sort(compareStrings) : [];
   return {
     typeSubType: `${t.type}.${t.subType}`,
@@ -253,6 +254,8 @@ function sectionData(
     ...(owner !== undefined ? { owner } : {}),
     hasImplementedIn: implementedIn.length > 0,
     ...(implementedIn.length > 0 ? { implementedIn: implementedIn.join(", ") } : {}),
+    hasPorts: ports.length > 0,
+    ...(ports.length > 0 ? { ports: ports.join(", ") } : {}),
     hasRules: t.rules !== undefined,
     ...(t.rules !== undefined ? { rules: t.rules } : {}),
     hasWhenToUse: t.whenToUse !== undefined,

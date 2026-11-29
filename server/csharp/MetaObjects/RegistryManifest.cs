@@ -39,9 +39,9 @@ public static class RegistryManifest
     //  - `metadata.base` is a per-port inheritance anchor (Java's), not in the
     //    cross-port contract — other ports register only `metadata.root`;
     //  - NOT carved out: vocabulary only some ports act on. Kind 1
-    //    (implemented in some ports so far — the generic `view.*` controls,
-    //    `@object`) carries `implementedIn`; kind 2 (language-specific —
-    //    `@objectAdapter`) carries `ports`. Both are IN the manifest.
+    //    (implemented in some ports so far — the rc.21 view vocabulary)
+    //    carries `implementedIn`; kind 2 (language-specific — the generic
+    //    `view.*` controls, `@object`, `@objectAdapter`) carries `ports`. Both are IN the manifest.
     // ------------------------------------------------------------------
 
     // Wave 3b — the in/out boundary is an EXPLICIT CLASSIFICATION (a reason
@@ -101,7 +101,7 @@ public static class RegistryManifest
     /// <summary>
     /// Classify a <c>(type, subType)</c> row: the metadata.base inheritance anchor / Included.
     /// The generic <c>view.*</c> controls are NOT carved out: they are kind-1 vocabulary,
-    /// in the manifest with <c>implementedIn</c>.
+    /// in the manifest with <c>ports</c>.
     /// </summary>
     public static ExclusionReason ClassifyTypeSubType(string type, string subType)
     {
@@ -189,6 +189,7 @@ public static class RegistryManifest
         string Type,
         string SubType,
         IReadOnlyList<string> ImplementedIn,
+        IReadOnlyList<string> Ports,
         string Description,
         string? Rules,
         string? Example,
@@ -357,6 +358,7 @@ public static class RegistryManifest
             def.TypeId.Type,
             def.TypeId.SubType,
             def.ImplementedIn.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            def.Ports.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             def.Description,
             def.Rules,
             def.Example,
@@ -423,6 +425,8 @@ public static class RegistryManifest
                 writer.WriteString("subType", t.SubType);
                 // The ports that implement it so far, only when named.
                 WriteStringArrayIfAny(writer, "implementedIn", t.ImplementedIn);
+                // The ports that act on a language-specific type, only when named.
+                WriteStringArrayIfAny(writer, "ports", t.Ports);
                 // FR-033 — description (required) then the optional docs facets,
                 // each emitted ONLY when present so absent keys stay absent.
                 writer.WriteString("description", t.Description);

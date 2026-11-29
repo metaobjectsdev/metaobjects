@@ -262,15 +262,19 @@ still fails everywhere.
 
 - **Kind 1 — implemented in some ports so far.** The `(type, subType)` entry or the attr
   carries `"implementedIn": [...]` in `spec/metamodel/*.json`, and the manifest carries it
-  (sorted; on a type right after `subType`, on an attr after `allowedValues`). The 13
-  generic `view.*` controls (`checkbox`, `date`, `dropdown`, `hidden`, `hotlink`, `image`,
-  `month`, `number`, `password`, `radio`, `text`, `textarea`, `web`) and their attrs
-  (`view.textarea @rows`, `view.image @accept/@aspectRatio/@maxBytes/@maxEdge/@store`) are
-  `["typescript"]`; `object.* @object` (ADR-0001) is `["java"]`. They used to be carved out
-  as `PRESENTATION_ONLY` / `NATIVE_BINDING`; both reasons are retired. The parity gaps are
-  listed in `docs/CONFORMANCE.md`, "Split coverage".
-- **Kind 2 — language-specific by nature.** The attr carries `"ports": [...]`:
-  `@objectAdapter` (`["java", "kotlin"]`, ADR-0005).
+  (sorted; on a type right after `subType`, on an attr after `allowedValues`). Today that is the
+  rc.21 view vocabulary (`origin.function` and the `object.projection` attrs `@union`, `@unionAll`,
+  `@grain`, `@grainOrdinal`), `["csharp", "python", "typescript"]`. It is the only kind that is
+  ever "pending", and the parity gaps are listed in `docs/CONFORMANCE.md`, "Split coverage".
+- **Kind 2 — language-specific by nature.** The type or attr carries `"ports": [...]` (on a type
+  right after `subType`, after any `implementedIn`; on an attr after `implementedIn`). It is never
+  pending: every port registers it and loads it strictly, and only the named ports act on it. The
+  13 generic `view.*` controls (`checkbox`, `date`, `dropdown`, `hidden`, `hotlink`, `image`,
+  `month`, `number`, `password`, `radio`, `text`, `textarea`, `web`; their attrs
+  `view.textarea @rows` and `view.image @accept/@aspectRatio/@maxBytes/@maxEdge/@store` come with
+  them) are `["typescript"]`, UI vocabulary the TypeScript client tier consumes for every backend;
+  `@object` (ADR-0001) and `@objectAdapter` (ADR-0005) are `["java", "kotlin"]`, the JVM runtime.
+  They used to be carved out as `PRESENTATION_ONLY` / `NATIVE_BINDING`; both reasons are retired.
 
 ### EXCLUDED from v1 — deferred follow-ons (documented, not silent)
 
@@ -387,7 +391,7 @@ Detail per port:
   change): the structural keywords `isArray`/`isAbstract` + the `description`
   per-type duplicate are filtered from the `attrs` list, the `metadata.base`
   anchor row is skipped. (The generic `view.*` controls were cut from the
-  manifest at that point; they are now in it, marked `implementedIn`.) The REMAINING (Phase 2) divergence between Java's
+  manifest at that point; they are now in it, marked `ports`.) The REMAINING (Phase 2) divergence between Java's
   registry and the cross-port logical vocabulary that TS, C#, and Python agree
   on: Java carries a parallel physical-DB attr vocabulary
   (`dbType`/`dbIndex`/`dbLength`/`dbNullable`/`dbForeignKey`/`dbPrecision`/

@@ -24,7 +24,7 @@ documentation attributes are omitted here (see [providers.md](../providers.md)).
 
 {{/hasImplementedIn}}
 {{#hasPorts}}
-**Language-specific to:** {{{ports}}} — every port loads and type-checks it; only {{{ports}}} act on it, so it is never pending elsewhere.
+**Language-specific to:** {{{ports}}} — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 {{/hasPorts}}
 {{#hasRules}}

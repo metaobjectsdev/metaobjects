@@ -30,7 +30,7 @@ Checkbox selection control.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -62,7 +62,7 @@ Date picker / date display.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -78,7 +78,7 @@ Single-select dropdown control.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -94,7 +94,7 @@ Not rendered; carried but not shown.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -110,7 +110,7 @@ Renders the value as a clickable link.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -126,7 +126,7 @@ Image upload/display control; the field stores an opaque storage key (field.stri
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -148,7 +148,7 @@ Month picker / month display.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -164,7 +164,7 @@ Numeric input control.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -180,7 +180,7 @@ Masked input for sensitive values.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -196,7 +196,7 @@ Radio-button selection control.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -212,7 +212,7 @@ Single-line text input/display.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -228,7 +228,7 @@ Multi-line text area.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 
@@ -246,7 +246,7 @@ Abstract base for web-rendered views.
 
 **Owning provider:** metaobjects-core-types
 
-**Implemented in:** typescript so far — every port loads and type-checks it; the others do not act on it yet.
+**Language-specific to:** typescript — every port loads and type-checks it; no other port acts on it, and it is not pending there.
 
 **Attributes**
 

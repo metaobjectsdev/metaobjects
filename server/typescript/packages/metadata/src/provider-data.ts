@@ -94,6 +94,12 @@ export interface TypeDef {
    * registers it and loads it strictly; the rest ignore it. Absent = every port.
    */
   implementedIn?: readonly string[];
+  /**
+   * The ports that ACT on this type when it is language-specific by nature
+   * (`["typescript"]`); never pending. Every port still registers it and loads it
+   * strictly. Absent = every port.
+   */
+  ports?: readonly string[];
   /** Unified children list: attrs (`type: "attr"`) + structural children. */
   children?: ChildDef[];
   /** Child-side placement: the `type.subType`s under which this type is allowed. */
@@ -286,6 +292,7 @@ export function defineProviderFromData(
       ...(t.example !== undefined ? { example: t.example } : {}),
       ...(t.whenToUse !== undefined ? { whenToUse: t.whenToUse } : {}),
       ...(t.implementedIn !== undefined ? { implementedIn: t.implementedIn } : {}),
+      ...(t.ports !== undefined ? { ports: t.ports } : {}),
       ...(t.maxOccurs !== undefined ? { maxOccurs: t.maxOccurs } : {}),
       ...(t.defaultName !== undefined ? { defaultName: t.defaultName } : {}),
       ...(validate !== undefined ? { validate } : {}),

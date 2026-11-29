@@ -68,10 +68,12 @@ describe("kind-1 vocabulary", () => {
   test("the vocabulary names the ports that implement it so far", async () => {
     const catalog = buildVocabularyCatalog(composeRegistry(coreProviders));
     const image = catalog.types.find((t) => t.type === "view" && t.subType === "image")!;
-    expect(image.implementedIn).toEqual(["typescript"]);
+    expect(image.implementedIn).toBeUndefined();
+    expect(image.ports).toEqual(["typescript"]);
     expect(image.crossPort).toBe(true);
     const entity = catalog.types.find((t) => t.type === "object" && t.subType === "entity")!;
-    expect(entity.attrs.find((a) => a.name === "object")?.implementedIn).toEqual(["java"]);
+    expect(entity.attrs.find((a) => a.name === "object")?.implementedIn).toBeUndefined();
+    expect(entity.attrs.find((a) => a.name === "object")?.ports).toEqual(["java", "kotlin"]);
     expect(entity.attrs.find((a) => a.name === "objectAdapter")?.ports).toEqual(["java", "kotlin"]);
   });
 });

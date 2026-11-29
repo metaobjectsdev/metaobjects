@@ -7,6 +7,7 @@
       "hasOwner": true,
       "owner": "metaobjects-core-types",
       "hasImplementedIn": false,
+      "hasPorts": false,
       "hasRules": false,
       "hasWhenToUse": true,
       "whenToUse": "You need a DB index for query performance (fast lookups/sorts) but NOT uniqueness enforcement. @fields names the indexed columns; the db provider adds @orders / @expr / @where / @using for physical tuning.",

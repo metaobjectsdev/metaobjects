@@ -126,6 +126,13 @@ export interface TypeDefinition {
    * and loads it strictly. Absent = every port implements it.
    */
   implementedIn?: readonly string[];
+  /**
+   * The ports that ACT on this type, when it is language-specific by nature
+   * (`["typescript"]` for the `view.*` controls the TypeScript client tier consumes).
+   * Never "pending": every port still registers it and loads it strictly. Absent =
+   * every port acts on it. Mirrors the attr-level `ports`.
+   */
+  ports?: readonly string[];
   /** Max children of this type.subType per parent (`1` = singleton). Loader-enforced. */
   maxOccurs?: number;
   /** Default name for a singleton (`maxOccurs===1`) child declared with no name. */

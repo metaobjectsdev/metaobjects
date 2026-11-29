@@ -1,6 +1,6 @@
 // viewExpressionsProvider — the view-expressions pack: the vocabulary a projection
 // needs to replace a hand-written `@sql` view. New in 1.3.0 (rc.21), and today acted
-// on by the TypeScript and C# ports (`implementedIn`).
+// on by the C#, Python and TypeScript ports (`implementedIn`).
 //
 // It carries `origin.function` (a value computed by a database function the project
 // owns) and the projection attributes `@union` / `@unionAll` (the view is a UNION of

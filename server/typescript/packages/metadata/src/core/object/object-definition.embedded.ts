@@ -62,10 +62,11 @@ export const OBJECT_DEFINITION: ProviderDefinition = {
           "name": "object",
           "min": 0,
           "max": 1,
-          "implementedIn": [
-            "java"
+          "ports": [
+            "java",
+            "kotlin"
           ],
-          "description": "The native class an object binds to (ADR-0001), in place of its default runtime class: on the JVM, a fully-qualified class name. Cross-port vocabulary only Java implements so far; every port loads and type-checks it, and the others do not act on it yet."
+          "description": "JVM-only (ADR-0001): the native class an object binds to, in place of its default runtime class, a fully-qualified class name. Every port loads and type-checks it; only Java and Kotlin (the JVM runtime) act on it."
         },
         {
           "type": "attr",

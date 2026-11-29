@@ -7,6 +7,7 @@
       "hasOwner": true,
       "owner": "metaobjects-reporting",
       "hasImplementedIn": false,
+      "hasPorts": false,
       "hasRules": false,
       "hasWhenToUse": true,
       "whenToUse": "The same filter (e.g. 'active purchase') would otherwise be repeated in several measures or reports.",

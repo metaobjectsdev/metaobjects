@@ -10,8 +10,8 @@ generated Zod schema, and the REST payload all carry a plain string.
 This is a **TS-web-only** feature — the upload widget, crop UI and adapter
 contract exist only in the TypeScript web client, and no other port ships one.
 `view.image` and its five attrs (`@aspectRatio` … `@maxBytes`) are cross-port
-vocabulary that only TypeScript implements so far
-(`implementedIn: ["typescript"]` in the registry manifest —
+vocabulary that is language-specific to TypeScript, whose client tier serves every backend
+(`ports: ["typescript"]` in the registry manifest —
 `fixtures/registry-conformance/README.md`). Every port registers the attrs and
 loads them strictly, and none but TypeScript acts on them. A backend port reads
 the field as the plain string it is.

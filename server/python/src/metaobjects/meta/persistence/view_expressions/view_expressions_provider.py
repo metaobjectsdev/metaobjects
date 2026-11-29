@@ -4,8 +4,9 @@
 The vocabulary a projection needs to replace a hand-written ``@sql`` view: the
 ``origin.function`` type (a value computed by a database function the project owns)
 and the projection attrs ``@union`` / ``@unionAll`` / ``@grain`` / ``@grainOrdinal``.
-Cross-port vocabulary only TypeScript and C# act on (``implementedIn``): Python
-registers it so a shared model loads strictly here, and acts on none of it. It is its
+Cross-port vocabulary the TypeScript and C# ports implement fully (``implementedIn``
+also names Python): Python's loader validates all of it (the rc.21 view fixtures pass)
+but, like C#, does not lower it to a view. It is its
 OWN provider so a project can leave it out; it is in the default bundle
 (``core_providers``), so every existing model loads unchanged.
 

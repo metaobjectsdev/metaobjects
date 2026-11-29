@@ -91,6 +91,8 @@ export interface ManifestType {
    * the type names them; absent = every port implements it.
    */
   implementedIn?: readonly string[];
+  /** The ports that act on a language-specific type, sorted. Emitted ONLY when the type names them. */
+  ports?: readonly string[];
   /** FR-033 — human/AI-facing description of the type/subType (required, non-empty). */
   description: string;
   /** FR-033 — prose documenting the complex rules enforced in code. Emitted only when present. */
@@ -298,6 +300,7 @@ function toManifestType(def: TypeDefinition): ManifestType {
     ...(def.implementedIn !== undefined && def.implementedIn.length > 0
       ? { implementedIn: [...def.implementedIn].sort(compareStrings) }
       : {}),
+    ...(def.ports !== undefined && def.ports.length > 0 ? { ports: [...def.ports].sort(compareStrings) } : {}),
     description: def.description,
     ...(def.rules !== undefined ? { rules: def.rules } : {}),
     ...(def.example !== undefined ? { example: def.example } : {}),
@@ -370,7 +373,7 @@ export function buildRegistryManifest(registry: TypeRegistry): RegistryManifest 
  *      each sorted, then `description`, then optional `rules`, `example`,
  *      `whenToUse` (each omitted when absent).
  *    - Each type: `type`, `subType`, then optional `implementedIn`
- *      (sorted, omitted unless the type names it), `description`, then optional `rules`,
+ *      (sorted, omitted unless the type names it), then optional `ports` (same rule), `description`, then optional `rules`,
  *      `example`, `whenToUse` (omitted when absent), then `attrs`, `children`,
  *      then optional `parents` (omitted when absent/empty).
  *    - Each child (FR-033 constraint graph): `childType`, `childSubType`,

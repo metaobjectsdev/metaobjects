@@ -17,7 +17,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "text",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Single-line text input/display."
@@ -25,7 +25,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "textarea",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Multi-line text area."
@@ -33,7 +33,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "date",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Date picker / date display."
@@ -41,7 +41,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "month",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Month picker / month display."
@@ -49,7 +49,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "hotlink",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Renders the value as a clickable link."
@@ -57,7 +57,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "dropdown",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Single-select dropdown control."
@@ -65,7 +65,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "radio",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Radio-button selection control."
@@ -73,7 +73,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "checkbox",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Checkbox selection control."
@@ -81,7 +81,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "number",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Numeric input control."
@@ -89,7 +89,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "password",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Masked input for sensitive values."
@@ -97,7 +97,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "hidden",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Not rendered; carried but not shown."
@@ -105,7 +105,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "web",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Abstract base for web-rendered views."
@@ -118,7 +118,7 @@ export const VIEW_DEFINITION: ProviderDefinition = {
     {
       "type": "view",
       "subType": "image",
-      "implementedIn": [
+      "ports": [
         "typescript"
       ],
       "description": "Image upload/display control; the field stores an opaque storage key (field.string)."

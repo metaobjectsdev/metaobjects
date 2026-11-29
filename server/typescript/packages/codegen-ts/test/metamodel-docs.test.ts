@@ -167,8 +167,7 @@ test("providers.md indexes every concern provider and pack with descriptions", a
 test("providers.md 'Owns' and INDEX carry the kind-1 view.* controls, marked on their pages", async () => {
   const out = await docs();
   const providers = out.get("providers.md")!;
-  // The generic view.* controls are cross-port vocabulary only TypeScript implements so
-  // far: IN the manifest, so the docs cover them like any other subtype.
+  // The generic view.* controls are language-specific to TypeScript (`ports`): IN the manifest, so the docs cover them like any other subtype.
   const ownsMatch = providers.match(/\*\*Owns \(registers\):\*\* (.+)/);
   expect(ownsMatch).not.toBeNull();
   const owns = ownsMatch![1];
@@ -179,7 +178,7 @@ test("providers.md 'Owns' and INDEX carry the kind-1 view.* controls, marked on 
   expect(index).toContain("`view.text`");
   expect(index).toContain("`view.currency`");
   const viewPage = [...out.entries()].find(([k]) => k.includes("view"))![1];
-  expect(viewPage).toContain("**Implemented in:** typescript so far");
+  expect(viewPage).toContain("**Language-specific to:** typescript");
 });
 
 test("ownership: core owns index.lookup and field.currency; concern providers tag their attrs", async () => {

@@ -9,7 +9,7 @@
 // History: the 13 generic `view.*` controls used to be such a carve-out, and `meta types`
 // once reported them exactly as a genuine typo is. They are back in the
 // manifest as kind-1 vocabulary: cross-port, every port loads them strictly, and
-// `implementedIn: ["typescript"]` says which ports act on them so far.
+// `implementedIn` (pending elsewhere) or `ports` (language-specific) says which ports act on them.
 
 import type { TypeDefinition, TypeRegistry } from "./registry.js";
 import {
@@ -47,6 +47,8 @@ export interface VocabularyType {
    * every port. Cross-port vocabulary either way: every port loads it strictly.
    */
   implementedIn?: readonly string[];
+  /** The ports that act on a language-specific type (`["typescript"]`); never pending. */
+  ports?: readonly string[];
   /**
    * False when the cross-port manifest carves this row out — vocabulary THIS port
    * accepts that the shared five-port contract does not carry. An author can use it
@@ -99,6 +101,7 @@ function toVocabularyType(def: TypeDefinition, registry: TypeRegistry): Vocabula
     ...(def.implementedIn !== undefined && def.implementedIn.length > 0
       ? { implementedIn: [...def.implementedIn].sort(compareStrings) }
       : {}),
+    ...(def.ports !== undefined && def.ports.length > 0 ? { ports: [...def.ports].sort(compareStrings) } : {}),
     crossPort: reason === undefined,
     ...(reason !== undefined ? { portPrivateReason: reason } : {}),
     sharedRoot: subType === SUBTYPE_BASE,

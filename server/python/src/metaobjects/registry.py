@@ -92,6 +92,10 @@ class TypeDefinition:
     # The ports that implement this cross-port type so far (``("typescript",)``);
     # None = every port. Sourced from the embedded spec.
     implemented_in: tuple[str, ...] | None = None
+    # The ports that act on this type when it is language-specific by nature
+    # (``("typescript",)`` for the ``view.*`` controls); never pending. None = every port.
+    # Sourced from the embedded spec.
+    ports: tuple[str, ...] | None = None
     # Max children of this type.subType per parent (1 = singleton). Loader-enforced.
     max_occurs: int | None = None
     # Default name for a singleton (max_occurs==1) child declared with no name.

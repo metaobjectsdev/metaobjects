@@ -1,7 +1,7 @@
-// Vocabulary only some ports implement so far is still cross-port
-// vocabulary. The generic view.* controls (and view.textarea @rows / the view.image attrs)
-// are implemented in TypeScript only; the JVM's @object in Java only. Both are in the shared
-// registry and the manifest, marked `implementedIn`, and C# loads them strictly and ignores
+// Vocabulary only some ports act on is still cross-port vocabulary: in the shared registry and
+// the manifest, and loaded strictly in every port. The generic view.* controls (and
+// view.textarea @rows / the view.image attrs) are language-specific to TypeScript and the JVM's
+// @object to Java and Kotlin: marked `ports`, never pending. C# loads them strictly and ignores
 // them. An attr the registry does not carry still fails.
 
 using MetaObjects;
@@ -52,19 +52,20 @@ public sealed class KindOneVocabularyTests
     {
         string manifest = RegistryManifest.Emit(Provider.ComposeRegistry(CoreTypes.LibraryProviders));
         Assert.Contains(
-            "\"subType\": \"image\",\n      \"implementedIn\": [\n        \"typescript\"\n      ],\n      \"description\":",
+            "\"subType\": \"image\",\n      \"ports\": [\n        \"typescript\"\n      ],\n      \"description\":",
             manifest.Replace("\r\n", "\n"));
         Assert.Contains(
             "\"name\": \"object\",\n          \"valueType\": \"string\",\n          \"isArray\": false,\n" +
-            "          \"required\": false,\n          \"implementedIn\": [\n            \"java\"\n          ],",
+            "          \"required\": false,\n          \"ports\": [\n            \"java\",\n            \"kotlin\"\n          ],",
             manifest.Replace("\r\n", "\n"));
 
         var registry = Provider.ComposeRegistry(CoreTypes.LibraryProviders);
-        Assert.Equal(new[] { "typescript" }, registry.Find("view", "image")!.ImplementedIn);
+        Assert.Equal(new[] { "typescript" }, registry.Find("view", "image")!.Ports);
+        Assert.Empty(registry.Find("view", "image")!.ImplementedIn);
         Assert.Contains(registry.Find("view", "image")!.Attributes, a => a.Name == "accept");
         Assert.Contains(registry.Find("view", "textarea")!.Attributes, a => a.Name == "rows");
-        Assert.Empty(registry.Find("view", "currency")!.ImplementedIn);
-        Assert.Equal(new[] { "java" }, registry.Find("object", "entity")!.Attributes.Single(a => a.Name == "object").ImplementedIn);
+        Assert.Empty(registry.Find("view", "currency")!.Ports);
+        Assert.Equal(new[] { "java", "kotlin" }, registry.Find("object", "entity")!.Attributes.Single(a => a.Name == "object").Ports);
         Assert.Equal(new[] { "java", "kotlin" }, registry.Find("object", "entity")!.Attributes.Single(a => a.Name == "objectAdapter").Ports);
     }
 }

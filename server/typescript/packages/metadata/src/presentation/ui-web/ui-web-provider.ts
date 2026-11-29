@@ -4,8 +4,8 @@
 // concerns, NOT core view properties, so they live here — mirroring the
 // uiProvider / dbProvider / promptProvider pattern.
 //
-// This is cross-port vocabulary that only TypeScript
-// implements so far (view.json marks the types `implementedIn: ["typescript"]`).
+// This is language-specific to TypeScript, whose client
+// tier serves every backend (view.json marks the types `ports: ["typescript"]`).
 // Every port applies this provider, so every port loads these attrs strictly
 // and ignores them; an unregistered attr on these views still fails.
 //
