@@ -15,7 +15,7 @@ report yet; see [the Rust port](../ports/rust.md#what-does-not-exist-yet).)
 [What a report lowers to](#what-a-report-lowers-to) is the column contract and
 [How a report is served](#how-a-report-is-served) is the REST one. A report with no `source.*`
 stays inert: it is a checked statement of intent. No generator, migration or runtime acts on
-it, and the one thing written about it is a model page (`docsFile()`) marked "not served".
+it, and the one thing written about it is its entry in the model explorer, marked "not served".
 
 **Exporting to Cube.** A TypeScript reference generator, `cube-model`, writes the same
 vocabulary as Cube data-model files: a cube for each concrete, table-backed entity that declares

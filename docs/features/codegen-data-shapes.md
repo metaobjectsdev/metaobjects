@@ -216,32 +216,12 @@ import {
 } from "@metaobjectsdev/codegen-ts";
 ```
 
-The Markdown-flavored docs shapes, for a template replacing a `docsFile()` page:
-
-```ts
-import type {
-  EntityDocData,
-  StorageFieldDoc,
-  IdentityDoc,
-  RelationshipDoc,
-  UsedByDoc,
-  ConstraintRow,
-} from "@metaobjectsdev/codegen-ts";
-
-import { buildEntityDocData } from "@metaobjectsdev/codegen-ts";
-```
-
-Each type is intentionally narrow — fields are required iff the corresponding
-section MUST appear in every entity's docs output. Optional fields use
-`?` and templates check via `{{#fieldName}}...{{/fieldName}}`.
-
 ## Adding new template families
 
-To add a new shape (e.g. for an HTML docs site, an AsyncAPI spec, or a
+To add a new shape (e.g. for an AsyncAPI spec or a
 Mermaid diagram):
 
-1. Export a typed `interface XxxData` from a sibling module of
-   `docs-data.ts`.
+1. Export a typed `interface XxxData` from a module next to the existing data builders.
 2. Provide a `buildXxxData(input, opts)` builder.
 3. Ship a default template at `templates/<group>/<source>.mustache` inside
    `codegen-ts`.

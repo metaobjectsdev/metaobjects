@@ -48,7 +48,7 @@ Everything a generator reads comes from `@metaobjectsdev/codegen-ts`: `perEntity
 `perPackage` / `perModel`, `isAbstract`, `hasAnyRdbSource`, `isProjection`,
 `servesReadApi` / `servesWriteApi`, `objectRefTarget`, `enumValues`, `effectivePackage`,
 `packageToPath`, `servedPath`, `toCamelCase` / `toPascalCase` / `toSnakeCase` /
-`pluralize`, and `formatTs` (a no-op kept so an owned copy still loads). The config's `apiPrefix` is
+`pluralize`. (The `formatTs` no-op export was removed in 1.3.0; delete the import from an owned copy.) The config's `apiPrefix` is
 `ctx.renderContext?.apiPrefix`. Worked JSON Schema and OpenAPI 3.1 generators to copy:
 `docs/recipes/generators/typescript/` in the MetaObjects repository.
 
@@ -146,18 +146,19 @@ package, and an owned copy imports it from `@metaobjectsdev/codegen-ts/engine`.
 
 Some ejectable entries behave differently from the rest:
 
-- **`docs`, `api-docs`, `requirements` and `agent-docs` are run by `meta gen`, like any
+- **`api-docs`, `requirements` and `agent-docs` are run by `meta gen`, like any
   other entry.** There is no separate docs command (removed in 1.1.0, ADR-0034 Amendment
-  9): list `docsFile()`, `apiDocsFile()`, `requirementsFile()` and `agentDocsFile()` in
+  9): list `apiDocsFile()`, `requirementsFile()` and `agentDocsFile()` in
   `generators` the same way you list `entityFile()`. Each defaults to a target named
   `docs` (`targets.docs.outDir`) unless given its own `target`, and a run that lists one
   while `targets` has no `docs` entry is refused, naming the generator. To change the
-  pages, `meta eject docs` (or `api-docs`, `requirements`, `agent-docs`) and list the copy
+  pages, `meta eject api-docs` (or `requirements`, `agent-docs`) and list the copy
   in `generators` in place of the packaged factory — there is no separate `docs` block to
-  put it in. To change only a page's wording, put your own
-  `templates/docs/entity-page.md.mustache` in the project instead. Full reference:
+  put it in. To change only a page's wording, point the factory's `templates` option at your own
+  directory. For people, list `docsSiteFile()` (the model explorer); `docsFile()` (per-object
+  Markdown pages) was removed in 1.3.0 and `meta gen` refuses it. Full reference:
   `typescript-docs.md`.
-- **The ER diagram comes from `docsFile()`** (overview page, and each entity's page). The
+- **The ER diagram is in the model explorer** (`docsSiteFile()`). The
   standalone `mermaidErDiagram()` / `"mermaid-er"` generator was removed in 1.1; a config
   that still wires it fails with a message saying so. Remove it and run `meta gen`.
 - **`shared-model` ejects with its artifact builder.** The copy decides which source files

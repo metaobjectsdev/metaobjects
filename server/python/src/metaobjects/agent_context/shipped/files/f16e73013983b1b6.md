@@ -99,10 +99,9 @@ directory: another port's generated pages count as foreign files, and in a share
 directory each port's `verify --codegen` reports the other ports' pages as drift. Migrating a project that ran
 `metaobjects docs`: <https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/docs-are-generators.md>, section "Python".
 
-**The neutral model pages are a Node `meta gen` generator, not something this port emits.**
-`meta docs`'s language-neutral model surface was retired along with the rest of
-`meta docs` in 1.1.0 (ADR-0034 Amendment 9); a TypeScript project in the same repo lists
-`docsFile()` in its own `generators` for that surface. This port's `api-docs` writes only
+**There are no neutral Markdown model pages.** `meta docs`'s language-neutral model surface was
+retired in 1.1.0 (ADR-0034 Amendment 9) and the TypeScript `docsFile()` that replaced it was
+removed in 1.3.0; people read the model in the explorer (`docs-site`). This port's `api-docs` writes only
 its own api reference.
 
 ## Write your own generator

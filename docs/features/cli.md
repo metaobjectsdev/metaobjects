@@ -25,7 +25,7 @@ command surface splits in two:
 
 | Capability | Tool | Invocation | Notes |
 |---|---|---|---|
-| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" }`, the generated list routes' page size and the refusal of undeclared write keys ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators |
+| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" }`, the generated list routes' page size and the refusal of undeclared write keys ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`) |
 | **Agent-context scaffold** (`agent-docs`) | **Node `meta`** | `npx meta agent-docs --server <lang>` | **any backend** — single assembler (ADR-0033); every port writes the same files itself with no Node: `metaobjects agent-docs` (Python), `dotnet meta agent-docs` (C#), `mvn metaobjects:agent-docs` (Java/Kotlin), `cargo meta agent-docs` (Rust) |
 | **Expected schema** (`schema`) | **Node `meta`** | `meta schema [--dialect <d>] [--as ddl\|json]` | **any backend** — read-only: prints the schema the metadata expects as DDL or as the neutral document ([schema-snapshot-format.md](schema-snapshot-format.md)); reads no database; writes nothing unless `--out` names a file |
 | **Schema migrate** | **Node `meta`** | `meta migrate` | **any backend** — the reference migration helper, one option beside each language's own tool (ADR-0015) |
@@ -85,7 +85,7 @@ Rules of the contract:
   `metaobjects.config.ts`. With no config it errors clearly (exit 2) rather than
   silently passing — there is nothing to diff against.
 - **Documentation is checked as generated output, with one carve-out.** A page that a
-  documentation generator (`docsFile()`, `apiDocsFile()`, `requirementsFile()`,
+  documentation generator (`apiDocsFile()`, `requirementsFile()`,
   `agentDocsFile()`, `metamodelDocsFile()`, `docsSiteFile()`, or an owned copy of one)
   writes is compared like any other generated file. **A page the project GIT-IGNORES is
   not checked** (carried from 1.0's `verify --docs`): a project that generates 589 pages
@@ -363,28 +363,28 @@ documentation never lands in the code's output directory by default.
 
 | Generator | Factory | What it writes |
 |---|---|---|
-| `docs` | `docsFile()` | The NEUTRAL per-entity + per-template pages plus a README index, with the ER diagrams. Makes no language assumption at all (ADR-0020). |
 | `api-docs` | `apiDocsFile()` | The generated SDK reference under `api/` — types, endpoints, filter operators — plus `AGENT-API.md`, its condensed agent form. |
 | `requirements` | `requirementsFile()` | The declared ledger, as `requirements.toon` (people read it in the explorer, `docs-site`); nothing for a model with no `requirement.*` node. |
 | `agent-docs` | `agentDocsFile()` | Three pages an agent reads BEFORE touching a tier (below), under `agent/`. |
 | `metamodel-docs` | `metamodelDocsFile()` | The reference of the BUILT-IN metamodel (every registered type, subtype and attribute), not your model, under `metamodel/`. Its rendered form is published at <https://metaobjects.dev/reference>. |
-| `docs-site` | `docsSiteFile()` | The HTML site under `site/`: the model explorer by default ([explorer-site.md](explorer-site.md)), the earlier site with `site: "classic"`; `meta eject docs-site` copies its templates and assets to `codegen/docs-site/` for you to change. |
+| `docs-site` | `docsSiteFile()` | The HTML site under `site/`: the model explorer ([explorer-site.md](explorer-site.md)); `meta eject docs-site` copies its templates and assets to `codegen/docs-site/` for you to change. |
 
 ```ts
 targets: { docs: { outDir: "./docs/generated" } },
-generators: [entityFile(), routesFile(), docsFile(), apiDocsFile(), agentDocsFile()],
+generators: [entityFile(), routesFile(), docsSiteFile(), apiDocsFile(), agentDocsFile()],
 ```
 
-`meta gen --generators docs,api-docs,agent-docs` writes only those entries; a name the config
+`meta gen --generators docs-site,api-docs,agent-docs` writes only those entries; a name the config
 does not declare is refused. Every one but `docs-site` can be replaced by a copy you own
 (`meta eject <name>`), listed in `generators` in place of the factory. See
 [own-your-codegen](own-your-codegen.md#the-docs-generators-are-generators-like-the-rest). A
 config that fails to load stops `meta gen`: the load error, exit 2, nothing written.
 
-The model pages and the api reference link to each other from what the list declares: the
-runner reads the directory each `apiDocsFile()` writes to and whether `docsFile()` is listed,
-per target, and hands both to every generator (`ctx.docs`). `docsFile({ apiSurfaces })` names
-api pages that live somewhere else, another port's for instance, each with its `baseUrl`.
+The runner reads the directory each `apiDocsFile()` writes to, per target, and hands it to
+every generator (`ctx.docs`). `docsFile()` (the per-object Markdown pages and `README.md`
+overview) was removed in 1.3.0: `meta gen` refuses `"docs"` and the `docsFile` import and
+points to `docsSiteFile()` for people and `agentDocsFile()` for agents.
+`apiDocsFile({ modelSurface })` defaults to false; `modelBaseUrl` still works.
 
 ### The `agent/` surface
 
@@ -729,7 +729,7 @@ printed them: the runner's own (a generator that emitted nothing, an unsatisfied
 attribute, and the CLI's advisories about a stale agent context or an ignored hash
 manifest. The key is absent on a run that printed none. A generator named in
 `generators` by a stable name that was removed (`"mermaid-er"`) is refused with a message
-saying what replaced it (`docsFile()` draws the ER diagram).
+saying what replaced it (`docsSiteFile()`, the model explorer, draws the ER diagram).
 
 In a structured run every narration line moves to **stderr**, so stdout is one
 parseable document. `--format` is honored by `gen`, `verify` and `migrate`; any

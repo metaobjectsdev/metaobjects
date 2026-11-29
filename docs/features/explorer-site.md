@@ -9,8 +9,8 @@ By default the site is one browser app: a handful of files that draw every page 
 visited, from `file://` with no server, and follow the model while it is open. `output:
 "static"` writes every page as its own HTML file instead, from the same page code.
 
-The explorer is the default site. The earlier site (package navigation, a page per object, the
-Mermaid ER diagrams) is still there as `docsSiteFile({ site: "classic" })`.
+The explorer is the docs site. The earlier per-package site (`site: "classic"`) was removed in
+1.3.0; `docsSiteFile({ site: "classic" })` now fails with an error that says so.
 
 ## Building it
 
@@ -70,7 +70,7 @@ same model and inputs: every port that builds the docs view is held to
 
 | Port | Generator | The app | Inputs it reads |
 |---|---|---|---|
-| TypeScript | `docsSiteFile()` (`meta gen`) | `output: "app"` (default) or `"static"`; `site: "classic"` for the earlier site | The model, the requirement ledger, the files and routes this run wrote and mounts |
+| TypeScript | `docsSiteFile()` (`meta gen`) | `output: "app"` (default) or `"static"` | The model, the requirement ledger, the files and routes this run wrote and mounts |
 | Java | `com.metaobjects.generator.DocsSiteGenerator` (`mvn metaobjects:generate`), no Node | The app only | The model, the files generated per node (this execution's, and what the committed hash manifest records for the module's other executions), and a `verify --format json` payload when you name one (`verifyFile`) |
 | Kotlin | the same JVM `DocsSiteGenerator`, through `codegen-kotlin`'s registry | The app only | As Java; the Kotlin generators do not record provenance in the manifest yet, so their files are not listed |
 | C# | `docs-site` (`dotnet meta gen`, `MetaObjects.Codegen.Generators.DocsSiteGenerator`), no Node | The app only | The model, the files generated per node (this run's, and what the committed hash manifest records outside the directories the run's orphan sweep clears), and a `verify --format json` payload (`VerifyFile`) and a routes file (`RoutesFile`) when you name them |
@@ -159,13 +159,12 @@ search.
 
 | Option | Default | What it does |
 |---|---|---|
-| `site` | `"explorer"` | `"classic"` builds the earlier site instead |
-| `output` | `"app"` | The explorer only: `"static"` writes a page per screen (see "The static export") |
+| `output` | `"app"` | `"static"` writes a page per screen (see "The static export") |
 | `subDir` | `"site"` | The directory under the `docs` target |
 | `title` | the project directory's name | The name in the header and the page titles |
 | `prompts` | none | An extra directory of prompt `.mustache` sources, so the prompt pages can show the text |
 | `stamp` | none | Footer text. With none, the pages depend on the model alone |
-| `assetBase` | none | A static explorer only: load the graph libraries from this base and ship no copies (see "Offline use"). The classic site's CDN base |
+| `assetBase` | none | A static explorer only: load the graph libraries from this base and ship no copies (see "Offline use"). |
 | `target` | `"docs"` | The output target |
 
 ### Search
@@ -257,8 +256,8 @@ page with them, and writes your CSS and JS in place of its own. The app keeps on
 page's title and body, so what an owned `explorer-head.mustache` adds to `<head>` (a stylesheet,
 a `<style>` block, a favicon, `<meta>` tags) reaches the static export only; put those
 additions in your `explorer.css` or `explorer.js` instead. A project that ejected the theme before the explorer existed has only the
-classic files; `meta gen` warns about it, and running `meta eject docs-site` again adds the
-explorer's files without touching the ones you own.
+classic files, which 1.3.0 no longer reads; `meta gen` fails on them. Delete `codegen/docs-site/`
+and run `meta eject docs-site` again to own the explorer's theme.
 
 The app calls `window.MO_THEME` each time it draws a page, and the packaged `explorer.js` sets it
 to the function that wires search, the theme toggle and the graphs. An `explorer.js` ejected
@@ -299,7 +298,7 @@ a dangling link. `createExplorer` (the page table both outputs draw from) and
 
 - An LLM-written summary, a test-result overlay, zoom levels and lenses on the map, and
   publishing the site.
-- The static export and the classic site outside TypeScript.
+- The static export outside TypeScript.
 - "Hand-written code that imports it": the site reads no import graph, so the object pages say
   it was not scanned.
 - Generated-file provenance from the Kotlin generators (see
