@@ -5,3 +5,5 @@
   trimmed, ignoring trailing commas, blank lines and import order. A copy re-wrapped by your own
   formatter (lines joined or split) now reads `differs` where it read `reformatted`.
   `@metaobjectsdev/cli` drops its `@biomejs/js-api` and `@biomejs/wasm-nodejs` dependencies.
+- **The `meta` CLI installs 12 MB smaller** (34.6 MB, from 46.6 MB): it no longer depends on
+  `@biomejs/js-api` and `@biomejs/wasm-nodejs`, and `docs-site` no longer depends on `yaml`.
