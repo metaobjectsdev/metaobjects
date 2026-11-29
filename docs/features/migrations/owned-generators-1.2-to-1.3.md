@@ -26,8 +26,13 @@ copies you own) and make your edits again in the new file, or edit the copy to d
 - The vendored ts-poet printer (`poet.ts`) and its exports (`code`, `imp`, `joinCode`, `Code` and
   the rest) are removed, and so is the CLI's rewrite of ts-poet imports in ejected copies. Lay out
   output with the code writer (`CodeWriter`, `TsWriter`, ADR-0063), exported from
-  `@metaobjectsdev/codegen-ts/engine`. A copy that imports `ts-poet` or those names does not
-  compile; re-eject it.
+  `@metaobjectsdev/codegen-ts/engine`. Where a copy built a fragment to splice into another, the
+  writer's fragments replace the poet nodes: `frag` and `joinFrags` for `code` and `joinCode`,
+  `importName` and `importType` for `imp`, and the `Frag` and `TsImport` types for `Code` and
+  `Import`. A copy that imports `ts-poet` or those names does not compile; re-eject it.
+- The queries template's `render*Fn` functions and `schemaInputType` are removed; the template
+  writes each function through the writer. A copy of the `queries` generator that called them
+  does not compile; re-eject it.
 
 ## `meta eject` compares trimmed lines
 
