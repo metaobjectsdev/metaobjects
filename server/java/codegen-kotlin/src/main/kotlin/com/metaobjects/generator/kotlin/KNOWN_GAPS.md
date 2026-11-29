@@ -186,19 +186,23 @@ generated codec is pure runtime Jackson. The separate `field.string @dbColumnTyp
 `Json.parseToJsonElement` → kotlinx `JsonElement` API, which also needs no compiler
 plugin); only the typed object/map jsonb columns pull in Jackson.
 
-## Single-field, `Long`-typed primary keys only
+## Single-field primary keys only (composite keys are not routed)
 
-**Status:** assumption baked into Day 1 — same rationale as codegen-spring.
+**Status:** composite keys deferred; the key type is derived.
 
-`KotlinSpringControllerGenerator` assumes the entity's primary key is a single
-field of type `Long` (the canonical `BaseEntity` convention across the
-shared corpus). Composite primary keys would require a URL grammar for
-composite ids that the cross-port contract has not yet specified. Entities
-with non-`Long` single-field PKs (e.g. `UUID`) will still generate, but the
-`@PathVariable id: Long` typing in the generated controller will need a
-hand-edit until typed-PK threading lands. See the codegen-spring gap doc
-for the cross-port "settle PK URL grammar first" reasoning that gates
-fixing this in both ports together.
+The by-id surface (get, update, delete, the M:N traversal, the TPH routes) takes the
+key's own Kotlin type from the single field of `identity.primary`: `field.uuid` is
+`UUID`, `field.string` is `String`, `field.int` is `Int`, `field.long` is `Long` (the
+`BaseEntity` convention, output unchanged), and the Exposed column, the FK columns that
+reference it and the relation helpers follow. An `@generation: assigned` key (or one
+with no `@generation`) is written from the request body on create; an `increment` key is
+the store's and a `uuid` key is minted by the controller. The cross-port
+`api-contract-conformance/key-types/` corpus gates a uuid, a string and an int key.
+
+A composite primary key still has no URL grammar in the cross-port contract
+(`/api/<entity>/{idA}_{idB}` or similar), so such an entity gets no by-id routes it
+could address. When no single-field key resolves the generator falls back to a `Long`
+`id`.
 
 ## Single `<Entity>` data-class for request + response
 

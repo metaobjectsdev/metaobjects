@@ -192,4 +192,61 @@ class KotlinUuidPrimaryKeyCodegenTest {
         assertTrue("import java.util.UUID" !in src,
             "a uuid-free controller must stay byte-identical (no UUID import); saw:\n$src")
     }
+
+    /** Entities keyed by a string, an int and a uuid, each client-assigned (`@generation: assigned`). */
+    private val assignedKeysFixture = """{
+      "metadata.root": { "package": "acme::keys", "children": [
+        { "object.entity": { "name": "Country", "children": [
+            { "source.rdb":   { "@table": "countries" } },
+            { "field.string": { "name": "code", "@required": true, "@maxLength": 3 } },
+            { "field.string": { "name": "name", "@required": true, "@maxLength": 100 } },
+            { "identity.primary": { "@fields": "code", "@generation": "assigned" } }
+        ] } },
+        { "object.entity": { "name": "Level", "children": [
+            { "source.rdb":   { "@table": "levels" } },
+            { "field.int":    { "name": "rank", "@required": true } },
+            { "field.string": { "name": "title", "@required": true, "@maxLength": 100 } },
+            { "identity.primary": { "@fields": "rank", "@generation": "assigned" } }
+        ] } },
+        { "object.entity": { "name": "Device", "children": [
+            { "source.rdb":   { "@table": "devices" } },
+            { "field.uuid":   { "name": "id" } },
+            { "field.string": { "name": "label", "@required": true, "@maxLength": 100 } },
+            { "identity.primary": { "@fields": "id", "@generation": "assigned" } }
+        ] } }
+      ] }
+    }""".trimIndent()
+
+    @Test fun `string PK controller binds String and writes the assigned key on create`() {
+        val src = generate(KotlinSpringControllerGenerator(), "kkeys-str", assignedKeysFixture,
+            "acme/keys/CountryController.kt")
+        assertTrue("fun get(@PathVariable id: String)" in src, "expected get(@PathVariable id: String); saw:\n$src")
+        assertTrue("fun delete(@PathVariable id: String)" in src, "expected delete(@PathVariable id: String); saw:\n$src")
+        assertTrue("it[CountryTable.code] = dto.code" in src, "an assigned key is written on create; saw:\n$src")
+        assertTrue("@PathVariable id: Long" !in src, "string-PK controller must not bind Long; saw:\n$src")
+    }
+
+    @Test fun `int PK controller binds Int and writes the assigned key on create`() {
+        val src = generate(KotlinSpringControllerGenerator(), "kkeys-int", assignedKeysFixture,
+            "acme/keys/LevelController.kt")
+        assertTrue("fun get(@PathVariable id: Int)" in src, "expected get(@PathVariable id: Int); saw:\n$src")
+        assertTrue("it[LevelTable.rank] = dto.rank" in src, "an assigned key is written on create; saw:\n$src")
+        assertTrue("@PathVariable id: Long" !in src, "int-PK controller must not bind Long; saw:\n$src")
+    }
+
+    @Test fun `assigned uuid PK is written from the body, not minted`() {
+        val src = generate(KotlinSpringControllerGenerator(), "kkeys-uuid", assignedKeysFixture,
+            "acme/keys/DeviceController.kt")
+        assertTrue("fun get(@PathVariable id: UUID)" in src, "expected get(@PathVariable id: UUID); saw:\n$src")
+        assertTrue("it[DeviceTable.id] = dto.id" in src, "an assigned key is written on create; saw:\n$src")
+        assertTrue("UUID.randomUUID()" !in src, "an assigned uuid key is never minted; saw:\n$src")
+    }
+
+    @Test fun `generated keys are still never written from the body - regression guard`() {
+        val long = generate(KotlinSpringControllerGenerator(), "kkeys-long", uuidFkFixture, "acme/demo/PostController.kt")
+        assertTrue("it[PostTable.id]" !in long, "an increment key stays the store's; saw:\n$long")
+        val uuid = generate(KotlinSpringControllerGenerator(), "kkeys-guuid", uuidM2mFixture, "acme/notes/NoteController.kt")
+        assertTrue("it[NoteTable.id] = java.util.UUID.randomUUID()" in uuid, "a generated uuid key is minted; saw:\n$uuid")
+        assertTrue("it[NoteTable.id] = dto.id" !in uuid, "a generated uuid key is never read from the body; saw:\n$uuid")
+    }
 }
