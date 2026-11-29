@@ -31,7 +31,7 @@ USAGE:
 COMMANDS:
   init                  Scaffold a MetaObjects project in the current repo
   init --refresh-docs   Refresh .metaobjects/AGENTS.md and the skills after CLI upgrades
-  init --with-docs      Scaffold with documentation wired (docsFile(), apiDocsFile()) so the first \`meta gen\` writes it
+  init --with-docs      Scaffold with documentation wired (docsSiteFile(), apiDocsFile()) so the first \`meta gen\` writes it
   init --config-only    Write only .metaobjects/config.json — for a Maven- or pip-rooted project
   agent-docs            Scaffold only the agent-context (.metaobjects/AGENTS.md + skills) — canonical redirect target for all language ports
   gen [<entity>...]     Codegen TS targets from your declared metadata
@@ -575,7 +575,7 @@ FLAGS:
                         AGENTS.md / CLAUDE.md
   --config-only         Write only .metaobjects/config.json (no TS scaffold) — declares
                         metadata sources for the Node CLI from a Maven- or pip-rooted project
-  --with-docs           Wire docsFile() and apiDocsFile() and a docs target in the scaffolded
+  --with-docs           Wire docsSiteFile() and apiDocsFile() and a docs target in the scaffolded
                         config, so the first \`meta gen\` writes documentation
   --with-services       Wire the recommended service list (entityFile(), rulesNamesFile(),
                         contractTypes(), serviceFile(), serviceRoutesFile()) instead of an

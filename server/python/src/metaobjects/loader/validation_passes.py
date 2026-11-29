@@ -124,8 +124,14 @@ from ..meta.persistence.origin.origin_constants import (
     ORIGIN_ATTR_CONVERT,
     ORIGIN_ATTR_DISTINCT,
     ORIGIN_ATTR_EXPR,
+    ORIGIN_ATTR_ARGS,
     ORIGIN_ATTR_FILTER,
     ORIGIN_ATTR_FROM,
+    ORIGIN_ATTR_FUNCTION,
+    ORIGIN_ATTR_PARAMS,
+    ORIGIN_ATTR_RETURNS,
+    ORIGIN_ATTR_SCHEMA,
+    ORIGIN_FUNCTION_IDENTIFIER,
     ORIGIN_ATTR_SEGMENT,
     CORRELATED_FILTER_OPS,
     FILTER_OP_IS_DISTINCT_FROM,
@@ -137,6 +143,7 @@ from ..meta.persistence.origin.origin_constants import (
     ORIGIN_SUBTYPE_AGGREGATE,
     ORIGIN_SUBTYPE_COMPUTED,
     ORIGIN_SUBTYPE_FIRST,
+    ORIGIN_SUBTYPE_FUNCTION,
     ORIGIN_SUBTYPE_PASSTHROUGH,
 )
 from ..meta.core.relationship.relationship_constants import (
@@ -250,6 +257,8 @@ def run_validations(
     _validate_origin_paths(root, errors)
     # FR-024 B6 — an entity's origin-bearing field needs a read-capable source.
     _validate_derived_field_providability(root, errors)
+    # rc.21 part B fix round 2 (N3): a derived field that depends on itself has no SQL.
+    _validate_derived_cycles(root, errors)
     _validate_relationships(root, errors)
     # Rule (e) (#368) — registered alongside _validate_relationships (the M:N
     # slim-vocabulary pass, rule (d)): same deferred-resolution timing (after
@@ -1837,7 +1846,7 @@ def _validate_origin_segments_and_correlation(root: MetaData, errors: list[MetaE
     for obj in root.own_children():
         if obj.type != TYPE_OBJECT or obj.sub_type not in (OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_ENTITY):
             continue
-        pkg = obj.package or ""
+        pkg = referrer_package_of(obj)
         # ADR-0039 sanctioned own: origin.* never inherits; each is judged where declared.
         for field in (c for c in obj.own_children() if c.type == TYPE_FIELD):
             for origin in field.own_children():
@@ -1862,7 +1871,10 @@ def _validate_origin_segments_and_correlation(root: MetaData, errors: list[MetaE
                     continue
                 base = _derive_base_entity(obj, root, pkg, field.name, origin.source, [])
                 if base is not None:
-                    _check_correlated_operands(filter_value, base, where, origin.source, errors)
+                    _check_correlated_operands(
+                        filter_value, base, where, origin.source, errors,
+                        obj.sub_type == OBJECT_SUBTYPE_PROJECTION,
+                    )
 
 
 def _origin_related_entity(origin: MetaData, root: MetaData, pkg: str) -> MetaData | None:
@@ -1882,7 +1894,8 @@ def _origin_related_entity(origin: MetaData, root: MetaData, pkg: str) -> MetaDa
 
 
 def _check_correlated_operands(
-    filter_value: object, base: MetaData, where: str, source: object, errors: list[MetaError]
+    filter_value: object, base: MetaData, where: str, source: object, errors: list[MetaError],
+    on_projection: bool,
 ) -> None:
     if not isinstance(filter_value, dict):
         return
@@ -1890,7 +1903,7 @@ def _check_correlated_operands(
         if key in (_FILTER_COMPOSE_AND, _FILTER_COMPOSE_OR):
             if isinstance(clause, list):
                 for sub in clause:
-                    _check_correlated_operands(sub, base, where, source, errors)
+                    _check_correlated_operands(sub, base, where, source, errors, on_projection)
             continue
         if not isinstance(clause, dict):
             continue
@@ -1915,10 +1928,28 @@ def _check_correlated_operands(
             if not (isinstance(name, str) and any(
                 c.type == TYPE_FIELD and c.name == name for c in base.children()
             )):
-                errors.append(MetaError(
-                    f'{where}: @filter on "{key}" names base-row field "{name}", which "{base.name}" '
-                    f"does not declare.",
-                    ErrorCode.ERR_BAD_ATTR_FILTER, envelope=source))
+                # rc.21 part B (U4): on a projection, the operand may be a PATH of to-one hops from
+                # the base row and a field of the entity reached ("orderId.customerId"), joined on
+                # the outer row.
+                path = (
+                    resolve_filter_path(base, name)
+                    if isinstance(name, str) and "." in name and on_projection else None
+                )
+                if path is not None and not isinstance(path, str):
+                    continue
+                if isinstance(path, str):
+                    message = f'{where}: @filter on "{key}" compares with the base-row path "{name}": {path}.'
+                elif isinstance(name, str) and "." in name and not on_projection:
+                    message = (
+                        f'{where}: @filter on "{key}" compares with the path "{name}"; a path operand '
+                        f"is legal only on a projection, whose view joins it."
+                    )
+                else:
+                    message = (
+                        f'{where}: @filter on "{key}" names base-row field "{name}", which '
+                        f'"{base.name}" does not declare.'
+                    )
+                errors.append(MetaError(message, ErrorCode.ERR_BAD_ATTR_FILTER, envelope=source))
 
 
 def _entity_field_aggregates(f: MetaData) -> bool:
@@ -1939,6 +1970,20 @@ def _filter_keys(filter_value: object, out: list[str] | None = None) -> list[str
         else:
             out.append(key)
     return out
+
+
+def _grain_value_object(obj: MetaData, root: MetaData) -> MetaData | None:
+    """rc.21 part B (U14): the value object a ``@grain`` projection's rows are elements of, if it
+    has one. Mirrors the TS ``_grainValueObject``."""
+    if obj.sub_type != OBJECT_SUBTYPE_PROJECTION:
+        return None
+    grain = obj.attr(OBJECT_PROJECTION_ATTR_GRAIN)
+    if not isinstance(grain, str):
+        return None
+    base = _derive_base_entity(obj, root, referrer_package_of(obj), "@grain", obj.source, [])
+    field = None if base is None else next(
+        (c for c in base.children() if c.type == TYPE_FIELD and c.name == grain), None)
+    return None if field is None else bound_ref_target(field, FIELD_ATTR_OBJECT_REF)
 
 
 def _validate_projection_union_and_grain(root: MetaData, errors: list[MetaError]) -> None:
@@ -2073,7 +2118,7 @@ def _validate_projection_filter(
         # A field of the BASE entity the view does not output is filterable too (a WHERE reads
         # the base row); a projection field of the same name wins. No base, no fallback: the
         # origin passes report why one cannot be derived.
-        base = _derive_base_entity(obj, root, obj.package or "", "@filter", obj.source, [])
+        base = _derive_base_entity(obj, root, referrer_package_of(obj), "@filter", obj.source, [])
         if base is not None and base is not obj:
             for f in base.children():
                 if f.type == TYPE_FIELD and f.name not in fields:
@@ -2986,6 +3031,40 @@ def _validate_origin_paths(
                 from_target = _validate_entity_field_ref(
                     from_ref, ORIGIN_ATTR_FROM, ctx, root, host_pkg, errors, origin, referrer
                 )
+                # rc.21 part B (U14): on a @grain projection, a @from on the grain field's value
+                # object reads a member of the array element; there is no path to walk.
+                if from_target is not None and from_target[0] is _grain_value_object(obj, root):
+                    convert = origin.attr(ORIGIN_ATTR_CONVERT) is True
+                    _check_passthrough_type(
+                        node, from_target[1], from_ref, convert, obj, origin.source, referrer, errors
+                    )
+                    member = from_target[1]
+                    if (
+                        member.resolved_is_array()
+                        or member.sub_type == FIELD_SUBTYPE_OBJECT
+                        or member.sub_type == FIELD_SUBTYPE_MAP
+                    ):
+                        errors.append(MetaError(
+                            f'origin.passthrough on {obj.name}.{node.name}: @from "{from_ref}" is not a '
+                            f"scalar member of the @grain element.",
+                            ErrorCode.ERR_INVALID_ORIGIN, envelope=origin.source))
+                    if origin.attr(ORIGIN_ATTR_VIA) is not None:
+                        errors.append(MetaError(
+                            f'origin.passthrough on {obj.name}.{node.name}: @from "{from_ref}" reads the '
+                            f"@grain element, which takes no @via.",
+                            ErrorCode.ERR_INVALID_ORIGIN, envelope=origin.source))
+                    # A value object's enum member is held in the document as its symbol; a value
+                    # map (@intValueMap / @stringValueMap) describes a column the element does not have.
+                    if member.sub_type == FIELD_SUBTYPE_ENUM and (
+                        member.attrs().get(FIELD_ATTR_INT_VALUE_MAP) is not None
+                        or member.attrs().get(FIELD_ATTR_STRING_VALUE_MAP) is not None
+                    ):
+                        errors.append(MetaError(
+                            f'origin.passthrough on {obj.name}.{node.name}: @from "{from_ref}" is an enum '
+                            f"with a value map, but a @grain element holds the member's symbol; read it as "
+                            f"a field.string, or drop the map on the value object's member.",
+                            ErrorCode.ERR_INVALID_ORIGIN, envelope=origin.source))
+                    continue
                 # FR-024 B6 — extends/origin agreement (host-agnostic).
                 if from_target is not None:
                     _check_extends_origin_agreement(
@@ -3277,53 +3356,41 @@ def _validate_origin_paths(
                     continue
 
                 # A ref names one of the projection's own fields first (a passthrough — joined
-                # or not —, an origin.first or another origin.computed), else a base field.
-                # Never itself, never an aggregate (it would need the grouped row).
-                def _resolve_field(
+                # or not —, an origin.first, another origin.computed or, rc.21 U13, a scalar
+                # origin.aggregate, read on the grouped row), else a base field, else (rc.21 U3, a
+                # projection only) a PATH of to-one hops from the base and a field of the entity
+                # reached, joined but not output. Never itself; never a collect (an array).
+                def _field_node(
                     name: str, _base: MetaData = base, _obj: MetaData = obj, _self: str = node.name
-                ) -> str | None:
+                ) -> MetaData | None:
                     if _obj is not _base and name != _self:
-                        for own in _obj.children():
-                            if own.type != TYPE_FIELD or own.name != name:
-                                continue
-                            own_origin = _own_origin_of(own)
-                            if own_origin is not None and own_origin.sub_type == ORIGIN_SUBTYPE_AGGREGATE:
-                                return None
-                            return own.sub_type
-                    for f in _base.children():
-                        if f.type == TYPE_FIELD and f.name == name:
-                            return f.sub_type
-                    return None
+                        own = next((o for o in _obj.children() if o.type == TYPE_FIELD and o.name == name), None)
+                        if own is not None:
+                            return own
+                    base_field = next(
+                        (f for f in _base.children() if f.type == TYPE_FIELD and f.name == name), None)
+                    if base_field is not None or _obj is _base or "." not in name:
+                        return base_field
+                    path = resolve_filter_path(_base, name)
+                    return path.field if path is not None and not isinstance(path, str) else None
 
-                reached = _computed_reach(obj, node.name) if obj is not base else set()
-                if node.name in reached:
-                    # One error per cycle, on its first-declared member.
-                    first = next(
-                        f for f in obj.children()
-                        if f.type == TYPE_FIELD and f.name in reached
-                        and node.name in _computed_reach(obj, f.name)
-                    )
-                    if first.name == node.name:
-                        errors.append(MetaError(
-                            f"origin.computed on {obj.name}.{node.name}: @expr refers back to this "
-                            f"field through other computed fields; a view cannot inline a cycle.",
-                            ErrorCode.ERR_INVALID_ORIGIN, envelope=src))
-                    continue
+                def _resolve_field(name: str, _self: MetaData = node) -> str | None:
+                    found = _field_node(name)
+                    if found is None:
+                        return None
+                    found_origin = _own_origin_of(found)
+                    if (
+                        found is not _self and found_origin is not None
+                        and found_origin.sub_type == ORIGIN_SUBTYPE_AGGREGATE
+                        and found_origin.attr(ORIGIN_ATTR_AGG) == AGG_COLLECT
+                    ):
+                        return None
+                    return found.sub_type
 
-                def _is_int_stored_enum(
-                    name: str, _base: MetaData = base, _obj: MetaData = obj, _self: str = node.name
-                ) -> bool:
+                def _is_int_stored_enum(name: str) -> bool:
                     # A cast needs it: an enum stored as an integer (@intValueMap), resolved as the
-                    # inference resolved the ref (the projection's own field first, else a base field).
-                    target = None
-                    if _obj is not _base and name != _self:
-                        target = next(
-                            (o for o in _obj.children() if o.type == TYPE_FIELD and o.name == name), None
-                        )
-                    if target is None:
-                        target = next(
-                            (f for f in _base.children() if f.type == TYPE_FIELD and f.name == name), None
-                        )
+                    # inference resolved the ref.
+                    target = _field_node(name)
                     return (
                         target is not None and target.sub_type == FIELD_SUBTYPE_ENUM
                         and target.attrs().get(FIELD_ATTR_INT_VALUE_MAP) is not None
@@ -3338,24 +3405,8 @@ def _validate_origin_paths(
                     continue
                 # A literal compared with a field must be able to equal it: of its kind, and for
                 # an enum one of its @values (the rule a validator's @condition follows). Resolved
-                # as the inference resolved the ref: a projection field first, else a base field.
-                def _field_of(
-                    name: str, _base: MetaData = base, _obj: MetaData = obj, _self: str = node.name
-                ) -> MetaData | None:
-                    if _obj is not _base and name != _self:
-                        for own in _obj.children():
-                            if own.type != TYPE_FIELD or own.name != name:
-                                continue
-                            own_origin = _own_origin_of(own)
-                            if own_origin is not None and own_origin.sub_type == ORIGIN_SUBTYPE_AGGREGATE:
-                                return None
-                            return own
-                    for f in _base.children():
-                        if f.type == TYPE_FIELD and f.name == name:
-                            return f
-                    return None
-
-                literal_problem = literal_comparison_problem(expr, _field_of)
+                # as the inference resolved the ref.
+                literal_problem = literal_comparison_problem(expr, _field_node)
                 if literal_problem is not None:
                     errors.append(MetaError(
                         f"origin.computed on {obj.name}.{node.name}: @expr {literal_problem}",
@@ -3423,6 +3474,9 @@ def _validate_origin_paths(
                     origin.attr(ORIGIN_ATTR_ORDER_BY),
                     of_target[0] if of_target is not None else None,
                     obj, node.name, "origin.first", src, errors)
+
+            elif origin.sub_type == ORIGIN_SUBTYPE_FUNCTION:
+                _validate_function_origin(origin, obj, node, root, host_pkg, errors)
 
 
 # ---------------------------------------------------------------------------
@@ -4145,16 +4199,18 @@ def _validate_identity_passthrough(root: MetaData, errors: list[MetaError]) -> N
 # Mirrors TS validateDerivedFieldProvidability.
 
 
-def _projection_reached_entity_fields(root: MetaData) -> set[int]:
+def _projection_reached_entity_fields(root: MetaData) -> dict[int, MetaData]:
     """ids of the entity fields projections REACH without outputting them: a projection
     ``@filter`` key naming a base field or a to-one path, and a passthrough ``@from``. A derived
     field reached this way is lowered inline where it is reached. Mirrors the TS
     ``projectionReachedEntityFields``."""
-    reached: set[int] = set()
+    reached: dict[int, MetaData] = {}
     for obj in root.own_children():
         if obj.type != TYPE_OBJECT or obj.sub_type != OBJECT_SUBTYPE_PROJECTION:
             continue
-        pkg = obj.package or ""
+        # ADR-0042: a bare @from / base head resolves in the projection's package, which a
+        # file-level default package supplies when the node restates none.
+        pkg = referrer_package_of(obj)
         base = _derive_base_entity(obj, root, pkg, "@filter", obj.source, [])
         # The effective filter: an extender reaches what its supers' filters name, too.
         filter_value = effective_projection_filter(obj)
@@ -4163,11 +4219,11 @@ def _projection_reached_entity_fields(root: MetaData) -> set[int]:
                 path = resolve_filter_path(base, key)
                 if path is not None:
                     if not isinstance(path, str):
-                        reached.add(id(path.field))
+                        reached[id(path.field)] = path.field
                     continue
                 f = next((c for c in base.children() if c.type == TYPE_FIELD and c.name == key), None)
                 if f is not None:
-                    reached.add(id(f))
+                    reached[id(f)] = f
         # ADR-0039: resolving — inherited fields carry their own origins (read own).
         for field in (c for c in obj.children() if c.type == TYPE_FIELD):
             for origin in field.own_children():
@@ -4181,8 +4237,38 @@ def _projection_reached_entity_fields(root: MetaData) -> set[int]:
                     from_ref, ORIGIN_ATTR_FROM, "", root, pkg, [], origin, ""
                 )
                 if target is not None:
-                    reached.add(id(target[1]))
+                    reached[id(target[1])] = target[1]
+            # rc.21 part B (U3): a computed expression's path ref reaches the field at its end.
+            for origin in field.own_children():
+                if origin.type != TYPE_ORIGIN or origin.sub_type != ORIGIN_SUBTYPE_COMPUTED:
+                    continue
+                if base is None or base is obj:
+                    continue
+                for name in _expression_field_refs(origin.attr(ORIGIN_ATTR_EXPR)):
+                    if "." not in name:
+                        continue
+                    path = resolve_filter_path(base, name)
+                    if path is not None and not isinstance(path, str):
+                        reached[id(path.field)] = path.field
+    # A reached origin.function inlines its arguments on the same row, so a derived argument (an
+    # origin.computed cast, say) is reached too.
+    for f in list(reached.values()):
+        _reach_function_args(f, reached)
     return reached
+
+
+def _reach_function_args(f: MetaData, reached: dict[int, MetaData]) -> None:
+    # ADR-0039: own — origin.* never inherits (ADR-0029).
+    origin = next(
+        (c for c in f.own_children() if c.type == TYPE_ORIGIN and c.sub_type == ORIGIN_SUBTYPE_FUNCTION), None)
+    host = f.parent
+    if origin is None or host is None:
+        return
+    for name in _as_list(origin.attr(ORIGIN_ATTR_ARGS)):
+        arg = next((c for c in host.children() if c.type == TYPE_FIELD and c.name == name), None)
+        if arg is not None and id(arg) not in reached:
+            reached[id(arg)] = arg
+            _reach_function_args(arg, reached)
 
 
 def _validate_derived_field_providability(
@@ -4214,7 +4300,9 @@ def _validate_derived_field_providability(
                 continue
             # A derived field a projection reaches (its @filter or a passthrough @from) is
             # lowered inline there, so it needs no read source. Only the inlinable origins.
-            if origin.sub_type in (ORIGIN_SUBTYPE_FIRST, ORIGIN_SUBTYPE_COMPUTED) and id(field) in reached:
+            if origin.sub_type in (
+                ORIGIN_SUBTYPE_FIRST, ORIGIN_SUBTYPE_COMPUTED, ORIGIN_SUBTYPE_FUNCTION
+            ) and id(field) in reached:
                 continue
             errors.append(
                 MetaError(
@@ -4756,27 +4844,140 @@ def _own_origin_of(field: MetaData) -> MetaData | None:
     return next((c for c in field.own_children() if c.type == TYPE_ORIGIN), None)
 
 
-def _computed_reach(obj: MetaData, start: str) -> set[str]:
-    """The projection's computed fields reachable from ``start``'s @expr through sibling
-    computed refs (a view inlines each one, so the walk must not return to its start)."""
+def _expression_field_refs(node: object) -> list[str]:
+    """Every field name an attr.expression tree reads, in tree order (repeats kept)."""
+    return [n["field"] for n in _expr_nodes(node) if isinstance(n.get("field"), str)]
 
-    def refs(name: str) -> set[str]:
-        out: set[str] = set()
-        field = next((f for f in obj.children() if f.type == TYPE_FIELD and f.name == name), None)
-        origin = _own_origin_of(field) if field is not None else None
-        if origin is not None and origin.sub_type == ORIGIN_SUBTYPE_COMPUTED:
-            _expr_field_refs(origin.attr(ORIGIN_ATTR_EXPR), out)
-        out.discard(name)
-        return out
 
-    seen: set[str] = set()
-    pending = list(refs(start))
-    while pending:
-        r = pending.pop()
-        if r not in seen:
-            seen.add(r)
-            pending.extend(refs(r))
-    return seen
+def _as_list(raw: object) -> list[object]:
+    return [] if raw is None else list(raw) if isinstance(raw, (list, tuple)) else [raw]
+
+
+def _js_str(value: object) -> str:
+    """``String(value)`` as the TS port interpolates it into a message."""
+    return value if isinstance(value, str) else _json_literal(value)
+
+
+def _is_array_field(f: MetaData) -> bool:
+    return f.resolved_is_array() if hasattr(f, "resolved_is_array") else False
+
+
+def _validate_function_origin(
+    origin: MetaData, obj: MetaData, field: MetaData, root: MetaData, host_pkg: str, errors: list[MetaError]
+) -> None:
+    """rc.21 part B (U10) — origin.function: a call of a database function the project owns. Its
+    name and schema are plain identifiers (never free SQL); each argument names a scalar field of
+    the host (an entity), or of the projection (not an aggregate, not the field itself) or its
+    base. Mirrors the TS ``_validateFunctionOrigin``."""
+    src = origin.source
+    where = f"origin.function on {obj.name}.{field.name}"
+
+    def bad(message: str) -> None:
+        errors.append(MetaError(message, ErrorCode.ERR_INVALID_ORIGIN, envelope=src))
+
+    # ADR-0039: own — origin.* never inherits (ADR-0029).
+    for attr in (ORIGIN_ATTR_FUNCTION, ORIGIN_ATTR_SCHEMA):
+        v = origin.attr(attr)
+        if v is not None and (not isinstance(v, str) or not ORIGIN_FUNCTION_IDENTIFIER.match(v)):
+            bad(f"{where}: @{attr} {_json_literal(v)} is not a plain identifier ([A-Za-z_][A-Za-z0-9_]*); "
+                f"a function is named, never written as SQL.")
+    args = _as_list(origin.attr(ORIGIN_ATTR_ARGS))
+    # The declared signature. Each parameter and the result is a field subtype (the cast targets);
+    # the result is the carrying field's, each argument its parameter's.
+    params = _as_list(origin.attr(ORIGIN_ATTR_PARAMS))
+    returns = origin.attr(ORIGIN_ATTR_RETURNS)
+    for t in [*params, *([] if returns is None else [returns])]:
+        if not isinstance(t, str) or t not in EXPR_CAST_TARGETS:
+            bad(f"{where}: {_json_literal(t)} is not a parameter or return type; use one of "
+                f"{', '.join(EXPR_CAST_TARGETS)}.")
+    if isinstance(returns, str) and returns != field.sub_type:
+        bad(f"{where}: @returns {returns}, but the field is field.{field.sub_type}; the declared return "
+            f"type must be the field's type.")
+    if len(params) != len(args):
+        bad(f"{where}: @params declares {len(params)} parameter type(s) for {len(args)} argument(s); "
+            f"declare one per @args entry.")
+    is_projection = obj.sub_type == OBJECT_SUBTYPE_PROJECTION
+    base = _derive_base_entity(obj, root, host_pkg, field.name, src, []) if is_projection else obj
+    for index, name in enumerate(args):
+        own = None
+        if isinstance(name, str) and name != field.name:
+            own = next((c for c in obj.children() if c.type == TYPE_FIELD and c.name == name), None)
+        own_origin = _own_origin_of(own) if own is not None else None
+        arg = own
+        if arg is None and isinstance(name, str) and base is not None:
+            arg = next((c for c in base.children() if c.type == TYPE_FIELD and c.name == name), None)
+        if arg is None or name == field.name:
+            where_from = "the projection or its base entity" if is_projection else f'"{obj.name}"'
+            bad(f'{where}: @args names "{_js_str(name)}", which is not a field of {where_from}.')
+        elif own_origin is not None and own_origin.sub_type == ORIGIN_SUBTYPE_AGGREGATE:
+            bad(f'{where}: @args names "{_js_str(name)}", an origin.aggregate; a function takes values of '
+                f"the row, not of the group.")
+        elif arg.sub_type in (FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP) or _is_array_field(arg):
+            array = " array" if _is_array_field(arg) else ""
+            bad(f'{where}: @args names "{_js_str(name)}", a field.{arg.sub_type}{array}; a function '
+                f"argument is a scalar.")
+        elif index < len(params) and isinstance(params[index], str) and arg.sub_type != params[index]:
+            bad(f'{where}: argument {index + 1} "{_js_str(name)}" is a field.{arg.sub_type}, but parameter '
+                f"{index + 1} is declared {params[index]}; pass an origin.computed field that casts it "
+                f"({{ cast: {{ field: {_js_str(name)} }}, as: {params[index]} }}).")
+
+
+def _validate_derived_cycles(root: MetaData, errors: list[MetaError]) -> None:
+    """rc.21 part B fix round 2 (N3): no derived field depends on itself. A view inlines a derived
+    field's dependencies on the same row — an origin.function's @args, an origin.computed
+    expression's field refs — so a cycle among them has no SQL and would recurse forever. Refused
+    at load, once per cycle, naming the path (ERR_INVALID_ORIGIN). Mirrors the TS
+    ``validateDerivedCycles``."""
+    for obj in (c for c in root.own_children() if c.type == TYPE_OBJECT):
+        # ADR-0039: effective — an inherited field's origin is inlined on the extender's row too.
+        fields = [c for c in obj.children() if c.type == TYPE_FIELD]
+        by_name = {f.name: f for f in fields}
+        origin_of = _own_origin_of
+
+        def deps(f: MetaData, _obj: MetaData = obj, _by_name: dict[str, MetaData] = by_name) -> list[MetaData]:
+            origin = origin_of(f)
+            names: list[str] = []
+            # A function naming itself in @args is refused by _validate_function_origin already. On
+            # an entity, a computed expression reading its own name reads itself: a one-node cycle,
+            # reported here. On a projection that name is the base entity's field, so it is no cycle.
+            self_allowed = False
+            if origin is not None and origin.sub_type == ORIGIN_SUBTYPE_FUNCTION:
+                names.extend(n for n in _as_list(origin.attr(ORIGIN_ATTR_ARGS)) if isinstance(n, str))
+            elif origin is not None and origin.sub_type == ORIGIN_SUBTYPE_COMPUTED:
+                self_allowed = _obj.sub_type != OBJECT_SUBTYPE_PROJECTION
+                names.extend(n.split(".")[0] for n in _expression_field_refs(origin.attr(ORIGIN_ATTR_EXPR)))
+            return [
+                d for d in (_by_name.get(n) for n in names)
+                if d is not None and (self_allowed or d is not f) and origin_of(d) is not None
+            ]
+
+        done: set[int] = set()
+        reported: set[str] = set()
+
+        def visit(f: MetaData, path: list[MetaData], _obj: MetaData = obj) -> None:
+            at = next((i for i, x in enumerate(path) if x is f), -1)
+            if at >= 0:
+                cycle = [x.name for x in [*path[at:], f]]
+                key = ",".join(sorted(cycle[:-1]))
+                if key not in reported:
+                    reported.add(key)
+                    origin = origin_of(f)
+                    errors.append(MetaError(
+                        f"{_obj.name}.{f.name}: a derived field depends on itself through "
+                        f"{' → '.join(cycle)}; a view inlines each dependency on the same row, so the "
+                        f"cycle has no SQL. Break it.",
+                        ErrorCode.ERR_INVALID_ORIGIN,
+                        envelope=origin.source if origin is not None else f.source))
+                return
+            if id(f) in done:
+                return
+            for d in deps(f):
+                visit(d, [*path, f])
+            done.add(id(f))
+
+        for f in fields:
+            if origin_of(f) is not None:
+                visit(f, [])
 
 
 # What a literal compared with a field.duration must be.

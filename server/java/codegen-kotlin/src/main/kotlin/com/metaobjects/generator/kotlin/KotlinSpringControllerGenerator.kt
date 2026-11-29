@@ -693,10 +693,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // scalar-valued MapField stays skipped, and so does a flattened object field (no
             // single `Table.<field>`).
             if ((field is MapField && !isVoMapColumn(field)) || (field is ObjectField && !isJsonbObjectColumn(field))) continue
-            // Skip the PK column on insert — the table's @generation=increment owns it.
-            // If the entity has no auto-incrementing PK the consumer can override the
-            // generated handler; this is the 95% case.
-            if (field.name == pkFieldName) continue
+            // The PK column: an ASSIGNED key (no @generation, or `assigned`) is the caller's, so it
+            // is written from the body (the DTO property is non-null: create-required). An
+            // increment/uuid key is the store's (or minted above) and is skipped.
+            if (field.name == pkFieldName) {
+                if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
+                    w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
+                }
+                continue
+            }
             // #214: a DERIVED (origin.*) field on a write-through entity has no column on the
             // write table (computed by the view), so it is never written on create.
             if (writeThrough && KotlinGenUtil.isDerivedField(field)) continue
@@ -1296,6 +1301,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             for ((_, rule) in crossFieldRules) {
                 w.line("if (!($rule)) issues.add(\"custom\", emptyList(), \"a cross-field rule failed\")")
             }
+            // An ASSIGNED key is the caller's, and the union DTO's key property is nullable (the
+            // vanilla create's is not), so a body that omits it is a 400 here, the same
+            // `invalid_type` a missing @required column gets, never a 500 from the insert below.
+            val assignedPk = base.metaFields.any { it.name == pkFieldName && KotlinGenUtil.isAssignedPrimaryKeyField(it) }
+            if (assignedPk) {
+                w.line("if (dto.$pkFieldName == null) issues.add(\"invalid_type\", listOf(\"$pkFieldName\"), \"must not be null\")")
+            }
             w.line("if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
@@ -1303,6 +1315,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("it[$table.${plan.discriminatorField}] = $disc")
             // `@generation: uuid` key minted app-side — see the vanilla create.
             if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkFieldName] = java.util.UUID.randomUUID()")
+            // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
+            if (assignedPk) w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
             // Only what THIS route's subtype may set on create: its effective (base + own)
             // columns, never a readOnly or derived one and never a sibling subtype's column.
             val createNames = st.entity.metaFields

@@ -16,12 +16,12 @@
 // nothing else in the file is touched, so "what did upstream change?" is a diff of two files
 // that differ in their import lines only.
 //
-//   ./names.js, ../poet.js                 an ENGINE module        -> "@metaobjectsdev/codegen-ts/engine"
+//   ./names.js, ../writer/ts-writer.js     an ENGINE module        -> "@metaobjectsdev/codegen-ts/engine"
 //   ./zod-validators.js, ../cube/x.js      an EMIT module          -> the copy beside it
 //   @metaobjectsdev/codegen-ts/templates/x another package's emit  -> the copy beside it
 //
-// `poet.ts` is the code printer, and it is engine for the 0.21.6 split-tree defect: `Code`
-// objects are recognised by `instanceof`, so a copy must build them with the engine's printer.
+// The writer modules are engine for the split-tree defect: fragments (`Frag`, `TsImport`) are
+// recognised by `instanceof`, so a copy must build them with the engine's classes.
 //
 // Imports are found by scanning the leading import block of each module — the only place these
 // files declare a module specifier. A scanner and not a regex over the whole file because the

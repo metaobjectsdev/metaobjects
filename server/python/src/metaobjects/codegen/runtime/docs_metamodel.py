@@ -216,6 +216,7 @@ def _section_data(t: Mapping[str, Any], p: _Provenance, common_names: set[str]) 
         )
     children = [_child_line(c) for c in t["children"] if c["childType"] != _ATTR]
     implemented_in = sorted(t.get("implementedIn") or [])
+    ports = sorted(t.get("ports") or [])
     parents = sorted(t.get("parents") or [])
     out: dict[str, Any] = {"typeSubType": tk, "description": t["description"], "hasOwner": owner is not None}
     if owner is not None:
@@ -223,6 +224,9 @@ def _section_data(t: Mapping[str, Any], p: _Provenance, common_names: set[str]) 
     out["hasImplementedIn"] = bool(implemented_in)
     if implemented_in:
         out["implementedIn"] = ", ".join(implemented_in)
+    out["hasPorts"] = bool(ports)
+    if ports:
+        out["ports"] = ", ".join(ports)
     for key, flag in (("rules", "hasRules"), ("whenToUse", "hasWhenToUse"), ("example", "hasExample")):
         out[flag] = t.get(key) is not None
         if t.get(key) is not None:

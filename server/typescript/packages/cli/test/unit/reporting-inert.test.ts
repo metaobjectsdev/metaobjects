@@ -34,7 +34,7 @@
 // it emitted a keyless DbSet, a GET route and a filter allowlist for an object with no fields.
 //
 // The documentation generators document reports since Plan 3 (Table G), and the last describe states the
-// difference exactly: a model page and a site page for every report, served or not; a
+// difference exactly: a model page for every report, served or not; a
 // "Reporting" section on each entity that declares reporting nodes; one api unit, for the
 // served report alone; the schema page's one view entry; one section in `agent/ui.md` for
 // the served report's list hook. Everything else is byte-identical.
@@ -396,7 +396,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     // sink the whole combined run, so it sits this one out.
     //
     // The documentation generators sit it out too, all but `agent-docs`, whose UI page this
-    // test reads: what reports change in the model pages, the api reference and the site is
+    // test reads: what reports change in the model pages and the api reference is
     // stated exactly, page by page, by the last describe in this file.
     const runnable: string[] = [];
     for (const [name, entry] of Object.entries(catalog)) {
@@ -509,10 +509,10 @@ describe("FR-044 a sourceless report is inert in migrate; a view-backed report p
   });
 });
 
-describe("FR-044 the documentation generators differ by exactly the report pages, the Reporting sections and one api unit", () => {
-  /** Run the model, requirements and site generators over a project holding one variant,
+describe("FR-044 the documentation generators differ by exactly one api unit and the schema page's view", () => {
+  /** Run the requirements generator over a project holding one variant,
    *  each into a target of its own, and read back everything written. The project directory
-   *  has the SAME basename for both variants: the site stamps it into every page title. */
+   *  has the SAME basename for both variants: a title may stamp it. */
   async function docsOutput(variant: "with" | "without"): Promise<Record<string, string>> {
     const parent = mkdtempSync(join(tmpdir(), "reporting-inert-docs-"));
     const root = join(parent, "shop");
@@ -525,7 +525,7 @@ describe("FR-044 the documentation generators differ by exactly the report pages
       writeFileSync(
         join(root, "metaobjects.config.ts"),
         `import { defineConfig } from "@metaobjectsdev/codegen-ts";
-import { docsFile, docsSiteFile, requirementsFile } from "@metaobjectsdev/codegen-ts/generators";
+import { requirementsFile } from "@metaobjectsdev/codegen-ts/generators";
 export default defineConfig({
   outDir: "src/generated",
   outputLayout: "flat",
@@ -535,15 +535,11 @@ export default defineConfig({
   targets: {
     out: { outDir: "out" },
     "out--requirements": { outDir: "out--requirements" },
-    "out--site": { outDir: "out--site" },
   },
   generators: [
-    docsFile({ target: "out" }),
     requirementsFile({ target: "out" }),
     requirementsFile({ target: "out--requirements" }),
-    // The classic site, whose pages this diff is stated against; the explorer's report
-    // pages are covered in docs-site's explorer-site.test.ts.
-    docsSiteFile({ target: "out--site", site: "classic" }),
+    // The explorer's report pages are covered in docs-site's explorer-site.test.ts.
   ],
 });
 `,
@@ -562,93 +558,10 @@ export default defineConfig({
     }
   }
 
-  const REPORTS = ["DailyRevenue", "ProgramCatalogue", "ProgramEngagement", "StoreTotals"] as const;
-  /** The entities that declare dimensions, measures or segments in the with-model. */
-  const REPORTING_ENTITIES = ["Purchase", "WorkoutEvent"] as const;
-  const SITE = "out--site/site";
-  const SITE_PKG = `${SITE}/acme/shop`;
-
-  /** The lines of `after` that are not the next unmatched line of `before`: what was
-   *  inserted. Throws when `before` is not a subsequence of `after`, i.e. when a line
-   *  was removed or rewritten rather than added. */
-  function insertedLines(before: string, after: string): string[] {
-    const want = before.split("\n");
-    const added: string[] = [];
-    let i = 0;
-    for (const line of after.split("\n")) {
-      if (i < want.length && line === want[i]) i++;
-      else added.push(line);
-    }
-    if (i !== want.length) throw new Error(`a line was removed or rewritten: ${JSON.stringify(want[i])}`);
-    return added;
-  }
-
-  test("model pages: a page per report, a Reports index list, a Reporting section on Purchase and WorkoutEvent", async () => {
-    const expected = await docsOutput("without");
-    const actual = await docsOutput("with");
-    const model = (files: Record<string, string>): string[] =>
-      Object.keys(files).filter((p) => p.startsWith("out/"));
-
-    expect(model(actual).filter((p) => !(p in expected))).toEqual(REPORTS.map((n) => `out/acme/shop/${n}.md`));
-    expect(model(expected).filter((p) => !(p in actual))).toEqual([]);
-
-    // A served report names its view; a sourceless one says it is not served (answer 7).
-    expect(actual["out/acme/shop/StoreTotals.md"]).toContain("**View:** `v_store_totals`");
-    for (const name of SOURCELESS_REPORTS) {
-      expect(actual[`out/acme/shop/${name}.md`]).toContain("**View:** Not served: declares no view source");
-    }
-
-    for (const path of model(expected)) {
-      const before = expected[path]!;
-      const after = actual[path]!;
-      if (path === "out/README.md") {
-        // The index gains the Reports list and nothing else: no entity entry and no
-        // diagram line moves.
-        expect(insertedLines(before, after)).toEqual(["## Reports", "", ...REPORTS.map((n) => `- [${n}](./acme/shop/${n}.md)`), ""]);
-      } else if (REPORTING_ENTITIES.some((e) => path === `out/acme/shop/${e}.md`)) {
-        // The page is what it was, with the Reporting section appended.
-        expect(after.startsWith(before + "\n## Reporting\n")).toBe(true);
-      } else {
-        expect({ path, content: after }).toEqual({ path, content: before });
-      }
-    }
-  });
-
   test("requirements output is identical", async () => {
     const expected = await docsOutput("without");
     const actual = await docsOutput("with");
-    const other = (files: Record<string, string>): Record<string, string> =>
-      Object.fromEntries(Object.entries(files).filter(([p]) => !p.startsWith("out/") && !p.startsWith(`${SITE}/`)));
-    expect(other(actual)).toEqual(other(expected));
-  });
-
-  test("site: a page per report, the Reporting sections, and no page lost", async () => {
-    const expected = await docsOutput("without");
-    const actual = await docsOutput("with");
-    const site = (files: Record<string, string>): string[] =>
-      Object.keys(files).filter((p) => p.startsWith(`${SITE}/`));
-    expect(site(expected).some((p) => p.endsWith(".html"))).toBe(true);
-
-    expect(site(actual).filter((p) => !(p in expected))).toEqual(REPORTS.map((n) => `${SITE_PKG}/${n}.html`));
-    expect(site(expected).filter((p) => !(p in actual))).toEqual([]);
-
-    expect(actual[`${SITE_PKG}/StoreTotals.html`]).toContain("<code>v_store_totals</code>");
-    for (const name of SOURCELESS_REPORTS) {
-      expect(actual[`${SITE_PKG}/${name}.html`]).toContain("Not served: declares no view source");
-    }
-    for (const name of REPORTING_ENTITIES) {
-      expect(actual[`${SITE_PKG}/${name}.html`]).toContain('id="s-reporting"');
-      expect(expected[`${SITE_PKG}/${name}.html`]).not.toContain('id="s-reporting"');
-    }
-    // An entity with no reporting nodes changes by its sidebar alone: the four report
-    // links, in the package it shares with them.
-    const added = insertedLines(expected[`${SITE_PKG}/Program.html`]!, actual[`${SITE_PKG}/Program.html`]!);
-    expect(added.length).toBe(REPORTS.length);
-    for (const [i, name] of REPORTS.entries()) expect(added[i]).toContain(`${name}.html`);
-    // The stylesheet and script are the same bytes either way.
-    for (const asset of [`${SITE}/assets/site.css`, `${SITE}/assets/site.js`]) {
-      expect(actual[asset]).toBe(expected[asset]!);
-    }
+    expect(actual).toEqual(expected);
   });
 
   /** The GenContext `meta gen` builds, with a full generator suite wired: the Hono

@@ -9,9 +9,9 @@ import java.util.List;
  * {@code view.dropdown}, ...).
  *
  * <p>They are registered so a metadata document that carries them LOADS in the
- * Java port, as it does in every other port. They are cross-port vocabulary only
- * TypeScript implements so far: no Java codegen, render or runtime consumer reads
- * them, and the registry manifest carries them marked {@code implementedIn: ["typescript"]}.
+ * Java port, as it does in every other port. They are language-specific vocabulary of
+ * TypeScript (its client tier serves every backend): no Java codegen, render or runtime consumer reads
+ * them, and the registry manifest carries them marked {@code ports: ["typescript"]}.
  * Their attrs ({@code view.textarea @rows}, the {@code view.image} attrs) come from
  * the {@code metaobjects-ui-web} provider.
  * One class serves every control kind because a view carries no per-subtype

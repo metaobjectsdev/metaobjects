@@ -23,7 +23,6 @@ import {
   reverseFinderInFnName,
   singleRowVarName,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { code, imp, type Code } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 
 // #214 — a write-through entity read-view routes READS to its replica view; the read
@@ -239,48 +238,4 @@ export function writeReverseFinderFns(w: TsWriter, entity: MetaObject, fk: Rever
     writeIf(w, `${fk.fkField}s.length === 0`, "return [];");
     w.line(`return db.select().from(${varName}).where(${inArray}(${col}, ${fk.fkField}s));`);
   });
-}
-
-// --- The 1.2 `Code` forms -----------------------------------------------------------------
-// An owned 1.2 queries generator joins these `Code` sections itself. They are kept so such a
-// copy still loads and compiles (test/owned-generator-skew-compile.test.ts); new code calls
-// the `write*` functions above with one writer.
-
-function asCode(write: (w: TsWriter) => void): Code {
-  const w = new TsWriter();
-  write(w);
-  return w.toCode();
-}
-
-/** @deprecated Call {@link writeFindByIdFn}. */
-export function renderFindByIdFn(entity: MetaObject, ctx: RenderContext, readVar?: string): Code {
-  return asCode((w) => writeFindByIdFn(w, entity, ctx, readVar));
-}
-/** @deprecated Call {@link writeListFn}. */
-export function renderListFn(entity: MetaObject, ctx: RenderContext, readVar?: string): Code {
-  return asCode((w) => writeListFn(w, entity, ctx, readVar));
-}
-/** @deprecated Call {@link writeCreateFn}. */
-export function renderCreateFn(entity: MetaObject, ctx: RenderContext): Code {
-  return asCode((w) => writeCreateFn(w, entity, ctx));
-}
-/** @deprecated Call {@link writeInsertPreservingFn}. */
-export function renderInsertPreservingFn(entity: MetaObject, ctx: RenderContext): Code {
-  return asCode((w) => writeInsertPreservingFn(w, entity, ctx));
-}
-/** @deprecated Call {@link writeUpdateFn}. */
-export function renderUpdateFn(entity: MetaObject, ctx: RenderContext): Code {
-  return asCode((w) => writeUpdateFn(w, entity, ctx));
-}
-/** @deprecated Call {@link writeDeleteByIdFn}. */
-export function renderDeleteByIdFn(entity: MetaObject, ctx: RenderContext): Code {
-  return asCode((w) => writeDeleteByIdFn(w, entity, ctx));
-}
-/** @deprecated Call {@link writeReverseFinderFns}. */
-export function renderReverseFinderFns(entity: MetaObject, fk: ReverseFk, ctx: RenderContext, readVar?: string): Code {
-  return asCode((w) => writeReverseFinderFns(w, entity, fk, ctx, readVar));
-}
-/** @deprecated Call {@link useSchemaInputType}. */
-export function schemaInputType(schema: string | Code | ReturnType<typeof imp>): Code {
-  return code`${imp("t:z@zod")}.input<typeof ${schema}>`;
 }

@@ -2,23 +2,21 @@
 
 This document tracks deliberate Day-1 deferrals in the Spring codegen target.
 
-## Single-field, `Long`-typed primary keys only
+## Single-field primary keys only (composite keys are not routed)
 
-**Status:** assumption baked into Day 1.
+**Status:** composite keys deferred; the key type is derived.
 
-The generated controller assumes the entity's primary key is a single
-field of type `Long` (the canonical `BaseEntity` convention across the
-shared corpus). Composite primary keys would require a URL grammar for
-composite ids (`/api/<entity>/{idA}_{idB}` or similar) that the
-cross-port contract has not yet specified. Entities with non-`Long`
-single-field PKs (e.g. `UUID`) will still generate, but the
-`@PathVariable Long id` typing in the generated code will need a
-hand-edit until typed-PK threading lands in the generator.
+The by-id surface (the controller's get, update and delete, the M:N traversal, the TPH
+routes, and the repository's `findById`, `update`, `delete` and finders) takes the key's own
+Java type from the single field of `identity.primary`: `field.uuid` is `java.util.UUID`,
+`field.string` is `String`, `field.int` is `Integer`, `field.long` is `Long` (the `BaseEntity`
+convention, output unchanged). An `@generation: assigned` key is a create-required field on
+the DTO. The cross-port `api-contract-conformance/key-types/` corpus gates a uuid, a string
+and an int key.
 
-**Why deferred:** non-`Long` PKs are uncommon and composite PKs are
-rarer still. Adding generic PK-type threading to the generator is a
-non-trivial spec change that should be discussed at the cross-port
-contract level first.
+A composite primary key still has no URL grammar in the cross-port contract
+(`/api/<entity>/{idA}_{idB}` or similar), so such an entity gets no by-id routes it could
+address. When the primary identity is absent or composite the generator falls back to `Long`.
 
 ## DTO equals `<Entity>` (no separate `<Entity>Insert` / `<Entity>Update`)
 

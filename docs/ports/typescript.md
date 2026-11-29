@@ -150,7 +150,7 @@ A copy you changed stays yours.
 `meta verify` does: it exits 1 and writes nothing.
 
 Documentation is generated the same way, from the same list: there is no docs command
-(ADR-0034 Amendment 9). `docsFile()`, `apiDocsFile()`, `requirementsFile()`,
+(ADR-0034 Amendment 9). `apiDocsFile()`, `requirementsFile()`,
 `agentDocsFile()`, `metamodelDocsFile()` and `docsSiteFile()` write to the target named
 `docs`, which the config must declare
 ([the documentation generators](../features/cli.md#the-documentation-generators--and-the-agent-pages)).
@@ -161,7 +161,7 @@ A 1.0 project that ran `meta docs` follows
 // metaobjects.config.ts
 import { defineConfig } from "@metaobjectsdev/cli";
 // Run as shipped. Eject one (`meta eject routes`) only to change what it emits.
-import { entityFile, queriesFile, routesFile, barrel, docsFile, apiDocsFile } from "@metaobjectsdev/codegen-ts/generators";
+import { entityFile, queriesFile, routesFile, barrel, docsSiteFile, apiDocsFile } from "@metaobjectsdev/codegen-ts/generators";
 
 export default defineConfig({
   outDir: "src/generated",
@@ -170,7 +170,7 @@ export default defineConfig({
   apiPrefix: "/api",
   dbImport: "../db",                   // the module routesFile() imports `db` from — yours to write
   targets: { docs: { outDir: "./docs/generated" } },  // where the docs generators write
-  generators: [entityFile(), queriesFile(), routesFile(), barrel(), docsFile(), apiDocsFile()],
+  generators: [entityFile(), queriesFile(), routesFile(), barrel(), docsSiteFile(), apiDocsFile()],
   // providers: [yourProvider],        // optional — add custom metamodel subtypes/attrs
 });
 ```
@@ -1088,7 +1088,7 @@ their own pages: [C#](csharp.md), [Java](java.md#known-gaps),
 | Payload-VO codegen | Yes (via projection codegen) |
 | Migrations | `meta migrate` (Postgres / SQLite / D1) |
 | Drift verify | `meta verify` (`--codegen` generated code and docs, `--db` schema, `--templates` prompts) |
-| Documentation | Yes (`docsFile()`, `apiDocsFile()`, `requirementsFile()`, `agentDocsFile()`, `metamodelDocsFile()`, `docsSiteFile()`; generators like the rest) |
+| Documentation | Yes (`apiDocsFile()`, `requirementsFile()`, `agentDocsFile()`, `metamodelDocsFile()`, `docsSiteFile()`; generators like the rest) |
 | Prompt-drift verify | Yes (`@metaobjectsdev/render`; Mustache and Jinja bodies) |
 | Web client packages | Yes (`@metaobjectsdev/react`, `@metaobjectsdev/tanstack`) |
 

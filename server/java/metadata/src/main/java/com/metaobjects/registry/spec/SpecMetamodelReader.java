@@ -86,7 +86,9 @@ public final class SpecMetamodelReader {
      */
     public record DocFacet(String description, String rules, String example, String whenToUse,
                            /* The ports that implement this cross-port type so far; null = every port. */
-                           java.util.List<String> implementedIn) {
+                           java.util.List<String> implementedIn,
+                           /* The ports that act on a language-specific type (never pending); null = every port. */
+                           java.util.List<String> ports) {
     }
 
     /**
@@ -221,7 +223,7 @@ public final class SpecMetamodelReader {
                 typeDocs.put(key, new DocFacet(
                         nullable(t, "description"), nullable(t, "rules"),
                         nullable(t, "example"), nullable(t, "whenToUse"),
-                        parseStringList(t, "implementedIn")));
+                        parseStringList(t, "implementedIn"), parseStringList(t, "ports")));
                 Map<String, AttrEntry> attrs = typeAttrDocs.computeIfAbsent(key, k -> new LinkedHashMap<>());
                 for (AttrEntry a : parseAttrChildren(t)) {
                     attrs.put(a.name(), a);

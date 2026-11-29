@@ -1,12 +1,9 @@
 /**
  * Driving the BUILT CLI from a test — one `node dist/bin/meta.js` per command.
  *
- * Two integration gates need this rather than an in-process `run()`, for different
- * reasons, and both reasons are about module topology:
+ * The integration gates here need this rather than an in-process `run()`, because of
+ * module topology:
  *
- *   - `gen-split-tree-single-import` needs a real resolver, because an in-process
- *     bun:test import produces a different module graph (Bun's native loader takes over
- *     from jiti) and cannot reproduce the duplicate-ts-poet failure at all.
  *   - `verify-codegen-ejected-generator` needs a fresh process PER COMMAND, because the
  *     config is re-read under a new temp name on every load while the
  *     `./codegen/generators/*.js` it imports keeps its stable path in the module cache —
@@ -86,9 +83,9 @@ export function requireFreshDist(): void {
 /**
  * Same precondition, but REBUILDS a stale dist in place instead of failing.
  *
- * `gen-split-tree-single-import` chose this deliberately — "a red gate on every src edit
- * trains people to ignore it" — and that call is not revisited here. It shares the
- * package list above so the two gates cannot disagree about which dists a
+ * The rebuild-in-place variant was chosen deliberately: "a red gate on every src edit
+ * trains people to ignore it". It shares the
+ * package list above so the gates cannot disagree about which dists a
  * `node dist/bin/meta.js` run depends on, which is the part that actually rots.
  * A gate whose whole point is a clean-checkout module topology should prefer
  * {@link requireFreshDist}.

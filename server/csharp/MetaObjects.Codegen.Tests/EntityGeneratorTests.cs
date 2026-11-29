@@ -100,6 +100,62 @@ public class EntityGeneratorTests
     }
 
     [Fact]
+    public void Routes_for_a_uuid_key_spell_the_Guid_in_full()
+    {
+        // The routes file carries no `using System;`, so a bare `Guid` would not compile.
+        const string model = """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Device", "children": [
+                { "source.rdb": { "@table": "devices" } },
+                { "field.uuid": { "name": "id" } },
+                { "field.string": { "name": "label", "@required": true } },
+                { "identity.primary": { "@fields": "id", "@generation": "assigned" } }
+              ]}}
+            ]}}
+            """;
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "uuid.json")]);
+        Assert.Empty(r.Errors);
+        var src = Assert.Single(new RoutesGenerator().Generate(Ctx(r.Root))).Content;
+        Assert.Contains("RouteErrors.TryReadId<global::System.Guid>(http, out var id)", src);
+        Assert.DoesNotContain("TryReadId<Guid>", src);
+    }
+
+    [Fact]
+    public void M2m_traversal_over_uuid_keys_spells_the_Guid_in_full()
+    {
+        // The junction FK type lands in EF.Property<T> and HashSet<T> in the same routes file.
+        const string model = """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Article", "children": [
+                { "source.rdb": { "@table": "articles" } },
+                { "field.uuid": { "name": "id" } },
+                { "identity.primary": { "@fields": "id", "@generation": "uuid" } },
+                { "relationship.association": { "name": "tags", "@cardinality": "many", "@objectRef": "Tag", "@through": "ArticleTag" } }
+              ]}},
+              { "object.entity": { "name": "Tag", "children": [
+                { "source.rdb": { "@table": "tags" } },
+                { "field.uuid": { "name": "id" } },
+                { "identity.primary": { "@fields": "id", "@generation": "uuid" } }
+              ]}},
+              { "object.entity": { "name": "ArticleTag", "children": [
+                { "source.rdb": { "@table": "article_tags" } },
+                { "field.uuid": { "name": "articleId" } },
+                { "field.uuid": { "name": "tagId" } },
+                { "identity.primary": { "@fields": ["articleId", "tagId"] } },
+                { "identity.reference": { "name": "fkArticle", "@fields": "articleId", "@references": "Article" } },
+                { "identity.reference": { "name": "fkTag", "@fields": "tagId", "@references": "Tag" } }
+              ]}}
+            ]}}
+            """;
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "uuid-m2m.json")]);
+        Assert.Empty(r.Errors);
+        var src = new RoutesGenerator().Generate(Ctx(r.Root)).Single(f => f.Path == "ArticleRoutes.g.cs").Content;
+        Assert.Contains("EF.Property<global::System.Guid>", src);
+        Assert.DoesNotContain("EF.Property<Guid>", src);
+        Assert.DoesNotContain("HashSet<Guid>", src);
+    }
+
+    [Fact]
     public void Routes_generator_emits_crud_endpoints()
     {
         var ctx = Ctx(Load());

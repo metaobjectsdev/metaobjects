@@ -14,7 +14,7 @@
 // shape — covered by FR-014 fixture `tph-discriminator-string-no-subtypes`),
 // returns null too: there are no subtype names to union.
 
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import {
   type MetaObject,
@@ -151,9 +151,9 @@ export function hasTphDiscriminatorUnion(base: MetaObject, root: MetaRoot): bool
 export function renderTphDiscriminatorUnion(
   base: MetaObject,
   root: MetaRoot,
-): Code | null {
+): Frag | null {
   const w = new TsWriter();
-  return writeTphDiscriminatorUnion(w, base, root) ? w.toCode() : null;
+  return writeTphDiscriminatorUnion(w, base, root) ? w.toFrag() : null;
 }
 
 /** Write {@link renderTphDiscriminatorUnion}'s section into `w`; false, with nothing written, when `base` is no TPH base. */

@@ -240,7 +240,7 @@ describe("eject contract (typescript) — an owned generator owns what writes it
         }
       }
     }
-    // ts-poet is gone from the list on purpose: a copy builds `Code` with the engine's own.
+    // ts-poet is gone from the list on purpose: a copy builds fragments with the engine's own writer.
     expect([...found].filter((p) => !ALLOWED.has(p))).toEqual([]);
     expect(found.has("ts-poet")).toBe(false);
   });
@@ -353,12 +353,9 @@ async function emit(
   const settings = { outDir, extStyle: "none", dbImport: "../db", dialect: "postgres" } as const;
   if (docs) {
     // A documentation generator, run with `.generate(ctx)` and every fact the runner can hand
-    // it on (`ctx.docs`): model and api pages beside each other, the agent schema, the UI
-    // tier on. That reaches each branch the cross-links and the schema page take, which a
-    // run of the generator alone would not.
+    // it on (`ctx.docs`): the agent schema, the UI tier on. That reaches each branch the
+    // schema page takes, which a run of the generator alone would not.
     const facts: DocsRunFacts = {
-      apiSurfaces: [{ label: "TypeScript", subDir: "api" }],
-      modelPages: true,
       agentSchema: () => agentSchema(loaded.root),
     };
     const ctx: GenContext = {

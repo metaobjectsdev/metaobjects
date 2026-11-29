@@ -36,13 +36,13 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 | ✓ | ✓ | inherits the shared JVM engine | ✓ | ✓ | ✓ |
 | [`fixtures/output-prompt-conformance/`](../fixtures/output-prompt-conformance/) | 17 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`fixtures/persistence-conformance/`](../fixtures/persistence-conformance/) | 68 (56 query + 12 migration) | all 68; the 24 `report-*` and the `-15` decimal scenarios also on SQLite, MySQL and D1, `decimal-exact` and `guarded-update` also on MySQL (a scenario's `engines:` key is exact) | 55 query (migrations TS-only, ADR-0015; `guarded-update` deferred to L-JV-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 55 query (via Exposed; `guarded-update` deferred to L-KT-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 55 query (`guarded-update` deferred to L-CS-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 55 query (pg8000; `guarded-update` deferred to L-PY-2); the `report-*` and `engines:` scenarios also on SQLite (`sqlite3`) and MySQL (PyMySQL) | 56 query, `guarded-update` included, through the generated `repository` crates on Postgres (migrations TS-only) |
-| [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 179 (34 core + 14 tph + 9 m2m + 6 jsonb + 2 write-through + 4 secret-fields + 2 enum-default + 12 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 21 list-query + 17 rules) | ✓ (Fastify reference + generated lane; service lanes on Fastify and Hono for the entity, `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/` and `secret-fields/` sub-corpora, see the [api-contract README](../fixtures/api-contract-conformance/README.md#ts-lanes-illustrative-detail)); `report/`, `decimal/` and `duration/` also on SQLite, MySQL and D1; `list-query/` runs in full in TypeScript, C# and Rust, and in no other port until that port's 1.3.0 REST-standard work; `rules/` runs in TypeScript and Rust, and in no other port until that port's 1.3.0 service work | ✓ (embedded HTTP + JDBC); `report/`, `decimal/` and `duration/` generated controllers over OMDB on Postgres, SQLite and MySQL | ✓ (embedded HTTP + Exposed); `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (Kestrel + Npgsql); `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (FastAPI + pg8000); `report/`, `decimal/` and `duration/` also on SQLite and MySQL | generated lane only (generated `service-routes` over SQLite): `core`, `write-through`, `secret-fields`, `list-query` and `rules` with its settings variants, 77 scenarios; the other sub-corpora are on the runner's ledger ([Rust port](ports/rust.md#what-does-not-exist-yet)) |
+| [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 191 (34 core + 14 tph + 9 m2m + 6 jsonb + 2 write-through + 4 secret-fields + 2 enum-default + 12 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 21 list-query + 17 rules + 12 key-types, the generated lane on every port: a uuid, a natural string and an int primary key) | ✓ (Fastify reference + generated lane; service lanes on Fastify and Hono for the entity, `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/` and `secret-fields/` sub-corpora, see the [api-contract README](../fixtures/api-contract-conformance/README.md#ts-lanes-illustrative-detail)); `report/`, `decimal/` and `duration/` also on SQLite, MySQL and D1; `list-query/` runs in full in TypeScript, C# and Rust, and in no other port until that port's 1.3.0 REST-standard work; `rules/` runs in TypeScript and Rust, and in no other port until that port's 1.3.0 service work | ✓ (embedded HTTP + JDBC); `report/`, `decimal/` and `duration/` generated controllers over OMDB on Postgres, SQLite and MySQL | ✓ (embedded HTTP + Exposed); `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (Kestrel + Npgsql); `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (FastAPI + pg8000); `report/`, `decimal/` and `duration/` also on SQLite and MySQL | generated lane only (generated `service-routes` over SQLite): `core`, `write-through`, `secret-fields`, `list-query`, `rules` with its settings variants and `key-types`, 89 scenarios; the other sub-corpora are on the runner's ledger ([Rust port](ports/rust.md#what-does-not-exist-yet)) |
 | [`fixtures/decimal-wire/`](../fixtures/decimal-wire/) | 1 vector file (format, parse, filter operand, 15-digit read) | ✓ (`runtime-ts` and the generated helper) | ✓ (`CanonicalDecimal`) | ✓ (the generated wire file) | ✓ (`DecimalWire`) | ✓ (`decimal_wire`) | ✓ (the generated support crate) |
 | [`fixtures/duration-wire/`](../fixtures/duration-wire/) | 1 vector file: the `wire` vectors (parse, precision, refused) every port passes, and the `codecs` groups (Postgres text read and write, stored microseconds) each port passes only for the codecs it has | ✓ (`metadata` / `runtime-ts` and the generated helper) | ✓ | ✓ | ✓ | ✓ | ✓ (the `wire` vectors) |
 | [`fixtures/validation-conformance/`](../fixtures/validation-conformance/) | 42 cases + 43 cross-field cases (`cross-field-cases.json`, generated record model only) | ✓ (generated Zod + run-time `runValidators`) | ✓ | ✓ | ✓ | ✓ (generated Pydantic + run-time `run_validators`) | ✓ (the generated `validate()`) |
 | [`fixtures/registry-conformance/`](../fixtures/registry-conformance/) | 1 canonical manifest | ✓ (reference emitter) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`fixtures/object-model-conformance/`](../fixtures/object-model-conformance/) | 1 shared metadata fixture (per-port scenarios) | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| [`fixtures/codegen-conformance/`](../fixtures/codegen-conformance/) | 7 shared inputs; `shared-provided-enum` carries the enum-type decision table and `cross-package-binding` the reference-binding decision table (ADR-0059) every port answers; `xpkg-value-object-refs` (ruling R52) is run by C# and TypeScript only so far — Java, Kotlin and Python in [#544](https://github.com/metaobjectsdev/metaobjects/issues/544)–#549 | ✓ | ✓ | ✓ | ✓ | ✓ | — |
+| [`fixtures/codegen-conformance/`](../fixtures/codegen-conformance/) | 7 shared inputs; `shared-provided-enum` carries the enum-type decision table and `cross-package-binding` the reference-binding decision table (ADR-0059) every port answers; `xpkg-value-object-refs` (ruling R52) is run by every port but Rust (C# and TypeScript compile the routes, Java and Kotlin compile everything but the Spring controller and assert its type references, Python imports the package and runs ruff) | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | [`fixtures/template-codegen-conformance/`](../fixtures/template-codegen-conformance/) | 3 + the `docs-view/` case (16 files: the docs-view scopes, `{path}`, `subDir`, assets and the link check) | ✓ (both) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | — |
 | [`fixtures/template-output-render-conformance/`](../fixtures/template-output-render-conformance/) | 5 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (generated `render-helper` crates) |
 | [`fixtures/generator-registry-conformance/`](../fixtures/generator-registry-conformance/) | 1 canonical manifest | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -165,38 +165,41 @@ back, because live rows already hold the ids it handed out. Tracked in
 - *Not applicable:* Java (OMDB is pure data access with no DDL, ADR-0015) and Python (no DDL
   path). The vocabulary loads in both; schema comes from `meta migrate`.
 
-**Cross-port vocabulary implemented in some ports so far (`implementedIn`).** Each entry
-below is in the shared registry and the registry manifest, marked `implementedIn`. A port that
-has not implemented it must still register it and load it strictly (and then ignore it); an
-unregistered attr on it still fails. Gated by the conformance fixtures `view-kind1-controls`,
+**Vocabulary not every port acts on (`implementedIn` and `ports`).** Each entry below is in the
+shared registry and the registry manifest. `implementedIn` marks cross-port vocabulary some
+ports have not implemented yet (the others are pending); `ports`, on a type or an attr, marks
+vocabulary that is language-specific by nature and is never pending. Either way, every port
+registers it and loads it strictly (and then ignores what it does not act on); an unregistered
+attr on it still fails. Gated by the conformance fixtures `view-kind1-controls`,
 `object-kind1-jvm-binding-attrs` and `error-kind1-view-unregistered-attr`, and by the registry
 canonical (`fixtures/registry-conformance/expected-registry.json`).
 
-- *Implemented in TypeScript only* (`implementedIn: ["typescript"]`). The TS web client and TS
-  form codegen act on them; no other port does yet.
+- *Implemented in C#, Python and TypeScript* (`implementedIn: ["csharp", "python",
+  "typescript"]`): the rc.21 view vocabulary, `origin.function` and the `object.projection`
+  attrs `@union`, `@unionAll`, `@grain`, `@grainOrdinal`. The TypeScript view emitter lowers
+  them; the C# and Python loaders validate them (mirroring the TypeScript checks), gated by
+  `error-origin-function-free-sql` and `projection-view-vocabulary-rc21`. Java (and so Kotlin)
+  loads them strictly, validates the `@union` / `@unionAll` / `@grain` / `@grainOrdinal` shape
+  rules and checks that an `origin.function` names plain identifiers, but does not yet resolve
+  its `@args`, `@params` and `@returns`: Java and Kotlin are the pending ports. No port other
+  than TypeScript lowers them to a view.
+- *Language-specific to TypeScript* (`ports: ["typescript"]`): the generic `view.*` controls,
+  which the TypeScript web client and TypeScript form codegen consume for every backend (a Java
+  or Python server serving React still uses them).
   - `view.checkbox`, `view.date`, `view.dropdown`, `view.hidden`, `view.hotlink`, `view.month`,
     `view.number`, `view.password`, `view.radio`, `view.text`, `view.web` (types, no attrs)
   - `view.textarea`, and its `@rows`
   - `view.image`, and its `@accept`, `@aspectRatio`, `@maxBytes`, `@maxEdge`, `@store`
-- *Implemented in Java only* (`implementedIn: ["java"]`): `object.* @object` (ADR-0001), the
-  native class an object binds to. Java's runtime acts on it; Java's own behaviour is unchanged.
-- *Implemented in TypeScript and C#* (`implementedIn: ["typescript", "csharp"]`): the rc.21
-  view vocabulary — `origin.function` and the `object.projection` attrs `@union`, `@unionAll`,
-  `@grain`, `@grainOrdinal`. The TypeScript view emitter lowers them; the C# loader validates
-  them (mirroring the TypeScript checks message for message). The Java (and so Kotlin) and Python
-  loaders also validate the `@union` / `@unionAll` / `@grain` / `@grainOrdinal` shape rules (the
-  `error-projection-union-shape` and `error-projection-grain-not-object-array` fixtures fail in
-  every port); no port other than TypeScript lowers them to a view, and Python does not yet check
-  `origin.function`.
+- *Language-specific to the JVM* (`ports: ["java", "kotlin"]`): `object.* @object` (ADR-0001),
+  the native class an object binds to, and `@objectAdapter` (ADR-0005). The JVM runtime acts on
+  them; Kotlin runs on the same `MetaObject` code.
 - *Loads strictly in every port.* Each port registers the `metaobjects-ui-web` provider
   (`view.textarea @rows`, the `view.image` attrs) and `@object` / `@objectAdapter` on
-  `object.*`, loads all three fixtures strictly, and emits `implementedIn` in its manifest, which
-  byte-matches the canonical in all six ports (`KindOneVocabularyTests` in C#;
+  `object.*`, loads all three fixtures strictly, and emits `implementedIn` and `ports` in its
+  manifest, which byte-matches the canonical in all six ports (`KindOneVocabularyTests` in C#;
   `registry-conformance.test.ts` in TypeScript; `RegistryManifestConformanceTest` in Java and
   Kotlin; `test_registry_conformance.py` in Python; `metaobjects/tests/registry_conformance.rs`
   in Rust).
-- *Port-scoped, for comparison* (`ports`, language-specific by nature, never "pending"):
-  `@objectAdapter` (`["java", "kotlin"]`).
 
 **Generated paths keyed by package** (ruling R39). Every port's generated output is keyed by
 the metadata package, so two packages that each declare an object of the same name never
@@ -543,9 +546,9 @@ REAL, a MySQL `DECIMAL` keeps its scale, a MySQL `DATETIME` is the UTC wall cloc
 `report-relative-date` carries a per-engine seed (`seed-data-engine`). `op: relate` and the
 write ops stay Postgres-only. See [features/reporting.md](features/reporting.md#what-the-corpus-gates).
 
-### `fixtures/api-contract-conformance/` (179)
+### `fixtures/api-contract-conformance/` (191)
 
-All 179 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
+All 191 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
 REST API URL grammar + JSON wire format). Verifies every backend's emitted CRUD
 routes answer identically over HTTP — list / get / create / patch+put / delete,
 plus pagination (`limit`/`offset`), sort (`sort=field:dir`), the `withCount=1`
@@ -580,7 +583,7 @@ a reference lane — TS, Java, Kotlin, C#, Python — run it in BOTH lanes: a ha
 the port's own GENERATED API artifact booted over HTTP. Rust runs the generated lane alone
 (see the matrix row above): a hand-rolled server would answer every scenario by construction, and
 what is under test is the generator. `write-through/`,
-`secret-fields/`, `enum-default/`, `projection/`, `decimal/`, `duration/` and `report/` run the generated lane only, on all five ports (Rust runs two of them, `write-through/` and `secret-fields/`; the rest are on its runner's ledger): what
+`secret-fields/`, `enum-default/`, `projection/`, `decimal/`, `duration/`, `report/` and `key-types/` (12: list, get, 404, create, patch and delete for a client-assigned `field.uuid`, a natural `field.string` and a `field.int` primary key) run the generated lane only, on all five ports (Rust runs three of them, `write-through/`, `secret-fields/` and `key-types/`; the rest are on its runner's ledger): what
 they test is whether a port's generator emits the routes. The `report/` sub-corpus is the one
 that reads real views, so it runs full stack on Postgres, SQLite and MySQL
 (`report/schema.sqlite.sql`, `report/schema.mysql.sql`, both TypeScript-produced) in every
@@ -951,7 +954,7 @@ shared input.
 ## Orphaned fixtures (tested but not yet documented)
 
 The fixtures in the nine corpora mapped above (metamodel 584 + yaml 19 + verify 45
-+ render 26 + persistence 68 + api-contract 179 + source-resolution 30 + scope 10 +
++ render 26 + persistence 68 + api-contract 191 + source-resolution 30 + scope 10 +
 dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider

@@ -32,7 +32,7 @@ import {
   type MetaObject,
   type MetaSource,
 } from "@metaobjectsdev/metadata";
-import { code, imp, type Code } from "./poet.js";
+import { frag, importName, type Frag } from "./writer/ts-fragment.js";
 import { crossEntitySpecifier } from "./import-path.js";
 import type { RenderContext } from "./render-context.js";
 import { effectivePackage } from "./docs-paths.js";
@@ -507,7 +507,7 @@ export function resolveSuperFragmentNames(
 /**
  * §B2 — the shared builder every `<Object>Names` reference call site used to hand-roll:
  * check whether the artifact exists in this run (`ctx.includeNames`), resolve the
- * constant (`resolveObjectNames`), and build the ts-poet import symbol pointing at
+ * constant (`resolveObjectNames`), and build the import symbol pointing at
  * `<Object>.names.ts`. Returns undefined whenever the artifact does not exist for this
  * object in this run — a PRESENCE guard ("is the artifact in this run at all"), never the
  * divergence refusal that `primaryRdbSource` owns: this function never compares a
@@ -528,19 +528,20 @@ export function namesRef(
   obj: MetaObject,
   ctx: RenderContext,
   fromPackage: string | undefined = effectivePackage(obj),
-): { readonly resolved: ObjectNames; readonly symbol: Code } | undefined {
+): { readonly resolved: ObjectNames; readonly symbol: Frag } | undefined {
   if (!ctx.includeNames) return undefined;
   const resolved = resolveObjectNames(obj, ctx.columnNamingStrategy);
   if (resolved === undefined) return undefined;
-  const symbol = code`${imp(
-    `${obj.name}Names@${crossEntitySpecifier(
+  const symbol = frag(importName(
+    `${obj.name}Names`,
+    crossEntitySpecifier(
       ctx.selfTarget.outputLayout,
       fromPackage,
       effectivePackage(obj),
       `${obj.name}.names`,
       ctx.extStyle,
-    )}`,
-  )}`;
+    ),
+  ));
   return { resolved, symbol };
 }
 
@@ -553,9 +554,9 @@ export function namesRef(
  * shape to `resolved` would fail to compile in every such copy.
  */
 export function namesConstArg(
-  names: { readonly resolved: ObjectNames; readonly symbol: Code } | undefined,
+  names: { readonly resolved: ObjectNames; readonly symbol: Frag } | undefined,
   role: string = SOURCE_ROLE_PRIMARY,
-): { readonly name: string; readonly symbol: Code } | undefined {
+): { readonly name: string; readonly symbol: Frag } | undefined {
   // `resolved.name` is optional because a FRAGMENT (an abstract base contributing columns,
   // with no source of its own) genuinely has no physical name. No caller reaches here with
   // one — `namesRef` goes through `resolveObjectNames`, which requires a primary source —
@@ -605,17 +606,17 @@ function member(key: string): string {
  * the read view stops being a literal in TypeScript and C# alike.
  */
 export function physicalNameExpr(
-  names: { readonly symbol: Code } | undefined,
+  names: { readonly symbol: Frag } | undefined,
   literal: string,
   obj: MetaObject,
   role: string = SOURCE_ROLE_PRIMARY,
-): Code {
+): Frag {
   const alias = sourceAliasOf(obj, role);
   // No alias means either no source in that role or a @kind carrying no physical-name
   // slot. Falling back to the literal keeps a future @kind from emitting `undefined` into
   // a table binding, which would fail at the database rather than at the compiler.
-  if (names === undefined || alias === undefined) return code`${JSON.stringify(literal)}`;
-  return code`${names.symbol}.sources${member(role)}.${alias}`;
+  if (names === undefined || alias === undefined) return frag(JSON.stringify(literal));
+  return frag(names.symbol, `.sources${member(role)}.${alias}`);
 }
 
 /**
@@ -639,12 +640,12 @@ export function sourceAliasOf(obj: MetaObject, role: string = SOURCE_ROLE_PRIMAR
  * or `"public"` would be this artifact inventing a name the author never wrote.
  */
 export function sourceSchemaExpr(
-  names: { readonly resolved: ObjectNames; readonly symbol: Code } | undefined,
+  names: { readonly resolved: ObjectNames; readonly symbol: Frag } | undefined,
   role: string = SOURCE_ROLE_PRIMARY,
-): Code | undefined {
+): Frag | undefined {
   const src = names?.resolved.sources[role];
   if (names === undefined || src === undefined || src.schema === undefined) return undefined;
-  return code`${names.symbol}.sources${member(role)}.schema`;
+  return frag(names.symbol, `.sources${member(role)}.schema`);
 }
 
 /**
@@ -656,14 +657,14 @@ export function sourceSchemaExpr(
  * lesson of `fdb4118f1`: two spellings of one name agree until they do not.
  */
 export function indexNameExpr(
-  names: { readonly resolved: ObjectNames; readonly symbol: Code } | undefined,
+  names: { readonly resolved: ObjectNames; readonly symbol: Frag } | undefined,
   node: { readonly name: string; readonly type: string; readonly subType: string },
-): Code {
+): Frag {
   const collection = node.type === TYPE_INDEX ? "indexes" : "identities";
   const entry = names?.resolved[collection][node.name];
   return names !== undefined && entry !== undefined && entry.index !== undefined
-    ? code`${names.symbol}.${collection}${member(node.name)}.index`
-    : code`${JSON.stringify(resolveIndexName(node))}`;
+    ? frag(names.symbol, `.${collection}${member(node.name)}.index`)
+    : frag(JSON.stringify(resolveIndexName(node)));
 }
 
 /**
@@ -679,13 +680,13 @@ export function indexNameExpr(
  * is the last resort it was meant to be.
  */
 export function columnExpr(
-  names: { readonly resolved: ObjectNames; readonly symbol: Code } | undefined,
+  names: { readonly resolved: ObjectNames; readonly symbol: Frag } | undefined,
   fieldName: string,
   literal: string,
-): Code {
+): Frag {
   const entry = names?.resolved.fields[fieldName];
   // A flattened field has no `column` (its members do), so it takes the literal arm.
   return names !== undefined && entry?.column !== undefined
-    ? code`${names.symbol}.fields.${fieldName}.column`
-    : code`${JSON.stringify(literal)}`;
+    ? frag(names.symbol, `.fields.${fieldName}.column`)
+    : frag(JSON.stringify(literal));
 }

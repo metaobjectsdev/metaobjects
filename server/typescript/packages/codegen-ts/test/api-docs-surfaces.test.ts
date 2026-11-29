@@ -14,7 +14,7 @@ import { runGen } from "../src/runner.js";
 import { defineConfig } from "../src/metaobjects-config.js";
 import { apiDocsFile } from "../src/generators/api-docs-file.js";
 import { entityFile } from "../src/generators/entity-file.js";
-import { docsFile } from "../src/generators/docs-file.js";
+import { docsSiteFile } from "../src/generators/docs-site-file.js";
 import { runEmitsEntityModule, runEmitsQueries, runEmitsRestRoutes } from "../src/ui-tier-gate.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 
@@ -86,18 +86,18 @@ describe("what the run's generators say they write", () => {
     expect(runEmitsQueries([queriesFile()])).toBe(true);
   });
 
-  test("queries: an owned copy ejected before the marker is found by its name", () => {
-    expect(runEmitsQueries([{ name: "queries-file", generate: () => [] }])).toBe(true);
+  test("queries: an owned copy is found by its declaration, never by its name", () => {
+    expect(runEmitsQueries([{ name: "queries-file", generate: () => [] }])).toBe(false);
     expect(runEmitsQueries([{ name: "house-queries", generate: () => [] }])).toBe(false);
-    expect(runEmitsQueries([{ name: "house-queries", emitsQueries: true, generate: () => [] }])).toBe(true);
+    expect(runEmitsQueries([{ name: "house-queries", provides: { queries: true }, generate: () => [] }])).toBe(true);
   });
 
-  test("entity module: the shipped generator by its marker, an older owned copy by its name", () => {
+  test("entity module: found by its declaration, never by its name", () => {
     expect(runEmitsEntityModule([])).toBe(false);
     expect(runEmitsEntityModule([queriesFile(), routesFile()])).toBe(false);
     expect(runEmitsEntityModule([entityFile()])).toBe(true);
-    expect(runEmitsEntityModule([{ name: "entity-file", generate: () => [] }])).toBe(true);
-    expect(runEmitsEntityModule([{ name: "house-entity", emitsEntityModule: true, generate: () => [] }])).toBe(true);
+    expect(runEmitsEntityModule([{ name: "entity-file", generate: () => [] }])).toBe(false);
+    expect(runEmitsEntityModule([{ name: "house-entity", provides: { entityModule: true }, generate: () => [] }])).toBe(true);
   });
 
   test("routes: Fastify counts, Hono alone does not", () => {
@@ -138,7 +138,7 @@ describe("through meta gen: the written pages follow the generator list", () => 
   });
 
   test("the meta init --with-docs scaffold (docs generators only) names nothing that is not generated", async () => {
-    const p = await page([docsFile(), apiDocsFile()]);
+    const p = await page([docsSiteFile(), apiDocsFile()]);
     for (const symbol of ["interface Product", "ProductInsertSchema", "ProductUpdateSchema", "findProductById", "GET /products"]) {
       expect(p).not.toContain(symbol);
     }

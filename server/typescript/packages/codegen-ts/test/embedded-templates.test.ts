@@ -10,7 +10,7 @@
 //   2. EXACT COVERAGE — the embedded map keys are exactly the canonical set
 //      (no missing, no extra).
 //   3. BINARY FALLBACK — the embedded map resolves the framework refs the
-//      binary needs (docs/entity-page.md, docs/template-page.md), and the
+//      binary needs (the api human and agent forms), and the
 //      public frameworkTemplatesProvider resolves them too (via on-disk in
 //      tests; the embedded map is what the binary falls back to).
 
@@ -40,10 +40,9 @@ function findRepoRoot(start: string): string {
 const repoRoot = findRepoRoot(import.meta.dir);
 const templatesRoot = join(repoRoot, "templates");
 
-// Every canonical *.mustache across all template GROUPS (docs, api, …) and its
+// Every canonical *.mustache across all template GROUPS (api, agent, …) and its
 // resolve ref (path under templates/ minus the .mustache suffix).
-// e.g. templates/docs/entity-page.md.mustache -> docs/entity-page.md;
-//      templates/api/index.md.mustache        -> api/index.md.
+// e.g. templates/api/index.md.mustache -> api/index.md.
 const groups = readdirSync(templatesRoot)
   .filter((g) => statSync(join(templatesRoot, g)).isDirectory())
   .sort();
@@ -72,11 +71,8 @@ describe("EMBEDDED_FRAMEWORK_TEMPLATES — exact coverage", () => {
 });
 
 describe("EMBEDDED_FRAMEWORK_TEMPLATES — binary fallback", () => {
-  // Framework refs the compiled binary path needs: the docs pages + the api
-  // human/agent forms (so api-docs rendering works inside the standalone binary).
+  // Framework refs the compiled binary path needs: the api human/agent forms (so api-docs rendering works inside the standalone binary).
   for (const ref of [
-    "docs/entity-page.md",
-    "docs/template-page.md",
     "api/entity-api.md",
     "api/index.md",
     "api/agent-api.md",

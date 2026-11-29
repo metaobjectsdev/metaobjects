@@ -7,7 +7,7 @@
 // attempt DDL (the SQL view is created/owned by migrate-ts). Both hosts emit the
 // SAME declaration shape, so it lives here once (extracted from projection-decl).
 
-import { code, imp, type Code, type Import } from "../poet.js";
+import { frag, importName, type Frag, type TsImport } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import { dialectModule } from "../dialect-module.js";
 import type { Dialect } from "../metaobjects-config.js";
@@ -42,7 +42,7 @@ export interface ViewDeclOpts {
    * module, under its local name, so the symbol and its module can never diverge. Callers
    * build this from `valueObjectFieldImport`.
    */
-  readonly voRef: (field: MetaField, suffix: string, typeOnly: boolean) => Import;
+  readonly voRef: (field: MetaField, suffix: string, typeOnly: boolean) => TsImport;
   /**
    * Field names of the owning object's PRIMARY identity (see
    * `primaryIdentityFieldNames` in zod-validators). A PK column sits on the FROM
@@ -54,7 +54,7 @@ export interface ViewDeclOpts {
   readonly pkFieldNames: ReadonlySet<string>;
   /**
    * §A6 — the resolved names artifact supplying this declaration's COLUMN constants,
-   * plus the ts-poet symbol reference (`imp()`'d import of `<Object>Names`), when the
+   * plus the symbol reference (the imported `<Object>Names`), when the
    * names generator is in the run. Absent ⇒ every column stays a literal.
    *
    * Deliberately says nothing about the view's OWN physical name: the two answers come
@@ -65,7 +65,7 @@ export interface ViewDeclOpts {
    * `.fields.<f>.column` reference with it. The view's name is now the caller's to pass
    * (see the `viewName` parameter), which is the only place that knows.
    */
-  readonly names?: { readonly resolved: ObjectNames; readonly symbol: Code } | undefined;
+  readonly names?: { readonly resolved: ObjectNames; readonly symbol: Frag } | undefined;
   /**
    * The view's `@schema` — a bare name, or an EXPRESSION for it (a names constant).
    *
@@ -76,7 +76,7 @@ export interface ViewDeclOpts {
    * passes the constant expression; the replica-view caller passes its own literal, which
    * is consistent with that view's NAME already being a known literal for the same reason.
    */
-  readonly schema?: string | Code | undefined;
+  readonly schema?: string | Frag | undefined;
 }
 
 /**
@@ -92,7 +92,7 @@ function viewColumnLine(
   enumIntTypes: Map<string, EnumIntCustomType>,
   /** The duration codec's name, when a column needs it — declared by the caller, as above. */
   usesDuration: Set<string>,
-): Code {
+): Frag {
   const { dialect, columnNamingStrategy, timestampMode } = opts;
   const spec = mapColumnType(f, dialect, columnNamingStrategy, timestampMode);
   // An int-backed field.enum's column function is a LOCAL generated const (the
@@ -110,7 +110,7 @@ function viewColumnLine(
       ? spec.enumIntCustomType.fnConstName
       : spec.durationCustomType !== undefined
         ? spec.durationCustomType.fnConstName
-        : imp(`${spec.fnName}@${spec.importModule}`);
+        : importName(spec.fnName, spec.importModule);
   const optsArg =
     spec.fnOptions && Object.keys(spec.fnOptions).length > 0
       ? `, ${inlineObjectLiteral(spec.fnOptions)}`
@@ -129,25 +129,25 @@ function viewColumnLine(
   // Narrow the column to its resolved element/value type — `.$type<…>()` — mirroring
   // the entity column so the read row is typed (not `unknown`) and an array column
   // reads as `T[]`, not `T`.
-  let dollarType: Code | string = "";
+  let dollarType: Frag | string = "";
   const dtr = spec.dollarTypeRef;
   if (dtr?.kind === "scalar") {
     dollarType = `.$type<${dtr.tsType}${dtr.array ? "[]" : ""}>()`;
   } else if (dtr?.kind === "objectRef") {
     // #228 — emitted name + module resolved together (lock-step) from the field's ref.
     const voTypeSym = opts.voRef(f, "", true);
-    dollarType = dtr.array ? code`.$type<${voTypeSym}[]>()` : code`.$type<${voTypeSym}>()`;
+    dollarType = frag(".$type<", voTypeSym, dtr.array ? "[]>()" : ">()");
   } else if (dtr?.kind === "map") {
     if ("scalar" in dtr.value) {
       dollarType = `.$type<Record<string, ${dtr.value.scalar}>>()`;
     } else {
-      dollarType = code`.$type<Record<string, ${opts.voRef(f, "", true)}>>()`;
+      dollarType = frag(".$type<Record<string, ", opts.voRef(f, "", true), ">>()");
     }
   }
   // A6 — reference the constant whenever the artifact is in the run AND carries this
   // field. A lookup MISS is normal, not a divergence — see ViewDeclOpts.names.
   const dbNameExpr = columnExpr(opts.names, f.name, spec.dbName);
-  return code`${f.name}: ${colSym}(${dbNameExpr}${optsArg})${dollarType}${viewModifiers}`;
+  return frag(f.name, ": ", colSym, "(", dbNameExpr, optsArg, ")", dollarType, viewModifiers);
 }
 
 /**
@@ -158,34 +158,34 @@ function viewColumnLine(
 export function renderExistingViewDecl(
   fields: readonly MetaField[],
   /**
-   * The view's own physical name: a plain string is emitted as a literal, a `Code` is
+   * The view's own physical name: a plain string is emitted as a literal, a `Frag` is
    * emitted verbatim (a caller whose names artifact genuinely names THIS view passes
    * `physicalNameExpr(names, viewName)`). See `ViewDeclOpts.names` for why this is not
    * derived from that artifact here.
    */
-  viewName: string | Code,
+  viewName: string | Frag,
   viewVar: string,
   opts: ViewDeclOpts,
-): Code {
+): Frag {
   const w = new TsWriter();
   writeExistingViewDecl(w, fields, viewName, viewVar, opts);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderExistingViewDecl}'s codecs and view declaration into `w`. */
 export function writeExistingViewDecl(
   w: TsWriter,
   fields: readonly MetaField[],
-  viewName: string | Code,
+  viewName: string | Frag,
   viewVar: string,
   opts: ViewDeclOpts,
 ): void {
   const { viewFn, core: viewModule } = dialectModule(opts.dialect);
-  const viewSym = imp(`${viewFn}@${viewModule}`);
+  const viewSym = importName(viewFn, viewModule);
   const enumIntTypes = new Map<string, EnumIntCustomType>();
   const usesDuration = new Set<string>();
   const viewColumnLines = fields.map((f) => viewColumnLine(f, opts, enumIntTypes, usesDuration));
-  const viewNameExpr = typeof viewName === "string" ? code`${JSON.stringify(viewName)}` : viewName;
+  const viewNameExpr = typeof viewName === "string" ? JSON.stringify(viewName) : viewName;
 
   // @schema — a view lands in a schema exactly as a table does, and migrate qualifies the
   // `CREATE VIEW` it emits. Fixing the table binding and leaving this one would be the more
@@ -193,13 +193,13 @@ export function writeExistingViewDecl(
   // database. Drizzle spells it with the same shape as the table case, `pgSchema(s).view(...)`
   // — PgSchema carries `view` alongside `table`. sqlite is excluded for the same reason as
   // there: no schema concept, and migrate refuses a non-default @schema on that dialect.
-  const viewSchemaExpr: Code | undefined =
+  const viewSchemaExpr: Frag | string | undefined =
     opts.dialect === "sqlite" || opts.schema === undefined ? undefined
-    : typeof opts.schema === "string" ? code`${JSON.stringify(opts.schema)}`
+    : typeof opts.schema === "string" ? JSON.stringify(opts.schema)
     : opts.schema;
-  const viewCall: Code = viewSchemaExpr === undefined
-    ? code`${viewSym}`
-    : code`${imp(`${opts.dialect === "mysql" ? "mysqlSchema" : "pgSchema"}@${viewModule}`)}(${viewSchemaExpr}).view`;
+  const viewCall: Frag | TsImport = viewSchemaExpr === undefined
+    ? viewSym
+    : frag(importName(opts.dialect === "mysql" ? "mysqlSchema" : "pgSchema", viewModule), "(", viewSchemaExpr, ").view");
   // Int-backed enum codecs are declared BEFORE the view that references them, sorted
   // by const name so output is deterministic regardless of field order — the same
   // contract the table template holds.
@@ -231,10 +231,10 @@ export function writeExistingViewDecl(
  * passthrough carries the value-object's schema so the read type exposes the VO shape.
  * `voModule` resolves a value-object short name → its import module.
  */
-export function renderViewReadZodObject(fields: readonly MetaField[], opts: ViewDeclOpts): Code {
+export function renderViewReadZodObject(fields: readonly MetaField[], opts: ViewDeclOpts): Frag {
   const w = new TsWriter();
   writeViewReadZodObject(w, fields, opts);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /**

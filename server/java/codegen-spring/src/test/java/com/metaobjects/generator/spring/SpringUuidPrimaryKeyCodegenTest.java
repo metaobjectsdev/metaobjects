@@ -201,4 +201,50 @@ public class SpringUuidPrimaryKeyCodegenTest extends SharedRegistryTestBase {
         assertTrue("expected findById(Long id) for a field.long PK; saw:\n" + repo,
             repo.contains("findById(Long id)"));
     }
+
+    /** String- and int-keyed entities, each client-assigned. */
+    private static final String ASSIGNED_KEYS_FIXTURE = """
+        {
+          "metadata.root": { "package": "acme::keys", "children": [
+            { "object.entity": { "name": "Country", "children": [
+                { "source.rdb":   { "@table": "countries" } },
+                { "field.string": { "name": "code", "@required": true, "@maxLength": 3 } },
+                { "field.string": { "name": "name", "@required": true, "@maxLength": 100 } },
+                { "identity.primary": { "@fields": "code", "@generation": "assigned" } }
+            ] } },
+            { "object.entity": { "name": "Level", "children": [
+                { "source.rdb":   { "@table": "levels" } },
+                { "field.int":    { "name": "rank", "@required": true } },
+                { "field.string": { "name": "title", "@required": true, "@maxLength": 100 } },
+                { "identity.primary": { "@fields": "rank", "@generation": "assigned" } }
+            ] } }
+          ] }
+        }
+        """;
+
+    @Test
+    public void stringPkControllerAndRepositoryUseString() throws Exception {
+        String ctrl = generate(new SpringControllerGenerator(), ASSIGNED_KEYS_FIXTURE,
+            "str-ctrl", "acme/keys/CountryController.java");
+        assertTrue(ctrl, ctrl.contains("public ResponseEntity<?> get(@PathVariable String id)"));
+        assertTrue(ctrl, ctrl.contains("public ResponseEntity<?> delete(@PathVariable String id)"));
+        assertFalse(ctrl, ctrl.contains("@PathVariable Long id"));
+        String repo = generate(new SpringRepositoryGenerator(), ASSIGNED_KEYS_FIXTURE,
+            "str-repo", "acme/keys/CountryRepository.java");
+        assertTrue(repo, repo.contains("findById(String id)"));
+        assertTrue(repo, repo.contains("boolean delete(String id)"));
+        assertFalse(repo, repo.contains("(Long id"));
+    }
+
+    @Test
+    public void intPkControllerAndRepositoryUseInteger() throws Exception {
+        String ctrl = generate(new SpringControllerGenerator(), ASSIGNED_KEYS_FIXTURE,
+            "int-ctrl", "acme/keys/LevelController.java");
+        assertTrue(ctrl, ctrl.contains("public ResponseEntity<?> get(@PathVariable Integer id)"));
+        assertFalse(ctrl, ctrl.contains("@PathVariable Long id"));
+        String repo = generate(new SpringRepositoryGenerator(), ASSIGNED_KEYS_FIXTURE,
+            "int-repo", "acme/keys/LevelRepository.java");
+        assertTrue(repo, repo.contains("findById(Integer id)"));
+        assertFalse(repo, repo.contains("(Long id"));
+    }
 }

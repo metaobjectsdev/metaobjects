@@ -39,7 +39,8 @@ public sealed record SpecDocFacet(
     string? Rules,
     string? Example,
     string? WhenToUse,
-    IReadOnlyList<string>? ImplementedIn = null);
+    IReadOnlyList<string>? ImplementedIn = null,
+    IReadOnlyList<string>? Ports = null);
 
 /// <summary>
 /// An attr child entry parsed from the JSON — the description-bearing facet B1 uses,
@@ -236,7 +237,7 @@ public sealed class SpecMetamodelReader
                 _declaredKeys.Add(key);
                 _typeDocs[key] = new SpecDocFacet(
                     Str(t, "description"), Str(t, "rules"), Str(t, "example"), Str(t, "whenToUse"),
-                    StrList(t, "implementedIn"));
+                    StrList(t, "implementedIn"), StrList(t, "ports"));
                 var attrs = new Dictionary<string, SpecAttrEntry>(StringComparer.Ordinal);
                 foreach (SpecAttrEntry a in ParseAttrChildren(t))
                 {

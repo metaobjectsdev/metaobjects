@@ -77,14 +77,14 @@ export function mine(opts: { cache?: boolean } = {}) {
 `;
 
 const config = (mineArgs = "", docs = false) => `import { defineConfig } from "@metaobjectsdev/codegen-ts";
-${docs ? 'import { docsFile, templateGenerator } from "@metaobjectsdev/codegen-ts/generators";\n' : ""}import { mine } from "./codegen/generators/mine";
+${docs ? 'import { apiDocsFile, templateGenerator } from "@metaobjectsdev/codegen-ts/generators";\n' : ""}import { mine } from "./codegen/generators/mine";
 export default defineConfig({
   outDir: "generated",
   dialect: "sqlite",
   dbImport: "~/db",
   extStyle: "none",
 ${docs ? '  targets: { docs: { outDir: "./docs/generated" } },\n' : ""}  generators: ["entity", mine(${mineArgs})${docs
-    ? ', templateGenerator({ name: "note", template: "note", scope: "perEntity", outputPattern: "notes/{name}.txt" }), docsFile()'
+    ? ', templateGenerator({ name: "note", template: "note", scope: "perEntity", outputPattern: "notes/{name}.txt" }), apiDocsFile()'
     : ""}],
 });
 `;

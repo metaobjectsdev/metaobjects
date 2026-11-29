@@ -1,0 +1,66 @@
+name: country-create-patch-delete
+description: >
+  Create with a client-supplied key answers 201, the row reads back, PATCH changes it, DELETE answers 204 and a later GET is 404.
+requests:
+  - id: r1
+    method: POST
+    path: /api/countries
+    body:
+      code: "NO"
+      name: "Norway"
+    expect:
+      status: 201
+      body:
+        row:
+          code: "NO"
+          name: "Norway"
+  - id: r2
+    method: GET
+    path: /api/countries/NO
+    expect:
+      status: 200
+      body:
+        equals:
+          code: "NO"
+          name: "Norway"
+  - id: r3
+    method: PATCH
+    path: /api/countries/NO
+    body:
+      name: "Kingdom of Norway"
+    expect:
+      status: 200
+      body:
+        row:
+          code: "NO"
+          name: "Kingdom of Norway"
+  - id: r4
+    method: GET
+    path: /api/countries/NO
+    expect:
+      status: 200
+      body:
+        equals:
+          code: "NO"
+          name: "Kingdom of Norway"
+  - id: r5
+    method: DELETE
+    path: /api/countries/NO
+    expect:
+      status: 204
+      body:
+        empty: true
+  - id: r6
+    method: GET
+    path: /api/countries/NO
+    expect:
+      status: 404
+      body:
+        error: "not_found"
+  - id: r7
+    method: DELETE
+    path: /api/countries/NO
+    expect:
+      status: 404
+      body:
+        error: "not_found"

@@ -232,17 +232,15 @@ describe("through meta gen: the written api pages list only the mounted verbs", 
     expect(full.product).toMatch(/DELETE \/products\/:id/);
   });
 
-  test("an owned routes copy that declares no routes is warned about", async () => {
+  test("an owned routes copy that declares no routes is not documented: the declaration is the only answer", async () => {
     const { provides: _declaration, ...stale } = routesFile();
-    const { warnings } = await pages([stale, apiDocsFile()]);
-    expect(warnings.join("\n")).toContain("provides.routes");
+    const { product } = await pages([stale, apiDocsFile()]);
+    expect(product).not.toContain("GET /products");
   });
 
-  test("an owned routes copy that still sets the deprecated mountsRoutes marker is read as before", async () => {
+  test("an owned routes copy that still sets the removed mountsRoutes marker is refused by name", async () => {
     const { provides: _declaration, ...rest } = routesFile({ expose: ["list", "get"] });
     const legacy = { ...rest, mountsRoutes: { expose: ["list", "get"] as const } };
-    const { product, warnings } = await pages([legacy, apiDocsFile()]);
-    expect(warnings.join("\n")).not.toContain("provides.routes");
-    expect(product).not.toMatch(/DELETE \/products\/:id/);
+    await expect(pages([legacy, apiDocsFile()])).rejects.toThrow(/sets a marker 1\.3\.0 removed: `mountsRoutes`/);
   });
 });

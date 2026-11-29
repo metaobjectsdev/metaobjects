@@ -15,7 +15,7 @@
 // interval has its own range, which Postgres enforces. The emitted code calls `BigInt(...)` and
 // writes no bigint literal, so it needs the ES2020 `BigInt` global and nothing newer.
 
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import { DURATION_PATTERN } from "@metaobjectsdev/metadata";
 import type { Dialect } from "../metaobjects-config.js";
 import { DURATION_COLUMN_FN } from "../column-mapper.js";
@@ -245,10 +245,10 @@ export function writeDurationColumnDecl(w: CodeWriter, dialect: Dialect, customT
 
 /** A duration column's Drizzle `customType` declaration, emitted ahead of the table or view that
  *  uses it (once per module — see enum-int-codec.ts for why the order and the once matter). */
-export function renderDurationCustomType(dialect: Dialect, importModule: string): Code {
+export function renderDurationCustomType(dialect: Dialect, importModule: string): Frag {
   const w = new TsWriter();
   writeDurationCustomType(w, dialect, importModule);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderDurationCustomType}'s declaration into `w`, importing `customType`. */

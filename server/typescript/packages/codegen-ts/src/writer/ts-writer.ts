@@ -1,12 +1,12 @@
 // The TypeScript dialect of the code writer (ADR-0063; contract: spec/code-writer.md).
 //
 // Adds what is TypeScript's own: imports collected while the body is written and printed
-// first, string quoting, object literals and doc comments. It also accepts `Code` fragments
-// (src/poet.ts, the vendored ts-poet printer), harvesting their `imp()` imports, so a generator
-// can move to the writer one function at a time while the rest of it still returns `Code`.
+// first, string quoting, object literals and doc comments. It also accepts fragments
+// (`Frag`, `TsImport`: src/writer/ts-fragment.ts), collecting the imports they carry, so a
+// template can hand a piece of code to another one together with what it imports.
 
 import { compareCodeUnits } from "../code-unit-order.js";
-import { Code, Import, ImportsAll, ImportsDefault, ImportsName, Node, SideEffect } from "../poet.js";
+import { Frag, Needs, TsImport } from "./ts-fragment.js";
 import { CodeWriter, type CodeWriterOptions, flat, Group, type Piece, WRITER_ERRORS, WriterError } from "./code-writer.js";
 
 /** A correctly quoted TypeScript string literal. */
@@ -140,10 +140,10 @@ export class TsWriter extends CodeWriter {
     return name;
   }
 
-  /** Reference a ts-poet `imp()` symbol: its import is collected; returns the name to write. */
-  useImport(symbol: Import): string {
+  /** Reference an import symbol (`importName`, `importType`): its import is collected; returns the name to write. */
+  useImport(symbol: TsImport): string {
     this.record(symbol);
-    return symbol.toCodeString();
+    return symbol.local;
   }
 
   /** Import a module for its side effects only: `import "from";`. */
@@ -181,29 +181,26 @@ export class TsWriter extends CodeWriter {
     return this.line(" */");
   }
 
-  /** A ts-poet `Code` fragment, possibly many lines: its imports are collected, its text re-indented. */
-  code(fragment: Code): this {
-    return this.text(fragment instanceof Code ? this.harvest(fragment) : flat(this.piece(fragment)));
+  /** A fragment, possibly many lines: its imports are collected, its text re-indented. */
+  fragment(fragment: unknown): this {
+    return this.text(flat(this.piece(fragment)));
   }
 
   /**
-   * The body written so far (no header, no imports) as a ts-poet `Code` fragment that carries the
-   * collected imports, for a caller still composing `Code`: the `render*` functions of a converted
-   * template return this, so an owned copy or an unconverted template that joins `Code` sections
-   * keeps working while the generators move to the writer one at a time.
+   * The body written so far (no header, no imports) as a fragment that carries the collected
+   * imports: the `render*` functions of a template return this, so another template can splice
+   * the code into its own output and bring the imports with it.
    */
-  toCode(): Code {
-    const imports: Import[] = [];
+  toFrag(): Frag {
+    const imports: TsImport[] = [];
     for (const [from, m] of this.modules) {
-      for (const ns of m.namespaces) imports.push(new ImportsAll(ns, from));
-      if (m.defaultName !== undefined) imports.push(new ImportsDefault(m.defaultName, from));
-      for (const [local, n] of m.named) {
-        imports.push(new ImportsName(local, from, n.exported === local ? undefined : n.exported, n.typeOnly));
-      }
-      if (m.sideEffect) imports.push(new SideEffect(from, from));
+      for (const ns of m.namespaces) imports.push(new NamespaceImport(ns, from));
+      if (m.defaultName !== undefined) imports.push(new DefaultImport(m.defaultName, from));
+      for (const [local, n] of m.named) imports.push(new TsImport(local, from, n.typeOnly, n.exported));
+      if (m.sideEffect) imports.push(new SideEffectImport(from));
     }
-    // No final newline: a fragment is spliced into a larger `Code`, often mid-line.
-    return new Code([super.toString().trimEnd(), ""], [new ImportCarrier(imports)]);
+    // No final newline: a fragment is spliced into a larger one, often mid-line.
+    return new RenderedFrag([super.toString().trimEnd(), new Needs(imports)]);
   }
 
   override toString(): string {
@@ -240,40 +237,24 @@ export class TsWriter extends CodeWriter {
   }
 
   protected override piece(p: unknown): Piece {
-    if (p instanceof Code) return this.harvest(p);
-    if (p instanceof Import) {
-      this.record(p);
-      return p.toCodeString();
+    if (typeof p === "number") return String(p);
+    if (p instanceof Frag) return p.parts.map((x) => this.piece(x));
+    if (p instanceof Needs) {
+      for (const i of p.imports) this.record(i);
+      return "";
     }
-    if (looksLikeForeignPoet(p)) {
-      // Two physical copies of the code primitives in one process (a linked or global CLI next
-      // to a project dependency, or the old ts-poet package): the fragment's imports cannot be
-      // read, so refuse rather than drop them.
-      throw new WriterError(
-        WRITER_ERRORS.unknownPiece,
-        "a Code or Import built by a different copy of the code primitives; import code and imp from @metaobjectsdev/codegen-ts",
-      );
+    if (p instanceof TsImport) {
+      this.record(p);
+      return p.local;
     }
     return super.piece(p);
   }
 
-  protected harvest(fragment: Code): string {
-    const todo: unknown[] = [fragment];
-    for (let i = 0; i < todo.length; i++) {
-      const n = todo[i];
-      if (n instanceof Import) this.record(n);
-      else if (n instanceof Node) todo.push(...n.childNodes);
-      else if (Array.isArray(n)) todo.push(...n);
-    }
-    return fragment.toCodeString();
-  }
-
-  protected record(i: Import): void {
-    if (i instanceof ImportsName) this.addNamed(i.sourceSymbol ?? i.symbol, i.symbol, i.source, i.typeImport === true);
-    else if (i instanceof ImportsDefault) this.useDefault(i.symbol, i.source);
-    else if (i instanceof ImportsAll) this.useNamespace(i.symbol, i.source);
-    else if (i instanceof SideEffect) this.useSideEffect(i.source);
-    // An implicit import (`imp("Foo")` with no module) names a global and imports nothing.
+  protected record(i: TsImport): void {
+    if (i instanceof NamespaceImport) this.useNamespace(i.local, i.from);
+    else if (i instanceof DefaultImport) this.useDefault(i.local, i.from);
+    else if (i instanceof SideEffectImport) this.useSideEffect(i.from);
+    else this.addNamed(i.exported, i.local, i.from, i.typeOnly);
   }
 
   protected addNamed(exported: string, local: string, from: string, typeOnly: boolean): string {
@@ -326,20 +307,25 @@ export class TsWriter extends CodeWriter {
   }
 }
 
-/** Imports with no text of their own: what `toCode()` attaches its collected imports with. */
-class ImportCarrier extends Node {
-  constructor(readonly imports: readonly Import[]) {
-    super();
-  }
-  toCodeString(): string {
-    return "";
-  }
-  get childNodes(): unknown[] {
-    return [...this.imports];
+/**
+ * What `toFrag()` returns: a fragment that also prints as a standalone file, imports first, so
+ * a caller that wants the text of one `render*` function reads it with `toString()`.
+ */
+class RenderedFrag extends Frag {
+  override toString(): string {
+    return new TsWriter().fragment(this).toString();
   }
 }
 
-function looksLikeForeignPoet(p: unknown): boolean {
-  return typeof p === "object" && p !== null && "toCodeString" in p && "childNodes" in p;
-}
+/** `import * as local from "from"`, as `toFrag()` carries it. */
+class NamespaceImport extends TsImport {}
 
+/** `import local from "from"`, as `toFrag()` carries it. */
+class DefaultImport extends TsImport {}
+
+/** `import "from"`, as `toFrag()` carries it. */
+class SideEffectImport extends TsImport {
+  constructor(from: string) {
+    super(from, from);
+  }
+}

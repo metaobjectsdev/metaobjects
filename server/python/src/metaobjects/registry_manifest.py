@@ -95,7 +95,7 @@ def classify_per_type_attr(name: str) -> ExclusionReason:
 def classify_type_subtype(type_name: str, sub_type: str) -> ExclusionReason:
     """Classify a ``(type, subType)`` row: the metadata.base inheritance anchor
     (C-5) / INCLUDED. The generic ``view.*`` controls are NOT carved out: they are in
-    the manifest with ``implementedIn``."""
+    the manifest with ``ports``."""
     if type_name == TYPE_METADATA and sub_type == SUBTYPE_BASE:
         return ExclusionReason.INHERITANCE_ANCHOR  # C-5 — Java's internal inheritance anchor
     return ExclusionReason.INCLUDED
@@ -287,6 +287,9 @@ def build_registry_manifest(registry: TypeRegistry) -> dict[str, object]:
         # The ports that implement it so far, only when named.
         if definition.implemented_in:
             type_dict["implementedIn"] = sorted(definition.implemented_in)
+        # The ports that act on a language-specific type, only when named.
+        if definition.ports:
+            type_dict["ports"] = sorted(definition.ports)
         type_dict["description"] = definition.description
         if definition.rules is not None:
             type_dict["rules"] = definition.rules

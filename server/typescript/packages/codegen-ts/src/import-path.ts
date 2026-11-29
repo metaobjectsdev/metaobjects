@@ -6,7 +6,7 @@
 import { relative as posixRelative } from "node:path/posix";
 import { PACKAGE_SEPARATOR, type MetaData } from "@metaobjectsdev/metadata";
 import { CodegenError } from "./errors.js";
-import { imp, Import } from "./poet.js";
+import { importName, importType, type TsImport } from "./writer/ts-fragment.js";
 import { withExt, withExtIfRelative, type ExtStyle, type RenderContext } from "./render-context.js";
 
 export type OutputLayout = "flat" | "package";
@@ -109,7 +109,7 @@ function describeArg(value: unknown): string {
 }
 
 /**
- * The printer import of `<VO><suffix>` (the interface with `suffix` "", the Zod schema with
+ * The import symbol of `<VO><suffix>` (the interface with `suffix` "", the Zod schema with
  * "InsertSchema") for the value object `field`'s `@objectRef` names, from a file in `fromPkg`.
  * Bound under the render context's local name: the value object's own name, or its
  * package-qualified alias when another object shares the short name
@@ -122,13 +122,12 @@ export function valueObjectFieldImport(
   fromPkg: string | undefined,
   suffix: string,
   typeOnly: boolean,
-): Import {
+): TsImport {
   const vo = ctx.resolveValueObject(field);
   const local = ctx.resolveValueObjectName(field);
   const exported = vo?.name ?? local;
   const spec = valueObjectModuleSpecifier(vo, local, fromPkg, ctx.outputLayout, ctx.extStyle);
-  if (local === exported) return imp(`${typeOnly ? "t:" : ""}${exported}${suffix}@${spec}`);
-  return Import.importsName(`${local}${suffix}`, spec, typeOnly, `${exported}${suffix}`);
+  return (typeOnly ? importType : importName)(`${exported}${suffix}`, spec, `${local}${suffix}`);
 }
 
 /** A node's effective package (its resolution key minus the short name), as `docs-paths.ts`

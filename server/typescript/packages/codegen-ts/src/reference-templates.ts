@@ -55,7 +55,7 @@ export const REFERENCE_GENERATOR_NAMES = [
   // handed over beside it. They run like every other generator: listed in `generators`,
   // written by `meta gen` into the `docs` target. (`docs-site` has no reference: its builder
   // stays packaged, and `meta eject docs-site` copies the site's templates and assets.)
-  "docs", "api-docs", "requirements", "agent-docs", "metamodel-docs",
+  "api-docs", "requirements", "agent-docs", "metamodel-docs",
 ] as const;
 export type ReferenceGeneratorName = (typeof REFERENCE_GENERATOR_NAMES)[number];
 

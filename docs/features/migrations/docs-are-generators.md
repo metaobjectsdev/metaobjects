@@ -8,6 +8,12 @@
 **Automatic fix:** none. Each section below is written so you, or a coding agent working in
 your repository, can make the change by hand.
 
+> **Since 1.3.0 `docsFile()` is gone.** The TypeScript per-object Markdown pages (`docsFile()`,
+> stable name `docs`: one page per entity and template, the `README.md` overview, the ER diagram
+> on those pages, the `apiSurfaces` option and `ctx.docs.modelPages`) were removed. Read every
+> `docsFile()` and `docs` below as the 1.1 to 1.2 shape and see
+> ["Since 1.3.0"](#since-130-docsfile-is-removed) at the end for what to use now.
+
 ## What changed
 
 Through 1.0, documentation had a door of its own: `meta docs`, `dotnet meta docs`,
@@ -214,8 +220,8 @@ model pages and api pages no longer link to each other. Re-eject it with
 `meta eject <name> --force` and make your edits again in the new copy. What changed in the
 copy: `docsSurface` is gone, the link facts are on `ctx.docs`, the copy declares
 `emitsModelDocs` or `emitsApiDocs` so the other generator can link to it (since 1.3.0,
-`provides: { modelDocs: true }` or `provides: { apiDocs: { subDir } }`; the older markers are
-still read), and it takes a
+`provides: { modelDocs: true }` or `provides: { apiDocs: { subDir } }`; the older markers
+are refused since 1.3.0, see [owned generators from 1.2](owned-generators-1.2-to-1.3.md)), and it takes a
 `target` option. A 1.0 copy left as it is still writes to the `docs` target, not into the
 code's output directory, and is refused when `targets` has no `docs` entry.
 
@@ -227,18 +233,18 @@ until a config declares it, and `meta gen` with no config fails with:
 meta gen: no metaobjects.config.ts. Nothing is generated until a config declares it, documentation included; `meta init` writes one. A 1.0 project that ran `meta docs` with no config: see https://github.com/metaobjectsdev/metaobjects/blob/v1.1.0/docs/features/migrations/docs-are-generators.md, section "TypeScript".
 ```
 
-Write a `metaobjects.config.ts` at the project root with a `docs` target and `docsFile()`
-(plus `requirementsFile()` when the model declares `requirement.*` nodes), and nothing else.
+Write a `metaobjects.config.ts` at the project root with a `docs` target and `docsSiteFile()`
+(in 1.1 and 1.2 this was `docsFile()`; plus `requirementsFile()` when the model declares `requirement.*` nodes), and nothing else.
 This writes the pages 1.0's bare `meta docs` wrote, to the same place:
 
 ```ts
 import { defineConfig } from "@metaobjectsdev/cli";
-import { docsFile, requirementsFile } from "@metaobjectsdev/codegen-ts/generators";
+import { docsSiteFile, requirementsFile } from "@metaobjectsdev/codegen-ts/generators";
 
 export default defineConfig({
   outDir: "src/generated",
   targets: { docs: { outDir: "./docs/generated" } },
-  generators: [docsFile(), requirementsFile()],
+  generators: [docsSiteFile(), requirementsFile()],
 });
 ```
 
@@ -694,3 +700,28 @@ Give it the same naming args (`pkgPrefix`, `pkgSuffix`, `namePrefix`, `nameSuffi
 
 **Unchanged.** Poms that list `plantuml`, `html-docs` or `ai-docs` already declared them as
 `<generator>` entries and need nothing.
+
+## Since 1.3.0: `docsFile()` is removed
+
+**What breaks.** `meta gen` refuses the stable name `"docs"` in `generators`, a `--generators docs`
+selection and the `docsFile` import, with a message pointing to the replacements. Gone with it:
+the per-object Markdown pages, the `README.md` overview, the ER diagram on those pages, the
+`apiSurfaces` option and `ctx.docs.modelPages`. `meta init --with-docs` now wires
+`docsSiteFile(), apiDocsFile()`. The classic docs site (`docsSiteFile({ site: "classic" })`) was
+removed in the same release.
+
+**What to use instead.**
+
+| You wanted | Use |
+|---|---|
+| model pages for people, with the ER diagram | `docsSiteFile()` (stable name `docs-site`), the model explorer: [explorer-site.md](../explorer-site.md) |
+| the model for an agent | `agentDocsFile()` (stable name `agent-docs`) |
+| the requirement ledger | `requirementsFile()`; people read it in the explorer, and `requirements.toon` and `agent/requirements.md` stay. TypeScript's human `requirements.md` page was retired earlier, and Python never kept one |
+
+**Changed default.** `apiDocsFile({ modelSurface })` used to follow whether `docsFile()` ran; it now
+defaults to `false`. `modelBaseUrl` still works if you publish model pages elsewhere.
+
+**To upgrade.** Delete the `docsFile` import and entry (or the `"docs"` name), delete the pages it
+wrote under the `docs` target, list `docsSiteFile()`, and run `meta gen`. `mermaid-er`'s removal
+message now points at `docs-site` too. An owned copy from `meta eject docs` no longer loads; delete
+it and `codegen/generators/docs*`.

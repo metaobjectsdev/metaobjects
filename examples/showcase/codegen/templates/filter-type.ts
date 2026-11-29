@@ -3,7 +3,7 @@
 // datetimes get eq/ne/gt/gte/lt/lte/in. An enum's operand type is its member union.
 
 import { flatSurfaceFields } from "@metaobjectsdev/codegen-ts/engine";
-import type { Code } from "@metaobjectsdev/codegen-ts/engine";
+import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaField, MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
@@ -80,10 +80,10 @@ function renderFieldUnion(field: MetaField): string {
  * per-subtype route path), keeping the client `<Sub>Filter` type aligned with
  * the server's per-subtype allowlist.
  */
-export function renderFilterType(entity: MetaObject, exclude?: string, root?: MetaRoot): Code {
+export function renderFilterType(entity: MetaObject, exclude?: string, root?: MetaRoot): Frag {
   const w = new TsWriter();
   writeFilterType(w, entity, exclude, root);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderFilterType}'s `<Entity>Filter` type into `w`. */

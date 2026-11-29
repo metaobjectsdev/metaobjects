@@ -8,7 +8,7 @@
 // without the superfluous `| null` that Drizzle nullable columns introduce).
 
 import { flatSurfaceFields } from "../flattened.js";
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import type { MetaObject, MetaField } from "@metaobjectsdev/metadata";
 import {
@@ -63,10 +63,10 @@ export function renderInferredTypes(
   tphBase = false,
   ctx?: RenderContext,
   skipRow = false,
-): Code {
+): Frag {
   const w = new TsWriter();
   writeInferredTypes(w, entity, tphBase, ctx, skipRow);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderInferredTypes}'s aliases into `w`. */
@@ -142,9 +142,9 @@ export function enumUnionString(values: string[]): string {
  * `ctx` is required to compute the shared/provided import specifiers. Returns
  * null when the entity has no enum-alias lines to emit.
  */
-export function renderEnumTypeAliases(entity: MetaObject, ctx?: RenderContext): Code | null {
+export function renderEnumTypeAliases(entity: MetaObject, ctx?: RenderContext): Frag | null {
   const w = new TsWriter();
-  return writeEnumTypeAliases(w, entity, ctx) ? w.toCode() : null;
+  return writeEnumTypeAliases(w, entity, ctx) ? w.toFrag() : null;
 }
 
 /** Write {@link renderEnumTypeAliases}'s section into `w`; false, with nothing written, when there is none. */
@@ -315,7 +315,7 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
     return field.resolvedIsArray() ? `unknown[]` : `unknown`;
   }
   // field.object: import the referenced TS interface from its sibling module
-  // so ts-poet hoists the import. Mirrors zod-validators.ts's `<Ref>InsertSchema`
+  // so the writer hoists the import. Mirrors zod-validators.ts's `<Ref>InsertSchema`
   // import strategy, just for the type alias instead of the schema constant.
   if (field.subType === FIELD_SUBTYPE_OBJECT) {
     const ref = field.attr(FIELD_ATTR_OBJECT_REF);
@@ -326,7 +326,7 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
       // shared layout/package/extStyle-aware helper the Zod schema + Drizzle .$type<>
       // use, so all three agree. Without a ctx (bare unit-test calls) fall back to the
       // bare name + flat same-dir specifier.
-      // `t:` — the interface is a TYPE. Without it ts-poet merges it with the Zod
+      // `t:` — the interface is a TYPE. Without it the writer merges it with the Zod
       // `<Ref>InsertSchema` VALUE from the same module into one value import, which is
       // TS1484 under `verbatimModuleSyntax` (on in a fresh `tsc --init`). Same rule as
       // the shared-enum branch below (#341).
@@ -361,7 +361,7 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
       const alias = enumUnionAliasName(ownerName, field);
       // FR-019: a shared/provided enum's type lives in another module (./enums or
       // the provided module). The `t:` prefix is load-bearing (#341) — it is what
-      // makes ts-poet hoist `import { type E }` rather than a VALUE import. Without
+      // makes the writer hoist `import { type E }` rather than a VALUE import. Without
       // it the enum's TYPE and its Zod VALUE (`<E>Enum`) merge into one value
       // import, which is a hard TS1484 under `verbatimModuleSyntax: true` — the
       // default in current Vite/TS templates — so generated code the adopter cannot
@@ -401,10 +401,10 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
  * jsonb column typed `$type<ThisInterface>()` fail TS2375. Without the option the
  * two spellings are the same type, so nothing else changes.
  */
-export function renderValueObjectInterface(entity: MetaObject, ctx?: RenderContext): Code {
+export function renderValueObjectInterface(entity: MetaObject, ctx?: RenderContext): Frag {
   const w = new TsWriter();
   writeValueObjectInterface(w, entity, ctx);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderValueObjectInterface}'s interface into `w`. */

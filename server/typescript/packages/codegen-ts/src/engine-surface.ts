@@ -40,7 +40,6 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/enum-shared.ts",
   "codegen-ts/src/flattened.ts",
   "codegen-ts/src/foreign-key-indexes.ts",
-  "codegen-ts/src/format.ts",
   "codegen-ts/src/generator.ts",
   "codegen-ts/src/generators/agent-schema-input.ts",
   "codegen-ts/src/generators/api-label.ts",
@@ -54,7 +53,6 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/owned-runtime.ts",
   "codegen-ts/src/pg-identifier.ts",
   "codegen-ts/src/pk-resolver.ts",
-  "codegen-ts/src/poet.ts",
   "codegen-ts/src/projection/build-projection-views.ts",
   "codegen-ts/src/projection/extract-view-spec.ts",
   "codegen-ts/src/projection/projection-detector.ts",
@@ -77,6 +75,7 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/tph.ts",
   "codegen-ts/src/view-context.ts",
   "codegen-ts/src/writer/code-writer.ts",
+  "codegen-ts/src/writer/ts-fragment.ts",
   "codegen-ts/src/writer/ts-writer.ts",
 ];
 
@@ -90,6 +89,6 @@ export const ENGINE_MODULES: readonly string[] = [
 export const AUTHORING_SURFACE = {
   generator: ["codegen-ts/src/generator.ts"],
   modelWalk: ["codegen-ts/src/model-walk.ts"],
-  writer: ["codegen-ts/src/writer/code-writer.ts", "codegen-ts/src/writer/ts-writer.ts", "codegen-ts/src/poet.ts"],
+  writer: ["codegen-ts/src/writer/code-writer.ts", "codegen-ts/src/writer/ts-fragment.ts", "codegen-ts/src/writer/ts-writer.ts"],
   naming: ["codegen-ts/src/naming.ts", "codegen-ts/src/names.ts"],
 } as const satisfies Readonly<Record<string, readonly string[]>>;

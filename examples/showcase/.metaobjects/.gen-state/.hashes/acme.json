@@ -1,14 +1,54 @@
 {
-  "generated/csharp/Subscriber.g.cs": "a7701fda82e3eb27dad5a01f326c0893ecd2ac418eea6e3afc5c4a2b81535bc2",
-  "generated/csharp/SubscriberBlurbPayload.g.cs": "29eb3a6ce64496ffe734cba55d0213994316b4281d3fa6791917393bae36c9ed",
-  "generated/csharp/SubscriberFilterAllowlist.g.cs": "9adb22081b65d6f29aa303f84e632f051bc19e85fefc2c93701c137bceb17da5",
-  "generated/csharp/SubscriberNames.g.cs": "c2cf0248c2ecde155ec2623604771e39bed23783603d6f18a2ed82967227a732",
-  "generated/csharp/SubscriberRoutes.g.cs": "aa0f84ecfd31ee5a72773cc919d5c0b5bddaca991394c619b3f377e9770bb53c",
-  "generated/python/Subscriber.py": "f56ff38ba40240ca6a3c1284d2928d76ba42fa06dd18fc6b824c418ee78b73f9",
-  "generated/python/SubscriberBlurbPayload.py": "0ab9c17c4acc8c8b63803f4946bb1c1e30dbaf04581cc5ff60d07f563b6c3266",
-  "generated/python/subscriber_filter_allowlist.py": "1762fb8b41516c9ca4d4384563046b73c25ed681e4e5da3db19d7d290f9e8b25",
-  "generated/python/subscriber_names.py": "269637a02bf9b46f55658b58cb42f83196c03a877e1e2101337847fd406c1561",
-  "generated/python/subscriber_router.py": "16502ff815bf9ae29c7dba4700d0465d06058a9fd7ea8db5f98334d52d284851",
+  "generated/csharp/Subscriber.g.cs": {
+    "hash": "a7701fda82e3eb27dad5a01f326c0893ecd2ac418eea6e3afc5c4a2b81535bc2",
+    "generatedBy": "entity",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/csharp/SubscriberBlurbPayload.g.cs": {
+    "hash": "29eb3a6ce64496ffe734cba55d0213994316b4281d3fa6791917393bae36c9ed",
+    "generatedBy": "entity",
+    "sourceNode": "acme::SubscriberBlurbPayload"
+  },
+  "generated/csharp/SubscriberFilterAllowlist.g.cs": {
+    "hash": "9adb22081b65d6f29aa303f84e632f051bc19e85fefc2c93701c137bceb17da5",
+    "generatedBy": "filter-allowlist",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/csharp/SubscriberNames.g.cs": {
+    "hash": "c2cf0248c2ecde155ec2623604771e39bed23783603d6f18a2ed82967227a732",
+    "generatedBy": "names",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/csharp/SubscriberRoutes.g.cs": {
+    "hash": "aa0f84ecfd31ee5a72773cc919d5c0b5bddaca991394c619b3f377e9770bb53c",
+    "generatedBy": "routes",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/python/Subscriber.py": {
+    "hash": "f56ff38ba40240ca6a3c1284d2928d76ba42fa06dd18fc6b824c418ee78b73f9",
+    "generatedBy": "entity",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/python/SubscriberBlurbPayload.py": {
+    "hash": "0ab9c17c4acc8c8b63803f4946bb1c1e30dbaf04581cc5ff60d07f563b6c3266",
+    "generatedBy": "entity",
+    "sourceNode": "acme::SubscriberBlurbPayload"
+  },
+  "generated/python/subscriber_filter_allowlist.py": {
+    "hash": "1762fb8b41516c9ca4d4384563046b73c25ed681e4e5da3db19d7d290f9e8b25",
+    "generatedBy": "filter-allowlist",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/python/subscriber_names.py": {
+    "hash": "269637a02bf9b46f55658b58cb42f83196c03a877e1e2101337847fd406c1561",
+    "generatedBy": "names",
+    "sourceNode": "acme::Subscriber"
+  },
+  "generated/python/subscriber_router.py": {
+    "hash": "e8a5fd4c02c95666552997bcf025a3cc4bed7c2add1fa0f7d24b27115da48cc4",
+    "generatedBy": "routes",
+    "sourceNode": "acme::Subscriber"
+  },
   "generated/ts/Subscriber.queries.ts": {
     "hash": "6875563ec3973d00f5a0c4ef754ba36a83f6d86b6182ff4b1ee1e2bff6578d8c",
     "generatedBy": "queries-file",

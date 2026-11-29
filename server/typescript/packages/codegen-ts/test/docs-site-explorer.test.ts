@@ -2,7 +2,7 @@
 // docs/features/docs-view.md) from the loaded model, the requirement ledger the caller hands
 // the run, the files the run wrote and the routes it mounts. It runs after the generators declared beside it, whatever their order.
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MetaDataLoader, type DocsView, type MetaRoot } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
@@ -16,7 +16,7 @@ const FIXTURE = resolve(import.meta.dir, "fixtures", "single-entity.json");
 
 let tmp: string;
 let root: MetaRoot;
-// The run's one metadata source directory (the classic site loads whole directories).
+// The run's one metadata source directory .
 let sources: string;
 beforeEach(async () => {
   tmp = makeScratchDir("codegen-docs-site-");
@@ -103,9 +103,16 @@ describe("docsSiteFile() builds the model explorer", () => {
     expect(explorerOf().sources.requirements).toBe(true);
   });
 
-  test("site: \"classic\" builds the earlier site and no explorer.json", async () => {
-    await runGen({ config: config([docsSiteFile({ site: "classic" })]), metadata: root, projectRoot: tmp, sourceRoots: [sources] });
-    expect(existsSync(join(tmp, "docs", "site", "assets", "site.css"))).toBe(true);
-    expect(existsSync(join(tmp, "docs", "site", "explorer.json"))).toBe(false);
+  test("site: \"classic\" was removed in 1.3.0 and is refused, naming the explorer", () => {
+    expect(() => docsSiteFile({ site: "classic" as never })).toThrow(/removed in 1\.3\.0.*explorer.*docsSiteFile\(\)/);
+  });
+
+  test("an owned classic template set (no explorer-head.mustache) is an error, not a silent fallback", async () => {
+    const owned = join(tmp, "codegen", "docs-site", "templates");
+    mkdirSync(owned, { recursive: true });
+    writeFileSync(join(owned, "chrome-head.mustache"), "<html>", "utf8");
+    await expect(
+      runGen({ config: config([docsSiteFile()]), metadata: root, projectRoot: tmp, sourceRoots: [sources] }),
+    ).rejects.toThrow(/classic site's theme.*removed in 1\.3\.0/);
   });
 });

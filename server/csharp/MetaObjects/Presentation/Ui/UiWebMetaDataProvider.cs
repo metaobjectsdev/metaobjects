@@ -3,8 +3,8 @@
 // Registers the web presentation view attrs declared in the embedded
 // spec/metamodel/ui-web.json `extends` directives: view.textarea @rows and the
 // view.image control's @aspectRatio / @maxEdge / @store / @accept / @maxBytes.
-// They are cross-port vocabulary only TypeScript implements so far (view.json marks
-// the types `implementedIn: ["typescript"]`): C# registers them so a shared model
+// They are language-specific to TypeScript, whose client tier serves every backend
+// (view.json marks the types `ports: ["typescript"]`): C# registers them so a shared model
 // loads strictly here, and acts on none of them. Mirrors the TS uiWebProvider.
 
 using MetaObjects.Registry.Spec;

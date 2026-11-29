@@ -33,11 +33,10 @@
  * declaration lands it in every `@metaobjectsdev/cli` install:
  *
  *   - the native Biome formatter (`@biomejs/biome`, which pulls a ~94 MB per-platform
- *     `@biomejs/cli-*` binary). Generation runs no formatter; the CLI's owned-copy
- *     comparison uses the WebAssembly build (`@biomejs/wasm-nodejs` + `@biomejs/js-api`).
+ *     `@biomejs/cli-*` binary). Generation runs no formatter, and the CLI loads none.
  *   - `dprint-node` (~25 MB: all seven platform binaries in one package) and `ts-poet`,
- *     which `require`s it on load. codegen-ts vendors the printer (`codegen-ts/src/poet.ts`)
- *     and runs dprint as WebAssembly (`@dprint/typescript`).
+ *     which `require`s it on load. Generation lays out code with its own writer (ADR-0063)
+ *     and runs no printer or formatter.
  *   - `drizzle-orm` and `zod`, which only the code `meta gen` writes imports. `codegen-ts` lists
  *     them as optional peers, and `meta eject` prints the install set for the generators taken.
  *     `@metaobjectsdev/sdk` validates its config with zod at run time and is the one exception.
@@ -57,10 +56,10 @@ const BEYOND_ANY_REAL_VERSION = "9999.0.0";
 /** Packages no publishable package may require at install time, with why. */
 function installOnly(name: string): string | undefined {
   if (name === "@biomejs/biome" || name.startsWith("@biomejs/cli-")) {
-    return "the native Biome formatter (~94 MB binary); the CLI's owned-copy comparison uses the @biomejs/wasm-nodejs WASM build";
+    return "the native Biome formatter (~94 MB binary); generation runs no formatter";
   }
   if (name === "dprint-node" || name === "ts-poet") {
-    return "dprint-node's seven native binaries (~25 MB; ts-poet requires it on load); codegen-ts vendors the printer and runs dprint as WebAssembly";
+    return "dprint-node's seven native binaries (~25 MB; ts-poet requires it on load); generation lays out code with its own writer";
   }
   if (name === "drizzle-orm") {
     return "~17 MB of ORM that only the generated code imports; the adopter's project installs it when it takes a generator (meta eject prints the set)";

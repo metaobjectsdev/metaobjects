@@ -15,15 +15,14 @@ import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import type { RenderContext } from "../render-context.js";
 import { toPascalCase } from "../naming.js";
 import { isProjection } from "../projection/projection-detector.js";
-import { renderEnumTypeAliases } from "./inferred-types.js";
-import { primaryIdentityFieldNames, renderTphSubtypeReadSchema, renderZodValidators } from "./zod-validators.js";
+import { writeEnumTypeAliases } from "./inferred-types.js";
+import { primaryIdentityFieldNames, writeTphSubtypeReadSchema, writeZodValidators } from "./zod-validators.js";
 import { tphConcreteSubtypes } from "./tph-discriminator.js";
 import { isTphSubtype } from "../tph.js";
-import { renderViewReadZodObject } from "./view-decl.js";
+import { writeViewReadZodObject } from "./view-decl.js";
 import { valueObjectFieldImport } from "../import-path.js";
 import { effectivePackage } from "../docs-paths.js";
-import { TsWriter, arr, str } from "../writer/ts-writer.js";
-import { code, imp, joinCode, type Code } from "../poet.js";
+import { TsWriter, arr, call, str } from "../writer/ts-writer.js";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 
 const strings = (values: readonly string[]) => arr(values.map(str));
@@ -37,41 +36,47 @@ const union = (values: readonly string[]): string => values.map(str).join(" | ")
  * printed the way the entity file is printed, so a field reads and validates the same in both.
  */
 export function renderObjectContract(obj: MetaObject, ctx: RenderContext): string {
-  const z = imp("z@zod");
-  const name = obj.name;
-  const pkg = effectivePackage(obj);
-  const subtypes = tphConcreteSubtypes(obj, ctx.loadedRoot);
-  let readDecl: Code;
-  if (subtypes.length > 0) {
-    // A TPH base: a row is one of its subtypes, told apart by the discriminator.
-    // A subtype shares its base's table, so it shares its base's package and directory.
-    const from = (s: MetaObject) => withExtIfRelative(`./${s.name}${CONTRACT_FILE_SUFFIX.replace(/\.ts$/, "")}`, ctx.extStyle);
-    const schemas = subtypes.map((s) => code`${imp(`${s.name}Schema@${from(s)}`)}`);
-    const types = subtypes.map((s) => code`${imp(`t:${s.name}@${from(s)}`)}`);
-    readDecl = code`export const ${name}Schema = ${z}.union([${joinCode(schemas, { on: ", " })}]); export type ${name} = ${joinCode(types, { on: " | " })};`;
-  } else if (isTphSubtype(obj)) {
-    // A TPH subtype: the discriminator pinned, and a column only some subtypes have nullable.
-    readDecl = code`${renderTphSubtypeReadSchema(obj, ctx)}export type ${name} = ${z}.infer<typeof ${name}Schema>;`;
-  } else {
-    const read = renderViewReadZodObject(obj.fields(), {
-      dialect: ctx.dialect,
-      columnNamingStrategy: ctx.columnNamingStrategy,
-      timestampMode: ctx.timestampMode,
-      voRef: (field, suffix, typeOnly) => valueObjectFieldImport(ctx, field, pkg, suffix, typeOnly),
-      pkFieldNames: new Set(primaryIdentityFieldNames(obj)),
-    });
-    readDecl = code`export const ${name}Schema = ${read}; export type ${name} = ${z}.infer<typeof ${name}Schema>;`;
-  }
-  const aliases = renderEnumTypeAliases(obj, ctx) ?? code``;
-  // A projection is read-only: it has a read shape and nothing a caller sends.
-  const writes = isProjection(obj) ? code`` : renderZodValidators(obj, ctx);
-  const body = code`${readDecl}${aliases}${writes}`.toString();
   const w = new TsWriter();
+  const name = obj.name;
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     `// Source metadata: ${name} (${obj.fqn()}) — contract types, no persistence mapping`,
   );
-  w.text(body);
+  const z = w.use("z", "zod");
+  const pkg = effectivePackage(obj);
+  const subtypes = tphConcreteSubtypes(obj, ctx.loadedRoot);
+  if (subtypes.length > 0) {
+    // A TPH base: a row is one of its subtypes, told apart by the discriminator.
+    // A subtype shares its base's table, so it shares its base's package and directory.
+    const from = (s: MetaObject) => withExtIfRelative(`./${s.name}${CONTRACT_FILE_SUFFIX.replace(/\.ts$/, "")}`, ctx.extStyle);
+    const schemas = subtypes.map((s) => w.use(`${s.name}Schema`, from(s)));
+    const types = subtypes.map((s) => w.useType(s.name, from(s)));
+    w.line("export const ", name, "Schema = ", call(`${z}.union`, [arr(schemas)]), ";");
+    w.line(`export type ${name} = ${types.join(" | ")};`);
+  } else if (isTphSubtype(obj)) {
+    // A TPH subtype: the discriminator pinned, and a column only some subtypes have nullable.
+    writeTphSubtypeReadSchema(w, obj, ctx);
+    w.line(`export type ${name} = ${z}.infer<typeof ${name}Schema>;`);
+  } else {
+    writeViewReadZodObject(
+      w,
+      obj.fields(),
+      {
+        dialect: ctx.dialect,
+        columnNamingStrategy: ctx.columnNamingStrategy,
+        timestampMode: ctx.timestampMode,
+        voRef: (field, suffix, typeOnly) => valueObjectFieldImport(ctx, field, pkg, suffix, typeOnly),
+        pkFieldNames: new Set(primaryIdentityFieldNames(obj)),
+      },
+      `export const ${name}Schema = `,
+      ";",
+    );
+    w.line(`export type ${name} = ${z}.infer<typeof ${name}Schema>;`);
+  }
+  w.blank();
+  writeEnumTypeAliases(w, obj, ctx);
+  // A projection is read-only: it has a read shape and nothing a caller sends.
+  if (!isProjection(obj)) writeZodValidators(w, obj, ctx);
   return w.toString();
 }
 

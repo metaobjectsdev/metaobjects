@@ -13,7 +13,7 @@ import { TypeId, TYPE_IDENTITY,
          IDENTITY_SUBTYPE_PRIMARY, OBJECT_SUBTYPE_ENTITY } from "@metaobjectsdev/metadata";
 import { meta, metaRoot, metaObject, metaField } from "../_meta-build.js";
 import { renderZodValidators, hasAutoSetFields } from "../../src/templates/zod-validators.js";
-import { renderInsertPreservingFn } from "../../src/templates/queries.js";
+import { renderInsertPreservingFn } from "./render-fns.js";
 import { renderQueriesFile } from "../../src/templates/queries-file.js";
 import { makeRenderContext } from "../../src/render-context.js";
 import { buildPkMap } from "../../src/pk-resolver.js";

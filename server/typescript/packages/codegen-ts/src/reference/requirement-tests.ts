@@ -52,6 +52,7 @@ import {
   type RequirementTestRenderer,
   type RequirementView,
   type ResolvedClaim,
+  TsWriter,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   REQUIREMENT_ATTR_COUNTEREXAMPLE,
@@ -101,92 +102,100 @@ function forStringLiteral(s: string): string {
 }
 
 /**
- * Make an author-supplied value safe inside a JSDoc block, preserving what was written.
+ * Write an author-supplied value inside a JSDoc block, preserving what was written: one ` * `
+ * line per line of the value.
  *
- * A comment terminator would close the block early and spill the rest into code, so it
- * is split by a space (never deleted, and never by an invisible character); a newline
- * gets its own continuation marker. Every interpolated value goes through this,
- * `@trackedBy` included: it is free-form by design.
+ * A comment-terminator would close the block early and spill the remainder into code. It is
+ * separated by a space rather than deleted, so the sentence still reads — and deliberately NOT
+ * by a zero-width space, which would keep the text pixel-identical at the cost of putting an
+ * invisible character into generated source that nobody can see when debugging it.
+ *
+ * Every value written into the block goes through this, including the ones whose shape the
+ * loader constrains. `@trackedBy` is the one that makes the rule non-optional: it is registered
+ * free-form ON PURPOSE — `verify` never resolves it, because which sprint owns a gap belongs in
+ * the tracker — so its contract invites arbitrary text.
  */
-function forDocComment(s: string): string {
-  return s.replace(/\*\//g, "* /").replace(/\r?\n/g, "\n * ");
+function docBlock(w: TsWriter, value: string, first = " * "): void {
+  value
+    .replace(/\*\//g, "* /")
+    .split(/\r\n?|\n/)
+    .forEach((line, n) => w.line(n === 0 ? first : " * ", line));
 }
 
-function claimLines(targets: readonly ResolvedClaim[]): string {
+function writeClaims(w: TsWriter, targets: readonly ResolvedClaim[]): void {
   if (targets.length === 0) {
-    return " *   (none — this requirement names no model nodes)";
+    w.line(" *   (none — this requirement names no model nodes)");
+    return;
   }
-  return targets
-    .map((t) => ` *   - ${forDocComment(t.ref)}  (${forDocComment(t.concern)})`)
-    .join("\n");
+  for (const t of targets) docBlock(w, `${t.ref}  (${t.concern})`, " *   - ");
 }
 
-function gapLine(a: RequirementTestArgs): string {
+function writeGap(w: TsWriter, a: RequirementTestArgs): void {
   const tracked = a.trackedBy ?? [];
-  if (a.disposition === undefined && tracked.length === 0) return "";
-  const decided = forDocComment(a.disposition ?? "undecided");
-  const refs = tracked.length > 0 ? ` — ${tracked.map(forDocComment).join(", ")}` : "";
-  return `\n *\n * Known gap: ${decided}${refs}`;
+  if (a.disposition === undefined && tracked.length === 0) return;
+  const decided = a.disposition ?? "undecided";
+  const refs = tracked.length > 0 ? ` — ${tracked.join(", ")}` : "";
+  w.line(" *");
+  docBlock(w, `Known gap: ${decided}${refs}`);
 }
 
 export function renderRequirementTest(a: RequirementTestArgs): string {
-  // Decided from the requirement's STATUS. The identity fields on `a` (`skip`, `id`,
-  // `digest`, …) are there for a renderer of your own; this one reads none of them.
   const skipped = a.view.status !== undefined && SKIPPED_STATUSES.has(a.view.status);
   const runner = skipped ? "test.skip" : "test";
-  // The test NAME is the link between the ledger entry and the assertion, and it is a
-  // string literal: an unescaped quote in either value closes it.
+  // The test NAME is the link between the ledger entry and the assertion, so it is
+  // built from the same two values every time — but it is still a string literal, and
+  // an unescaped quote in either closes it.
   const testName = `${forStringLiteral(a.view.path)} [${forStringLiteral(a.concern)}]`;
 
-  // A live or partial stub asserts FAILURE until someone writes the real assertion over
-  // it, and names the requirement in the message, so a red run says which claim is
-  // unproven. The two skipped statuses mean OPPOSITE things and must not share a body:
-  // `planned` is intended and not built yet; `retired` was built and deliberately
-  // removed, and telling its reader to write the assertion "when this becomes live"
-  // would instruct them to revive it.
-  let body: string[];
-  if (!skipped) {
-    body = [
-      "  expect.unreachable(",
-      `    "unimplemented requirement stub: ${testName} — " +`,
-      `    "replace this with an assertion that fails when: ${forStringLiteral(a.counterexample)}",`,
-      "  );",
-    ];
-  } else if (a.view.status === REQUIREMENT_STATUS_RETIRED) {
-    body = [
-      "  // Retired: this capability was deliberately removed and must not be rebuilt.",
-      "  // If you assert anything here, assert that it STAYS removed.",
-    ];
-  } else {
-    body = ["  // Intended, not built. Write the assertion when this becomes live."];
-  }
-
-  // The header states the CONDITION on the survival promise, not just the promise: a
-  // hand-written body is merged where this machine holds the file's snapshot, and the
-  // file is refused (never overwritten) where it does not.
-  const lines = [
-    `// ${GENERATED_HEADER}.`,
-    "// The test IDENTITY is generated from the requirement; the BODY below is yours.",
-    "// Do not rename the test — the name is the link.",
-    "// Your body is never overwritten: MERGED where .metaobjects/.gen-state/ holds this",
-    "// file's snapshot body, REFUSED (run exits 1, body kept) where it does not. Those",
-    "// bodies are gitignored, so a fresh clone or CI is always the second case — see",
-    "// docs/features/own-your-codegen.md for the recovery.",
-    'import { test, expect } from "bun:test";',
-    "",
-    "/**",
-    ` * ${forDocComment(a.statement)}`,
-    " *",
-    ` * Counterexample: ${forDocComment(a.counterexample)}${gapLine(a)}`,
-    " *",
-    " * Claims:",
-    claimLines(a.targets),
-    " */",
-    `${runner}("${testName}", () => {`,
-    ...body,
-    "});",
-  ];
-  return `${lines.join("\n")}\n`;
+  const w = new TsWriter();
+  // The header states the CONDITION on the survival promise, not just the promise.
+  // It used to say the body "survives regeneration" flat, which is true of the body and
+  // false of the run: a stub is worthless until hand-edited, and the moment it is edited
+  // and pushed, every clone that did not generate it refuses the file and exits 1 —
+  // demonstrable by deleting the gitignored `.gen-state` bodies and re-running. Stating
+  // the machine-local half here is what keeps a reader from reading a red CI run as a
+  // broken promise. The remedy itself lives on the refusal, not in every stub.
+  w.line(`// ${GENERATED_HEADER}.`);
+  w.line("// The test IDENTITY is generated from the requirement; the BODY below is yours.");
+  w.line("// Do not rename the test — the name is the link.");
+  w.line("// Your body is never overwritten: MERGED where .metaobjects/.gen-state/ holds this");
+  w.line("// file's snapshot body, REFUSED (run exits 1, body kept) where it does not. Those");
+  w.line("// bodies are gitignored, so a fresh clone or CI is always the second case — see");
+  w.line("// docs/features/own-your-codegen.md for the recovery.");
+  w.line('import { test, expect } from "bun:test";');
+  w.blank();
+  w.line("/**");
+  docBlock(w, a.statement);
+  w.line(" *");
+  docBlock(w, `Counterexample: ${a.counterexample}`);
+  writeGap(w, a);
+  w.line(" *");
+  w.line(" * Claims:");
+  writeClaims(w, a.targets);
+  w.line(" */");
+  w.block(`${runner}("${testName}", () => {`, () => {
+    // A `live` or `partial` stub asserts FAILURE until someone writes the real
+    // assertion over it. `expect.unreachable` names the requirement in the failure
+    // message, so a red run says which claim is unproven rather than just "failed".
+    // The two skipped statuses mean OPPOSITE things, so they must not share a body.
+    // `planned` is intended-not-built and the instruction is to write the assertion when
+    // it becomes live. `retired` is built-then-deliberately-removed, and telling a reader
+    // to write it "when this becomes live" instructs them to revive the capability —
+    // inverting the one guardrail 0.24.2 restored `retired` for. The repo's own harness
+    // generator already branches here; the shipped renderer now does too.
+    if (!skipped) {
+      w.block("expect.unreachable(", () => {
+        w.line(`"unimplemented requirement stub: ${testName} — " +`);
+        w.line(`"replace this with an assertion that fails when: ${forStringLiteral(a.counterexample)}",`);
+      }, ");");
+    } else if (a.view.status === REQUIREMENT_STATUS_RETIRED) {
+      w.line("// Retired: this capability was deliberately removed and must not be rebuilt.");
+      w.line("// If you assert anything here, assert that it STAYS removed.");
+    } else {
+      w.line("// Intended, not built. Write the assertion when this becomes live.");
+    }
+  }, "});");
+  return w.toString();
 }
 
 // ---------------------------------------------------------------------------

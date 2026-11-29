@@ -18,7 +18,7 @@
  * declaration emitted after its use is a TDZ ReferenceError at import: both are worse than
  * the missing-codec bug, because neither lets the module load at all.
  */
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import type { EnumIntCustomType } from "../column-mapper.js";
 import { TsWriter } from "../writer/ts-writer.js";
 
@@ -41,10 +41,10 @@ import { TsWriter } from "../writer/ts-writer.js";
  * (a hand-written INSERT, or a member removed without a migration), and silently
  * yielding `undefined` for a non-nullable field would surface far from the cause.
  */
-export function renderEnumIntCustomType(t: EnumIntCustomType, importModule: string): Code {
+export function renderEnumIntCustomType(t: EnumIntCustomType, importModule: string): Frag {
   const w = new TsWriter();
   writeEnumIntCustomType(w, t, importModule);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write the codec of {@link renderEnumIntCustomType} into `w`. */

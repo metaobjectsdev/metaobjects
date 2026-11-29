@@ -1,7 +1,7 @@
 // Relations block template — emits the Drizzle relations() block for one entity.
 // Derived from the RelationMap pre-pass (relation-resolver.ts).
 
-import type { Code } from "@metaobjectsdev/codegen-ts/engine";
+import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import { CARDINALITY_ONE, CARDINALITY_MANY } from "@metaobjectsdev/metadata";
@@ -16,9 +16,9 @@ import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
  * Render the relations() block for one entity.
  * Returns null if the entity has no relations to emit.
  */
-export function renderRelationsBlock(entity: MetaObject, ctx: RenderContext): Code | null {
+export function renderRelationsBlock(entity: MetaObject, ctx: RenderContext): Frag | null {
   const w = new TsWriter();
-  return writeRelationsBlock(w, entity, ctx) ? w.toCode() : null;
+  return writeRelationsBlock(w, entity, ctx) ? w.toFrag() : null;
 }
 
 /** Write the relations() block into `w`; false, with nothing written, when there is none. */

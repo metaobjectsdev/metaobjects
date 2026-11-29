@@ -327,9 +327,9 @@ place. In TypeScript that is `provides` on the generator:
 ```ts
 const generator: Generator = {
   name: "acme-routes",
-  // The api reference lists the verbs these routes mount; agent/ui.md, the model pages and
+  // The api reference lists the verbs these routes mount; agent/ui.md and
   // the entity tier read the other keys (entityModule, queries, names, reportExport, uiTier,
-  // modelDocs, apiDocs).
+  // apiDocs).
   provides: { routes: { framework: "fastify", expose: ["list", "get"] } },
   generate: (ctx) => [/* ... */],
 };
@@ -337,7 +337,11 @@ const generator: Generator = {
 
 Nothing in the run matches a generator by its name, so your own generator is seen the same
 way as the stock one it replaces. The single-purpose markers that came before (`emitsQueries`,
-`mountsRoutes`, `emitsUiTier` and the rest) are still read, and are deprecated.
+`mountsRoutes`, `emitsUiTier` and the rest) are no longer read. Since 1.3.0 `meta gen` refuses a generator that carries one (`emitsEntityModule`,
+`emitsQueries`, `emitsNames`, `emitsReportExport`, `emitsUiTier`, `emitsHonoRoutes`,
+`mountsRoutes`, `emitsApiDocs`, `emitsModelDocs`) and names the `provides` key that replaces it,
+and a copy is no longer treated as providing something because of its name. An owned 1.2 copy
+must be re-ejected (`meta eject <name> --force`) or edited to declare `provides`.
 
 ## Reads outside the model: declare them, or `meta gen` may skip your output
 

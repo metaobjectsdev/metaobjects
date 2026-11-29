@@ -23,9 +23,7 @@
 // generator registries, so the declarative spec is the ONLY consumer authoring path
 // there — and a documents-only reading of this primitive would tell those adopters
 // their port cannot emit a custom shape at all.
-//
-// docsFile() is the first templateGenerator instance (rc.12), which is why the
-// documents framing stuck; it is the first instance, not the boundary.
+
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";

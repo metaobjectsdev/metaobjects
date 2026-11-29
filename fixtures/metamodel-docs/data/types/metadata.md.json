@@ -6,6 +6,7 @@
       "description": "Root metadata document",
       "hasOwner": false,
       "hasImplementedIn": false,
+      "hasPorts": false,
       "hasRules": false,
       "hasWhenToUse": false,
       "hasExample": false,

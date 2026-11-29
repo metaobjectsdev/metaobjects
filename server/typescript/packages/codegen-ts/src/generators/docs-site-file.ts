@@ -7,25 +7,19 @@
 // docs-site` copies both into `codegen/docs-site/`, and this generator reads them from there
 // when they exist (Amendment 8, ruling 3, as Amendment 9 restates it).
 //
-// Two sites, chosen by `site`:
-//
-//   explorer  (the default) the model explorer: what the software does (the requirement
-//             tree), the model map, a page per object, prompt, requirement and route, the
-//             coverage matrix, the trace and the gaps. Every page reads one document,
-//             `explorer.json`, which this generator builds from the effective model, the
-//             requirement ledger the caller computed (`ctx.requirementLedger`), the files this
-//             run wrote (`ctx.runOutput`) and the routes the run mounts. It runs after every
-//             other generator, so the files it lists are this run's. By default it writes one
-//             browser app that draws the pages from that document (`output: "app"`), and
-//             `output: "static"` writes every page as HTML instead.
-//   classic   the site before the explorer: a page per package and per object with ER
-//             diagrams. It loads the model with its own loader, from whole source DIRECTORIES
-//             (one page group each), so it reads the collection's source roots off the context.
+// The site is the model explorer: what the software does (the requirement tree), the model
+// map, a page per object, prompt, requirement and route, the coverage matrix, the trace and the
+// gaps. Every page reads one document, `explorer.json`, which this generator builds from the
+// effective model, the requirement ledger the caller computed (`ctx.requirementLedger`), the
+// files this run wrote (`ctx.runOutput`) and the routes the run mounts. It runs after every
+// other generator, so the files it lists are this run's. By default it writes one browser app
+// that draws the pages from that document (`output: "app"`), and `output: "static"` writes
+// every page as HTML instead. The per-package "classic" site was removed in 1.3.0.
 
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { existsSync } from "node:fs";
-import { generateExplorerSite, generateSite, readPromptTexts, type ExplorerOutput } from "@metaobjectsdev/docs-site";
+import { generateExplorerSite, readPromptTexts, type ExplorerOutput } from "@metaobjectsdev/docs-site";
 import type { EmittedFile, GenContext, Generator, GeneratorFactory } from "../generator.js";
 import { DOCS_TARGET_NAME } from "../docs-run.js";
 import { runDocsView } from "../docs-view-run.js";
@@ -36,20 +30,18 @@ const DEFAULT_SITE_DIR = "site";
 /** Where `meta eject docs-site` writes the site's templates and assets, under the project. */
 export const OWNED_DOCS_SITE_DIR = "codegen/docs-site";
 
-/** The two sites `docsSiteFile()` builds. */
+/** The one site `docsSiteFile()` builds. `site` is accepted only as this value. */
 export const DOCS_SITE_EXPLORER = "explorer";
-export const DOCS_SITE_CLASSIC = "classic";
-export type DocsSiteKind = typeof DOCS_SITE_EXPLORER | typeof DOCS_SITE_CLASSIC;
+export type DocsSiteKind = typeof DOCS_SITE_EXPLORER;
 
-/** The file every explorer theme template set carries, so an owned set can be told apart from
- *  an owned classic one. */
+/** The file every explorer theme template set carries, so an owned classic set (removed in
+ *  1.3.0) can be told apart from an owned explorer one. */
 const EXPLORER_MARKER_TEMPLATE = "explorer-head.mustache";
 
 export interface DocsSiteFileOpts {
-  /** Which site: `explorer` (default), the model explorer, or `classic`, the per-package site
-   *  with ER diagrams that shipped before it. */
+  /** Only `explorer`, the default. `classic` was removed in 1.3.0 and is refused. */
   site?: DocsSiteKind;
-  /** The explorer only: `app` (default) writes one browser app that draws every page from the
+  /** `app` (default) writes one browser app that draws every page from the
    *  docs view, runs from `file://` and follows a regenerated model while it is open; `static`
    *  writes a page per screen, for publishing without scripts or indexing for search. */
   output?: ExplorerOutput;
@@ -64,10 +56,8 @@ export interface DocsSiteFileOpts {
    *  depend on the model alone and `meta verify --codegen` can hold them to it. A date here
    *  makes every day's run differ from the last. */
   stamp?: string;
-  /** Where the pages load their third-party CSS and JS from. The classic site loads daisyUI,
-   *  Tailwind's browser build, Mermaid and svg-pan-zoom, default `https://cdn.jsdelivr.net/npm`.
-   *  The explorer ships its graph libraries (Cytoscape and the map's 3D library) with the site
-   *  and ignores this, except that a static explorer (`output: "static"`) given one loads both
+  /** Where the pages load their third-party CSS and JS from. The explorer ships its graph libraries (Cytoscape and the map's 3D library) with the site
+   *  and ignores this unless it is static: a static explorer (`output: "static"`) given one loads both
    *  from it and ships no copies. Give an absolute URL or a root-relative path. See `@metaobjectsdev/docs-site`. */
   assetBase?: string;
   /** Named output target. Default `"docs"`, which `targets` must declare. */
@@ -77,42 +67,26 @@ export interface DocsSiteFileOpts {
 export const docsSiteFile = function docsSiteFile(opts?: DocsSiteFileOpts): Generator {
   const dir = (opts?.subDir ?? DEFAULT_SITE_DIR).replace(/\/$/, "");
   const prefix = dir === "" ? "" : `${dir}/`;
-  const kind = opts?.site ?? DOCS_SITE_EXPLORER;
+  // An untyped JS config can still say `site: "classic"`.
+  const site: unknown = opts?.site;
+  if (site !== undefined && site !== DOCS_SITE_EXPLORER) {
+    throw new Error(
+      `docsSiteFile: site ${JSON.stringify(site)} was removed in 1.3.0; the explorer is the docs site. ` +
+        "Drop the `site` option and use `docsSiteFile()`.",
+    );
+  }
   return {
     name: "docs-site",
     target: opts?.target ?? DOCS_TARGET_NAME,
     // The explorer lists the files the run generated, so it runs after the rest.
-    ...(kind === DOCS_SITE_EXPLORER && { readsRunOutput: true }),
+    readsRunOutput: true,
     readsMetadataSources: true,
     // ADR-0064: the prompts directory is read beside the model. `templates/` and the owned
     // copy under `codegen/` are fingerprinted for every run already.
     ...(opts?.prompts !== undefined ? { inputs: [opts.prompts] } : {}),
     async generate(ctx) {
       const project = ctx.inputRoot ?? ctx.projectRoot ?? process.cwd();
-      if (kind === DOCS_SITE_EXPLORER) return explorerSite(ctx, project, prefix, opts);
-      if (ctx.sourceRoots === undefined || ctx.sourceRoots.length === 0) {
-        throw new Error(
-          "docs-site: the run named no metadata source directories (ctx.sourceRoots), which the " +
-            "site loads its model from. `meta gen` supplies them; a programmatic runGen() passes " +
-            "`sourceRoots`.",
-        );
-      }
-      const sourceDirs = promptSourceDirs(ctx, project, opts, ctx.sourceRoots);
-      const owned = ownedSiteDirs(project);
-      return buildInScratch(prefix, async (outDir) => {
-        const result = await generateSite({
-          sourceDirs,
-          outDir,
-          title: opts?.title ?? (basename(project) || "Metadata"),
-          stamp: opts?.stamp ?? "",
-          commit: "",
-          core: { n: 15 },
-          ...(opts?.assetBase !== undefined ? { assetBase: opts.assetBase } : {}),
-          ...(ctx.providers !== undefined ? { extraProviders: ctx.providers } : {}),
-          ...owned,
-        });
-        return [...result.pages, "assets/site.css", "assets/site.js", "assets/search-index.json"];
-      });
+      return explorerSite(ctx, project, prefix, opts);
     },
   };
 } as GeneratorFactory<DocsSiteFileOpts>;
@@ -167,10 +141,10 @@ async function explorerSite(ctx: GenContext, project: string, prefix: string, op
   const texts = readPromptTexts(view, promptSourceDirs(ctx, project, opts, ctx.sourceRoots ?? []));
   const owned = ownedSiteDirs(project);
   if (owned.templatesDir !== undefined && !existsSync(join(owned.templatesDir, EXPLORER_MARKER_TEMPLATE))) {
-    ctx.warn(
-      `docs-site: ${OWNED_DOCS_SITE_DIR}/templates holds the classic site's theme, which the explorer ` +
-        "does not read; it uses its bundled templates. Re-run `meta eject docs-site` to own the " +
-        "explorer's theme, or pass `site: \"classic\"`.",
+    throw new Error(
+      `docs-site: ${OWNED_DOCS_SITE_DIR}/templates holds the classic site's theme, which was removed in ` +
+        `1.3.0 (it has no ${EXPLORER_MARKER_TEMPLATE}). Delete ${OWNED_DOCS_SITE_DIR} and re-run ` +
+        "`meta eject docs-site` to own the explorer's theme.",
     );
   }
   return buildInScratch(prefix, (outDir) => generateExplorerSite({

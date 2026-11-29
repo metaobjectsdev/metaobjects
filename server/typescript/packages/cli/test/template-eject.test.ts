@@ -122,11 +122,11 @@ const packages = (): PackageSource[] => [
   { name: CORE, srcRoot: join(root, "core/src") },
   { name: UI, srcRoot: join(root, "ui/src") },
 ];
-const ENGINE = new Set(["codegen-ts/src/names.ts", "codegen-ts/src/poet.ts"]);
+const ENGINE = new Set(["codegen-ts/src/names.ts", "codegen-ts/src/naming.ts"]);
 
 function fixture(): void {
   write("core/src/names.ts", "export const n = 1;\n");
-  write("core/src/poet.ts", "export const code = 1;\n");
+  write("core/src/naming.ts", "export const code = 1;\n");
   write(
     "core/src/reference/gen.ts",
     [
@@ -141,7 +141,7 @@ function fixture(): void {
   write(
     "core/src/templates/a.ts",
     [
-      'import { code } from "../poet.js";',
+      'import { code } from "../naming.js";',
       'import { n } from "../names.js";',
       'import { b } from "./b.js";',
       "export const renderA = [code, n, b];",
@@ -356,9 +356,11 @@ describe("templateCopyStatus — how the project's copies compare to the package
     const upstream = new Map(closure.templates.map((f) => [f.path, f]));
 
     writeFileSync(join(project, "codegen/templates/b.ts"), "// MINE\nexport const b = 2;\n");
+    // Re-indented, with a blank line added: layout only. (A re-wrap reads `differs` since
+    // 1.3.0, when the comparison stopped running a formatter of its own.)
     writeFileSync(
       join(project, "codegen/templates/cube/c.ts"),
-      'import {\n  renderA,\n} from "../a.js";\n\nexport const fromCube = renderA;\n',
+      '  import { renderA } from "../a.js";\n\n\texport const fromCube = renderA;\n',
     );
     writeFileSync(join(project, "codegen/templates/extra.ts"), "export const extra = 1;\n");
 

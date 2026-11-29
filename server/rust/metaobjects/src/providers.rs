@@ -161,6 +161,7 @@ struct TypeDef {
     example: Option<String>,
     when_to_use: Option<String>,
     implemented_in: Option<Vec<String>>,
+    ports: Option<Vec<String>>,
     children: Vec<ChildDef>,
     parents: Option<Vec<String>>,
     extends_base: bool,
@@ -256,6 +257,7 @@ fn definition_of(doc: &Value) -> ProviderDefinition {
                     example: s(t, "example"),
                     when_to_use: s(t, "whenToUse"),
                     implemented_in: strings(t, "implementedIn"),
+                    ports: strings(t, "ports"),
                     children: children_of(t),
                     parents: strings(t, "parents"),
                     extends_base: t.get("extendsBase").and_then(Value::as_bool) == Some(true),
@@ -480,6 +482,7 @@ fn define_from_data(
         def.example = t.example.clone();
         def.when_to_use = t.when_to_use.clone();
         def.implemented_in = t.implemented_in.clone();
+        def.ports = t.ports.clone();
         def.max_occurs = t.max_occurs;
         def.default_name = t.default_name.clone();
         def.extends_base = t.extends_base;

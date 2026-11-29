@@ -20,7 +20,7 @@
 // consumer having wired an extra generator, since the entity generator is
 // scaffold-and-own (ADR-0034) and cannot be changed from the package.
 
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../constants.js";
 import { TsWriter } from "../writer/ts-writer.js";
@@ -48,7 +48,7 @@ export function renderEntityMetaFile(
    * to compile in every ejected copy.
    */
   _apiPrefix = "",
-  names?: { readonly name: string; readonly symbol: Code } | undefined,
+  names?: { readonly name: string; readonly symbol: Frag } | undefined,
 ): string {
   const w = new TsWriter();
   w.header(

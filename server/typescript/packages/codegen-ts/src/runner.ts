@@ -1,7 +1,7 @@
 import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
 import { join, relative, resolve, isAbsolute, dirname, sep } from "node:path";
 import { warnMissingPromptGenerators } from "./prompt-generator-gate.js";
-import { runEmitsEntityModule, runEmitsHonoRoutes, runEmitsQueries, runEmitsRestRoutes, runEmitsUiTier, runRoutesExpose, warnUnmarkedRoutesGenerators, warnUnmarkedUiGenerators } from "./ui-tier-gate.js";
+import { runEmitsEntityModule, runEmitsHonoRoutes, runEmitsQueries, runEmitsRestRoutes, runEmitsUiTier, runRoutesExpose } from "./ui-tier-gate.js";
 import { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
 import { removeTree, removeTreeAtExit, scratchRoot } from "./scratch-dir.js";
 import { randomUUID } from "node:crypto";
@@ -16,7 +16,7 @@ import { assertNoCollectionNameCollisions } from "./naming/collection-name-colli
 import { NameClaims } from "./naming/name-claims.js";
 import { dbEmittingObjects, missingDialectMessage } from "./db-emitting.js";
 import { generatableObjects, hasAnyRdbSource } from "./source-detect.js";
-import { providesOf, type Generator, type GenContext, type EmittedFile, type RunOutputFile } from "./generator.js";
+import { providesOf, removedGeneratorMarkers, REMOVED_GENERATOR_MARKERS, undeclaredProvides, type Generator, type GenContext, type EmittedFile, type RunOutputFile } from "./generator.js";
 import type { MetaobjectsGenConfig } from "./metaobjects-config.js";
 import { normalizeConfig, assertCodegenDialect, DEFAULT_TARGET_NAME } from "./metaobjects-config.js";
 import type { ResolvedTarget } from "./import-path.js";
@@ -666,6 +666,24 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   };
   // Validate all target references up front.
   for (const g of config.generators) targetOf(g);
+  // An owned copy from 1.2 or earlier declares what it provides through markers 1.3.0 removed.
+  // Run as it is, the fact would be silently lost (the api reference, `agent/ui.md` and the
+  // cross-target imports read `provides` alone), so it is refused by name instead.
+  for (const g of config.generators) {
+    const markers = removedGeneratorMarkers(g);
+    if (markers.length > 0) throw new Error(removedMarkersMessage(g.name, markers));
+    // Older still: a copy with a shipped generator's name and no declaration at all. It runs,
+    // so this warns rather than refuses, but the fact it should state is otherwise lost silently.
+    const missing = undeclaredProvides(g);
+    if (missing !== undefined) {
+      warnings.push(
+        `Generator "${g.name}" declares no \`provides.${missing}\`, which the shipped "${g.name}" does. ` +
+          "It is probably an owned copy ejected before `provides` existed, and what it emits is left out " +
+          "of the api reference, agent/ui.md and the cross-target imports. Add the declaration beside " +
+          `\`name:\`, or re-eject it with \`meta eject ${g.name} --force\`.`,
+      );
+    }
+  }
 
   const entityGen = config.generators.find((g) => providesOf(g).entityModule === true);
   const entityModuleTarget = entityGen ? targetOf(entityGen) : targets[DEFAULT_TARGET_NAME]!;
@@ -760,7 +778,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   // prompt-generator-gate.ts. Self-extinguishing; warning only.
   //
   // A generator writes documentation when its registry layer says so, wherever its
-  // `target` points (`docsFile({ target: "site" })` is still documentation), or when it
+  // `target` points (`docsSiteFile({ target: "site" })` is still documentation), or when it
   // writes to the `docs` target. A run of only those emitted no code at all.
   warnMissingPromptGenerators(
     root,
@@ -768,8 +786,6 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     (g) => isDocsGenerator(g) || targetOf(g).name === DOCS_TARGET_NAME,
     (m) => warnings.push(m),
   );
-  warnUnmarkedUiGenerators(config.generators, (m) => warnings.push(m));
-  warnUnmarkedRoutesGenerators(config.generators, (m) => warnings.push(m));
 
   // Codegen is opt-in, so `meta gen` is the post-selection audit: the two ways a legal
   // selection still surprises you. Warnings only — see catalog-gates.ts.
@@ -822,7 +838,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const docsFactsFor = (targetName: string): DocsRunFacts => {
     let facts = docsFactsByTarget.get(targetName);
     if (facts === undefined) {
-      facts = docsRunFacts(config.generators.filter((g) => targetOf(g).name === targetName), agentSchema);
+      facts = docsRunFacts(agentSchema);
       docsFactsByTarget.set(targetName, facts);
     }
     return facts;
@@ -1502,4 +1518,14 @@ function once<T>(fn: () => T): () => T {
     }
     return value as T;
   };
+}
+
+/** What the runner says about a generator that still sets markers 1.3.0 removed. */
+export function removedMarkersMessage(name: string, markers: readonly string[]): string {
+  const each = markers.map((m) => `\`${m}\` → ${REMOVED_GENERATOR_MARKERS[m] ?? "(removed)"}`).join("; ");
+  return (
+    `Generator "${name}" sets ${markers.length === 1 ? "a marker" : "markers"} 1.3.0 removed: ${each}. ` +
+    `It is an owned copy from 1.2 or earlier. Replace ${markers.length === 1 ? "it" : "them"} with the ` +
+    `\`provides\` declaration shown, or re-eject it with \`meta eject <generator> --force\`.`
+  );
 }

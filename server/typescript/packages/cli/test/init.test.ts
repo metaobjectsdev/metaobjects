@@ -272,8 +272,8 @@ describe("init() — the owned-codegen tier is empty on purpose", () => {
   test("--with-docs wires the docs generators and their target, and still copies no generator", async () => {
     await init({ cwd, withDocs: true });
     const configSrc = readFileSync(join(cwd, "metaobjects.config.ts"), "utf8");
-    expect(configSrc).toContain('import { docsFile, apiDocsFile } from "@metaobjectsdev/codegen-ts/generators";');
-    expect(configSrc).toContain("generators: [docsFile(), apiDocsFile()]");
+    expect(configSrc).toContain('import { docsSiteFile, apiDocsFile } from "@metaobjectsdev/codegen-ts/generators";');
+    expect(configSrc).toContain("generators: [docsSiteFile(), apiDocsFile()]");
     expect(configSrc).toMatch(/targets: \{ docs: \{ outDir: "[^"]+" \} \}/);
     expect(readdirSync(join(cwd, "codegen", "generators"))).toEqual([]);
   });
@@ -282,7 +282,7 @@ describe("init() — the owned-codegen tier is empty on purpose", () => {
     writeFileSync(join(cwd, "metaobjects.config.ts"), "export default {};\n", "utf8");
     const result = await init({ cwd, withDocs: true });
     expect(readFileSync(join(cwd, "metaobjects.config.ts"), "utf8")).toBe("export default {};\n");
-    expect(result.warnings.join("\n")).toContain("docsFile()");
+    expect(result.warnings.join("\n")).toContain("docsSiteFile()");
   });
 
   test("--with-docs writes documentation on the first `meta gen`", async () => {
@@ -325,7 +325,7 @@ describe("init() — the owned-codegen tier is empty on purpose", () => {
     await init({ cwd, withServices: true, withDocs: true });
     const configSrc = readFileSync(join(cwd, "metaobjects.config.ts"), "utf8");
     expect(configSrc.match(/^import .* from "@metaobjectsdev\/codegen-ts\/generators";$/gm)?.length).toBe(1);
-    expect(configSrc).toContain("serviceRoutesFile(), docsFile(), apiDocsFile()]");
+    expect(configSrc).toContain("serviceRoutesFile(), docsSiteFile(), apiDocsFile()]");
   });
 
   test("--with-services on a project that already has a config leaves it alone and says what to add", async () => {

@@ -67,20 +67,21 @@ test("manifest excludes the metadata.base inheritance anchor (keeps metadata.roo
   expect(metadataSubTypes).toContain("root");
 });
 
-// The generic view.* controls are cross-port vocabulary only TypeScript
-// implements so far: IN the manifest, marked `implementedIn: ["typescript"]`.
+// The generic view.* controls are UI vocabulary the TypeScript client tier consumes for every
+// backend, so they are language-specific: IN the manifest, marked `ports: ["typescript"]`.
 const KIND1_VIEW_SUBTYPES = [
   "checkbox", "date", "dropdown", "hidden", "hotlink", "image", "month",
   "number", "password", "radio", "text", "textarea", "web",
 ];
 
-test("manifest carries the 13 generic view.* controls as kind 1, implemented in TypeScript", () => {
+test("manifest carries the 13 generic view.* controls as language-specific to TypeScript", () => {
   const manifest = buildRegistryManifest(composeRegistry(coreProviders));
   const views = manifest.types.filter((t) => t.type === "view");
   expect(views.map((t) => t.subType).sort()).toEqual(["base", "currency", ...KIND1_VIEW_SUBTYPES].sort());
   for (const t of views) {
-    if (KIND1_VIEW_SUBTYPES.includes(t.subType)) expect(t.implementedIn).toEqual(["typescript"]);
-    else expect(t.implementedIn).toBeUndefined();
+    expect(t.implementedIn).toBeUndefined();
+    if (KIND1_VIEW_SUBTYPES.includes(t.subType)) expect(t.ports).toEqual(["typescript"]);
+    else expect(t.ports).toBeUndefined();
   }
   // Their attrs are in the contract too, so every port must register them.
   const image = views.find((t) => t.subType === "image")!;
@@ -89,10 +90,10 @@ test("manifest carries the 13 generic view.* controls as kind 1, implemented in 
   expect(textarea.attrs.map((a) => a.name)).toEqual(["rows"]);
 });
 
-test("implementedIn sits after subType and before description in the serialized manifest", () => {
+test("a type's ports sits after subType and before description in the serialized manifest", () => {
   const json = emitRegistryManifest(composeRegistry(coreProviders));
   expect(json).toContain(
-    '"subType": "image",\n      "implementedIn": [\n        "typescript"\n      ],\n      "description":',
+    '"subType": "image",\n      "ports": [\n        "typescript"\n      ],\n      "description":',
   );
 });
 

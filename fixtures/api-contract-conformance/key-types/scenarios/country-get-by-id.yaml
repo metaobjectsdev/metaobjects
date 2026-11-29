@@ -1,0 +1,13 @@
+name: country-get-by-id
+description: >
+  GET by the key returns that row.
+requests:
+  - id: r1
+    method: GET
+    path: /api/countries/NZ
+    expect:
+      status: 200
+      body:
+        equals:
+          code: "NZ"
+          name: "New Zealand"

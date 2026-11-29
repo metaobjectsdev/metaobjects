@@ -160,6 +160,22 @@ export class CodeWriter {
     return this;
   }
 
+  /**
+   * Text another writer already laid out, written exactly as it is: no re-indent, no margin
+   * removal and no blank-line collapsing. A final line break in `laidOut` is the file's own
+   * and is not doubled.
+   */
+  verbatim(laidOut: string): this {
+    const lines = laidOut.split(ANY_LINE_BREAK);
+    if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    if (lines.length === 0) return this;
+    if (this.wantBlank && !this.atBlockStart) this.out.push("");
+    this.wantBlank = false;
+    this.atBlockStart = false;
+    this.out.push(...lines);
+    return this;
+  }
+
   /** The body text: every line joined, with no final newline. Throws if a block is still open. */
   protected body(): string {
     if (this.openers.length > 0) {
@@ -176,7 +192,7 @@ export class CodeWriter {
 
   /**
    * Turn one argument of `line()` into a writer piece. A dialect overrides this to accept
-   * its own fragment types (TsWriter accepts ts-poet `Code`), and calls `super` for the rest.
+   * its own fragment types (TsWriter accepts its own fragments), and calls `super` for the rest.
    */
   protected piece(p: unknown): Piece {
     if (typeof p === "string") return p;

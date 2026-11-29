@@ -109,10 +109,9 @@ holds), the naming tables and the type-mapping tables (`names.ts`, `naming.ts`,
 `column-mapper.ts`), the primary-key and TPH walks (`pk-resolver.ts`, `tph.ts`), and the
 projection and report lowering that `meta migrate` and `meta verify` run. An owned file
 imports the engine from the package's engine entry, `@metaobjectsdev/codegen-ts/engine`,
-which also exports the code printer's `code`, `imp` and `joinCode` (`poet.ts`, the package's
-vendored copy of `ts-poet`) and the code writer (`CodeWriter`, `TsWriter`, ADR-0063),
-which lays a file out but decides nothing about what the file contains, so like the
-printer it stays with the engine. The list is `ENGINE_MODULES`, exported from that entry; a module
+which also exports the code writer (`CodeWriter`, `TsWriter`, ADR-0063), which lays a file
+out but decides nothing about what the file contains, so it stays with the engine. (The
+vendored `ts-poet` printer and its `code`, `imp` and `joinCode` exports were removed in 1.3.0.) The list is `ENGINE_MODULES`, exported from that entry; a module
 that is not on it and that a generator reaches is copied. An owned generator therefore
 imports no packaged module that returns emitted text, and a test ejects each generator alone
 into an empty project to prove it: it compiles as your `tsconfig.codegen.json` checks it and
@@ -120,8 +119,7 @@ writes what the packaged generator writes, byte for byte.
 
 A copy differs from the packaged module in its **import lines only**. A relative import of
 an engine module becomes an import of `@metaobjectsdev/codegen-ts/engine`, a relative import of
-another template module becomes the path to your copy of it, and the printer stays the
-engine's (a copy must build `Code` with the same printer the engine uses). Nothing else
+another template module becomes the path to your copy of it. Nothing else
 is touched, so "what did upstream change?" is a diff of two files whose body is the same.
 
 - **Two generators that call one module share one copy.** `entity` and `queries` both call
@@ -133,7 +131,10 @@ is touched, so "what did upstream change?" is a diff of two files whose body is 
   package, M only in yours`, or `not in the package`, with the `diff -u` command for each
   that differs. The comparison covers the companion files a generator copies with it (its
   template modules, Java's support classes, the Kotlin decimal wire), not only the generator
-  file. Take an upgrade by merging the package's change into your copy; the two files differ
+  file. The comparison is line-based and no longer runs a formatter (Biome was dropped in
+  1.3.0): it compares trimmed lines, so indentation, trailing commas, blank lines and import
+  order count as layout, while a re-wrap of one statement across lines reads as `DIFFERS`.
+  Take an upgrade by merging the package's change into your copy; the two files differ
   by their import lines alone.
 - **A copy from before 1.1 gets no template modules it would never call.** It imports the
   renderers from the package, so copying them beside it would be dead code. `meta eject
@@ -244,23 +245,24 @@ change.
 ### The docs generators are generators like the rest
 
 Documentation is written by entries in `generators`, like code (ADR-0034 Amendment 9):
-`docsFile()` (the model pages), `apiDocsFile()` (the API reference), `requirementsFile()`
+`apiDocsFile()` (the API reference), `requirementsFile()`
 (the requirement ledger), `agentDocsFile()` (the pages an agent reads) and
 `metamodelDocsFile()` (the reference of the built-in vocabulary). `meta gen` runs the ones
 you list and `meta verify --codegen` checks them; nothing is written that the list does not
 declare. Each writes to the target named `docs` unless you give it `target`, and a run that
 lists one while `targets` has no `docs` entry is refused by name.
 
-Eject one when you want to change which nodes get a page, where a page lands, how the
-overview page is laid out, which forms of the API reference are written, which files the
+Your own entities are documented for people by the model explorer (`docsSiteFile()`, the
+next section). The per-object Markdown pages `docsFile()` wrote were removed in 1.3.0.
+
+Eject one when you want to change where a page lands, which forms of the API reference are written, which files the
 ledger becomes, or which pages an agent is given:
 
 ```bash
-meta eject docs api-docs requirements agent-docs
+meta eject api-docs requirements agent-docs
 ```
 
 ```ts
-import { docsFile } from "./codegen/generators/docs.js";
 import { apiDocsFile } from "./codegen/generators/api-docs.js";
 import { requirementsFile } from "./codegen/generators/requirements.js";
 import { agentDocsFile } from "./codegen/generators/agent-docs.js";
@@ -268,19 +270,19 @@ import { agentDocsFile } from "./codegen/generators/agent-docs.js";
 export default defineConfig({
   // …
   targets: { docs: { outDir: "./docs/generated" } },
-  generators: [/* … */ docsFile(), apiDocsFile(), requirementsFile(), agentDocsFile()],
+  generators: [/* … */ docsSiteFile(), apiDocsFile(), requirementsFile(), agentDocsFile()],
 });
 ```
 
 The copy replaces the packaged factory in `generators`, as any owned copy does. You can
 eject any of them and not the others.
 
-The model and api page sets link to each other, so the runner tells every generator the
-same facts on `ctx.docs`, read from the list: the api surfaces in each target (the
-directory each `apiDocsFile()` writes to, from its `provides.apiDocs` declaration) and whether
-the model pages are written (`docsFile()`'s `provides.modelDocs`). An owned copy keeps the
-declaration, so it is read the same way. `docsFile({ apiSurfaces })` names api pages that live
-somewhere else (another port's, with a `baseUrl` each) and wins over the fact. The agent
+The runner tells every generator the same facts on `ctx.docs`, read from the list: the api
+surfaces in each target (the directory each `apiDocsFile()` writes to, from its
+`provides.apiDocs` declaration). An owned copy keeps the declaration, so it is read the same
+way. (`ctx.docs.modelPages` and `provides.modelDocs` were removed in 1.3.0 with `docsFile()`.)
+`apiDocsFile({ modelSurface })` now defaults to false; `modelBaseUrl` still names where model
+pages live if you publish some. The agent
 pages need the physical schema, which `meta gen` computes from your dialect and the
 project's `naming` setting when the list includes `agentDocsFile()` (the generator package
 owns none of it) and hands over on `ctx.docs.agentSchema`; pass `schema` as an option to state
@@ -288,17 +290,15 @@ it yourself.
 
 | | The generator file decides | Copied beside it, so yours too |
 |---|---|---|
-| `docs` | which objects and templates get a page, where a page lands, which page template renders, the whole overview page (`renderIndexPage`) | the page payloads (`buildEntityDocData`, `buildTemplateDocData`) and the ER diagram (`renderMermaidErBlock`) |
 | `api-docs` | which units get a page, where a page lands, whether the index and the agent form (`AGENT-API.md`) are written | the model of the generated API (`buildApiModelForRun`, which also reads the run: layout, `apiPrefix`, whether Hono routes are wired) and its renderers (`renderEntityApiPage`, `renderApiIndex`, `renderAgentApi`) |
 | `requirements` | where the ledger lands (`requirements.toon`); a project with no `requirement.*` node gets none | the page builder (`requirements-toon`) and the rows it reads off the docs view (`requirements-view`, `docs-view-pages`) |
 | `agent-docs` | which of the three pages are written and where | the three page builders (`agent-schema-page`, which also walks the model for the column-to-field map, lineage, relationships and enums; `agent-ui-page`; `agent-requirements-page`) |
 | `metamodel-docs` | which pages are written and where they land | the page render call (`renderDocPage`); each page's data comes from `coreMetamodelDocsPages` in `@metaobjectsdev/metadata`, which is core, and its layout from the shared `metamodel/*.mustache` templates |
 
 The page templates themselves (the Mustache files the docs generators render) stay in the
-package. To change the wording of a model page you need no eject: put a file of the same
-name in your project (`templates/docs/entity-page.md.mustache` or
-`template-page.md.mustache`), or point `docsFile({ templates })` at another directory; it
-wins over the packaged one. The requirements and agent pages work the same way:
+package. To change the wording of a page you need no eject: put a file of the same name in
+your project, or point the factory's `templates` option at another directory; it wins over
+the packaged one. The requirements and agent pages work that way:
 `templates/requirements/requirements.toon.mustache` (`requirementsFile({ templates })`), and
 `templates/agent/schema.md.mustache` and
 `requirements.md.mustache` (`agentDocsFile({ templates })`; its embedded ledger is the
@@ -307,11 +307,9 @@ wins over the packaged one. The requirements and agent pages work the same way:
 
 ### The docs site: `meta eject docs-site` copies the theme
 
-`docsSiteFile()` writes the HTML site under `site/` in the `docs` target. By default that is
-the model explorer ([explorer-site.md](explorer-site.md)), drawn from the model this run
-loaded; `docsSiteFile({ site: "classic" })` writes the earlier site (package navigation,
-search, a page per object and package, the ER diagrams), which loads the model from your
-declared source directories with your config's providers. To change how either looks, copy
+`docsSiteFile()` writes the HTML site under `site/` in the `docs` target: the model explorer
+([explorer-site.md](explorer-site.md)), drawn from the model this run loaded. (The earlier
+per-package site, `site: "classic"`, was removed in 1.3.0.) To change how it looks, copy
 the templates and assets into your repo:
 
 ```bash
@@ -324,24 +322,22 @@ That writes the Mustache templates to `codegen/docs-site/templates/` and the CSS
 packaged one. The site prints no date, so its pages depend on the model alone and
 `meta verify --codegen` can check them; `docsSiteFile({ stamp })` adds footer text.
 
-The explorer ships its graph libraries with the site, so it works offline. The classic page
-chrome loads its CSS and JS from jsDelivr, so a classic site opened offline renders unstyled and
-its diagrams do not work. `docsSiteFile({ assetBase: "/vendor/npm" })` replaces that base for
-the classic site and for a static explorer; serving the files from it is on you. The files and
-how to fetch them are in the `@metaobjectsdev/docs-site` README, "Offline use".
+The explorer ships its graph libraries with the site, so it works offline.
+`docsSiteFile({ output: "static", assetBase: "/vendor/npm" })` loads them from that base
+instead and ships no copies; serving the files from it is on you. The paths are in the
+`@metaobjectsdev/docs-site` README, "Offline use".
 
-### The ER diagram comes from `docsFile()`
+### The ER diagram comes from the model explorer
 
-The model pages carry the Mermaid diagrams: the whole model on the overview page
-(`README.md`) and each entity's neighbourhood on that entity's page. An owned `docs` copy
-decides where the whole-model diagram goes, by where it calls `renderMermaidErBlock`.
+The model explorer (`docsSiteFile()`) draws the whole-model diagram and each entity's
+neighbourhood. The Markdown pages that used to carry Mermaid diagrams (`docsFile()`, with its
+`README.md` overview) were removed in 1.3.0.
 
 Before 1.1 a standalone generator, `mermaidErDiagram()` (stable name `mermaid-er`), also
-wrote the whole-model diagram to `docs/model.md`. It was the older home of the same diagram
-and has been removed. A config that still wires it fails with a message saying so. To
-upgrade, delete the import and the `mermaidErDiagram()` entry (or the `"mermaid-er"` name)
-from `generators`, delete the `docs/model.md` it wrote, and list `docsFile()` with a `docs`
-target.
+wrote the whole-model diagram to `docs/model.md`. It has been removed. A config that still
+wires it fails with a message saying so. To upgrade, delete the import and the
+`mermaidErDiagram()` entry (or the `"mermaid-er"` name) from `generators`, delete the
+`docs/model.md` it wrote, and list `docsSiteFile()`.
 
 ### `shared-model`: you own the inputs and the artifact builder
 

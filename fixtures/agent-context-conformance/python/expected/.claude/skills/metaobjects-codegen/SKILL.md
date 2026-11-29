@@ -57,7 +57,7 @@ stack are installed. The other files are topics: open one when its row matches t
 | `references/typescript-prisma.md` | a TypeScript project that keeps Prisma as its ORM |
 | `references/typescript-retargeting.md` | a TypeScript project on a framework other than Fastify, Hono or React |
 | `references/typescript-templates.md` | declarative Mustache template-codegen in a TypeScript project |
-| `references/typescript-docs.md` | the docs generators (`docsFile`, `apiDocsFile`, `agentDocsFile`, `requirementsFile`, `metamodelDocsFile`, `docsSiteFile`) in a TypeScript project |
+| `references/typescript-docs.md` | the docs generators (`apiDocsFile`, `agentDocsFile`, `requirementsFile`, `metamodelDocsFile`, `docsSiteFile`) in a TypeScript project |
 
 ## When generated output does not fit
 

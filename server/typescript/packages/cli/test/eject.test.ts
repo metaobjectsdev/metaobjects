@@ -5,7 +5,6 @@ import { mkdtemp, rm, readFile, readdir, mkdir, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ejectGenerator, ejectableNames } from "../src/commands/eject.js";
-import { Biome, Distribution } from "@biomejs/js-api";
 
 let cwd: string;
 /** Every file under `dir`, recursively. */
@@ -177,31 +176,21 @@ describe("meta eject", () => {
 // branch — with every gate green, because nothing compares an owned copy to anything.
 // `meta eject` said only "already exists — left untouched", which answers a question
 // nobody has.
-// A stand-in for "the adopter ran their own formatter". Deliberately the REAL Biome —
-// with settings this repo does not use (tabs, a 120-column width, single quotes) — plus
-// the import-specifier sort that `organizeImports` performs, since `formatContent` does
-// not reorder. A hand-rolled reformat is not usable here: re-indenting every line also
-// rewrites the interiors of the `code` template literals this template emits, which is
-// a CONTENT change, and the comparison is right to call that `differs`.
-async function reformatAsAnotherProjectWould(src: string): Promise<string> {
-  const biome = await Biome.create({ distribution: Distribution.NODE });
-  biome.applyConfiguration({
-    formatter: { enabled: true, indentStyle: "tab", lineWidth: 120 },
-    javascript: { formatter: { quoteStyle: "single", semicolons: "always" } },
-  });
-  // Anchored at column 0, so the emitted `import { eq } from "drizzle-orm"` lines INSIDE
-  // the template literals (always indented) are left alone. Sorted LINE-wise and kept
-  // multi-line, which is what organizeImports does: a specifier's trailing comment
-  // travels with it. Flattening the block instead detaches the comment onto a line of
-  // its own, which is a real content change and rightly reads as `differs`.
+// A stand-in for "the adopter ran their own formatter" over the layout the comparison
+// normalizes: tabs for the indentation, the import specifiers sorted (as organizeImports
+// does), and a blank line doubled. A re-wrap that joins or splits lines is not here: since
+// 1.3.0 the comparison runs no formatter of its own, so that reads `differs`.
+function reformatAsAnotherProjectWould(src: string): string {
   const sorted = src.replace(
     /^(import (?:type )?\{\n)([\s\S]*?)(\n\} from "[^"]+";)$/gm,
     (_m, open: string, inner: string, close: string) =>
       open + inner.split("\n").sort().join("\n") + close,
   );
-  const result = biome.formatContent(sorted, { filePath: "in-memory.ts" });
-  expect(result.diagnostics).toEqual([]);
-  return result.content;
+  return sorted
+    .split("\n")
+    .map((l) => l.replace(/^( {2})+/, (m) => "\t".repeat(m.length / 2)))
+    .join("\n")
+    .replace("\n\n", "\n\n\n");
 }
 
 describe("meta eject reports how the owned copy compares to the reference", () => {
@@ -247,7 +236,7 @@ describe("meta eject reports how the owned copy compares to the reference", () =
     // "you have fallen behind upstream" was noise on every project that formats.
     //
     // Each mutation below is one thing a formatter does and nothing a human means:
-    // re-order the import specifiers, collapse the indentation, and re-wrap.
+    // re-order the import specifiers, re-indent, and change the blank lines.
     await own("queries", (src) => reformatAsAnotherProjectWould(src));
     const r = await ejectGenerator({ cwd, name: "queries" });
     expect(r.status).toBe("preserved");

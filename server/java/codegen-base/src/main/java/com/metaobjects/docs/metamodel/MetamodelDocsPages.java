@@ -341,6 +341,9 @@ public final class MetamodelDocsPages {
         List<String> implementedIn = new ArrayList<>();
         for (JsonElement e : arr(t, "implementedIn")) implementedIn.add(e.getAsString());
         implementedIn = sorted(implementedIn);
+        List<String> ports = new ArrayList<>();
+        for (JsonElement e : arr(t, "ports")) ports.add(e.getAsString());
+        ports = sorted(ports);
         List<String> parents = new ArrayList<>();
         for (JsonElement e : arr(t, "parents")) parents.add(e.getAsString());
         parents = sorted(parents);
@@ -352,6 +355,8 @@ public final class MetamodelDocsPages {
         if (owner != null) m.put("owner", owner);
         m.put("hasImplementedIn", !implementedIn.isEmpty());
         if (!implementedIn.isEmpty()) m.put("implementedIn", String.join(", ", implementedIn));
+        m.put("hasPorts", !ports.isEmpty());
+        if (!ports.isEmpty()) m.put("ports", String.join(", ", ports));
         for (String[] k : new String[][] {{"rules", "hasRules"}, {"whenToUse", "hasWhenToUse"}, {"example", "hasExample"}}) {
             String v = str(t, k[0]);
             m.put(k[1], v != null);

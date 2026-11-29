@@ -326,13 +326,6 @@ export interface NormalizedMetaobjectsGenConfig
   targets: Record<string, ResolvedTarget>;
 }
 
-/** A set of api reference pages, by language key, for `docsFile({ apiSurfaces })`. */
-export interface ApiSurface {
-  lang: string;
-  subDir: string;
-  baseUrl?: string;
-}
-
 /**
  * `meta verify` settings. Nothing here changes what codegen emits.
  *
@@ -408,16 +401,20 @@ export function resolveTargets(config: MetaobjectsGenConfig): Record<string, Res
  * it. A name that worked in a config yesterday deserves better than "unknown generator":
  * that answer sends its reader looking for a typo.
  *
- * `mermaid-er` (removed in 1.1) wrote the ER diagram to a file of its own. The `docs`
- * generator (`docsFile()`) draws the same diagram: the whole model on its overview page, and
- * each entity's neighbourhood on that entity's page.
+ * `mermaid-er` (removed in 1.1) wrote the ER diagram to a file of its own; `docs` (removed in
+ * 1.3.0) wrote a Markdown page per object. The explorer (`docs-site`) is the model's
+ * documentation for people, and `agent-docs` for a coding agent.
  */
 export const REMOVED_GENERATOR_NAMES: Readonly<Record<string, string>> = {
   "mermaid-er":
-    'generator "mermaid-er" was removed in 1.1: the `docs` generator (docsFile()) draws the ER ' +
-    "diagram, for the whole model on its overview page (README.md) and around each entity on " +
-    'that entity\'s page. Remove "mermaid-er" from `generators` and list "docs" (or docsFile()) ' +
-    "with a `docs` target.",
+    'generator "mermaid-er" was removed in 1.1, and the `docs` generator that drew its diagram ' +
+    'in 1.3.0. Remove "mermaid-er" from `generators`; list "docs-site" (docsSiteFile()), the ' +
+    "model explorer, with a `docs` target for the model map.",
+  docs:
+    'generator "docs" (docsFile(), the per-object Markdown pages) was removed in 1.3.0. Remove ' +
+    'it from `generators`; list "docs-site" (docsSiteFile()), the model explorer, for people, ' +
+    'and "agent-docs" (agentDocsFile()) for a coding agent, with a `docs` target. Delete the ' +
+    "pages it wrote under the docs target (`README.md` and one `<Object>.md` per object).",
 };
 
 /**

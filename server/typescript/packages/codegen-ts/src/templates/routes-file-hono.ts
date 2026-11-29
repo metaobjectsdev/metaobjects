@@ -37,6 +37,7 @@ import {
   paginationMembers,
   readOnlyMountMembers,
   writeDeniedColumnsMembers,
+  idColumnMembers,
 } from "../api-surface.js";
 import { authSeamDoc, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -171,6 +172,7 @@ export function writeRoutesFileHono(
     `path: ${pathExpr},`,
     "db: deps.db,",
     `table: ${tableRef},`,
+    ...idColumnMembers(entity),
     ...readView,
     `insertSchema: ${insertRef},`,
     `updateSchema: ${updateRef},`,

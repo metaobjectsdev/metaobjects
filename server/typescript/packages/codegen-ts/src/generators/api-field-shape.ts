@@ -17,7 +17,15 @@
 //     interface — the type `extract<Name>` returns — via the SAME
 //     `fieldTsTypeString` mapping the VO interface emitter uses.
 
-import { type MetaData, type MetaObject, type MetaField, isMetaObject, refTarget } from "@metaobjectsdev/metadata";
+import {
+  type MetaData,
+  type MetaObject,
+  type MetaField,
+  FIELD_ATTR_REQUIRED,
+  VALIDATOR_SUBTYPE_REQUIRED,
+  isMetaObject,
+  refTarget,
+} from "@metaobjectsdev/metadata";
 import { flatSurfaceFields } from "../flattened.js";
 import { fieldTsTypeString } from "../templates/inferred-types.js";
 import {
@@ -26,7 +34,13 @@ import {
   type SchemaFieldShape,
 } from "../templates/zod-validators.js";
 import { isApiWriteDenied, isCredentialField } from "../api-surface.js";
-import { isFieldRequired } from "./docs-data-builder.js";
+
+/** Whether a field is required: `@required` true or a `validator.required` child. The one
+ *  rule for the documented model-field optionality. */
+export function isFieldRequired(field: MetaField): boolean {
+  if (field.attr(FIELD_ATTR_REQUIRED) === true) return true;
+  return field.validators().some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED);
+}
 
 /** One documented field in a model / payload shape. Structured so BOTH renderers
  *  (the human field table + the agent inline shape) format it without re-deriving. */

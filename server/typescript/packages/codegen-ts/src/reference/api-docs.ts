@@ -32,13 +32,13 @@
 //                `renderApiIndex` / `renderAgentApi`, which write it. The always-on agent context names
 //                `api/AGENT-API.md`; if you move or drop that file, the pointer is the
 //                other half.
-// composes-with: docs (each api page links back to its model page when `docsFile()` writes
-//                to the same target, or to `modelBaseUrl`) and the routes generators (the
-//                Hono routes are documented when one is wired).
+// composes-with: the routes generators (the Hono routes are documented when one is wired);
+//                each api page links back to a model page at `modelBaseUrl`, or beside it
+//                with `modelSurface`.
 //
 // HOW IT RUNS. Like every generator: list it in `generators` in metaobjects.config.ts, with
 // a `docs` target declared, and `meta gen` writes the pages (`meta verify --codegen` checks
-// them). The `provides.apiDocs` declaration tells the model pages in the same target where these are.
+// them).
 //
 // Everything below imports the engine from `@metaobjectsdev/codegen-ts` (the generator base, the
 // model walks, the naming tables) and the code that writes the pages from `../generators/`.
@@ -75,8 +75,7 @@ export interface ApiDocsFileOpts {
   subDir?: string;
   /** Where the model pages are hosted when they are not written beside these. */
   modelBaseUrl?: string;
-  /** Whether each page links back to its model page beside it. Default: whether
-   *  `docsFile()` writes to the same target in this run. */
+  /** Whether each page links back to a model page of your own beside it. Default `false`. */
   modelSurface?: boolean;
 }
 
@@ -85,7 +84,6 @@ export function apiDocsFile(opts?: ApiDocsFileOpts): Generator {
   return {
     name: "api-docs",
     target: opts?.target ?? DOCS_TARGET_NAME,
-    // Tells the model pages in the same target where these pages are.
     provides: { apiDocs: { subDir: apiDir } },
     generate(ctx) {
       const provider = projectProvider(docsTemplateRoot(ctx));
@@ -94,9 +92,9 @@ export function apiDocsFile(opts?: ApiDocsFileOpts): Generator {
       const layout = DOCS_PAGE_LAYOUT;
 
       // Whether each page links back to its model page: hosted elsewhere (`modelBaseUrl`),
-      // or written to this same target by `docsFile()`, which the runner reports.
+      // or written beside these by the project (`modelSurface`).
       const modelBaseUrl = opts?.modelBaseUrl?.replace(/\/$/, "");
-      const modelSurface = opts?.modelSurface ?? ctx.docs?.modelPages ?? false;
+      const modelSurface = opts?.modelSurface ?? false;
       const indexFilename = `${apiDir}/README.md`;
       const agentFilename = `${apiDir}/AGENT-API.md`;
 

@@ -1,0 +1,66 @@
+name: level-create-patch-delete
+description: >
+  Create with a client-supplied key answers 201, the row reads back, PATCH changes it, DELETE answers 204 and a later GET is 404.
+requests:
+  - id: r1
+    method: POST
+    path: /api/levels
+    body:
+      rank: 3
+      title: "Gold"
+    expect:
+      status: 201
+      body:
+        row:
+          rank: 3
+          title: "Gold"
+  - id: r2
+    method: GET
+    path: /api/levels/3
+    expect:
+      status: 200
+      body:
+        equals:
+          rank: 3
+          title: "Gold"
+  - id: r3
+    method: PATCH
+    path: /api/levels/3
+    body:
+      title: "Gold plus"
+    expect:
+      status: 200
+      body:
+        row:
+          rank: 3
+          title: "Gold plus"
+  - id: r4
+    method: GET
+    path: /api/levels/3
+    expect:
+      status: 200
+      body:
+        equals:
+          rank: 3
+          title: "Gold plus"
+  - id: r5
+    method: DELETE
+    path: /api/levels/3
+    expect:
+      status: 204
+      body:
+        empty: true
+  - id: r6
+    method: GET
+    path: /api/levels/3
+    expect:
+      status: 404
+      body:
+        error: "not_found"
+  - id: r7
+    method: DELETE
+    path: /api/levels/3
+    expect:
+      status: 404
+      body:
+        error: "not_found"

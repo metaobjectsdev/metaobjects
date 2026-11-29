@@ -1,9 +1,9 @@
-// TsWriter beyond the shared corpus: ts-poet `Code` interop (so a generator can convert one
-// function at a time), the object-literal helpers, and the refusals.
+// TsWriter beyond the shared corpus: fragment interop (a template hands a piece of code, with
+// its imports, to another), the object-literal helpers, and the refusals.
 
 import { describe, expect, test } from "bun:test";
 import { OBJECT_SUBTYPE_ENTITY } from "@metaobjectsdev/metadata";
-import { code, Import, imp, joinCode } from "../src/poet.js";
+import { frag, importName, importType, joinFrags } from "../src/writer/ts-fragment.js";
 import { renderInferredTypes } from "../src/templates/inferred-types.js";
 import { CodeWriter, WRITER_ERRORS, WriterError } from "../src/writer/code-writer.js";
 import { YamlWriter } from "../src/writer/yaml-writer.js";
@@ -19,11 +19,11 @@ function errorCode(fn: () => unknown): string | undefined {
   return undefined;
 }
 
-describe("TsWriter accepts ts-poet Code", () => {
+describe("TsWriter accepts fragments", () => {
   test("an inline fragment is written as its text and its imports are collected", () => {
     const w = new TsWriter();
-    w.line("export const a = ", code`${imp("eq@drizzle-orm")}(x, y)`, ";");
-    w.line("export type T = ", imp("t:Row@./row"), ";");
+    w.line("export const a = ", frag(importName("eq", "drizzle-orm"), "(x, y)"), ";");
+    w.line("export type T = ", importType("Row", "./row"), ";");
     expect(w.toString()).toBe(
       'import { eq } from "drizzle-orm";\nimport type { Row } from "./row";\n\nexport const a = eq(x, y);\nexport type T = Row;\n',
     );
@@ -31,22 +31,23 @@ describe("TsWriter accepts ts-poet Code", () => {
 
   test("a multi-line fragment is re-indented to the current level and its blank-line runs collapse", () => {
     const w = new TsWriter();
-    const body = code`
-const ${imp("z@zod")}Schema = z.object({});
-
-
-export default zSchema;
-`;
-    w.block("namespace N {", () => w.code(body));
+    const body = frag("\nconst ", importName("z", "zod"), "Schema = z.object({});\n\n\nexport default zSchema;\n");
+    w.block("namespace N {", () => w.fragment(body));
     expect(w.toString()).toBe(
       'import { z } from "zod";\n\nnamespace N {\n  const zSchema = z.object({});\n\n  export default zSchema;\n}\n',
     );
   });
 
-  test("default, namespace, side-effect and renamed imports carry over", () => {
+  test("default, namespace, side-effect and renamed imports carry over through toFrag", () => {
+    const inner = new TsWriter();
+    inner.useDefault("React", "react");
+    inner.useNamespace("path", "node:path");
+    inner.useSideEffect("./polyfill");
+    inner.use("Exported", "./mod", "Local");
+    inner.line("React; path; Poly;");
+    inner.line("Local;");
     const w = new TsWriter();
-    w.line(code`${imp("React=react")}; ${imp("path*node:path")}; ${imp("Poly+./polyfill")};`);
-    w.line(code`${Import.importsName("Local", "./mod", false, "Exported")};`);
+    w.fragment(inner.toFrag());
     expect(w.toString()).toBe(
       [
         'import * as path from "node:path";',
@@ -62,9 +63,9 @@ export default zSchema;
   });
 
   test("nested and joined fragments are walked for imports", () => {
-    const parts = [code`${imp("and@drizzle-orm")}(a)`, code`${imp("or@drizzle-orm")}(b)`];
+    const parts = [frag(importName("and", "drizzle-orm"), "(a)"), frag(importName("or", "drizzle-orm"), "(b)")];
     const w = new TsWriter();
-    w.line("const c = [", joinCode(parts, { on: ", " }), "];");
+    w.line("const c = [", joinFrags(parts, ", "), "];");
     expect(w.toString()).toBe('import { and, or } from "drizzle-orm";\n\nconst c = [and(a), or(b)];\n');
   });
 
@@ -73,7 +74,7 @@ export default zSchema;
     const w = new TsWriter();
     w.line("export const posts = table;");
     w.blank();
-    w.code(section);
+    w.fragment(section);
     expect(w.toString()).toBe(
       [
         'import type { InferInsertModel, InferSelectModel } from "drizzle-orm";',
@@ -88,13 +89,13 @@ export default zSchema;
     );
   });
 
-  test("a fragment from a different ts-poet copy is refused, not written without its imports", () => {
+  test("an object that is not a fragment is refused, not written without its imports", () => {
     const foreign = { toCodeString: () => "x", childNodes: [] };
     expect(errorCode(() => new TsWriter().line(foreign))).toBe(WRITER_ERRORS.unknownPiece);
   });
 
   test("a multi-line fragment passed to line() is refused", () => {
-    expect(errorCode(() => new TsWriter().line(code`a;\nb;`))).toBe(WRITER_ERRORS.newlineInLine);
+    expect(errorCode(() => new TsWriter().line(frag("a;\nb;")))).toBe(WRITER_ERRORS.newlineInLine);
   });
 });
 

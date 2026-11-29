@@ -129,6 +129,8 @@ pub struct TypeDefinition {
     pub example: Option<String>,
     pub when_to_use: Option<String>,
     pub implemented_in: Option<Vec<String>>,
+    /// The ports that act on this type when it is language-specific by nature; never pending.
+    pub ports: Option<Vec<String>>,
     pub max_occurs: Option<i64>,
     pub default_name: Option<String>,
     pub references: Vec<ReferenceDescriptor>,
@@ -150,6 +152,7 @@ impl TypeDefinition {
             example: None,
             when_to_use: None,
             implemented_in: None,
+            ports: None,
             max_occurs: None,
             default_name: None,
             references: Vec::new(),

@@ -267,6 +267,17 @@ export function knownFieldNames(hierarchy: readonly MetaObject[]): string[] {
 }
 
 /**
+ * `idColumn: "<field>",` for a writable mount whose primary-key field is not `id`, else nothing.
+ * The CRUD mount addresses `id` unless told otherwise, so an entity keyed on a natural `code`
+ * or an int `rank` answered every item route with a 500 (the runtime read a column that is
+ * not there).
+ */
+export function idColumnMembers(entity: MetaObject): string[] {
+  const idField = itemRouteField(entity);
+  return idField !== undefined && idField !== DEFAULT_ID_FIELD ? [`idColumn: ${JSON.stringify(idField)},`] : [];
+}
+
+/**
  * The `knownFields` option of a mount that accepts writes: present when the project refuses
  * undeclared body keys (`api.unknownFields: reject`, the default), and absent under `drop`, which
  * keeps the mount dropping them silently. `root` is the loaded root the setting is read from.

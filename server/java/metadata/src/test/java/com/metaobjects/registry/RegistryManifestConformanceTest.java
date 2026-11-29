@@ -212,7 +212,7 @@ public class RegistryManifestConformanceTest {
             RegistryManifest.classifyPerTypeAttr("extends"));
         assertEquals(RegistryManifest.ExclusionReason.STRUCTURAL_KEYWORD,
             RegistryManifest.classifyPerTypeAttr("isArray"));
-        // @object and @objectAdapter are in the manifest (implementedIn / ports), not carved out.
+        // @object and @objectAdapter are in the manifest (ports), not carved out.
         assertEquals(RegistryManifest.ExclusionReason.INCLUDED,
             RegistryManifest.classifyPerTypeAttr("object"));
         assertEquals(RegistryManifest.ExclusionReason.INCLUDED,
@@ -225,7 +225,7 @@ public class RegistryManifestConformanceTest {
         // Row classification.
         assertEquals(RegistryManifest.ExclusionReason.INHERITANCE_ANCHOR,
             RegistryManifest.classifyTypeSubType("metadata", "base"));
-        // The generic view controls are in the manifest, marked implementedIn.
+        // The generic view controls are in the manifest, marked ports.
         assertEquals(RegistryManifest.ExclusionReason.INCLUDED,
             RegistryManifest.classifyTypeSubType("view", "dropdown"));
         assertEquals(RegistryManifest.ExclusionReason.INCLUDED,

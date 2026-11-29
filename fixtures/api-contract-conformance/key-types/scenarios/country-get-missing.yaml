@@ -1,0 +1,11 @@
+name: country-get-missing
+description: >
+  GET of a key no row holds answers 404.
+requests:
+  - id: r1
+    method: GET
+    path: /api/countries/NO
+    expect:
+      status: 404
+      body:
+        error: "not_found"

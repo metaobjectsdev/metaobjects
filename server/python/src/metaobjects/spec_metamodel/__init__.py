@@ -89,6 +89,8 @@ class DocFacet:
     when_to_use: str | None = None
     # The ports that implement this cross-port type so far; None = every port.
     implemented_in: tuple[str, ...] | None = None
+    # The ports that act on this language-specific type (never pending); None = every port.
+    ports: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -218,6 +220,7 @@ class SpecMetamodelReader:
                 example=t.get("example"),
                 when_to_use=t.get("whenToUse"),
                 implemented_in=_str_tuple(t, "implementedIn"),
+                ports=_str_tuple(t, "ports"),
             )
             attrs = self._type_attr_docs.setdefault(key, {})
             for a in self._parse_attr_children(t):
@@ -509,6 +512,7 @@ def apply_spec_descriptions(registry) -> None:
             definition.example = facet.example
             definition.when_to_use = facet.when_to_use
             definition.implemented_in = facet.implemented_in
+            definition.ports = facet.ports
 
         new_attrs = []
         for attr in definition.attrs:

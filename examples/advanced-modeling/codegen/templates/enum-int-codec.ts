@@ -18,7 +18,7 @@
  * declaration emitted after its use is a TDZ ReferenceError at import: both are worse than
  * the missing-codec bug, because neither lets the module load at all.
  */
-import type { Code } from "@metaobjectsdev/codegen-ts/engine";
+import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import type { EnumIntCustomType } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 
@@ -41,10 +41,10 @@ import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
  * (a hand-written INSERT, or a member removed without a migration), and silently
  * yielding `undefined` for a non-nullable field would surface far from the cause.
  */
-export function renderEnumIntCustomType(t: EnumIntCustomType, importModule: string): Code {
+export function renderEnumIntCustomType(t: EnumIntCustomType, importModule: string): Frag {
   const w = new TsWriter();
   writeEnumIntCustomType(w, t, importModule);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write the codec of {@link renderEnumIntCustomType} into `w`. */

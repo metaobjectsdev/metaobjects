@@ -13,8 +13,9 @@ export const VIEW_EXPRESSIONS_DEFINITION: ProviderDefinition = {
       "type": "origin",
       "subType": "function",
       "implementedIn": [
-        "typescript",
-        "csharp"
+        "csharp",
+        "python",
+        "typescript"
       ],
       "description": "A value computed by a database function the project owns (rc.21): @function names it, @schema its schema (absent: public), and @args the fields passed to it, in order. On an entity an argument is one of its fields; on a projection, one of its own fields (not an aggregate) or a field of its base entity. @params declares each argument's type and @returns the result's: an argument must have its parameter's type (cast it through an origin.computed field otherwise), @returns must be the carrying field's subtype, and the view casts the call to the field's full column type (the one its table column would have: length or @dbColumnType spelling, precision and scale, a local or zoned timestamp), so the call is checked, never free SQL. The signature is a declaration: meta verify --db reads the function from pg_proc and fails on a parameter or return type that differs. MetaObjects never creates the function: it is owned SQL, created before the view. Declared on an entity, it is entity-derived: a projection reaching the entity reads it like any derived field. Postgres only; the SQLite view emitter refuses it.",
       "whenToUse": "A view column is the result of a function the database already holds (a PL/pgSQL state machine, a legacy computation) and cannot be expressed in @expr. Declare the call instead of hand-writing the view's @sql.",
@@ -77,8 +78,9 @@ export const VIEW_EXPRESSIONS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "implementedIn": [
-            "typescript",
-            "csharp"
+            "csharp",
+            "python",
+            "typescript"
           ],
           "description": "rc.21: the view is this projection's rows UNIONed with each named projection's rows. Each named projection has the same effective fields as this one, in order: names, subtypes, array-ness and physical column names (ERR_BAD_ATTR_VALUE otherwise); its own @filter, joins and base apply to its rows. Usually this projection extends one branch and names the others. A named projection may be abstract and sourceless."
         },
@@ -89,8 +91,9 @@ export const VIEW_EXPRESSIONS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "implementedIn": [
-            "typescript",
-            "csharp"
+            "csharp",
+            "python",
+            "typescript"
           ],
           "description": "rc.21: with @union, keep duplicate rows (UNION ALL). Absent or false: duplicates are removed (UNION), SQL's own default."
         },
@@ -101,8 +104,9 @@ export const VIEW_EXPRESSIONS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "implementedIn": [
-            "typescript",
-            "csharp"
+            "csharp",
+            "python",
+            "typescript"
           ],
           "description": "rc.21: the view has one row per element of this base-entity field, a field.object array stored as jsonb; a base row with no element has no row. A field whose origin.passthrough @from names the field's @objectRef value object (Address.city) reads that member of the element; the base's own fields read the parent row as usual. An origin.aggregate is refused on such a projection."
         },
@@ -113,8 +117,9 @@ export const VIEW_EXPRESSIONS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "implementedIn": [
-            "typescript",
-            "csharp"
+            "csharp",
+            "python",
+            "typescript"
           ],
           "description": "rc.21: with @grain, the name of a field.int or field.long of this projection (with no origin) that holds the element's 1-based position in the array."
         }

@@ -1,4 +1,4 @@
-// FrameworkTemplateProvider — resolves template refs (e.g. "docs/entity-page.md")
+// FrameworkTemplateProvider — resolves template refs (e.g. "api/entity-api.md")
 // against the codegen-ts package's `templates/` directory. Adopters who want
 // to override a framework template create their own `templates/<ref>.mustache`
 // file in their project; `ProviderChain` (below) consults the project first
@@ -23,7 +23,7 @@ import { EMBEDDED_FRAMEWORK_TEMPLATES } from "./embedded-templates.generated.js"
  *  templates directory actually contains our defaults. Without this check a
  *  hoisted-install layout (pnpm/bun workspaces) can walk up to a CONSUMER
  *  package.json and silently return a templates dir that doesn't exist. */
-const CANONICAL_TEMPLATE_REL = "docs/entity-page.md.mustache";
+const CANONICAL_TEMPLATE_REL = "api/entity-api.md.mustache";
 
 /** Walk up from `start` until we find a `package.json` whose neighbour
  *  `templates/` directory contains our canonical shipped template (i.e., the
@@ -36,7 +36,7 @@ const CANONICAL_TEMPLATE_REL = "docs/entity-page.md.mustache";
  *  `/$bunfs/root` virtual path with no real `package.json` alongside it. In that
  *  case `FrameworkTemplatesProvider.resolve` falls back to the bundled
  *  `EMBEDDED_FRAMEWORK_TEMPLATES` (embedded-templates.generated.ts), a plain
- *  string module generated from the canonical templates/docs/*.mustache and
+ *  string module generated from the canonical templates/<group>/*.mustache and
  *  compiled into the binary. */
 function findFrameworkTemplatesDir(start: string): string | undefined {
   let dir = start;

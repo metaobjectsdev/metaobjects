@@ -57,7 +57,7 @@ fixtures/api-contract-conformance/
 ```
 
 Beside the 34 core scenarios above sit twelve **sub-corpora**, each a directory with its
-own `meta.json`, `seed.json`, `scenarios/` and `README.md` (145 scenarios in all, 179 with the
+own `meta.json`, `seed.json`, `scenarios/` and `README.md` (157 scenarios in all, 191 with the
 core):
 
 | Directory | Scenarios | Gates | Lanes |
@@ -68,6 +68,7 @@ core):
 | `write-through/` | 2 | an entity that writes a table and reads a view | generated only |
 | `secret-fields/` | 4 | #484: a `@formExclude` or credential (`view.password`) field is ignored on create, PATCH and PUT, and a credential is never returned; a `readOnly` field is ignored the same way and still returned; a credential is on no filter or sort allowlist, so a filter or sort naming it is `400` (the `tph/` sub-directory checks this for a column one subtype of a single-table hierarchy marks as a credential) | generated only |
 | `enum-default/` | 2 | a create that omits a `field.enum` carrying `@default` stores the default (echo and GET by id), and a supplied member is kept | generated only |
+| `key-types/` | 12 | generated CRUD routes for a primary key that is not an integer sequence: a `field.uuid` key (`Device`), a natural `field.string` key (`Country`, a code) and a `field.int` key (`Level`), each client-assigned (`@generation: assigned`): list, GET by key, a missing key is `404`, create `201` with the key in the body, PATCH, DELETE `204`, then `404` | generated only |
 | `projection/` | 12 | a read-only `object.projection`: reads served, every write `405`; no declared identity means no `/{id}` route; a key not named `id` addresses the row; decimal and float filters. Its `docs-routes.json` pins the routes each port documents | generated only |
 | `report/` | 37 | a view-backed `object.report` (FR-044): list, filter, sort and paging on derived fields, `POST` is `405`, no `/{id}` route; a `@spine` report keeps a row with no facts, and a measure with `@default` filters and sorts as its default; a dimension over an array or a map is neither filterable nor sortable. Also carries `schema.postgres.sql`, the TypeScript-produced table and views the C# lane executes | generated only |
 | `decimal/` | 11 | `field.decimal` is an exact canonical string on the wire (ADR-0019 Amendment 1): read, filter, sort, write and a report over decimals. A scenario's `engines:` key is exact; the `-15` twins run on SQLite and D1 as well. Also carries `schema.postgres.sql` / `schema.sqlite.sql` / `schema.mysql.sql` | generated only |

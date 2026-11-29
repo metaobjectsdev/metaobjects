@@ -140,7 +140,7 @@ interface Entry {
   sharedRoot: boolean;
   /** An attr entry: the id of the provider that registered it (ADR-0062). */
   provider: string | undefined;
-  /** The ports that act on a language-specific attr; absent = every port. */
+  /** The ports that act on a language-specific type or attr (a type's attrs inherit it); absent = every port. */
   ports?: readonly string[];
   raw: unknown; // the catalog node
 }
@@ -176,7 +176,7 @@ function implementedInSentence(implementedIn: readonly string[]): string {
 /** `[csharp-only]` for an attr only C# acts on; `[csharp+java]` style for several. */
 function portsMark(ports: readonly string[] | undefined): string {
   if (ports === undefined || ports.length === 0) return "";
-  return ports.length === 1 ? `[${ports[0]}-only]` : `[${ports.join("+")}]`;
+  return ports.length === 1 ? `[${portLabel(ports[0]!)}-only]` : `[${ports.join("+")}]`;
 }
 
 function marks(e: Entry): string {
@@ -223,8 +223,9 @@ function payloadMatch(e: Entry): Record<string, unknown> {
     owner: e.common ? null : e.owner,
     common: e.common,
     // Deprecated: 1.2 carried `tsOnly`, and 1.3 keeps it, derived from `implementedIn`, so a
-    // consumer reading it keeps working. Read `implementedIn` instead; `tsOnly` goes in 1.4.
-    tsOnly: isTsOnly(e.implementedIn),
+    // consumer reading it keeps working (it is also true for a type only TypeScript acts on,
+    // `ports: ["typescript"]`). Read `implementedIn` / `ports` instead; `tsOnly` goes in 1.4.
+    tsOnly: isTsOnly(e.implementedIn ?? e.ports),
     ...(e.implementedIn !== undefined ? { implementedIn: e.implementedIn } : {}),
     sharedRoot: e.sharedRoot,
     ...(e.ports !== undefined ? { ports: e.ports } : {}),
@@ -328,7 +329,8 @@ export async function typesCommand(args: string[], fmt: OutputFormat = "text"): 
       description: mt.description, whenToUse: mt.whenToUse,
       attrNames: mt.attrs.map((a) => `@${a.name}`),
       common: false, sharedRoot: mt.sharedRoot,
-      ...(mt.implementedIn !== undefined ? { implementedIn: mt.implementedIn } : {}), provider: undefined, raw: mt,
+      ...(mt.implementedIn !== undefined ? { implementedIn: mt.implementedIn } : {}),
+      ...(mt.ports !== undefined ? { ports: mt.ports } : {}), provider: undefined, raw: mt,
     });
     for (const at of mt.attrs) {
       entries.push({
@@ -338,7 +340,7 @@ export async function typesCommand(args: string[], fmt: OutputFormat = "text"): 
         // An attr's own kind-1 marking, else its owning type's.
         ...((at.implementedIn ?? mt.implementedIn) !== undefined
           ? { implementedIn: at.implementedIn ?? mt.implementedIn } : {}),
-        ...(at.ports !== undefined ? { ports: at.ports } : {}), raw: at,
+        ...((at.ports ?? mt.ports) !== undefined ? { ports: at.ports ?? mt.ports } : {}), raw: at,
       });
     }
   }

@@ -69,16 +69,32 @@ describe("resolveGenerators (registry string resolution)", () => {
 
   // ADR-0034 Amendment 9: documentation is a generator like any other, so a neutral name
   // resolves, and writes to the `docs` target.
-  test('neutral name "docs" resolves to the docs generator, writing to the docs target', () => {
-    const [docs] = resolveGenerators(["docs"]);
-    expect(docs?.name).toBe("docs-file");
+  test('neutral name "agent-docs" resolves to the agent docs generator, writing to the docs target', () => {
+    const [docs] = resolveGenerators(["agent-docs"]);
+    expect(docs?.name).toBe("agent-docs");
     expect(docs?.target).toBe("docs");
   });
 
-  // 1.1 removed the standalone `mermaid-er` generator: the `docs` generator draws the diagram. A
-  // config that still names it worked yesterday, so it is told what happened and what to
-  // do, not "unknown generator", which sends its reader looking for a typo.
-  test('removed name "mermaid-er" → says it was removed and that the docs generator draws the diagram', () => {
+  // 1.3.0 removed the `docs` Markdown generator (docsFile()). A config that still names it
+  // is told what replaced it, not "unknown generator".
+  test('removed name "docs" → says it was removed in 1.3.0 and names the explorer', () => {
+    let message = "";
+    try {
+      resolveGenerators(["entity", "docs"]);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain('generator "docs" (docsFile(), the per-object Markdown pages) was removed in 1.3.0');
+    expect(message).toContain("docsSiteFile()");
+    expect(message).toContain("agentDocsFile()");
+    expect(message).not.toContain("unknown generator");
+    expect(generatorRegistry["docs"]).toBeUndefined();
+  });
+
+  // 1.1 removed the standalone `mermaid-er` generator. A config that still names it worked
+  // yesterday, so it is told what happened and what to do, not "unknown generator", which
+  // sends its reader looking for a typo.
+  test('removed name "mermaid-er" → says it was removed and names the explorer', () => {
     let message = "";
     try {
       resolveGenerators(["entity", "mermaid-er"]);
@@ -86,7 +102,7 @@ describe("resolveGenerators (registry string resolution)", () => {
       message = (err as Error).message;
     }
     expect(message).toContain('generator "mermaid-er" was removed in 1.1');
-    expect(message).toContain("the `docs` generator (docsFile()) draws the ER diagram");
+    expect(message).toContain('"docs-site" (docsSiteFile())');
     expect(message).toContain('Remove "mermaid-er" from `generators`');
     expect(message).not.toContain("unknown generator");
     // And it is gone from the registry, not merely refused.
@@ -106,9 +122,9 @@ describe("resolveGenerators (registry string resolution)", () => {
 
   // Every removed name says that it was removed and what to list instead.
   test("every removed name says it was removed, and is not a registered name", () => {
-    expect(Object.keys(REMOVED_GENERATOR_NAMES)).toEqual(["mermaid-er"]);
+    expect(Object.keys(REMOVED_GENERATOR_NAMES)).toEqual(["mermaid-er", "docs"]);
     for (const [name, message] of Object.entries(REMOVED_GENERATOR_NAMES)) {
-      expect(message, name).toContain(`generator "${name}" was removed`);
+      expect(message, name).toMatch(new RegExp(`^generator "${name}" .*was removed in `));
       expect(message, name).toContain("Remove");
       // A removed name must not also be a registered one: the registry would never be reached.
       expect(generatorRegistry[name], name).toBeUndefined();
@@ -175,14 +191,14 @@ describe('runGen — string selection produces identical output to the factory',
     })).rejects.toThrow(/unknown generator "bogus"/);
   });
 
-  test('neutral string name "docs" with no docs target → runGen refuses it by name', async () => {
+  test('neutral string name "agent-docs" with no docs target → runGen refuses it by name', async () => {
     const root = await loadRoot();
     await expect(runGen({
       config: defineConfig({
         outDir: tmp, extStyle: "none", dbImport: "../db", outputLayout: "flat" as const, dialect: "sqlite",
-        generators: ["docs"],
+        generators: ["agent-docs"],
       }),
       metadata: root,
-    })).rejects.toThrow(/"docs-file" writes documentation to the "docs" target/);
+    })).rejects.toThrow(/"agent-docs" writes documentation to the "docs" target/);
   });
 });

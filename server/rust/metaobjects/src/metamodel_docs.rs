@@ -348,6 +348,7 @@ fn section_data(t: &Value, p: &Provenance, common_attr_names: &HashSet<String>) 
         .map(child_line)
         .collect();
     let implemented_in = sorted_strings(t, "implementedIn");
+    let ports = sorted_strings(t, "ports");
     let parents = sorted_strings(t, "parents");
     let mut m = Map::new();
     m.insert("typeSubType".into(), json!(format!("{ty}.{sub}")));
@@ -362,6 +363,10 @@ fn section_data(t: &Value, p: &Provenance, common_attr_names: &HashSet<String>) 
     m.insert("hasImplementedIn".into(), json!(!implemented_in.is_empty()));
     if !implemented_in.is_empty() {
         m.insert("implementedIn".into(), json!(implemented_in.join(", ")));
+    }
+    m.insert("hasPorts".into(), json!(!ports.is_empty()));
+    if !ports.is_empty() {
+        m.insert("ports".into(), json!(ports.join(", ")));
     }
     for (flag, key) in [
         ("hasRules", "rules"),

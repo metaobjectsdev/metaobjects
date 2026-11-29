@@ -135,12 +135,12 @@ function buildMetaobjectsConfigBody(dialect: InitDialect = "sqlite", withDocs = 
   const serviceCalls = withServices ? recommendedServiceCalls({ interactiveTransactions: dialect !== "d1" }) : [];
   const factories = [
     ...(withServices ? recommendedServiceEntries().map((e) => e.factoryExport) : []),
-    ...(withDocs ? ["docsFile", "apiDocsFile"] : []),
+    ...(withDocs ? ["docsSiteFile", "apiDocsFile"] : []),
   ];
   const generatorsImport =
     factories.length > 0 ? `import { ${factories.join(", ")} } from "${RECOMMENDED_SERVICE_IMPORT}";\n` : "";
   const docsTarget = withDocs ? `  targets: { docs: { outDir: "${DEFAULT_DOCS_DIR}" } },\n` : "";
-  const calls = [...serviceCalls, ...(withDocs ? ["docsFile()", "apiDocsFile()"] : [])];
+  const calls = [...serviceCalls, ...(withDocs ? ["docsSiteFile()", "apiDocsFile()"] : [])];
   const generators = `[${calls.join(", ")}]`;
   return `import { defineConfig } from "@metaobjectsdev/cli";
 ${generatorsImport}
@@ -167,7 +167,7 @@ export default defineConfig({
   // are a recommended list of their own: \`meta init --with-services\` writes it, or add
   // ${recommendedServiceListText()}.
   //
-  // Documentation is chosen the same way (docsFile(), apiDocsFile(), agentDocsFile()), with
+  // Documentation is chosen the same way (docsSiteFile(), apiDocsFile(), agentDocsFile()), with
   // a docs target beside \`generators\`: targets: { docs: { outDir: "${DEFAULT_DOCS_DIR}" } },
   //
   // To change what a generator emits, own it: \`meta eject entity\` copies it into
@@ -257,7 +257,7 @@ export interface InitOptions {
    */
   configOnly?: boolean;
   /**
-   * Wire the documentation generators (`docsFile()`, `apiDocsFile()`) and the `docs`
+   * Wire the documentation generators (`docsSiteFile()`, `apiDocsFile()`) and the `docs`
    * target they write to, so the first `meta gen` produces documentation. Documentation
    * is a generator like any other; this only chooses the two that need no further setup.
    */
@@ -888,7 +888,7 @@ export async function init(opts: InitOptions): Promise<InitResult> {
     if (opts.withDocs === true) {
       result.warnings.push(
         "--with-docs: metaobjects.config.ts already exists and was left alone. To write the docs, add " +
-          "`docsFile()` and `apiDocsFile()` from @metaobjectsdev/codegen-ts/generators to its `generators` list.",
+          "`docsSiteFile()` and `apiDocsFile()` from @metaobjectsdev/codegen-ts/generators to its `generators` list.",
       );
     }
     if (opts.withServices === true) {

@@ -385,7 +385,29 @@ public abstract class BaseObjectCodeWriter extends GeneratorIOWriter<BaseObjectC
         }
     }
 
+    /**
+     * Short names that two or more distinct referenced objects (the super object included) share
+     * across packages. Neither can be imported, and a bare use would bind to the wrong one, so
+     * each is written fully qualified. Computed by {@link #initPackagePrefixMap}, which runs first.
+     */
+    private Set<String> ambiguousRefNames = Set.of();
+
+    private Set<String> ambiguousNames(Collection<MetaObject> refObjects) {
+        Map<String, Set<String>> pkgsByName = new HashMap<>();
+        List<MetaObject> all = new ArrayList<>(refObjects);
+        if (superObject != null) all.add(superObject);
+        for (MetaObject mo : all) {
+            pkgsByName.computeIfAbsent(getClassName(mo), k -> new HashSet<>()).add(getLanguagePackage(mo));
+        }
+        Set<String> out = new HashSet<>();
+        for (Map.Entry<String, Set<String>> e : pkgsByName.entrySet()) {
+            if (e.getValue().size() > 1) out.add(e.getKey());
+        }
+        return out;
+    }
+
     protected void initPackagePrefixMap(Collection<MetaObject> refObjects) {
+        ambiguousRefNames = ambiguousNames(refObjects);
         if (superObject != null) {
             addPackagePrefixToMap(superObject);
         }
@@ -412,7 +434,7 @@ public abstract class BaseObjectCodeWriter extends GeneratorIOWriter<BaseObjectC
     protected void addPackagePrefixToMap(MetaObject refmo) {
         String p = getLanguagePackage(refmo);
         String n = getClassName(refmo);
-        if (!pkg.equals(p) && name.equals(n)) {
+        if (!pkg.equals(p) && (name.equals(n) || ambiguousRefNames.contains(n))) {
             pkgPrefixMap.put(refmo,p+".");
         } else {
             pkgPrefixMap.put(refmo,"");
@@ -424,6 +446,7 @@ public abstract class BaseObjectCodeWriter extends GeneratorIOWriter<BaseObjectC
         String n = getClassName(mo);
         if (!pkg.equals(p) &&
                 !name.equals(n)
+                && !ambiguousRefNames.contains(n)
                 && !importList.contains(p)) {
             importList.add(p+"."+n);
         }

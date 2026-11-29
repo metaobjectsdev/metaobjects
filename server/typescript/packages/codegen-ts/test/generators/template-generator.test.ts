@@ -7,7 +7,6 @@
 import { describe, test, expect } from "bun:test";
 import { InMemoryProvider } from "@metaobjectsdev/render";
 import { templateGenerator } from "../../src/generators/template-generator.js";
-import { buildEntityDocData } from "../../src/generators/docs-data-builder.js";
 import {
   OBJECT_SUBTYPE_ENTITY,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_STRING,
@@ -133,34 +132,5 @@ describe("templateGenerator() — error context", () => {
     expect(msg).toContain("Post.txt");
     // The underlying error is preserved via `cause`.
     expect((caught as Error).cause).toBeInstanceOf(Error);
-  });
-});
-
-describe("buildEntityDocData() — public contract", () => {
-  test("exposes the EntityDocData fields a custom template would consume", () => {
-    const root = buildRoot();
-    const post = root.objects().find((e) => e.name === "Post")!;
-    const data = buildEntityDocData(post, {
-      dialect: "sqlite",
-      loadedRoot: root,
-    });
-
-    expect(data.entity.name).toBe("Post");
-    expect(data.entity.type).toBe("object.entity");
-    expect(data.generatedMarker).toContain("@generated");
-    expect(data.preambleHeader).toContain("**Type:** `object.entity`");
-    // Neutral Constraints replaces the old language-specific Validation/Generated
-    // sections (ADR-0020): one row per field, built from the field metadata.
-    expect(data.constraints.hasConstraints).toBe(true);
-    // The Field cell carries a stable per-field anchor (`<a id="field-<name>">`)
-    // before the backticked name — the template-source link target (Task 2).
-    expect(data.constraints.rows.map((r) => r.field)).toEqual([
-      '<a id="field-id"></a>`id`',
-      '<a id="field-title"></a>`title`',
-    ]);
-    const idRow = data.constraints.rows.find((r) => r.field === '<a id="field-id"></a>`id`')!;
-    expect(idRow.type).toBe("`long`");
-    expect(idRow.required).toBe("yes");
-    expect(idRow.rules).toContain("primary key");
   });
 });

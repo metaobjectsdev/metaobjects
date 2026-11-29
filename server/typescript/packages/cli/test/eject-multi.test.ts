@@ -127,16 +127,16 @@ describe("meta eject takes many names", () => {
 
   // ADR-0034 Amendment 9: an owned docs generator is wired like every other owned copy, in
   // `generators`, and `meta gen` runs it.
-  test("docs and api-docs eject, wired in `generators` like any other copy", async () => {
+  test("agent-docs and api-docs eject, wired in `generators` like any other copy", async () => {
     const dir = tmp();
     try {
-      expect(await ejectCommand(["docs", "api-docs"], dir, "json")).toBe(0);
+      expect(await ejectCommand(["agent-docs", "api-docs"], dir, "json")).toBe(0);
       expect(erred.join("\n")).not.toContain("package-only");
       const rows = payload().ejected;
-      expect(rows.map((r) => r.name)).toEqual(["docs", "api-docs"]);
-      expect(rows.map((r) => r.wire.entry)).toEqual(["docsFile()", "apiDocsFile()"]);
+      expect(rows.map((r) => r.name)).toEqual(["agent-docs", "api-docs"]);
+      expect(rows.map((r) => r.wire.entry)).toEqual(["agentDocsFile()", "apiDocsFile()"]);
       expect(rows.map((r) => r.wire.import)).toEqual([
-        'import { docsFile } from "./codegen/generators/docs.js";',
+        'import { agentDocsFile } from "./codegen/generators/agent-docs.js";',
         'import { apiDocsFile } from "./codegen/generators/api-docs.js";',
       ]);
       expect(rows.map((r) => Object.keys(r.wire).sort())).toEqual([["entry", "import"], ["entry", "import"]]);
@@ -148,10 +148,10 @@ describe("meta eject takes many names", () => {
   test("the text report wires an ejected docs generator in `generators`, and names no docs command", async () => {
     const dir = tmp();
     try {
-      expect(await ejectCommand(["docs"], dir, "text")).toBe(0);
+      expect(await ejectCommand(["agent-docs"], dir, "text")).toBe(0);
       const text = logged.join("\n");
-      expect(text).toContain('Ejected "docs" -> codegen/generators/docs.ts');
-      expect(text).toContain('import { docsFile } from "./codegen/generators/docs.js";');
+      expect(text).toContain('Ejected "agent-docs" -> codegen/generators/agent-docs.ts');
+      expect(text).toContain('import { agentDocsFile } from "./codegen/generators/agent-docs.js";');
       expect(text).toContain("in `generators` yet");
       expect(text).not.toContain("meta docs");
       expect(text).not.toContain("docs: { generators");
@@ -160,8 +160,20 @@ describe("meta eject takes many names", () => {
     }
   });
 
+  test("docs is not a name any more: the Markdown generator was removed in 1.3.0, and nothing is copied", async () => {
+    const dir = tmp();
+    try {
+      expect(await ejectCommand(["docs"], dir, "text")).toBe(2);
+      const err = erred.join("\n");
+      expect(err).toContain("unknown name(s): docs");
+      expect(existsSync(join(dir, "codegen/generators/docs.ts"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("mermaid-er is not a name any more: the generator was removed, and nothing is copied", async () => {
-    // 1.1 removed the standalone diagram generator (`meta docs` draws the diagram), so
+    // 1.1 removed the standalone diagram generator, so
     // there is neither a reference template nor a catalog row to answer for it.
     const dir = tmp();
     try {

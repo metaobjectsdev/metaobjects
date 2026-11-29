@@ -1051,9 +1051,8 @@ configuration model that has not yet been specced.
 
 The full list is in
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/java/codegen-spring/src/main/java/com/metaobjects/generator/spring/KNOWN_GAPS.md).
-In short: the generated controller assumes a single-field `Long` primary key (a `UUID` key
-generates but the `@PathVariable Long id` typing needs a hand edit; composite keys are not
-supported), request and response share one `<Entity>Dto` (no separate insert or update types),
+In short: the generated controller and repository take the key's type from a single-field
+primary key (`UUID`, `String`, `Integer` or `Long`; composite keys are not routed), request and response share one `<Entity>Dto` (no separate insert or update types),
 generated output parsers throw on bad input (there is no try-style variant) and need Jackson on
 the runtime classpath, and no stored-procedure callable generator exists (FR-015 ships in
 TypeScript, C# and Kotlin only). OMDB is data access only; schema migrations run in your own

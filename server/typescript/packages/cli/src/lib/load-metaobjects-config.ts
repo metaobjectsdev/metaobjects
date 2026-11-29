@@ -44,7 +44,6 @@ const _require = createRequire(import.meta.url);
 // _cliDir rather than through node_modules (which would be a non-existent
 // self-referential symlink).
 const CODEGEN_TS_PKG = "@metaobjectsdev/codegen-ts";
-const TS_POET_PKG = "ts-poet";
 const CODEGEN_TS_ENGINE = `${CODEGEN_TS_PKG}/engine`;
 const CLI_PKG_PATHS: Record<string, { dist: string; src: string }> = {
   [CODEGEN_TS_PKG]: {
@@ -66,9 +65,9 @@ const CLI_PKG_PATHS: Record<string, { dist: string; src: string }> = {
     src: "node_modules/@metaobjectsdev/migrate-ts/src/index.ts",
   },
   // Listed, not derived: the engine must resolve to the same build (dist vs src) as the root
-  // above, because both reach the vendored printer (src/poet.ts) and `Code` is recognised by
-  // `instanceof`. The derived-subpath path would follow Bun's "bun" condition to src/ while
-  // the root prefers dist/, splitting the class in two.
+  // above, because both reach the writer's fragment classes (`Frag`, `TsImport`), which the
+  // writer recognises by `instanceof`. The derived-subpath path would follow Bun's "bun"
+  // condition to src/ while the root prefers dist/, splitting the class in two.
   [CODEGEN_TS_ENGINE]: {
     dist: "node_modules/@metaobjectsdev/codegen-ts/dist/engine.js",
     src: "node_modules/@metaobjectsdev/codegen-ts/src/engine.ts",
@@ -92,16 +91,13 @@ const CLI_PKG_PATHS: Record<string, { dist: string; src: string }> = {
 };
 
 /**
- * The packages whose imports the loader points at the CLI's own copy (every subpath of each,
- * and bare `ts-poet`, which goes to the engine's printer): rewritten in the config's source,
+ * The packages whose imports the loader points at the CLI's own copy (every subpath of each):
+ * rewritten in the config's source,
  * and mapped by the jiti alias for the modules it imports. The `meta gen` skip key counts
  * them as part of the engine (gen-fingerprint.ts). Any other package the config imports,
  * `@metaobjectsdev/*` or not, runs from the project and is hashed as a generator package.
  */
-export const CLI_ALIASED_PACKAGES: ReadonlySet<string> = new Set([
-  ...Object.keys(CLI_PKG_PATHS).map(packageNameOf),
-  TS_POET_PKG,
-]);
+export const CLI_ALIASED_PACKAGES: ReadonlySet<string> = new Set(Object.keys(CLI_PKG_PATHS).map(packageNameOf));
 
 // Resolve a codegen specifier to an absolute path, so a user's
 // metaobjects.config.ts can import @metaobjectsdev/codegen-ts* without
@@ -181,17 +177,28 @@ function resolveCliPkg(specifier: string): string {
  * answers for a live import only, wherever that import is: the config itself or a module
  * the config imports (an owned generator under `codegen/generators/`, typically).
  *
- * `mermaidErDiagram` (removed in 1.1) wrote the ER diagram to a file of its own. It was the
- * older home of a diagram the `docs` generator (`docsFile()`) draws.
+ * `mermaidErDiagram` (removed in 1.1) wrote the ER diagram to a file of its own; `docsFile`
+ * (removed in 1.3.0) wrote a Markdown page per object. Each entry carries its own release.
  */
-const REMOVED_GENERATOR_EXPORTS: Readonly<Record<string, string>> = {
-  mermaidErDiagram:
-    "The `docs` generator (`docsFile()`) draws the ER diagram, for the whole model on its " +
-    "overview page (README.md) and around each entity on that entity's page.\n" +
-    "  Fix: delete the import and the `mermaidErDiagram()` entry; list `docsFile()` instead, " +
-    "with a `docs` target, and run `meta gen`. " +
-    "The file it wrote (`docs/model.md` under your output directory, unless you moved it " +
-    "with `outFile`) is no longer generated; delete that too.",
+const REMOVED_GENERATOR_EXPORTS: Readonly<Record<string, { readonly release: string; readonly remedy: string }>> = {
+  mermaidErDiagram: {
+    release: "1.1",
+    remedy:
+      "The model explorer (`docsSiteFile()`) draws the model map.\n" +
+      "  Fix: delete the import and the `mermaidErDiagram()` entry; list `docsSiteFile()` instead, " +
+      "with a `docs` target, and run `meta gen`. " +
+      "The file it wrote (`docs/model.md` under your output directory, unless you moved it " +
+      "with `outFile`) is no longer generated; delete that too.",
+  },
+  docsFile: {
+    release: "1.3.0",
+    remedy:
+      "It wrote a Markdown page per object; the model explorer (`docsSiteFile()`) is the model's " +
+      "documentation for people, and `agentDocsFile()` for a coding agent.\n" +
+      "  Fix: delete the import and the `docsFile()` entry; list `docsSiteFile()` (and " +
+      "`agentDocsFile()` if an agent reads the docs) with a `docs` target, and run `meta gen`. " +
+      "Delete the pages it wrote under the docs target (`README.md` and one `<Object>.md` per object).",
+  },
 };
 const GENERATORS_SUBPATH = "@metaobjectsdev/codegen-ts/generators";
 
@@ -209,11 +216,12 @@ export function removedGeneratorRuntimeError(err: unknown): string | undefined {
   }
   const hit = Object.keys(REMOVED_GENERATOR_EXPORTS).find((n) => new RegExp(`\\b${n}\\b`).test(message));
   if (hit === undefined) return undefined;
+  const removed = REMOVED_GENERATOR_EXPORTS[hit];
   return (
-    `${hit} is no longer exported from "${GENERATORS_SUBPATH}": 1.1 removed that generator. ` +
+    `${hit} is no longer exported from "${GENERATORS_SUBPATH}": ${removed?.release ?? ""} removed that generator. ` +
     `The import is in your metaobjects.config.ts or in a module the config imports, most ` +
     `often one of your own under codegen/generators/. ` +
-    `${REMOVED_GENERATOR_EXPORTS[hit] ?? ""}`
+    `${removed?.remedy ?? ""}`
   );
 }
 
@@ -381,20 +389,6 @@ export async function loadMetaobjectsConfig(projectRoot: string): Promise<Metaob
       } catch { /* not resolvable under these conditions — skip rather than invent a path */ }
     }
   }
-
-  // A bare "ts-poet" import must resolve to the printer @metaobjectsdev/codegen-ts builds its
-  // Code with. Scaffolds from before 0.21.6 import `code`/`joinCode` from bare "ts-poet" and
-  // compose them with the engine's render* primitives, which recognise nested Code/Import
-  // placeholders by `instanceof`; a second physical copy (the project's own ts-poet
-  // devDependency) splits the class identity and every cross-boundary section renders
-  // standalone with its own import header (duplicate `import { eq } from "drizzle-orm"` —
-  // TS2300 on the adopter's first tsc). codegen-ts now vendors that printer (src/poet.ts) and
-  // exports it from its engine entry, so the alias points there. Newly scaffolded templates
-  // import the combinators from @metaobjectsdev/codegen-ts directly; this alias repairs
-  // EXISTING scaffolds without re-scaffolding. Gated by test/gen-split-tree-single-import.test.ts.
-  // It takes the engine's own alias (CLI_PKG_PATHS), so both name one physical module.
-  const engineResolved = aliasMap[CODEGEN_TS_ENGINE];
-  if (engineResolved !== undefined) aliasMap[TS_POET_PKG] = engineResolved;
 
   // Pre-process the config file content to rewrite @metaobjectsdev/* import
   // specifiers to resolved absolute paths. This is the primary mechanism that

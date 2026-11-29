@@ -1,5 +1,7 @@
 package com.metaobjects.generator.kotlin.apidocs
 
+import com.metaobjects.generator.kotlin.writer.KotlinWriter
+
 /**
  * Renders the [KotlinApiModel] IR into Kotlin-idiomatic api-doc markdown.
  *
@@ -14,6 +16,9 @@ package com.metaobjects.generator.kotlin.apidocs
  * [com.metaobjects.generator.kotlin.KotlinNaming] seam) and every path comes from [DocsPaths] —
  * the renderer never re-derives a name or a path. The section order + headings + the back-link
  * literal mirror the Java / C# / Python renderers so the polyglot doc tree coheres.
+ *
+ * Every page is laid out by [KotlinWriter] (ADR-0063): a line is `line(...)`, a blank line is
+ * `blank()` (which never stacks, so a section that renders nothing leaves no double gap).
  */
 class KotlinApiDocsRenderer {
 
@@ -80,35 +85,47 @@ class KotlinApiDocsRenderer {
      * `**Model / metadata:**` back-link).
      */
     fun renderUnitPage(unit: ApiUnit, modelHref: String?): String {
-        val sb = StringBuilder()
-        sb.append("# ").append(unit.node).append(" API\n")
+        val w = KotlinWriter()
+        w.line("# ", unit.node, " API")
         if (!modelHref.isNullOrEmpty()) {
-            sb.append("\n**Model / metadata:** [").append(unit.node).append("](").append(modelHref).append(")\n")
+            w.blank()
+            w.line("**Model / metadata:** [", unit.node, "](", modelHref, ")")
         }
-        sb.append("\n> Imports are package-qualified Kotlin types in the generated source set.\n")
+        w.blank()
+        w.line("> Imports are package-qualified Kotlin types in the generated source set.")
 
         for (kind in KIND_ORDER) {
             val syms = unit.symbols.filter { it.kind == kind }
             if (syms.isEmpty()) continue
-            sb.append("\n## ").append(heading(kind)).append('\n')
+            w.blank()
+            w.line("## ", heading(kind))
             for (sym in syms) {
-                sb.append("\n### `").append(sym.signature).append("`\n")
-                sb.append('\n').append(sym.usage).append('\n')
-                sb.append("\n```kotlin\n").append(sym.importLine).append("\n```\n")
+                w.blank()
+                w.line("### `", sym.signature, "`")
+                w.blank()
+                w.line(sym.usage)
+                w.blank()
+                w.line("```kotlin")
+                w.line(sym.importLine)
+                w.line("```")
                 if (!sym.returns.isNullOrEmpty()) {
-                    sb.append("\nReturns: ").append(sym.returns).append('\n')
+                    w.blank()
+                    w.line("Returns: ", sym.returns)
                 }
                 if (sym.fields.isNotEmpty()) {
-                    sb.append("\n| Field | Type | Required | Notes |\n|---|---|---|---|\n")
+                    w.blank()
+                    w.line("| Field | Type | Required | Notes |")
+                    w.line("|---|---|---|---|")
                     for (f in sym.fields) {
-                        sb.append("| `").append(f.name).append("` | `").append(mdCell(f.type))
-                            .append("` | ").append(if (f.optional) "no" else "yes").append(" | ")
-                            .append(mdCell(f.note ?: "")).append(" |\n")
+                        w.line(
+                            "| `", f.name, "` | `", mdCell(f.type), "` | ", if (f.optional) "no" else "yes", " | ",
+                            mdCell(f.note ?: ""), " |",
+                        )
                     }
                 }
             }
         }
-        return sb.toString()
+        return w.toString()
     }
 
     // ------------------------------------------------------------------------
@@ -124,25 +141,30 @@ class KotlinApiDocsRenderer {
         val entities = model.units.filter { it.kind != "template" }.sortedBy { it.node }
         val templates = model.units.filter { it.kind == "template" }.sortedBy { it.node }
 
-        val sb = StringBuilder()
-        sb.append("# API Reference\n\nGenerated public API surface, one page per entity and output template.\n")
+        val w = KotlinWriter()
+        w.line("# API Reference")
+        w.blank()
+        w.line("Generated public API surface, one page per entity and output template.")
         if (entities.isNotEmpty()) {
-            sb.append("\n## Entities\n\n")
-            for (u in entities) appendIndexRow(sb, u, layout, entities)
+            w.blank()
+            w.line("## Entities")
+            w.blank()
+            for (u in entities) writeIndexRow(w, u, layout, entities)
         }
         if (templates.isNotEmpty()) {
-            sb.append("\n## Templates\n\n")
-            for (u in templates) appendIndexRow(sb, u, layout, templates)
+            w.blank()
+            w.line("## Templates")
+            w.blank()
+            for (u in templates) writeIndexRow(w, u, layout, templates)
         }
-        return sb.toString()
+        return w.toString()
     }
 
-    private fun appendIndexRow(sb: StringBuilder, u: ApiUnit, layout: DocsPaths.Layout, siblings: List<ApiUnit>) {
+    private fun writeIndexRow(w: KotlinWriter, u: ApiUnit, layout: DocsPaths.Layout, siblings: List<ApiUnit>) {
         val href = DocsPaths.surfaceCrossHref("README.md", DocsPaths.docPageOutputPath(layout, u.pkg, u.node))
         // Readable when two units share a short name: the label carries the package.
         val label = DocsPaths.indexLabel(u.node, u.pkg, siblings.map { it.node })
-        sb.append("- [").append(label).append("](").append(href).append(") — ")
-            .append(summary(u)).append(" (").append(u.symbols.size).append(" symbols)\n")
+        w.line("- [", label, "](", href, ") — ", summary(u), " (", u.symbols.size.toString(), " symbols)")
     }
 
     private fun summary(unit: ApiUnit): String {
@@ -166,19 +188,25 @@ class KotlinApiDocsRenderer {
      * budget). Units + symbols keep their IR order.
      */
     fun renderAgentApi(model: KotlinApiModel): String {
-        val sb = StringBuilder()
-        sb.append("# Agent API Reference\n\nGenerated Kotlin API reference for ").append(model.project)
-            .append("; call these exactly as written. Imports are package-qualified in the generated source set.\n")
+        val w = KotlinWriter()
+        w.line("# Agent API Reference")
+        w.blank()
+        w.line(
+            "Generated Kotlin API reference for ", model.project,
+            "; call these exactly as written. Imports are package-qualified in the generated source set.",
+        )
         for (u in model.units) {
             if (u.symbols.isEmpty()) continue
-            sb.append("\n## ").append(u.node).append('\n')
+            w.blank()
+            w.line("## ", u.node)
             val groups = LinkedHashMap<String, MutableList<ApiSymbol>>()
             for (s in u.symbols) groups.getOrPut(s.importLine) { mutableListOf() }.add(s)
             for ((importLine, syms) in groups) {
-                sb.append("\n`").append(importLine).append("`\n")
-                for (s in syms) sb.append("- `").append(s.signature).append("` — ").append(s.usage).append('\n')
+                w.blank()
+                w.line("`", importLine, "`")
+                for (s in syms) w.line("- `", s.signature, "` — ", s.usage)
             }
         }
-        return sb.toString()
+        return w.toString()
     }
 }

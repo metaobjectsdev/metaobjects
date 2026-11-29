@@ -68,7 +68,7 @@ def test_every_registered_per_type_attr_is_explicitly_classified() -> None:
 def test_carve_outs_carry_their_declared_reason_category() -> None:
     assert classify_per_type_attr("extends") is ExclusionReason.STRUCTURAL_KEYWORD
     assert classify_per_type_attr("isArray") is ExclusionReason.STRUCTURAL_KEYWORD
-    # @object / @objectAdapter are in the manifest (implementedIn / ports), not carved out.
+    # @object / @objectAdapter are in the manifest (ports), not carved out.
     assert classify_per_type_attr("object") is ExclusionReason.INCLUDED
     assert classify_per_type_attr("objectAdapter") is ExclusionReason.INCLUDED
     assert classify_per_type_attr("description") is ExclusionReason.COMMON_ATTR_DUP
@@ -77,6 +77,6 @@ def test_carve_outs_carry_their_declared_reason_category() -> None:
     assert classify_per_type_attr("maxLength") is ExclusionReason.INCLUDED
     # Row classification.
     assert classify_type_subtype("metadata", "base") is ExclusionReason.INHERITANCE_ANCHOR
-    # The generic view controls are in the manifest, marked implementedIn.
+    # The generic view controls are in the manifest, marked ports ["typescript"].
     assert classify_type_subtype("view", "dropdown") is ExclusionReason.INCLUDED
     assert classify_type_subtype("view", "currency") is ExclusionReason.INCLUDED

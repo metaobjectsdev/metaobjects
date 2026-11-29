@@ -9,7 +9,7 @@
 # copies can never silently fork from canonical.
 #
 # A byte-identity test gates root == package copy; run this script whenever you
-# change a canonical template under templates/<group>/ (docs, api, …).
+# change a canonical template under templates/<group>/ (api, agent, …).
 #
 # Idempotent. Safe to run from any directory. Future ports: add their bundled
 # templates root to the DEST_ROOTS array; add a new template group to
@@ -21,12 +21,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-# Canonical template GROUPS under templates/ (docs, api, …). Each group is a
+# Canonical template GROUPS under templates/ (api, agent, …). Each group is a
 # subdir; every consumer mirrors the SAME group subdir so provider refs
 # (`<group>/<file>`) resolve identically from the bundled copy. Adding a new
 # group here is the ONLY edit needed — the byte-identity gate + embed generator
 # discover groups by globbing templates/*/, so they stay in lockstep.
-TEMPLATE_GROUPS=(docs api requirements agent metamodel)
+TEMPLATE_GROUPS=(api requirements agent metamodel)
 
 # Per-consumer bundled-copy ROOT (the consumer's own templates/ dir). Each group
 # is copied under <root>/<group>.
@@ -35,7 +35,7 @@ DEST_ROOTS=(
 )
 
 # Consumers that bundle only some groups: the Python port ships the requirements and agent
-# pages (its docs generators), not the TypeScript-only docs and api templates.
+# pages (its docs generators), not the TypeScript-only api templates.
 PYTHON_DEST_ROOT="${REPO_ROOT}/server/python/src/metaobjects/render/bundled_templates"
 PYTHON_GROUPS=(requirements agent metamodel)
 

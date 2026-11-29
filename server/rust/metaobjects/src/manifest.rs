@@ -107,6 +107,9 @@ fn manifest_type(def: &TypeDefinition) -> Value {
     if let Some(list) = def.implemented_in.as_ref().filter(|v| !v.is_empty()) {
         m.insert("implementedIn".into(), sorted(list));
     }
+    if let Some(list) = def.ports.as_ref().filter(|v| !v.is_empty()) {
+        m.insert("ports".into(), sorted(list));
+    }
     m.insert("description".into(), json!(def.description));
     for (key, val) in [
         ("rules", &def.rules),

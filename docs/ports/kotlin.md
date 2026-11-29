@@ -927,8 +927,8 @@ No kotlinx-serialization plugin is needed for the template tier: the value objec
 classes carry no `@Serializable` (it was decorative — no build enabled the compiler plugin
 it needs). See
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/java/codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/KNOWN_GAPS.md)
-for the full consumer-wiring contract and the known gaps (single-field `Long` primary keys
-only, one `<Entity>` data class for request and response, composite-FK relationships not
+for the full consumer-wiring contract and the known gaps (single-field primary keys only, typed
+`UUID`, `String`, `Int` or `Long`, with composite keys not routed; one `<Entity>` data class for request and response, composite-FK relationships not
 emitted, `ObjectField` skipped in the sort allowlist, and a Jackson dependency for typed jsonb
 and parsers). Cross-port design is at
 [ADR-0010](../../spec/decisions/ADR-0010-template-output-parser-codegen.md);

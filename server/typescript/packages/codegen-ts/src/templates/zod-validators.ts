@@ -4,14 +4,14 @@
 //                 UPDATE → onCreate fields omitted entirely; onUpdate gets same transform
 //
 // field.object isArray:true objectRef:<Ref> — emits z.array(<Ref>InsertSchema)
-// with a cross-module imp() so consumers passing the schema to
+// with a cross-module import so consumers passing the schema to
 // zod-to-json-schema get a properly element-typed array. Without this, every
 // object-array field collapsed to z.array(z.string()) and the JSON Schema sent
 // downstream (e.g. to LLM tool_use input_schema) lost the nested object shape.
 
 import { flatSurfaceFields } from "../flattened.js";
 import { entityTypeNames } from "../entity-type-names.js";
-import { code, imp, type Code } from "../poet.js";
+import { frag, importName, type Frag } from "../writer/ts-fragment.js";
 import { CodeWriter } from "../writer/code-writer.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import { MetaObject, MetaField, type MetaRoot, stripPackage } from "@metaobjectsdev/metadata";
@@ -101,7 +101,7 @@ function writeHelpersSince(w: CodeWriter, since: HelperUses): void {
 }
 
 /** `head`, then one `name: expr,` line per field, then `close`: a Zod object written open. */
-function writeZodObject(w: CodeWriter, head: readonly unknown[], fieldLines: readonly Code[], close: string): void {
+function writeZodObject(w: CodeWriter, head: readonly unknown[], fieldLines: readonly Frag[], close: string): void {
   if (fieldLines.length === 0) {
     w.line(...head, "{", close);
     return;
@@ -177,20 +177,20 @@ export function isTphReadNullTolerant(obj: MetaObject, field: MetaField): boolea
  * back from the DB arrives as `null`, not `undefined`, so the read schema must
  * accept null (the insert schema, by contrast, makes them `.optional()`).
  */
-export function renderTphSubtypeReadSchema(obj: MetaObject, ctx?: RenderContext): Code {
+export function renderTphSubtypeReadSchema(obj: MetaObject, ctx?: RenderContext): Frag {
   const w = new TsWriter();
   writeTphSubtypeReadSchema(w, obj, ctx);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderTphSubtypeReadSchema}'s declaration into `w`. */
 export function writeTphSubtypeReadSchema(w: TsWriter, obj: MetaObject, ctx?: RenderContext): void {
   const tphPin = tphDiscriminatorPin(obj);
 
-  const fieldLines: Code[] = [];
+  const fieldLines: Frag[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
-      fieldLines.push(code`${child.name}: z.literal(${JSON.stringify(tphPin.value)})`);
+      fieldLines.push(frag(child.name, ": z.literal(", JSON.stringify(tphPin.value), ")"));
       continue;
     }
     // forceRequired: a row selected from the table carries every column as a KEY —
@@ -205,8 +205,8 @@ export function writeTphSubtypeReadSchema(w: TsWriter, obj: MetaObject, ctx?: Re
     const expr = zodFieldExpr(child, obj, ctx, !child.isDerived(), true);
     fieldLines.push(
       isTphReadNullTolerant(obj, child)
-        ? code`${child.name}: ${expr}.nullable()`
-        : code`${child.name}: ${expr}`,
+        ? frag(child.name, ": ", expr, ".nullable()")
+        : frag(child.name, ": ", expr),
     );
   }
 
@@ -643,7 +643,7 @@ function closeInsertObject(w: TsWriter, obj: MetaObject): void {
 }
 
 /** An insert-shaped Zod object: `head`, a field per line, then its close (closeInsertObject). */
-function writeInsertObject(w: TsWriter, head: string, fieldLines: readonly Code[], obj: MetaObject): void {
+function writeInsertObject(w: TsWriter, head: string, fieldLines: readonly Frag[], obj: MetaObject): void {
   if (fieldLines.length === 0 && !hasInsertRefinements(obj)) {
     w.line(head, "{});");
     return;
@@ -669,10 +669,10 @@ function writeRefinedAlias(w: TsWriter, name: string, base: string, obj: MetaObj
  * so consumer imports don't churn. A future polish PR could add a `<Name>Schema`
  * alias for clarity.
  */
-export function renderInsertSchemaOnly(obj: MetaObject, ctx?: RenderContext): Code {
+export function renderInsertSchemaOnly(obj: MetaObject, ctx?: RenderContext): Frag {
   const w = new TsWriter();
   writeInsertSchemaOnly(w, obj, ctx);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderInsertSchemaOnly}'s declarations (and the local helpers they use) into `w`. */
@@ -682,7 +682,7 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
   const assignedPkFields = assignedPkFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
 
-  const insertFieldLines: Code[] = [];
+  const insertFieldLines: Frag[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // FR-037 R1: an @mutability:"readOnly" field is populated by DB / replication /
@@ -696,7 +696,7 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     // FR-017 Tier 1: TPH subtype pins its discriminator field to z.literal(...).
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
       insertFieldLines.push(
-        code`${child.name}: z.literal(${JSON.stringify(tphPin.value)})`,
+        frag(child.name, ": z.literal(", JSON.stringify(tphPin.value), ")"),
       );
       continue;
     }
@@ -710,12 +710,12 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
           // timestamps are ISO strings), never a live `Date` — z.coerce.date()
           // (not z.date()) so a string round-trips; z.date() rejects every JSON
           // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? code`${child.name}: z.coerce.date().optional().transform(() => new Date())`
-          : code`${child.name}: z.string().optional().transform(() => new Date().toISOString())`,
+          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
+          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
       );
     } else {
       insertFieldLines.push(
-        code`${child.name}: ${zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields))}`,
+        frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields))),
       );
     }
   }
@@ -836,10 +836,10 @@ export function updateSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   return out;
 }
 
-export function renderZodValidators(obj: MetaObject, ctx?: RenderContext): Code {
+export function renderZodValidators(obj: MetaObject, ctx?: RenderContext): Frag {
   const w = new TsWriter();
   writeZodValidators(w, obj, ctx);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /**
@@ -853,12 +853,12 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   const assignedPkFields = assignedPkFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
 
-  const insertFieldLines: Code[] = [];
-  const updateFieldLines: Code[] = [];
+  const insertFieldLines: Frag[] = [];
+  const updateFieldLines: Frag[] = [];
   // #203 — the `insertPreserving` escape hatch's schema: same shape as the insert
   // schema, but @autoSet columns are written VERBATIM (no create-time now()
   // transform). Only emitted when the entity declares @autoSet fields.
-  const preservingFieldLines: Code[] = [];
+  const preservingFieldLines: Frag[] = [];
   const emitPreserving = hasAutoSetFields(obj);
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
@@ -875,7 +875,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     // path) — the app never writes it via the body and never updates it.
     // Insert: pinned literal. Update: omitted entirely (clients can't change subtype).
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
-      const litLine = code`${child.name}: z.literal(${JSON.stringify(tphPin.value)})`;
+      const litLine = frag(child.name, ": z.literal(", JSON.stringify(tphPin.value), ")");
       insertFieldLines.push(litLine);
       preservingFieldLines.push(litLine);
       continue;
@@ -891,16 +891,16 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
           // timestamps are ISO strings), never a live `Date` — z.coerce.date()
           // (not z.date()) so a string round-trips; z.date() rejects every JSON
           // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? code`${child.name}: z.coerce.date().optional().transform(() => new Date())`
-          : code`${child.name}: z.string().optional().transform(() => new Date().toISOString())`,
+          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
+          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
       );
       // Preserving schema: the @autoSet column is validated verbatim (its natural
       // field expr) so an import/restore keeps the caller's original timestamp.
-      preservingFieldLines.push(code`${child.name}: ${zodFieldExpr(child, obj, ctx)}`);
+      preservingFieldLines.push(frag(child.name, ": ", zodFieldExpr(child, obj, ctx)));
     } else {
       // The preserving schema is an INSERT shape (import / restore / replication),
       // so an assigned PK is required there for the same typing reason.
-      const fieldLine = code`${child.name}: ${zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields))}`;
+      const fieldLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields)));
       insertFieldLines.push(fieldLine);
       preservingFieldLines.push(fieldLine);
     }
@@ -924,22 +924,22 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
           // timestamps are ISO strings), never a live `Date` — z.coerce.date()
           // (not z.date()) so a string round-trips; z.date() rejects every JSON
           // wire value outright (verified: z.date().safeParse(isoString) is false).
-          ? code`${child.name}: z.coerce.date().optional().transform(() => new Date())`
-          : code`${child.name}: z.string().optional().transform(() => new Date().toISOString())`,
+          ? frag(child.name, ": z.coerce.date().optional().transform(() => new Date())")
+          : frag(child.name, ": z.string().optional().transform(() => new Date().toISOString())"),
       );
     } else {
       // All non-autoSet fields are optional in the update schema (PATCH semantics).
       // zodFieldExpr already appends .optional() when the field is non-required
       // OR has a default; only append once more when it didn't.
       const baseExpr = zodFieldExpr(child, obj, ctx);
-      let expr = fieldWillBeOptional(child) ? baseExpr : code`${baseExpr}.optional()`;
+      let expr = fieldWillBeOptional(child) ? baseExpr : frag(baseExpr, ".optional()");
       // FR-035 PATCH-2: a NON-@required field additionally accepts an explicit
       // null — a present null CLEARS the column (`.set({field: null})` writes NULL).
       // Keyed on required-ness, NOT fieldWillBeOptional: a required-with-@default
       // field stays non-nullable so an explicit null on it is a 400 (validation),
       // never a silent clear.
-      if (!isRequired(child)) expr = code`${expr}.nullable()`;
-      updateFieldLines.push(code`${child.name}: ${expr}`);
+      if (!isRequired(child)) expr = frag(expr, ".nullable()");
+      updateFieldLines.push(frag(child.name, ": ", expr));
     }
   }
 
@@ -1047,7 +1047,7 @@ function zodFieldExpr(
    *  calendar/clock subtypes a bare `z.string()`: a row written before the write-side
    *  format check existed must still read back. Every other caller builds a WRITE shape. */
   readShape = false,
-): Code {
+): Frag {
   // `@dbColumnType: jsonb` on a scalar (legal only on field.string) is the
   // sanctioned "open JSON bag" escape hatch — a genuinely untyped JSON column
   // with no value-object to reference. Its Drizzle column is a bare `jsonb()`,
@@ -1058,13 +1058,13 @@ function zodFieldExpr(
   // (jsonb holds any JSON value — same treatment as an objectRef-less
   // field.object below).
   if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) {
-    let base: Code = code`z.unknown()`;
-    if (field.resolvedIsArray()) base = code`z.array(${base})`;
+    let base: Frag = frag("z.unknown()");
+    if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
     return appendValidatorChain(base, field, forceRequired);
   }
 
   // FIELD_SUBTYPE_OBJECT: emit z.array(<Ref>InsertSchema) / <Ref>InsertSchema
-  // via an imp() so ts-poet hoists the cross-module import. Without this the
+  // via an import symbol so the writer hoists the cross-module import. Without this the
   // field used to collapse to z.string() / z.array(z.string()) and downstream
   // JSON Schema (e.g. LLM tool_use input_schema) lost the nested object shape.
   if (field.subType === FIELD_SUBTYPE_OBJECT) {
@@ -1078,15 +1078,15 @@ function zodFieldExpr(
       // fall back to the bare name + flat same-dir.
       const refImp = (ctx && owner)
         ? valueObjectFieldImport(ctx, field, effectivePackage(owner), "InsertSchema", false)
-        : imp(`${stripPackage(ref)}InsertSchema@./${stripPackage(ref)}.js`);
-      let base: Code = code`${refImp}`;
-      if (field.resolvedIsArray()) base = code`z.array(${base})`;
+        : importName(`${stripPackage(ref)}InsertSchema`, `./${stripPackage(ref)}.js`);
+      let base: Frag = frag(refImp);
+      if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
       return appendValidatorChain(base, field, forceRequired);
     }
     // No resolvable @objectRef — fall through to z.unknown(); downstream code
     // can still pass a value through but loses validation.
-    let base: Code = code`z.unknown()`;
-    if (field.resolvedIsArray()) base = code`z.array(${base})`;
+    let base: Frag = frag("z.unknown()");
+    if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
     return appendValidatorChain(base, field, forceRequired);
   }
 
@@ -1097,11 +1097,11 @@ function zodFieldExpr(
     if (typeof ref === "string" && ref.length > 0) {
       const refImp = (ctx && owner)
         ? valueObjectFieldImport(ctx, field, effectivePackage(owner), "InsertSchema", false)
-        : imp(`${stripPackage(ref)}InsertSchema@./${stripPackage(ref)}.js`);
-      return appendValidatorChain(code`z.record(z.string(), ${refImp})`, field, forceRequired);
+        : importName(`${stripPackage(ref)}InsertSchema`, `./${stripPackage(ref)}.js`);
+      return appendValidatorChain(frag("z.record(z.string(), ", refImp, ")"), field, forceRequired);
     }
     const vt = field.attr(FIELD_ATTR_VALUE_TYPE);
-    return appendValidatorChain(code`z.record(z.string(), ${zodScalarFor(typeof vt === "string" ? vt : "string")})`, field, forceRequired);
+    return appendValidatorChain(frag("z.record(z.string(), ", zodScalarFor(typeof vt === "string" ? vt : "string"), ")"), field, forceRequired);
   }
 
   let baseStr: string;
@@ -1174,9 +1174,9 @@ function zodFieldExpr(
         if (shared !== undefined && !shared.provided) {
           const constName = sharedEnumZodConstName(shared.name);
           const spec = sharedEnumImportSpecifier(ctx, owner ? effectivePackage(owner) : undefined);
-          const sharedConst = imp(`${constName}@${spec}`);
-          let base: Code = code`${sharedConst}`;
-          if (field.resolvedIsArray()) base = code`z.array(${base})`;
+          const sharedConst = importName(constName, spec);
+          let base: Frag = frag(sharedConst);
+          if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
           return appendValidatorChain(base, field, forceRequired);
         }
       }
@@ -1255,7 +1255,7 @@ function zodFieldExpr(
   }
 
   if (field.resolvedIsArray()) baseStr = `z.array(${baseStr})`;
-  return appendValidatorChain(code`${baseStr}`, field, forceRequired);
+  return appendValidatorChain(frag(baseStr), field, forceRequired);
 }
 
 /** Mirrors the optional-or-not decision inside appendValidatorChain so the update-schema
@@ -1278,7 +1278,7 @@ const NUMERIC_FIELD_SUBTYPES = new Set<string>([
  *  - numeric (scalar)       → .min/.max = numeric value     (validator.numeric)
  *  - array (any element)    → .min/.max = element count     (validator.array)
  */
-function appendValidatorChain(base: Code, field: MetaField, forceRequired = false): Code {
+function appendValidatorChain(base: Frag, field: MetaField, forceRequired = false): Frag {
   let isRequired = field.attr(FIELD_ATTR_REQUIRED) === true;
   let maxLen: number | undefined = field.attr(FIELD_ATTR_MAX_LENGTH) as number | undefined;
   let minLen: number | undefined;
@@ -1325,11 +1325,11 @@ function appendValidatorChain(base: Code, field: MetaField, forceRequired = fals
   // logic below). A jsonb ARRAY still gets element-count bounds via the array branch.
   const isJsonbBag = field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
 
-  let chain: Code = base;
+  let chain: Frag = base;
   // Array element-count bounds apply to the z.array(...) wrapper regardless of element type.
   if (field.resolvedIsArray()) {
-    if (arrMin !== undefined) chain = code`${chain}.min(${arrMin})`;
-    if (arrMax !== undefined) chain = code`${chain}.max(${arrMax})`;
+    if (arrMin !== undefined) chain = frag(chain, ".min(", arrMin, ")");
+    if (arrMax !== undefined) chain = frag(chain, ".max(", arrMax, ")");
   } else if (field.subType === FIELD_SUBTYPE_STRING && !isJsonbBag) {
     // FR-036 Pin 1: a @required string is non-empty by default (implicit floor of
     // 1) — but an explicitly authored `validator.length @min` is ALWAYS
@@ -1338,18 +1338,18 @@ function appendValidatorChain(base: Code, field: MetaField, forceRequired = fals
     // applies only when no @min was authored at all. A non-required field keeps
     // its authored @min unchanged (undefined -> 0, i.e. no minimum).
     const effectiveMin = minLen !== undefined ? minLen : isRequired ? 1 : 0;
-    if (effectiveMin > 0) chain = code`${chain}.min(${effectiveMin})`;
-    if (maxLen !== undefined) chain = code`${chain}.max(${maxLen})`;
+    if (effectiveMin > 0) chain = frag(chain, ".min(", effectiveMin, ")");
+    if (maxLen !== undefined) chain = frag(chain, ".max(", maxLen, ")");
     if (pattern !== undefined) {
       // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
       // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
       // a redundant anchor on an already-anchored pattern still matches identically).
       const anchored = `^(?:${pattern})$`;
-      chain = code`${chain}.regex(new RegExp(${JSON.stringify(anchored)}))`;
+      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(anchored), "))");
     }
   } else if (NUMERIC_FIELD_SUBTYPES.has(field.subType)) {
-    if (numMin !== undefined) chain = code`${chain}.min(${numMin})`;
-    if (numMax !== undefined) chain = code`${chain}.max(${numMax})`;
+    if (numMin !== undefined) chain = frag(chain, ".min(", numMin, ")");
+    if (numMax !== undefined) chain = frag(chain, ".max(", numMax, ")");
   }
 
   // An assigned PK is insert-REQUIRED whatever @required says — its Drizzle
@@ -1362,6 +1362,6 @@ function appendValidatorChain(base: Code, field: MetaField, forceRequired = fals
   // can omit them and the DB will fill in. Otherwise required-with-default
   // would force callers to repeat the default at every call site.
   const hasDefault = field.attr(FIELD_ATTR_DEFAULT) !== undefined;
-  if (!isRequired || hasDefault) chain = code`${chain}.optional()`;
+  if (!isRequired || hasDefault) chain = frag(chain, ".optional()");
   return chain;
 }

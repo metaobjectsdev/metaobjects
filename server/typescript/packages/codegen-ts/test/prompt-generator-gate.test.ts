@@ -19,7 +19,7 @@ import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import type { Generator } from "../src/generator.js";
 import { warnMissingPromptGenerators } from "../src/prompt-generator-gate.js";
 import { runGen } from "../src/runner.js";
-import { docsFile } from "../src/generators/index.js";
+import { agentDocsFile } from "../src/generators/index.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 
 const MODEL = {
@@ -123,7 +123,7 @@ describe("A3 — declared prompts with no prompt generator wired", () => {
   });
 
   // A docs-only project (its `generators` lists only docs generators, e.g.
-  // `docsFile()`) was told to "Add promptRender()" and that its payload value objects
+  // `agentDocsFile()`) was told to "Add promptRender()" and that its payload value objects
   // "were emitted regardless", though the run emitted no code of any kind — only docs.
   test("silent when the run lists no generator at all", async () => {
     expect(collect(await loadRoot(), [])).toEqual([]);
@@ -132,7 +132,7 @@ describe("A3 — declared prompts with no prompt generator wired", () => {
   test("silent when every listed generator resolves to the docs target", async () => {
     const warnings = collect(
       await loadRoot(),
-      [gen("docs-file"), gen("agent-docs")],
+      [gen("api-docs"), gen("agent-docs")],
       () => true, // every generator in this run is docs-target
     );
     expect(warnings).toEqual([]);
@@ -141,15 +141,15 @@ describe("A3 — declared prompts with no prompt generator wired", () => {
   test("still warns when a docs generator is mixed with a code generator", async () => {
     const warnings = collect(
       await loadRoot(),
-      [gen("docs-file"), gen("entity-file")],
-      (g) => g.name === "docs-file",
+      [gen("agent-docs"), gen("entity-file")],
+      (g) => g.name === "agent-docs",
     );
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("promptRender()");
   });
 
   // The "payload value objects were emitted regardless" claim is only true when a
-  // generator that actually emits entity/value-object modules (`emitsEntityModule`)
+  // generator that actually emits entity/value-object modules (`provides.entityModule`)
   // ran in this suite.
   test("drops the value-objects claim when no generator emits entity modules", async () => {
     const warnings = collect(await loadRoot(), [gen("queries-file")]);
@@ -157,14 +157,14 @@ describe("A3 — declared prompts with no prompt generator wired", () => {
   });
 
   test("keeps the value-objects claim when the entity generator is wired", async () => {
-    const warnings = collect(await loadRoot(), [gen("entity-file", { emitsEntityModule: true })]);
+    const warnings = collect(await loadRoot(), [gen("entity-file", { provides: { entityModule: true } })]);
     expect(warnings[0]).toContain("were emitted regardless");
   });
 });
 
 // The runner decides which generators write documentation. A docs-only config is silent
 // whether its docs generator writes to the default `docs` target or to one the project
-// named itself, because `docsFile()` emits documentation either way.
+// named itself, because `agentDocsFile()` emits documentation either way.
 describe("A3 — the runner reads a docs-only config as emitting no code", () => {
   let tmp: string;
   beforeEach(() => { tmp = makeScratchDir("prompt-gate-docs-only-"); });
@@ -183,16 +183,16 @@ describe("A3 — the runner reads a docs-only config as emitting no code", () =>
     return result.warnings.filter((w) => w.includes("promptRender()"));
   }
 
-  test("silent for docsFile() on the default docs target", async () => {
-    expect(await promptWarnings([docsFile()], "docs")).toEqual([]);
+  test("silent for agentDocsFile() on the default docs target", async () => {
+    expect(await promptWarnings([agentDocsFile()], "docs")).toEqual([]);
   });
 
-  test("silent for docsFile() on a custom-named target", async () => {
-    expect(await promptWarnings([docsFile({ target: "site" })], "site")).toEqual([]);
+  test("silent for agentDocsFile() on a custom-named target", async () => {
+    expect(await promptWarnings([agentDocsFile({ target: "site" })], "site")).toEqual([]);
   });
 
   test("still warns when a code generator writes to the default target beside it", async () => {
-    const warnings = await promptWarnings([docsFile({ target: "site" }), gen("entity-file")], "site");
+    const warnings = await promptWarnings([agentDocsFile({ target: "site" }), gen("entity-file")], "site");
     expect(warnings).toHaveLength(1);
   });
 });

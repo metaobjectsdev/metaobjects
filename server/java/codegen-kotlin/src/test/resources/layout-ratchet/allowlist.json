@@ -1,7 +1,5 @@
 {
   "$comment": "The layout ratchet's allowlist for the Kotlin generators (ADR-0063). `unconverted`: generator source that still types its own layout or lays it out through KotlinPoet; each entry names what it emits and the writer PR that converts it, and is removed when that PR lands (the test fails while a converted file keeps its entry). `exempt`: source that writes text which is not generated code; each says why. Neither list may grow: KotlinLayoutRatchetTest compares it with the copy at the branch's merge base.",
   "unconverted": {},
-  "exempt": {
-    "codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/apidocs/KotlinApiDocsRenderer.kt": "Renders the api-docs Markdown pages. Documentation output is exempt from the writer conversion (ADR-0063; the docs and markdown emitters), because it is not code an adopter edits."
-  }
+  "exempt": {}
 }

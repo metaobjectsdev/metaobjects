@@ -191,7 +191,7 @@ export interface EjectResult {
    * An owned copy is the one artifact ADR-0034 hands an adopter and then never speaks
    * about again. It can sit any number of releases behind the engine it runs against —
    * on the public reference app three of them were ~five minor lines stale, carrying a
-   * bare `ts-poet` import (the 0.21.6 split-tree defect), the pre-#248 subtype
+   * bare `ts-poet` import, the pre-#248 subtype
    * persistability check and a missing `isWriteThrough` branch — and every gate was
    * green, because nothing compares an owned copy to anything. Reporting this is the
    * cheapest thing that makes that condition observable.

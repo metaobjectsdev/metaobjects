@@ -26,7 +26,7 @@
 // per-attribute access (placeholder, rules, etc.) by hand — the helper
 // picks them up from this object automatically.
 
-import type { Code } from "../poet.js";
+import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import { MetaObject } from "@metaobjectsdev/metadata";
 import { resolveTableName } from "@metaobjectsdev/metadata";
@@ -108,10 +108,10 @@ function writeFieldEntry(w: TsWriter, f: UiFieldDescriptor): void {
  * limit as `<VO>.<field>.rules.maxLength.value` instead of reaching through the Zod schema's
  * getters. Emitted for the value subtype only (see `renderValueObjectFile`).
  */
-export function renderValueObjectConstants(obj: MetaObject, emittedName?: string): Code {
+export function renderValueObjectConstants(obj: MetaObject, emittedName?: string): Frag {
   const w = new TsWriter();
   writeValueObjectConstants(w, obj, emittedName);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderValueObjectConstants}'s constant into `w`. */
@@ -148,18 +148,18 @@ export function renderEntityConstants(
   // §A6. OPTIONAL, and it must stay optional: `src/reference/entity.ts` is copied
   // verbatim into adopter repos by ADR-0034 scaffold-and-own and calls this with two
   // arguments. A required parameter would fail to compile in every ejected copy.
-  names?: { readonly name: string; readonly symbol: Code } | undefined,
-): Code {
+  names?: { readonly name: string; readonly symbol: Frag } | undefined,
+): Frag {
   const w = new TsWriter();
   writeEntityConstants(w, obj, names);
-  return w.toCode();
+  return w.toFrag();
 }
 
 /** Write {@link renderEntityConstants}'s `<Entity>` constant into `w`. */
 export function writeEntityConstants(
   w: TsWriter,
   obj: MetaObject,
-  names?: { readonly name: string; readonly symbol: Code } | undefined,
+  names?: { readonly name: string; readonly symbol: Frag } | undefined,
 ): void {
   // ONE derivation of the form surface, shared with the `agent/ui.md` docs page — see
   // entity-ui-descriptor.ts. The descriptor already walks the RESOLVING fields(), so
