@@ -1177,9 +1177,6 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"if (UnknownFieldCheck.Reject({bodyVar}.RootElement, {KnownFieldsConst}, http) is {{ }} __unknown) return __unknown;");
     }
 
-    // The first line of an item handler: the `{id}` route value read as the key's type, or 400 invalid_id
-    // (RouteErrors). The handler binds no typed id itself, because ASP.NET Core's binding answers an
-    // unparsable one with an empty 400.
     // The CLR type a route names for the key. The routes file carries no `using System;`, so a
     // Guid key is spelled out in full (a bare `Guid` fails to compile in the file).
     private static string KeyClrType(string subType)
@@ -1188,6 +1185,9 @@ public class RoutesGenerator : PerEntityGenerator
         return clr == "Guid" ? "global::System.Guid" : clr!;
     }
 
+    // The first line of an item handler: the `{id}` route value read as the key's type, or 400 invalid_id
+    // (RouteErrors). The handler binds no typed id itself, because ASP.NET Core's binding answers an
+    // unparsable one with an empty 400.
     protected virtual void WriteReadId(CsWriter w, string pkType) =>
         w.Line($"if (!RouteErrors.TryReadId<{pkType}>(http, out var id)) return RouteErrors.InvalidId();");
 
@@ -2000,7 +2000,7 @@ public class RoutesGenerator : PerEntityGenerator
     protected static string JunctionFkType(M2MNavigation nav)
     {
         var fkField = nav.Junction.FindField(nav.SourceField);
-        return fkField is not null ? CSharpNaming.ScalarFor(fkField.SubType) ?? "long" : "long";
+        return fkField is not null && CSharpNaming.ScalarFor(fkField.SubType) is not null ? KeyClrType(fkField.SubType) : "long";
     }
 
     /// <summary>

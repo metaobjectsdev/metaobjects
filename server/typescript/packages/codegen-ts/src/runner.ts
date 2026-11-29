@@ -16,7 +16,7 @@ import { assertNoCollectionNameCollisions } from "./naming/collection-name-colli
 import { NameClaims } from "./naming/name-claims.js";
 import { dbEmittingObjects, missingDialectMessage } from "./db-emitting.js";
 import { generatableObjects, hasAnyRdbSource } from "./source-detect.js";
-import { providesOf, removedGeneratorMarkers, REMOVED_GENERATOR_MARKERS, type Generator, type GenContext, type EmittedFile, type RunOutputFile } from "./generator.js";
+import { providesOf, removedGeneratorMarkers, REMOVED_GENERATOR_MARKERS, undeclaredProvides, type Generator, type GenContext, type EmittedFile, type RunOutputFile } from "./generator.js";
 import type { MetaobjectsGenConfig } from "./metaobjects-config.js";
 import { normalizeConfig, assertCodegenDialect, DEFAULT_TARGET_NAME } from "./metaobjects-config.js";
 import type { ResolvedTarget } from "./import-path.js";
@@ -672,6 +672,17 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   for (const g of config.generators) {
     const markers = removedGeneratorMarkers(g);
     if (markers.length > 0) throw new Error(removedMarkersMessage(g.name, markers));
+    // Older still: a copy with a shipped generator's name and no declaration at all. It runs,
+    // so this warns rather than refuses, but the fact it should state is otherwise lost silently.
+    const missing = undeclaredProvides(g);
+    if (missing !== undefined) {
+      warnings.push(
+        `Generator "${g.name}" declares no \`provides.${missing}\`, which the shipped "${g.name}" does. ` +
+          "It is probably an owned copy ejected before `provides` existed, and what it emits is left out " +
+          "of the api reference, agent/ui.md and the cross-target imports. Add the declaration beside " +
+          `\`name:\`, or re-eject it with \`meta eject ${g.name} --force\`.`,
+      );
+    }
   }
 
   const entityGen = config.generators.find((g) => providesOf(g).entityModule === true);

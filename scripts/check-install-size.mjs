@@ -49,8 +49,8 @@ const MB = 1024 * 1024;
 const FORBIDDEN = {
   "drizzle-orm": "only generated code imports it; codegen-ts lists it as an optional peer",
   "@biomejs/biome": "generation runs no formatter, and the CLI loads none",
-  "dprint-node": "seven native binaries; codegen-ts runs dprint as WebAssembly",
-  "ts-poet": "requires dprint-node on load; codegen-ts vendors the printer",
+  "dprint-node": "seven native binaries; generation lays out code with its own writer",
+  "ts-poet": "requires dprint-node on load; generation lays out code with its own writer",
   "@libsql/kysely-libsql": "an optional peer: a SQLite project declares it (`meta init` does), because it carries a native binary per platform and libc",
   "libsql": "the native SQLite binding behind @libsql/kysely-libsql, installed only with it",
 };

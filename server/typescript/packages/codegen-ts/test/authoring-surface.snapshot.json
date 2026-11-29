@@ -9,13 +9,15 @@
     "REMOVED_GENERATOR_MARKERS",
     "RunOutputCheck",
     "RunOutputFile",
+    "SHIPPED_PROVIDES_BY_NAME",
     "oncePerRun",
     "perEntity",
     "perModel",
     "perPackage",
     "providesOf",
     "removedGeneratorMarkers",
-    "selectedEntities"
+    "selectedEntities",
+    "undeclaredProvides"
   ],
   "codegen-ts/src/model-walk.ts": [
     "objectRefTarget"

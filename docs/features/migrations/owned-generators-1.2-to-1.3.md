@@ -13,6 +13,8 @@ also guessed from a generator's name. Both are gone.
 `mountsRoutes`, `emitsApiDocs`, `emitsModelDocs` or `provides.modelDocs`, and the message names
 the `provides` key that replaces it. A copy whose name is `queries-file`, `entity-file`,
 `routes-file` or a UI generator's name is no longer treated as providing that tier because of its name.
+A copy that keeps a shipped generator's name and declares no `provides` at all still runs, and
+`meta gen` warns, naming the declaration the shipped generator makes.
 
 **What to do.** Re-eject each owned copy (`meta eject <name> --force`; `meta eject --list` shows which
 copies you own) and make your edits again in the new file, or edit the copy to declare

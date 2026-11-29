@@ -249,4 +249,15 @@ class KotlinUuidPrimaryKeyCodegenTest {
         assertTrue("it[NoteTable.id] = java.util.UUID.randomUUID()" in uuid, "a generated uuid key is minted; saw:\n$uuid")
         assertTrue("it[NoteTable.id] = dto.id" !in uuid, "a generated uuid key is never read from the body; saw:\n$uuid")
     }
+
+    @Test fun `TPH subtype create with an assigned key 400s a body that omits it`() {
+        val fixture = uuidTphFixture.replace("\"@generation\": \"uuid\"", "\"@generation\": \"assigned\"")
+        val src = generate(KotlinSpringControllerGenerator(), "kuuid-tph-assigned", fixture,
+            "acme/auth/AuthController.kt")
+        val guard = "if (dto.id == null) issues.add(\"invalid_type\", listOf(\"id\"), \"must not be null\")"
+        assertTrue(guard in src, "a missing assigned key is a 400, not an NPE; saw:\n$src")
+        assertTrue(src.indexOf(guard) < src.indexOf("it[AuthTable.id] = dto.id!!"),
+            "the guard precedes the insert; saw:\n$src")
+        assertTrue("UUID.randomUUID()" !in src, "an assigned uuid key is never minted; saw:\n$src")
+    }
 }

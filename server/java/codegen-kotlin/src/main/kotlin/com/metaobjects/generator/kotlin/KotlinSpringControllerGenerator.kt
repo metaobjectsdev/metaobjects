@@ -1301,6 +1301,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             for ((_, rule) in crossFieldRules) {
                 w.line("if (!($rule)) issues.add(\"custom\", emptyList(), \"a cross-field rule failed\")")
             }
+            // An ASSIGNED key is the caller's, and the union DTO's key property is nullable (the
+            // vanilla create's is not), so a body that omits it is a 400 here, the same
+            // `invalid_type` a missing @required column gets, never a 500 from the insert below.
+            val assignedPk = base.metaFields.any { it.name == pkFieldName && KotlinGenUtil.isAssignedPrimaryKeyField(it) }
+            if (assignedPk) {
+                w.line("if (dto.$pkFieldName == null) issues.add(\"invalid_type\", listOf(\"$pkFieldName\"), \"must not be null\")")
+            }
             w.line("if (!issues.isEmpty()) return@transaction ResponseEntity.badRequest().body(issues.body() as Any)")
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
@@ -1309,9 +1316,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // `@generation: uuid` key minted app-side — see the vanilla create.
             if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkFieldName] = java.util.UUID.randomUUID()")
             // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
-            if (base.metaFields.any { it.name == pkFieldName && KotlinGenUtil.isAssignedPrimaryKeyField(it) }) {
-                w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
-            }
+            if (assignedPk) w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
             // Only what THIS route's subtype may set on create: its effective (base + own)
             // columns, never a readOnly or derived one and never a sibling subtype's column.
             val createNames = st.entity.metaFields

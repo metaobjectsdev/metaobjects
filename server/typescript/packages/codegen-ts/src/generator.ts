@@ -347,6 +347,35 @@ export function removedGeneratorMarkers(g: Generator): string[] {
   return Object.keys(REMOVED_GENERATOR_MARKERS).filter((k) => own[k] !== undefined);
 }
 
+/**
+ * The `provides` key each shipped generator declares, by its name. An owned copy older than the
+ * markers (before 1.0) keeps the name and declares nothing at all, so the fact it should state is
+ * lost without the marker refusal ever seeing it; the runner warns about such a copy by name
+ * ({@link undeclaredProvides}). Held to the shipped generators by `provides-by-name.test.ts`.
+ */
+export const SHIPPED_PROVIDES_BY_NAME: Readonly<Record<string, keyof GeneratorProvides>> = {
+  "entity-file": "entityModule",
+  "queries-file": "queries",
+  names: "names",
+  "report-export": "reportExport",
+  "routes-file": "routes",
+  "routes-file-hono": "routes",
+  "api-docs": "apiDocs",
+  "form-file": "uiTier",
+  "tanstack-query": "uiTier",
+  "tanstack-grid": "uiTier",
+  "tanstack-grid-hook": "uiTier",
+  "angular-form": "uiTier",
+  "angular-grid": "uiTier",
+  "angular-service": "uiTier",
+};
+
+/** The `provides` key `g` carries a shipped generator's name for and does not declare, if any. */
+export function undeclaredProvides(g: Generator): keyof GeneratorProvides | undefined {
+  const key = SHIPPED_PROVIDES_BY_NAME[g.name];
+  return key !== undefined && g.provides?.[key] === undefined ? key : undefined;
+}
+
 export type GeneratorFactory<TOpts = void> = TOpts extends void
   ? () => Generator
   : (opts?: TOpts) => Generator;

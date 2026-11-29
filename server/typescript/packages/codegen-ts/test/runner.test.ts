@@ -182,6 +182,22 @@ describe("runGen — removed generator markers", () => {
     expect(message).toContain("meta eject <generator> --force");
     expect(readdirSync(tmp)).toEqual([]);
   });
+
+  test("warns about a copy with a shipped generator's name and no provides declaration", async () => {
+    const loader = new MetaDataLoader();
+    const { root } = await loader.load([new FileSource(FIXTURE)]);
+    const stale: Generator = {
+      name: "queries-file",
+      generate: perEntity((e) => ({ path: `${e.name}.queries.ts`, content: "// queries" })),
+    };
+    const result = await runGen({
+      config: defineConfig({ outDir: tmp, extStyle: "none", dbImport: "../index", dialect: "sqlite", generators: [stale] }),
+      metadata: root,
+    });
+    const line = result.warnings.find((w) => w.includes('Generator "queries-file"'));
+    expect(line).toContain("`provides.queries`");
+    expect(line).toContain("meta eject queries-file --force");
+  });
 });
 
 describe("runGen — multi-target", () => {
@@ -195,7 +211,8 @@ describe("runGen — multi-target", () => {
       generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "// entity" })),
     };
     const routes: Generator = {
-      name: "routes-file", target: "api",
+      // Not "routes-file": a copy with a shipped name and no `provides` is warned about.
+      name: "api-files", target: "api",
       generate: perEntity((e) => ({ path: `${e.name}.ts`, content: "// routes" })),
     };
 
