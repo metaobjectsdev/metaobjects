@@ -351,7 +351,7 @@ export function removedGeneratorMarkers(g: Generator): string[] {
  * The `provides` key each shipped generator declares, by its name. An owned copy older than the
  * markers (before 1.0) keeps the name and declares nothing at all, so the fact it should state is
  * lost without the marker refusal ever seeing it; the runner warns about such a copy by name
- * ({@link undeclaredProvides}). Held to the shipped generators by `provides-by-name.test.ts`.
+ * ({@link undeclaredProvides}). Held to the shipped generators by `ui-tier-marker-parity.test.ts`.
  */
 export const SHIPPED_PROVIDES_BY_NAME: Readonly<Record<string, keyof GeneratorProvides>> = {
   "entity-file": "entityModule",
