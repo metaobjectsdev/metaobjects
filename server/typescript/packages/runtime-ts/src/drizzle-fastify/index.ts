@@ -63,7 +63,7 @@ export interface CrudRoutesOptions extends WireOptions {
   path: string;
   /** User's Drizzle instance. */
   db: AnyDrizzle;
-  /** Drizzle table const. The helper requires this to have an `id` column. */
+  /** Drizzle table const, carrying the key column (`idColumn`, default `id`). */
   table: AnyTable;
   /**
    * #214 write-through entity — the Drizzle VIEW const to READ through (a
@@ -71,9 +71,15 @@ export interface CrudRoutesOptions extends WireOptions {
    * columns the base table excludes, per #213). When set, list/get and the
    * post-write re-read on create/update SELECT from this view (read-your-writes
    * returns the derived fields), while every WRITE still targets `table`. The
-   * view must expose the same `id` column. Absent → ordinary single-table CRUD.
+   * view must expose the same key column. Absent → ordinary single-table CRUD.
    */
   readView?: AnyTable;
+  /**
+   * The primary-key field the item routes address (`/<path>/:id`), as the table's column
+   * property. Default `"id"`. The generated routes pass it when the key field has another
+   * name (a natural key such as `code`, or `rank`).
+   */
+  idColumn?: string;
   /** Zod schema for create payloads (typically `<Entity>InsertSchema`). */
   insertSchema: ZodTypeAny;
   /** Zod schema for update payloads (typically `<Entity>UpdateSchema`). */
@@ -132,6 +138,11 @@ export interface CrudRoutesOptions extends WireOptions {
 
 const ALL_VERBS: readonly CrudVerb[] = ["list", "get", "create", "update", "delete"];
 
+/** The key column the item routes address (`idColumn`, default `id`). */
+function pkOf(opts: { idColumn?: string }): string {
+  return opts.idColumn ?? "id";
+}
+
 /** The TPH discriminator predicate for this route set, or undefined when the
  *  routes are not subtype-scoped. */
 function discriminatorCond(opts: VerbOptions) {
@@ -173,11 +184,11 @@ async function reReadThroughView(
   writeRow: unknown,
 ): Promise<unknown> {
   if (opts.readView === undefined || writeRow == null) return writeRow;
-  const pk = (writeRow as Record<string, unknown>).id;
+  const pk = (writeRow as Record<string, unknown>)[pkOf(opts)];
   const rows = await opts.db
     .select()
     .from(opts.readView)
-    .where(eq(opts.readView.id, pk))
+    .where(eq(opts.readView[pkOf(opts)], pk))
     .limit(1);
   // Fall back to the write row if the view somehow has no matching row (should
   // not happen for a just-written PK, but never 500 on a successful write).
@@ -242,7 +253,7 @@ export function mountListRoute(opts: VerbOptions): void {
         // pagination + filter scenarios (Postgres otherwise returns rows in an
         // unspecified order).
         if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
-        else if (src.id !== undefined) q = q.orderBy(asc(src.id));
+        else if (src[pkOf(opts)] !== undefined) q = q.orderBy(asc(src[pkOf(opts)]));
         const limit = pageLimit(parsed.limit, opts.pagination);
         q = q.limit(limit);
         if (parsed.offset !== undefined) q = q.offset(parsed.offset);
@@ -252,7 +263,7 @@ export function mountListRoute(opts: VerbOptions): void {
         const limit = pageLimit(parsePageBound(qsParsed, "limit"), opts.pagination);
         const offset = parsePageBound(qsParsed, "offset");
         if (discCond) { q = q.where(discCond); where = discCond; }
-        if (src.id !== undefined) q = q.orderBy(asc(src.id));
+        if (src[pkOf(opts)] !== undefined) q = q.orderBy(asc(src[pkOf(opts)]));
         q = q.limit(limit);
         if (offset !== undefined) q = q.offset(offset);
       }
@@ -289,11 +300,11 @@ export function mountGetRoute(opts: VerbOptions): void {
     const src = readSource(opts);
     // Compare against the PK's real type — a numeric-LOOKING id on a TEXT pk
     // must stay a string ('0123' ≠ '123'), or affinity matches the WRONG row.
-    const idValue = coerceIdForColumn(src.id, id);
+    const idValue = coerceIdForColumn(src[pkOf(opts)], id);
     if (idValue === undefined) {
       return reply.code(400).send({ error: "invalid_id" });
     }
-    const idCond = eq(src.id, idValue);
+    const idCond = eq(src[pkOf(opts)], idValue);
     const row = await firstRow(opts.db, src, discCond ? and(idCond, discCond) : idCond);
     return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
   });
@@ -324,8 +335,8 @@ export function mountCreateRoute(opts: VerbOptions): void {
         // `$returningId()` (AUTO_INCREMENT / `$defaultFn`), then read the row back.
         const [inserted] = (await opts.db.insert(opts.table).values(values).$returningId()) as
           Array<Record<string, unknown> | undefined>;
-        const key = (values as Record<string, unknown>).id ?? inserted?.id;
-        row = key === undefined ? undefined : await firstRow(opts.db, opts.table, eq(opts.table.id, key));
+        const key = (values as Record<string, unknown>)[pkOf(opts)] ?? inserted?.[pkOf(opts)];
+        row = key === undefined ? undefined : await firstRow(opts.db, opts.table, eq(opts.table[pkOf(opts)], key));
       }
     } catch (e) {
       const f = classifyConstraintError(e);
@@ -371,21 +382,21 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     // subtype's route reports another subtype's row.
     if (Object.keys(data).length === 0) {
       const src = readSource(opts);
-      const noopId = coerceIdForColumn(src.id, id);
+      const noopId = coerceIdForColumn(src[pkOf(opts)], id);
       if (noopId === undefined) {
         return reply.code(400).send({ error: "invalid_id" });
       }
-      const noopCond = eq(src.id, noopId);
+      const noopCond = eq(src[pkOf(opts)], noopId);
       const row = await firstRow(opts.db, src, discCond ? and(noopCond, discCond) : noopCond);
       return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
     }
     // Compare against the PK's real type (see mountGetRoute) — a numeric-
     // LOOKING id on a TEXT pk would otherwise UPDATE the wrong row.
-    const idValue = coerceIdForColumn(opts.table.id, id);
+    const idValue = coerceIdForColumn(opts.table[pkOf(opts)], id);
     if (idValue === undefined) {
       return reply.code(400).send({ error: "invalid_id" });
     }
-    const idCond = eq(opts.table.id, idValue);
+    const idCond = eq(opts.table[pkOf(opts)], idValue);
     const cond = discCond ? and(idCond, discCond) : idCond;
     let row: unknown;
     try {
@@ -430,11 +441,11 @@ export function mountDeleteRoute(opts: VerbOptions): void {
     const discCond = discriminatorCond(opts);
     // Compare against the PK's real type (see mountGetRoute) — a numeric-
     // LOOKING id on a TEXT pk would otherwise DELETE the wrong row (data loss).
-    const idValue = coerceIdForColumn(opts.table.id, id);
+    const idValue = coerceIdForColumn(opts.table[pkOf(opts)], id);
     if (idValue === undefined) {
       return reply.code(400).send({ error: "invalid_id" });
     }
-    const idCond = eq(opts.table.id, idValue);
+    const idCond = eq(opts.table[pkOf(opts)], idValue);
     // A child row still referencing this one makes DELETE a 409, not a 500.
     let result: unknown;
     try {
