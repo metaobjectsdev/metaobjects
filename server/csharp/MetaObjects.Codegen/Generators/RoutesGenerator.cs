@@ -265,7 +265,7 @@ public class RoutesGenerator : PerEntityGenerator
             var pkField = entity.Fields().FirstOrDefault(f => f.Name == pkFields[0]);
             if (pkField is not null)
             {
-                pkType = CSharpNaming.ScalarFor(pkField.SubType);
+                pkType = KeyClrType(pkField.SubType);
                 pkProp = CSharpNaming.PropertyName(pkField, ctx.Config);
             }
         }
@@ -700,7 +700,7 @@ public class RoutesGenerator : PerEntityGenerator
                      "emitting polymorphic collection GET only.");
         }
         var pkField = pkFields.Count == 1 ? baseEntity.Fields().FirstOrDefault(f => f.Name == pkFields[0]) : null;
-        var pkType = pkField is not null ? CSharpNaming.ScalarFor(pkField.SubType) : null;
+        var pkType = pkField is not null ? KeyClrType(pkField.SubType) : null;
         var pkProp = pkField is not null ? CSharpNaming.PropertyName(pkField, ctx.Config) : null;
         bool hasItem = pkType is not null;
 
@@ -1180,6 +1180,14 @@ public class RoutesGenerator : PerEntityGenerator
     // The first line of an item handler: the `{id}` route value read as the key's type, or 400 invalid_id
     // (RouteErrors). The handler binds no typed id itself, because ASP.NET Core's binding answers an
     // unparsable one with an empty 400.
+    // The CLR type a route names for the key. The routes file carries no `using System;`, so a
+    // Guid key is spelled out in full (a bare `Guid` fails to compile in the file).
+    private static string KeyClrType(string subType)
+    {
+        var clr = CSharpNaming.ScalarFor(subType);
+        return clr == "Guid" ? "global::System.Guid" : clr!;
+    }
+
     protected virtual void WriteReadId(CsWriter w, string pkType) =>
         w.Line($"if (!RouteErrors.TryReadId<{pkType}>(http, out var id)) return RouteErrors.InvalidId();");
 

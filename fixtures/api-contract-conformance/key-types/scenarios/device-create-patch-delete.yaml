@@ -1,0 +1,66 @@
+name: device-create-patch-delete
+description: >
+  Create with a client-supplied key answers 201, the row reads back, PATCH changes it, DELETE answers 204 and a later GET is 404.
+requests:
+  - id: r1
+    method: POST
+    path: /api/devices
+    body:
+      id: "33333333-3333-4333-8333-333333333333"
+      label: "Sensor C"
+    expect:
+      status: 201
+      body:
+        row:
+          id: "33333333-3333-4333-8333-333333333333"
+          label: "Sensor C"
+  - id: r2
+    method: GET
+    path: /api/devices/33333333-3333-4333-8333-333333333333
+    expect:
+      status: 200
+      body:
+        equals:
+          id: "33333333-3333-4333-8333-333333333333"
+          label: "Sensor C"
+  - id: r3
+    method: PATCH
+    path: /api/devices/33333333-3333-4333-8333-333333333333
+    body:
+      label: "Sensor C renamed"
+    expect:
+      status: 200
+      body:
+        row:
+          id: "33333333-3333-4333-8333-333333333333"
+          label: "Sensor C renamed"
+  - id: r4
+    method: GET
+    path: /api/devices/33333333-3333-4333-8333-333333333333
+    expect:
+      status: 200
+      body:
+        equals:
+          id: "33333333-3333-4333-8333-333333333333"
+          label: "Sensor C renamed"
+  - id: r5
+    method: DELETE
+    path: /api/devices/33333333-3333-4333-8333-333333333333
+    expect:
+      status: 204
+      body:
+        empty: true
+  - id: r6
+    method: GET
+    path: /api/devices/33333333-3333-4333-8333-333333333333
+    expect:
+      status: 404
+      body:
+        error: "not_found"
+  - id: r7
+    method: DELETE
+    path: /api/devices/33333333-3333-4333-8333-333333333333
+    expect:
+      status: 404
+      body:
+        error: "not_found"

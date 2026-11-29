@@ -1,0 +1,11 @@
+name: device-list
+description: >
+  List returns both seeded rows.
+requests:
+  - id: r1
+    method: GET
+    path: /api/devices
+    expect:
+      status: 200
+      body:
+        length: 2

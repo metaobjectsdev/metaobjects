@@ -4,8 +4,8 @@
 //! every scenario), and every scenario's requests are sent to it and checked against what the
 //! scenario expects.
 //!
-//! The Rust lane runs `core` (the root corpus), `write-through`, `secret-fields`, `list-query`
-//! and `rules` with its settings variants. The rest are on [`LEDGER`]: what each needs is a
+//! The Rust lane runs `core` (the root corpus), `write-through`, `secret-fields`, `list-query`,
+//! `key-types` and `rules` with its settings variants. The rest are on [`LEDGER`]: what each needs is a
 //! capability the Rust port does not have yet, and `docs/ports/rust.md` lists the same set.
 
 mod common;
@@ -143,6 +143,32 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
 }
 "#;
 
+const KEY_TYPES_SCHEMA: &str = r#"CREATE TABLE "devices" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "label" TEXT NOT NULL
+);
+CREATE TABLE "countries" (
+    "code" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "levels" (
+    "rank" INTEGER PRIMARY KEY NOT NULL,
+    "title" TEXT NOT NULL
+);
+"#;
+
+const KEY_TYPES_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("devices", &acme_keys_store::device::TABLE),
+    ("countries", &acme_keys_store::country::TABLE),
+    ("levels", &acme_keys_store::level::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_keys_http::router(acme_keys_service::KeysService::<_, ()>::new(pool), ())
+}
+"#;
+
 const RULES_SCHEMA: &str = r#"CREATE TABLE "purchase_requests" (
     "id" INTEGER PRIMARY KEY NOT NULL,
     "title" TEXT NOT NULL,
@@ -251,6 +277,15 @@ fn corpora() -> Vec<Corpus> {
                 "acme_stockroom_service",
                 "acme_stockroom_http",
             ],
+        },
+        Corpus {
+            tag: "key-types",
+            dir: "key-types",
+            config: Some(ROOT_CONFIG),
+            scenarios: "key-types/scenarios",
+            schema: KEY_TYPES_SCHEMA,
+            module: KEY_TYPES_MODULE,
+            crates: &["acme_keys_store", "acme_keys_service", "acme_keys_http"],
         },
         rules("rules", None, "rules/scenarios"),
         rules(

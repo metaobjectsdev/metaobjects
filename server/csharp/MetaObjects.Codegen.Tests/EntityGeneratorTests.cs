@@ -100,6 +100,27 @@ public class EntityGeneratorTests
     }
 
     [Fact]
+    public void Routes_for_a_uuid_key_spell_the_Guid_in_full()
+    {
+        // The routes file carries no `using System;`, so a bare `Guid` would not compile.
+        const string model = """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Device", "children": [
+                { "source.rdb": { "@table": "devices" } },
+                { "field.uuid": { "name": "id" } },
+                { "field.string": { "name": "label", "@required": true } },
+                { "identity.primary": { "@fields": "id", "@generation": "assigned" } }
+              ]}}
+            ]}}
+            """;
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "uuid.json")]);
+        Assert.Empty(r.Errors);
+        var src = Assert.Single(new RoutesGenerator().Generate(Ctx(r.Root))).Content;
+        Assert.Contains("RouteErrors.TryReadId<global::System.Guid>(http, out var id)", src);
+        Assert.DoesNotContain("TryReadId<Guid>", src);
+    }
+
+    [Fact]
     public void Routes_generator_emits_crud_endpoints()
     {
         var ctx = Ctx(Load());

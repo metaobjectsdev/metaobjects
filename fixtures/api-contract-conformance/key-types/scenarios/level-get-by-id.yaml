@@ -1,0 +1,13 @@
+name: level-get-by-id
+description: >
+  GET by the key returns that row.
+requests:
+  - id: r1
+    method: GET
+    path: /api/levels/1
+    expect:
+      status: 200
+      body:
+        equals:
+          rank: 1
+          title: "Bronze"
