@@ -3517,13 +3517,15 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 
 ### Fixed
 
-- **TypeScript: the service generators no longer import an entity module nobody wrote.** When the
-  filter of `serviceFile()`, `serviceRoutesFile()` or `serviceRoutesHonoFile()` admitted an object
-  (a projection, typically) that `entityFile()`'s filter left out, the output imported a module
-  that did not exist (`TS2307`). The run now tells generators which objects the entity-module
-  generator emits; the service generators skip the rest with a warning that names the object and
-  both remedies (widen `entityFile()`'s filter, or narrow the service filter). Owned copies pick it
-  up when re-ejected.
+- **TypeScript: the service, queries and CRUD-route generators no longer import an entity module
+  nobody wrote.** When the filter of `serviceFile()`, `serviceRoutesFile()`,
+  `serviceRoutesHonoFile()`, `queriesFile()`, `routesFile()` or `routesFileHono()` admitted an
+  object (a projection, typically) that `entityFile()`'s filter left out, the output imported a
+  module that did not exist (`TS2307`). The run now knows which objects the entity-module
+  generator emits, and these generators skip the rest with a warning naming the object and both
+  remedies (widen `entityFile()`'s filter, or narrow the other generator's). For the queries and
+  routes the runner applies it to any generator declaring `provides.queries` or `provides.routes`,
+  so an owned copy gets it without a re-eject; an owned service copy picks it up when re-ejected.
 
 - **The first `meta gen` over a 1.2 tree no longer warns that `.gen-state/.hashes` is
   git-ignored.** That run migrates the hash manifest and rewrites `.metaobjects/.gitignore` to

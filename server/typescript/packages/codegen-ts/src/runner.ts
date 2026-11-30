@@ -702,6 +702,33 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
   const entityGen = entityGens[0];
+  // The entity modules this run writes, as the union of the entity-module generators' filters.
+  const entityModuleCovers = (e: MetaObject): boolean => entityGens.some((g) => g.filter?.(e) ?? true);
+  // A generator whose output imports the entity module (the queries and the CRUD routes) covers
+  // only the objects whose module this run writes. One that another generator's filter kept out
+  // (a projection, typically, when `entityFile()` is narrowed to entities) would import a file
+  // nothing writes (`TS2307`), so it is skipped with a warning naming the object and both remedies.
+  // Read here, not in each generator, so an owned copy that declares `provides` gets it too.
+  const skippedForModule = new Set<string>();
+  const matchesFor = (generator: Generator): ((e: MetaObject) => boolean) => {
+    const own = (e: MetaObject): boolean => generator.filter?.(e) ?? true;
+    const p = providesOf(generator);
+    if (entityGens.length === 0 || p.entityModule || (!p.queries && p.routes === undefined)) return own;
+    return (e) => {
+      if (!own(e)) return false;
+      if (entityModuleCovers(e)) return true;
+      const key = `${generator.name} ${e.name}`;
+      if (!skippedForModule.has(key)) {
+        skippedForModule.add(key);
+        warnings.push(
+          `[${generator.name}] skipped "${e.name}": no generator in this run emits its entity module, which ` +
+            `this generator's output imports. Widen the entity-module generator's filter to include it, or ` +
+            `narrow this generator's filter to exclude it.`,
+        );
+      }
+      return false;
+    };
+  };
   const entityModuleTarget = entityGen ? targetOf(entityGen) : targets[DEFAULT_TARGET_NAME]!;
 
   // Refuse before any generator runs: a name two objects claim in the scope it lives in
@@ -997,9 +1024,9 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       entities: safeEntities,
       ...(entityNarrowed && { selected: isSelected }),
       loadedRoot: root,
-      matches: (e) => generator.filter?.(e) ?? true,
+      matches: matchesFor(generator),
       // The run-level fact a service-layer generator reads: the entity modules this run writes.
-      ...(entityGens.length > 0 && { entityModuleCovers: (e: MetaObject) => entityGens.some((g) => g.filter?.(e) ?? true) }),
+      ...(entityGens.length > 0 && { entityModuleCovers }),
       // FR-023 §11.1 item 2 — the SAME `scope` predicate that already narrowed
       // `entities` above, re-exposed for a template that renders once over the
       // WHOLE loaded root (the shared-enums module, so far the only one) rather
