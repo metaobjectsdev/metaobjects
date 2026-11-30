@@ -953,6 +953,15 @@ migrate` never creates, drops, or drift-checks it, and `meta verify --db` report
 *external (declared)*. The two are mutually exclusive. See
 [ADR-0043](../../spec/decisions/ADR-0043-ddl-ownership-escape-valves.md).
 
+**An `@sql` view that selects `*` can drift on Postgres.** Postgres expands `*` when the view
+is created, so the live view keeps the columns its tables had then. The scratch database
+`meta verify --db` compares through expands `*` over every column the tables have now. The report
+shows one changed view (also when the plan behind it is a drop and a create) and names `*` as a
+possible cause. To clear the drift, list the view's columns explicitly, or drop and recreate the
+view by hand. The offline `meta migrate` plans nothing for it. `meta migrate --from-db` makes the
+same comparison and can plan a replace, or a drop and a create, so review that plan before
+`--apply`.
+
 **Removing a column a view reads.** For a view the tool derives, `meta migrate` finds the
 views that read the column and drops and recreates them around the change. Two kinds of view
 are not rewritten, so you edit them yourself:

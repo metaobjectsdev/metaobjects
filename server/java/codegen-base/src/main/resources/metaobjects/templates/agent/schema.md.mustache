@@ -14,7 +14,7 @@ The tables, columns and keys this model declares. Read it before writing a query
 - Change the schema by changing the **metadata** and running `meta migrate`. Never hand-apply SQL to a live database: it drifts from the migration history and collides at the next migrate.
 {{/hasMigrate}}
 {{^hasMigrate}}
-- Change the schema by changing the **metadata** and writing the migration with the project's migration tool, from the schema `meta schema` prints. Never hand-apply SQL to a live database: it drifts from the migration history and collides at the next migration.
+- Change the schema by changing the **metadata** and writing the migration: with `meta migrate` when the project uses it, otherwise with the project's own migration tool, from the schema `meta schema` prints. Never hand-apply SQL to a live database: it drifts from the migration history and collides at the next migration.
 {{/hasMigrate}}
 - `Field` and `Declared` are the METADATA names. Edit those; the column name follows.
 

@@ -106,16 +106,12 @@ public class ExpressionIndexesGenerator : IGenerator
     }
 
     /// <summary>
-    /// The statements, in order. The writer still owns the line breaks: an expression written over
-    /// several lines stays on several lines, each handed to the writer on its own.
+    /// The statements, in order. An expression written over several lines stays on several lines,
+    /// each keeping the indentation its author gave it.
     /// </summary>
     protected virtual void WriteStatements(CsWriter w, IEnumerable<string> statements)
     {
-        foreach (var statement in statements)
-        {
-            using var lines = new StringReader(statement);
-            while (lines.ReadLine() is { } line) w.Line(line);
-        }
+        foreach (var statement in statements) w.Text(statement);
     }
 
     protected static IEnumerable<MetaData> IndexNodes(MetaObject o) =>

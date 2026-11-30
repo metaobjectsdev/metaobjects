@@ -267,13 +267,20 @@ public static class HashManifest
         }
     }
 
-    // The union: the legacy file underneath, then every file in .hashes/ in file-name order (a package file wins).
+    // Every file in .hashes/ in file-name order, or, while a legacy .hashes.json is still present,
+    // that file alone. A write deletes it right after writing the package files, so a .hashes/
+    // beside it is left over from another checkout (the old .gitignore ignores that directory, so
+    // it survives a reset or a branch switch), and its stale hashes would make every file the
+    // committed manifest vouches for read as hand-edited. The next write replaces or removes them.
     private static Loaded ReadAll(string genStateDir)
     {
         var loaded = new Loaded { LegacyPresent = LegacyExists(genStateDir) };
-        if (loaded.LegacyPresent && ReadOne(LegacyPath(genStateDir)) is { } legacy)
-            foreach (var (k, v) in legacy) loaded.Raw[k] = v;
-        if (Directory.Exists(DirPath(genStateDir)))
+        if (loaded.LegacyPresent)
+        {
+            if (ReadOne(LegacyPath(genStateDir)) is { } legacy)
+                foreach (var (k, v) in legacy) loaded.Raw[k] = v;
+        }
+        else if (Directory.Exists(DirPath(genStateDir)))
         {
             var names = Directory.EnumerateFiles(DirPath(genStateDir), "*.json")
                 .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal);

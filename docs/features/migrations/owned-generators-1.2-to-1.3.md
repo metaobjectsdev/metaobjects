@@ -23,8 +23,10 @@ copies you own) and make your edits again in the new file, or edit the copy to d
 
 ## Removed exports
 
-- `formatTs` (a no-op) is no longer exported from `@metaobjectsdev/codegen-ts`. Delete the import
-  from an owned copy; the call did nothing.
+- `formatTs` is no longer exported from `@metaobjectsdev/codegen-ts` or `/engine`: generation runs
+  no formatter (the writer lays out the text, ADR-0063). Replace `await formatTs(text)` with
+  `text`, or call a formatter of your own. A generator you wrote yourself, not only an ejected
+  copy, fails with `formatTs is not a function` until you do.
 - The vendored ts-poet printer (`poet.ts`) and its exports (`code`, `imp`, `joinCode`, `Code` and
   the rest) are removed, and so is the CLI's rewrite of ts-poet imports in ejected copies. Lay out
   output with the code writer (`CodeWriter`, `TsWriter`, ADR-0063), exported from
@@ -32,9 +34,32 @@ copies you own) and make your edits again in the new file, or edit the copy to d
   writer's fragments replace the poet nodes: `frag` and `joinFrags` for `code` and `joinCode`,
   `importName` and `importType` for `imp`, and the `Frag` and `TsImport` types for `Code` and
   `Import`. A copy that imports `ts-poet` or those names does not compile; re-eject it.
-- The queries template's `render*Fn` functions and `schemaInputType` are removed; the template
-  writes each function through the writer. A copy of the `queries` generator that called them
-  does not compile; re-eject it.
+- The entity sub-renderers (`renderZodValidators`, `renderEnumTypeAliases`,
+  `renderValueObjectInterface`, `renderDrizzleSchema` and the rest) return a `Frag`, not a ts-poet
+  `Code`. A `Frag` carries its imports beside its text; `joinFrags` and the writer merge them. A
+  1.2 entity composer that joins the sections with `joinCode(sections).toString()` runs, but each
+  section prints its own imports, so the file declares `import { z } from "zod"` once per section
+  and does not compile (`Identifier 'z' has already been declared`, TS2300). `meta gen` and
+  `meta verify --codegen` parse emitted TypeScript and refuse such a file by name, writing
+  nothing. Compose with `joinFrags(sections, "\n")` and write it with `TsWriter.fragment(...)`, or
+  re-eject `entity`.
+- The queries template's seven primitives and `schemaInputType` are removed; the template writes
+  each function through the writer. Each `render<Verb>Fn` returned a ts-poet `Code`; its
+  replacement writes into the `TsWriter` you pass and returns nothing:
+
+  | 1.2 | 1.3 |
+  |---|---|
+  | `renderFindByIdFn(entity, ctx)` | `writeFindByIdFn(w, entity, ctx, readVar?)` |
+  | `renderListFn` | `writeListFn(w, entity, ctx, readVar?)` |
+  | `renderCreateFn` | `writeCreateFn(w, entity, ctx)` |
+  | `renderInsertPreservingFn` | `writeInsertPreservingFn(w, entity, ctx)` |
+  | `renderUpdateFn` | `writeUpdateFn(w, entity, ctx)` |
+  | `renderDeleteByIdFn` | `writeDeleteByIdFn(w, entity, ctx)` |
+  | `renderReverseFinderFns` | `writeReverseFinderFns(w, entity, fk, ctx, readVar?)` |
+
+  A copy of the `queries` generator that called them fails `meta gen` with `renderFindByIdFn is
+  not a function`. Re-eject it (`meta eject queries --force`) and re-apply your changes; to change
+  one verb's body, write your own function in its place.
 
 ## `meta eject` compares trimmed lines
 

@@ -24,6 +24,8 @@
 //!   (severity: `verify.lifecycle.unreachable`)
 //! * `WARN_TRANSITION_PERMISSION_SHADOWED`: a transition declaring `@permission` or
 //!   `@public: true` that derives no command of its own, so the attribute is never read
+//! * `WARN_DERIVED_COMMAND_BYPASSES_DECLARED`: under `rules.lifecycle.commands: all`, a transition a
+//!   declared command claims also derives a command that skips the declared body
 //! * `WARN_PERMISSION_DERIVED_NAME`: a transition that derives its own command, or an
 //!   operation, with no `@permission` and not `@public` (severity: `rules.permissions.names`)
 //!
@@ -50,6 +52,7 @@ pub const WARN_LIFECYCLE_INITIAL_TERMINAL: &str = "WARN_LIFECYCLE_INITIAL_TERMIN
 pub const WARN_TRANSITION_UNREACHABLE: &str = "WARN_TRANSITION_UNREACHABLE";
 pub const WARN_PERMISSION_DERIVED_NAME: &str = "WARN_PERMISSION_DERIVED_NAME";
 pub const WARN_TRANSITION_PERMISSION_SHADOWED: &str = "WARN_TRANSITION_PERMISSION_SHADOWED";
+pub const WARN_DERIVED_COMMAND_BYPASSES_DECLARED: &str = "WARN_DERIVED_COMMAND_BYPASSES_DECLARED";
 
 const T_API: &str = "api";
 const T_OPERATION: &str = "operation";
@@ -523,6 +526,59 @@ fn check_shadowed_permissions(
     }
 }
 
+/// Under `rules.lifecycle.commands: all` a transition a declared command claims derives a command of
+/// its own as well, which makes the transition without running the declared command's body.
+fn check_derived_bypasses_declared(
+    env: &Env<'_>,
+    root: NodeId,
+    settings: &RulesSettings,
+    out: &mut Vec<Diagnostic>,
+) {
+    if settings.lifecycle_commands != RulesLifecycleCommands::All {
+        return;
+    }
+    let tree = env.tree;
+    let claimed = claimed_transitions(env, root);
+    for entity in command_entities(tree, root) {
+        for t in entity_transitions(tree, entity) {
+            let mut claimers: Vec<String> = Vec::new();
+            for c in claims_on(tree, &claimed, entity, t) {
+                let api = tree
+                    .node(c.op)
+                    .parent
+                    .map(|p| tree.node(p).name.as_str())
+                    .unwrap_or("");
+                let label = format!("{api}.{}", tree.node(c.op).name);
+                if !claimers.contains(&label) {
+                    claimers.push(label);
+                }
+            }
+            if claimers.is_empty() {
+                continue;
+            }
+            let field_name = tree
+                .node(t)
+                .parent
+                .map(|f| tree.node(f).name.as_str())
+                .unwrap_or("");
+            let entity_name = tree.node(entity).name.as_str();
+            let t_name = tree.node(t).name.as_str();
+            out.push(Diagnostic {
+                severity: Severity::Warn,
+                code: WARN_DERIVED_COMMAND_BYPASSES_DECLARED,
+                path: format!("{}.{field_name}.{t_name}", rules_address(tree, entity)),
+                message: format!(
+                    "transition \"{t_name}\" of \"{entity_name}\" is claimed by {}, but rules.lifecycle.commands is \"all\", \
+                     so the derived command \"{entity_name}.{t_name}\" makes the same transition without running {} body. \
+                     Set rules.lifecycle.commands to \"unclaimed\" (the default), or remove the declared command.",
+                    quote_list(&claimers),
+                    if claimers.len() == 1 { "its" } else { "their" },
+                ),
+            });
+        }
+    }
+}
+
 fn check_permission_names(
     env: &Env<'_>,
     root: NodeId,
@@ -613,6 +669,7 @@ pub fn check_rules(
         check_lifecycle(tree, l, settings, &mut diagnostics);
     }
     check_shadowed_permissions(&env, root, settings, &mut diagnostics);
+    check_derived_bypasses_declared(&env, root, settings, &mut diagnostics);
     check_permission_names(&env, root, settings, &mut diagnostics);
     RulesCheckResult {
         diagnostics,

@@ -632,8 +632,8 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         if (!pkg.isEmpty()) w.packageName(pkg);
         w.use("java.util.Map");
         w.line("/**");
-        w.line(" * GENERATED — per-object physical database names for " + shortName + ".");
-        w.line(" */");
+        w.commentLine(" * GENERATED — per-object physical database names for " + shortName + ".");
+        w.commentLine(" */");
         // `abstract`, not `final`: this class is now a base other names classes extend
         // rather than restate. Java inherits static members, so `CouponAuthNames.ID_COLUMN`
         // resolves through the base and every consumption site is unchanged; `abstract`

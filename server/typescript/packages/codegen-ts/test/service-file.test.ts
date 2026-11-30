@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { InMemoryStringSource, loadUris, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
-import { contractTypes, entityFile, queriesFile, serviceFile, serviceRoutesFile, serviceRoutesHonoFile } from "../src/generators/index.js";
+import { apiDocsFile, contractTypes, entityFile, openApiFile, queriesFile, routesFile, routesFileHono, serviceFile, serviceRoutesFile, serviceRoutesHonoFile } from "../src/generators/index.js";
 import { defineConfig, runGen, type OutputLayout } from "../src/index.js";
 import { serviceHonoRoutesName, serviceModelOf, serviceRoutesName, serviceTypeName } from "../src/service-walk.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
@@ -118,6 +118,202 @@ describe("service generators — what they write", () => {
     const files = await gen(root, [entityFile(), contractTypes(), serviceFile({ filter: onlyOrder }), serviceRoutesFile({ filter: onlyOrder })]);
     expect(servicePaths(files).filter((p) => p.includes("Customer"))).toEqual([]);
     expect(files["acme/shop/service/index.ts"]).not.toContain("Customer");
+  });
+
+  test("a projection the entity-module generator's filter excludes is skipped with a warning, never imported", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("service-file-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", outputLayout: "package",
+          generators: [entityFile({ filter: entitiesOnly }), contractTypes({ filter: entitiesOnly }), serviceFile(), serviceRoutesFile(), serviceRoutesHonoFile()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const out = join(dir, "gen");
+      const files = Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([path, content]) => [path.slice(out.length + 1), content]));
+      expect(Object.keys(files).some((p) => p.endsWith("OrderView.ts"))).toBe(false);
+      const service = Object.entries(files).filter(([p]) => p.includes("/service/") || p.includes("/transport/")).map(([, c]) => c).join("\n");
+      expect(service).toContain("Order");
+      expect(service).not.toContain("OrderView");
+      for (const gen of ["service", "service-routes", "service-routes-hono"]) {
+        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"acme::shop::OrderView"') && w.includes("filter"))).toBe(true);
+      }
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("the queries and CRUD routes skip a projection whose entity module is filtered out, never importing it", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("routes-queries-filtered-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", dbImport: "../db",
+          generators: [entityFile({ filter: entitiesOnly }), queriesFile(), routesFile(), routesFileHono()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const rendered = [...(r.rendered ?? new Map<string, string>())];
+      expect(rendered.some(([p]) => p.includes("OrderView"))).toBe(false);
+      expect(rendered.map(([, c]) => c).join("\n")).not.toContain("OrderView");
+      expect(rendered.some(([p]) => p.endsWith("Order.queries.ts"))).toBe(true);
+      for (const gen of ["queries-file", "routes-file", "routes-file-hono"]) {
+        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"acme::shop::OrderView"') && w.includes("filter"))).toBe(true);
+      }
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("the OpenAPI document and the api reference leave out the routes and queries a skipped projection never got", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("docs-skipped-projection-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", dbImport: "../db",
+          targets: { docs: { outDir: "docs" } },
+          generators: [entityFile({ filter: entitiesOnly }), queriesFile(), routesFile(), openApiFile(), apiDocsFile()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const rendered = new Map([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(dir.length + 1), c]));
+      const paths = Object.keys((JSON.parse(rendered.get("gen/openapi.json")!) as { paths: Record<string, unknown> }).paths);
+      expect(paths).toContain("/orders");
+      expect(paths.filter((p) => p.startsWith("/order_views"))).toEqual([]);
+      const reference = rendered.get("docs/api/AGENT-API.md")!;
+      const imported = [...reference.matchAll(/from "\.\/([^"]+\.(?:queries|routes))"/g)].map((m) => `gen/${m[1]}.ts`);
+      expect(imported).toContain("gen/Order.queries.ts");
+      expect(imported.filter((p) => !rendered.has(p))).toEqual([]);
+      expect(reference).not.toContain("/order_views");
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("the api reference names no entity module for a projection whose entity module was filtered out", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("docs-skipped-entity-module-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", dbImport: "../db",
+          targets: { docs: { outDir: "docs" } },
+          generators: [entityFile({ filter: entitiesOnly }), queriesFile(), routesFile(), apiDocsFile()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const rendered = new Map([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(dir.length + 1), c]));
+      expect(rendered.has("gen/Order.ts")).toBe(true);
+      expect(rendered.has("gen/OrderView.ts")).toBe(false);
+      const reference = rendered.get("docs/api/AGENT-API.md")!;
+      // Every module the reference tells a reader to import must be one this run wrote.
+      const imported = [...reference.matchAll(/from "\.\/([^"]+)"/g)].map((m) => `gen/${m[1]}.ts`);
+      expect(imported).toContain("gen/Order.ts");
+      expect(imported.filter((p) => !rendered.has(p))).toEqual([]);
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("two same-named projections in different packages are each warned about by qualified name", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const source = (pkg: string) =>
+      new InMemoryStringSource(
+        JSON.stringify({ "metadata.root": { package: pkg, children: [entity("Order", [], `${pkg.replace("::", "_")}_orders`), view] } }),
+        { id: `${pkg}.json` },
+      );
+    const loaded = await new MetaDataLoader({ strict: true }).load([source("a::shop"), source("b::shop")]);
+    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("skip-warn-qualified-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", outputLayout: "package", dbImport: "../db",
+          generators: [entityFile({ filter: entitiesOnly }), contractTypes({ filter: entitiesOnly }), queriesFile(), serviceFile()],
+        }),
+        metadata: loaded.root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      for (const gen of ["queries-file", "service"]) {
+        for (const key of ["a::shop::OrderView", "b::shop::OrderView"]) {
+          expect(r.warnings.filter((w) => w.includes(`[${gen}]`) && w.includes(`"${key}"`))).toHaveLength(1);
+        }
+      }
+    } finally {
+      removeTree(dir);
+    }
   });
 
   test("a relative runtimeImport (an owned copy) is resolved from the file, one folder below the package", async () => {

@@ -21,6 +21,8 @@ export const WRITER_ERRORS = {
   importConflict: "ERR_WRITER_IMPORT_CONFLICT",
   /** A piece the writer does not know how to print. */
   unknownPiece: "ERR_WRITER_UNKNOWN_PIECE",
+  /** `line()`, `open()` or `close()` was handed text that starts with a space or tab. */
+  leadingWhitespace: "ERR_WRITER_LEADING_WHITESPACE",
 } as const;
 export type WriterErrorCode = (typeof WRITER_ERRORS)[keyof typeof WRITER_ERRORS];
 
@@ -100,10 +102,11 @@ export class CodeWriter {
   /**
    * One line at the current indent. The parts are concatenated; when the line does not fit
    * the width, the LAST non-empty list in it is printed one item per line. A line whose
-   * text is empty is a blank-line request.
+   * text is empty is a blank-line request. Text that starts with whitespace is
+   * `ERR_WRITER_LEADING_WHITESPACE`: indentation comes only from open blocks.
    */
   line(...parts: readonly unknown[]): this {
-    return this.put(this.piece(parts));
+    return this.put(this.unindented(this.piece(parts), "line"));
   }
 
   /** Ask for one blank line before whatever is written next. Requests never stack. */
@@ -114,12 +117,12 @@ export class CodeWriter {
 
   /** Write the line that opens a block, then indent. */
   open(...parts: readonly unknown[]): this {
-    return this.openPiece(this.piece(parts));
+    return this.openPiece(this.unindented(this.piece(parts), "open"));
   }
 
   /** Dedent, then write the line that closes the block. */
   close(...parts: readonly unknown[]): this {
-    return this.closePiece(this.piece(parts));
+    return this.closePiece(this.unindented(this.piece(parts), "close"));
   }
 
   /** `open(head)`, the body, then `close(tail)`: the indent cannot be left unbalanced. */
@@ -215,6 +218,21 @@ export class CodeWriter {
    */
   protected breakAt(piece: Piece): [string, Group, string] | undefined {
     return lastGroup(piece);
+  }
+
+  /**
+   * Refuse text a caller indented itself: the writer adds the indent, so a pre-indented piece
+   * would land one level too deep beside its siblings, silently.
+   */
+  protected unindented(piece: Piece, what: string): Piece {
+    const raw = flat(piece);
+    if (raw.startsWith(" ") || raw.startsWith("\t")) {
+      throw new WriterError(
+        WRITER_ERRORS.leadingWhitespace,
+        `${what}() text starts with whitespace; pass it without indentation, the writer indents it from the open blocks: ${JSON.stringify(raw)}`,
+      );
+    }
+    return piece;
   }
 
   protected openPiece(piece: Piece): this {

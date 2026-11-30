@@ -1,6 +1,6 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import { CodeWriter } from "./writer/code-writer.js";
-import { docSample, legacyMemberLines } from "./writer/ts-writer.js";
+import { docSample, legacyMemberLines, TsWriter } from "./writer/ts-writer.js";
 
 /**
  * The five CRUD verbs a generated routes file can mount.
@@ -182,7 +182,7 @@ export function exposeLine(verbs: readonly CrudVerb[] | undefined, indent: strin
  * lines to `TsWriter.doc`.
  */
 export function authSeamJsDoc(opts: Parameters<typeof authSeamDoc>[0]): string {
-  const w = new CodeWriter();
-  for (const l of authSeamDoc(opts)) w.line(l === "" ? " *" : ` * ${l}`);
+  const w = new TsWriter();
+  for (const l of authSeamDoc(opts)) w.commentLine(l === "" ? " *" : ` * ${l}`);
   return w.toString().trimEnd();
 }

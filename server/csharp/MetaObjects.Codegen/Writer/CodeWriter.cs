@@ -25,6 +25,8 @@ public static class WriterErrors
     public const string NewlineInLine = "ERR_WRITER_NEWLINE_IN_LINE";
     /// <summary>One local name imported from two different places.</summary>
     public const string ImportConflict = "ERR_WRITER_IMPORT_CONFLICT";
+    /// <summary><c>Line()</c>, <c>Open()</c> or <c>Close()</c> was handed text that starts with a space or tab.</summary>
+    public const string LeadingWhitespace = "ERR_WRITER_LEADING_WHITESPACE";
 }
 
 /// <summary>A writer error: one of the <see cref="WriterErrors"/> codes and a message for people.</summary>
@@ -161,9 +163,10 @@ public class CodeWriter
     /// <summary>
     /// One line at the current indent. The parts are concatenated; when the line does not fit the
     /// width, the LAST non-empty list in it is printed one item per line. A line whose text is empty
-    /// is a blank-line request.
+    /// is a blank-line request. Text that starts with whitespace is <c>ERR_WRITER_LEADING_WHITESPACE</c>:
+    /// indentation comes only from open blocks.
     /// </summary>
-    public CodeWriter Line(params Piece[] parts) => Put(Piece.Seq(parts));
+    public CodeWriter Line(params Piece[] parts) => Put(Unindented(Piece.Seq(parts), "Line"));
 
     /// <summary>Ask for one blank line before whatever is written next. Requests never stack.</summary>
     public CodeWriter Blank()
@@ -173,10 +176,10 @@ public class CodeWriter
     }
 
     /// <summary>Write the line that opens a block, then indent.</summary>
-    public CodeWriter Open(params Piece[] parts) => OpenPiece(Piece.Seq(parts));
+    public CodeWriter Open(params Piece[] parts) => OpenPiece(Unindented(Piece.Seq(parts), "Open"));
 
     /// <summary>Dedent, then write the line that closes the block.</summary>
-    public CodeWriter Close(params Piece[] parts) => ClosePiece(Piece.Seq(parts));
+    public CodeWriter Close(params Piece[] parts) => ClosePiece(Unindented(Piece.Seq(parts), "Close"));
 
     /// <summary>
     /// <c>Open(head)</c>, then (on dispose) <c>Close(tail)</c>: the indent cannot be left
@@ -236,6 +239,20 @@ public class CodeWriter
     /// after; or null to print the line as it is. The default is the line's LAST non-empty list.
     /// </summary>
     protected virtual (string Before, Group List, string After)? BreakAt(Piece piece) => LastGroup(piece);
+
+    /// <summary>
+    /// Refuse text a caller indented itself: the writer adds the indent, so a pre-indented piece
+    /// would land one level too deep beside its siblings, silently.
+    /// </summary>
+    protected static Piece Unindented(Piece piece, string what)
+    {
+        var raw = piece.Flat();
+        if (raw.Length > 0 && (raw[0] == ' ' || raw[0] == '\t'))
+            throw new WriterException(
+                WriterErrors.LeadingWhitespace,
+                $"{what}() text starts with whitespace; pass it without indentation, the writer indents it from the open blocks: \"{raw}\"");
+        return piece;
+    }
 
     protected CodeWriter OpenPiece(Piece piece)
     {

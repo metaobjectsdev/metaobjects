@@ -309,6 +309,9 @@ export interface ApiModelContext {
    *  mounts only its own verbs, so each surface documents the same subset. A surface left
    *  out means every verb, which documents byte-identically to before. */
   expose?: RoutesExpose;
+  /** Does the run write this object's entity module? The query helpers import it, so an object
+   *  the run leaves out gets none documented. Absent ⇒ every object is covered. */
+  entityModuleCovers?: (entity: MetaObject) => boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +341,12 @@ export function buildApiModel(root: MetaRoot, ctx: ApiModelContext): ApiModel {
   // every symbol documents is the derived one. `generatableObjects` is the same swap
   // `runGen` hands the generators, so the units are the objects code was emitted for.
   for (const obj of generatableObjects(root.objects(), root)) {
-    units.push(buildEntityUnit(obj, pkCtx, root, layout, relationMap, includeHono, surfaces, apiPrefix, expose));
+    // An object whose entity module no generator in this run emits has neither that module
+    // nor the query helpers built on it, so the reference must not tell readers to import
+    // either (the runner skips its queries and routes for the same reason).
+    const covered = ctx.entityModuleCovers?.(obj) ?? true;
+    const objSurfaces = { ...surfaces, entity: surfaces.entity && covered, queries: surfaces.queries && covered };
+    units.push(buildEntityUnit(obj, pkCtx, root, layout, relationMap, includeHono, objSurfaces, apiPrefix, expose));
   }
 
   for (const tmpl of templateOutputs(root)) {
@@ -1303,6 +1311,7 @@ export function buildApiModelForRun(ctx: GenContext): ApiModel {
     // The verbs the routes generators actually mount (`expose`), so a page never lists a
     // route the project does not serve.
     ...(ctx.config.routesExpose !== undefined && { expose: ctx.config.routesExpose }),
+    ...(ctx.entityModuleCovers !== undefined && { entityModuleCovers: ctx.entityModuleCovers }),
     apiPrefix: ctx.renderContext?.apiPrefix ?? "",
     ...(ctx.renderContext?.pkMap !== undefined && { pkMap: ctx.renderContext.pkMap }),
   });

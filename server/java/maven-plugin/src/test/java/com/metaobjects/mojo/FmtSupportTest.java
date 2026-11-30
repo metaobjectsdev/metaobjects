@@ -85,6 +85,27 @@ public class FmtSupportTest {
     }
 
     @Test
+    public void metadataTextThatReadsLikeAStringifiedObjectIsStillFormatted() throws IOException {
+        Path base = dir.resolve("meta.base.json");
+        Files.writeString(base, MESSY_WIDGET.replace("A widget", "Fixes the [object Object] label bug"),
+            StandardCharsets.UTF_8);
+        MetaDataLoader baseline = loadBaseline(base, false);
+
+        FmtSupport.RunResult result = FmtSupport.run(
+            baseline,
+            List.of(base),
+            List.of(base),
+            List.of(),
+            () -> freshLoader(false),
+            loaderName -> freshLoader(false),
+            /* check = */ false);
+
+        assertEquals(1, result.files.size());
+        assertEquals(FmtSupport.Status.FORMATTED, result.files.get(0).status);
+        assertTrue(Files.readString(base).contains("\"Fixes the [object Object] label bug\""));
+    }
+
+    @Test
     public void anUnsafeCandidateIsNeverWritten() throws IOException {
         Path base = dir.resolve("meta.base.json");
         byte[] before = Files.readAllBytes(base);

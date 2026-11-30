@@ -6,7 +6,7 @@ import {
   DOC_ATTR_SEE_ALSO,
   DOC_ATTR_TITLE,
 } from "@metaobjectsdev/metadata";
-import { CodeWriter } from "../writer/code-writer.js";
+import { TsWriter } from "../writer/ts-writer.js";
 
 export interface DocAttrs {
   description?: string;
@@ -60,8 +60,8 @@ export function jsDocLines(attrs: DocAttrs): string[] {
 }
 
 /** Write a node's JSDoc block (nothing when it has no doc attrs), one line at a time. */
-export function writeDocsFor(w: CodeWriter, node: { attr: (n: string) => unknown }): void {
-  for (const l of jsDocLines(readDocAttrs(node))) w.line(l);
+export function writeDocsFor(w: TsWriter, node: { attr: (n: string) => unknown }): void {
+  for (const l of jsDocLines(readDocAttrs(node))) w.commentLine(l);
 }
 
 /**
@@ -69,8 +69,8 @@ export function writeDocsFor(w: CodeWriter, node: { attr: (n: string) => unknown
  * with no final line break. Returns "" if no relevant attrs are set.
  */
 export function renderJsDocBlock(attrs: DocAttrs): string {
-  const w = new CodeWriter();
-  for (const l of jsDocLines(attrs)) w.line(l);
+  const w = new TsWriter();
+  for (const l of jsDocLines(attrs)) w.commentLine(l);
   return w.toString().trimEnd();
 }
 

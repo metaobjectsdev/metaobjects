@@ -205,3 +205,20 @@ describe("a read does not migrate", () => {
     expect(existsSync(dirOf())).toBe(false);
   });
 });
+
+describe("a committed legacy manifest beats a stale .hashes/", () => {
+  // The old .gitignore ignores .hashes/, so one written by another checkout's run survives a
+  // reset and a branch switch beside the committed .hashes.json. Its hashes must not count.
+  test("entries come from .hashes.json alone, and the migrating write replaces the stale files", () => {
+    writeFileSync(join(state, ".hashes.json"), JSON.stringify({ "gen/Order.ts": "committed" }));
+    mkdirSync(dirOf(), { recursive: true });
+    writeFileSync(join(dirOf(), "acme.shop.json"), JSON.stringify({ "gen/Order.ts": "stale", "gen/Gone.ts": "stale" }));
+    const st = readManifestState(state);
+    expect(st.entries).toEqual({ "gen/Order.ts": "committed" });
+    expect(listGeneratedPaths(state)).toEqual(["gen/Order.ts"]);
+    writeManifestFiles(state, st.entries, st, INDEX);
+    expect(existsSync(join(state, ".hashes.json"))).toBe(false);
+    const all = Object.assign({}, ...files().map((f) => read(f) as Record<string, unknown>));
+    expect(all).toEqual({ "gen/Order.ts": "committed" });
+  });
+});

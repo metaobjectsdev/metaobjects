@@ -245,8 +245,8 @@ public class SpringRenderHelperGenerator extends MultiFileDirectGeneratorBase<Me
         if (!outPkg.isEmpty()) w.packageName(outPkg);
         w.line("/** Typed render helper for the `" + templateShort + "` template." + template.getSubType()
             + ". Wraps the render() engine; the payload field tree is");
-        w.line(" *  baked into the RenderRequest so render()'s runtime drift check matches the");
-        w.line(" *  build-time gate enforced when this file was generated. */");
+        w.commentLine(" *  baked into the RenderRequest so render()'s runtime drift check matches the");
+        w.commentLine(" *  build-time gate enforced when this file was generated. */");
         try (var cls = w.block("public final class " + helperClass + " {")) {
             w.line("private " + helperClass + "() { /* no instances */ }");
             w.blank();

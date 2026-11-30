@@ -19,7 +19,11 @@ shipped) sees no change: its `defaultLimit` and `maxLimit` apply as before.
 | `meta verify` or `dotnet meta verify --codegen` advises `unbounded-list-pages` | the advisory is gone: the lists are bounded |
 | C#: `?limit=abc` or `?offset=-1` is ignored | it is `400 pagination.invalid_value`, as it already was with `api.pagination` set |
 
-The generated TanStack list hooks are not affected: the grid hook always sends a `limit`.
+**The generated TanStack list hooks are affected unless the caller passes a `limit`.** The grid hook always
+sends one, so a grid pages as before. The plural list hooks (`useOrders(filter?)`, `useWidgetSummaries()`)
+build the query string from the filter they are given, so a call with no `limit` now gets 50 rows: a screen
+that listed a whole table that way (a picker, an editor that loads every child) shows the first 50. Pass
+`limit` in the filter (`useOrders({ limit: 500 })`), page with `offset`, or raise the project's default below.
 
 **An owned runtime copy** (copied by `meta eject routes` or `meta eject routes-hono`) keeps the behaviour of the copy you took. Take a
 fresh copy with `meta eject routes --force` (or `routes-hono`) to get the default, or change `pageLimit` in your

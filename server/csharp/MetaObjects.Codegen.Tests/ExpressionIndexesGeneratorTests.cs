@@ -46,6 +46,24 @@ public sealed class ExpressionIndexesGeneratorTests
     }
 
     [Fact]
+    public void A_multi_line_expression_keeps_its_authors_indentation()
+    {
+        var sql = Sql("""
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Account", "children": [
+                { "source.rdb": { "@table": "accounts" } },
+                { "field.long":   { "name": "id" } },
+                { "field.long":   { "name": "tenantId" } },
+                { "field.string": { "name": "email", "@maxLength": 80 } },
+                { "identity.primary": { "@fields": "id" } },
+                { "index.lookup": { "name": "ix_accounts_email_tenant", "@expr": "lower(email),\n  coalesce(tenant_id, 0)" } }
+              ] } }
+            ] } }
+            """);
+        Assert.Contains("CREATE INDEX IF NOT EXISTS \"ix_accounts_email_tenant\" ON \"accounts\" (lower(email),\n  coalesce(tenant_id, 0));\n", sql);
+    }
+
+    [Fact]
     public void An_expression_index_an_abstract_base_declares_is_written_on_the_concrete_table()
     {
         // The layered shape: the abstract base emits nothing, so the index is the child's, resolving.

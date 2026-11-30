@@ -123,9 +123,9 @@ public class CsWriter : CodeWriter
     /// The text is written as given, so it carries any XML escaping it needs.</summary>
     public CsWriter DocSummary(params string[] lines)
     {
-        Line("/// <summary>");
-        foreach (var l in lines) Line(l.Length == 0 ? "///" : "/// " + l);
-        Line("/// </summary>");
+        Put("/// <summary>");
+        foreach (var l in lines) Put(l.Length == 0 ? "///" : "/// " + l);
+        Put("/// </summary>");
         return this;
     }
 

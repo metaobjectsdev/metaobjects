@@ -256,10 +256,10 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         w.use("java.util.Map");
         w.use("java.util.Set");
         w.line("/**");
-        w.line(" * GENERATED — per-entity FR-009 filter allowlist for " + shortName + ".");
-        w.line(" * FIELDS lists the filterable field names; OPS_BY_FIELD constrains the");
-        w.line(" * operator vocabulary for each field by its subtype.");
-        w.line(" */");
+        w.commentLine(" * GENERATED — per-entity FR-009 filter allowlist for " + shortName + ".");
+        w.commentLine(" * FIELDS lists the filterable field names; OPS_BY_FIELD constrains the");
+        w.commentLine(" * operator vocabulary for each field by its subtype.");
+        w.commentLine(" */");
         try (var cls = w.block("public final class " + className + " {")) {
             // FIELDS — the field-name set. Use Set.of() for the empty + small cases.
             w.line("public static final Set<String> FIELDS = Set.of(" + quotedList(opsByField.keySet()) + ");");

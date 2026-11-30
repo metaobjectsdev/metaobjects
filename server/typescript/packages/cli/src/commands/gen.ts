@@ -48,6 +48,7 @@ import {
   clearStoredFingerprint, computeGenInputs, decideGenSkip, keyFor, withModel, writeStoredFingerprint, type GenInputs,
 } from "../lib/gen-fingerprint.js";
 import { GEN_CONFIG_FILE } from "../lib/gen-collection.js";
+import { emittedTypeScriptProblems } from "../lib/emitted-ts-parse-check.js";
 
 /**
  * Print a load failure with everything the loader's ADR-0009 envelope carried — the stable
@@ -171,7 +172,10 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   // machine that did not generate the output. Silent unless it is ignored. Keyed on
   // projectRoot, not cwd, for the same reason its neighbour is — the manifest belongs to
   // whichever directory `resolveCollection` decided the metadata lives in.
-  advise(warnIfManifestIgnored(projectRoot));
+  // Asked AFTER the run's own writes (or on the skip path, where nothing is written): the first 1.3 run
+  // over a 1.2 tree migrates the manifest and rewrites `.metaobjects/.gitignore` to un-ignore it, so a
+  // check made up front reported a rule this very run had just removed.
+  const adviseManifestIgnored = (): void => advise(warnIfManifestIgnored(projectRoot));
   // Owned generator copies that are the shipped reference, unchanged: they miss every later fix.
   // Says nothing when the project owns none, and never affects the exit code.
   const stockNotice = await stockCopyNotice(projectRoot).catch(() => undefined);
@@ -260,6 +264,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   if (skipInputs !== undefined && genMaySkip(flags)) {
     const verdict = decideGenSkip(skipInputs);
     if (verdict.skip) {
+      adviseManifestIgnored();
       await reportGenSkip(fmt, verdict.recorded.length, warnings);
       return 0;
     }
@@ -321,6 +326,8 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
       config: forgeConfig,
       metadata,
       projectRoot,
+      // Emitted TypeScript must parse before any of it is written (the same check verify runs).
+      checkEmitted: (files) => emittedTypeScriptProblems(files, projectRoot),
       // The COMPOSED catalog, so the requires / api-framework gates can see the react
       // and tanstack entries too. codegen-ts only knows its own slice.
       catalog,
@@ -368,6 +375,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   }
 
   for (const w of result.warnings) { log.warn(w); warnings.push(w); }
+  adviseManifestIgnored();
 
   // Requirements the project declares (its own and the inherited ones it keeps, as the
   // requirement-tests generator itself walks them) and nothing that tests them: say which line

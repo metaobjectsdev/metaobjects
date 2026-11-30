@@ -725,3 +725,38 @@ defaults to `false`. `modelBaseUrl` still works if you publish model pages elsew
 wrote under the `docs` target, list `docsSiteFile()`, and run `meta gen`. `mermaid-er`'s removal
 message now points at `docs-site` too. An owned copy from `meta eject docs` no longer loads; delete
 it and `codegen/generators/docs*`.
+
+## Since 1.3.0: `generateSite()` is removed
+
+**What breaks.** `@metaobjectsdev/docs-site` no longer exports `generateSite({ sourceDirs, ... })`,
+the classic site's builder, which loaded the model itself. A script that called it fails with
+`generateSite is not a function` (or `has no exported member 'generateSite'` under `tsc`).
+
+**To upgrade.** Prefer `docsSiteFile()` in `metaobjects.config.ts`, which `meta gen` runs and
+`meta verify --codegen` gates. A script that must build the site itself does the three steps the
+old builder did inside: load the model, build the docs view, and write the explorer. Pass
+`output: "static"` for a page per object, which is the old site's shape; the default (`"app"`)
+writes one browser app over the model.
+
+```ts
+import { composeRegistry, coreProviders, MetaDataLoader, buildDocsView } from "@metaobjectsdev/metadata";
+import { DirectorySource } from "@metaobjectsdev/metadata/core";
+import { generateExplorerSite, readPromptTexts } from "@metaobjectsdev/docs-site";
+
+const sourceDirs = ["metaobjects"];
+// Add the provider packs the project registers (its `providers`) beside the core ones.
+const registry = composeRegistry([...coreProviders /*, ...packProviders */], { validate: true });
+const { root } = await new MetaDataLoader({ registry }).load(sourceDirs.map((d) => new DirectorySource(d)));
+const view = buildDocsView({ root });
+generateExplorerSite({
+  view,
+  outDir: "site",
+  title: "My model",
+  output: "static",
+  texts: readPromptTexts(view, ["templates", ...sourceDirs]),
+});
+```
+
+`buildDocsView` also takes `verify` (the parsed `meta verify --format json` output, for the
+requirement ledger) and `manifest` (the merged `.gen-state/.hashes/` entries, for each object's
+generated files); without them those panels are empty.

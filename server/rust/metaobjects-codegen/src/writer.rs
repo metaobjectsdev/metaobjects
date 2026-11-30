@@ -25,6 +25,8 @@ pub const ERR_WRITER_UNBALANCED_CLOSE: &str = "ERR_WRITER_UNBALANCED_CLOSE";
 pub const ERR_WRITER_UNCLOSED_BLOCK: &str = "ERR_WRITER_UNCLOSED_BLOCK";
 /// `line()` was handed text containing a line break.
 pub const ERR_WRITER_NEWLINE_IN_LINE: &str = "ERR_WRITER_NEWLINE_IN_LINE";
+/// `line()`, `open()` or `close()` was handed text that starts with a space or tab.
+pub const ERR_WRITER_LEADING_WHITESPACE: &str = "ERR_WRITER_LEADING_WHITESPACE";
 
 /// The width a generated Rust line may reach before its last list breaks.
 pub const RUST_WIDTH: usize = 100;
@@ -418,10 +420,13 @@ impl CodeWriter {
 
     /// One line at the current indent. When the line does not fit the width, the LAST
     /// non-empty list in it is printed one item per line. A line whose text is empty is a
-    /// blank-line request.
+    /// blank-line request. Text that starts with whitespace is `ERR_WRITER_LEADING_WHITESPACE`:
+    /// indentation comes only from open blocks.
     pub fn line(&mut self, piece: impl Into<Piece>) -> &mut Self {
         let piece = piece.into();
-        self.put(&piece);
+        if self.unindented(&piece, "line") {
+            self.put(&piece);
+        }
         self
     }
 
@@ -436,14 +441,18 @@ impl CodeWriter {
     /// Write the line that opens a block, then indent.
     pub fn open(&mut self, piece: impl Into<Piece>) -> &mut Self {
         let piece = piece.into();
-        self.open_piece(&piece);
+        if self.unindented(&piece, "open") {
+            self.open_piece(&piece);
+        }
         self
     }
 
     /// Dedent, then write the line that closes the block.
     pub fn close(&mut self, piece: impl Into<Piece>) -> &mut Self {
         let piece = piece.into();
-        self.close_piece(&piece);
+        if self.unindented(&piece, "close") {
+            self.close_piece(&piece);
+        }
         self
     }
 
@@ -641,6 +650,25 @@ impl CodeWriter {
         if self.error.is_none() {
             self.error = Some(WriterError { code, message });
         }
+    }
+
+    /// False (and the error recorded) when the text starts with whitespace: the writer adds the
+    /// indent, so a pre-indented piece would land one level too deep beside its siblings.
+    fn unindented(&mut self, piece: &Piece, what: &str) -> bool {
+        if self.error.is_some() {
+            return false;
+        }
+        let raw = flat(piece);
+        if raw.starts_with([' ', '\t']) {
+            self.fail(
+                ERR_WRITER_LEADING_WHITESPACE,
+                format!(
+                    "{what}() text starts with whitespace; pass it without indentation, the writer indents it from the open blocks: {raw:?}"
+                ),
+            );
+            return false;
+        }
+        true
     }
 
     fn open_piece(&mut self, piece: &Piece) {

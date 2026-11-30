@@ -152,6 +152,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
         // not, and a selection whose output depended on generator order produced a WARN and
         // a green build. Opening the run here is what makes the check reach a real build.
         try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginRun()) {
+            if (loader != null) run.readModelText(loader.getRoot());
             if (genStateDir != null) {
                 run.configureManifest(genStateDir, projectRoot);
                 run.placeBy(placementOf(loader));

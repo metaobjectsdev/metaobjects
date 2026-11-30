@@ -1,6 +1,6 @@
-import { isMetaObject, type MetaData, type MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaObject } from "@metaobjectsdev/metadata";
 import type { EmittedFile, GenContext, Generator } from "../generator.js";
-import { serviceModelOf, serviceRenderContext } from "../service-walk.js";
+import { serviceMatcher, serviceModelOf, serviceRenderContext } from "../service-walk.js";
 import { renderHonoTransport } from "../templates/service-file.js";
 
 /**
@@ -24,7 +24,7 @@ export function serviceRoutesHonoFile(opts?: ServiceRoutesHonoFileOpts): Generat
   const generator: Generator = {
     name: "service-routes-hono",
     generate: (ctx: GenContext): EmittedFile[] => {
-      const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj) && (ctx.selected?.(obj) ?? true);
+      const matches = serviceMatcher(ctx, "service-routes-hono");
       const model = serviceModelOf(ctx.loadedRoot, { matches });
       if (model.length === 0) return [];
       const rc = serviceRenderContext(ctx, "service-routes-hono", opts?.runtimeImport);

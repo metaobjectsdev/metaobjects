@@ -137,7 +137,8 @@ class PyWriter(CodeWriter):
         written as ``\\\\`` and ``\"\"\"`` in the text is escaped, and so is a double quote that
         would end a one-line docstring."""
         for ln in self._doc_lines(lines, len(self._prefix())):
-            self.line(ln)
+            # _put, not line(): a docstring line keeps the text's own indentation.
+            self._put(ln)
         return self
 
     def module_doc(self, *lines: str) -> "PyWriter":
@@ -187,7 +188,7 @@ class PyWriter(CodeWriter):
     def write_header(self, w: CodeWriter) -> None:
         """The ``header(...)`` lines, as given."""
         for ln in self._head:
-            w.line(ln)
+            w._put(ln)  # as given: a header line is never re-indented or refused
 
     def write_imports(self, w: CodeWriter) -> None:
         """Every collected import, one blank line between the ``__future__`` import, the

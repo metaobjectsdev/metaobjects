@@ -180,6 +180,19 @@ the decision, except on Java and Kotlin for a file the manifest has no record of
   warning, not a build failure. The full rule is in
   [own-your-codegen.md](own-your-codegen.md#hand-edits-and-the-hash-manifest-every-port).
 
+**Emitted text is checked before anything is written or compared**, in `gen` and in every
+`verify` mode that runs codegen. A failure names the file. In TypeScript, Python and Rust the
+run then writes none of its files. C#, Java and Kotlin check file by file, so the refused file is
+not written:
+
+- **Every port** refuses output that carries `[object Object]`, an object turned into text
+  (`ERR_GEN_STRINGIFIED_OBJECT`). The exact quoted literal `"[object Object]"` is allowed, and
+  so is any output when a string value in the model carries the marker itself.
+- **TypeScript** (the `meta` CLI) refuses a `.ts`, `.tsx`, `.mts` or `.cts` file that does not
+  parse (declaration files are not checked). It does not type-check. A caller of `runGen()` gets
+  this check only when it passes `checkEmitted`.
+- **Python** refuses a `.py` file that does not compile.
+
 ## 8. Bind metadata → native types at build time, never runtime reflection
 
 Resolving an object's native class/module from its FQN happens in **generated code**

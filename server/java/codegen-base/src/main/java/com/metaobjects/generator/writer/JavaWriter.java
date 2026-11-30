@@ -132,12 +132,22 @@ public class JavaWriter extends CodeWriter {
     for (String l : lines) safe.add(l.replace("*/", "*&#47;"));
     String one = "/** " + safe.get(0) + " */";
     if (safe.size() == 1 && fits(one)) {
-      line(one);
+      put(one);
       return this;
     }
-    line("/**");
-    for (String l : safe) line(l.isEmpty() ? " *" : " * " + l);
-    line(" */");
+    // put, not line(): the {@code  * } lines of a Javadoc start with whitespace by design.
+    put("/**");
+    for (String l : safe) put(l.isEmpty() ? " *" : " * " + l);
+    put(" */");
+    return this;
+  }
+
+  /**
+   * One line inside a block comment, such as {@code  * text}: it starts with whitespace by design,
+   * and the writer still indents it from the open blocks. {@link #line} refuses such text.
+   */
+  public JavaWriter commentLine(Object... parts) {
+    put(piece(Arrays.asList(parts)));
     return this;
   }
 
@@ -163,7 +173,8 @@ public class JavaWriter extends CodeWriter {
 
   /** The {@link #header} lines, as given. */
   protected void writeHeader(CodeWriter w) {
-    for (String l : headLines) w.line(l);
+    // put, not line(): a header line is written as given, even one that starts with whitespace.
+    for (String l : headLines) w.put(l);
   }
 
   /** The {@code package} line, when one was set. */

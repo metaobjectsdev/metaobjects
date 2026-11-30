@@ -102,3 +102,45 @@ export function firstViewSqlDifference(
   };
   return { expected: excerpt(e), actual: excerpt(a) };
 }
+
+/**
+ * Where the select list ends in a normalized body: its first `FROM` outside parentheses and
+ * quotes, so the `FROM` in `EXTRACT(YEAR FROM x)` or in a subquery does not end it.
+ */
+function selectListEnd(s: string): number {
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i] as string;
+    if (ch === "'" || ch === '"' || ch === "`") {
+      let j = i + 1;
+      while (j < s.length) {
+        if (s[j] === ch) {
+          if (s[j + 1] === ch) { j += 2; continue; }
+          break;
+        }
+        j++;
+      }
+      i = j;
+    } else if (ch === "(") {
+      depth++;
+    } else if (ch === ")") {
+      if (depth > 0) depth--;
+    } else if (depth === 0 && /\s/.test(ch) && /^from\b/i.test(s.slice(i + 1, i + 6))) {
+      return i;
+    }
+  }
+  return s.length;
+}
+
+/**
+ * Do two view definitions first differ inside their select lists, before either one's first top-level
+ * `FROM`? `false` when they are equal.
+ */
+export function firstViewSqlDifferenceInSelectList(expected: string, actual: string): boolean {
+  const e = normalizeViewSql(expected);
+  const a = normalizeViewSql(actual);
+  if (e === a) return false;
+  let i = 0;
+  while (i < e.length && i < a.length && e[i] === a[i]) i++;
+  return i <= selectListEnd(e) && i <= selectListEnd(a);
+}

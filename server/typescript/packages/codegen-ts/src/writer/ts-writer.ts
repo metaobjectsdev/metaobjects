@@ -157,7 +157,7 @@ export class TsWriter extends CodeWriter {
    * `}).superRefine((row, ctx) => {` or `} else {`.
    */
   reopen(...parts: readonly unknown[]): this {
-    const p = this.piece(parts);
+    const p = this.unindented(this.piece(parts), "reopen");
     this.closePiece(p);
     this.openers.push(flat(p).trim());
     this.atBlockStart = true;
@@ -170,15 +170,24 @@ export class TsWriter extends CodeWriter {
     return this;
   }
 
+  /**
+   * One line inside a block comment, such as ` * text`: it starts with whitespace by design, and
+   * the writer still indents it from the open blocks. `line()` refuses such text.
+   */
+  commentLine(...parts: readonly unknown[]): this {
+    return this.put(this.piece(parts));
+  }
+
   /** A doc comment: one line when it fits, otherwise a block with one ` * ` line per entry. */
   doc(...lines: readonly string[]): this {
     if (lines.length === 0) return this;
     const safe = lines.map((l) => l.replaceAll("*/", "*\\/"));
     const one = `/** ${safe[0]} */`;
-    if (safe.length === 1 && this.fits(one)) return this.line(one);
-    this.line("/**");
-    for (const l of safe) this.line(l === "" ? " *" : ` * ${l}`);
-    return this.line(" */");
+    // put, not line(): the ` * ` lines of a doc comment start with whitespace by design.
+    if (safe.length === 1 && this.fits(one)) return this.put(one);
+    this.put("/**");
+    for (const l of safe) this.put(l === "" ? " *" : ` * ${l}`);
+    return this.put(" */");
   }
 
   /** A fragment, possibly many lines: its imports are collected, its text re-indented. */
@@ -222,7 +231,11 @@ export class TsWriter extends CodeWriter {
 
   /** The `header(...)` lines, as given. */
   protected writeHeader(w: CodeWriter): void {
-    for (const l of this.headLines) w.line(l);
+    // verbatim, not line(): a header line is written as given, even one that starts with whitespace.
+    for (const l of this.headLines) {
+      if (l.trim() === "") w.blank();
+      else w.verbatim(l);
+    }
   }
 
   /** Every collected import, one module at a time in `orderModules` order. */

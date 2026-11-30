@@ -16,6 +16,8 @@ public class WriterException extends RuntimeException {
   public static final String IMPORT_CONFLICT = "ERR_WRITER_IMPORT_CONFLICT";
   /** A piece the writer does not know how to print. */
   public static final String UNKNOWN_PIECE = "ERR_WRITER_UNKNOWN_PIECE";
+  /** {@code line()}, {@code open()} or {@code close()} was handed text that starts with a space or tab. */
+  public static final String LEADING_WHITESPACE = "ERR_WRITER_LEADING_WHITESPACE";
 
   private final String code;
 

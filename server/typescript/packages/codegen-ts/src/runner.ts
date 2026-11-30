@@ -64,6 +64,24 @@ function isNestedIn(path: string, dir: string): boolean {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
+
+/** What JavaScript writes for an object turned into text without a `toString` of its own. */
+const STRINGIFIED_OBJECT = "[object Object]";
+/** {@link STRINGIFIED_OBJECT} anywhere but as the exact quoted string literal. */
+const STRINGIFIED_OBJECT_RE = /(?<!")\[object Object\](?!")/;
+
+/**
+ * True when a string value the model declares contains `text`, so output carrying it may be
+ * the model's own prose (an `@description`, a requirement counterexample). Walks every node's
+ * own attrs (ADR-0039: each node is visited, so an inherited value is read on its declaring node).
+ */
+function modelMentions(node: MetaData, text: string): boolean {
+  for (const value of node.ownAttrs().values()) {
+    if ((typeof value === "string" ? value : (JSON.stringify(value) ?? "")).includes(text)) return true;
+  }
+  return node.ownChildren().some((child) => modelMentions(child, text));
+}
+
 export interface RunGenOpts {
   config: MetaobjectsGenConfig;
   metadata: MetaData;
@@ -152,6 +170,16 @@ export interface RunGenOpts {
    * option explicitly) can omit this with no behavior change elsewhere.
    */
   sourceFiles?: readonly string[];
+  /**
+   * Checks every file this run emitted before any of it is written or compared, and returns
+   * one problem per file that fails (empty when all pass). A non-empty result fails the run
+   * and writes nothing. The CLI passes a parse check of emitted TypeScript
+   * (`emittedTypeScriptProblems`), because neither the three-way merge, the zero-write regen
+   * nor `verify --codegen` reads the output as code: a generator that emits text that does
+   * not parse passed all three. codegen-ts carries no parser at runtime, so the caller that
+   * has one supplies it.
+   */
+  checkEmitted?: (files: readonly { fullPath: string; content: string; generatedBy: string }[]) => string[];
   /**
    * The collection's metadata source directories, with each dependency artifact's directory,
    * threaded onto `GenContext.sourceRoots` for a generator that runs a loader of its own over
@@ -668,10 +696,15 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   for (const g of config.generators) targetOf(g);
   // An owned copy from 1.2 or earlier declares what it provides through markers 1.3.0 removed.
   // Run as it is, the fact would be silently lost (the api reference, `agent/ui.md` and the
-  // cross-target imports read `provides` alone), so it is refused by name instead.
+  // cross-target imports read `provides` alone), so it is refused by name instead. Every such
+  // generator is named in the one refusal: an estate with several owned copies would otherwise
+  // find them one failed run at a time.
+  const markerRefusals = config.generators
+    .map((g) => ({ name: g.name, markers: removedGeneratorMarkers(g) }))
+    .filter((r) => r.markers.length > 0)
+    .map((r) => removedMarkersMessage(r.name, r.markers));
+  if (markerRefusals.length > 0) throw new Error(markerRefusals.join(" "));
   for (const g of config.generators) {
-    const markers = removedGeneratorMarkers(g);
-    if (markers.length > 0) throw new Error(removedMarkersMessage(g.name, markers));
     // Older still: a copy with a shipped generator's name and no declaration at all. It runs,
     // so this warns rather than refuses, but the fact it should state is otherwise lost silently.
     const missing = undeclaredProvides(g);
@@ -685,7 +718,35 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     }
   }
 
-  const entityGen = config.generators.find((g) => providesOf(g).entityModule === true);
+  const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
+  const entityGen = entityGens[0];
+  // The entity modules this run writes, as the union of the entity-module generators' filters.
+  const entityModuleCovers = (e: MetaObject): boolean => entityGens.some((g) => g.filter?.(e) ?? true);
+  // A generator whose output imports the entity module (the queries and the CRUD routes) covers
+  // only the objects whose module this run writes. One that another generator's filter kept out
+  // (a projection, typically, when `entityFile()` is narrowed to entities) would import a file
+  // nothing writes (`TS2307`), so it is skipped with a warning naming the object and both remedies.
+  // Read here, not in each generator, so an owned copy that declares `provides` gets it too.
+  const skippedForModule = new Set<string>();
+  const matchesFor = (generator: Generator): ((e: MetaObject) => boolean) => {
+    const own = (e: MetaObject): boolean => generator.filter?.(e) ?? true;
+    const p = providesOf(generator);
+    if (entityGens.length === 0 || p.entityModule || (!p.queries && p.routes === undefined)) return own;
+    return (e) => {
+      if (!own(e)) return false;
+      if (entityModuleCovers(e)) return true;
+      const key = `${generator.name} ${e.resolutionKey()}`;
+      if (!skippedForModule.has(key)) {
+        skippedForModule.add(key);
+        warnings.push(
+          `[${generator.name}] skipped "${e.resolutionKey()}": no generator in this run emits its entity module, which ` +
+            `this generator's output imports. Widen the entity-module generator's filter to include it, or ` +
+            `narrow this generator's filter to exclude it.`,
+        );
+      }
+      return false;
+    };
+  };
   const entityModuleTarget = entityGen ? targetOf(entityGen) : targets[DEFAULT_TARGET_NAME]!;
 
   // Refuse before any generator runs: a name two objects claim in the scope it lives in
@@ -748,7 +809,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   // The `expose` option each routes surface was built with, so the api reference lists only
   // the verbs the routes files mount. Run-scoped, read off the whole declared list.
-  const routesExpose = runRoutesExpose(config.generators);
+  const routesExpose = runRoutesExpose(config.generators, entityGens.length > 0 ? entityModuleCovers : undefined);
 
   // Per-target scoping for the report-export generator: the routes import `./<Report>.export`
   // relative to themselves, so the module must land in the route file's own target.
@@ -981,7 +1042,9 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       entities: safeEntities,
       ...(entityNarrowed && { selected: isSelected }),
       loadedRoot: root,
-      matches: (e) => generator.filter?.(e) ?? true,
+      matches: matchesFor(generator),
+      // The run-level fact a service-layer generator reads: the entity modules this run writes.
+      ...(entityGens.length > 0 && { entityModuleCovers }),
       // FR-023 §11.1 item 2 — the SAME `scope` predicate that already narrowed
       // `entities` above, re-exposed for a template that renders once over the
       // WHOLE loaded root (the shared-enums module, so far the only one) rather
@@ -1138,6 +1201,38 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     for (const { generator, own } of checked) {
       const problems = generator.checkRunOutput!({ own, read });
       if (problems.length > 0) throw new Error(`[${generator.name}] ${problems.join("; ")}`);
+    }
+  }
+
+  // 4c. Text a generator built by stringifying an object (a template literal or `+` over a
+  // fragment, a writer piece or a model node) reads `[object Object]` where the code should be.
+  // It compiles often enough to slip through, so it is refused by name here, before the write,
+  // in gen and in verify alike. Written as the exact string literal `"[object Object]"` it is
+  // code on purpose (an emitted query-string encoder mirroring JavaScript's), so that is allowed,
+  // and so is the marker when a string value in the model carries it (prose copied into output).
+  const stringified = emitted.filter((f) => STRINGIFIED_OBJECT_RE.test(f.content));
+  if (stringified.length > 0 && !modelMentions(root, STRINGIFIED_OBJECT)) {
+    const named = stringified.map((f) => `${projectRoot === undefined ? f.fullPath : relative(projectRoot, f.fullPath)} (generator "${f.generatedBy}")`);
+    throw new Error(
+      `ERR_GEN_STRINGIFIED_OBJECT: generated output contains "${STRINGIFIED_OBJECT}", which no string in the model ` +
+        `carries, so none of this run's ` +
+        `files were written: ${named.join("; ")}. A generator turned an object into text, most often a ` +
+        `fragment (Frag) put in a template literal, joined or added to a string. Splice it into frag(...) ` +
+        `or write it with a TsWriter (w.line(..., f), w.fragment(f)) instead.`,
+    );
+  }
+
+  // 4d. The caller's check of the emitted text (`checkEmitted`): before the write, so a file
+  // that does not parse is never written, merged or recorded, and `verify --codegen` (a dry
+  // run through here) fails on it instead of reporting the tree in sync.
+  if (opts.checkEmitted !== undefined) {
+    const problems = opts.checkEmitted(emitted);
+    if (problems.length > 0) {
+      throw new Error(
+        `generated code does not parse, so none of this run's files were written: ${problems.join("; ")}. ` +
+          `An owned generator copied in 1.2 or earlier may be composing engine fragments with ts-poet ` +
+          `(joinCode), which repeats each fragment's imports; see CHANGELOG "Upgrading from 1.2.0".`,
+      );
     }
   }
 

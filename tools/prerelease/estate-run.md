@@ -26,7 +26,7 @@ modification time; the check sees only files git reports, so a gitignored path i
 "Multi-module JVM estates" below), then runs the drift gate, your build, your tests and your database commands.
 A command you do not pass is reported `skipped`, never `passed`. However the run ended, including a
 `link` that failed partway, it puts the estate back on the commit it started on: it unlinks, then runs
-`git reset --hard` and `git clean -fd`. That deletes every untracked file in the estate, the regenerated
+`git reset --hard` and `git clean -fd`, then puts the ignored files under each `.metaobjects/.gen-state` back as they were before link. That deletes every untracked file in the estate, the regenerated
 output included, so the estate must start clean and `--report` must name a file outside it (a path
 inside the estate is refused). `--keep-linked` skips the restore and leaves the link and the
 regenerated tree in place. `--no-link` skips link and unlink but still restores the estate. `--help`
@@ -34,6 +34,13 @@ lists the flags. The default install, generation, verify and version-read comman
 are in the `case` block of `estate-run.sh`; `--install-cmd`, `--gen-cmd`, `--verify-cmd` and
 `--versions-cmd` override them. Rust has no estate path: a Rust consumer pins the commit
 (`docs/features/prerelease.md`, "Rust").
+
+A Java, Python or C# estate can carry TypeScript packages too: a web client, or a build step that
+runs `meta gen` and `meta verify` through `bun install --frozen-lockfile`. The link repins every
+`package.json` that names an `@metaobjectsdev/*` package, so before the port's own install the
+script runs a step "install (TypeScript packages)": one unfrozen install per lockfile root, in that
+root's package manager (`bun`, `pnpm`, `yarn`, or `npm` where there is no lockfile). Without it the
+estate's first frozen install fails with "lockfile had changes, but lockfile is frozen".
 
 ### Multi-module JVM estates
 

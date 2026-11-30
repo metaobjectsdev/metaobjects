@@ -272,7 +272,7 @@ npm install
 and to get back off it:
 
 ```bash
-tools/prerelease/prerelease-link.sh unlink        # --to defaults to the current npm `latest`
+tools/prerelease/prerelease-link.sh unlink        # --to defaults to the pins link found; with no record, the npm `latest`
 npm install
 ```
 

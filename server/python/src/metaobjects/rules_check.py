@@ -17,6 +17,8 @@ Checks, in the order they are reported:
 * ``WARN_LIFECYCLE_INITIAL_TERMINAL``: the initial state is one no transition leaves
 * ``WARN_TRANSITION_UNREACHABLE``: a transition whose every @from state is unreachable
   (severity: ``verify.lifecycle.unreachable``)
+* ``WARN_DERIVED_COMMAND_BYPASSES_DECLARED``: under ``rules.lifecycle.commands: all``, a transition a
+  declared command claims also derives a command that skips the declared body (always a warning).
 * ``WARN_TRANSITION_PERMISSION_SHADOWED``: a transition declaring @permission or @public: true
   that derives no command of its own, so the attribute is never read (always a warning)
 * ``WARN_PERMISSION_DERIVED_NAME``: a transition that derives its own command, or an
@@ -63,6 +65,7 @@ WARN_LIFECYCLE_INITIAL_TERMINAL = "WARN_LIFECYCLE_INITIAL_TERMINAL"
 WARN_TRANSITION_UNREACHABLE = "WARN_TRANSITION_UNREACHABLE"
 WARN_PERMISSION_DERIVED_NAME = "WARN_PERMISSION_DERIVED_NAME"
 WARN_TRANSITION_PERMISSION_SHADOWED = "WARN_TRANSITION_PERMISSION_SHADOWED"
+WARN_DERIVED_COMMAND_BYPASSES_DECLARED = "WARN_DERIVED_COMMAND_BYPASSES_DECLARED"
 
 
 @dataclass(frozen=True)
@@ -282,6 +285,35 @@ def _check_shadowed_permissions(root: MetaData, settings: RulesSettings, out: li
         ))
 
 
+def _check_derived_bypasses_declared(root: MetaData, settings: RulesSettings, out: list[Diagnostic]) -> None:
+    """Under ``rules.lifecycle.commands: all`` a transition a declared command claims derives a command
+    of its own as well, which makes the transition without running the declared command's body."""
+    if settings.lifecycle_commands != "all":
+        return
+    claimed = _claimed_transitions(root)
+    for entity in _command_entities(root):
+        for t in entity_transitions(entity):
+            claimers = list(dict.fromkeys(
+                f"{c.op.parent.name if c.op.parent is not None else ''}.{c.op.name}"
+                for c in _claims_on(claimed, entity, t)
+            ))
+            if not claimers:
+                continue
+            field_name = t.parent.name if t.parent is not None else ""
+            their = "its" if len(claimers) == 1 else "their"
+            out.append(Diagnostic(
+                severity=SEVERITY_WARN,
+                code=WARN_DERIVED_COMMAND_BYPASSES_DECLARED,
+                path=f"{rules_address(entity)}.{field_name}.{t.name}",
+                message=(
+                    f'transition "{t.name}" of "{entity.name}" is claimed by {_quote_list(claimers)}, '
+                    f'but rules.lifecycle.commands is "all", so the derived command "{entity.name}.{t.name}" '
+                    f"makes the same transition without running {their} body. "
+                    'Set rules.lifecycle.commands to "unclaimed" (the default), or remove the declared command.'
+                ),
+            ))
+
+
 def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[Diagnostic]) -> None:
     if settings.permission_names == "derive":
         return
@@ -335,6 +367,7 @@ def check_rules(root: MetaData, settings: RulesSettings) -> RulesCheckResult:
     for l in lifecycles:
         _check_lifecycle(l, settings, diagnostics)
     _check_shadowed_permissions(root, settings, diagnostics)
+    _check_derived_bypasses_declared(root, settings, diagnostics)
     _check_permission_names(root, settings, diagnostics)
     return RulesCheckResult(
         diagnostics=diagnostics,

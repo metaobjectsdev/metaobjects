@@ -84,3 +84,24 @@ export function assembleChangelog(changelog, fragments) {
   const entries = fragments.map((f) => f.text.replace(/\s+$/, "")).join("\n\n");
   return `${head}\n${entries}\n\n${rest}`;
 }
+
+/**
+ * Why a release candidate of `version` must not be cut yet, or `null`. A candidate is what
+ * adopters upgrade against with the CHANGELOG's upgrade list open, so when `## [<version>]` was
+ * prepared ahead of the cut, fragments still in `changelog.d/` are changes (and `Upgrading:`
+ * paragraphs) that list does not carry. Fold them in first.
+ * @param {string} changelog the CHANGELOG.md text
+ * @param {string} version the base version the candidate is of, e.g. `1.3.0`
+ * @param {{ name: string }[]} fragments
+ * @returns {string | null}
+ */
+export function unfoldedFragmentsProblem(changelog, version, fragments) {
+  if (fragments.length === 0) return null;
+  if (!changelog.includes(`\n## [${version}]`)) return null;
+  return (
+    `CHANGELOG.md has a prepared [${version}] section and ${fragments.length} fragment(s) in ` +
+    `${FRAGMENT_DIR}/ are not folded into it (${fragments.map((f) => f.name).join(", ")}). ` +
+    `Fold them in (node scripts/changelog-fragments.mjs --assemble, then move each entry into the ` +
+    `section and each Upgrading: paragraph into its upgrade list) before cutting a candidate.`
+  );
+}

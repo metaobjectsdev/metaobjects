@@ -119,12 +119,12 @@ function docBlock(w: TsWriter, value: string, first = " * "): void {
   value
     .replace(/\*\//g, "* /")
     .split(/\r\n?|\n/)
-    .forEach((line, n) => w.line(n === 0 ? first : " * ", line));
+    .forEach((line, n) => w.commentLine(n === 0 ? first : " * ", line));
 }
 
 function writeClaims(w: TsWriter, targets: readonly ResolvedClaim[]): void {
   if (targets.length === 0) {
-    w.line(" *   (none — this requirement names no model nodes)");
+    w.commentLine(" *   (none — this requirement names no model nodes)");
     return;
   }
   for (const t of targets) docBlock(w, `${t.ref}  (${t.concern})`, " *   - ");
@@ -135,7 +135,7 @@ function writeGap(w: TsWriter, a: RequirementTestArgs): void {
   if (a.disposition === undefined && tracked.length === 0) return;
   const decided = a.disposition ?? "undecided";
   const refs = tracked.length > 0 ? ` — ${tracked.join(", ")}` : "";
-  w.line(" *");
+  w.commentLine(" *");
   docBlock(w, `Known gap: ${decided}${refs}`);
 }
 
@@ -166,13 +166,13 @@ export function renderRequirementTest(a: RequirementTestArgs): string {
   w.blank();
   w.line("/**");
   docBlock(w, a.statement);
-  w.line(" *");
+  w.commentLine(" *");
   docBlock(w, `Counterexample: ${a.counterexample}`);
   writeGap(w, a);
-  w.line(" *");
-  w.line(" * Claims:");
+  w.commentLine(" *");
+  w.commentLine(" * Claims:");
   writeClaims(w, a.targets);
-  w.line(" */");
+  w.commentLine(" */");
   w.block(`${runner}("${testName}", () => {`, () => {
     // A `live` or `partial` stub asserts FAILURE until someone writes the real
     // assertion over it. `expect.unreachable` names the requirement in the failure

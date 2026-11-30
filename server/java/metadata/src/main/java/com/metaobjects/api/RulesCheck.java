@@ -52,6 +52,7 @@ public final class RulesCheck {
     public static final String WARN_TRANSITION_UNREACHABLE = "WARN_TRANSITION_UNREACHABLE";
     public static final String WARN_PERMISSION_DERIVED_NAME = "WARN_PERMISSION_DERIVED_NAME";
     public static final String WARN_TRANSITION_PERMISSION_SHADOWED = "WARN_TRANSITION_PERMISSION_SHADOWED";
+    public static final String WARN_DERIVED_COMMAND_BYPASSES_DECLARED = "WARN_DERIVED_COMMAND_BYPASSES_DECLARED";
 
     /** What the model declares, for the line {@code verify} prints. */
     public record Summary(int operations, int lifecycles, int transitions) {}
@@ -247,6 +248,30 @@ public final class RulesCheck {
         }
     }
 
+    /**
+     * Under {@code rules.lifecycle.commands: all} a transition a declared command claims derives a
+     * command of its own as well, which makes the transition without running the declared command's body.
+     */
+    private static void checkDerivedBypassesDeclared(MetaRoot root, RulesSettings settings, List<Diagnostic> out) {
+        if (settings.lifecycleCommands() != RulesSettings.LifecycleCommands.ALL) return;
+        Map<MetaData, List<Claim>> claimed = claimedTransitions(root);
+        for (MetaData entity : commandEntities(root)) {
+            for (MetaData t : Lifecycles.entityTransitions(entity)) {
+                Set<String> claimers = new java.util.LinkedHashSet<>();
+                for (Claim c : claimsOn(claimed, entity, t)) {
+                    claimers.add((c.op().getParent() == null ? "" : c.op().getParent().getShortName()) + "." + c.op().getShortName());
+                }
+                if (claimers.isEmpty()) continue;
+                out.add(new Diagnostic(Severity.WARN, WARN_DERIVED_COMMAND_BYPASSES_DECLARED,
+                    rulesAddress(entity) + "." + (t.getParent() == null ? "" : t.getParent().getShortName()) + "." + t.getShortName(),
+                    "transition \"" + t.getShortName() + "\" of \"" + entity.getShortName() + "\" is claimed by " + quoteList(claimers)
+                        + ", but rules.lifecycle.commands is \"all\", so the derived command \"" + entity.getShortName() + "." + t.getShortName()
+                        + "\" makes the same transition without running " + (claimers.size() == 1 ? "its" : "their")
+                        + " body. Set rules.lifecycle.commands to \"unclaimed\" (the default), or remove the declared command."));
+            }
+        }
+    }
+
     private static void checkPermissionNames(MetaRoot root, RulesSettings settings, List<Diagnostic> out) {
         if (settings.permissionNames() == RulesSettings.PermissionNames.DERIVE) return;
         Severity severity = settings.permissionNames() == RulesSettings.PermissionNames.REQUIRE ? Severity.ERROR : Severity.WARN;
@@ -287,6 +312,7 @@ public final class RulesCheck {
         List<Diagnostic> diagnostics = new ArrayList<>();
         for (Lifecycle l : lifecycles) checkLifecycle(l, settings, diagnostics);
         checkShadowedPermissions(root, settings, diagnostics);
+        checkDerivedBypassesDeclared(root, settings, diagnostics);
         checkPermissionNames(root, settings, diagnostics);
         int transitions = 0;
         for (Lifecycle l : lifecycles) transitions += l.transitions().size();

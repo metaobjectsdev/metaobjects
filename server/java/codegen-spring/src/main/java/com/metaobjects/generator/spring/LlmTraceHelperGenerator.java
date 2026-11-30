@@ -206,13 +206,13 @@ public class LlmTraceHelperGenerator extends MultiFileDirectGeneratorBase<MetaOb
         w.header("// GENERATED — DO NOT EDIT — LLM-trace helper for object.entity `" + entity.getName() + "`");
         if (!pkg.isEmpty()) w.packageName(pkg);
         w.line("/**");
-        w.line(" * Typed LLM-trace helper for {@code " + shortName + "}.");
-        w.line(" *");
-        w.line(" * <p>Extracts the typed response VO from {@code input.llmResponseText()} and");
-        w.line(" * persists ONE trace row (base envelope + raw I/O + typed voRequest/voResponse)");
-        w.line(" * via the supplied recorder. The render-call-record helper is intentionally");
-        w.line(" * not emitted (BYO vendor-neutral caller; Java LlmClient seam not ported).</p>");
-        w.line(" */");
+        w.commentLine(" * Typed LLM-trace helper for {@code " + shortName + "}.");
+        w.commentLine(" *");
+        w.commentLine(" * <p>Extracts the typed response VO from {@code input.llmResponseText()} and");
+        w.commentLine(" * persists ONE trace row (base envelope + raw I/O + typed voRequest/voResponse)");
+        w.commentLine(" * via the supplied recorder. The render-call-record helper is intentionally");
+        w.commentLine(" * not emitted (BYO vendor-neutral caller; Java LlmClient seam not ported).</p>");
+        w.commentLine(" */");
         try (var cls = w.block("public final class " + helperClass + " {")) {
             w.line("private " + helperClass + "() { /* no instances */ }");
             w.blank();
@@ -242,14 +242,14 @@ public class LlmTraceHelperGenerator extends MultiFileDirectGeneratorBase<MetaOb
     protected void writeRecordMethod(SpringJavaWriter w, MetaObject entity, MetaObject responseVo, String shortName,
                                      String resultClass, String fnName, String formatEnum) {
         w.line("/**");
-        w.line(" * Record a single {@code " + shortName + "} LLM call: extract the response VO and persist a");
-        w.line(" * trace row via {@code recorder} regardless of whether extraction succeeded.");
-        w.line(" *");
-        w.line(" * @param loader   the loader the trace + response MetaObjects resolve against");
-        w.line(" * @param recorder the never-throwing write-side seam (Slice-1 OMDB recorder)");
-        w.line(" * @param input    the LLM call fields; {@code llmRequest()} is the typed request payload,");
-        w.line(" *                 threaded through as voRequest and JSON-stringified into the raw column");
-        w.line(" */");
+        w.commentLine(" * Record a single {@code " + shortName + "} LLM call: extract the response VO and persist a");
+        w.commentLine(" * trace row via {@code recorder} regardless of whether extraction succeeded.");
+        w.commentLine(" *");
+        w.commentLine(" * @param loader   the loader the trace + response MetaObjects resolve against");
+        w.commentLine(" * @param recorder the never-throwing write-side seam (Slice-1 OMDB recorder)");
+        w.commentLine(" * @param input    the LLM call fields; {@code llmRequest()} is the typed request payload,");
+        w.commentLine(" *                 threaded through as voRequest and JSON-stringified into the raw column");
+        w.commentLine(" */");
         w.line("public static " + resultClass + " " + fnName + "(");
         w.continuation(LOADER_FQN + " loader,");
         w.continuation(RECORDER_FQN + " recorder,");

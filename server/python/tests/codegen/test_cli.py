@@ -289,8 +289,11 @@ def test_verify_codegen_clean_for_a_py_emitting_spec(tmp_path: Path) -> None:
     know about. (A spec emitting any OTHER extension hit the opposite failure: it was
     not compared at all. Both are covered here.)"""
     root = _spec_project(tmp_path, spec_name=None)
+    # A .py output is held to compiling (gen refuses one that does not), so the template
+    # renders Python.
+    (root / "templates" / "service.mustache").write_text("class {{name}}Service:\n    pass\n")
     (root / "template-spec.json").write_text(
-        '{"generators": [{"name": "svc", "template": "entity", '
+        '{"generators": [{"name": "svc", "template": "service", '
         '"scope": "perEntity", "outputPattern": "{name}Service.py"}]}'
     )
     out = root / "out"
@@ -300,6 +303,24 @@ def test_verify_codegen_clean_for_a_py_emitting_spec(tmp_path: Path) -> None:
     rc = main(as_config(["verify", "--codegen", "--generators", GEN_SUITE, str(root / "meta"), "--out", str(out),
                "--templates-root", str(root / "templates")]))
     assert rc == 0, "the reported `extra:` false-conviction is back"
+
+
+def test_gen_refuses_a_py_emitting_spec_whose_output_does_not_compile(
+    tmp_path: Path, capsys
+) -> None:
+    """A template-spec output named .py is Python, so it is compiled like every other
+    emitted module: one that does not compile fails the run and is not written."""
+    root = _spec_project(tmp_path, spec_name=None)
+    (root / "template-spec.json").write_text(
+        '{"generators": [{"name": "svc", "template": "entity", '
+        '"scope": "perEntity", "outputPattern": "{name}Service.py"}]}'
+    )
+    out = root / "out"
+    rc = main(as_config(["gen", "--generators", GEN_SUITE, str(root / "meta"), "--out", str(out),
+               "--templates", str(root / "templates")]))
+    assert rc == 1
+    assert "generated Python does not compile" in capsys.readouterr().err
+    assert not (out / "ProductService.py").exists()
 
 
 def test_verify_codegen_ignores_a_file_it_never_wrote(tmp_path: Path) -> None:

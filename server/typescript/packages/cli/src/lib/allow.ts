@@ -119,6 +119,12 @@ function withViewReason(name: string, reason: ViewChangeReason | undefined): str
   return reason === undefined ? name : `${name} (${viewReasonText(reason)})`;
 }
 
+const STAR_HINT =
+  "the view selects `*`, which Postgres expanded when the view was created, so a table it reads may have gained " +
+  "columns since; to clear the drift, list the view's columns explicitly, or drop and recreate the view by hand " +
+  "(offline meta migrate plans nothing for it; meta migrate --from-db compares through the shadow database and " +
+  "can plan a replace, or a drop and create, so review that plan before --apply)";
+
 function viewReasonText(r: ViewChangeReason): string {
   switch (r.kind) {
     case "missing": return "declared by the metadata, not in the database";
@@ -129,7 +135,8 @@ function viewReasonText(r: ViewChangeReason): string {
         : r.firstDifference !== undefined
           ? `definition text differs: metadata «${r.firstDifference.expected}» vs database «${r.firstDifference.actual}»`
           : "definition text differs";
-      return recreatedAround(what, r.tables);
+      const cause = r.starExpansion === true ? `; ${STAR_HINT}` : "";
+      return `${recreatedAround(what, r.tables)}${cause}`;
     }
     case "unfingerprinted":
       return recreatedAround(

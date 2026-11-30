@@ -584,15 +584,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendRedactor(w, shortName, creds, strips)
 
         w.line("/**")
-        w.line(" * GENERATED — REST controller for ${shortName} entity. Implements the cross-port API contract.")
-        w.line(" *")
+        w.commentLine(" * GENERATED — REST controller for ${shortName} entity. Implements the cross-port API contract.")
+        w.commentLine(" *")
         // No `/**` glob in the example: Kotlin NESTS block comments, so a `/*` inside this
         // KDoc would open a comment that never closes and the file would not compile.
-        w.line(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
-        w.line(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
-        w.line(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
-        w.line(" * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.")
-        w.line(" */")
+        w.commentLine(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
+        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
+        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
+        w.commentLine(" * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.")
+        w.commentLine(" */")
         w.line("@RestController")
         w.line("@RequestMapping(\"$routeBase\")")
         // FR-036: `validator` is always injected (POST + present-PATCH-value enforcement).
@@ -1137,14 +1137,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendRedactor(w, shortName, creds, strips)
 
         w.line("/**")
-        w.line(" * GENERATED — TPH discriminator-base controller for $shortName (polymorphic + per-subtype CRUD).")
-        w.line(" *")
+        w.commentLine(" * GENERATED — TPH discriminator-base controller for $shortName (polymorphic + per-subtype CRUD).")
+        w.commentLine(" *")
         // No `/**` glob in the example: Kotlin NESTS block comments (see emit()).
-        w.line(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
-        w.line(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
-        w.line(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
-        w.line(" * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.")
-        w.line(" */")
+        w.commentLine(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
+        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
+        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
+        w.commentLine(" * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.")
+        w.commentLine(" */")
         w.line("@RestController")
         w.line("@RequestMapping(\"$routeBase\")")
         // FR-036: the per-subtype PATCH tristate binds present values through the Spring-configured
@@ -2424,14 +2424,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendRedactor(w, shortName, creds, creds.isNotEmpty())
 
         w.line("/**")
-        w.line(" * GENERATED — READ-ONLY REST controller for the ${shortName} $noun.")
-        w.line(" *")
+        w.commentLine(" * GENERATED — READ-ONLY REST controller for the ${shortName} $noun.")
+        w.commentLine(" *")
         // No `/**` glob in the example: Kotlin NESTS block comments (see emit()).
-        w.line(" * Auth: these read endpoints are unauthenticated. In your Spring Security config, require")
-        w.line(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
-        w.line(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
-        w.line(" * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.")
-        w.line(" */")
+        w.commentLine(" * Auth: these read endpoints are unauthenticated. In your Spring Security config, require")
+        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
+        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
+        w.commentLine(" * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.")
+        w.commentLine(" */")
         w.line("@RestController")
         w.line("@RequestMapping(\"$routeBase\")")
         // No constructor at all: nothing here binds a request body, so injecting an

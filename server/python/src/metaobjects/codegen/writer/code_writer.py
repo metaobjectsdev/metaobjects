@@ -22,10 +22,12 @@ ERR_WRITER_UNCLOSED_BLOCK = "ERR_WRITER_UNCLOSED_BLOCK"
 ERR_WRITER_NEWLINE_IN_LINE = "ERR_WRITER_NEWLINE_IN_LINE"
 ERR_WRITER_IMPORT_CONFLICT = "ERR_WRITER_IMPORT_CONFLICT"
 ERR_WRITER_UNKNOWN_PIECE = "ERR_WRITER_UNKNOWN_PIECE"
+ERR_WRITER_LEADING_WHITESPACE = "ERR_WRITER_LEADING_WHITESPACE"
 
 
-class WriterError(Exception):
-    """A writer failure: one of the shared codes plus a message for people."""
+class WriterError(ValueError):
+    """A writer failure: one of the shared codes plus a message for people. A ``ValueError``,
+    so ``gen`` and ``verify`` report it as a clean per-target error and exit non-zero."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(f"{code}: {message}")
@@ -108,8 +110,9 @@ class CodeWriter:
     def line(self, *parts: object) -> "CodeWriter":
         """One line at the current indent. The parts are concatenated; when the line does
         not fit the width, the LAST non-empty list in it is printed one item per line. A
-        line whose text is empty is a blank-line request."""
-        return self._put(self.piece(parts))
+        line whose text is empty is a blank-line request. Text that starts with whitespace is
+        ``ERR_WRITER_LEADING_WHITESPACE``: indentation comes only from open blocks."""
+        return self._put(self._unindented(self.piece(parts), "line"))
 
     def blank(self) -> "CodeWriter":
         """Ask for one blank line before whatever is written next. Requests never stack."""
@@ -118,11 +121,11 @@ class CodeWriter:
 
     def open(self, *parts: object) -> "CodeWriter":
         """Write the line that opens a block, then indent."""
-        return self._open_piece(self.piece(parts))
+        return self._open_piece(self._unindented(self.piece(parts), "open"))
 
     def close(self, *parts: object) -> "CodeWriter":
         """Dedent, then write the line that closes the block."""
-        return self._close_piece(self.piece(parts))
+        return self._close_piece(self._unindented(self.piece(parts), "close"))
 
     def block(self, head: object, body: Callable[[], None], tail: object = "}") -> "CodeWriter":
         """``open(head)``, the body, then ``close(tail)``: the indent cannot be left
@@ -205,6 +208,18 @@ class CodeWriter:
                 ERR_WRITER_UNCLOSED_BLOCK, f"unclosed block opened by: {self._openers[-1]}"
             )
         return _NEWLINE.join(self._out)
+
+    def _unindented(self, piece: Piece, what: str) -> Piece:
+        """Refuse text a caller indented itself: the writer adds the indent, so a pre-indented
+        piece would land one level too deep beside its siblings, silently."""
+        raw = flat(piece)
+        if raw[:1] in (" ", "\t"):
+            raise WriterError(
+                ERR_WRITER_LEADING_WHITESPACE,
+                f"{what}() text starts with whitespace; pass it without indentation, the "
+                f"writer indents it from the open blocks: {raw!r}",
+            )
+        return piece
 
     def _prefix(self) -> str:
         return self.indent * len(self._openers)

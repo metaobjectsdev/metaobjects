@@ -116,6 +116,74 @@ def _stable_name(generator_name: str) -> str:
     return stable_name_of(generator_name)
 
 
+class GeneratedSyntaxError(ValueError):
+    """A generator emitted a ``.py`` file that is not valid Python."""
+
+
+def assert_emitted_python_compiles(out_dir: str, emitted: dict[str, tuple[str, str]]) -> None:
+    """Raise :class:`GeneratedSyntaxError` naming each emitted ``.py`` file that does not
+    compile and the generator that emitted it. Compiles in memory; writes nothing."""
+    broken: list[str] = []
+    for full, (content, by) in emitted.items():
+        if not full.endswith(".py"):
+            continue
+        rel = os.path.relpath(full, out_dir)
+        try:
+            compile(content, rel, "exec", dont_inherit=True)
+        except SyntaxError as err:  # IndentationError is a SyntaxError
+            broken.append(
+                f"{rel} (generator {by!r}) line {err.lineno}: {type(err).__name__}: {err.msg}"
+            )
+    if broken:
+        raise GeneratedSyntaxError(
+            "generated Python does not compile, so none of these files were written: "
+            + "; ".join(broken)
+            + ". A generator subclass written for 1.2 or earlier may be returning pre-indented "
+            "lines; see CHANGELOG 'Upgrading from 1.2.0'."
+        )
+
+
+class StringifiedObjectError(ValueError):
+    """A generator emitted text carrying ``[object Object]``: an object turned into a string."""
+
+
+_STRINGIFIED_OBJECT = "[object Object]"
+# The marker anywhere but as the exact quoted string literal, which is code on purpose (an
+# emitted query-string encoder mirroring JavaScript's).
+_STRINGIFIED_OBJECT_RE = re.compile(r'(?<!")\[object Object\](?!")')
+
+
+def _model_mentions(node: MetaData, text: str) -> bool:
+    """True when a string value the model declares contains ``text``, so output carrying it may
+    be the model's own prose (an ``@description``, a requirement counterexample). Walks every
+    node's own attrs (ADR-0039: each node is visited, so an inherited value is read on its
+    declaring node)."""
+    if any(text in (v if isinstance(v, str) else repr(v)) for v in node.own_attrs().values()):
+        return True
+    return any(_model_mentions(child, text) for child in node.own_children())
+
+
+def assert_no_stringified_object(
+    out_dir: str, emitted: dict[str, tuple[str, str]], metadata: MetaData
+) -> None:
+    """Raise :class:`StringifiedObjectError` naming each emitted file that carries
+    ``[object Object]`` and the generator that emitted it, unless a string value in the model
+    carries the marker itself. Reads memory; writes nothing."""
+    hits = [
+        f"{os.path.relpath(full, out_dir)} (generator {by!r})"
+        for full, (content, by) in emitted.items()
+        if _STRINGIFIED_OBJECT_RE.search(content)
+    ]
+    if hits and not _model_mentions(metadata, _STRINGIFIED_OBJECT):
+        raise StringifiedObjectError(
+            f"ERR_GEN_STRINGIFIED_OBJECT: generated output contains {_STRINGIFIED_OBJECT!r}, "
+            "which no string in the model carries, so none of these files were written: "
+            + "; ".join(hits)
+            + ". A generator turned an object into text where code belongs; build the text "
+            "with the code writer instead."
+        )
+
+
 def run_gen(
     config: GenConfig,
     metadata: MetaData,
@@ -269,6 +337,14 @@ def run_gen(
             emitted[full] = (f.content, gen.name)
             if f.source_node is not None:
                 sources[full] = f.source_node
+    # Every emitted Python module must compile before anything is written or compared: a
+    # generator (most often an owned subclass on an older hook contract) that hands back
+    # malformed source would otherwise be written by `gen` and reported "in sync" by
+    # `verify`, and the adopter's import is the first thing to disagree.
+    assert_emitted_python_compiles(config.out_dir, emitted)
+    # Text an object was turned into (`[object Object]`) is refused the same way, in gen and
+    # verify alike: it often still compiles, so nothing else would catch it.
+    assert_no_stringified_object(config.out_dir, emitted, metadata)
     if config.plan is not None:
         config.plan.files.update(
             (_manifest_key(config, full), (_stable_name(by), sources.get(full)))

@@ -44,6 +44,7 @@ import type { MetaobjectsGenConfig, RunGenOpts } from "@metaobjectsdev/codegen-t
 import { DEFAULT_TARGET_NAME } from "@metaobjectsdev/codegen-ts/engine";
 import { gitIgnored } from "./git-ignore.js";
 import { toPosix } from "./rel-posix.js";
+import { emittedTypeScriptProblems } from "./emitted-ts-parse-check.js";
 import type { MetaData } from "@metaobjectsdev/metadata";
 
 /** Per-target config as carried on MetaobjectsGenConfig (TargetConfig isn't
@@ -212,6 +213,8 @@ export async function computeCodegenDrift(
       metadata,
       projectRoot: root,
       dryRun: true,
+      // A render that does not parse fails the gate, as it fails `meta gen`.
+      checkEmitted: (files) => emittedTypeScriptProblems(files, root),
       // A generator that reads the project's files (`ctx.inputRoot`) reads them here.
       inputRoot: root,
       ...(scope !== undefined ? { scope } : {}),

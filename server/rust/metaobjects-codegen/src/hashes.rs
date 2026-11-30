@@ -8,7 +8,8 @@
 //! carrying a `hash` field (owner fields other tools keep there are preserved).
 //!
 //! In memory the manifest is one flat map. A reader gets the union of every file in
-//! `.hashes/` over the legacy `.metaobjects/.gen-state/.hashes.json`; a writer files each
+//! `.hashes/`, or the legacy `.metaobjects/.gen-state/.hashes.json` alone while it is
+//! present (ADR-0064 §2); a writer files each
 //! entry by [`place`] (a pure function of the entry and the loaded model) and writes only
 //! the files whose bytes changed. A run that finds the legacy file migrates it on its next
 //! save; a read-only command never saves.
@@ -217,8 +218,8 @@ pub struct HashManifest {
 }
 
 impl HashManifest {
-    /// Read the manifest of `gen_state_dir`: the union of `.hashes/*.json` over the legacy
-    /// `.hashes.json`. A missing file is an empty manifest; an unreadable or corrupt one
+    /// Read the manifest of `gen_state_dir`: the union of `.hashes/*.json`, or the legacy
+    /// `.hashes.json` alone while it is present (ADR-0064 §2). A missing file is an empty manifest; an unreadable or corrupt one
     /// reads as empty too, which fails closed: every existing generated file is then
     /// refused rather than assumed ours.
     pub fn load(gen_state_dir: &Path) -> Self {
@@ -236,9 +237,17 @@ impl HashManifest {
             entries = map.unwrap_or_default();
         }
 
+        // While the legacy file is present it is authoritative: a save deletes it right after
+        // writing the package files, so a `.hashes/` beside it is left over from another checkout
+        // (the old `.gitignore` ignores that directory, so it survives a reset or a branch
+        // switch), and its stale hashes would make every file the committed manifest vouches for
+        // read as hand-edited. The next save replaces or removes those stale files.
         let dir = gen_state_dir.join(HASHES_DIR);
         for name in Self::files_in(&dir) {
             existed = true;
+            if legacy {
+                continue;
+            }
             let (map, bad) = read_object(&dir.join(&name));
             // A corrupt file is present but unusable: the next save replaces it.
             dirty |= bad;
@@ -502,6 +511,29 @@ mod tests {
             !again.save().unwrap(),
             "an unchanged manifest is not rewritten"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_committed_legacy_manifest_beats_a_stale_hashes_dir() {
+        // The old .gitignore ignores .hashes/, so one left by another checkout's run survives a
+        // reset beside the committed .hashes.json; its stale hashes must not count.
+        let dir = scratch("stale-hashes");
+        std::fs::write(dir.join(HASHES_FILE), "{\"gen/order.rs\":\"committed\"}").unwrap();
+        std::fs::create_dir_all(dir.join(HASHES_DIR)).unwrap();
+        std::fs::write(
+            dir.join(HASHES_DIR).join(ROOT_FILE),
+            "{\"gen/order.rs\":\"stale\",\"gen/gone.rs\":\"stale\"}",
+        )
+        .unwrap();
+        let mut m = HashManifest::load(&dir);
+        assert_eq!(m.hash_of("gen/order.rs"), Some("committed"));
+        assert_eq!(m.hash_of("gen/gone.rs"), None);
+        m.save().unwrap();
+        assert!(!dir.join(HASHES_FILE).exists());
+        let again = HashManifest::load(&dir);
+        assert_eq!(again.hash_of("gen/order.rs"), Some("committed"));
+        assert_eq!(again.hash_of("gen/gone.rs"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

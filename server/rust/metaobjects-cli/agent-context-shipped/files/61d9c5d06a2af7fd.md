@@ -48,7 +48,9 @@ Everything a generator reads comes from `@metaobjectsdev/codegen-ts`: `perEntity
 `perPackage` / `perModel`, `isAbstract`, `hasAnyRdbSource`, `isProjection`,
 `servesReadApi` / `servesWriteApi`, `objectRefTarget`, `enumValues`, `effectivePackage`,
 `packageToPath`, `servedPath`, `toCamelCase` / `toPascalCase` / `toSnakeCase` /
-`pluralize`. (The `formatTs` no-op export was removed in 1.3.0; delete the import from an owned copy.) The config's `apiPrefix` is
+`pluralize`. (`formatTs` was removed in 1.3.0: replace each `await formatTs(text)` with `text` or
+your own formatter; see `docs/features/migrations/owned-generators-1.2-to-1.3.md` in the
+MetaObjects repository.) The config's `apiPrefix` is
 `ctx.renderContext?.apiPrefix`. Worked JSON Schema and OpenAPI 3.1 generators to copy:
 `docs/recipes/generators/typescript/` in the MetaObjects repository.
 

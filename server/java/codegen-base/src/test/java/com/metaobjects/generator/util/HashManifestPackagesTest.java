@@ -338,13 +338,30 @@ public class HashManifestPackagesTest {
     }
 
     @Test
-    public void aPackageFileWinsOverTheLegacyFile() throws Exception {
+    public void thePackageFilesAreUnreadWhileTheLegacyFileIsPresent() throws Exception {
+        // ADR-0064 §2 (corrected): a .hashes/ beside an unmigrated .hashes.json is stale.
         Path gs = genState();
         Files.createDirectories(gs.resolve(".hashes"));
         Files.writeString(gs.resolve(".hashes.json"), "{\"gen/A.java\":\"old\",\"gen/B.java\":\"b\"}");
         Files.writeString(gs.resolve(".hashes/acme.shop.json"), "{\"gen/A.java\":\"new\"}\n");
         Map<String, String> loaded = HashManifest.load(gs);
-        assertEquals("new", loaded.get("gen/A.java"));
+        assertEquals("old", loaded.get("gen/A.java"));
         assertEquals("b", loaded.get("gen/B.java"));
+    }
+
+    @Test
+    public void aCommittedLegacyManifestBeatsAStaleHashesDir() throws Exception {
+        // The old .gitignore ignores .hashes/, so one left by another checkout's run survives a
+        // reset beside the committed .hashes.json; its stale hashes must not count.
+        Path gs = tmp.newFolder("stale-hashes").toPath();
+        Files.writeString(gs.resolve(".hashes.json"), "{\"gen/Order.java\":\"committed\"}");
+        Files.createDirectories(gs.resolve(".hashes"));
+        Files.writeString(gs.resolve(".hashes").resolve("acme.shop.json"),
+                "{\"gen/Order.java\":\"stale\",\"gen/Gone.java\":\"stale\"}");
+        Map<String, String> loaded = HashManifest.load(gs);
+        assertEquals(Map.of("gen/Order.java", "committed"), loaded);
+        HashManifest.save(gs, new LinkedHashMap<>(loaded), new LinkedHashMap<>());
+        assertFalse(Files.exists(gs.resolve(".hashes.json")));
+        assertEquals(Map.of("gen/Order.java", "committed"), HashManifest.load(gs));
     }
 }

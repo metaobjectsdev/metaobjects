@@ -280,8 +280,9 @@ describe("agent/schema.md", () => {
     const withMigrate = renderAgentSchemaPage(await load(MODEL), input(), "snake_case");
     expect(withMigrate).toContain("Change the schema by changing the **metadata** and running `meta migrate`.");
     const without = renderAgentSchemaPage(await load(MODEL), input({ migrate: false }), "snake_case");
-    expect(without).toContain("writing the migration with the project's migration tool, from the schema `meta schema` prints.");
-    expect(without).not.toContain("meta migrate");
+    expect(without).toContain("otherwise with the project's own migration tool, from the schema `meta schema` prints.");
+    // A project that runs `meta migrate` without setting `migrate.dialect` is still told it may.
+    expect(without).toContain("with `meta migrate` when the project uses it");
     expect(without).not.toContain("{{");
   });
 

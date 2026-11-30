@@ -326,7 +326,7 @@ public class JUnitRequirementTestsGenerator extends FileEmittingGenerator implem
                     // The renderer's source is project code: written line by line as it gave it.
                     for (String line : rendered.source().stripTrailing().split("\r\n|\r|\n", -1)) {
                         if (line.isEmpty()) w.blank();
-                        else w.line(line);
+                        else w.sourceLine(line);
                     }
                 } else {
                     writeDefaultTest(w, p);
@@ -343,6 +343,11 @@ public class JUnitRequirementTestsGenerator extends FileEmittingGenerator implem
      */
     private static final class RendererImportsWriter extends SpringJavaWriter {
         private static final String STATIC = "static ";
+
+        /** One line of the renderer's source, as it gave it: its own indentation is kept, which line() refuses. */
+        void sourceLine(String line) {
+            put(line);
+        }
 
         void verbatimImport(String name) {
             String trimmed = name.trim();

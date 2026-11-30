@@ -236,6 +236,7 @@ and reports:
 | `WARN_LIFECYCLE_INITIAL_TERMINAL` | warn | The initial state is terminal, so no row can ever move. |
 | `WARN_TRANSITION_UNREACHABLE` | `verify.lifecycle.unreachable` | A transition whose every `from` state is unreachable. |
 | `WARN_TRANSITION_PERMISSION_SHADOWED` | warn | A transition declares `permission` or `public: true` but derives no command of its own (every carrier's transition is claimed by a declared command, or `rules.lifecycle.commands` is `none`), so nothing reads it. |
+| `WARN_DERIVED_COMMAND_BYPASSES_DECLARED` | warn, under `rules.lifecycle.commands: all` only | A transition a declared command claims also derives a command of its own, which makes the same transition without running the declared command's body (the business rule) and asks about the derived permission name. Use `unclaimed` (the default) unless you want both entry points. |
 | `WARN_PERMISSION_DERIVED_NAME` | `rules.permissions.names` | An operation, or a transition that derives a command, relies on a derived permission name. The message names it. A transition on an entity with no source derives no command and is not reported. |
 
 An error-severity finding fails the run. A model with no operation and no transition sees no
@@ -418,6 +419,9 @@ needs installed. It is a list, not a mode: swap `serviceRoutesFile()` for `servi
 or narrow `serviceFile()` with its `filter`, as with any generator. In a project that declares a
 lifecycle and wires no service generator covering it, `meta verify` advises that nothing generated
 enforces it (rule `unenforced-lifecycle`); the flat routes write the lifecycle field like any other.
+
+The service generators skip an object whose entity module the run does not emit (the entity
+generator's `filter` leaves it out), and warn when it would have had operations.
 
 Both import the entity module (`entity`, for the table and the allowlists) and the contract types
 (`contract-types`), written to the same target, and `@metaobjectsdev/runtime-ts`'s `service` and

@@ -56,6 +56,7 @@ public static class RulesCheck
     public const string WARN_LIFECYCLE_INITIAL_TERMINAL = "WARN_LIFECYCLE_INITIAL_TERMINAL";
     public const string WARN_TRANSITION_UNREACHABLE = "WARN_TRANSITION_UNREACHABLE";
     public const string WARN_TRANSITION_PERMISSION_SHADOWED = "WARN_TRANSITION_PERMISSION_SHADOWED";
+    public const string WARN_DERIVED_COMMAND_BYPASSES_DECLARED = "WARN_DERIVED_COMMAND_BYPASSES_DECLARED";
     public const string WARN_PERMISSION_DERIVED_NAME = "WARN_PERMISSION_DERIVED_NAME";
 
     private static string QuoteList(IEnumerable<string> xs) => string.Join(", ", xs.Select(x => $"\"{x}\""));
@@ -226,6 +227,29 @@ public static class RulesCheck
         }
     }
 
+    /// <summary>Under <c>rules.lifecycle.commands: all</c> a transition a declared command claims derives a
+    /// command of its own as well, which makes the transition without running the declared command's body.</summary>
+    private static void CheckDerivedBypassesDeclared(MetaData root, RulesSettings settings, List<RequirementDiagnostic> output)
+    {
+        if (settings.LifecycleCommands != "all") return;
+        var claimed = ClaimedTransitions(root);
+        foreach (var entity in CommandEntities(root))
+        {
+            foreach (var t in Lifecycles.EntityTransitions(entity))
+            {
+                var claimers = ClaimsOn(claimed, entity, t)
+                    .Select(c => $"{c.Op.Parent?.Name ?? ""}.{c.Op.Name}").Distinct(StringComparer.Ordinal).ToList();
+                if (claimers.Count == 0) continue;
+                output.Add(new RequirementDiagnostic(SeverityWarn, WARN_DERIVED_COMMAND_BYPASSES_DECLARED,
+                    $"{Address(entity)}.{t.Parent?.Name ?? ""}.{t.Name}",
+                    $"transition \"{t.Name}\" of \"{entity.Name}\" is claimed by {QuoteList(claimers)}, but rules.lifecycle.commands is \"all\", " +
+                    $"so the derived command \"{entity.Name}.{t.Name}\" makes the same transition without running " +
+                    $"{(claimers.Count == 1 ? "its" : "their")} body. Set rules.lifecycle.commands to \"unclaimed\" (the default), or " +
+                    "remove the declared command."));
+            }
+        }
+    }
+
     private static void CheckPermissionNames(MetaData root, RulesSettings settings, List<RequirementDiagnostic> output)
     {
         if (settings.PermissionNames == "derive") return;
@@ -294,6 +318,7 @@ public static class RulesCheck
         var diagnostics = new List<RequirementDiagnostic>();
         foreach (var l in lifecycles) CheckLifecycle(l, settings, diagnostics);
         CheckShadowedPermissions(root, settings, diagnostics);
+        CheckDerivedBypassesDeclared(root, settings, diagnostics);
         CheckPermissionNames(root, settings, diagnostics);
         return new RulesCheckResult(
             diagnostics,

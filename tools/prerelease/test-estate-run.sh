@@ -16,6 +16,7 @@
 # E11 a link that fails partway leaves the estate on its starting commit
 # E14 the java install default is a reactor build (test-compile), not dependency:resolve
 # E15 a file the install writes (generation bound to a phase it runs) is listed in the report
+# E18 a JVM estate's TypeScript packages that depend on MetaObjects are installed, one per lockfile root
 # E7  a build command that fails is reported and the run exits 1; no command is "skipped", not "passed"
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -74,6 +75,19 @@ e12() { local d; d="$(fresh "$IDEMPOTENT")"
 e13() { local d; d="$(fresh "$IDEMPOTENT")"
   run "$d" 1.3.0-rc.1 ts $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' --keep-linked >/dev/null; [ $? = 0 ] || return 1
   [ -e "$d/out.txt" ]; }
+e18() { local d out bin; d="$(fresh "$IDEMPOTENT")"; bin="$(mktemp -d "$ROOT/bin.XXXXXX")"
+  # A fake bun and npm that record where they ran.
+  for pm in bun npm; do printf '#!/bin/sh\necho "%s $PWD" >> "%s/ran.txt"\n' "$pm" "$bin" > "$bin/$pm"; chmod +x "$bin/$pm"; done
+  mkdir -p "$d/web/app" "$d/tools" "$d/other"
+  printf '{ "workspaces": ["app"] }\n' > "$d/web/package.json"; : > "$d/web/bun.lock"
+  printf '{ "devDependencies": { "@metaobjectsdev/cli": "1.3.0-rc.1" } }\n' > "$d/web/app/package.json"
+  printf '{ "devDependencies": { "@metaobjectsdev/cli": "1.3.0-rc.1" } }\n' > "$d/tools/package.json"
+  printf '{ "devDependencies": { "left-pad": "1.0.0" } }\n' > "$d/other/package.json"
+  git -C "$d" add -A && git -C "$d" commit -q -m ts
+  out="$(PATH="$bin:$PATH" run "$d" 1.3.0-rc.1 java $VERS 'echo com.metaobjects:x:8.3.0-rc.1')"; [ $? = 0 ] || { echo "$out"; return 1; }
+  grep -q 'install (TypeScript packages) | passed' <<<"$out" \
+    && grep -qx "bun $d/web" "$bin/ran.txt" && grep -qx "npm $d/tools" "$bin/ran.txt" \
+    && [ "$(wc -l < "$bin/ran.txt")" = 2 ] || { echo "$out"; cat "$bin/ran.txt"; return 1; }; }
 e10() { local d out; d="$(fresh "$IDEMPOTENT")"
   out="$(run "$d" 1.3.0-rc.1 ts $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' --report "$d/report.md")"; rc=$?
   [ $rc = 2 ] && grep -q 'inside the estate' <<<"$out"; }
@@ -113,6 +127,33 @@ e15() { local d out; d="$(fresh "$IDEMPOTENT")"
   grep -q 'files changed by install | 1 ' <<<"$out" && grep -q '## Files changed by install (1)' <<<"$out" \
     && grep -qx '?? out.txt' <<<"$out" && grep -q 'files changed by the first gen | 0 ' <<<"$out"; }
 t "E15 a file the install generates is listed in the report" e15
+# E16 ignored gen-state the candidate writes is rolled back exactly; E17 unlink's lockfile verdict is not logged
+e16() { local d out; d="$(fresh "$IDEMPOTENT")"
+  ( cd "$d" && printf '.metaobjects/.gen-state/\n' > .gitignore && git add -A && git commit -q -m ign
+    mkdir -p .metaobjects/.gen-state/.hashes sub/.metaobjects/.gen-state
+    echo old > .metaobjects/.gen-state/.hashes/app.json; echo eng0 > .metaobjects/.gen-state/.engine.json
+    echo nested > sub/.metaobjects/.gen-state/.engine.json )
+  [ "$(git -C "$d" ls-files -o -i --exclude-standard | wc -l)" -ge 2 ] || return 1
+  mkdir -p "$d/tools"; cp "$HERE/estate-run.sh" "$d/tools/estate-run.sh"
+  # the candidate rewrites one ignored file, deletes one, adds two (one in a nested project)
+  printf '#!/usr/bin/env bash\nif [ "$1" = link ]; then echo poisoned > .metaobjects/.gen-state/.hashes/app.json; rm -f .metaobjects/.gen-state/.engine.json; echo n > .metaobjects/.gen-state/.fingerprint-a.json; echo n > sub/.metaobjects/.gen-state/.fingerprint-b.json; fi\nexit 0\n' > "$d/tools/prerelease-link.sh"; chmod +x "$d/tools/prerelease-link.sh"
+  git -C "$d" add -A; git -C "$d" commit -q -m tools
+  ( cd "$d" && find .metaobjects sub -type f | sort | xargs sha256sum ) > "$ROOT/gs.before"
+  bash "$d/tools/estate-run.sh" --project "$d" --port ts --version 1.3.0-rc.1 --install-cmd true --verify-cmd true \
+    --gen-cmd 'sh gen.sh' $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' >/dev/null 2>&1; [ $? = 0 ] || return 1
+  ( cd "$d" && find .metaobjects sub -type f | sort | xargs sha256sum ) > "$ROOT/gs.after"
+  cmp -s "$ROOT/gs.before" "$ROOT/gs.after" && [ -z "$(git -C "$d" status --porcelain --untracked-files=all)" ]; }
+t "E16 ignored .gen-state files are restored exactly (changed, deleted, added, nested)" e16
+e17() { local d out; d="$(fresh "$IDEMPOTENT")"
+  mkdir -p "$d/tools"; cp "$HERE/estate-run.sh" "$d/tools/estate-run.sh"
+  printf '#!/usr/bin/env bash\nif [ "$1" = unlink ]; then echo "removed managed registry config"; echo "! these lockfiles still resolve from the pre-release: bun.lock"; exit 1; fi\nexit 0\n' > "$d/tools/prerelease-link.sh"; chmod +x "$d/tools/prerelease-link.sh"
+  git -C "$d" add -A; git -C "$d" commit -q -m tools
+  out="$(bash "$d/tools/estate-run.sh" --project "$d" --port ts --version 1.3.0-rc.1 --install-cmd true --verify-cmd true \
+    --gen-cmd 'sh gen.sh' $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' 2>&1)"; [ $? = 0 ] || return 1
+  ! grep -q 'unlink failed' <<<"$out" && ! grep -q 'still resolve' <<<"$out" && grep -q '^restored ' <<<"$out"
+}
+t "E17 an unlink lockfile verdict is not logged as a failure" e17
+t "E18 a JVM estate installs its TypeScript packages that depend on MetaObjects" e18
 t "E7 a failing build is reported; a missing command is skipped, not passed" e7
 
 [ "$fails" = 0 ] && echo "all estate-run tests passed" || { echo "$fails failure(s)"; exit 1; }

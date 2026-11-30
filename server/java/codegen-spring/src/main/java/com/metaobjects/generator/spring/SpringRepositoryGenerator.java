@@ -120,9 +120,9 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
 
         SpringJavaWriter w = newWriter(pkg, true);
         w.line("/**");
-        w.line(" * GENERATED interface — consumer implements with their preferred persistence layer");
-        w.line(" * (Spring Data JPA / jOOQ / plain JDBC). The matching " + shortName + "Controller delegates to this interface.");
-        w.line(" */");
+        w.commentLine(" * GENERATED interface — consumer implements with their preferred persistence layer");
+        w.commentLine(" * (Spring Data JPA / jOOQ / plain JDBC). The matching " + shortName + "Controller delegates to this interface.");
+        w.commentLine(" */");
         try (var cls = w.block("public interface " + repoName + " {")) {
             writeSortClause(w);
             w.blank();
@@ -201,12 +201,12 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
 
         SpringJavaWriter w = newWriter(pkg, hasItem);
         w.line("/**");
-        w.line(" * GENERATED interface — consumer implements with their preferred persistence layer");
-        w.line(" * (Spring Data JPA / jOOQ / plain JDBC). The matching " + shortName + "Controller delegates to this interface.");
-        w.line(" *");
-        w.line(" * <p>READ-ONLY: " + shortName + " is a " + noun + " over a database view, so there is no write method to");
-        w.line(" * implement. Its controller answers every write verb with 405.</p>");
-        w.line(" */");
+        w.commentLine(" * GENERATED interface — consumer implements with their preferred persistence layer");
+        w.commentLine(" * (Spring Data JPA / jOOQ / plain JDBC). The matching " + shortName + "Controller delegates to this interface.");
+        w.commentLine(" *");
+        w.commentLine(" * <p>READ-ONLY: " + shortName + " is a " + noun + " over a database view, so there is no write method to");
+        w.commentLine(" * implement. Its controller answers every write verb with 405.</p>");
+        w.commentLine(" */");
         try (var cls = w.block("public interface " + repoName + " {")) {
             writeSortClause(w);
             w.blank();
@@ -245,11 +245,11 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
 
         SpringJavaWriter w = newWriter(pkg, true);
         w.line("/**");
-        w.line(" * GENERATED TPH interface — consumer implements with their preferred persistence layer.");
-        w.line(" * Polymorphic operations span the single " + shortName
+        w.commentLine(" * GENERATED TPH interface — consumer implements with their preferred persistence layer.");
+        w.commentLine(" * Polymorphic operations span the single " + shortName
             + " table; the per-subtype operations are scoped to a discriminator value");
-        w.line(" * (injected by the matching " + shortName + "Controller from the URL segment).");
-        w.line(" */");
+        w.commentLine(" * (injected by the matching " + shortName + "Controller from the URL segment).");
+        w.commentLine(" */");
         try (var cls = w.block("public interface " + repoName + " {")) {
             writeSortClause(w);
             w.blank();

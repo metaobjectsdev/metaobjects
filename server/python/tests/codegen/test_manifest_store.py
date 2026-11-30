@@ -144,12 +144,13 @@ def test_read_only_load_migrates_nothing(tmp_path: Path) -> None:
     assert not (state / ".hashes").exists()
 
 
-def test_union_prefers_package_files_over_the_legacy_file(tmp_path: Path) -> None:
+def test_package_files_are_unread_while_the_legacy_file_is_present(tmp_path: Path) -> None:
+    # ADR-0064 §2 (corrected): a .hashes/ beside an unmigrated .hashes.json is stale.
     state = _state(tmp_path)
     (state / ".hashes").mkdir()
     (state / ".hashes.json").write_text(json.dumps({"a": "old", "b": "legacy"}))
     (state / ".hashes" / "x.json").write_text(json.dumps({"a": "new"}))
-    assert op.read_generated_hash(str(state), "a") == "new"
+    assert op.read_generated_hash(str(state), "a") == "old"
     assert op.read_generated_hash(str(state), "b") == "legacy"
 
 

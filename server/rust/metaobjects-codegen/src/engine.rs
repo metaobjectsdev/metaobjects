@@ -34,7 +34,8 @@ use crate::fingerprint::{
     hash_tree_except,
 };
 use crate::generator::{
-    ERR_OUT_DIR, ERR_PATH_COLLISION, EmittedFile, GenContext, GenError, Generator,
+    ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION, EmittedFile, GenContext, GenError,
+    Generator,
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
@@ -814,8 +815,61 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
             )));
         }
     }
+    // Text an object was turned into reads `[object Object]`. It often still compiles, so it
+    // is refused by name here, before anything is written or compared, in gen and verify alike.
+    let stringified: Vec<String> = emitted
+        .iter()
+        .filter(|r| has_stringified_object(&r.file.content))
+        .map(|r| format!("{} (generator \"{}\")", r.file.path, r.generated_by))
+        .collect();
+    if !stringified.is_empty() && !model_mentions(ctx.tree, ctx.root, STRINGIFIED_OBJECT) {
+        return Err(RunError::Generator(GenError::new(
+            ERR_GEN_STRINGIFIED_OBJECT,
+            format!(
+                "generated output contains \"[object Object]\", which no string in the model carries, \
+                 so none of this run's files were written: {}. \
+                 A generator turned an object into text where code belongs; build the text with the code writer instead.",
+                stringified.join("; ")
+            ),
+        )));
+    }
     p.timings.add_phase(STAGE_RENDER, start.elapsed());
     Ok(emitted)
+}
+
+/// What JavaScript writes for an object turned into text without a `toString` of its own.
+const STRINGIFIED_OBJECT: &str = "[object Object]";
+
+/// `[object Object]` anywhere but as the exact quoted string literal, which is code on purpose
+/// (the emitted query-string encoder mirrors JavaScript's).
+fn has_stringified_object(text: &str) -> bool {
+    text.match_indices(STRINGIFIED_OBJECT).any(|(at, _)| {
+        let before = text[..at].ends_with('"');
+        let after = text[at + STRINGIFIED_OBJECT.len()..].starts_with('"');
+        !before && !after
+    })
+}
+
+/// True when a string value `id` or a node under it declares contains `text`, so output
+/// carrying it may be the model's own prose (an `@description`, a requirement counterexample).
+/// Walks every node's own attrs (ADR-0039: each node is visited, so an inherited value is read
+/// on its declaring node).
+fn model_mentions(tree: &metaobjects::Tree, id: metaobjects::NodeId, text: &str) -> bool {
+    tree.own_attrs(id)
+        .any(|(_, attr)| value_mentions(&attr.value, text))
+        || tree
+            .own_children(id)
+            .iter()
+            .any(|&child| model_mentions(tree, child, text))
+}
+
+fn value_mentions(value: &Value, text: &str) -> bool {
+    match value {
+        Value::String(s) => s.contains(text),
+        Value::Array(items) => items.iter().any(|v| value_mentions(v, text)),
+        Value::Object(map) => map.values().any(|v| value_mentions(v, text)),
+        _ => false,
+    }
 }
 
 /// The generated files a reader of the run's output sees: every manifest entry that names
@@ -1180,6 +1234,16 @@ fn remove_empty_parents(path: &Path, stop: &Path) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_stringified_object_is_found_and_the_quoted_literal_is_not() {
+        assert!(super::has_stringified_object("let x = [object Object];"));
+        assert!(super::has_stringified_object("a\n[object Object]\n"));
+        assert!(!super::has_stringified_object(
+            "Param::Map(_) => \"[object Object]\".to_string(),"
+        ));
+        assert!(!super::has_stringified_object("nothing here"));
+    }
+
     use super::*;
 
     #[test]

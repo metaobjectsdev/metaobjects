@@ -582,7 +582,11 @@ npm_install_hint() {
     case " ${cmds[*]-} " in *" $c "*) ;; *) cmds+=("$c") ;; esac
   done < <(npm_install_roots)
   [ ${#cmds[@]} -eq 0 ] && cmds=("npm install")
-  printf '%s' "$(IFS=' / '; echo "${cmds[*]}")"
+  # Joined by hand: `IFS=' / '` joins "${cmds[*]}" on its FIRST character only, which ran two
+  # commands together as `bun install npm install`.
+  local out="" sep=""
+  for c in "${cmds[@]}"; do out+="$sep$c"; sep=" / "; done
+  printf '%s' "$out"
 }
 
 # Lockfiles that STILL resolve from the pre-release after a repin — the residue `unlink`
@@ -659,10 +663,22 @@ lockfiles_with_prerelease() {
 # reason that matters — running the wrong one silently migrates a project's package manager,
 # which is exactly what npm_manager_for exists to avoid.
 reconcile_hints() {
-  local residue="$1"
-  case "$residue" in *package-lock.json*|*npm-shrinkwrap.json*|*yarn.lock*|*pnpm-lock.yaml*|*bun.lock*)
-    printf '  %s\n' "$(npm_install_hint)" ;;
-  esac
+  local residue="$1" f d c seen=""
+  # One command per lockfile directory, run IN that directory, from that lockfile's own manager:
+  # a sub-project's `bun.lock` is not reconciled by an install at the repository root.
+  for f in $residue; do
+    case "${f##*/}" in
+      package-lock.json|npm-shrinkwrap.json) c="npm install" ;;
+      yarn.lock)      c="yarn" ;;
+      pnpm-lock.yaml) c="pnpm install" ;;
+      bun.lock)       c="bun install" ;;
+      *) continue ;;
+    esac
+    d="${f%/*}"; [ "$d" = "$f" ] && d=""
+    case "$seen" in *"|$d|$c|"*) continue ;; esac
+    seen+="|$d|$c|"
+    if [ -z "$d" ]; then printf '  %s\n' "$c"; else printf '  (cd %s && %s)\n' "$d" "$c"; fi
+  done
   case "$residue" in *uv.lock*)           printf '  %s\n' "uv lock && uv sync" ;; esac
   case "$residue" in *poetry.lock*)       printf '  %s\n' "poetry lock --no-update && poetry install" ;; esac
   case "$residue" in *Pipfile.lock*)      printf '  %s\n' "pipenv lock && pipenv sync" ;; esac
@@ -700,6 +716,81 @@ drop_lockfiles() {
     < <(project_find -name packages.lock.json -not -path '*/obj/*')
   [ ${#dropped[@]} -gt 0 ] && say "dropped lockfile(s): ${dropped[*]}" || true
 }
+
+# ── the pins a project had before `link` ──────────────────────────────────────────────
+# `link` repins every vendor dependency to the candidate. `unlink` with no --to used to repin
+# them to the latest PUBLISHED release instead, which silently moves a project that was on an
+# older (or newer, or ranged) pin. So `link` records each manifest it changed — the original
+# bytes, and the hash of the file as `link` left it — in a directory inside the git dir (never
+# in the work tree, so nothing to ignore or commit), and `unlink` puts those bytes back. A
+# manifest edited since `link` (its hash no longer matches) is NOT overwritten: it keeps its
+# pins and is named, and `--to` repins it.
+pin_state_dir() {
+  local d
+  d="$(git -C "$PROJECT" rev-parse --git-path prerelease-link-pins 2>/dev/null)" || return 0
+  case "$d" in /*) echo "$d" ;; *) echo "$PROJECT/$d" ;; esac
+}
+file_hash() { sha256sum < "$1" 2>/dev/null | cut -c1-64 || true; }
+pin_files() {
+  project_find \( -name package.json -o -name pyproject.toml -o -name 'requirements*.txt' -o -name 'constraints*.txt' \
+      -o -name pom.xml -o -name '*.csproj' -o -name '*.fsproj' -o -name '*.vbproj' -o -name 'Directory.Packages.props' \
+      -o -name dotnet-tools.json \) \
+    -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/target/*' -not -path '*/.venv/*' -not -path '*/venv/*' \
+    -not -path '*/site-packages/*'
+}
+PIN_STAGE=""
+pin_snapshot() {  # before link's edits
+  PIN_STAGE="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/pin-stage.XXXXXX")"
+  local f rel
+  while IFS= read -r f; do
+    rel="${f#"$PROJECT"/}"
+    cp -p "$f" "$PIN_STAGE/$(printf '%s' "$rel" | sha256sum | cut -c1-16)"
+  done < <(pin_files)
+}
+pin_record() {  # after link's edits
+  local dir f rel key h line
+  dir="$(pin_state_dir)"
+  if [ -z "$dir" ] || [ -z "$PIN_STAGE" ]; then rm -rf "$PIN_STAGE"; return 0; fi
+  mkdir -p "$dir/orig"; touch "$dir/index.tsv"
+  while IFS= read -r f; do
+    rel="${f#"$PROJECT"/}"; key="$(printf '%s' "$rel" | sha256sum | cut -c1-16)"; h="$(file_hash "$f")"
+    if line="$(grep "^$key	" "$dir/index.tsv")"; then
+      # already recorded by an earlier link: keep the ORIGINAL, and follow the file only when
+      # this link found it as the last link left it, or as the original. Anything else was
+      # edited in between, and restoring the original would lose that edit: mark it diverged.
+      if [ "$(file_hash "$PIN_STAGE/$key")" != "$(printf '%s' "$line" | cut -f2)" ] \
+          && ! cmp -s "$PIN_STAGE/$key" "$dir/orig/$key"; then
+        h="-"
+      fi
+      awk -F'\t' -v k="$key" -v h="$h" 'BEGIN{OFS="\t"} $1==k{$2=h} {print}' "$dir/index.tsv" > "$dir/index.tmp" \
+        && mv "$dir/index.tmp" "$dir/index.tsv"
+    elif [ -e "$PIN_STAGE/$key" ] && ! cmp -s "$PIN_STAGE/$key" "$f"; then
+      cp -p "$PIN_STAGE/$key" "$dir/orig/$key"
+      printf '%s\t%s\t%s\n' "$key" "$h" "$rel" >> "$dir/index.tsv"
+    fi
+  done < <(pin_files)
+  rm -rf "$PIN_STAGE"; PIN_STAGE=""
+  [ -s "$dir/index.tsv" ] || rm -rf "$dir"
+}
+# Puts back every recorded manifest `link` left untouched since; prints nothing, sets
+# PIN_RESTORED (count) and PIN_DIVERGED (names).
+PIN_RESTORED=0; PIN_DIVERGED=""
+pin_restore() {
+  local dir key h rel
+  dir="$(pin_state_dir)"
+  [ -n "$dir" ] && [ -s "$dir/index.tsv" ] || return 0
+  while IFS=$'\t' read -r key h rel; do
+    [ -n "$key" ] || continue
+    if [ -f "$PROJECT/$rel" ] && [ "$(file_hash "$PROJECT/$rel")" = "$h" ]; then
+      cp "$dir/orig/$key" "$PROJECT/$rel"; PIN_RESTORED=$((PIN_RESTORED + 1))
+    else
+      PIN_DIVERGED+="$rel"$'\n'
+    fi
+  done < "$dir/index.tsv"
+  return 0
+}
+pin_has_record() { local dir; dir="$(pin_state_dir)"; [ -n "$dir" ] && [ -s "$dir/index.tsv" ]; }
+pin_forget() { local dir; dir="$(pin_state_dir)"; [ -z "$dir" ] || rm -rf "$dir"; }
 
 # The newest published release, used as the default `unlink --to`.
 latest_public_npm() {
@@ -970,6 +1061,8 @@ case "$ACTION" in
     echo
     echo "── linking $PROJECT → $BASE (owner $OWNER) ──"
     [ -n "$VERSION" ] && say "pinning vendor dependencies to $VERSION"
+    pin_snapshot
+    trap 'rc=$?; pin_record || true; exit "$rc"' EXIT
     for eco in $(detected); do
       case "$eco" in
         npm)    link_npm ;;
@@ -978,6 +1071,8 @@ case "$ACTION" in
         maven)  link_mvn ;;
       esac
     done
+    pin_record
+    trap - EXIT
     legacy_exclude_notice
     install_detector
     drop_lockfiles
@@ -996,13 +1091,28 @@ case "$ACTION" in
     ;;
 
   unlink)
+    RESTORE_PINS=0
     if [ -z "$TO" ]; then
-      TO="$(latest_public_npm || true)"
-      [ -n "$TO" ] || die "could not determine the latest published version — pass --to <version>"
-      say "no --to given; using the current published release $TO"
+      if pin_has_record; then
+        RESTORE_PINS=1
+        say "no --to given; restoring the pins this project had before link"
+      else
+        TO="$(latest_public_npm || true)"
+        [ -n "$TO" ] || die "could not determine the latest published version — pass --to <version>"
+        say "no --to given and no record of the pins before link; using the current published release $TO"
+      fi
     fi
     echo
-    echo "── unlinking $PROJECT → public registries @ $TO ──"
+    echo "── unlinking $PROJECT → ${TO:+public registries @ $TO}${TO:-the pins recorded at link time} ──"
+    if [ "$RESTORE_PINS" = 1 ]; then
+      pin_restore
+      say "restored $PIN_RESTORED manifest(s) to their pre-link pins"
+      if [ -n "$PIN_DIVERGED" ]; then
+        warn "changed since link, so left as they are (pass --to <version> to repin them):"
+        printf '    %s' "$PIN_DIVERGED"
+      fi
+    fi
+    pin_forget
     unlink_all
     legacy_exclude_notice
     has_npm   && repin_npm   "$TO"
