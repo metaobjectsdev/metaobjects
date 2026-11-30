@@ -53,25 +53,36 @@ export function runEmitsRestRoutes(generators: readonly Generator[]): boolean {
  * Per surface, because the Fastify and Hono routes files are separate generators with their
  * own option: several generators on one surface union their verbs, and a generator with no
  * `expose` mounts all five. A generator's own `filter` removes the entities it rejects, so an
- * entity no generator on the surface accepts is documented with no routes. Undefined when no
- * generator on any surface carries an `expose` or a `filter`.
+ * entity no generator on the surface accepts is documented with no routes. `entityModuleCovers`
+ * (the run's entity-module generators) narrows every surface the same way: a routes file imports
+ * the entity module, so the run skips an object whose module it does not write. Undefined when no
+ * generator on any surface carries an `expose` or a `filter` and no `entityModuleCovers` is given.
  */
-export function runRoutesExpose(generators: readonly Generator[]): RoutesExpose | undefined {
+export function runRoutesExpose(
+  generators: readonly Generator[],
+  entityModuleCovers?: (entity: MetaObject) => boolean,
+): RoutesExpose | undefined {
   const routes = generators.map((g) => providesOf(g).routes).filter((r): r is GeneratorRoutes => r !== undefined);
-  const rest = surfaceExpose(routes.filter((r) => r.framework === "fastify"));
-  const restHono = surfaceExpose(routes.filter((r) => r.framework === "hono"));
+  const rest = surfaceExpose(routes.filter((r) => r.framework === "fastify"), entityModuleCovers);
+  const restHono = surfaceExpose(routes.filter((r) => r.framework === "hono"), entityModuleCovers);
   if (rest === undefined && restHono === undefined) return undefined;
   return {
-    ...(rest !== undefined && { rest: rest.expose, restMounted: rest.mounted }),
-    ...(restHono !== undefined && { restHono: restHono.expose, restHonoMounted: restHono.mounted }),
+    ...(rest?.expose !== undefined && { rest: rest.expose }),
+    ...(rest !== undefined && { restMounted: rest.mounted }),
+    ...(restHono?.expose !== undefined && { restHono: restHono.expose }),
+    ...(restHono !== undefined && { restHonoMounted: restHono.mounted }),
   };
 }
 
 function surfaceExpose(
   mounts: readonly GeneratorRoutes[],
-): { expose: ExposeOption; mounted: (entity: MetaObject) => boolean } | undefined {
-  if (mounts.length === 0 || mounts.some((m) => m.expose === undefined && m.filter === undefined)) return undefined;
-  const accepts = (m: (typeof mounts)[number], entity: MetaObject): boolean => m.filter === undefined || m.filter(entity);
+  covers: ((entity: MetaObject) => boolean) | undefined,
+): { expose?: ExposeOption; mounted: (entity: MetaObject) => boolean } | undefined {
+  if (mounts.length === 0) return undefined;
+  const unnarrowed = mounts.some((m) => m.expose === undefined && m.filter === undefined);
+  if (unnarrowed) return covers === undefined ? undefined : { mounted: covers };
+  const accepts = (m: (typeof mounts)[number], entity: MetaObject): boolean =>
+    (covers?.(entity) ?? true) && (m.filter === undefined || m.filter(entity));
   return {
     mounted: (entity) => mounts.some((m) => accepts(m, entity)),
     expose: (entity) => {

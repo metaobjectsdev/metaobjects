@@ -132,7 +132,9 @@ there is described in full here. This list is where to start.
   hand-written `@sql` view that selects `*` keeps the columns its base tables had when it was
   created, while the shadow database `verify --db` builds expands `*` over every column. The
   entry names the cause. To clear the drift, list the view's columns explicitly, or drop and
-  recreate the view by hand; `meta migrate` never plans this change.
+  recreate the view by hand. Offline `meta migrate` plans nothing for this drift; `meta migrate
+  --from-db` compares through the shadow database and can plan a replace, or a drop and create,
+  so review that plan before `--apply`.
 - **On Postgres the primary key's name is compared.** A convention switch or a table rename
   renames the key in place, and `meta verify --db` reports a mismatch it used to pass.
 - **`meta verify` exits 2 when `metaobjects.config.ts` exists but fails to load**, and prints that
@@ -3626,11 +3628,13 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   `*` or `alias.*` keeps the column list Postgres expanded when the view was created, so after a
   migration added a column to its base table, every database built from the chain holds the
   narrow expansion, and `verify --db` (which builds a fresh shadow database) reported it as a drop
-  plus a create that `meta migrate` never planned. `verify --db` now shows a changed view as one
+  plus a create that offline `meta migrate` never planned. `verify --db` now shows a changed view as one
   `~` entry, and when the declared body selects `*` and the two definitions first differ in the
   select list, it names the likely cause: Postgres expanded `*` when the view was created. To
   clear the drift, list the view's columns explicitly, or drop and recreate the view by hand.
-  `meta migrate` does not recreate such a view itself: other objects may depend on it.
+  Offline `meta migrate` plans nothing for this drift; `meta migrate --from-db` compares through
+  the shadow database and can plan a replace, or a drop and create, so review that plan before
+  `--apply`.
 
 - **Prerelease tooling.** `tools/prerelease/detect-prerelease-pins.sh` (run by
   `prerelease-link.sh unlink`) no longer prints the private registry's host in the lockfile lines

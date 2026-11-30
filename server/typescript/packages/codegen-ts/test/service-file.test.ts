@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { InMemoryStringSource, loadUris, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
-import { contractTypes, entityFile, queriesFile, routesFile, routesFileHono, serviceFile, serviceRoutesFile, serviceRoutesHonoFile } from "../src/generators/index.js";
+import { apiDocsFile, contractTypes, entityFile, openApiFile, queriesFile, routesFile, routesFileHono, serviceFile, serviceRoutesFile, serviceRoutesHonoFile } from "../src/generators/index.js";
 import { defineConfig, runGen, type OutputLayout } from "../src/index.js";
 import { serviceHonoRoutesName, serviceModelOf, serviceRoutesName, serviceTypeName } from "../src/service-walk.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
@@ -191,6 +191,46 @@ describe("service generators — what they write", () => {
       for (const gen of ["queries-file", "routes-file", "routes-file-hono"]) {
         expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"acme::shop::OrderView"') && w.includes("filter"))).toBe(true);
       }
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("the OpenAPI document and the api reference leave out the routes and queries a skipped projection never got", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("docs-skipped-projection-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", dbImport: "../db",
+          targets: { docs: { outDir: "docs" } },
+          generators: [entityFile({ filter: entitiesOnly }), queriesFile(), routesFile(), openApiFile(), apiDocsFile()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const rendered = new Map([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(dir.length + 1), c]));
+      const paths = Object.keys((JSON.parse(rendered.get("gen/openapi.json")!) as { paths: Record<string, unknown> }).paths);
+      expect(paths).toContain("/orders");
+      expect(paths.filter((p) => p.startsWith("/order_views"))).toEqual([]);
+      const reference = rendered.get("docs/api/AGENT-API.md")!;
+      const imported = [...reference.matchAll(/from "\.\/([^"]+\.(?:queries|routes))"/g)].map((m) => `gen/${m[1]}.ts`);
+      expect(imported).toContain("gen/Order.queries.ts");
+      expect(imported.filter((p) => !rendered.has(p))).toEqual([]);
+      expect(reference).not.toContain("/order_views");
     } finally {
       removeTree(dir);
     }

@@ -1,7 +1,8 @@
 /**
  * A `*` view over a table that gains a column. Postgres expands `*` when the view is
- * created, so the live view keeps the narrow column list. `meta migrate` leaves that view
- * alone (other objects may depend on it); `verify --db` names the likely cause instead.
+ * created, so the live view keeps the narrow column list. The offline diff (no shadow
+ * schema) leaves that view alone; `meta migrate --from-db` compares through the shadow
+ * database and can plan a replace, or a drop and create. `verify --db` names the likely cause.
  */
 import { test, expect, describe } from "bun:test";
 import { diff } from "../../src/diff/index.js";

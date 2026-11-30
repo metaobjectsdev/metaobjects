@@ -809,7 +809,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   // The `expose` option each routes surface was built with, so the api reference lists only
   // the verbs the routes files mount. Run-scoped, read off the whole declared list.
-  const routesExpose = runRoutesExpose(config.generators);
+  const routesExpose = runRoutesExpose(config.generators, entityGens.length > 0 ? entityModuleCovers : undefined);
 
   // Per-target scoping for the report-export generator: the routes import `./<Report>.export`
   // relative to themselves, so the module must land in the route file's own target.
