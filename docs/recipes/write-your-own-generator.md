@@ -343,6 +343,13 @@ way as the stock one it replaces. The single-purpose markers that came before (`
 and a copy is no longer treated as providing something because of its name. An owned 1.2 copy
 must be re-ejected (`meta eject <name> --force`) or edited to declare `provides`.
 
+The declaration also narrows what a generator is offered. Queries and route files import the
+entity module. So in a run with a `provides.entityModule` generator, `ctx.matches` is false, for a
+generator declaring `provides.queries` or `provides.routes`, on an object that no entity-module
+generator's `filter` accepts. The run warns, naming the generator and the object, and the API
+reference and the OpenAPI document leave out the same query helpers and routes. Widen the
+entity-module generator's filter, or narrow the other generator's.
+
 ## Reads outside the model: declare them, or `meta gen` may skip your output
 
 `meta gen` skips a run when nothing it is built from has changed ([ADR-0064](../../spec/decisions/ADR-0064-skip-codegen-when-nothing-changed.md)).

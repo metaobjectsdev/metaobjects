@@ -420,6 +420,9 @@ or narrow `serviceFile()` with its `filter`, as with any generator. In a project
 lifecycle and wires no service generator covering it, `meta verify` advises that nothing generated
 enforces it (rule `unenforced-lifecycle`); the flat routes write the lifecycle field like any other.
 
+The service generators skip an object whose entity module the run does not emit (the entity
+generator's `filter` leaves it out), and warn when it would have had operations.
+
 Both import the entity module (`entity`, for the table and the allowlists) and the contract types
 (`contract-types`), written to the same target, and `@metaobjectsdev/runtime-ts`'s `service` and
 `service/fastify` (or `service/hono`) entries; `meta eject service`, `meta eject service-routes` and
