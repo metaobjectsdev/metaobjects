@@ -119,9 +119,13 @@ function withViewReason(name: string, reason: ViewChangeReason | undefined, sql?
   return reason === undefined ? name : `${name} (${viewReasonText(reason, sql)})`;
 }
 
-/** Does a view body select `*` or `alias.*`? (`count(*)` is not a column list.) */
+/**
+ * Does a view body select `*` or `alias.*` as a select-list item? Only right after `SELECT`
+ * (or `SELECT DISTINCT`) or a comma, and only when a comma or `FROM` follows: `count(*)` and
+ * `price * qty` are not column lists.
+ */
 function selectsStar(sql: string | undefined): boolean {
-  return sql !== undefined && /(^|[\s,(])(\w+\.)?\*(?=\s|,|$)/.test(sql.replace(/count\s*\(\s*\*\s*\)/gi, ""));
+  return sql !== undefined && /(?:\bselect(?:\s+distinct)?|,)\s*(?:\w+\.)?\*\s*(?:,|\bfrom\b)/i.test(sql);
 }
 
 const STAR_HINT =

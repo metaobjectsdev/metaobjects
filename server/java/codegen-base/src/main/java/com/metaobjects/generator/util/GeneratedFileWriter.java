@@ -673,7 +673,6 @@ public final class GeneratedFileWriter {
      * @return {@code true} when the file was written, {@code false} when it was left alone
      */
     public static boolean writeIfChanged(Path file, String content) throws IOException {
-        refuseStringifiedObject(file, content, ACTIVE_RUN.get());
         return writeIfChanged(file, content.getBytes(StandardCharsets.UTF_8));
     }
 

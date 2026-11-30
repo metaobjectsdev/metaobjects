@@ -557,13 +557,14 @@ public class GeneratedFileWriterTest {
             assertTrue(e.getMessage(), e.getMessage().contains("helper.ts") && e.getMessage().contains("'ts-helper'"));
         }
         assertFalse(Files.exists(out));
-        try {
-            GeneratedFileWriter.writeIfChanged(out, "[object Object]");
-            fail("expected ERR_GEN_STRINGIFIED_OBJECT from writeIfChanged");
-        } catch (GeneratorException e) {
-            assertTrue(e.getMessage().contains("ERR_GEN_STRINGIFIED_OBJECT"));
-        }
-        assertFalse(Files.exists(out));
+    }
+
+    @Test
+    public void thePlainByteWriterIsNotACodegenPathAndWritesTheTextAsGiven() throws Exception {
+        Path out = tmp.getRoot().toPath().resolve("meta/meta.base.json");
+        String metadata = "{ \"@description\": \"Fixes the [object Object] label bug\" }\n";
+        assertTrue(GeneratedFileWriter.writeIfChanged(out, metadata));
+        assertEquals(metadata, Files.readString(out));
     }
 
     @Test

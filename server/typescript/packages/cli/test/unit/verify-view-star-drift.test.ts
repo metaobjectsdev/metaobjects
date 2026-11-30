@@ -29,3 +29,13 @@ test("a view that lists its columns gets no star hint", () => {
   const view = { name: "v", sql: "SELECT count(*) AS n, o.id FROM orders o" };
   expect(describeChange({ kind: "replace-view", view, reason, status: allowed })).not.toContain("selects `*`");
 });
+
+test("multiplication in the select list is not a `*` column list", () => {
+  const view = { name: "v", sql: "SELECT price * qty AS total FROM t" };
+  expect(describeChange({ kind: "replace-view", view, reason, status: allowed })).not.toContain("selects `*`");
+});
+
+test("a bare `SELECT *` view names the stale expansion", () => {
+  const view = { name: "v", sql: "SELECT * FROM orders" };
+  expect(describeChange({ kind: "replace-view", view, reason, status: allowed })).toContain("selects `*`");
+});
