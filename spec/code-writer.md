@@ -174,8 +174,8 @@ writes the head, indents, and on leaving the `try` dedents and writes `}`.
 - **`doc(lines...)`** writes `/** text */` when there is one entry and it fits. Otherwise it
   writes a block of ` * ` lines, with a bare ` *` line for an empty entry. A `*/` inside the text
   is written as `*&#47;`.
-- **`commentLine(parts...)`** is the TypeScript dialect's: a hand-laid block-comment line, such
-  as ` * text`.
+- **`commentLine(parts...)`** works as in the TypeScript dialect: it writes a hand-laid
+  block-comment line, such as ` * text`.
 - Helpers: `str` (a quoted string literal) and `call` (`fn(a, b)`, a list that breaks one item per
   line with no trailing comma).
 - A part is a `String`, a list (`Group`, built with `CodeWriter.list` or `CodeWriter.padded`) or a
@@ -207,8 +207,8 @@ conventions write them.
 - **`doc(lines...)`** writes `/** text */` when there is one entry and it fits. Otherwise it
   writes a block of ` * ` lines, with a bare ` *` line for an empty entry. Kotlin comments nest, so
   both `*/` and `/*` inside the text are neutralised (`*&#47;`, `&#47;*`).
-- **`commentLine(parts...)`** is the TypeScript dialect's: a hand-laid block-comment line, such
-  as ` * text`.
+- **`commentLine(parts...)`** works as in the TypeScript dialect: it writes a hand-laid
+  block-comment line, such as ` * text`.
 - **Scoped forms.** `block(head) { ... }` writes the head, indents, runs the lambda, dedents and
   writes `}`. `reopen(parts)` closes the open block and opens the next on one line (`} else {`);
   with no block open it is `ERR_WRITER_UNBALANCED_CLOSE`. `indented { ... }` writes its lines one
