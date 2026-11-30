@@ -32,3 +32,22 @@ export function sqlNamesIdentifier(sql: string, identifier: string): boolean {
 export function liveViewReadsTable(live: ViewDescriptor, table: string): boolean {
   return live.sql === undefined || sqlNamesIdentifier(live.sql, table);
 }
+
+/** A qualifier before `.*`: `o.`, `"o".`, `public.orders.`. */
+const STAR_QUALIFIER = String.raw`(?:(?:\w+|"(?:[^"]|"")*")\s*\.\s*)*`;
+/**
+ * `*` or `qualifier.*` as a select-list item: right after `SELECT` (with `ALL`, `DISTINCT` or
+ * `DISTINCT ON (...)`) or a comma, and followed by a comma or `FROM`.
+ */
+const SELECT_LIST_STAR_RE = new RegExp(
+  String.raw`(?:\bselect(?:\s+all|\s+distinct(?:\s+on\s*\([^)]*\))?)?|,)\s*${STAR_QUALIFIER}\*\s*(?:,|\bfrom\b)`,
+  "i",
+);
+
+/**
+ * Does the body select `*` or `alias.*` as a column list? `count(*)`, `price * qty` and a
+ * `/* comment *\/` are not column lists.
+ */
+export function viewSelectsStar(sql: string): boolean {
+  return SELECT_LIST_STAR_RE.test(sql);
+}

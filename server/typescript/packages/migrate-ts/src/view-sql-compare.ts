@@ -102,3 +102,23 @@ export function firstViewSqlDifference(
   };
   return { expected: excerpt(e), actual: excerpt(a) };
 }
+
+/** Where the select list ends in a normalized body: its first `FROM`. */
+const SELECT_LIST_END_RE = /\sfrom\b/i;
+
+/**
+ * Do two view definitions first differ inside their select lists, before either one's first
+ * `FROM`? `false` when they are equal.
+ */
+export function firstViewSqlDifferenceInSelectList(expected: string, actual: string): boolean {
+  const e = normalizeViewSql(expected);
+  const a = normalizeViewSql(actual);
+  if (e === a) return false;
+  let i = 0;
+  while (i < e.length && i < a.length && e[i] === a[i]) i++;
+  const end = (s: string): number => {
+    const at = s.search(SELECT_LIST_END_RE);
+    return at === -1 ? s.length : at;
+  };
+  return i <= end(e) && i <= end(a);
+}

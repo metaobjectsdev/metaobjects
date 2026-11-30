@@ -497,6 +497,23 @@ sed -i 's/"version": "1.0.0"/"version": "1.0.1"/' "$bunp/package.json"
 unlink_noto "$bunp"
 check "a manifest edited since link is left alone and named" 'grep -q "1.1.0-rc.9" "$bunp/package.json" && grep -qx "    package.json" "$WORK/out"'
 check "the untouched manifest is still restored" 'git -C "$bunp" diff --quiet -- sub/package.json'
+git -C "$bunp" checkout -q -- package.json sub/package.json
+
+# An edit between two links survives unlink: the second link must not adopt it as link's own.
+link "$bunp" || fail "fourth link failed: $(tail -5 "$WORK/out")"
+sed -i 's/"version": "1.0.0"/"version": "1.0.2"/' "$bunp/package.json"
+link "$bunp" || fail "fifth link failed: $(tail -5 "$WORK/out")"
+unlink_noto "$bunp"
+check "an edit made between two links is kept and named" 'grep -q "\"1.0.2\"" "$bunp/package.json" && grep -qx "    package.json" "$WORK/out"'
+check "a manifest untouched between two links is still restored" 'git -C "$bunp" diff --quiet -- sub/package.json'
+git -C "$bunp" checkout -q -- package.json sub/package.json
+
+# Manifests put back by hand between two links are still restored to the original.
+link "$bunp" || fail "sixth link failed: $(tail -5 "$WORK/out")"
+git -C "$bunp" checkout -q -- package.json sub/package.json
+link "$bunp" || fail "seventh link failed: $(tail -5 "$WORK/out")"
+unlink_noto "$bunp"
+check "manifests checked out between two links are restored byte for byte" 'git -C "$bunp" diff --quiet -- package.json sub/package.json'
 
 # detector: a lockfile line holding a tarball URL on a non-public host is not echoed with it.
 lockproj="$WORK/lockproj"

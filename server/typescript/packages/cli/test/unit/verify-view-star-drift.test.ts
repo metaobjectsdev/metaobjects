@@ -19,23 +19,14 @@ test("a changed view renders as one entry, not a drop/create pair", () => {
   expect(out.map((c) => c.kind)).toEqual(["replace-view", "drop-view"]);
 });
 
-test("a `*` view whose text differs names the stale expansion", () => {
-  const text = describeChange({ kind: "replace-view", view: starView, reason, status: allowed });
+test("a difference diff marks as a possible `*` expansion names it as a possible cause", () => {
+  const text = describeChange({
+    kind: "replace-view", view: starView, reason: { ...reason, starExpansion: true }, status: allowed,
+  });
   expect(text).toContain("selects `*`");
-  expect(text).toContain("recreate the view");
+  expect(text).toContain("if a table it reads has gained columns since");
 });
 
-test("a view that lists its columns gets no star hint", () => {
-  const view = { name: "v", sql: "SELECT count(*) AS n, o.id FROM orders o" };
-  expect(describeChange({ kind: "replace-view", view, reason, status: allowed })).not.toContain("selects `*`");
-});
-
-test("multiplication in the select list is not a `*` column list", () => {
-  const view = { name: "v", sql: "SELECT price * qty AS total FROM t" };
-  expect(describeChange({ kind: "replace-view", view, reason, status: allowed })).not.toContain("selects `*`");
-});
-
-test("a bare `SELECT *` view names the stale expansion", () => {
-  const view = { name: "v", sql: "SELECT * FROM orders" };
-  expect(describeChange({ kind: "replace-view", view, reason, status: allowed })).toContain("selects `*`");
+test("a text difference diff does not mark gets no star hint, even on a `*` body", () => {
+  expect(describeChange({ kind: "replace-view", view: starView, reason, status: allowed })).not.toContain("selects `*`");
 });

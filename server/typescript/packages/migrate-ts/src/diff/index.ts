@@ -12,9 +12,9 @@ import { sqlTypeEquals } from "../sql-type.js";
 import { applyStatus } from "./status.js";
 import { PrimaryKeyChangeError } from "../errors.js";
 import { detectColumnRenames, detectTableRenames } from "./rename-heuristic.js";
-import { firstViewSqlDifference, viewSqlEquals } from "../view-sql-compare.js";
+import { firstViewSqlDifference, firstViewSqlDifferenceInSelectList, viewSqlEquals } from "../view-sql-compare.js";
 import { viewReplaceIsLegal, type ViewReplaceProbe } from "../view-replace.js";
-import { liveViewReadsTable, sqlNamesIdentifier } from "../view-reads.js";
+import { liveViewReadsTable, sqlNamesIdentifier, viewSelectsStar } from "../view-reads.js";
 import { viewsNamingRenamedColumns } from "../view-change-reason.js";
 import { expectedFromShadow, shadowIdentityProbe, type ShadowSchemaSource } from "../shadow-expected.js";
 import { checkExprEquals, checkExprRespelledNullSafe, renameExprIdentifiers } from "../check-expr-compare.js";
@@ -1344,8 +1344,11 @@ async function diffViews(
       if (body !== undefined) {
         if (a.sql === body) continue;
         const firstDifference = a.sql !== undefined ? firstViewSqlDifference(body, a.sql) : undefined;
+        const starExpansion = v.sql !== undefined && viewSelectsStar(v.sql)
+          && a.sql !== undefined && firstViewSqlDifferenceInSelectList(body, a.sql);
         await pushViewUpdate(v, a, changes, probe, a.fingerprint === undefined, {
           kind: "definition", compared: "text", ...(firstDifference !== undefined ? { firstDifference } : {}),
+          ...(starExpansion ? { starExpansion: true as const } : {}),
         });
         continue;
       }
@@ -1734,8 +1737,8 @@ function recreateViewsDependingOnChangedTables(
     // what holds the stale expansion, so it is the live body that must read the table.
     for (const t of widenedTables) {
       if (tables.includes(t) || prior === undefined) continue;
-      const liveStar = prior.sql !== undefined && viewReadsEveryColumn(prior.sql);
-      const newStar = readsEverything && tracked.includes(t);
+      const liveStar = prior.sql !== undefined && viewSelectsStar(prior.sql);
+      const newStar = sql !== undefined && viewSelectsStar(sql) && tracked.includes(t);
       if ((liveStar || newStar) && liveViewReadsTable(prior, liveName(t))) {
         tables.push(t);
       }

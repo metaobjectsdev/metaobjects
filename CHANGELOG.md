@@ -304,8 +304,10 @@ there is described in full here. This list is where to start.
   four-space indent is refused with `ERR_WRITER_LEADING_WHITESPACE`, naming the subclass (in
   1.3.0 release candidates it wrote a module that did not compile). Drop the indent.
   `_emit_cross_field_rules` returns a step that writes the method onto the writer (or `None`)
-  instead of lines. `metaobjects gen` and `metaobjects verify` also refuse any generated `.py` file
-  that does not compile, naming the file and the generator:
+  instead of lines. `metaobjects gen` and every `metaobjects verify` mode that includes codegen
+  (`--codegen`, and a bare `verify`) also refuse any generated `.py` file that does not compile,
+  naming the file and the generator; `verify --templates` alone checks prompt templates only and
+  does not compile generated code:
 
   ```python
   # 1.2
@@ -3609,7 +3611,9 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   such a member with `ERR_WRITER_LEADING_WHITESPACE`, naming the subclass and the contract, and
   every emitted `.py` file (a template-spec output named `.py` included) is compiled in memory
   before it is written or compared: one that does not compile fails the target, names the file,
-  the line and the generator, and nothing from that target is written.
+  the line and the generator, and nothing from that target is written. Every `verify` mode that
+  includes codegen compiles it; `verify --templates` alone is the prompt-template gate and does
+  not.
 
 - **`meta verify --db` names a `SELECT *` view's drift, and `meta migrate` stops creating it.** A
   hand-written `@sql` view that selects `*` or `alias.*` keeps the column list Postgres expanded
@@ -3617,9 +3621,10 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   database built from the chain with the narrow expansion, and `verify --db` (which builds a fresh
   shadow database) reported it as a drop plus a create that `meta migrate` never planned. On
   Postgres, `meta migrate` now drops and recreates such a view in the migration that adds a column
-  to a table it reads, and `verify --db` shows a changed view as one `~` entry and says the cause:
-  the view selects `*` and a table it reads gained columns since; recreate the view, or list its
-  columns. A database that already holds the narrow expansion clears with the drop and create that
+  to a table it reads, and `verify --db` shows a changed view as one `~` entry. When the declared
+  body selects `*` and the two definitions first differ in the select list, it names the likely
+  cause: Postgres expanded `*` when the view was created, so if a table it reads has gained
+  columns since, recreate the view, or list its columns. A database that already holds the narrow expansion clears with the drop and create that
   `meta migrate --from-db` plans.
 
 - **Prerelease tooling.** `tools/prerelease/detect-prerelease-pins.sh` (run by

@@ -217,11 +217,14 @@ which is a stricter answer to the same question and stays as it is.
 
 **Port status (staged per ADR-0021):** the **TypeScript Node `meta` is the
 reference** and implements all three subverbs today. **Python `metaobjects`
-ships the subverbs**: `verify --codegen` (regen-to-temp + diff vs `--out`), `verify --templates` (each `template.*` node's `{{field}}`
+ships the subverbs**: `verify --codegen` (regen-to-temp + diff vs `--out`; every emitted `.py`
+module must compile first, so generated Python that does not compile fails), `verify --templates` (each `template.*` node's `{{field}}`
 ↔ payload-VO field tree via the render `verify()` gate, resolving refs through a
-filesystem provider rooted at `--prompts`), and `verify --db` which is
+filesystem provider rooted at `--prompts`; on its own it checks prompt templates only and
+neither compares nor compiles generated code), and `verify --db` which is
 **cleanly rejected with exit 2** ("schema verify is the migrate engine,
-ADR-0015"). Bare `verify` runs `--codegen` and `--templates` (the template gate is skipped
+ADR-0015"). Bare `verify` runs `--codegen` and `--templates`, so it compiles generated Python too
+(the template gate is skipped
 with a note when the run names no config and no `--prompts`). The **C# `dotnet
 meta`** port likewise ships the codegen-side subverbs: `verify --templates` (its
 historical template/prompt drift gate), `verify

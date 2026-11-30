@@ -754,8 +754,14 @@ pin_record() {  # after link's edits
   mkdir -p "$dir/orig"; touch "$dir/index.tsv"
   while IFS= read -r f; do
     rel="${f#"$PROJECT"/}"; key="$(printf '%s' "$rel" | sha256sum | cut -c1-16)"; h="$(file_hash "$f")"
-    if grep -q "^$key	" "$dir/index.tsv"; then
-      # already recorded by an earlier link: keep the ORIGINAL, follow the file
+    if line="$(grep "^$key	" "$dir/index.tsv")"; then
+      # already recorded by an earlier link: keep the ORIGINAL, and follow the file only when
+      # this link found it as the last link left it, or as the original. Anything else was
+      # edited in between, and restoring the original would lose that edit: mark it diverged.
+      if [ "$(file_hash "$PIN_STAGE/$key")" != "$(printf '%s' "$line" | cut -f2)" ] \
+          && ! cmp -s "$PIN_STAGE/$key" "$dir/orig/$key"; then
+        h="-"
+      fi
       awk -F'\t' -v k="$key" -v h="$h" 'BEGIN{OFS="\t"} $1==k{$2=h} {print}' "$dir/index.tsv" > "$dir/index.tmp" \
         && mv "$dir/index.tmp" "$dir/index.tsv"
     elif [ -e "$PIN_STAGE/$key" ] && ! cmp -s "$PIN_STAGE/$key" "$f"; then

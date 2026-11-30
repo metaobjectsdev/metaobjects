@@ -481,11 +481,15 @@ export type ViewChangeReason =
    * never match. `firstDifference` (text comparisons only) holds each side's normalized
    * text from a little before the first character that differs. `tables` is set when the
    * change became a drop/create pair because the migration also alters those tables.
+   * `starExpansion` is set on Postgres when the declared body selects `*` and the two
+   * definitions first differ in the select list: Postgres expands `*` when the view is
+   * created, so a table that gained columns since may be the cause.
    */
   | {
       kind: "definition";
       compared: "text" | "fingerprint";
       firstDifference?: { expected: string; actual: string };
+      starExpansion?: true;
       tables?: readonly string[];
     }
   /**

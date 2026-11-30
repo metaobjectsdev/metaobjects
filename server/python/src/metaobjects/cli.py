@@ -21,7 +21,8 @@ Two subcommands:
       across ports):
 
         --codegen    regenerate into a temp dir + diff against the committed
-                     ``--out`` tree.
+                     ``--out`` tree. Every emitted ``.py`` module must compile
+                     first, so generated Python that does not compile fails.
                      The column naming comes from ``naming.columns`` in
                      ``.metaobjects/config.json`` (ADR-0058), the same setting
                      ``gen`` reads, so the ``names`` generator's constants match
@@ -33,7 +34,9 @@ Two subcommands:
                      render ``verify()`` gate — resolving each ``template.*``
                      node's refs via a filesystem provider rooted at
                      ``templates`` in ``metaobjects.config.yaml`` (else
-                     ``--prompts``), over the config's ``metadata``.
+                     ``--prompts``), over the config's ``metadata``. Alone it
+                     checks prompt templates only: it neither compares nor
+                     compiles generated code.
         --deps       dependency drift (FR-023): re-resolve each declared
                      dependency's ``path`` and compare its artifact's hash with
                      ``.metaobjects/deps.lock.json`` (``metaobjects deps check``
@@ -3775,7 +3778,10 @@ def _build_parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--codegen",
         action="store_true",
-        help="codegen drift: regenerate to a temp dir + diff vs --out (default)",
+        help=(
+            "codegen drift: regenerate to a temp dir + diff vs --out (default); generated "
+            "Python that does not compile fails"
+        ),
     )
     verify.add_argument(
         "--column-naming",
@@ -3792,7 +3798,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "template drift: each template.* node's {{field}} ↔ payload-VO "
             "field tree (render verify); reads `metadata` and `templates` from "
-            "metaobjects.config.yaml, or takes <metadata_dir> with --prompts"
+            "metaobjects.config.yaml, or takes <metadata_dir> with --prompts. Alone it "
+            "checks prompt templates only and neither compares nor compiles generated code; "
+            "every mode that includes --codegen compiles it"
         ),
     )
     verify.add_argument(
