@@ -823,7 +823,7 @@ there is described in full here. This list is where to start.
   it.
 - **codegen-ts: a generator declares what it provides in one place.** `provides` on a `Generator`
   (`entityModule`, `queries`, `names`, `reportExport`, `routes` with its framework, `expose` and
-  `filter`, `uiTier`, `modelDocs`, `apiDocs`) replaces the nine single-purpose markers
+  `filter`, `uiTier`, `apiDocs`) replaces the nine single-purpose markers
   (`emitsEntityModule`, `emitsQueries`, `emitsNames`, `emitsReportExport`, `emitsHonoRoutes`,
   `mountsRoutes`, `emitsUiTier`, `emitsModelDocs`, `emitsApiDocs`). The runner, the docs
   generators and the gates read it through one function, `providesOf`, so a generator of your own

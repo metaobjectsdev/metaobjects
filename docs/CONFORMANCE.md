@@ -889,7 +889,7 @@ Kotlin's identity function is the Java one; the names its generator emits are as
 
 ### `fixtures/rules-check-conformance/` (17 cases)
 
-All 16 cases → [features/business-rules.md](features/business-rules.md) ("What `verify`
+All 17 cases → [features/business-rules.md](features/business-rules.md) ("What `verify`
 reports"). Each case is a directory: `input/` metadata, an optional `options.json` (the
 `rules` and `verify` blocks of `.metaobjects/config.json`, read through each port's own config
 reader) and an `expected.json` holding the gate's diagnostics (severity, code, node address,
