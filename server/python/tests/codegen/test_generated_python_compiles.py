@@ -151,3 +151,23 @@ def test_verify_fails_on_output_containing_a_stringified_object(project, capsys)
 def test_the_quoted_literal_is_allowed(project) -> None:
     root = project('model_config = {"extra": "forbid"}  # "[object Object]"')
     assert _run(root, "gen") == 0
+
+
+PROSE = "Fixes the [object Object] label bug"
+
+
+def test_text_a_model_string_carries_is_allowed(project) -> None:
+    """The marker in output is the model's own prose when a model string carries it: an
+    ``@description`` naming the symptom, copied into a comment, generates."""
+    root = project(f'model_config = {{"extra": "forbid"}}  # {PROSE}')
+    described = json.loads(json.dumps(WIDGET))
+    described["metadata.root"]["children"][0]["object.value"]["@description"] = PROSE
+    (root / "metaobjects" / "meta.widget.json").write_text(json.dumps(described))
+    assert _run(root, "gen") == 0
+    assert PROSE in (root / "out" / "Widget.py").read_text()
+
+
+def test_the_refusal_says_no_model_string_carries_the_marker(project, capsys) -> None:
+    root = project(STRINGIFIED)
+    assert _run(root, "gen") == 1
+    assert "which no string in the model carries" in capsys.readouterr().err

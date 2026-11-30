@@ -70,6 +70,18 @@ const STRINGIFIED_OBJECT = "[object Object]";
 /** {@link STRINGIFIED_OBJECT} anywhere but as the exact quoted string literal. */
 const STRINGIFIED_OBJECT_RE = /(?<!")\[object Object\](?!")/;
 
+/**
+ * True when a string value the model declares contains `text`, so output carrying it may be
+ * the model's own prose (an `@description`, a requirement counterexample). Walks every node's
+ * own attrs (ADR-0039: each node is visited, so an inherited value is read on its declaring node).
+ */
+function modelMentions(node: MetaData, text: string): boolean {
+  for (const value of node.ownAttrs().values()) {
+    if ((typeof value === "string" ? value : (JSON.stringify(value) ?? "")).includes(text)) return true;
+  }
+  return node.ownChildren().some((child) => modelMentions(child, text));
+}
+
 export interface RunGenOpts {
   config: MetaobjectsGenConfig;
   metadata: MetaData;
@@ -1196,12 +1208,14 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   // fragment, a writer piece or a model node) reads `[object Object]` where the code should be.
   // It compiles often enough to slip through, so it is refused by name here, before the write,
   // in gen and in verify alike. Written as the exact string literal `"[object Object]"` it is
-  // code on purpose (an emitted query-string encoder mirroring JavaScript's), so that is allowed.
+  // code on purpose (an emitted query-string encoder mirroring JavaScript's), so that is allowed,
+  // and so is the marker when a string value in the model carries it (prose copied into output).
   const stringified = emitted.filter((f) => STRINGIFIED_OBJECT_RE.test(f.content));
-  if (stringified.length > 0) {
+  if (stringified.length > 0 && !modelMentions(root, STRINGIFIED_OBJECT)) {
     const named = stringified.map((f) => `${projectRoot === undefined ? f.fullPath : relative(projectRoot, f.fullPath)} (generator "${f.generatedBy}")`);
     throw new Error(
-      `ERR_GEN_STRINGIFIED_OBJECT: generated output contains "${STRINGIFIED_OBJECT}", so none of this run's ` +
+      `ERR_GEN_STRINGIFIED_OBJECT: generated output contains "${STRINGIFIED_OBJECT}", which no string in the model ` +
+        `carries, so none of this run's ` +
         `files were written: ${named.join("; ")}. A generator turned an object into text, most often a ` +
         `fragment (Frag) put in a template literal, joined or added to a string. Splice it into frag(...) ` +
         `or write it with a TsWriter (w.line(..., f), w.fragment(f)) instead.`,

@@ -153,18 +153,31 @@ _STRINGIFIED_OBJECT = "[object Object]"
 _STRINGIFIED_OBJECT_RE = re.compile(r'(?<!")\[object Object\](?!")')
 
 
-def assert_no_stringified_object(out_dir: str, emitted: dict[str, tuple[str, str]]) -> None:
+def _model_mentions(node: MetaData, text: str) -> bool:
+    """True when a string value the model declares contains ``text``, so output carrying it may
+    be the model's own prose (an ``@description``, a requirement counterexample). Walks every
+    node's own attrs (ADR-0039: each node is visited, so an inherited value is read on its
+    declaring node)."""
+    if any(text in (v if isinstance(v, str) else repr(v)) for v in node.own_attrs().values()):
+        return True
+    return any(_model_mentions(child, text) for child in node.own_children())
+
+
+def assert_no_stringified_object(
+    out_dir: str, emitted: dict[str, tuple[str, str]], metadata: MetaData
+) -> None:
     """Raise :class:`StringifiedObjectError` naming each emitted file that carries
-    ``[object Object]`` and the generator that emitted it. Reads memory; writes nothing."""
+    ``[object Object]`` and the generator that emitted it, unless a string value in the model
+    carries the marker itself. Reads memory; writes nothing."""
     hits = [
         f"{os.path.relpath(full, out_dir)} (generator {by!r})"
         for full, (content, by) in emitted.items()
         if _STRINGIFIED_OBJECT_RE.search(content)
     ]
-    if hits:
+    if hits and not _model_mentions(metadata, _STRINGIFIED_OBJECT):
         raise StringifiedObjectError(
-            f"ERR_GEN_STRINGIFIED_OBJECT: generated output contains {_STRINGIFIED_OBJECT!r}, so "
-            "none of these files were written: "
+            f"ERR_GEN_STRINGIFIED_OBJECT: generated output contains {_STRINGIFIED_OBJECT!r}, "
+            "which no string in the model carries, so none of these files were written: "
             + "; ".join(hits)
             + ". A generator turned an object into text where code belongs; build the text "
             "with the code writer instead."
@@ -331,7 +344,7 @@ def run_gen(
     assert_emitted_python_compiles(config.out_dir, emitted)
     # Text an object was turned into (`[object Object]`) is refused the same way, in gen and
     # verify alike: it often still compiles, so nothing else would catch it.
-    assert_no_stringified_object(config.out_dir, emitted)
+    assert_no_stringified_object(config.out_dir, emitted, metadata)
     if config.plan is not None:
         config.plan.files.update(
             (_manifest_key(config, full), (_stable_name(by), sources.get(full)))

@@ -3,7 +3,7 @@
 // a code fragment refuses to become a string, and the runner refuses any output carrying the
 // marker, in gen and in verify (a dry run) alike.
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
@@ -24,6 +24,27 @@ async function run(content: string, dryRun: boolean): Promise<{ dir: string; run
   const { root } = await new MetaDataLoader().load([new FileSource(FIXTURE)]);
   const dir = makeScratchDir("stringified-");
   const run = runGen({ config: defineConfig({ outDir: "gen", dialect: "postgres", generators: [emitting(content)] }), metadata: root, projectRoot: dir, dryRun });
+  return { dir, run };
+}
+
+const PROSE = "Fixes the [object Object] label bug";
+
+// Copies each entity's @description into a doc comment, the way entity JSDoc and docs pages do.
+const describing: Generator = {
+  name: "describe-entities",
+  generate: oncePerRun((entities) => [
+    { path: "described.ts", content: entities.map((e) => `/** ${String(e.attr("description"))} */\nexport const ${e.name} = 1;\n`).join("") },
+  ]),
+};
+
+async function runWithDescription(generators: Generator[]): Promise<{ dir: string; run: Promise<unknown> }> {
+  const dir = makeScratchDir("stringified-prose-");
+  const model = JSON.parse(readFileSync(FIXTURE, "utf8")) as { "metadata.root": { children: Array<{ "object.entity": Record<string, unknown> }> } };
+  model["metadata.root"].children[0]!["object.entity"]["@description"] = PROSE;
+  const modelPath = join(dir, "meta.described.json");
+  writeFileSync(modelPath, JSON.stringify(model));
+  const { root } = await new MetaDataLoader().load([new FileSource(modelPath)]);
+  const run = runGen({ config: defineConfig({ outDir: "gen", dialect: "postgres", generators }), metadata: root, projectRoot: dir });
   return { dir, run };
 }
 
@@ -54,6 +75,25 @@ describe("a stringified object never reaches a generated file", () => {
     try {
       await r;
       expect(existsSync(join(dir, "gen", "helper.ts"))).toBe(true);
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("text the model's own string values carry is allowed: a description naming the symptom generates", async () => {
+    const { dir, run: r } = await runWithDescription([describing]);
+    try {
+      await r;
+      expect(readFileSync(join(dir, "gen", "described.ts"), "utf8")).toContain(`/** ${PROSE} */`);
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("a stringified object is still refused when the model carries no such string", async () => {
+    const { dir, run: r } = await run("/** Fixes the label bug */\nexport const helper = [object Object];\n", false);
+    try {
+      await expect(r).rejects.toThrow(/ERR_GEN_STRINGIFIED_OBJECT: generated output contains "\[object Object\]", which no string in the model carries/);
     } finally {
       removeTree(dir);
     }

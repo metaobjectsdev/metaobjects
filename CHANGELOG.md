@@ -3586,7 +3586,9 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   Rust `run`/`verify` now refuse such output by file and generator
   (`ERR_GEN_STRINGIFIED_OBJECT`) before writing or comparing it. The exact quoted string literal
   `"[object Object]"` is allowed, since it is code on purpose (the Rust port's emitted
-  query-string encoder mirrors JavaScript's). In TypeScript a `Frag` also refuses to become a
+  query-string encoder mirrors JavaScript's), and so is the marker when a string value in the
+  model carries it (an `@description` or a requirement counterexample naming the symptom, copied
+  into a comment or a docs page). In TypeScript a `Frag` also refuses to become a
   string (`ERR_FRAG_AS_TEXT`), so the stack points at the line that did it.
 
 - **`EntityFileWriter` is exported from `@metaobjectsdev/codegen-ts/engine`.** It was reachable only

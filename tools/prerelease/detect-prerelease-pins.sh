@@ -178,7 +178,7 @@ redact() {
   sed -E \
     -e 's#[A-Za-z][A-Za-z0-9+.-]*://[^ "'"'"'<>)/]*(/[^ "'"'"'<>)?\#]*/)?([^/ "'"'"'<>)?\#]*)[^ "'"'"'<>)]*#<registry>/\2#g' \
     -e 's#(_authToken=)[^ ]*#\1<redacted>#g' \
-    "${sedhost[@]}"
+    ${sedhost+"${sedhost[@]}"}
 }
 
 scan() {  # scan <label> <grep-args...>

@@ -822,11 +822,12 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
         .filter(|r| has_stringified_object(&r.file.content))
         .map(|r| format!("{} (generator \"{}\")", r.file.path, r.generated_by))
         .collect();
-    if !stringified.is_empty() {
+    if !stringified.is_empty() && !model_mentions(ctx.tree, ctx.root, STRINGIFIED_OBJECT) {
         return Err(RunError::Generator(GenError::new(
             ERR_GEN_STRINGIFIED_OBJECT,
             format!(
-                "generated output contains \"[object Object]\", so none of this run's files were written: {}. \
+                "generated output contains \"[object Object]\", which no string in the model carries, \
+                 so none of this run's files were written: {}. \
                  A generator turned an object into text where code belongs; build the text with the code writer instead.",
                 stringified.join("; ")
             ),
@@ -836,15 +837,39 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
     Ok(emitted)
 }
 
+/// What JavaScript writes for an object turned into text without a `toString` of its own.
+const STRINGIFIED_OBJECT: &str = "[object Object]";
+
 /// `[object Object]` anywhere but as the exact quoted string literal, which is code on purpose
 /// (the emitted query-string encoder mirrors JavaScript's).
 fn has_stringified_object(text: &str) -> bool {
-    const MARKER: &str = "[object Object]";
-    text.match_indices(MARKER).any(|(at, _)| {
+    text.match_indices(STRINGIFIED_OBJECT).any(|(at, _)| {
         let before = text[..at].ends_with('"');
-        let after = text[at + MARKER.len()..].starts_with('"');
+        let after = text[at + STRINGIFIED_OBJECT.len()..].starts_with('"');
         !before && !after
     })
+}
+
+/// True when a string value `id` or a node under it declares contains `text`, so output
+/// carrying it may be the model's own prose (an `@description`, a requirement counterexample).
+/// Walks every node's own attrs (ADR-0039: each node is visited, so an inherited value is read
+/// on its declaring node).
+fn model_mentions(tree: &metaobjects::Tree, id: metaobjects::NodeId, text: &str) -> bool {
+    tree.own_attrs(id)
+        .any(|(_, attr)| value_mentions(&attr.value, text))
+        || tree
+            .own_children(id)
+            .iter()
+            .any(|&child| model_mentions(tree, child, text))
+}
+
+fn value_mentions(value: &Value, text: &str) -> bool {
+    match value {
+        Value::String(s) => s.contains(text),
+        Value::Array(items) => items.iter().any(|v| value_mentions(v, text)),
+        Value::Object(map) => map.values().any(|v| value_mentions(v, text)),
+        _ => false,
+    }
 }
 
 /// The generated files a reader of the run's output sees: every manifest entry that names

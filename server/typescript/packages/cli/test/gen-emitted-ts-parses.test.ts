@@ -72,6 +72,23 @@ describe("emitted TypeScript must parse", () => {
     expect(problems[0]).toMatch(/^gen\/Note\.ts \(generator "owned-composer"\) line 2:\d+: Identifier 'z' has already been declared/);
   });
 
+  test("valid TypeScript passes: declaration files and an accessor class field", () => {
+    const files = [
+      { fullPath: "/p/gen/types.d.ts", content: "export const a: number;\nexport declare function f(x: string): void;\n", generatedBy: "types" },
+      { fullPath: "/p/gen/types.d.mts", content: "export const b: string;\n", generatedBy: "types" },
+      { fullPath: "/p/gen/types.d.cts", content: "export const c: boolean;\n", generatedBy: "types" },
+      { fullPath: "/p/gen/Store.ts", content: "export class Store {\n  accessor count: number = 0;\n}\n", generatedBy: "store" },
+    ];
+    expect(emittedTypeScriptProblems(files, "/p")).toEqual([]);
+  });
+
+  test("a file with an accessor field is still checked past it", () => {
+    const content = "export class Store {\n  accessor count = 0;\n}\n" + DUP;
+    const problems = emittedTypeScriptProblems([{ fullPath: "/p/gen/Store.ts", content, generatedBy: "store" }], "/p");
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("Identifier 'z' has already been declared");
+  });
+
   test("meta gen refuses and writes nothing", async () => {
     const root = setupRepo(DUP);
     try {

@@ -162,6 +162,43 @@ public sealed class ApiDocsRunTests : IDisposable
         Assert.Empty(FilesUnder(Docs));
     }
 
+    /// <summary>Copies each entity's <c>@description</c> into a page, the way documentation does.</summary>
+    private sealed class DescribesEntities(string outDir) : IGenerator
+    {
+        public string Name => "describe-entities";
+        public string? OutDir => outDir;
+        public IEnumerable<EmittedFile> Generate(GenContext ctx) =>
+            [new EmittedFile("described.md", string.Concat(ctx.Entities.Select(e => $"{e.Name}: {e.Attr("description")}\n")))];
+    }
+
+    [Fact]
+    public void Text_a_model_string_carries_is_written_a_description_naming_the_symptom_generates()
+    {
+        const string prose = "Fixes the [object Object] label bug";
+        var model = Path.Combine(_root, "meta.described.json");
+        File.WriteAllText(model, """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Widget", "@description": "Fixes the [object Object] label bug", "children": [
+                { "field.long": { "name": "id" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } } ] } } ] } }
+            """);
+        var load = new MetaDataLoader().Load([new FileSource(model)]);
+        Assert.Empty(load.Errors.Select(e => e.Code + ": " + e.Message));
+
+        var outcome = CodegenCli.RunGen(load, Out, "Acme.Generated", false, [new DescribesEntities(Docs)], _root);
+
+        Assert.True(outcome.Ok, string.Join("\n", outcome.LoadErrors));
+        Assert.Contains($"Widget: {prose}", File.ReadAllText(Path.Combine(Docs, "described.md")));
+    }
+
+    [Fact]
+    public void The_refusal_says_no_model_string_carries_the_marker()
+    {
+        var outcome = Gen(new OwnedDocs(Docs, "api/csharp/X.md", "value: [object Object]\n"));
+
+        Assert.Contains(outcome.LoadErrors, e => e.Contains("which no string in the model carries", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_quoted_string_literal_is_code_on_purpose_and_is_written()
     {

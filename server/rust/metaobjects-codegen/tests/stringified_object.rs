@@ -73,3 +73,57 @@ fn the_quoted_string_literal_is_written() {
     run(&opts(&p), &g).unwrap();
     assert!(p.exists("generated/helper.ts"));
 }
+
+const PROSE: &str = "Fixes the [object Object] label bug";
+
+/// Copies the first object's `@description` into a doc comment, the way documentation does.
+struct Describes;
+
+impl Generator for Describes {
+    fn name(&self) -> &str {
+        "describe-entities"
+    }
+    fn identity(&self) -> String {
+        "describe-entities:1".to_string()
+    }
+    fn generate(&self, ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenError> {
+        let described: Vec<String> = ctx
+            .tree
+            .own_children(ctx.root)
+            .iter()
+            .filter_map(|&id| ctx.tree.attr(id, "description"))
+            .filter_map(|v| v.as_str().map(|s| format!("// {s}\n")))
+            .collect();
+        Ok(vec![EmittedFile::new("described.ts", described.concat())])
+    }
+}
+
+#[test]
+fn text_a_model_string_carries_is_written() {
+    let model = format!(
+        r#"{{ "metadata.root": {{ "package": "acme", "children": [
+          {{ "object.value": {{ "name": "Widget", "@description": "{PROSE}", "children": [
+            {{ "field.string": {{ "name": "label" }} }} ] }} }} ] }} }}"#
+    );
+    let p = Scratch::project(
+        "stringified-prose",
+        &[("metaobjects/meta.widget.json", model.as_str())],
+    );
+    let g: Vec<Box<dyn Generator>> = vec![Box::new(Describes)];
+    run(&opts(&p), &g).unwrap();
+    assert!(p.read("generated/described.ts").contains(PROSE));
+}
+
+#[test]
+fn the_refusal_says_no_model_string_carries_the_marker() {
+    let p = Scratch::project("stringified-message", &shop_files());
+    let g: Vec<Box<dyn Generator>> = vec![Box::new(Emits("export const x = [object Object];\n"))];
+    match run(&opts(&p), &g) {
+        Err(RunError::Generator(e)) => assert!(
+            e.message.contains("which no string in the model carries"),
+            "{}",
+            e.message
+        ),
+        other => panic!("expected ERR_GEN_STRINGIFIED_OBJECT, got {other:?}"),
+    }
+}

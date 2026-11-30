@@ -1,6 +1,7 @@
 package com.metaobjects.generator.util;
 
 import com.metaobjects.MetaData;
+import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.generator.GeneratorException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -182,8 +183,19 @@ public final class GeneratedFileWriter {
         // output directory it stands in for.
         private final Map<String, HashManifest.Provenance> generated = new LinkedHashMap<>();
         private Map<Path, Path> realDirByRendered = Map.of();
+        // True when a string value in the loaded model carries the stringified-object marker, so
+        // output carrying it may be the model's own prose. Set by the runner once the model is loaded.
+        private boolean modelCarriesStringifiedObject;
 
         private Run() {}
+
+        /** Read the loaded model's string values for the stringified-object marker, so an
+         *  {@code @description} or a requirement counterexample naming it still generates.
+         *  Called by the runner once the model is loaded. */
+        public Run readModelText(MetaData root) {
+            this.modelCarriesStringifiedObject = root != null && mentions(root, STRINGIFIED_OBJECT_TEXT);
+            return this;
+        }
 
         /**
          * The files this run has generated so far, {@code path → provenance}, keyed as the manifest
@@ -639,6 +651,21 @@ public final class GeneratedFileWriter {
      */
     private static final Pattern STRINGIFIED_OBJECT = Pattern.compile("(?<!\")\\[object Object\\](?!\")");
 
+    private static final String STRINGIFIED_OBJECT_TEXT = "[object Object]";
+
+    /**
+     * True when a string value {@code node} or a node under it declares contains {@code text}.
+     * Walks every node's own children, attributes included (ADR-0039: each node is visited, so an
+     * inherited value is read on its declaring node).
+     */
+    private static boolean mentions(MetaData node, String text) {
+        for (MetaData child : node.getChildren()) {
+            if (child instanceof MetaAttribute<?> attr && String.valueOf(attr.getValue()).contains(text)) return true;
+            if (mentions(child, text)) return true;
+        }
+        return false;
+    }
+
     /**
      * Text an object was turned into reads {@code [object Object]} where code belongs. It often
      * still compiles, so it is refused by name before the write, and a capture run (the drift
@@ -646,9 +673,11 @@ public final class GeneratedFileWriter {
      */
     static void refuseStringifiedObject(Path outFile, String content, Run run) {
         if (!STRINGIFIED_OBJECT.matcher(content).find()) return;
+        if (run != null && run.modelCarriesStringifiedObject) return;
         String by = run == null || run.current == null ? "" : " (generator '" + run.current + "')";
         throw new GeneratorException(
-            "ERR_GEN_STRINGIFIED_OBJECT: generated output contains \"[object Object]\", so " + outFile
+            "ERR_GEN_STRINGIFIED_OBJECT: generated output contains \"[object Object]\", which no string in the "
+                + "model carries, so " + outFile
                 + by + " was not written. A generator turned an object into text where code belongs; "
                 + "build the text with the code writer instead.");
     }

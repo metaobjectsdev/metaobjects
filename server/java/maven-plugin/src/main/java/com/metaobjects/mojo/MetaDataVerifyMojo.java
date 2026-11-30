@@ -696,6 +696,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                                              List<GenTarget> targets, Path projectRoot, boolean announce) {
         List<GeneratorParam> params = getGenerators();
         try (GeneratedFileWriter.Run capture = GeneratedFileWriter.beginCaptureRun()) {
+            if (loader != null) capture.readModelText(loader.getRoot());
             if (projectRoot != null) {
                 Map<Path, Path> realDirByRendered = new LinkedHashMap<>();
                 for (GenTarget t : targets) realDirByRendered.put(t.tempDir, t.realDir);

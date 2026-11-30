@@ -13,7 +13,11 @@ import { extname, relative } from "node:path";
 import { createJiti } from "jiti";
 
 const CHECKED = new Set([".ts", ".tsx", ".mts", ".cts"]);
+/** Declaration files hold ambient declarations a module parser refuses (`export const a: number;`). */
+const DECLARATION_FILE = /\.d\.[mc]?ts$/;
 const ERROR_MARK = "__JITI_ERROR__ = ";
+/** Babel's message for valid syntax behind a parser plugin it was not given: its limit, not the output's. */
+const MISSING_PLUGIN = "Support for the experimental syntax";
 
 interface JitiParseError {
   line?: number;
@@ -26,16 +30,25 @@ let parser: ReturnType<typeof createJiti> | undefined;
 function parseError(fullPath: string, content: string): JitiParseError | undefined {
   // No disk cache: a check writes nothing.
   parser ??= createJiti(import.meta.url, { fsCache: false, moduleCache: false, jsx: true });
-  const out = parser.transform({ source: content, filename: fullPath, ts: true, jsx: true });
+  const out = parser.transform({
+    source: content,
+    filename: fullPath,
+    ts: true,
+    jsx: true,
+    babel: { parserOpts: { plugins: ["decoratorAutoAccessors"] } },
+  });
   const at = out.indexOf(ERROR_MARK);
   if (at === -1) return undefined;
   const json = out.slice(at + ERROR_MARK.length).split("\n")[0]!.replace(/;\s*$/, "");
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(json);
-    return typeof parsed === "object" && parsed !== null ? (parsed as JitiParseError) : {};
+    parsed = JSON.parse(json);
   } catch {
     return {};
   }
+  if (typeof parsed !== "object" || parsed === null) return {};
+  const err = parsed as JitiParseError;
+  return err.message?.startsWith(MISSING_PLUGIN) ? undefined : err;
 }
 
 /**
@@ -48,7 +61,7 @@ export function emittedTypeScriptProblems(
 ): string[] {
   const problems: string[] = [];
   for (const f of files) {
-    if (!CHECKED.has(extname(f.fullPath))) continue;
+    if (!CHECKED.has(extname(f.fullPath)) || DECLARATION_FILE.test(f.fullPath)) continue;
     const err = parseError(f.fullPath, f.content);
     if (err === undefined) continue;
     const where = root !== undefined ? relative(root, f.fullPath) : f.fullPath;
