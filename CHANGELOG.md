@@ -753,7 +753,7 @@ there is described in full here. This list is where to start.
   `verify --format json` payload (`verifyFile`) and the routes (`routesFile`). The running
   application can serve the same view at `{apiPrefix}/_meta/docs`: `MetaEndpoint.docs(root)`
   builds it once and carries its ETag, and the host mounts it as it mounts `/_meta`. The static
-  export and the classic site stay TypeScript's.
+  export stays TypeScript's.
 
 - **Rust: the model explorer with no Node.** The Rust port builds the docs view from its loaded
   model (`metaobjects::docs_view::build`), byte for byte what TypeScript builds for every
@@ -3068,9 +3068,9 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   `docsSiteFile()` gets a different site under `site/` on its next `meta gen`, with new page
   paths (object pages move under `model/`); `meta gen` removes the old pages it wrote, as it
   does any untouched generated file it no longer emits, and `meta verify --codegen` reports
-  drift until it has run. Pass `docsSiteFile({ site: "classic" })` to keep the earlier
-  site byte for byte. A project that ejected the classic theme gets a warning and the packaged
-  explorer theme; run `meta eject docs-site` again to copy the explorer's files.
+  drift until it has run. The classic site is removed in this release (see Changed, "the classic
+  docs site is removed"): `docsSiteFile({ site: "classic" })` throws, and an owned classic theme
+  is refused; delete it and run `meta eject docs-site` again to copy the explorer's files.
 
 - **Python and Java report a missing provider's errors in the same order as the other ports.**
   When a file holds both an unknown subtype and unknown attributes, Python used to drop the whole
@@ -3964,8 +3964,8 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   emits nothing, so it never collides: a layered model's abstract `enterprise::Payer` beside a
   concrete `core::Payer` generates. The naming-conformance corpus gains `shapeOnlyCases` and
   `crossPackageCollisionCases`.
-- **Doc pages are keyed by package**. TypeScript's `docsFile()` and `apiDocsFile()` now
-  place every page under its package path whatever the docs target's `outputLayout` (which still
+- **Doc pages are keyed by package**. TypeScript's `apiDocsFile()` now
+  places every page under its package path whatever the docs target's `outputLayout` (which still
   places code), and Java's and Kotlin's api-docs `layout` defaults to `package` (`flat` is still
   honoured). Two same-named nodes in two packages are two pages, and an index entry that shares
   its short name carries its package. In every port, two page paths that differ only in case
