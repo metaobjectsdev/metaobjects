@@ -17,7 +17,7 @@ import { resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import { renderRoutesFile } from "../src/templates/routes-file.js";
 import { renderRoutesFileHono } from "../src/templates/routes-file-hono.js";
-import { CRUD_VERBS, resolveExpose, intersectExpose, authSeamDoc, authSeamJsDoc } from "../src/routes-expose.js";
+import { CRUD_VERBS, resolveExpose, intersectExpose, authSeamJsDoc } from "../src/routes-expose.js";
 import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
@@ -162,19 +162,39 @@ describe("#348 — the verb vocabulary cannot drift from the runtime it calls", 
 });
 
 describe("authSeamJsDoc — the 1.2 string form an owned routes generator still calls", () => {
-  test("returns the paragraph as ` * ` doc lines, one per authSeamDoc line, with no trailing break", () => {
-    // Oracle: the 1.2 contract the deprecation note names — each paragraph line becomes a
-    // ` * <line>` doc line and a blank line becomes ` *`. An owned 1.2 generator wraps the
-    // result in `/**` ... ` */` itself, so a throw or a re-indented line breaks its output.
-    for (const opts of [
-      { framework: "fastify" as const, handlerName: "registerUserRoutes", narrowable: true },
-      { framework: "hono" as const, handlerName: "mountUserRoutes", mountPathExpr: "`/api/users/*`", narrowable: false },
-    ]) {
-      const out = authSeamJsDoc(opts);
-      const expected = authSeamDoc(opts).map((l) => (l === "" ? " *" : ` * ${l}`));
-      expect(out.split("\n")).toEqual(expected);
-      expect(out.startsWith(" *\n * Auth: these endpoints are unauthenticated.")).toBe(true);
-      expect(out).toContain(opts.handlerName);
-    }
+  test("returns the 1.2 doc lines byte for byte, with no trailing break", () => {
+    // Oracle: the string `authSeamJsDoc` returned in 1.2.3, copied from that release. An owned
+    // 1.2 generator wraps the result in `/**` ... ` */` itself, so a re-indented, unprefixed or
+    // reworded line changes its output.
+    const fastify = [
+      " *",
+      " * Auth: these endpoints are unauthenticated. Register this inside a scope that",
+      " * carries your hook and every verb below is guarded — routes outside that scope",
+      " * are not:",
+      " *",
+      " *     app.register(async (s) => {",
+      ' *       s.addHook("preHandler", requireAuth);',
+      " *       await registerUserRoutes(s);",
+      " *     });",
+      " *",
+      ' * A row-ownership rule ("only the owner may read this row") is not expressible in a',
+      " * mount. Hand-write those verbs and narrow this file with",
+      ' * routesFile({ expose: ["list", "get"] }) rather than mounting them open.',
+    ];
+    const hono = [
+      " *",
+      " * Auth: these endpoints are unauthenticated. Guard the mount path with",
+      " * middleware before calling this:",
+      " *",
+      " *     app.use(`/api/users/*`, requireAuth);   // matches the collection path too",
+      " *     mountUserRoutes(app, { db });",
+      " *",
+      ' * A row-ownership rule ("only the owner may read this row") is not expressible in a',
+      " * mount. Hand-write those reads rather than exposing this one open.",
+    ];
+    expect(authSeamJsDoc({ framework: "fastify", handlerName: "registerUserRoutes", narrowable: true }))
+      .toBe(fastify.join("\n"));
+    expect(authSeamJsDoc({ framework: "hono", handlerName: "mountUserRoutes", mountPathExpr: "`/api/users/*`", narrowable: false }))
+      .toBe(hono.join("\n"));
   });
 });

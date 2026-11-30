@@ -1691,19 +1691,7 @@ function recreateViewsDependingOnChangedTables(
       alteredTables.set(t, set);
     }
   }
-  // Postgres expands `*` / `alias.*` when a view is CREATED and stores the column list, so a
-  // column added to a table later never reaches a view that selects `*` from it. That view
-  // is not stranded (ALTER TABLE ADD COLUMN succeeds), but it goes stale: every database built
-  // from the chain holds the narrow expansion while a freshly built one holds the wide one,
-  // and `verify --db` then reports drift no plan would ever clear. Recreating such a view in
-  // the migration that adds the column keeps the two in step.
-  const widenedTables = new Set<string>();
-  if (columnScoped) {
-    for (const c of changes) {
-      if (c.kind === "add-column" && typeof c.table === "string") widenedTables.add(c.table);
-    }
-  }
-  if (alteredTables.size === 0 && widenedTables.size === 0) return;
+  if (alteredTables.size === 0) return;
 
   // View identities already queued for a definition change, collected once instead of
   // rescanning `changes` per expected view over a diff that can carry hundreds of changes.
@@ -1733,16 +1721,6 @@ function recreateViewsDependingOnChangedTables(
       return viewReadsAnyColumn(sql, cols, readsEverything);
     });
     const prior = actualById.get(id);
-    // A `*` view over a table that gained columns (see `widenedTables`). The live body is
-    // what holds the stale expansion, so it is the live body that must read the table.
-    for (const t of widenedTables) {
-      if (tables.includes(t) || prior === undefined) continue;
-      const liveStar = prior.sql !== undefined && viewSelectsStar(prior.sql);
-      const newStar = sql !== undefined && viewSelectsStar(sql) && tracked.includes(t);
-      if ((liveStar || newStar) && liveViewReadsTable(prior, liveName(t))) {
-        tables.push(t);
-      }
-    }
     // The view in the database is stranded by every table ITS body reads, and that body
     // may read one `dependsOn` leaves out: a table the new body no longer reads, or one an
     // `@sql` body joins (ADR-0043). Its own text says which. On Postgres it is stranded
@@ -1751,7 +1729,7 @@ function recreateViewsDependingOnChangedTables(
     if (prior !== undefined) {
       const priorReadsEverything = prior.sql !== undefined && viewReadsEveryColumn(prior.sql);
       for (const [t, cols] of alteredTables) {
-        if (tracked.includes(t) || tables.includes(t) || !liveViewReadsTable(prior, liveName(t))) continue;
+        if (tracked.includes(t) || !liveViewReadsTable(prior, liveName(t))) continue;
         if (cols === null || prior.sql === undefined || viewReadsAnyColumn(prior.sql, cols, priorReadsEverything)) {
           tables.push(t);
         }

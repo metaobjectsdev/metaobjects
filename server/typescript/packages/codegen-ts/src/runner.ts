@@ -735,11 +735,11 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     return (e) => {
       if (!own(e)) return false;
       if (entityModuleCovers(e)) return true;
-      const key = `${generator.name} ${e.name}`;
+      const key = `${generator.name} ${e.resolutionKey()}`;
       if (!skippedForModule.has(key)) {
         skippedForModule.add(key);
         warnings.push(
-          `[${generator.name}] skipped "${e.name}": no generator in this run emits its entity module, which ` +
+          `[${generator.name}] skipped "${e.resolutionKey()}": no generator in this run emits its entity module, which ` +
             `this generator's output imports. Widen the entity-module generator's filter to include it, or ` +
             `narrow this generator's filter to exclude it.`,
         );

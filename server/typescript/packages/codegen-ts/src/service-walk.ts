@@ -507,10 +507,10 @@ export function serviceMatcher(ctx: GenContext, generator: string): (obj: MetaDa
   return (obj: MetaData): boolean => {
     if (!isMetaObject(obj) || !ctx.matches(obj) || !(ctx.selected?.(obj) ?? true)) return false;
     if (ctx.entityModuleCovers === undefined || ctx.entityModuleCovers(obj)) return true;
-    if (hasServiceOperations(obj) && !warned.has(obj.name)) {
-      warned.add(obj.name);
+    if (hasServiceOperations(obj) && !warned.has(obj.resolutionKey())) {
+      warned.add(obj.resolutionKey());
       ctx.warn?.(
-        `${generator}: skipped "${obj.name}": no generator in this run emits its entity module, which the service imports. ` +
+        `${generator}: skipped "${obj.resolutionKey()}": no generator in this run emits its entity module, which the service imports. ` +
           `Widen the entity-module generator's filter to include it, or narrow this generator's filter to exclude it.`,
       );
     }

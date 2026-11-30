@@ -152,7 +152,7 @@ describe("service generators — what they write", () => {
       expect(service).toContain("Order");
       expect(service).not.toContain("OrderView");
       for (const gen of ["service", "service-routes", "service-routes-hono"]) {
-        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"OrderView"') && w.includes("filter"))).toBe(true);
+        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"acme::shop::OrderView"') && w.includes("filter"))).toBe(true);
       }
     } finally {
       removeTree(dir);
@@ -189,7 +189,48 @@ describe("service generators — what they write", () => {
       expect(rendered.map(([, c]) => c).join("\n")).not.toContain("OrderView");
       expect(rendered.some(([p]) => p.endsWith("Order.queries.ts"))).toBe(true);
       for (const gen of ["queries-file", "routes-file", "routes-file-hono"]) {
-        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"OrderView"') && w.includes("filter"))).toBe(true);
+        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"acme::shop::OrderView"') && w.includes("filter"))).toBe(true);
+      }
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("two same-named projections in different packages are each warned about by qualified name", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const source = (pkg: string) =>
+      new InMemoryStringSource(
+        JSON.stringify({ "metadata.root": { package: pkg, children: [entity("Order", [], `${pkg.replace("::", "_")}_orders`), view] } }),
+        { id: `${pkg}.json` },
+      );
+    const loaded = await new MetaDataLoader({ strict: true }).load([source("a::shop"), source("b::shop")]);
+    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("skip-warn-qualified-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", outputLayout: "package", dbImport: "../db",
+          generators: [entityFile({ filter: entitiesOnly }), contractTypes({ filter: entitiesOnly }), queriesFile(), serviceFile()],
+        }),
+        metadata: loaded.root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      for (const gen of ["queries-file", "service"]) {
+        for (const key of ["a::shop::OrderView", "b::shop::OrderView"]) {
+          expect(r.warnings.filter((w) => w.includes(`[${gen}]`) && w.includes(`"${key}"`))).toHaveLength(1);
+        }
       }
     } finally {
       removeTree(dir);

@@ -48,7 +48,7 @@ test("a difference diff marks as a possible `*` expansion names it as a possible
     kind: "replace-view", view: starView, reason: { ...reason, starExpansion: true }, status: allowed,
   });
   expect(text).toContain("selects `*`");
-  expect(text).toContain("if a table it reads has gained columns since");
+  expect(text).toContain("to clear the drift, list the view's columns explicitly, or drop and recreate the view by hand");
 });
 
 test("a text difference diff does not mark gets no star hint, even on a `*` body", () => {

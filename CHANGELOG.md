@@ -128,6 +128,11 @@ there is described in full here. This list is where to start.
   unique** (`FkTargetNotUniqueError`, listing every offending reference at once), where the
   database refused it at apply time after earlier statements had run. A foreign key onto a
   hand-made unique index can fail `verify --db` that passed before.
+- **Postgres, by hand: `meta verify --db` can report a `SELECT *` view as changed.** A
+  hand-written `@sql` view that selects `*` keeps the columns its base tables had when it was
+  created, while the shadow database `verify --db` builds expands `*` over every column. The
+  entry names the cause. To clear the drift, list the view's columns explicitly, or drop and
+  recreate the view by hand; `meta migrate` never plans this change.
 - **On Postgres the primary key's name is compared.** A convention switch or a table rename
   renames the key in place, and `meta verify --db` reports a mismatch it used to pass.
 - **`meta verify` exits 2 when `metaobjects.config.ts` exists but fails to load**, and prints that
@@ -3617,17 +3622,15 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   includes codegen compiles it; `verify --templates` alone is the prompt-template gate and does
   not.
 
-- **`meta verify --db` names a `SELECT *` view's drift, and `meta migrate` stops creating it.** A
-  hand-written `@sql` view that selects `*` or `alias.*` keeps the column list Postgres expanded
-  when the view was created, so a later migration that added a column to its base table left every
-  database built from the chain with the narrow expansion, and `verify --db` (which builds a fresh
-  shadow database) reported it as a drop plus a create that `meta migrate` never planned. On
-  Postgres, `meta migrate` now drops and recreates such a view in the migration that adds a column
-  to a table it reads, and `verify --db` shows a changed view as one `~` entry. When the declared
-  body selects `*` and the two definitions first differ in the select list, it names the likely
-  cause: Postgres expanded `*` when the view was created, so if a table it reads has gained
-  columns since, recreate the view, or list its columns. A database that already holds the narrow expansion clears with the drop and create that
-  `meta migrate --from-db` plans.
+- **`meta verify --db` names a `SELECT *` view's drift.** A hand-written `@sql` view that selects
+  `*` or `alias.*` keeps the column list Postgres expanded when the view was created, so after a
+  migration added a column to its base table, every database built from the chain holds the
+  narrow expansion, and `verify --db` (which builds a fresh shadow database) reported it as a drop
+  plus a create that `meta migrate` never planned. `verify --db` now shows a changed view as one
+  `~` entry, and when the declared body selects `*` and the two definitions first differ in the
+  select list, it names the likely cause: Postgres expanded `*` when the view was created. To
+  clear the drift, list the view's columns explicitly, or drop and recreate the view by hand.
+  `meta migrate` does not recreate such a view itself: other objects may depend on it.
 
 - **Prerelease tooling.** `tools/prerelease/detect-prerelease-pins.sh` (run by
   `prerelease-link.sh unlink`) no longer prints the private registry's host in the lockfile lines

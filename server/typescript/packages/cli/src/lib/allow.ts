@@ -120,8 +120,9 @@ function withViewReason(name: string, reason: ViewChangeReason | undefined): str
 }
 
 const STAR_HINT =
-  "the view selects `*`, which Postgres expanded when the view was created; if a table it reads has gained " +
-  "columns since, recreate the view (drop and create it), or list its columns explicitly";
+  "the view selects `*`, which Postgres expanded when the view was created, so a table it reads may have gained " +
+  "columns since; to clear the drift, list the view's columns explicitly, or drop and recreate the view by hand " +
+  "(meta migrate does not plan this change)";
 
 function viewReasonText(r: ViewChangeReason): string {
   switch (r.kind) {
