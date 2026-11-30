@@ -266,7 +266,11 @@ Case `dialect` is `csharp`. The defaults are four-space indent, width 120 and a 
   the rest, each group in ordinal order of the namespace.
 - One alias naming two different targets is **`ERR_WRITER_IMPORT_CONFLICT`**.
 - **`Braced(head)`** writes `head`, then a `{` on its own line, indents, and writes `}` when the scope
-  ends: the Allman form C# generators emit.
+  ends: the Allman form C# generators emit. An empty head writes only the `{`, an anonymous block.
+- **`Piece.Args(open, items, close)`** is a list for a parameter or argument list. It is unpadded
+  and, broken, puts no comma after its last item, whatever `trailingComma` says: C# accepts a
+  trailing comma in an initializer or a collection expression, and refuses one in a parameter or
+  argument list. In a case it is a list with `"trailingComma": false`.
 - **`DocSummary(lines...)`** writes `/// <summary>`, one `/// text` line per entry (a bare `///` for an
   empty entry) and `/// </summary>`, at the current indent.
 - **`Hanging()`** is a scope for a statement that carries on after a line that is not finished. It

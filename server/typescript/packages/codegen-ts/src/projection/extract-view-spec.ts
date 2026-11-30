@@ -926,6 +926,16 @@ function resolveExprNode(
     if (!isPlainObject(x) || typeof x.field !== "string") return undefined;
     return lookup?.(x.field)?.field ?? base.fields().find((f) => f.name === x.field);
   };
+  // A literal member symbol compared with a stored-encoded field.enum is written as the value the
+  // column holds (the @intValueMap integer / @stringValueMap string), not the symbol. Anything
+  // that is not a `{ value: <string> }` beside such a field is resolved as usual.
+  const subAgainst = (x: unknown, other: unknown, temporal: ReportTemporal): ViewExprNode | undefined => {
+    const f = fieldOf(other);
+    const map = f !== undefined && f.subType === FIELD_SUBTYPE_ENUM ? enumStorageMapOf(f) : undefined;
+    if (map === undefined || !isPlainObject(x) || typeof x.value !== "string") return sub(x, temporal);
+    const stored = encodeIntEnumFilterValue(x.value, FILTER_OP_EQ, map, (f as MetaField).name, "origin.computed @expr");
+    return { kind: "lit", value: stored as ViewExprLiteral };
+  };
 
   if ("field" in raw) {
     const name = raw.field;
@@ -958,7 +968,8 @@ function resolveExprNode(
     const whens: { when: ViewExprNode; then: ViewExprNode }[] = [];
     for (const arm of arms) {
       if (!isPlainObject(arm)) return undefined;
-      const when = sub(arm[EXPR_CASE_WHEN]);
+      // A simple CASE compares each WHEN value with the operand, so the operand's encoding applies.
+      const when = EXPR_CASE_OPERAND in raw ? subAgainst(arm[EXPR_CASE_WHEN], raw[EXPR_CASE_OPERAND], nowTemporal) : sub(arm[EXPR_CASE_WHEN]);
       const then = sub(arm[EXPR_CASE_THEN]);
       if (when === undefined || then === undefined) return undefined;
       whens.push({ when, then });
@@ -997,8 +1008,8 @@ function resolveExprNode(
       // A `now` takes the kind of the field it is compared with.
       const lf = fieldOf(raw.left);
       const rf = fieldOf(raw.right);
-      const left = sub(raw.left, rf !== undefined ? temporalOfField(rf) : nowTemporal);
-      const right = sub(raw.right, lf !== undefined ? temporalOfField(lf) : nowTemporal);
+      const left = subAgainst(raw.left, raw.right, rf !== undefined ? temporalOfField(rf) : nowTemporal);
+      const right = subAgainst(raw.right, raw.left, lf !== undefined ? temporalOfField(lf) : nowTemporal);
       return left && right ? { kind: "cmp", op, left, right } : undefined;
     }
     if (op === FILTER_OP_IS_NULL || op === EXPR_OP_IS_NOT_NULL) {

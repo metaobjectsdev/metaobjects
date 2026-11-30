@@ -1189,29 +1189,26 @@ public sealed class EfModelGapsTests
         Assert.NotNull(db.Model);
     }
 
-    // One release of compatibility: the earlier runtime registration still compiles and does nothing.
+    // The earlier runtime registration, kept as an [Obsolete] no-op through the 1.2.4 candidates, is gone in
+    // 1.3.0: a call to it no longer compiles, and the model builds on stock Npgsql without it.
     [Fact]
-    public void A_caller_of_the_earlier_UseIdentityStartMigrations_still_compiles_and_does_nothing()
+    public void The_earlier_UseIdentityStartMigrations_registration_is_no_longer_generated()
     {
-        var gen = GeneratedEfModel.Compile(StartVocabularyModel.Replace("__START__", ", \"@sequenceStart\": 200"), "Acme.StartCompat",
+        var model = StartVocabularyModel.Replace("__START__", ", \"@sequenceStart\": 200");
+        var failure = Assert.Throws<InvalidOperationException>(() => GeneratedEfModel.Compile(model, "Acme.StartCompat",
             c => c with { Dialect = "postgres" }, handWritten: ["""
                 using Microsoft.EntityFrameworkCore;
                 namespace Acme.StartCompat;
                 public static class LegacyRegistration
                 {
-                    #pragma warning disable CS0618
                     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder o) => o.UseNpgsql("Host=unused").UseIdentityStartMigrations();
-                    public static DbContextOptionsBuilder<AppDbContext> Typed(DbContextOptionsBuilder<AppDbContext> o) => o.UseNpgsql("Host=unused").UseIdentityStartMigrations();
                 }
-                """]);
-        var shim = gen.Type("AppDbContextIdentityStartMigrations");
-        var method = shim.GetMethod("UseIdentityStartMigrations", [typeof(DbContextOptionsBuilder)])!;
-        var obsolete = (ObsoleteAttribute)Attribute.GetCustomAttribute(method, typeof(ObsoleteAttribute))!;
-        Assert.Contains("AppDbContextDesignTimeServices", obsolete.Message);
-        var builder = new DbContextOptionsBuilder().UseNpgsql("Host=unused");
-        Assert.Same(builder, method.Invoke(null, [builder]));
-        // It registers nothing: the model builds on stock Npgsql either way.
-        using var db = gen.NewContext(o => { method.Invoke(null, [o.UseNpgsql("Host=unused")]); });
+                """]));
+        Assert.Contains("UseIdentityStartMigrations", failure.Message);
+
+        var gen = GeneratedEfModel.Compile(model, "Acme.StartCompat", c => c with { Dialect = "postgres" });
+        Assert.Null(MetaObjects.IntegrationTests.GeneratedTypes.Find(gen.Assembly, "Acme.StartCompat.AppDbContextIdentityStartMigrations"));
+        using var db = gen.NewContext(o => o.UseNpgsql("Host=unused"));
         Assert.NotNull(db.Model);
         Assert.DoesNotContain("RESTART", Sql(Differ(DesignTime(db, gen.Assembly))
             .GetDifferences(DesignModel(Stock(StartModel(null))), DesignModel(db))), StringComparison.OrdinalIgnoreCase);

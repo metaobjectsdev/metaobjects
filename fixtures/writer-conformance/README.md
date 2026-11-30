@@ -25,7 +25,9 @@ The `kotlin` ops are `package` (a name), `use` (a name), `useAs` (a name, then t
 dialect's defaults unless it states options.
 
 The `csharp` ops are `header` (lines), `using`, `usingStatic` (a namespace or type), `usingAlias`
-(alias, target) and `docSummary` (lines), beside the core ops. A `csharp` case may state
+(alias, target), `docSummary` (lines) and `braced` (a head, then the ops written inside the
+block), beside the core ops. A `csharp` list may state `"trailingComma": false`, the C# writer's
+`Piece.Args`. A `csharp` case may state
 `"options": {"usingOrder": "sorted"}`; the default order is the order the generator named them.
 
 The `rust` ops are `use` (a path, then the names), `doc` and `prose` (one text each),

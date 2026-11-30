@@ -1,0 +1,35 @@
+{
+  "description": "Braced with an empty head writes a lone { for an anonymous block, not a blank line, and Braced with a head writes the head then { on its own line.",
+  "dialect": "csharp",
+  "ops": [
+    [
+      "braced",
+      "public void M()",
+      [
+        [
+          "line",
+          "var a = 1;"
+        ],
+        [
+          "braced",
+          "",
+          [
+            [
+              "line",
+              "var b = a;"
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "expected": [
+    "public void M()",
+    "{",
+    "    var a = 1;",
+    "    {",
+    "        var b = a;",
+    "    }",
+    "}"
+  ]
+}
