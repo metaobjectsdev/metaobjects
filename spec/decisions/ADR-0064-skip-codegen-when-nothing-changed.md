@@ -156,8 +156,18 @@ replace), one JSON file per model package:
   (`generator` and `outputDir` on the JVM, `generatedBy` and `sourceNode` in TypeScript, C#, Java and Python). Nothing
   about a value changes, so no reader of one entry changes.
 
-**2. Reading is a union.** A reader merges every `*.json` file in `.hashes/`, in file-name order, with
-the legacy `.hashes.json` underneath them (a key in a package file wins). An absent, unreadable or
+**2. Reading is a union.** A reader merges every `*.json` file in `.hashes/`, in file-name order. While
+a legacy `.hashes.json` is present it is read **instead** of them (corrected 2026-11-30; this read
+first "with the legacy file underneath, a key in a package file wins"). A migrating write deletes the
+legacy file right after writing the package files (§5), so a project that still has it has not
+migrated, and a `.hashes/` beside it was left by another checkout or another engine's run: the
+scaffold's old `.gitignore` (`.gen-state/*`, `!.gen-state/.hashes.json`) ignores that directory, so
+it survives a reset, a clean and a branch switch. Read on top, its stale hashes made every file the
+committed manifest vouches for look hand-edited, `gen` kept the old output and exited 0, and only the
+names artifacts failed `verify`. The one case the old order served better, a write that stopped
+between writing the package files and deleting the legacy one, now fails closed (the newer files read
+as edited and are refused by name), which is the direction §2 already chose. The write that migrates
+replaces or removes the stale package files. An absent, unreadable or
 corrupt file reads as empty, which fails closed as before, and is replaced on the next write. "The
 project has a manifest" means the legacy file or at least one file in `.hashes/` exists. Which file
 an entry was found in is never evidence about the path: a reader asks for a path and gets its
@@ -208,7 +218,7 @@ it git would ignore the new directory. Only a migrating run touches `.gitignore`
 advisory, now naming `.hashes/`. The adopter commits the result and does nothing else. A branch that
 still holds the legacy file merges as an ordinary add/delete; take the migrated side and run `gen`.
 
-**6. Everything that read the manifest reads the union.** The write decision (overwrite, refuse,
+**6. Everything that read the manifest reads the union (§2).** The write decision (overwrite, refuse,
 merge), the orphan sweep, `verify --codegen`, the explorer's list of generated files and the skip
 state (§3's stored-key check, which asks every recorded file whether it still hashes to its record)
 go through the one reader, so a run keys on the same set of paths as before. The stored skip key

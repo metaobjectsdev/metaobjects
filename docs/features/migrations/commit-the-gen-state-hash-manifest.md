@@ -1,8 +1,10 @@
-# Migration — commit `.gen-state/.hashes.json`
+# Migration — commit `.gen-state/.hashes/`
 
 > **Since 1.3.0 the manifest is a directory, `.gen-state/.hashes/`, with one file per model
-> package** (see [the per-package manifest migration](per-package-hash-manifest.md)). Read
-> `.hashes.json` below as that directory; the first `gen` after upgrading converts it.
+> package** (see [the per-package manifest migration](per-package-hash-manifest.md)); before
+> 1.3.0 it was one file, `.gen-state/.hashes.json`. The first `gen` after upgrading converts the
+> old file, deletes it and rewrites `.metaobjects/.gitignore`: commit the new directory, the
+> deletion and the `.gitignore` change together.
 
 **Applies to:** every existing TypeScript project scaffolded by `meta init` before this
 release. **Action required:** one edit to `.metaobjects/.gitignore`, then commit the manifest.

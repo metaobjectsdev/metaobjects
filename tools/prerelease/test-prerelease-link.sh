@@ -443,5 +443,77 @@ else
   fail "detect-prerelease-pins failed a release-generated agent context: $(tail -5 "$WORK/ctx-out-release")"
 fi
 
+# ── U1: unlink restores the pins `link` found, and says what to run where ───────────────
+# A root manifest on one pin, a bun sub-project on another (and holding a lockfile that
+# still names the candidate and a tarball URL on the registry). `unlink` with no --to used to
+# repin both to the latest published release, print `bun install npm install` as one command,
+# and print the lockfile's tarball URL, registry host included.
+bunp="$WORK/bunproj"
+mkdir -p "$bunp/sub"
+git init -q "$bunp"
+cat > "$bunp/package.json" <<'JSON'
+{ "name": "root", "version": "1.0.0", "dependencies": { "@metaobjectsdev/metadata": "1.2.0" } }
+JSON
+cat > "$bunp/sub/package.json" <<'JSON'
+{ "name": "sub", "version": "1.0.0", "dependencies": { "@metaobjectsdev/metadata": "~1.1.4" } }
+JSON
+cat > "$bunp/sub/bun.lock" <<JSON
+{
+  "packages": {
+    "@metaobjectsdev/metadata": {
+      "version": "1.1.0-rc.9",
+      "resolved": "http://127.0.0.1:$PORT/api/packages/owner/npm/@metaobjectsdev/metadata/-/1.1.0-rc.9/metadata-1.1.0-rc.9.tgz"
+    }
+  }
+}
+JSON
+git -C "$bunp" add -A && git -C "$bunp" commit -q -m init
+unlink_noto() {  # unlink_noto <project> -> unlink with no --to; output in $WORK/out
+  MO_REGISTRY_BASE="http://127.0.0.1:$PORT" MO_REGISTRY_OWNER=owner MO_REGISTRY_TOKEN="" \
+    bash "$LINK" unlink --project "$1" >"$WORK/out" 2>&1 || true
+}
+link "$bunp" || fail "link failed on the bun project: $(tail -5 "$WORK/out")"
+check "link pins the root manifest to the candidate" 'grep -q "1.1.0-rc.9" "$bunp/package.json"'
+check "link pins the sub-project manifest to the candidate" 'grep -q "1.1.0-rc.9" "$bunp/sub/package.json"'
+unlink_noto "$bunp"
+check "unlink with no --to restores the root manifest byte for byte" 'git -C "$bunp" diff --quiet -- package.json && grep -q "\"1.2.0\"" "$bunp/package.json"'
+check "unlink with no --to restores the sub-project manifest byte for byte" 'git -C "$bunp" diff --quiet -- sub/package.json && grep -q "~1.1.4" "$bunp/sub/package.json"'
+check "unlink says it restored recorded pins" 'grep -q "restoring the pins this project had before link" "$WORK/out"'
+check "unlink prints one reconcile command, in the lockfile directory" 'grep -qxF "  (cd sub && bun install)" "$WORK/out"'
+check "unlink does not run two package managers together" '! grep -q "bun install npm install" "$WORK/out"'
+check "unlink does not echo the registry host from a lockfile" '! grep -q "127.0.0.1" "$WORK/out"'
+check "unlink still names the package version from the lockfile" 'grep -q "<registry>/metadata-1.1.0-rc.9.tgz" "$WORK/out"'
+check "the pin record is gone after unlink" '[ ! -e "$(git -C "$bunp" rev-parse --git-path prerelease-link-pins)" ]'
+
+# --to overrides the record.
+link "$bunp" || fail "second link failed: $(tail -5 "$WORK/out")"
+unlink_project "$bunp"
+check "unlink --to still repins to the version given" 'grep -q "1.0.13" "$bunp/package.json" && grep -q "1.0.13" "$bunp/sub/package.json"'
+git -C "$bunp" checkout -q -- package.json sub/package.json
+
+# A manifest edited after link keeps its pin and is named, not overwritten.
+link "$bunp" || fail "third link failed: $(tail -5 "$WORK/out")"
+sed -i 's/"version": "1.0.0"/"version": "1.0.1"/' "$bunp/package.json"
+unlink_noto "$bunp"
+check "a manifest edited since link is left alone and named" 'grep -q "1.1.0-rc.9" "$bunp/package.json" && grep -qx "    package.json" "$WORK/out"'
+check "the untouched manifest is still restored" 'git -C "$bunp" diff --quiet -- sub/package.json'
+
+# detector: a lockfile line holding a tarball URL on a non-public host is not echoed with it.
+lockproj="$WORK/lockproj"
+mkdir -p "$lockproj"
+cat > "$lockproj/package-lock.json" <<'JSON'
+{
+  "packages": {
+    "node_modules/@metaobjectsdev/metadata": {
+      "version": "1.1.0-rc.9",
+      "resolved": "https://registry.widget.internal:3000/api/packages/owner/npm/@metaobjectsdev/metadata/-/1.1.0-rc.9/metadata-1.1.0-rc.9.tgz?token=abc"
+    }
+  }
+}
+JSON
+MO_REGISTRY_BASE="https://registry.widget.internal:3000" bash "$DETECT" "$lockproj" >"$WORK/lock-out" 2>&1 && fail "detector passed a lockfile pinned to a pre-release" || pass "detector fails a lockfile pinned to a pre-release"
+check "detector output carries no registry host" '! grep -q "widget.internal" "$WORK/lock-out" && ! grep -q "token=abc" "$WORK/lock-out"'
+check "detector output still names the package and version" 'grep -q "metadata-1.1.0-rc.9.tgz" "$WORK/lock-out" && grep -q "package-lock.json" "$WORK/lock-out"'
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "all prerelease-link tests passed"

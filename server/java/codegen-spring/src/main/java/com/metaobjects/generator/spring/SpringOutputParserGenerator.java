@@ -250,10 +250,10 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
     /** The strict tier: {@code parse(text)}, Jackson over the response record, failing on any mismatch. */
     protected void writeStrictParse(SpringJavaWriter w, String payloadClass) {
         w.line("/**");
-        w.line(" * Parse an LLM response into a typed {@link " + payloadClass + "}.");
-        w.line(" *");
-        w.line(" * @throws JsonProcessingException when the input is not valid JSON for the response schema.");
-        w.line(" */");
+        w.commentLine(" * Parse an LLM response into a typed {@link " + payloadClass + "}.");
+        w.commentLine(" *");
+        w.commentLine(" * @throws JsonProcessingException when the input is not valid JSON for the response schema.");
+        w.commentLine(" */");
         try (var m = w.block("public static " + payloadClass + " parse(String text) throws JsonProcessingException {")) {
             w.line("return MAPPER.readValue(text, " + payloadClass + ".class);");
         }

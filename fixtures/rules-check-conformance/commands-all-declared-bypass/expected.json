@@ -1,0 +1,21 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_DERIVED_COMMAND_BYPASSES_DECLARED",
+      "path": "acme::purchasing::PurchaseRequest.status.approve",
+      "message": "transition \"approve\" of \"PurchaseRequest\" is claimed by \"Purchasing.decide\", but rules.lifecycle.commands is \"all\", so the derived command \"PurchaseRequest.approve\" makes the same transition without running its body. Set rules.lifecycle.commands to \"unclaimed\" (the default), or remove the declared command."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_DERIVED_COMMAND_BYPASSES_DECLARED",
+      "path": "acme::purchasing::PurchaseRequest.status.approveFirst",
+      "message": "transition \"approveFirst\" of \"PurchaseRequest\" is claimed by \"Purchasing.decide\", but rules.lifecycle.commands is \"all\", so the derived command \"PurchaseRequest.approveFirst\" makes the same transition without running its body. Set rules.lifecycle.commands to \"unclaimed\" (the default), or remove the declared command."
+    }
+  ],
+  "summary": {
+    "operations": 4,
+    "lifecycles": 1,
+    "transitions": 5
+  }
+}

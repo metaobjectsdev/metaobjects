@@ -175,10 +175,10 @@ public class JavaObjectCodeGenerator extends JavaCodeGenerator {
         w.use("java.util.Map");
         w.use("java.util.HashMap");
         w.line("/**");
-        w.line(" * GENERATED — self-registering " + ObjectClassBindingProvider.class.getSimpleName() + " (ADR-0001).");
-        w.line(" * Maps each generated object's metadata resolution key (\"pkg::Name\") to its");
-        w.line(" * generated Java class, so MetaObject.newInstance() yields the generated type.");
-        w.line(" */");
+        w.commentLine(" * GENERATED — self-registering " + ObjectClassBindingProvider.class.getSimpleName() + " (ADR-0001).");
+        w.commentLine(" * Maps each generated object's metadata resolution key (\"pkg::Name\") to its");
+        w.commentLine(" * generated Java class, so MetaObject.newInstance() yields the generated type.");
+        w.commentLine(" */");
         try (var cls = w.block("public final class " + PROVIDER_SIMPLE_NAME
                 + " implements " + ObjectClassBindingProvider.class.getName() + " {")) {
             w.line("@Override");

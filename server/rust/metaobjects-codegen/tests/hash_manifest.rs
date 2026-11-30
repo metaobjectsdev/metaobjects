@@ -302,14 +302,15 @@ fn a_read_only_load_of_a_legacy_manifest_migrates_nothing() {
 }
 
 #[test]
-fn a_package_file_wins_over_the_legacy_file() {
+fn the_package_files_are_unread_while_the_legacy_file_is_present() {
+    // ADR-0064 §2 (corrected): a `.hashes/` beside an unmigrated `.hashes.json` is stale.
     let root = scratch("union");
     let gs = gen_state(&root);
     std::fs::write(gs.join(HASHES_FILE), "{\"a.rs\":\"old\",\"b.rs\":\"b\"}").unwrap();
     std::fs::create_dir_all(gs.join(HASHES_DIR)).unwrap();
     std::fs::write(gs.join(HASHES_DIR).join(ROOT_FILE), "{\"a.rs\":\"new\"}").unwrap();
     let m = HashManifest::load(&gs);
-    assert_eq!(m.hash_of("a.rs"), Some("new"));
+    assert_eq!(m.hash_of("a.rs"), Some("old"));
     assert_eq!(m.hash_of("b.rs"), Some("b"));
     let _ = std::fs::remove_dir_all(&root);
 }

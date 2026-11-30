@@ -49,7 +49,17 @@ from metaobjects.shared.base_types import TYPE_ORIGIN, TYPE_VALIDATOR
 from metaobjects.codegen.config import GenConfig
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.type_map import field_is_array, py_type_for
-from metaobjects.codegen.writer import CodeWriter, Piece, PyWriter, call, flat, group, str_lit
+from metaobjects.codegen.writer import (
+    ERR_WRITER_LEADING_WHITESPACE,
+    CodeWriter,
+    Piece,
+    PyWriter,
+    WriterError,
+    call,
+    flat,
+    group,
+    str_lit,
+)
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import tph_plan_for, tph_subtype_binding
 from metaobjects.codegen.import_path import (
@@ -1422,11 +1432,27 @@ class EntityModelGenerator:
             w.line(f'"""{doc}"""')
             w.blank()
         for member in members:
+            self._refuse_indented(member)
             w.line(member)
         if extra is not None:
             extra(w)
         w.dedent()
         w.gap()
+
+    def _refuse_indented(self, member: Piece) -> None:
+        """A member that carries its own indent is the 1.1.x/1.2.x hook contract (a string
+        with four leading spaces). The writer indents members itself, so such a member lands
+        one level deeper than its siblings and the module no longer compiles. Refused here,
+        naming the generator that returned it, rather than by the writer's generic message."""
+        text = flat(member)
+        if text[:1] in (" ", "\t"):
+            raise WriterError(
+                ERR_WRITER_LEADING_WHITESPACE,
+                f"{type(self).__module__}.{type(self).__qualname__} returned the model member "
+                f"{text!r}, which starts with whitespace. Since 1.3.0 _emit_field_lines, "
+                f"_emit_create_lines and _emit_patch_lines return members WITHOUT indentation "
+                f"(the code writer indents them, ADR-0063): drop the leading spaces.",
+            )
 
     @staticmethod
     def _deferred_nav_imports(

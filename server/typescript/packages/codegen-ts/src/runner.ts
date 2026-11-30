@@ -153,6 +153,16 @@ export interface RunGenOpts {
    */
   sourceFiles?: readonly string[];
   /**
+   * Checks every file this run emitted before any of it is written or compared, and returns
+   * one problem per file that fails (empty when all pass). A non-empty result fails the run
+   * and writes nothing. The CLI passes a parse check of emitted TypeScript
+   * (`emittedTypeScriptProblems`), because neither the three-way merge, the zero-write regen
+   * nor `verify --codegen` reads the output as code: a generator that emits text that does
+   * not parse passed all three. codegen-ts carries no parser at runtime, so the caller that
+   * has one supplies it.
+   */
+  checkEmitted?: (files: readonly { fullPath: string; content: string; generatedBy: string }[]) => string[];
+  /**
    * The collection's metadata source directories, with each dependency artifact's directory,
    * threaded onto `GenContext.sourceRoots` for a generator that runs a loader of its own over
    * whole directories (`docsSiteFile()`). The CLI's `gen` command always passes them.
@@ -668,10 +678,15 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   for (const g of config.generators) targetOf(g);
   // An owned copy from 1.2 or earlier declares what it provides through markers 1.3.0 removed.
   // Run as it is, the fact would be silently lost (the api reference, `agent/ui.md` and the
-  // cross-target imports read `provides` alone), so it is refused by name instead.
+  // cross-target imports read `provides` alone), so it is refused by name instead. Every such
+  // generator is named in the one refusal: an estate with several owned copies would otherwise
+  // find them one failed run at a time.
+  const markerRefusals = config.generators
+    .map((g) => ({ name: g.name, markers: removedGeneratorMarkers(g) }))
+    .filter((r) => r.markers.length > 0)
+    .map((r) => removedMarkersMessage(r.name, r.markers));
+  if (markerRefusals.length > 0) throw new Error(markerRefusals.join(" "));
   for (const g of config.generators) {
-    const markers = removedGeneratorMarkers(g);
-    if (markers.length > 0) throw new Error(removedMarkersMessage(g.name, markers));
     // Older still: a copy with a shipped generator's name and no declaration at all. It runs,
     // so this warns rather than refuses, but the fact it should state is otherwise lost silently.
     const missing = undeclaredProvides(g);
@@ -685,7 +700,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     }
   }
 
-  const entityGen = config.generators.find((g) => providesOf(g).entityModule === true);
+  const entityGens = config.generators.filter((g) => providesOf(g).entityModule === true);
+  const entityGen = entityGens[0];
   const entityModuleTarget = entityGen ? targetOf(entityGen) : targets[DEFAULT_TARGET_NAME]!;
 
   // Refuse before any generator runs: a name two objects claim in the scope it lives in
@@ -982,6 +998,8 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       ...(entityNarrowed && { selected: isSelected }),
       loadedRoot: root,
       matches: (e) => generator.filter?.(e) ?? true,
+      // The run-level fact a service-layer generator reads: the entity modules this run writes.
+      ...(entityGens.length > 0 && { entityModuleCovers: (e: MetaObject) => entityGens.some((g) => g.filter?.(e) ?? true) }),
       // FR-023 §11.1 item 2 — the SAME `scope` predicate that already narrowed
       // `entities` above, re-exposed for a template that renders once over the
       // WHOLE loaded root (the shared-enums module, so far the only one) rather
@@ -1138,6 +1156,20 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     for (const { generator, own } of checked) {
       const problems = generator.checkRunOutput!({ own, read });
       if (problems.length > 0) throw new Error(`[${generator.name}] ${problems.join("; ")}`);
+    }
+  }
+
+  // 4c. The caller's check of the emitted text (`checkEmitted`): before the write, so a file
+  // that does not parse is never written, merged or recorded, and `verify --codegen` (a dry
+  // run through here) fails on it instead of reporting the tree in sync.
+  if (opts.checkEmitted !== undefined) {
+    const problems = opts.checkEmitted(emitted);
+    if (problems.length > 0) {
+      throw new Error(
+        `generated code does not parse, so none of this run's files were written: ${problems.join("; ")}. ` +
+          `An owned generator copied in 1.2 or earlier may be composing engine fragments with ts-poet ` +
+          `(joinCode), which repeats each fragment's imports; see CHANGELOG "Upgrading from 1.2.0".`,
+      );
     }
   }
 

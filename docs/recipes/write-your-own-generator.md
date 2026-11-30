@@ -414,6 +414,12 @@ the port's helper — `objectRefTarget` / `object_ref_target` / `ResolveFieldRef
 `ModelWalk.objectRefTarget` — never by matching a short name, because two packages can
 declare the same one).
 
+To select by package, use the effective package, never the node's `package` property. A
+package declared once on the file root (`"metadata.root": { "package": "acme::tasks" }`) is
+the file's default: `obj.package` is `undefined` for every object in that file (it is only the
+package the node declares itself), while `effectivePackage(obj)` returns `acme::tasks`, as
+`obj.resolutionKey()` does. So `filter: (obj) => effectivePackage(obj) === "acme::tasks"`.
+
 TypeScript's public helpers for the rest: `enumValues`, `objectRefTarget`,
 `effectivePackage`, `packageToPath`, `toCamelCase` / `toPascalCase` / `toSnakeCase` /
 `pluralize`, `servedPath(obj, prefix)` (the address the reference routes serve), and the

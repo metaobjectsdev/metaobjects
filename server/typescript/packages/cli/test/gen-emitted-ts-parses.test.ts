@@ -1,0 +1,101 @@
+// `meta gen` and `meta verify --codegen` refuse emitted TypeScript that does not parse.
+//
+// The reported case: an owned 1.2 entity composer joined the engine's fragments (which since
+// 1.3.0 are writer `Frag`s, not ts-poet `Code`) with `joinCode`, which prints each fragment's
+// imports again, so every entity file declared `import { z } from "zod"` twice. Gen, the
+// zero-write regen and `verify --codegen` all passed, because none of them reads the output
+// as code; the adopter's build was the first thing to object.
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { run } from "../src/index.js";
+import { emittedTypeScriptProblems } from "../src/lib/emitted-ts-parse-check.js";
+
+const WORKSPACE_TMP = resolve(import.meta.dirname, "fixtures", "__tmp__");
+const DUP = 'import { z } from "zod";\nimport { z } from "zod";\nexport const S = z.string();\n';
+const GOOD = 'import { z } from "zod";\nexport const S = z.string();\n';
+
+function setupRepo(content: string): string {
+  mkdirSync(WORKSPACE_TMP, { recursive: true });
+  const root = mkdtempSync(join(WORKSPACE_TMP, "gen-ts-parses-"));
+  mkdirSync(join(root, "metaobjects"), { recursive: true });
+  writeFileSync(join(root, "metaobjects", "meta.app.json"), JSON.stringify({
+    "metadata.root": { package: "app", children: [
+      { "object.entity": { name: "Note", children: [
+        { "source.rdb": { "@table": "notes" } }, { "field.long": { name: "id" } },
+        { "identity.primary": { "@fields": "id" } } ] } },
+    ] },
+  }), "utf8");
+  mkdirSync(join(root, ".metaobjects"), { recursive: true });
+  writeFileSync(join(root, ".metaobjects", "config.json"), JSON.stringify({ schema_version: 1, sources: [] }), "utf8");
+  writeConfig(root, content);
+  return root;
+}
+
+function writeConfig(root: string, content: string): void {
+  writeFileSync(join(root, "metaobjects.config.ts"), `
+import { defineConfig } from "@metaobjectsdev/codegen-ts";
+export default defineConfig({
+  outDir: ${JSON.stringify(join(root, "generated"))},
+  dialect: "postgres",
+  extStyle: "none",
+  generators: [{ name: "owned-composer", generate: () => [{ path: "Note.ts", content: ${JSON.stringify(content)} }] }],
+});
+`);
+}
+
+let err: string[];
+let origLog: typeof console.log;
+let origErr: typeof console.error;
+beforeEach(() => {
+  err = [];
+  origLog = console.log;
+  origErr = console.error;
+  console.log = () => {};
+  console.error = (...a: unknown[]) => { err.push(a.map(String).join(" ")); };
+});
+afterEach(() => {
+  console.log = origLog;
+  console.error = origErr;
+});
+
+describe("emitted TypeScript must parse", () => {
+  test("the check names the file, the generator and the duplicate binding, and passes good output", () => {
+    const files = [
+      { fullPath: "/p/gen/Note.ts", content: DUP, generatedBy: "owned-composer" },
+      { fullPath: "/p/gen/Ok.ts", content: GOOD, generatedBy: "entity-file" },
+      { fullPath: "/p/gen/View.tsx", content: "export const V = () => <div>{1}</div>;\n", generatedBy: "form-file" },
+      { fullPath: "/p/gen/notes.md", content: "import { z } from 'a';\nimport { z } from 'a';\n", generatedBy: "docs" },
+    ];
+    const problems = emittedTypeScriptProblems(files, "/p");
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^gen\/Note\.ts \(generator "owned-composer"\) line 2:\d+: Identifier 'z' has already been declared/);
+  });
+
+  test("meta gen refuses and writes nothing", async () => {
+    const root = setupRepo(DUP);
+    try {
+      expect(await run(["gen", "--cwd", root, "--format", "text"])).toBe(1);
+      const text = err.join("\n");
+      expect(text).toContain("generated code does not parse");
+      expect(text).toContain("owned-composer");
+      expect(text).toContain("Identifier 'z' has already been declared");
+      expect(existsSync(join(root, "generated", "Note.ts"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("meta verify --codegen fails on a render that does not parse", async () => {
+    const root = setupRepo(GOOD);
+    try {
+      expect(await run(["gen", "--cwd", root, "--format", "text"])).toBe(0);
+      writeConfig(root, DUP);
+      err = [];
+      expect(await run(["verify", "--codegen", "--cwd", root, "--format", "text"])).not.toBe(0);
+      expect(err.join("\n")).toContain("generated code does not parse");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

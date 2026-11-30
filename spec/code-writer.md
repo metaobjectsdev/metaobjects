@@ -46,6 +46,11 @@ means the same thing in every port.
   opened the innermost open block.
 - Line text containing a line break (`\n`, `\r\n` or `\r`) is **`ERR_WRITER_NEWLINE_IN_LINE`**.
   Write each line separately, or use `text`.
+- Text passed to `line`, `open` or `close` whose first character is a space or tab is
+  **`ERR_WRITER_LEADING_WHITESPACE`**: the writer adds the indent, so a caller-indented piece
+  would sit deeper than its siblings. `text` keeps indentation beyond the common margin, and
+  a dialect's doc-comment, header and import helpers write their own lines (such as ` * foo`)
+  without the check.
 
 ### Blank lines are requests
 

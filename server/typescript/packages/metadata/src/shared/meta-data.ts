@@ -25,6 +25,9 @@ export abstract class MetaData {
   // Identity / packaging
   // Accessor, not a bare field: a root child's `package` is part of its resolution key,
   // so a write must tell the root its top-level index (top-level-index.ts) is stale.
+  /** The package THIS node declares; `undefined` when it takes its file root's package (see
+   *  `fileDefaultPackage`). The canonical serializer depends on that. For the effective package use
+   *  `effectivePackageOf(node)` (`@metaobjectsdev/metadata`) or `effectivePackage(node)` (codegen-ts). */
   get package(): string | undefined {
     return this._package;
   }

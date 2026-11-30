@@ -25,9 +25,10 @@
 #   4. Runs the drift gate (verify --codegen), the build, the tests and any --db-cmd. A command
 #      you do not pass is reported as skipped, never as passed.
 #   5. Puts the estate back as it found it (unless --keep-linked), however the run ended, also
-#      when link failed partway or --no-link was given: unlink, then `git reset --hard` to the commit it started on and `git clean -fd`. That is safe only
-#      because step 1 required a clean tree, and it is why a dirty tree is refused. Ignored files
-#      (node_modules, .venv, bin, obj) stay as the candidate installed them: reinstall afterwards.
+#      when link failed partway or --no-link was given: unlink, then `git reset --hard` to the commit it started on and `git clean -fd`, and the ignored files
+#      under every `.metaobjects/.gen-state` are put back exactly as they were before link. That is
+#      safe only because step 1 required a clean tree, and it is why a dirty tree is refused. Other
+#      ignored files (node_modules, .venv, bin, obj) stay as the candidate installed them: reinstall afterwards.
 #
 # Each estate passes its own build, test and database commands; the generation and install
 # defaults below are the port's documented ones. Rust has no estate path: pin a commit
@@ -57,7 +58,7 @@ while [ $# -gt 0 ]; do
     --db-cmd)       DB_CMDS+=("$2"); shift 2 ;;
     --keep-linked)  KEEP=1; shift ;;
     --no-link)      NOLINK=1; shift ;;
-    -h|--help)      sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help)      sed -n '2,38p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -126,15 +127,38 @@ ROWS="$WORK/rows"; DETAIL="$WORK/detail"; : > "$ROWS"; : > "$DETAIL"
 FAILED=0; STARTED="$(date +%s)"
 START_HEAD="$(git -C "$PROJECT" rev-parse HEAD)"
 
+# Ignored files under every `.metaobjects/.gen-state` (the `.hashes/<package>.json` ledgers,
+# `.fingerprint-*.json`, `.engine.json`): `git reset --hard` and `git clean -fd` leave ignored
+# files alone, so a candidate-written one would survive the restore and poison the next run (a
+# ledger from another engine reads as "somebody edited this"). They are copied out before the
+# candidate touches the estate and put back exactly afterwards: files the run added are removed,
+# files it changed or deleted come back as they were.
+GENSTATE_GLOB=':(glob)**/.metaobjects/.gen-state/**'
+genstate_files() { git -C "$PROJECT" ls-files -z -o -i --exclude-standard -- "$GENSTATE_GLOB"; }
+GENSTATE_TAR="$WORK/gen-state.tar"
+genstate_files > "$WORK/gen-state.list"
+[ -s "$WORK/gen-state.list" ] && tar -C "$PROJECT" --null -T "$WORK/gen-state.list" -cf "$GENSTATE_TAR"
+
+restore_genstate() {
+  genstate_files | xargs -0 -r rm -f -- 2>/dev/null
+  # (the caller runs this inside the project: the listed paths are relative to it)
+  [ ! -f "$GENSTATE_TAR" ] || tar -C "$PROJECT" -xf "$GENSTATE_TAR"
+}
+
 cleanup() {
   local code=$?
   if [ "$KEEP" = 0 ]; then
     if [ "$NOLINK" = 0 ]; then
-      "$HERE/prerelease-link.sh" unlink --project "$PROJECT" >"$WORK/unlink.log" 2>&1 \
-        || { echo "! unlink failed:" >&2; cat "$WORK/unlink.log" >&2; }
+      # What unlink is for here is removing the managed registry config (ignored files the reset
+      # below does not touch). Its lockfile verdict is moot: the reset restores every tracked
+      # lockfile, so a "still resolves from the pre-release" refusal is expected and not logged.
+      "$HERE/prerelease-link.sh" unlink --project "$PROJECT" >"$WORK/unlink.log" 2>&1
+      grep -q 'removed managed registry config' "$WORK/unlink.log" \
+        || { echo "! unlink did not remove the managed registry config:" >&2; cat "$WORK/unlink.log" >&2; }
     fi
-    # unlink repins to the public latest; the estate goes back to the commit it started on instead.
+    # The estate goes back to the commit it started on, and its ignored gen-state to what it was.
     git -C "$PROJECT" reset -q --hard "$START_HEAD" && git -C "$PROJECT" clean -qfd \
+      && ( cd "$PROJECT" && restore_genstate ) \
       && echo "restored $PROJECT to ${START_HEAD:0:12}" >&2 || echo "! could not restore $PROJECT to $START_HEAD" >&2
   fi
   rm -rf "$WORK"

@@ -1789,7 +1789,7 @@ export async function verifyCommand(
 
     for (const line of schemaAdvisoryLines(driftResult.advisories)) log.warn(`verify: ${line}`);
 
-    const changes = driftResult.changes;
+    const changes = collapseViewPairs(driftResult.changes);
     schemaDrift = { changes: changes.map(toSchemaDriftRow), findings: ledgerDrift };
     if (changes.length === 0 && ledgerDrift.length === 0) {
       say(`meta verify — schema in sync with ${displayUrl}.`);
@@ -2112,6 +2112,34 @@ const DRIFT_PRESENTATION: Record<Change["kind"], { glyph: string; noun: string }
   "replace-view": { glyph: "~", noun: "view" },
   "drop-view": { glyph: "-", noun: "view" },
 };
+
+/**
+ * A changed view is planned as a DROP VIEW / CREATE VIEW pair when it cannot be replaced in
+ * place, and a pair reads as a view removed and a different one added. For a drift report it
+ * is one change: fold each pair that names the same view into the `~` entry the replaceable
+ * case already renders, keeping the reason that says what differs.
+ */
+export function collapseViewPairs(changes: readonly Change[]): Change[] {
+  const created = new Map<string, Extract<Change, { kind: "create-view" }>>();
+  const dropped = new Set<string>();
+  for (const c of changes) {
+    if (c.kind === "create-view") created.set(c.view.name, c);
+    else if (c.kind === "drop-view") dropped.add(c.view);
+  }
+  const out: Change[] = [];
+  for (const c of changes) {
+    if (c.kind === "create-view" && dropped.has(c.view.name)) continue;   // folded into its drop
+    const make = c.kind === "drop-view" ? created.get(c.view) : undefined;
+    if (c.kind !== "drop-view" || make === undefined) { out.push(c); continue; }
+    out.push({
+      kind: "replace-view", view: make.view, status: make.status,
+      ...(make.schema !== undefined ? { schema: make.schema } : {}),
+      ...(c.restore !== undefined ? { restore: c.restore } : {}),
+      ...(make.reason !== undefined ? { reason: make.reason } : {}),
+    });
+  }
+  return out;
+}
 
 /** Human-readable one-line-per-change drift summary (table/column/index/fk/view). */
 function summarizeDrift(changes: Change[]): string[] {

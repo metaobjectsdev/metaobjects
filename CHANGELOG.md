@@ -135,10 +135,59 @@ there is described in full here. This list is where to start.
   config's providers and report an unknown subtype.
 - **TypeScript and Python: two shared enums with one name are `ERR_NAME_COLLISION`.** The second
   used to be dropped silently and its fields typed with the first one's members. Rename one.
-- **TypeScript: an owned generator that imports one of ts-poet's `def`, `literalOf`, `arrayOf`,
-  `asOneline`, `Import.fromMaybeString`, `saveFiles`, `conditionalOutput` or its `toString` import
-  options no longer loads.** The printer is now vendored without them; `code`, `imp`, `joinCode`,
-  `Import` and the `Code` type still resolve from a bare `ts-poet` import.
+- **Breaking, TypeScript, by hand for owned generators: a generator copy ejected in 1.2 or earlier
+  no longer loads or typechecks.** TypeScript codegen writes only through the code writer, so
+  `@metaobjectsdev/codegen-ts` no longer exports `formatTs`, the ts-poet printer's `code`, `imp`,
+  `joinCode`, `Import` and `Code`, the queries primitives, or `schemaInputType`; the config loader
+  no longer rewrites a bare `ts-poet` import. These are not coming back as compatibility exports:
+  an owned 1.2 copy is re-ejected or ported, as below. A copy that uses any of them fails
+  `meta gen` (`formatTs is not a function`, `renderFindByIdFn is not a function`) or `tsc` (`has no
+  exported member 'formatTs'`, `'code'`, `'Code'`, `'renderFindByIdFn'`). Re-eject it
+  (`meta eject <name> --force`) and re-apply your changes, or port it by hand: write through
+  `TsWriter` and the writer fragments (`frag`, `joinFrags`, `importName`, `importType`, `Frag`,
+  `TsImport`), declare `provides` instead of a marker, and call your own formatter if you want one.
+  What replaces what:
+
+  - **The seven queries primitives** the ejected `queries` copy was built from become writer
+    functions that write into the `TsWriter` you pass, and return nothing: `renderFindByIdFn` →
+    `writeFindByIdFn(w, entity, ctx, readVar?)`, `renderListFn` → `writeListFn`, `renderCreateFn`
+    → `writeCreateFn`, `renderInsertPreservingFn` → `writeInsertPreservingFn`, `renderUpdateFn`
+    → `writeUpdateFn`, `renderDeleteByIdFn` → `writeDeleteByIdFn`, `renderReverseFinderFns` →
+    `writeReverseFinderFns(w, entity, fk, ctx, readVar?)`. To change one verb's body, write your own function in its place, as the
+    re-ejected `queries` copy shows.
+  - **The entity sub-renderers return `Frag`, not ts-poet `Code`** (`renderZodValidators`,
+    `renderEnumTypeAliases`, `renderValueObjectInterface`, `renderDrizzleSchema` and the rest). A
+    `Frag` carries its imports beside its text, and only `joinFrags` and the writer merge them. An
+    owned 1.2 entity composer that joins them with ts-poet's `joinCode(sections).toString()` does
+    not fail where it runs: each section prints its own import lines, so every file gets one
+    `import { z } from "zod"` per section and the build fails with `Identifier 'z' has already
+    been declared` (TS2300). Since 1.3.0 `meta gen` and `meta verify --codegen` parse every
+    emitted TypeScript file and refuse such output by file and generator, writing nothing.
+    Compose with `joinFrags(sections, "\n")` and write the result with `TsWriter.fragment(...)`,
+    or re-eject `entity`.
+  - **The nine generator markers become `provides`**, and `meta gen` refuses a generator that
+    still sets one, naming every such generator in one run: `emitsEntityModule` →
+    `provides: { entityModule: true }`, `emitsQueries` → `{ queries: true }`, `emitsNames` →
+    `{ names: true }`, `emitsReportExport` → `{ reportExport: true }`, `emitsUiTier` →
+    `{ uiTier: true }`, `emitsHonoRoutes` → `{ routes: { framework: "hono" } }`, `mountsRoutes` →
+    `{ routes: { framework: "fastify", expose, filter } }`, `emitsApiDocs` →
+    `{ apiDocs: { subDir } }`, and `emitsModelDocs` is dropped with nothing in its place (the docs
+    Markdown generator it marked is removed). The refusal prints the declaration for each.
+  - **`formatTs` and the ts-poet printer** go; write through `TsWriter`:
+
+  ```ts
+  // 1.2
+  import { code, formatTs } from "@metaobjectsdev/codegen-ts";
+  return [{ path, content: await formatTs(code`export const x = 1;`.toString()) }];
+  // 1.3
+  import { TsWriter } from "@metaobjectsdev/codegen-ts";
+  const w = new TsWriter();
+  w.line("export const x = 1;");
+  return [{ path, content: w.toString() }];
+  ```
+
+  The whole move, item by item:
+  [owned-generators-1.2-to-1.3](docs/features/migrations/owned-generators-1.2-to-1.3.md).
 - **TypeScript: `valueObjectModuleSpecifier` takes the value object's node first.** An owned
   template copied from 1.2 calls `valueObjectModuleSpecifier(name, ctx.packageOf, fromPkg,
   ctx.outputLayout, ctx.extStyle)`; the 1.3 signature is `valueObjectModuleSpecifier(vo, voName,
@@ -185,8 +234,105 @@ there is described in full here. This list is where to start.
 
   A fresh writer starts at column 0, where `members` indented its lines by four spaces; to keep the
   old layout, write into the writer the class body is written with, inside the body's block.
-- **`docsSiteFile()` builds the model explorer by default.** The site under `site/` changes, with
-  object pages under `model/`. Pass `docsSiteFile({ site: "classic" })` to keep the earlier site.
+- **Breaking, TypeScript: `docsSiteFile()` builds the model explorer, and the classic site and the
+  docs Markdown generator are removed.** The site under `site/` changes, with object pages under
+  `model/`. `docsSiteFile({ site: "classic" })` now throws, an owned classic theme under
+  `codegen/docs-site/` is refused (delete it and re-run `meta eject docs-site`), and `docsFile()`
+  (the stable name `"docs"`: a Markdown page per object and the `README.md` overview) is gone.
+  Remove `docsFile()` from `metaobjects.config.ts` and delete the pages it wrote; the explorer is
+  the model's documentation for people and `agentDocsFile()` the one for a coding agent. A script
+  that called `@metaobjectsdev/docs-site`'s `generateSite({ sourceDirs })` loads the model itself
+  now and calls `buildDocsView` and `generateExplorerSite({ ..., output: "static" })`:
+  [docs-are-generators](docs/features/migrations/docs-are-generators.md#since-130-generatesite-is-removed).
+- **`requirementsFile()` no longer writes `requirements.md`** (every port). The `requirements`
+  generator writes only `requirements.toon`; people read the ledger in the explorer and agents in
+  `agent/requirements.md`. The next `gen` deletes the generated `requirements.md` without a
+  warning, and `meta verify` reports a committed copy as one regeneration would not emit: delete
+  it, and repoint any README link at the explorer or `agent/requirements.md`.
+- **The hash manifest gains which node each file came from (C#, Java, Python, Rust).** The next
+  `gen` rewrites the committed `.metaobjects/.gen-state/.hashes/` files once, adding `generatedBy`
+  and `sourceNode` to each per-object entry, as TypeScript already wrote. Commit them; generated
+  source files do not change.
+- **Generated create models now refuse what the cross-field validators and `field.uuid` forbid
+  (every port).** `validator.comparison`, `requiredWhen`, `presentIff`, `atLeastOne` and
+  `exactlyOne` used to be enforced only by the database `CHECK`; the regenerated create model now
+  enforces them too: the TypeScript insert schema's `.superRefine`, the Java and Kotlin create
+  DTO's class-level constraint, C#'s `IValidatableObject`, and the `model_validator` on Python's
+  `<Name>Create`. The TypeScript insert and update schemas also check a `field.uuid`'s
+  8-4-4-4-12 shape. A write that the database used to refuse, or accepted because the store has
+  no `CHECK` (a graph or document store), is now answered `400 validation` before it reaches the
+  store. Check any client or import job that relied on the store to decide. PATCH models are
+  unchanged by the cross-field validators.
+
+  The uuid check is new on **every** dialect, not only Postgres: SQLite and D1 store a uuid as
+  text and accepted any string, so a POST or PATCH body whose `field.uuid` value (a key or a
+  foreign key) is not canonical, such as `"mbr1"`, now gets
+  `400 {"error":"validation", ... "format":"regex" ... "message":"Invalid uuid"}` where it got
+  201 or 200. Check seed scripts, fixtures, imported rows and hand-inserted ids before you
+  upgrade: a row already stored with such an id still reads, and `GET /<plural>/<id>` on SQLite
+  still answers it, but no client can write that value again. Rewrite the ids to canonical
+  uuids, or declare the field `field.string` if it was never a uuid.
+- **By hand for owned generators, every port: the code writer refuses text that starts with
+  whitespace.** `line`, `open` and `close` (and TypeScript's and Kotlin's `reopen`) throw
+  `ERR_WRITER_LEADING_WHITESPACE` when handed indented text, because the writer indents from the
+  open blocks and a hand-indented line came out one level too deep. A generator of your own, or a
+  copy ejected from an earlier 1.3 candidate, that writes a block comment's continuation lines
+  through `line(" * ...")` now fails `gen` with that code, naming the text. Write those lines with
+  the new `commentLine("...")` (TypeScript `TsWriter`, Java `JavaWriter`, Kotlin `KotlinWriter`),
+  which prints the ` * ` prefix, or drop the leading spaces; `doc()` and file headers keep their
+  own layout. Re-ejected copies already do.
+- **Python, by hand for owned subclasses: `EntityModelGenerator` hooks return members without
+  indentation.** The entity generator writes through the code writer, so generated model modules
+  change layout once (imports in one section, a long `Field(...)` one keyword per line), and the
+  writer indents each member itself. A subclass written for 1.2 or earlier whose
+  `_emit_field_lines`, `_emit_create_lines` or `_emit_patch_lines` returns lines carrying their own
+  four-space indent is refused with `ERR_WRITER_LEADING_WHITESPACE`, naming the subclass (in
+  1.3.0 release candidates it wrote a module that did not compile). Drop the indent.
+  `_emit_cross_field_rules` returns a step that writes the method onto the writer (or `None`)
+  instead of lines. `metaobjects gen` and `metaobjects verify` also refuse any generated `.py` file
+  that does not compile, naming the file and the generator:
+
+  ```python
+  # 1.2
+  def _emit_field_lines(self, entity, imports, object_index, config=None):
+      lines, uses = super()._emit_field_lines(entity, imports, object_index, config)
+      return ['    model_config = ConfigDict(extra="forbid")', *lines], uses
+  # 1.3
+  def _emit_field_lines(self, entity, imports, object_index, config=None):
+      lines, uses = super()._emit_field_lines(entity, imports, object_index, config)
+      return ['model_config = ConfigDict(extra="forbid")', *lines], uses
+  ```
+- **Python, by hand for owned subclasses: the router and extractor hooks take the writer.**
+  `RouterGenerator._emit_repository_protocol`, `_emit_reverse_finders`, `_emit_route_handler`,
+  `_emit_m2m_route`, `_emit_tph_m2m_route`, `_emit_tph_list_body`,
+  `_emit_readonly_reject_handlers`, `_report_list_with_export` and
+  `ExtractorGenerator._emit_mapper` now take the writer `w` first and write, instead of returning
+  lines or a string; `_emit_route_handler`'s `create_autoset`, `update_autoset`, `frozen_strip` and
+  `denied_strip` are `BodyStep` callables, and `RenderHelperGenerator._emit_document` and
+  `_emit_email` take `header` as `list[str]`. No reference generator calls
+  `metaobjects.codegen.format.ruff_format` any more (it stays exported). The runtime emitters eject
+  hands over changed too: delete `codegen/runtime/extract_delegate_emitter.py` and re-eject every
+  one of `output-parser` and `extractor` you own; delete
+  `codegen/runtime/extract_schema_emitter.py` and re-eject `trace-helper` (eject never overwrites
+  an existing `codegen/runtime/` copy, even with `--force`). The module aliases added in 1.1.0
+  (`metaobjects.codegen.extract_delegate_emitter` and the others listed under Changed) are removed:
+  import from `metaobjects.codegen.runtime.*`.
+- **Java: the `mustache` generator is removed.** Replace a `MustacheTemplateGenerator`
+  `<generator>` with `com.metaobjects.generator.template.TemplateScopeGenerator` and its args
+  `templatesDir`, `template`, `scope` and `outputPattern` (docs/features/codegen-concepts.md), and
+  drop any `metaobjects-codegen-mustache` dependency. An owned copy of the `entity` writers keeps
+  working; to take the new layout, re-eject, or write through `out()` instead of
+  `println`/`inc`/`dec`. The deprecated documentation-generator and `codegen-spring` forwarding
+  shims are gone: call the same names on `CodeGenMetaDataProvider` and `SpringGeneratorSupport`
+  (under Changed).
+- **C#: the obsolete codegen shims are removed.** Use `ValueObjectNames.TypeName` for
+  `ValueObjectNames.Names`, and `XmlDocBuilder.WriteTo` with the code writer for `AppendTo`,
+  `Indent` and `Prepend`.
+- **TypeScript: `@metaobjectsdev/metadata` no longer exports the metamodel-docs renderers.**
+  `renderMetamodelDocs`, `renderCoreMetamodelDocs`, `buildMetamodelProvenance` and
+  `MetamodelProvenance` are replaced by `coreMetamodelDocsPages()` and
+  `buildMetamodelDocsPages()`; an ejected `codegen/generators/metamodel-docs.ts` that calls
+  `renderCoreMetamodelDocs` stops compiling: `meta eject metamodel-docs` again.
 - **C#: an int-backed enum throws on write for a value its `@intValueMap` does not describe**, as
   the read side already did. A cast such as `(Status)99` used to be stored as the last member's
   integer.
@@ -199,9 +345,11 @@ there is described in full here. This list is where to start.
   `meta gen` rewrites most generated files once, in layout only**; a hand edit in a generated
   file meets the three-way merge against a base with the new layout. The Hono routes no longer
   carry a `// biome-ignore` line above `registerAllRoutes` and each `mount...Routes` function; a
-  project that lints generated code with Biome adds its own ignore. `formatTs` is still exported from
-  `@metaobjectsdev/codegen-ts` and now returns its input unchanged, so a generator ejected in 1.2
-  keeps loading and running. Run your formatter over the generated tree if you want your layout.
+  project that lints generated code with Biome adds its own ignore. Expect that first regeneration
+  to be a large diff that changes formatting only (every generated TypeScript file that Biome had
+  re-wrapped): it is safe to commit as one change, and a later regeneration is quiet. Run your
+  formatter over the generated tree if you want your layout. `formatTs` is removed (the item on
+  owned generators above).
 - **`drizzle-orm` and `zod` are optional peers of `@metaobjectsdev/codegen-ts`.** Installing the
   CLI no longer installs the ORM (about 17 MB); only the code `meta gen` writes imports it. A
   project installs both when it takes a generator that writes code importing them: `meta eject`
@@ -222,7 +370,8 @@ there is described in full here. This list is where to start.
   every port's standard says. An explicit `limit` is still served as asked, and a project that sets
   `api.pagination` is unchanged. In C# a `limit` or `offset` that is not a non-negative integer is now
   `400 pagination.invalid_value`, and `limit=0` is a page of zero rows. Check any client that reads a whole
-  list without a `limit`:
+  list without a `limit`, the generated TanStack plural list hooks (`use<Plural>(filter?)`) included,
+  which send none unless the caller passes one:
   [default-list-page-of-fifty](docs/features/migrations/default-list-page-of-fifty.md).
 - **C#: the route helpers are the `MetaObjects.AspNetCore` package.** `MetaObjects.Codegen` and the
   `dotnet meta` tool no longer carry EF Core or ASP.NET Core, and the helpers (`FilterParser`,
@@ -324,7 +473,7 @@ there is described in full here. This list is where to start.
 - **C#: a bare `?field=value` on a generated list route answers 400** (`filter.bare_field`) where it used
   to answer every row; write `?filter[field]=value`. The generated list routes also read `?search=` and
   nested `filter[or]` / `filter[and]` groups.
-- **Doc pages move under package directories on the flat default.** A TypeScript project's `docsFile()` and
+- **Doc pages move under package directories on the flat default.** A TypeScript project's
   `apiDocsFile()` pages, and a Java or Kotlin api-docs `layout` left at its default, move on the next
   generate. Set `layout` to `flat` on the Java or Kotlin generator to keep the old paths.
 - **TypeScript and C#: the next migrate adds CHECKs to an existing TPH table.** A concrete subtype's enum,
@@ -450,6 +599,197 @@ there is described in full here. This list is where to start.
 
 ### Added
 
+- **`WARN_DERIVED_COMMAND_BYPASSES_DECLARED` in every port's rules gate.** Under
+  `rules.lifecycle.commands: all`, a transition a declared command claims also gets a derived
+  command, which makes the same transition without running the declared command's body and asks
+  for the derived permission name. `meta verify` now warns once per entity and transition, naming
+  the claiming command and the derived one; `unclaimed` (the default) derives no command for a
+  claimed transition. Gated by the new `commands-all-declared-bypass` rules-check case.
+
+- **`agent-docs` writes the agent files natively in C#, Java, Kotlin and Rust, with no Node.**
+  `dotnet meta agent-docs`, `mvn metaobjects:agent-docs` (Java and Kotlin) and the new
+  `cargo meta agent-docs` write `.metaobjects/AGENTS.md`, the `metaobjects-*` skills, the
+  `.metaobjects/.agent-context.json` manifest and the root `AGENTS.md` / `CLAUDE.md` import, byte
+  for byte what `meta agent-docs` and Python's `metaobjects agent-docs` write. Before, the C# and
+  Maven commands printed "run `npx meta agent-docs`" and exited 1, and Rust had no command. Each
+  copies one stack out of the built `agent-context-shipped/` tree it carries (C# and the Maven
+  plugin embed it at build time; the Rust crate, like the Python wheel, keeps a committed copy
+  that `scripts/sync-agent-context-shipped.sh` refreshes, renamed from
+  `sync-python-agent-context.sh`, and the `gates` lane fails when either copy is stale). The
+  flags are `--server`, `--client`, `--out` and `--no-wire-root`
+  (`-Dmetaobjects.servers`/`clients`/`outputDirectory`/`wireRoot` on Maven); with none, the
+  stack the last run recorded, else the port's own language. The re-run rules are the Node
+  CLI's: an unchanged file is not rewritten, a hand-edited one gets `<file>.new`, an untouched
+  orphan is pruned. The Maven goal stamps the npm-line version (`8.3.0` writes `v1.3.0` links
+  and a `1.3.0` manifest), so the staleness check stays quiet after a native run. The `gen`
+  and `verify` staleness nudge in C# and Java now names the port's own command. Every port's
+  tests reproduce every `fixtures/agent-context-conformance/` stack, not only their own, so the
+  corpus is a cross-port gate. The shipped C#, Java and Kotlin skill references now tell an
+  agent to run the port's command instead of `npx meta agent-docs`; refresh the agent files to
+  pick that up.
+
+- **The agent pages in every port, from the docs view.** `requirements.toon`,
+  `agent/requirements.md` and the model-only `agent/schema.md` are now written by C#, Java,
+  Kotlin, Python, Rust and TypeScript alike: each port's `requirements` and `agent-docs`
+  generators build the page data from its own docs view and render the shared
+  `templates/requirements/` and `templates/agent/` Mustache pages, byte for byte what
+  `fixtures/docs-page-conformance/` pins. A TypeScript project with no dialect now gets the
+  model-only `agent/schema.md` too (it used to get no schema page); with a dialect it keeps the
+  physical page. `agent/schema.md` documents the project's own storage in every port: a
+  dependency's object that `scope.include` does not name is left out of its tables, views,
+  relationships and enums (Rust loads no dependency, and leaves out a reference node). The
+  TypeScript physical page used to list an imported table too. `agent/ui.md` stays
+  TypeScript's. Rust has no requirement ledger of its own yet, so its pages list every
+  requirement the view carries, an uninherited import's included.
+
+  The docs view gains a `storage` section (`docs/features/docs-view.md`): every table and view
+  the model stores into, its columns (names from the port's naming helpers, each linked to its
+  field), keys and foreign keys. The physical facts (SQL types, defaults, indexes, checks,
+  constraint names and actions) are `null` outside a TypeScript run with a dialect, which fills
+  them. `explorer.json` carries the new key in every port.
+
+  **Retired: the human `requirements.md` page.** The `requirements` generator writes only
+  `requirements.toon`; people read the ledger in the explorer (`docs-site`), and agents read it
+  embedded in `agent/requirements.md`.
+
+  **The always-on agent file points at the agent pages, only when they exist.** `meta init`
+  (and `--refresh-docs`) and every port's `agent-docs` command (`meta`, `metaobjects`,
+  `dotnet meta`, `mvn metaobjects:`, `cargo meta`) now add a "Pages
+  generated for this project" section to `.metaobjects/AGENTS.md`, naming each agent page the
+  project's last `gen` wrote (read from the committed `.metaobjects/.gen-state/.hashes/`) and
+  when to read it. A project that wires none of them gets the file unchanged. Refresh the agent
+  files after wiring `agent-docs`, `api-docs` or `requirements` for the first time.
+
+- **docs-site: the model explorer is one browser app.** `docsSiteFile()` now writes the
+  explorer as a few files (a shell, the app, the theme, Cytoscape and three data files:
+  `explorer.json`, `explorer-model.js`, `explorer-stamp.js`) in place of a page per screen.
+  The app draws every page when it is visited, with the same page code and templates, so each
+  page is byte-for-byte the one the static site wrote. It runs from `file://` with no server,
+  addresses each page as `index.html#/<page>`, and follows the model while it is open: it polls
+  the stamp file about once a second and draws the current page again when `meta gen` rewrites
+  the model. Cytoscape 3.30.2 (MIT) ships with the site, so the graphs draw offline and the
+  CDN notice is gone. `docsSiteFile({ output: "static" })` (and `generateExplorerSite({ output:
+  "static" })`) writes the earlier page-per-screen site from the same code, for publishing
+  without scripts or for Pagefind; `assetBase` now applies to that export only, which given one
+  loads Cytoscape from it and ships no copy. The app's files live once at `explorer-app/` and
+  in every port's package (`scripts/sync-explorer-app.sh`, gated by `explorer app copies`);
+  the other ports' docs-site generators are still to write them. Generated-output change: the
+  next `meta gen` replaces the explorer's pages with the app's files, and `meta verify
+  --codegen` holds the new files to the model as before.
+  If you ejected the theme on a 1.3.0 candidate, your `codegen/docs-site/assets/explorer.js`
+  predates the app, which calls `window.MO_THEME` each time it draws a page: without that hook
+  search, the theme toggle and the graphs do nothing. Copy it again with `meta eject docs-site
+  --force` and carry your edits into the new copy (the app also needs its `window.MO_APP` link,
+  query and listener hooks, so adding the one line is not enough).
+
+- **docs-site: a 3D model map.** The explorer's map has a **View** control that switches
+  between the flat map and a 3D one drawn from the same nodes, edges, slice and colouring
+  (`#/map.html?view=3d`); click a node for the side panel and again to open its page. The 3D
+  library, 3d-force-graph 1.77.0 (MIT, bundling three.js; the licences of everything it bundles
+  head the file), ships with the site as `assets/3d-force-graph.min.js` and loads only when a
+  reader first chooses 3D, so it works offline and no other page pays for its size. A static
+  export given an `assetBase` loads it from the mirror instead. An owned
+  `explorer-map.html.mustache` without the control simply has no 3D mode. Generated-output
+  change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **runtime-ts: `GET {apiPrefix}/_meta/docs` serves the loaded model's docs view, and the
+  explorer follows it.** New `mountMetaDocsRoute` (Fastify) and `mountMetaDocsRouteHono` mount
+  it beside `/_meta`, opt-in and guarded the same way, with `META_DOCS_ROUTE_PATH` and
+  `metaDocsJson(root, { routes })` for other hosts. The response carries an ETag and answers a
+  matching `If-None-Match` with `304`; `allowOrigin` opts in to cross-origin reads. Open the
+  explorer app as `index.html?source=<that URL>` and it reads the running application's model
+  instead of the generated file, once a second, drawing the open page again when the
+  application restarts on a changed model. The route's shape is a cross-port contract
+  (`docs/features/metadata-api.md`); the other ports serve it once they have their docs view
+  builders.
+
+- **C# and Python: the model explorer with no Node.** Both ports build the docs view from their
+  loaded model (`MetaObjects.DocsView` in C#, `metaobjects.docs_view` in Python), byte for byte
+  what TypeScript builds for every `fixtures/explorer-conformance/` case. A new `docs-site`
+  generator in each registry (`DocsSiteGenerator` in `codegen/Generators.cs`; `docs-site` in a
+  Python target's `generators`) writes `explorer.json`, the explorer app, `explorer-model.js`
+  and `explorer-stamp.js`. Each object lists the files generated for it: this run's (the runner
+  runs the generator after every other one) and the committed manifest's outside the directories
+  the run's orphan sweep clears, so `verify --codegen` renders what `gen` wrote. Options name a
+  `verify --format json` payload and a routes file. The running application can serve the same
+  view at `{apiPrefix}/_meta/docs`: `MetaEndpoint.MetaDocs(root)` (C#) and `meta_docs(root)`
+  (Python) build it once and carry its ETag; the host mounts it as it mounts `/_meta`.
+  C# and Python provenance now names a generator by its registry name (`entity`,
+  `filter-allowlist`, `routes`), as TypeScript and the JVM do.
+
+- **Java and Kotlin: the model explorer with no Node.** The JVM builds the docs view from its
+  loaded model (`com.metaobjects.docsview.DocsView`), byte for byte what TypeScript builds for
+  every `fixtures/explorer-conformance/` case. A new `docs-site` generator
+  (`com.metaobjects.generator.DocsSiteGenerator`, in both the Java and Kotlin registries) writes
+  `explorer.json`, the explorer app, `explorer-model.js` and `explorer-stamp.js`; each object
+  lists the files generated for it: this execution's (it builds the site after every other
+  generator it runs) and the committed manifest's for the module's other executions, so
+  `metaobjects:verify` renders what `generate` wrote. Optional args name a
+  `verify --format json` payload (`verifyFile`) and the routes (`routesFile`). The running
+  application can serve the same view at `{apiPrefix}/_meta/docs`: `MetaEndpoint.docs(root)`
+  builds it once and carries its ETag, and the host mounts it as it mounts `/_meta`. The static
+  export and the classic site stay TypeScript's.
+
+- **Rust: the model explorer with no Node.** The Rust port builds the docs view from its loaded
+  model (`metaobjects::docs_view::build`), byte for byte what TypeScript builds for every
+  `fixtures/explorer-conformance/` case. A new opt-in `docs-site` generator writes
+  `explorer.json`, the explorer app, `explorer-model.js` and `explorer-stamp.js` under
+  `site/`. It reads prompt texts from the metadata directories, `templates/` and a `prompts`
+  directory, and takes `subDir`, `title`, `stamp`, `verifyFile` and `routesFile` as options.
+  Each node lists the files generated for it: this run's (the engine runs the site after every
+  other generator) and the committed manifest's outside the run, so `cargo meta verify` renders
+  what `gen` wrote. The site builder is engine, as in every port: `cargo meta eject docs-site`
+  refuses, `gen --list` marks it `[package-only]`, and an owned theme in `codegen/docs-site/`
+  replaces the shipped one. The app files are a canonical copy in the crate
+  (`metaobjects-codegen/explorer-app/`, held to the root `explorer-app/` by the
+  `explorer app copies` gate) and ship in the published package. The running application can serve
+  the same view at `{apiPrefix}/_meta/docs`: `metaobjects::meta_endpoint::docs` builds it once and
+  carries its ETag, and the host mounts it as it mounts `/_meta` (`meta_endpoint::meta_json`,
+  new in Rust too).
+
+  Rust codegen now also records which node each generated file came from, `{ "hash",
+  "generatedBy", "sourceNode" }` in the hash manifest, held to the shared `provenance` vector in
+  `fixtures/codegen-skip-conformance/manifests.json`. A file rendered for no single node, such as
+  a shared `meta_*` crate's, keeps the plain hash.
+
+- **C#, Java and Python codegen record which node each generated file came from.** After a write
+  run, the hash manifest entry of a per-object file names its generator and the node's resolution
+  key, `{ "hash", "generatedBy", "sourceNode" }` (after the JVM's `generator` and `outputDir`),
+  exactly as TypeScript already wrote it. A docs view built from any of these ports' manifests now
+  lists each node's generated files, so the explorer's "generated files" panel is filled. A file
+  rendered from the whole model or a package keeps the plain hash. The shared `provenance` vector in
+  `fixtures/codegen-skip-conformance/manifests.json` holds all four ports to the same entries.
+
+- **metamodel-docs: the vocabulary reference pages are shared Mustache templates, and every
+  port writes them.** `INDEX.md`, `providers.md` and the `types/<family>.md` pages are now the
+  `templates/metamodel/` template set rendered over page data each port builds from its own
+  registry vocabulary manifest and its embedded provider definitions. C#, Java, Kotlin, Python
+  and Rust gain a `metamodel-docs` generator; every port is held to `fixtures/metamodel-docs/`
+  (the page data under `data/` and the bytes under `expected/`). A project can override a
+  page by placing a `templates/metamodel/<page>.mustache` of its own. The TypeScript pages are
+  unchanged except one fix: `index.lookup` was missing its owning provider
+  (`metaobjects-core-types`) and the provider of its `@fields`, because the index definition
+  was left out of the provenance list.
+
+- **Registry manifest: a type can carry `ports`** (#549), the type-level twin of the attr-level
+  marker, for vocabulary that is language-specific by nature and never pending. The 13 generic
+  `view.*` controls move from `implementedIn: ["typescript"]` to `ports: ["typescript"]` (UI
+  vocabulary of the TypeScript client tier, which serves every backend), and `@object` moves from
+  `implementedIn: ["java"]` to `ports: ["java", "kotlin"]` (the JVM runtime). The rc.21 view
+  vocabulary (`origin.function`, `@union`, `@unionAll`, `@grain`, `@grainOrdinal`) is now
+  `implementedIn: ["csharp", "python", "typescript"]`, since the Python loader validates it; Java
+  and Kotlin remain pending on `origin.function`'s `@args`, `@params` and `@returns`. Every port
+  still registers and loads all of it strictly. The metamodel docs replace "Implemented in: … so
+  far" with "Language-specific to: …" on those pages; `meta types` marks ts-scoped types
+  `[ts-only]`, and the deprecated `tsOnly` field stays true for them.
+
+- **Conformance: the `key-types/` api-contract sub-corpus.** Generated CRUD for a client-assigned
+  `field.uuid`, a natural `field.string` and a `field.int` primary key (list, get, 404, create,
+  patch and delete), run in the generated lane of every port. It found the TypeScript `id`-only
+  CRUD mounts and a C# defect: a `field.uuid` key's generated routes did not compile (no
+  `using System;`), and the key type is now spelled `global::System.Guid` in the item routes and
+  in the M:N traversal routes over uuid junction keys.
+
 - **cli: `meta init --with-services` and the `unenforced-lifecycle` advisory (ADR-0067 §6, §8).**
   `init` still writes an empty generator list; `--with-services` writes the recommended service list
   instead (`entityFile()`, `rulesNamesFile()`, `contractTypes()`, `serviceFile()`,
@@ -464,8 +804,9 @@ there is described in full here. This list is where to start.
   (`emitsEntityModule`, `emitsQueries`, `emitsNames`, `emitsReportExport`, `emitsHonoRoutes`,
   `mountsRoutes`, `emitsUiTier`, `emitsModelDocs`, `emitsApiDocs`). The runner, the docs
   generators and the gates read it through one function, `providesOf`, so a generator of your own
-  under any name is seen as the stock one is. The old markers are deprecated and still read, so an
-  owned copy that sets them keeps working; a re-ejected copy declares `provides`.
+  under any name is seen as the stock one is. The old markers are removed: `meta gen` refuses a
+  generator that still sets one, naming its `provides` replacement, so an owned copy ejected in 1.2
+  or earlier is re-ejected or edited to declare `provides` (under "Upgrading from 1.2.0").
 - **C#: the route helpers are their own package, `MetaObjects.AspNetCore`, and `MetaObjects.Codegen`
   and the `dotnet meta` tool no longer carry EF Core.** `FilterParser`, `FilterParseResult`,
   `FilterPredicate`, `EfCoreFilterDispatch`, `ValueObjectValidator`, `ConstraintErrors`,
@@ -2139,6 +2480,147 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 
 ### Changed
 
+- **`agent/schema.md` names `meta migrate` to a project that has not set `migrate.dialect`.**
+  The page told such a project to write migrations with "the project's migration tool", which
+  steered an agent away from `meta migrate` in a project that runs it without the setting. It now
+  says to write the migration with `meta migrate` when the project uses it, otherwise with the
+  project's own tool. Generated-output change — regenerate to pick it up; three-way merge
+  preserves hand edits.
+
+- **Breaking — the vendored ts-poet printer is removed; TypeScript codegen is writer-only.**
+  `@metaobjectsdev/codegen-ts` no longer exports `code`, `imp`, `joinCode`, `Code` or `Import`,
+  and `TsWriter` no longer accepts a `Code`. Use the writer fragments: `frag`, `joinFrags`,
+  `importName`, `importType`, `Frag` and `TsImport` (`writer/ts-fragment.ts`). The queries
+  template's `render*Fn` and `schemaInputType` forms are removed, and the config loader no longer
+  rewrites a `ts-poet` import. Generator copies ejected in 1.2 that use any of these no longer
+  load: re-eject them (`meta eject <name> --force`). The `contract-types` output changes layout
+  only (one statement per line, double-quoted imports in the writer's order); the requirement-test
+  scaffolds and the client directive are now written through the writer, byte for byte as before.
+  `api-doc-render.ts` moved onto the code writer with unchanged output.
+
+- **Breaking — `formatTs` and the Biome owned-copy comparison are removed (TypeScript).** The
+  no-op `formatTs` export, kept so an owned 1.2 generator copy still loaded, is gone: generation
+  runs no formatter, and a copy that wants one calls its own. `meta eject`'s owned-copy report no
+  longer loads Biome's WebAssembly build: it compares the copy and the reference line by line,
+  trimmed, ignoring trailing commas, blank lines and import order. A copy re-wrapped by your own
+  formatter (lines joined or split) now reads `differs` where it read `reformatted`.
+  `@metaobjectsdev/cli` drops its `@biomejs/js-api` and `@biomejs/wasm-nodejs` dependencies.
+
+- **Breaking — the legacy generator markers are removed, and an owned 1.2 copy is refused
+  (TypeScript).** `emitsEntityModule`, `emitsQueries`, `emitsNames`, `emitsReportExport`,
+  `emitsUiTier`, `emitsHonoRoutes`, `mountsRoutes`, `emitsApiDocs` and `emitsModelDocs` (and
+  `provides.modelDocs`) are gone from `Generator`; the `provides` declaration (ADR-0034
+  Amendment 12) is the only way to say what a generator writes. `meta gen` now refuses a
+  generator that still sets one, naming the marker and its `provides` replacement, instead of
+  reading it. The name-based fallbacks that treated a copy named `queries-file`, `entity-file`,
+  `routes-file` or a UI generator's name as providing its tier are removed with them, as is
+  `UI_TIER_GENERATOR_NAMES`. A copy that carries a shipped generator's name and declares no
+  `provides` at all (one ejected before the markers) still runs, with one warning naming the
+  declaration the shipped generator makes (`SHIPPED_PROVIDES_BY_NAME`). Generator
+  copies ejected in 1.2 or earlier no longer load: re-eject them (`meta eject <name> --force`) or
+  replace the markers with `provides` by hand.
+
+- **Breaking — the classic docs site is removed (TypeScript).** `docsSiteFile({ site: "classic" })`
+  now throws and points to the explorer (`docsSiteFile()`); an owned classic theme under
+  `codegen/docs-site/` is refused with an instruction to delete it and re-run
+  `meta eject docs-site`. `@metaobjectsdev/docs-site` no longer exports `generateSite`,
+  `DEFAULT_ASSET_BASE`, `SiteOptions`, `SiteResult`, `CLASSIC_TEMPLATE_NAMES` or
+  `CLASSIC_ASSET_NAMES`, and `meta eject docs-site` copies the explorer theme only. The
+  explorer's output is unchanged.
+
+- **Breaking — the docs Markdown generator is removed (TypeScript).** `docsFile()` and the
+  stable name `"docs"` (a Markdown page per object, the `README.md` overview with the ER diagram,
+  and the `apiSurfaces` option) are gone. The model explorer (`docsSiteFile()`, `"docs-site"`) is
+  the model's documentation for people, and `agentDocsFile()` (`"agent-docs"`) for a coding agent.
+  A config that still lists `"docs"` or imports `docsFile` makes `meta gen` fail with a message
+  that names the removal and the replacement; delete the pages it wrote (`README.md` and one
+  `<Object>.md` per object under the docs target). `meta init --with-docs` now wires
+  `docsSiteFile()` and `apiDocsFile()`. `apiDocsFile({ modelSurface })` now defaults to `false`
+  (it used to follow whether `docsFile()` ran); `modelBaseUrl` is unchanged. The engine exports
+  `buildEntityDocData`, `buildTemplateDocData`, `renderMermaidErBlock`, the `EntityDocData` /
+  `TemplateDocData` types and `DocsApiSurface` / `ApiSurface` are removed with it. The metamodel
+  index page (every port) now says your entities are documented by the model explorer: a
+  one-sentence documentation change in `meta gen` output for projects that list `metamodel-docs`.
+
+- **Python: every generator writes through the code writer, and codegen no longer runs `ruff`**
+  (ADR-0063). The router and the last nine emitters (extractor, output parser, trace helper,
+  render helper, names, requirement tests, API docs and the extract delegate and schema emitters)
+  now lay out their files with `PyWriter`, so generated bytes no longer depend on whether `ruff` is
+  installed or on its version. The output changes in layout only: a line longer than 88 columns
+  breaks its last bracketed list, and imports are grouped `__future__`, absolute, then relative,
+  each in code-point order. Checked against a capture of every emitted file: same syntax tree,
+  comments and docstrings. One fix rides along: an unresolved `@objectRef` mapper argument used
+  to put its comma inside the trailing comment, which was a syntax error; it is now
+  `x=None,  # unresolved @objectRef`. Generated-output change — regenerate to pick it up;
+  three-way merge preserves hand edits.
+
+  Removed: the deprecated module aliases added in 1.1.0. An import of an old path now fails with
+  `ImportError` (or its subclass `ModuleNotFoundError`, depending on the import form); import
+  from the new path instead:
+  `metaobjects.codegen.extract_delegate_emitter` is `metaobjects.codegen.runtime.extract_delegate_emitter`,
+  `metaobjects.codegen.extract_schema_emitter` is `metaobjects.codegen.runtime.extract_schema_emitter`,
+  `metaobjects.codegen.fr010_field_mapping` is `metaobjects.codegen.runtime.fr010_field_mapping`,
+  `metaobjects.codegen.output_format_spec_emitter` is `metaobjects.codegen.runtime.output_format_spec_emitter`,
+  `metaobjects.codegen.generators.fr019_shared_enum` is `metaobjects.codegen.runtime.fr019_shared_enum`,
+  `metaobjects.codegen.generators.m2m_codegen` is `metaobjects.codegen.runtime.m2m_codegen`,
+  `metaobjects.apidocs.api_model` is `metaobjects.codegen.runtime.api_docs_model`,
+  `metaobjects.apidocs.builder` is `metaobjects.codegen.runtime.api_docs_builder`,
+  `metaobjects.apidocs.renderer` is `metaobjects.codegen.runtime.api_docs_renderer` and
+  `metaobjects.apidocs.paths` is `metaobjects.codegen.runtime.api_docs_paths`. The
+  `metaobjects.apidocs` package and `metaobjects.apidocs.naming` stay. An owned copy ejected
+  before 1.1.0 that still imports an old path needs its imports changed, or re-eject it. For
+  `output-parser`, changing the imports is not enough, because that copy calls the removed
+  `nested_mirror_dataclasses`, `nested_mappers` and `delegate_helpers`: re-eject it, or move it to
+  `write_nested_mirror_dataclasses`, `write_nested_mappers` and `write_delegate_helpers`.
+
+- **Java: the `entity` generator writes through the Java code writer, and the `mustache`
+  generator is removed** (ADR-0063). `JavaObjectCodeGenerator`'s four writers
+  (`BaseObjectCodeWriter`, `JavaCodeWriter`, `PojoAwareCodeWriter`, `ValueObjectCodeWriter`) now
+  write lines and blocks on `JavaWriter` instead of printing through an indentor. The output
+  changes in layout only: no trailing whitespace, no blank line straight after a class opens or
+  before it closes, and a one-sentence Javadoc fits on one line. Checked against a capture of
+  the interface, `pojoAware` and `valueObject` flavors over the fitness corpus: identical with
+  whitespace ignored, apart from that one Javadoc. The layout ratchet gains an `indented-print`
+  rule (`println(true, ...)`), the call that typed indentation without a literal and let this
+  family go unseen. Generated-output change — regenerate to pick it up; three-way merge
+  preserves hand edits.
+
+  The deprecated `mustache` generator (`MustacheTemplateGenerator`) and its module
+  `metaobjects-codegen-mustache` are removed; `template` (`TemplateScopeGenerator`, in
+  `codegen-base`) replaces them. A pom that still names `MustacheTemplateGenerator` fails the build
+  with a `ClassNotFoundException`.
+
+  The deprecated shims in the documentation generators are removed too: the attribute-name
+  constants and `register*Attributes` methods on `MetaDataAIDocumentationGenerator` and
+  `MetaDataFileJsonSchemaGenerator` (use the same names on `CodeGenMetaDataProvider`),
+  `MetaDataFileSchemaWriter.addConstraintFile` (a no-op since registry-based discovery), and the
+  old `SingleHtmlDirectGeneratorBase.writeHtml(MetaDataHtmlDocumentationWriter)` hook (override
+  `writeHtml(HtmlDirectWriter)`).
+
+  So are the 1.0.x forwarding shims in `codegen-spring`. The static field and annotation helpers
+  on `SpringDtoGenerator` (`settableFields`, `scalarFields`, `dtoComponentFields`,
+  `valueObjectJsonbFields`, `valueObjectMapFields`, `isValueObjectJsonbField`, `componentType`,
+  `isRequired`, `originGuaranteedNonNull`, `validationAnnotations`, `sizeAnnotation`, `attrBool`,
+  `attrInt`, `hasValidator`, `escapeJavaString`) and on `SpringRepositoryGenerator`
+  (`m2mFinderName`, `m2mFinderNameForSubtype`, `targetSubtypeParam`) are gone: call the same name
+  on `SpringGeneratorSupport`, and `SpringGeneratorSupport.repositoryAppliesTo` for
+  `SpringRepositoryGenerator.appliesTo`. The `AutoSetSupport` selectors `stampFields`,
+  `onUpdateFields`, `hasAutoSetFields` and `hasOnUpdateFields` move the same way, to
+  `SpringGeneratorSupport`.
+
+- **C#: the obsolete codegen shims are removed.** `ValueObjectNames.Names` (marked `[Obsolete]`;
+  use `ValueObjectNames.TypeName`) and the string-building forms of `XmlDocBuilder` (`AppendTo`,
+  `Indent`, `Prepend`; use `WriteTo` with the code writer) are gone. Generated output is unchanged.
+
+- **The `meta` CLI installs 12 MB smaller** (34.6 MB, from 46.6 MB): it no longer depends on
+  `@biomejs/js-api` and `@biomejs/wasm-nodejs`, and `docs-site` no longer depends on `yaml`.
+
+- **Repository: Bun 1.3.14 is the declared package manager.** The root `package.json` now
+  declares `bun@1.3.14`, the version every workflow pins, in place of 1.3.8 (which segfaults on
+  exit). Rebuilding or checking the explorer app (`server/typescript/packages/docs-site/scripts/build-app.ts`,
+  the `explorer app copies` gate and its unit test) requires that exact version, because the
+  committed bundle is minified and minified output follows the Bun version; any other Bun stops
+  with an error naming 1.3.14.
 - **The agent pages sort in code-unit order.** `agent/requirements.md` (its node index and
   statements) and `agent/schema.md` (its tables and views) sorted names with `localeCompare`,
   whose collation differs between machines and could not be matched exactly by another port.
@@ -3035,6 +3517,121 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 
 ### Fixed
 
+- **TypeScript: the service generators no longer import an entity module nobody wrote.** When the
+  filter of `serviceFile()`, `serviceRoutesFile()` or `serviceRoutesHonoFile()` admitted an object
+  (a projection, typically) that `entityFile()`'s filter left out, the output imported a module
+  that did not exist (`TS2307`). The run now tells generators which objects the entity-module
+  generator emits; the service generators skip the rest with a warning that names the object and
+  both remedies (widen `entityFile()`'s filter, or narrow the service filter). Owned copies pick it
+  up when re-ejected.
+
+- **The first `meta gen` over a 1.2 tree no longer warns that `.gen-state/.hashes` is
+  git-ignored.** That run migrates the hash manifest and rewrites `.metaobjects/.gitignore` to
+  un-ignore the new directory, but the advisory was asked before the rewrite and reported the rule
+  the run had just removed. It is asked after the run's writes, so it fires only for a rule the run
+  does not own (one in the root `.gitignore`, say).
+
+- **Filtering generators by package is documented.** `obj.package` is the package a node declares
+  itself, so it is `undefined` for every object in a file whose package is on `"metadata.root"`,
+  and `filter: (e) => e.package === "acme::tasks"` matched nothing. Filter on
+  `effectivePackage(e)` (`@metaobjectsdev/codegen-ts`, or `effectivePackageOf` from
+  `@metaobjectsdev/metadata`), which resolves the file's package too; the generator recipe and the
+  getter's doc say so.
+
+- **`meta gen` trusts the committed `.hashes.json` over a stale ignored `.hashes/`** (every port).
+  The scaffold's 1.2 `.gitignore` ignores `.gen-state/.hashes/`, so a directory written by an
+  earlier 1.3 run (another checkout, a candidate you tried and reset) survives a reset, a clean and
+  a branch switch beside the committed `.hashes.json`. The reader merged it on top, so every file
+  the committed manifest vouched for read as hand-edited: `gen` reported "N merged", kept the old
+  output and exited 0, and `verify --codegen` failed only the names artifacts. While `.hashes.json`
+  is present it is now the whole manifest, and the migrating write replaces the stale files
+  (ADR-0064 §2, corrected).
+
+- **`meta gen` and `meta verify --codegen` refuse emitted TypeScript that does not parse.** Gen,
+  the zero-write regen and the drift gate compare text, so a generator that emitted a file
+  declaring `import { z } from "zod"` twice (an owned 1.2 entity composer joining the engine's
+  fragments with ts-poet's `joinCode`) passed all three and the adopter's build was the first to
+  object. Every emitted `.ts`, `.tsx`, `.mts` and `.cts` file is now parsed before anything is
+  written, with the parser `jiti` already carries for the config file, and a file that fails is
+  named with its generator, line and message; nothing from the run is written. The refusal of a
+  generator carrying a marker 1.3.0 removed now names every such generator at once instead of
+  one per run.
+
+- **Python: `metaobjects gen` and `metaobjects verify` refuse generated Python that does not
+  compile; the code writer refuses indented text in every port.** An `EntityModelGenerator` subclass written to the 1.2 hook contract returned members
+  carrying their own four-space indent; the code writer indents members itself, so those members
+  sat one level deeper than the rest and the module raised `IndentationError` on import, while
+  `gen` exited 0 and `verify --codegen` reported the tree in sync. The entity generator now refuses
+  such a member with `ERR_WRITER_LEADING_WHITESPACE`, naming the subclass and the contract, and
+  every emitted `.py` file (a template-spec output named `.py` included) is compiled in memory
+  before it is written or compared: one that does not compile fails the target, names the file,
+  the line and the generator, and nothing from that target is written.
+
+- **`meta verify --db` names a `SELECT *` view's drift, and `meta migrate` stops creating it.** A
+  hand-written `@sql` view that selects `*` or `alias.*` keeps the column list Postgres expanded
+  when the view was created, so a later migration that added a column to its base table left every
+  database built from the chain with the narrow expansion, and `verify --db` (which builds a fresh
+  shadow database) reported it as a drop plus a create that `meta migrate` never planned. On
+  Postgres, `meta migrate` now drops and recreates such a view in the migration that adds a column
+  to a table it reads, and `verify --db` shows a changed view as one `~` entry and says the cause:
+  the view selects `*` and a table it reads gained columns since; recreate the view, or list its
+  columns. A database that already holds the narrow expansion clears with the drop and create that
+  `meta migrate --from-db` plans.
+
+- **Prerelease tooling.** `tools/prerelease/detect-prerelease-pins.sh` (run by
+  `prerelease-link.sh unlink`) no longer prints the private registry's host in the lockfile lines
+  it reports. `unlink` without `--to` restores the pins the project had before `link`, recorded by
+  `link` outside the work tree, instead of the latest public release, and its reconcile hint is
+  one command per lockfile directory (`(cd sub && bun install)`) instead of `bun install npm
+  install`. `estate-run.sh` restores the ignored `.metaobjects/.gen-state` files a candidate wrote,
+  which used to survive the restore and make the next run read the candidate's hash manifest, and
+  no longer reports unlink's lockfile check as a failure. A full candidate (`--only all`) refuses
+  to cut while `changelog.d/` holds fragments beside a prepared release section.
+
+- **TypeScript: generated CRUD routes address a key not named `id`.** `mountCrudRoutes` (Fastify
+  and Hono) took the primary key to be the `id` column, so an entity keyed on a natural `code`
+  or an int `rank` answered every item route (`GET`/`PATCH`/`PUT`/`DELETE /:id`, and the create
+  re-read on MySQL) with a 500. The mounts take an `idColumn` option, and the generated routes
+  pass it when the key field has another name. Generated-output change for such entities only:
+  one `idColumn: "<field>",` line in the mount call; regenerate to pick it up.
+
+- **Java and Kotlin: generated controllers serve uuid, string and int primary keys**, gated by the
+  shared `key-types` api-contract corpus in both generated lanes. The Kotlin controller now writes
+  an assigned primary key (no `@generation`, no `@default`) from the request body on create,
+  where it skipped the column and the insert failed `NOT NULL`, and a TPH subtype create that
+  omits it is a 400 (`invalid_type` on the key); increment and generated-uuid keys are unchanged. Generated-output change for assigned-key entities only.
+
+- **Java: the entity generator qualifies same-named types from two packages.** A file referencing
+  two value objects named alike in different metadata packages writes each fully qualified, where
+  it refused the model with `ERR_WRITER_IMPORT_CONFLICT`. Java, Kotlin and Python now run the
+  `xpkg-value-object-refs` codegen corpus. `KotlinApiDocsRenderer` moved onto `KotlinWriter`,
+  with byte-identical output.
+
+- **Python: the loader enforces the rc.21 view vocabulary.** `origin.function` signature and
+  identifier rules, dotted-path references in `origin.computed` and in an `origin.first`
+  `@filter`, a scalar `origin.aggregate` read from a computed field, passthrough from a `@grain`
+  value object and derived-field cycle detection now load and fail as they do in TypeScript and
+  C#. The two ledgered fixtures (`error-origin-function-free-sql`,
+  `projection-view-vocabulary-rc21`) pass, and the Python expected-failures ledger is empty. A
+  bare `@from` or base head on a projection now resolves in the file's default package. The
+  `xpkg-value-object-refs` codegen corpus and the generated `key-types` api-contract lane now run
+  in Python.
+
+- **The explorer app's bundle builds the same bytes every time.** `explorer-app/assets/explorer-app.js`
+  is now minified for whitespace and syntax only, and keeps its identifiers' names. Bun's choice of
+  short names was not stable between builds of unchanged sources, so the check that the committed
+  bundle is what the sources build failed at random. The bundle grows from about 95 KB to about
+  120 KB. Every port's copy is refreshed, so the docs site's `assets/explorer-app.js` changes and
+  nothing else does. Generated-output change — regenerate to pick it up; three-way merge preserves
+  hand edits.
+
+- **CI: the Rust publish dry-run no longer verifies against stale source.** `cargo publish
+  --workspace` unpacks the crates it depends on from its temporary overlay registry into a
+  directory fixed per checkout, and never unpacks them again while the version is unchanged, so a
+  machine that had run the gate before a new module landed compiled the old `metaobjects-1.3.0`
+  and failed with "could not find `metamodel_docs`". The gate now first clears unpacked copies of
+  the workspace's own crates that differ from the tree
+  (`scripts/rust-clear-stale-publish-sources.sh`).
 - **codegen-ts-angular: the generated form binds its controls.** Each control in
   `<Entity>.form.component.ts` read `[formControlName]=""email""`, a binding whose quoted
   expression was cut short by the attribute's own quotes, so Angular bound no control. It now
@@ -3275,8 +3872,10 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   literal ("invalid input syntax for type uuid"); `coerceIdForColumn` now rejects it, so GET,
   PATCH and DELETE answer 400 `{"error":"invalid_id"}` as a malformed numeric id already did. A
   `field.uuid` in the generated insert and update Zod schemas now checks the 8-4-4-4-12 shape, so
-  a malformed uuid foreign key in a POST or PATCH body answers 400 `validation`. SQLite stores a
-  uuid as text, so none of this showed there; a new integration test runs the stock
+  a malformed uuid foreign key in a POST or PATCH body answers 400 `validation`. The body check
+  is in the Zod schema, so it applies on every dialect: on SQLite and D1, which store a uuid as
+  text and never refused a malformed one, a body value that is not 8-4-4-4-12 is a new 400 (see
+  "Upgrading from 1.2.0"); the `:id` check runs only on a uuid column. A new integration test runs the stock
   `routesFile()` output against Postgres with uuid keys and a uuid foreign key. Owned copies
   pick the fix up when re-ejected.
 - **`meta migrate` warns when a renamed column is still named by a view.** A rename never

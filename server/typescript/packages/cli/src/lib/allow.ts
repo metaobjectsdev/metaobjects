@@ -100,8 +100,8 @@ export function describeChange(c: Change): string {
       return c.restore !== undefined
         ? `${c.table} check ${c.check} (${c.restore.expression})`
         : `${c.table} check ${c.check}`;
-    case "create-view": return withViewReason(c.view.name, c.reason);
-    case "replace-view": return withViewReason(c.view.name, c.reason);
+    case "create-view": return withViewReason(c.view.name, c.reason, c.view.sql);
+    case "replace-view": return withViewReason(c.view.name, c.reason, c.view.sql);
     case "drop-view": return withViewReason(c.view, c.reason);
   }
   // Exhaustive: a new Change kind fails to compile here rather than printing a JSON dump
@@ -115,11 +115,20 @@ export function describeChange(c: Change): string {
  * ever printed, so a view whose definition matched the metadata — dropped and recreated only
  * because the migration alters a table it reads — read exactly like one that differed (D3).
  */
-function withViewReason(name: string, reason: ViewChangeReason | undefined): string {
-  return reason === undefined ? name : `${name} (${viewReasonText(reason)})`;
+function withViewReason(name: string, reason: ViewChangeReason | undefined, sql?: string): string {
+  return reason === undefined ? name : `${name} (${viewReasonText(reason, sql)})`;
 }
 
-function viewReasonText(r: ViewChangeReason): string {
+/** Does a view body select `*` or `alias.*`? (`count(*)` is not a column list.) */
+function selectsStar(sql: string | undefined): boolean {
+  return sql !== undefined && /(^|[\s,(])(\w+\.)?\*(?=\s|,|$)/.test(sql.replace(/count\s*\(\s*\*\s*\)/gi, ""));
+}
+
+const STAR_HINT =
+  "the view selects `*`, which the database expanded when the view was created, and a table it reads has gained " +
+  "columns since: recreate the view (drop and create it), or list its columns explicitly";
+
+function viewReasonText(r: ViewChangeReason, sql?: string): string {
   switch (r.kind) {
     case "missing": return "declared by the metadata, not in the database";
     case "undeclared": return "in the database, declared by no metadata object";
@@ -129,7 +138,9 @@ function viewReasonText(r: ViewChangeReason): string {
         : r.firstDifference !== undefined
           ? `definition text differs: metadata «${r.firstDifference.expected}» vs database «${r.firstDifference.actual}»`
           : "definition text differs";
-      return recreatedAround(what, r.tables);
+      // A text difference on a `*` body is the stale expansion, not an edited definition.
+      const cause = r.compared === "text" && selectsStar(sql) ? `; ${STAR_HINT}` : "";
+      return `${recreatedAround(what, r.tables)}${cause}`;
     }
     case "unfingerprinted":
       return recreatedAround(

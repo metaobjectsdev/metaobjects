@@ -62,6 +62,7 @@
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { FRAGMENT_DIR, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
 import {
@@ -278,6 +279,15 @@ const VERSION_FILES = [
 const dirty = sh(`git status --porcelain -- ${VERSION_FILES.map((f) => `'${f}'`).join(" ")}`).trim();
 if (dirty) die(`version-bearing files are dirty — commit or stash first:\n${dirty}`);
 ok("version-bearing files clean");
+// ── GATE 7 — a full candidate carries a complete upgrade list ──────────────────────────
+// A candidate (`--only all`) is what adopter estates run against the CHANGELOG's upgrade list,
+// so fragments left beside a prepared section would ship changes that list does not explain.
+if (ONLY.length === ALL.length) {
+  const unfolded = unfoldedFragmentsProblem(
+    readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), BASEVER, readFragments(join(ROOT, FRAGMENT_DIR)));
+  if (unfolded) die(unfolded);
+  ok("changelog fragments folded into the prepared section");
+}
 // Whether the tree the candidate is built from has uncommitted work, taken now, before any
 // version edit and before restore(). New untracked files count; the candidate log itself does not.
 const CANDIDATE_LOG = "tools/prerelease/candidates.md";

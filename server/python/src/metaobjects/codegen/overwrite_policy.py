@@ -265,12 +265,20 @@ def _read_json_object(path: str) -> dict[str, object]:
 
 def _read_union(gen_state_dir: str) -> tuple[dict[str, object], dict[str, str]]:
     """The union of every manifest file (legacy underneath, package files in name order
-    winning), and the file each key was found in (``""`` for the legacy file)."""
+    winning), and the file each key was found in (``""`` for the legacy file).
+
+    A legacy ``.hashes.json`` that is still present is authoritative: a write deletes it right
+    after writing the package files, so a ``.hashes/`` beside it is left over from another
+    checkout (the old ``.gitignore`` ignores that directory, so it survives a reset or a branch
+    switch), and its stale hashes would make every file the committed manifest vouches for read
+    as hand-edited. The next write replaces or removes those stale files."""
     merged: dict[str, object] = {}
     where: dict[str, str] = {}
     for key, value in _read_json_object(_manifest_path(gen_state_dir)).items():
         merged[key] = value
         where[key] = ""
+    if os.path.exists(_manifest_path(gen_state_dir)):
+        return merged, where
     for name in _package_files(gen_state_dir):
         for key, value in _read_json_object(os.path.join(_hashes_dir(gen_state_dir), name)).items():
             merged[key] = value

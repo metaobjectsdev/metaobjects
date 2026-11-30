@@ -183,6 +183,25 @@ describe("runGen — removed generator markers", () => {
     expect(readdirSync(tmp)).toEqual([]);
   });
 
+  test("every generator carrying a removed marker is named in the one refusal", async () => {
+    const { root } = await new MetaDataLoader().load([new FileSource(FIXTURE)]);
+    const a = { name: "entity-file", emitsEntityModule: true, generate: () => [] } as unknown as Generator;
+    const b = { name: "form-file", emitsUiTier: true, generate: () => [] } as unknown as Generator;
+    let message = "";
+    try {
+      await runGen({
+        config: defineConfig({ outDir: tmp, extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [a, b] }),
+        metadata: root,
+      });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain('Generator "entity-file"');
+    expect(message).toContain("provides: { entityModule: true }");
+    expect(message).toContain('Generator "form-file"');
+    expect(message).toContain("provides: { uiTier: true }");
+  });
+
   test("warns about a copy with a shipped generator's name and no provides declaration", async () => {
     const loader = new MetaDataLoader();
     const { root } = await loader.load([new FileSource(FIXTURE)]);

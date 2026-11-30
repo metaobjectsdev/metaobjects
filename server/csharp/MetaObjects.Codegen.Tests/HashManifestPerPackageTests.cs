@@ -416,4 +416,21 @@ public class HashManifestPerPackageTests : IDisposable
         Record(("gen/Order.cs", "a"));
         Assert.Equal(".gen-state/*\n!.gen-state/.hashes.json\n", File.ReadAllText(ignore));
     }
+
+    [Fact]
+    public void A_committed_legacy_manifest_beats_a_stale_hashes_dir()
+    {
+        // The old .gitignore ignores .hashes/, so one left by another checkout's run survives a
+        // reset beside the committed .hashes.json; its stale hashes must not count.
+        Directory.CreateDirectory(HashesDir);
+        File.WriteAllText(Path.Combine(StateDir, ".hashes.json"), "{\"gen/Order.cs\":\"committed\"}");
+        File.WriteAllText(Path.Combine(HashesDir, "acme.shop.json"),
+            "{\"gen/Order.cs\":\"stale\",\"gen/Gone.cs\":\"stale\"}");
+        var loaded = HashManifest.Load(StateDir);
+        Assert.Equal(new Dictionary<string, string> { ["gen/Order.cs"] = "committed" }, loaded);
+        HashManifest.Save(StateDir, loaded);
+        Assert.False(File.Exists(Path.Combine(StateDir, ".hashes.json")));
+        Assert.Equal(new Dictionary<string, string> { ["gen/Order.cs"] = "committed" }, HashManifest.Load(StateDir));
+    }
 }
+

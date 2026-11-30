@@ -46,10 +46,11 @@ public class CodeWriter {
   /**
    * One line at the current indent. The parts are concatenated; when the line does not fit the
    * width, the LAST non-empty list in it is printed one item per line. A line whose text is
-   * empty is a blank-line request.
+   * empty is a blank-line request. Text that starts with whitespace is
+   * {@code ERR_WRITER_LEADING_WHITESPACE}: indentation comes only from open blocks.
    */
   public CodeWriter line(Object... parts) {
-    return put(piece(Arrays.asList(parts)));
+    return put(unindented(piece(Arrays.asList(parts)), "line"));
   }
 
   /** Ask for one blank line before whatever is written next. Requests never stack. */
@@ -60,12 +61,12 @@ public class CodeWriter {
 
   /** Write the line that opens a block, then indent. */
   public CodeWriter open(Object... parts) {
-    return openPiece(piece(Arrays.asList(parts)));
+    return openPiece(unindented(piece(Arrays.asList(parts)), "open"));
   }
 
   /** Dedent, then write the line that closes the block. */
   public CodeWriter close(Object... parts) {
-    return closePiece(piece(Arrays.asList(parts)));
+    return closePiece(unindented(piece(Arrays.asList(parts)), "close"));
   }
 
   /**
@@ -166,6 +167,24 @@ public class CodeWriter {
    */
   protected Split breakAt(Object piece) {
     return lastGroup(piece);
+  }
+
+  /**
+   * Refuse text a caller indented itself: the writer adds the indent, so a pre-indented piece
+   * would land one level too deep beside its siblings, silently.
+   */
+  protected Object unindented(Object piece, String what) {
+    String raw = flat(piece);
+    if (raw.startsWith(" ") || raw.startsWith("\t")) {
+      throw new WriterException(
+          WriterException.LEADING_WHITESPACE,
+          what
+              + "() text starts with whitespace; pass it without indentation, the writer indents it"
+              + " from the open blocks: \""
+              + raw
+              + "\"");
+    }
+    return piece;
   }
 
   protected CodeWriter openPiece(Object piece) {

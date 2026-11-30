@@ -28,6 +28,7 @@
 // A SEPARATE generator: a project that does not list it sees no change (fixtures/codegen-noop/rules).
 import {
   ownedRuntimeImport,
+  serviceMatcher,
   serviceModelOf,
   serviceRenderContext,
   type EmittedFile,
@@ -35,7 +36,7 @@ import {
   type Generator,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { renderServiceFiles } from "../templates/service-file.js";
-import { isMetaObject, type MetaData, type MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaObject } from "@metaobjectsdev/metadata";
 
 export interface ServiceFileOpts {
   /** Narrow which entities get operations. ANDed with the generator's own gates, so it can only narrow. */
@@ -63,7 +64,7 @@ export function serviceFile(opts?: ServiceFileOpts): Generator {
   const generator: Generator = {
     name: "service",
     generate: (ctx: GenContext): EmittedFile[] => {
-      const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj) && (ctx.selected?.(obj) ?? true);
+      const matches = serviceMatcher(ctx, "service");
       const model = serviceModelOf(ctx.loadedRoot, { matches });
       if (model.length === 0) return [];
       const runtimeImport =

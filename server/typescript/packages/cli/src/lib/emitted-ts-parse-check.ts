@@ -1,0 +1,60 @@
+// Parse check of the TypeScript a `meta gen` run emitted, run before anything is written
+// (`RunGenOpts.checkEmitted`). The three-way merge, the zero-write regeneration and
+// `meta verify --codegen` all compare text and never read it as code, so output that does not
+// parse passed every one of them and the adopter's build was the first thing to object. The
+// reported case: an owned 1.2 entity composer joined the engine's fragments with ts-poet's
+// `joinCode`, which prints each fragment's imports again, and every entity file declared
+// `import { z } from "zod"` twice.
+//
+// The parser is the one `jiti` already carries to load `metaobjects.config.ts` (Babel's), so
+// the check adds no dependency. It reports syntax errors and the early errors a module parser
+// raises, a binding declared twice among them; it does not type-check.
+import { extname, relative } from "node:path";
+import { createJiti } from "jiti";
+
+const CHECKED = new Set([".ts", ".tsx", ".mts", ".cts"]);
+const ERROR_MARK = "__JITI_ERROR__ = ";
+
+interface JitiParseError {
+  line?: number;
+  column?: number;
+  message?: string;
+}
+
+let parser: ReturnType<typeof createJiti> | undefined;
+
+function parseError(fullPath: string, content: string): JitiParseError | undefined {
+  // No disk cache: a check writes nothing.
+  parser ??= createJiti(import.meta.url, { fsCache: false, moduleCache: false, jsx: true });
+  const out = parser.transform({ source: content, filename: fullPath, ts: true, jsx: true });
+  const at = out.indexOf(ERROR_MARK);
+  if (at === -1) return undefined;
+  const json = out.slice(at + ERROR_MARK.length).split("\n")[0]!.replace(/;\s*$/, "");
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return typeof parsed === "object" && parsed !== null ? (parsed as JitiParseError) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * One line per emitted TypeScript file that does not parse: the path (relative to `root`
+ * when given), the generator that emitted it, and the parser's position and message.
+ */
+export function emittedTypeScriptProblems(
+  files: readonly { fullPath: string; content: string; generatedBy: string }[],
+  root?: string,
+): string[] {
+  const problems: string[] = [];
+  for (const f of files) {
+    if (!CHECKED.has(extname(f.fullPath))) continue;
+    const err = parseError(f.fullPath, f.content);
+    if (err === undefined) continue;
+    const where = root !== undefined ? relative(root, f.fullPath) : f.fullPath;
+    const pos = err.line !== undefined ? ` line ${err.line}${err.column !== undefined ? `:${err.column}` : ""}` : "";
+    const msg = (err.message ?? "parse error").split("\n")[0]!.replace(/\s*\(\d+:\d+\)$/, "");
+    problems.push(`${where} (generator "${f.generatedBy}")${pos}: ${msg}`);
+  }
+  return problems;
+}

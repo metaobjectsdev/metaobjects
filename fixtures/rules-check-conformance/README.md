@@ -23,6 +23,7 @@ work: read a loaded model, report diagnostics.
 | `WARN_LIFECYCLE_INITIAL_TERMINAL` | `warn` | The initial state is terminal: no transition lists it in `@from` (a self-transition counts as leaving). |
 | `WARN_TRANSITION_UNREACHABLE` | `verify.lifecycle.unreachable` | A transition whose every `@from` state is unreachable, so it can never be made. |
 | `WARN_TRANSITION_PERMISSION_SHADOWED` | `warn` | A transition that declares `@permission` or `@public: true` but derives no command of its own for any concrete entity with a source that carries it, so nothing reads the attribute: every carrier's transition is claimed by a declared command (`rules.lifecycle.commands: unclaimed`), or `rules.lifecycle.commands` is `none`. Never reported under `all`. One diagnostic per transition node, at its declaring address, naming the claiming commands as `<Api>.<operation>`. |
+| `WARN_DERIVED_COMMAND_BYPASSES_DECLARED` | `warn`, only under `rules.lifecycle.commands: all` | A transition a declared command claims, which `all` also derives a command for: the derived command makes the same transition without running the declared command's body, and asks about the derived permission name. Reported per concrete entity with a source, at `<package>::<Entity>.<field>.<transition>`, naming the claiming commands as `<Api>.<operation>` and the derived command as `<Entity>.<transition>`. Never reported under `unclaimed` or `none`, and independent of `rules.permissions.names`. |
 | `WARN_PERMISSION_DERIVED_NAME` | `rules.permissions.names`: `derive` (default) skips it, `advise` warns, `require` errors | An operation, or a transition that derives a command of its own, with no `@permission` and not `@public: true`. Which transitions derive a command is `rules.lifecycle.commands`: `unclaimed` (default) means those no declared command claims for that entity, `all` means every transition, `none` means none. |
 
 A command claims a transition NODE, for its target entity and every entity that extends the
@@ -86,7 +87,8 @@ edited to make a port pass.
 | `lifecycle-create-any` | The same model with `rules.lifecycle.create: any`: the key is read and changes nothing `verify` reports. |
 | `permission-names-advise` | `rules.permissions.names: advise`: warns on the unclaimed `submit` transition and on the two operations without `@permission`; not on a claimed transition, one with `@permission`, or anything `@public`. |
 | `permission-names-require` | The same findings as errors under `require`. |
-| `permission-names-commands-all` | `rules.lifecycle.commands: all`: the claimed transitions derive commands too, so they are reported as well. |
+| `permission-names-commands-all` | `rules.lifecycle.commands: all`: the claimed transitions derive commands too, so they are reported as well, and as bypassing the declared command. |
+| `commands-all-declared-bypass` | `rules.lifecycle.commands: all` at the default `rules.permissions.names`: each claimed transition is reported as bypassing its declaring command, and nothing else is. |
 | `permission-names-commands-none` | `rules.lifecycle.commands: none`: no transition derives a command, so only operations are reported for permission names, and each transition declaring `@permission` or `@public: true` is reported as shadowed. |
 | `unreachable-state` | Two unreachable states reported in one diagnostic, and the transition that starts only from them; a transition with one reachable `@from` state is not reported. |
 | `unreachable-state-error` | The same findings as errors under `verify.lifecycle.unreachable: error`. |

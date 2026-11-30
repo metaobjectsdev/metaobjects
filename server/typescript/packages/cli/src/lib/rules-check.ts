@@ -19,6 +19,10 @@
 //   WARN_TRANSITION_PERMISSION_SHADOWED a transition declaring @permission or @public: true that
 //                                      derives no command of its own, so the attribute is never
 //                                      read (always a warning)
+//   WARN_DERIVED_COMMAND_BYPASSES_DECLARED a transition a declared command claims that
+//                                      `rules.lifecycle.commands: all` ALSO derives a command
+//                                      for, so the derived one runs without the declared body
+//                                      (always a warning)
 //   WARN_PERMISSION_DERIVED_NAME       a transition that derives its own command, or an
 //                                      operation, with no @permission and not @public
 //                                      (severity: `rules.permissions.names`)
@@ -65,6 +69,7 @@ export const WARN_LIFECYCLE_INITIAL_TERMINAL = "WARN_LIFECYCLE_INITIAL_TERMINAL"
 export const WARN_TRANSITION_UNREACHABLE = "WARN_TRANSITION_UNREACHABLE";
 export const WARN_PERMISSION_DERIVED_NAME = "WARN_PERMISSION_DERIVED_NAME";
 export const WARN_TRANSITION_PERMISSION_SHADOWED = "WARN_TRANSITION_PERMISSION_SHADOWED";
+export const WARN_DERIVED_COMMAND_BYPASSES_DECLARED = "WARN_DERIVED_COMMAND_BYPASSES_DECLARED";
 
 /** What the model declares, for the line `meta verify` prints on every run. */
 export interface RulesSummary {
@@ -194,6 +199,31 @@ function checkShadowedPermissions(root: MetaData, settings: RulesSettings, out: 
   }
 }
 
+/** Under `rules.lifecycle.commands: all`, a transition a declared command claims derives a command
+ *  of its own as well. Both make the transition, but the derived one runs none of the declared
+ *  command's body (the business rule) and asks about the derived permission name. Reported per
+ *  concrete entity with a source, so each entity's derived command is named. */
+function checkDerivedBypassesDeclared(root: MetaData, settings: RulesSettings, out: Diagnostic[]): void {
+  if (settings.lifecycleCommands !== "all") return;
+  const claimed = claimedTransitions(root);
+  for (const entity of commandEntities(root)) {
+    for (const t of entityTransitions(entity)) {
+      const claimers = [...new Set(claimsOn(claimed, entity, t).map((c) => `${c.op.parent?.name ?? ""}.${c.op.name}`))];
+      if (claimers.length === 0) continue;
+      out.push({
+        severity: "warn",
+        code: WARN_DERIVED_COMMAND_BYPASSES_DECLARED,
+        path: `${rulesAddress(entity)}.${t.parent?.name ?? ""}.${t.name}`,
+        message:
+          `transition "${t.name}" of "${entity.name}" is claimed by ${quoteList(claimers)}, but rules.lifecycle.commands is "all", ` +
+          `so the derived command "${entity.name}.${t.name}" makes the same transition without running ` +
+          `${claimers.length === 1 ? "its" : "their"} body. Set rules.lifecycle.commands to "unclaimed" (the default), or ` +
+          `remove the declared command.`,
+      });
+    }
+  }
+}
+
 function checkPermissionNames(root: MetaData, settings: RulesSettings, out: Diagnostic[]): void {
   if (settings.permissionNames === "derive") return;
   const severity: Severity = settings.permissionNames === "require" ? "error" : "warn";
@@ -240,6 +270,7 @@ export function checkRules(root: MetaData, settings: RulesSettings): RulesCheckR
   const diagnostics: Diagnostic[] = [];
   for (const l of lifecycles) checkLifecycle(l, settings, diagnostics);
   checkShadowedPermissions(root, settings, diagnostics);
+  checkDerivedBypassesDeclared(root, settings, diagnostics);
   checkPermissionNames(root, settings, diagnostics);
   return {
     diagnostics,

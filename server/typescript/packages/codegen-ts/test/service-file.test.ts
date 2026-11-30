@@ -120,6 +120,45 @@ describe("service generators — what they write", () => {
     expect(files["acme/shop/service/index.ts"]).not.toContain("Customer");
   });
 
+  test("a projection the entity-module generator's filter excludes is skipped with a warning, never imported", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("service-file-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", outputLayout: "package",
+          generators: [entityFile({ filter: entitiesOnly }), contractTypes({ filter: entitiesOnly }), serviceFile(), serviceRoutesFile(), serviceRoutesHonoFile()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const out = join(dir, "gen");
+      const files = Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([path, content]) => [path.slice(out.length + 1), content]));
+      expect(Object.keys(files).some((p) => p.endsWith("OrderView.ts"))).toBe(false);
+      const service = Object.entries(files).filter(([p]) => p.includes("/service/") || p.includes("/transport/")).map(([, c]) => c).join("\n");
+      expect(service).toContain("Order");
+      expect(service).not.toContain("OrderView");
+      for (const gen of ["service", "service-routes", "service-routes-hono"]) {
+        expect(r.warnings.some((w) => w.includes(`[${gen}]`) && w.includes('"OrderView"') && w.includes("filter"))).toBe(true);
+      }
+    } finally {
+      removeTree(dir);
+    }
+  });
+
   test("a relative runtimeImport (an owned copy) is resolved from the file, one folder below the package", async () => {
     const root = await load("acme::shop", [entity("Order")]);
     const files = await gen(root, [entityFile(), contractTypes(), serviceFile({ runtimeImport: "../codegen/runtime" }), serviceRoutesFile({ runtimeImport: "../codegen/runtime" })]);

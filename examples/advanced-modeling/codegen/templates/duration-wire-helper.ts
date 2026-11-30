@@ -146,13 +146,13 @@ export function durationColumnDataType(dialect: Dialect): string {
  *   node-postgres interval object — as the canonical ISO-8601 form. An interval with a year or
  *   month part is not a fixed-length span: reading one throws.
  */
-export function writeDurationColumnDecl(w: CodeWriter, dialect: Dialect, customTypeName: string): void {
+export function writeDurationColumnDecl(w: TsWriter, dialect: Dialect, customTypeName: string): void {
   const postgres = dialect === "postgres";
-  w.line("/** A field.duration column. Binds " + (postgres
+  w.commentLine("/** A field.duration column. Binds " + (postgres
     ? "the Postgres interval spelling [-]HH:MM:SS[.f] (Postgres refuses a signed ISO-8601 duration);"
     : "the span as a 64-bit integer count of microseconds (refused past that range);"));
-  w.line(" *  reads it back as the canonical ISO-8601 duration, and refuses an interval with a year or month");
-  w.line(" *  part. Counted in bigint microseconds, so the column is the only limit. Generated. */");
+  w.commentLine(" *  reads it back as the canonical ISO-8601 duration, and refuses an interval with a year or month");
+  w.commentLine(" *  part. Counted in bigint microseconds, so the column is the only limit. Generated. */");
   w.block(`const ${DURATION_COLUMN_FN} = (() => {`, () => {
     writeUnits(w);
     w.line(`const INT64_MAX = BigInt("9223372036854775807");`);

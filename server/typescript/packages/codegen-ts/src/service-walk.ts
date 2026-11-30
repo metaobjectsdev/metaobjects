@@ -497,6 +497,28 @@ export function runtimeSpecifierFrom(
 }
 
 /**
+ * Which objects a service-layer generator covers: its own `filter` and the run's selection, and
+ * only those whose entity module (the Drizzle table or view the service imports) this run emits.
+ * An object another generator's filter kept out of the entity modules would import a file nothing
+ * writes (`TS2307`), so it is skipped with a run warning naming the object and both remedies.
+ */
+export function serviceMatcher(ctx: GenContext, generator: string): (obj: MetaData) => boolean {
+  const warned = new Set<string>();
+  return (obj: MetaData): boolean => {
+    if (!isMetaObject(obj) || !ctx.matches(obj) || !(ctx.selected?.(obj) ?? true)) return false;
+    if (ctx.entityModuleCovers === undefined || ctx.entityModuleCovers(obj)) return true;
+    if (hasServiceOperations(obj) && !warned.has(obj.name)) {
+      warned.add(obj.name);
+      ctx.warn?.(
+        `${generator}: skipped "${obj.name}": no generator in this run emits its entity module, which the service imports. ` +
+          `Widen the entity-module generator's filter to include it, or narrow this generator's filter to exclude it.`,
+      );
+    }
+    return false;
+  };
+}
+
+/**
  * The render context a service-layer generator runs with. Refused when the run supplies none, or
  * when the generator writes to another target than the entity module: the service and transport
  * files import the entity module and the contract types by a relative path.

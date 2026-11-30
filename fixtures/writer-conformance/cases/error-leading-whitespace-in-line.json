@@ -1,0 +1,28 @@
+{
+  "description": "line() refuses text that starts with whitespace: indentation comes only from open blocks, so a piece that carries its own indent would sit deeper than its siblings.",
+  "dialect": "core",
+  "options": {
+    "indent": "  ",
+    "width": 40,
+    "trailingComma": true
+  },
+  "ops": [
+    [
+      "open",
+      "class A {"
+    ],
+    [
+      "line",
+      "a;"
+    ],
+    [
+      "line",
+      "    b;"
+    ],
+    [
+      "close",
+      "}"
+    ]
+  ],
+  "error": "ERR_WRITER_LEADING_WHITESPACE"
+}

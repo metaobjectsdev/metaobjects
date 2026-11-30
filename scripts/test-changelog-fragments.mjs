@@ -6,7 +6,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { assembleChangelog, fragmentNames, fragmentProblems, readFragments } from "./lib/changelog-fragments.mjs";
+import { assembleChangelog, fragmentNames, fragmentProblems, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 
 let fails = 0;
 const check = (cond, label) => (cond ? console.log(`ok:   ${label}`) : (console.error(`FAIL: ${label}`), fails++));
@@ -38,6 +38,10 @@ check(fragmentProblems("x.md", "- one\n- two\n").some((p) => p.includes("one cha
 check(fragmentProblems("x.md", "- one\n  - nested\n").length === 0, "a nested bullet is allowed");
 check(fragmentProblems("x.md", "- one\n### Fixed\n").some((p) => p.includes("heading")), "a heading line is refused");
 check(fragmentProblems("Bad Name.md", "- ok\n").some((p) => p.includes("name")), "a name with capitals or spaces is refused");
+
+check(unfoldedFragmentsProblem(empty, "1.3.0", [A])?.includes("a-fix.md") === true, "a candidate of a prepared section refuses while a fragment is unfolded, naming it");
+check(unfoldedFragmentsProblem(empty, "1.3.0", []) === null, "a prepared section with no fragments may be cut");
+check(unfoldedFragmentsProblem(LOG, "1.3.0", [A]) === null, "with no prepared section the fragments wait for the release to assemble them");
 check(fragmentProblems("x.txt", "- ok\n").some((p) => p.includes("name")), "a name not ending in .md is refused");
 
 const dir = mkdtempSync(join(process.env.DEV_SCRATCH || tmpdir(), "changelog-fragments-"));

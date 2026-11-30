@@ -81,12 +81,22 @@ open class KotlinWriter @JvmOverloads constructor(options: WriterOptions = KOTLI
         val safe = lines.map { it.replace("*/", "*&#47;").replace("/*", "&#47;*") }
         val one = "/** " + safe[0] + " */"
         if (safe.size == 1 && fits(one)) {
-            line(one)
+            put(one)
             return this
         }
-        line("/**")
-        for (l in safe) line(if (l.isEmpty()) " *" else " * $l")
-        line(" */")
+        // put, not line(): the ` * ` lines of a KDoc start with whitespace by design.
+        put("/**")
+        for (l in safe) put(if (l.isEmpty()) " *" else " * $l")
+        put(" */")
+        return this
+    }
+
+    /**
+     * One line inside a block comment, such as ` * text`: it starts with whitespace by design, and
+     * the writer still indents it from the open blocks. `line()` refuses such text.
+     */
+    open fun commentLine(vararg parts: Any): KotlinWriter {
+        put(piece(parts.toList()))
         return this
     }
 
@@ -107,7 +117,7 @@ open class KotlinWriter @JvmOverloads constructor(options: WriterOptions = KOTLI
      * `} catch (e: Exception) {`. With no block open it is `ERR_WRITER_UNBALANCED_CLOSE`.
      */
     open fun reopen(vararg parts: Any): KotlinWriter {
-        val p = piece(parts.toList())
+        val p = unindented(piece(parts.toList()), "reopen")
         if (openers.isEmpty()) {
             throw WriterException(WriterException.UNBALANCED_CLOSE, "reopen(\"" + flat(p) + "\") with no block open")
         }
@@ -146,11 +156,19 @@ open class KotlinWriter @JvmOverloads constructor(options: WriterOptions = KOTLI
     }
 
     /** The writer the header, package and import sections are laid out with: same options, no dialect. */
-    protected open fun sectionWriter(): CodeWriter = CodeWriter(options)
+    protected open fun sectionWriter(): CodeWriter = SectionWriter(options)
+
+    /** The section writer: it can write a header line as given, which `line()` would refuse. */
+    private class SectionWriter(options: WriterOptions) : CodeWriter(options) {
+        fun raw(text: String) {
+            put(text)
+        }
+    }
 
     /** The [header] lines, as given. */
     protected open fun writeHeader(w: CodeWriter) {
-        for (l in headLines) w.line(l)
+        // as given, even a line that starts with whitespace, which line() would refuse
+        for (l in headLines) if (w is SectionWriter) w.raw(l) else w.line(l)
     }
 
     /** The `package` line, when one was set and is not the default (empty) package. */

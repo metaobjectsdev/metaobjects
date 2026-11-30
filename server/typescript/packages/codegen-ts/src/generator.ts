@@ -42,6 +42,11 @@ export interface GenContext {
    *  filter is set). Always call this from helpers; do not call generator.filter
    *  directly. */
   matches: (entity: MetaObject) => boolean;
+  /** Does a generator in this run that provides the entity modules (`provides.entityModule`) emit
+   *  this object's module? Read from the run, so a generator that imports another's module (the
+   *  service layer) skips what the entity-module generator's own `filter` left out, rather than
+   *  import a file nothing writes. Absent (a hand-built context) ⇒ every object is covered. */
+  entityModuleCovers?: (entity: MetaObject) => boolean;
   /** FR-023 §11.1 item 2 — the model-wide output-scope predicate over a node's
    *  `resolutionKey()` (the runner's own `RunGenOpts.scope`, verbatim). A
    *  DIFFERENT knob from `matches`: `matches` is the per-generator `filter`

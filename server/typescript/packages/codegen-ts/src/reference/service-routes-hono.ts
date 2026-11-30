@@ -21,6 +21,7 @@
 // composes-with: service.ts and contract-types.ts, in the same target.
 import {
   ownedRuntimeImport,
+  serviceMatcher,
   serviceModelOf,
   serviceRenderContext,
   type EmittedFile,
@@ -28,7 +29,7 @@ import {
   type Generator,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { renderHonoTransport } from "../templates/service-file.js";
-import { isMetaObject, type MetaData, type MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaObject } from "@metaobjectsdev/metadata";
 
 export interface ServiceRoutesHonoFileOpts {
   /** Narrow which entities get routes. Keep it the same as the service generator's. */
@@ -47,7 +48,7 @@ export function serviceRoutesHonoFile(opts?: ServiceRoutesHonoFileOpts): Generat
   const generator: Generator = {
     name: "service-routes-hono",
     generate: (ctx: GenContext): EmittedFile[] => {
-      const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj) && (ctx.selected?.(obj) ?? true);
+      const matches = serviceMatcher(ctx, "service-routes-hono");
       const model = serviceModelOf(ctx.loadedRoot, { matches });
       if (model.length === 0) return [];
       const runtimeImport =

@@ -113,6 +113,32 @@ e15() { local d out; d="$(fresh "$IDEMPOTENT")"
   grep -q 'files changed by install | 1 ' <<<"$out" && grep -q '## Files changed by install (1)' <<<"$out" \
     && grep -qx '?? out.txt' <<<"$out" && grep -q 'files changed by the first gen | 0 ' <<<"$out"; }
 t "E15 a file the install generates is listed in the report" e15
+# E16 ignored gen-state the candidate writes is rolled back exactly; E17 unlink's lockfile verdict is not logged
+e16() { local d out; d="$(fresh "$IDEMPOTENT")"
+  ( cd "$d" && printf '.metaobjects/.gen-state/\n' > .gitignore && git add -A && git commit -q -m ign
+    mkdir -p .metaobjects/.gen-state/.hashes sub/.metaobjects/.gen-state
+    echo old > .metaobjects/.gen-state/.hashes/app.json; echo eng0 > .metaobjects/.gen-state/.engine.json
+    echo nested > sub/.metaobjects/.gen-state/.engine.json )
+  [ "$(git -C "$d" ls-files -o -i --exclude-standard | wc -l)" -ge 2 ] || return 1
+  mkdir -p "$d/tools"; cp "$HERE/estate-run.sh" "$d/tools/estate-run.sh"
+  # the candidate rewrites one ignored file, deletes one, adds two (one in a nested project)
+  printf '#!/usr/bin/env bash\nif [ "$1" = link ]; then echo poisoned > .metaobjects/.gen-state/.hashes/app.json; rm -f .metaobjects/.gen-state/.engine.json; echo n > .metaobjects/.gen-state/.fingerprint-a.json; echo n > sub/.metaobjects/.gen-state/.fingerprint-b.json; fi\nexit 0\n' > "$d/tools/prerelease-link.sh"; chmod +x "$d/tools/prerelease-link.sh"
+  git -C "$d" add -A; git -C "$d" commit -q -m tools
+  ( cd "$d" && find .metaobjects sub -type f | sort | xargs sha256sum ) > "$ROOT/gs.before"
+  bash "$d/tools/estate-run.sh" --project "$d" --port ts --version 1.3.0-rc.1 --install-cmd true --verify-cmd true \
+    --gen-cmd 'sh gen.sh' $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' >/dev/null 2>&1; [ $? = 0 ] || return 1
+  ( cd "$d" && find .metaobjects sub -type f | sort | xargs sha256sum ) > "$ROOT/gs.after"
+  cmp -s "$ROOT/gs.before" "$ROOT/gs.after" && [ -z "$(git -C "$d" status --porcelain --untracked-files=all)" ]; }
+t "E16 ignored .gen-state files are restored exactly (changed, deleted, added, nested)" e16
+e17() { local d out; d="$(fresh "$IDEMPOTENT")"
+  mkdir -p "$d/tools"; cp "$HERE/estate-run.sh" "$d/tools/estate-run.sh"
+  printf '#!/usr/bin/env bash\nif [ "$1" = unlink ]; then echo "removed managed registry config"; echo "! these lockfiles still resolve from the pre-release: bun.lock"; exit 1; fi\nexit 0\n' > "$d/tools/prerelease-link.sh"; chmod +x "$d/tools/prerelease-link.sh"
+  git -C "$d" add -A; git -C "$d" commit -q -m tools
+  out="$(bash "$d/tools/estate-run.sh" --project "$d" --port ts --version 1.3.0-rc.1 --install-cmd true --verify-cmd true \
+    --gen-cmd 'sh gen.sh' $VERS 'echo @metaobjectsdev/cli@1.3.0-rc.1' 2>&1)"; [ $? = 0 ] || return 1
+  ! grep -q 'unlink failed' <<<"$out" && ! grep -q 'still resolve' <<<"$out" && grep -q '^restored ' <<<"$out"
+}
+t "E17 an unlink lockfile verdict is not logged as a failure" e17
 t "E7 a failing build is reported; a missing command is skipped, not passed" e7
 
 [ "$fails" = 0 ] && echo "all estate-run tests passed" || { echo "$fails failure(s)"; exit 1; }

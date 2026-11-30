@@ -26,7 +26,7 @@ modification time; the check sees only files git reports, so a gitignored path i
 "Multi-module JVM estates" below), then runs the drift gate, your build, your tests and your database commands.
 A command you do not pass is reported `skipped`, never `passed`. However the run ended, including a
 `link` that failed partway, it puts the estate back on the commit it started on: it unlinks, then runs
-`git reset --hard` and `git clean -fd`. That deletes every untracked file in the estate, the regenerated
+`git reset --hard` and `git clean -fd`, then puts the ignored files under each `.metaobjects/.gen-state` back as they were before link. That deletes every untracked file in the estate, the regenerated
 output included, so the estate must start clean and `--report` must name a file outside it (a path
 inside the estate is refused). `--keep-linked` skips the restore and leaves the link and the
 regenerated tree in place. `--no-link` skips link and unlink but still restores the estate. `--help`

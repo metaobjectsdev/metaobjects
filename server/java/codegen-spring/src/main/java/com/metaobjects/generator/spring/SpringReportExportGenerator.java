@@ -229,10 +229,10 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
         if (!writerPackage.equals(pkg)) w.use(writerPackage + "." + WRITER_NAME);
         w.use("java.util.List");
         w.line("/**");
-        w.line(" * GENERATED — the export of the " + shortName + " report: its columns in");
-        w.line(" * derived-field order, each cell's wire form, and the CSV and XML bodies. The");
-        w.line(" * route reads {@link #MAX_ROWS}; the shared {@link " + WRITER_NAME + "} writes the bytes.");
-        w.line(" */");
+        w.commentLine(" * GENERATED — the export of the " + shortName + " report: its columns in");
+        w.commentLine(" * derived-field order, each cell's wire form, and the CSV and XML bodies. The");
+        w.commentLine(" * route reads {@link #MAX_ROWS}; the shared {@link " + WRITER_NAME + "} writes the bytes.");
+        w.commentLine(" */");
         try (var cls = w.block("public final class " + className + " {")) {
             w.line("private " + className + "() {}");
             w.blank();
@@ -264,7 +264,7 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
     /** {@code cells(row)}: one row's cells in wire form, one factory call per exported field. */
     protected void writeCellsMethod(SpringJavaWriter w, String dto, List<MetaField> fields) {
         w.line("/** One row's cells in wire form: currency as integer minor units, a date as YYYY-MM-DD,");
-        w.line(" *  a decimal as the wire setting writes it, a boolean as true/false, null as null. */");
+        w.commentLine(" *  a decimal as the wire setting writes it, a boolean as true/false, null as null. */");
         try (var m = w.block("public static List<" + WRITER_NAME + ".Cell> cells(" + dto + " row) {")) {
             if (fields.isEmpty()) {
                 w.line("return List.of();");

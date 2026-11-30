@@ -277,10 +277,17 @@ public final class HashManifest {
         return out;
     }
 
-    /** The union of every manifest file: the legacy one underneath, package files in name order on top. */
+    /**
+     * The manifest: the package files in name order, or, while a legacy {@code .hashes.json} is still
+     * present, that file alone. A write deletes it right after writing the package files, so a
+     * {@code .hashes/} beside it is left over from another checkout (the old {@code .gitignore}
+     * ignores that directory, so it survives a reset or a branch switch), and its stale hashes would
+     * make every file the committed manifest vouches for read as hand-edited. The next write
+     * replaces or removes those stale files.
+     */
     private static Map<String, JsonElement> entries(Path genStateDir) {
         Map<String, JsonElement> out = new LinkedHashMap<>();
-        readInto(legacyPath(genStateDir), out);
+        if (hasLegacy(genStateDir)) return readInto(legacyPath(genStateDir), out);
         for (Path p : packageFiles(genStateDir)) readInto(p, out);
         return out;
     }
@@ -303,6 +310,7 @@ public final class HashManifest {
     /** The package file each key is recorded in now (a key only in the legacy file is not listed). */
     private static Map<String, String> fileOfKeys(Path genStateDir) {
         Map<String, String> out = new LinkedHashMap<>();
+        if (hasLegacy(genStateDir)) return out;   // the legacy file is authoritative, see entries()
         for (Path p : packageFiles(genStateDir)) {
             for (String key : readInto(p, new LinkedHashMap<>()).keySet()) out.put(key, p.getFileName().toString());
         }

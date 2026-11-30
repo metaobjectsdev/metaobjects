@@ -116,6 +116,33 @@ def _stable_name(generator_name: str) -> str:
     return stable_name_of(generator_name)
 
 
+class GeneratedSyntaxError(ValueError):
+    """A generator emitted a ``.py`` file that is not valid Python."""
+
+
+def assert_emitted_python_compiles(out_dir: str, emitted: dict[str, tuple[str, str]]) -> None:
+    """Raise :class:`GeneratedSyntaxError` naming each emitted ``.py`` file that does not
+    compile and the generator that emitted it. Compiles in memory; writes nothing."""
+    broken: list[str] = []
+    for full, (content, by) in emitted.items():
+        if not full.endswith(".py"):
+            continue
+        rel = os.path.relpath(full, out_dir)
+        try:
+            compile(content, rel, "exec", dont_inherit=True)
+        except SyntaxError as err:  # IndentationError is a SyntaxError
+            broken.append(
+                f"{rel} (generator {by!r}) line {err.lineno}: {type(err).__name__}: {err.msg}"
+            )
+    if broken:
+        raise GeneratedSyntaxError(
+            "generated Python does not compile, so none of these files were written: "
+            + "; ".join(broken)
+            + ". A generator subclass written for 1.2 or earlier may be returning pre-indented "
+            "lines; see CHANGELOG 'Upgrading from 1.2.0'."
+        )
+
+
 def run_gen(
     config: GenConfig,
     metadata: MetaData,
@@ -269,6 +296,11 @@ def run_gen(
             emitted[full] = (f.content, gen.name)
             if f.source_node is not None:
                 sources[full] = f.source_node
+    # Every emitted Python module must compile before anything is written or compared: a
+    # generator (most often an owned subclass on an older hook contract) that hands back
+    # malformed source would otherwise be written by `gen` and reported "in sync" by
+    # `verify`, and the adopter's import is the first thing to disagree.
+    assert_emitted_python_compiles(config.out_dir, emitted)
     if config.plan is not None:
         config.plan.files.update(
             (_manifest_key(config, full), (_stable_name(by), sources.get(full)))

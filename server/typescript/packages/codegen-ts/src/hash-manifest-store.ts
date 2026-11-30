@@ -188,7 +188,18 @@ export function manifestExists(genStateDir: string): boolean {
   return existsSync(join(genStateDir, LEGACY_HASHES_FILE)) || packageFiles(genStateDir).length > 0;
 }
 
-/** Read the whole manifest. Absent, unreadable or corrupt files read as empty. */
+/**
+ * Read the whole manifest. Absent, unreadable or corrupt files read as empty.
+ *
+ * A legacy `.hashes.json` that is still present is AUTHORITATIVE: its entries are the manifest
+ * and the files under `.hashes/` are not read for entries. A write run deletes the legacy file
+ * right after writing the package files, so a project that still has it has not migrated, and a
+ * `.hashes/` beside it is left over from another checkout or another engine's run: the old
+ * `.gitignore` (`.gen-state/*`, `!.gen-state/.hashes.json`) ignores that directory, so it
+ * survives a reset, a clean and a branch switch. Read on top, its stale hashes made every file
+ * the committed manifest vouches for look hand-edited, and `gen` kept the old output. The stale
+ * files' texts are still read, so the migrating write replaces or removes each of them.
+ */
 export function readManifestState(genStateDir: string): ManifestState {
   const state: ManifestState = { entries: {}, fileOf: new Map(), texts: new Map(), legacy: false };
   const legacy = readEntries(join(genStateDir, LEGACY_HASHES_FILE));
@@ -200,6 +211,7 @@ export function readManifestState(genStateDir: string): ManifestState {
     const read = readEntries(join(genStateDir, HASHES_DIR, name));
     if (read === undefined) continue;
     state.texts.set(name, read.text);
+    if (state.legacy) continue;
     for (const [path, entry] of Object.entries(read.entries)) {
       state.entries[path] = entry;
       state.fileOf.set(path, name);

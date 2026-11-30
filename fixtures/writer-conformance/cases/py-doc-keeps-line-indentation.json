@@ -1,0 +1,29 @@
+{
+  "description": "A docstring line keeps its own indentation (a worked example inside the text); the leading-whitespace refusal is for line(), open() and close().",
+  "dialect": "python",
+  "ops": [
+    [
+      "open",
+      "def f():"
+    ],
+    [
+      "doc",
+      "Example:",
+      "    f()"
+    ],
+    [
+      "line",
+      "pass"
+    ],
+    [
+      "dedent"
+    ]
+  ],
+  "expected": [
+    "def f():",
+    "    \"\"\"Example:",
+    "        f()",
+    "    \"\"\"",
+    "    pass"
+  ]
+}

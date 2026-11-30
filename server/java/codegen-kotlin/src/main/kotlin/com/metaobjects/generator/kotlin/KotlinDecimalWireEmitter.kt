@@ -72,7 +72,7 @@ object KotlinDecimalWireEmitter {
              * GENERATED (ADR-0019 Amendment 1) — do not hand-edit. The decimal wire rule: a decimal is
             """
         )
-        w.line(
+        w.commentLine(
             if (asString) " * written as a canonical string (plain notation, no trailing fraction zeros, zero as \"0\"),"
             else " * written as the host serializer writes it,",
         )

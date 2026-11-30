@@ -159,3 +159,20 @@ def test_jvm_object_entry_is_read_and_preserved_on_record(tmp_path: Path) -> Non
     assert saved["Jvm.java"]["generator"] == "java:dto"
     assert saved["Jvm.java"]["outputDir"] == "target/gen"
     assert saved["Jvm.java"]["hash"] == content_hash("jvm body v2")
+
+
+def test_a_committed_legacy_manifest_beats_a_stale_hashes_dir(tmp_path: Path) -> None:
+    """The old .gitignore ignores .hashes/, so one left by another checkout's run survives a
+    reset beside the committed .hashes.json. A file the committed manifest vouches for must be
+    overwritten, not read as hand-edited against the stale hash."""
+    state = tmp_path / ".gen-state"
+    (state / ".hashes").mkdir(parents=True)
+    out = tmp_path / "a.py"
+    out.write_text("v1\n")
+    (state / ".hashes.json").write_text(json.dumps({"a.py": content_hash("v1\n")}))
+    (state / ".hashes" / ".root.json").write_text(json.dumps({"a.py": content_hash("other")}))
+    assert read_generated_hash(str(state), "a.py") == content_hash("v1\n")
+    assert _gen(out, "v2\n", state) != "refused"
+    assert out.read_text() == "v2\n"
+    assert not (state / ".hashes.json").exists()
+    assert read_generated_hash(str(state), "a.py") == content_hash("v2\n")

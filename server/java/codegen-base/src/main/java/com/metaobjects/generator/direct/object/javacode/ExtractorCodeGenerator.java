@@ -161,12 +161,12 @@ public class ExtractorCodeGenerator extends GeneratorBase {
     protected void writeHeader(JavaWriter w, String javaPackage, String className) {
         if (!isBlank(javaPackage)) w.packageName(javaPackage);
         w.line("/**");
-        w.line(" * GENERATED — extractor for {@code " + className + "}.");
-        w.line(" *");
-        w.line(" * <p>Turns dirty LLM text into a fully-typed {@code " + className + "} graph (nested");
-        w.line(" * objects + arrays-of-objects populated) in one call, by delegating to the Phase-B");
-        w.line(" * runtime extract ({@code " + META_OBJECT_EXTRACT_FQN + "}).</p>");
-        w.line(" */");
+        w.commentLine(" * GENERATED — extractor for {@code " + className + "}.");
+        w.commentLine(" *");
+        w.commentLine(" * <p>Turns dirty LLM text into a fully-typed {@code " + className + "} graph (nested");
+        w.commentLine(" * objects + arrays-of-objects populated) in one call, by delegating to the Phase-B");
+        w.commentLine(" * runtime extract ({@code " + META_OBJECT_EXTRACT_FQN + "}).</p>");
+        w.commentLine(" */");
     }
 
     /** Write the private {@code lookup(loader)} helper resolving the payload MetaObject by FQN. */
@@ -182,10 +182,10 @@ public class ExtractorCodeGenerator extends GeneratorBase {
      */
     protected void writeExtractMethod(JavaWriter w, String className) {
         w.line("/**");
-        w.line(" * Extract a fully-typed {@code " + className + "} from dirty {@code text}.");
-        w.line(" *");
-        w.line(" * @throws com.metaobjects.render.extract.ExtractException iff a required field was lost or malformed");
-        w.line(" */");
+        w.commentLine(" * Extract a fully-typed {@code " + className + "} from dirty {@code text}.");
+        w.commentLine(" *");
+        w.commentLine(" * @throws com.metaobjects.render.extract.ExtractException iff a required field was lost or malformed");
+        w.commentLine(" */");
         try (var m = w.block("public static " + className + " extract(" + LOADER_FQN + " loader, String text) {")) {
             w.line("return (" + className + ") " + META_OBJECT_EXTRACT_FQN + ".extract(lookup(loader), text).orThrow();");
         }
@@ -198,10 +198,10 @@ public class ExtractorCodeGenerator extends GeneratorBase {
     protected void writeExtractLenientMethod(JavaWriter w, String className) {
         String result = EXTRACTION_RESULT_FQN + "<" + className + ">";
         w.line("/**");
-        w.line(" * Extract a {@code " + className + "} from dirty {@code text}, never throwing.");
-        w.line(" *");
-        w.line(" * @return the typed result; inspect {@code report()} for lost/malformed/defaulted fields");
-        w.line(" */");
+        w.commentLine(" * Extract a {@code " + className + "} from dirty {@code text}, never throwing.");
+        w.commentLine(" *");
+        w.commentLine(" * @return the typed result; inspect {@code report()} for lost/malformed/defaulted fields");
+        w.commentLine(" */");
         w.line("@SuppressWarnings(\"unchecked\")");
         try (var m = w.block("public static " + result + " extractLenient(" + LOADER_FQN + " loader, String text) {")) {
             w.line("return (" + result + ") (" + EXTRACTION_RESULT_FQN + "<?>) "
