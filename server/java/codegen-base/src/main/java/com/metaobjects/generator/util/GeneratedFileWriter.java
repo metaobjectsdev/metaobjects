@@ -634,11 +634,6 @@ public final class GeneratedFileWriter {
     }
 
     /**
-     * Claim the path in the active run (the ordering/collision check — raised, never
-     * warned, since an order-dependent output is not something the user can act on from a
-     * log line) and write it to disk, creating parent directories as needed.
-     */
-    /**
      * {@code [object Object]} anywhere but as the exact quoted string literal, which is code on
      * purpose (an emitted query-string encoder mirroring JavaScript's).
      */
@@ -658,6 +653,11 @@ public final class GeneratedFileWriter {
                 + "build the text with the code writer instead.");
     }
 
+    /**
+     * Claim the path in the active run (the ordering/collision check — raised, never
+     * warned, since an order-dependent output is not something the user can act on from a
+     * log line) and write it to disk, creating parent directories as needed.
+     */
     private static void performWrite(Path outFile, String content, Run run) throws IOException {
         if (run != null) {
             run.claim(outFile, content);

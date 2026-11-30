@@ -147,7 +147,7 @@ export function placeEntry(
 
 /** What one read of the manifest found. */
 export interface ManifestState {
-  /** Every entry: the union of the legacy file and every package file. */
+  /** Every entry: the union of the package files, or the legacy file's alone while it is present. */
   entries: Record<string, unknown>;
   /** The manifest file each entry was read from (the legacy file is not a placement). */
   fileOf: Map<string, string>;
