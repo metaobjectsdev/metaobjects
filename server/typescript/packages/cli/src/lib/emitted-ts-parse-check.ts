@@ -30,13 +30,27 @@ let parser: ReturnType<typeof createJiti> | undefined;
 function parseError(fullPath: string, content: string): JitiParseError | undefined {
   // No disk cache: a check writes nothing.
   parser ??= createJiti(import.meta.url, { fsCache: false, moduleCache: false, jsx: true });
-  const out = parser.transform({
-    source: content,
-    filename: fullPath,
-    ts: true,
-    jsx: true,
-    babel: { parserOpts: { plugins: ["decoratorAutoAccessors"] } },
-  });
+  // Global-hooks hygiene, as in `loadMetaobjectsConfig`. Babel's rewrite-stack-trace replaces
+  // `Error.prepareStackTrace` the first time it runs in a process and never again. On Bun the
+  // value it wraps is Bun's native default, which throws `TypeError: First argument must be an
+  // Error object` for an ES5-style error constructor (libsql's `SqliteError`), so a leaked
+  // wrapper turns every later such error into that TypeError. Because the installer runs only
+  // once, a leak here cannot be undone by the config loader's own restore: snapshot and restore.
+  const prepareStackTraceBefore = Error.prepareStackTrace;
+  const stackTraceLimitBefore = Error.stackTraceLimit;
+  let out: string;
+  try {
+    out = parser.transform({
+      source: content,
+      filename: fullPath,
+      ts: true,
+      jsx: true,
+      babel: { parserOpts: { plugins: ["decoratorAutoAccessors"] } },
+    });
+  } finally {
+    if (Error.prepareStackTrace !== prepareStackTraceBefore) Error.prepareStackTrace = prepareStackTraceBefore;
+    if (Error.stackTraceLimit !== stackTraceLimitBefore) Error.stackTraceLimit = stackTraceLimitBefore;
+  }
   const at = out.indexOf(ERROR_MARK);
   if (at === -1) return undefined;
   const json = out.slice(at + ERROR_MARK.length).split("\n")[0]!.replace(/;\s*$/, "");

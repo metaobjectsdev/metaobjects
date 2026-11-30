@@ -236,6 +236,45 @@ describe("service generators — what they write", () => {
     }
   });
 
+  test("the api reference names no entity module for a projection whose entity module was filtered out", async () => {
+    const view = {
+      "object.projection": {
+        name: "OrderView",
+        children: [
+          { "source.rdb": { "@kind": "view", "@view": "v_order" } },
+          { "field.long": { name: "id", extends: "Order.id" } },
+          { "identity.primary": { name: "pk", extends: "Order.pk" } },
+          { "field.string": { name: "title", children: [{ "origin.passthrough": { "@from": "Order.title" } }] } },
+        ],
+      },
+    };
+    const root = await load("acme::shop", [entity("Order"), view]);
+    const entitiesOnly = (e: { subType: string }) => e.subType === "entity";
+    const dir = makeScratchDir("docs-skipped-entity-module-");
+    try {
+      const r = await runGen({
+        config: defineConfig({
+          outDir: "gen", extStyle: "js", dialect: "postgres", dbImport: "../db",
+          targets: { docs: { outDir: "docs" } },
+          generators: [entityFile({ filter: entitiesOnly }), queriesFile(), routesFile(), apiDocsFile()],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        dryRun: true,
+      });
+      const rendered = new Map([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(dir.length + 1), c]));
+      expect(rendered.has("gen/Order.ts")).toBe(true);
+      expect(rendered.has("gen/OrderView.ts")).toBe(false);
+      const reference = rendered.get("docs/api/AGENT-API.md")!;
+      // Every module the reference tells a reader to import must be one this run wrote.
+      const imported = [...reference.matchAll(/from "\.\/([^"]+)"/g)].map((m) => `gen/${m[1]}.ts`);
+      expect(imported).toContain("gen/Order.ts");
+      expect(imported.filter((p) => !rendered.has(p))).toEqual([]);
+    } finally {
+      removeTree(dir);
+    }
+  });
+
   test("two same-named projections in different packages are each warned about by qualified name", async () => {
     const view = {
       "object.projection": {

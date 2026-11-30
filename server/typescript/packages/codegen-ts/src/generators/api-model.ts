@@ -341,7 +341,11 @@ export function buildApiModel(root: MetaRoot, ctx: ApiModelContext): ApiModel {
   // every symbol documents is the derived one. `generatableObjects` is the same swap
   // `runGen` hands the generators, so the units are the objects code was emitted for.
   for (const obj of generatableObjects(root.objects(), root)) {
-    const objSurfaces = { ...surfaces, queries: surfaces.queries && (ctx.entityModuleCovers?.(obj) ?? true) };
+    // An object whose entity module no generator in this run emits has neither that module
+    // nor the query helpers built on it, so the reference must not tell readers to import
+    // either (the runner skips its queries and routes for the same reason).
+    const covered = ctx.entityModuleCovers?.(obj) ?? true;
+    const objSurfaces = { ...surfaces, entity: surfaces.entity && covered, queries: surfaces.queries && covered };
     units.push(buildEntityUnit(obj, pkCtx, root, layout, relationMap, includeHono, objSurfaces, apiPrefix, expose));
   }
 
