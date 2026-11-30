@@ -170,6 +170,16 @@ there is described in full here. This list is where to start.
     still carrying `[object Object]` is refused by `meta gen` and `meta verify` (see Fixed). An
     owned entity generator moving onto the writer can subclass `EntityFileWriter`, now exported
     from `@metaobjectsdev/codegen-ts/engine`.
+  - **The engine name helpers return `Frag`, not ts-poet `Code`**: `physicalNameExpr`,
+    `columnExpr`, `indexNameExpr` and `sourceSchemaExpr` (`Frag | undefined`) return one, and
+    `namesRef` and `namesConstArg` return one as their `symbol`. An owned 1.2 template that
+    interpolates one into a ts-poet `` code`...` `` template (pointed at a `ts-poet` copy from
+    elsewhere in `node_modules`) wrote `pgTable([object Object], { ... })` into every entity file
+    and passed `meta gen` and `meta verify --codegen`. That output is now refused by name, and a
+    `Frag` in a template literal throws `ERR_FRAG_AS_TEXT`. There is no compatibility export:
+    re-eject every owned TypeScript generator (`meta eject <name> --force`) and reapply your
+    changes, or pass the result to `frag(...)` or a `TsWriter` line instead of a template
+    literal.
   - **The nine generator markers become `provides`**, and `meta gen` refuses a generator that
     still sets one, naming every such generator in one run: `emitsEntityModule` →
     `provides: { entityModule: true }`, `emitsQueries` → `{ queries: true }`, `emitsNames` →
@@ -486,6 +496,14 @@ there is described in full here. This list is where to start.
   `meta migrate` proposes them and `meta verify --db` reports a table that lacks them.
 - **`meta migrate` reads a Postgres `character(n)` column as itself.** A model that declared a plain
   `field.string` over one sees a type change until it declares `@dbColumnType: character(n)`.
+- **Java and Kotlin prompt renders: a zero or `NaN` number is a falsy section, and a standalone
+  comment line leaves no blank line.** `{{#count}}…{{/count}}` with `count = 0` used to render its
+  body in Java (mustache.java treats any non-null number as true) and now drops it, as mustache.js,
+  C# and Python do; `{{^count}}` now renders for 0. A prompt that prints a count which can be zero
+  (`{{#away}}{{away}} crossing(s) away{{/away}}`) loses that clause when it is 0, so its bytes and
+  its prompt-cache prefix change. To keep printing a zero, test a boolean the payload sets
+  (`{{#hasAway}}`) or print the number outside a section. Run `mvn metaobjects:verify` and
+  re-snapshot prompt tests after upgrading.
 - **`metamodelVersion` is `1.3`.** Upgrade every port together.
 
 ### Security
@@ -2486,6 +2504,13 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 
 ### Changed
 
+- **Java and Kotlin: Mustache treats a zero or `NaN` number as a falsy section.** mustache.java
+  treats any non-null `Number` as true, so `{{#count}}…{{/count}}` with `count = 0` rendered its
+  body in Java and dropped it in TypeScript, C# and Python. `com.metaobjects.render.Renderer` now
+  treats `0`, `0.0`, a zero `BigDecimal` and `NaN` as false (`{{^count}}` renders for them), matching
+  mustache.js. A Java or Kotlin prompt body with a numeric section changes bytes, and its prompt-cache
+  prefix, when the number is zero; see "Upgrading from 1.2.0".
+
 - **`agent/schema.md` names `meta migrate` to a project that has not set `migrate.dialect`.**
   The page told such a project to write migrations with "the project's migration tool", which
   steered an agent away from `meta migrate` in a project that runs it without the setting. It now
@@ -3604,7 +3629,10 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   one command per lockfile directory (`(cd sub && bun install)`) instead of `bun install npm
   install`. `estate-run.sh` restores the ignored `.metaobjects/.gen-state` files a candidate wrote,
   which used to survive the restore and make the next run read the candidate's hash manifest, and
-  no longer reports unlink's lockfile check as a failure. A full candidate (`--only all`) refuses
+  no longer reports unlink's lockfile check as a failure. On a Java, Python or C# estate it now
+  installs every TypeScript package the link repinned, one install per lockfile root, before the
+  port's own install, so a frozen-lockfile `bun install` inside the JVM build no longer fails on the
+  repin. A full candidate (`--only all`) refuses
   to cut while `changelog.d/` holds fragments beside a prepared release section.
 
 - **TypeScript: generated CRUD routes address a key not named `id`.** `mountCrudRoutes` (Fastify

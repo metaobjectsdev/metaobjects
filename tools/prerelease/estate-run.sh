@@ -201,6 +201,35 @@ finish() {
   exit 0
 }
 
+# The command that installs every TypeScript package in the estate that depends on MetaObjects:
+# one install per lockfile root (a workspace installs once, at the lockfile), in that root's own
+# package manager, and `npm install` in a package with no lockfile at or above it. Empty when the
+# estate has no such package.
+npm_install_cmd() {
+  local manifest dir root cmds=() seen=" "
+  while IFS= read -r manifest; do
+    grep -q '"@metaobjectsdev/' "$manifest" || continue
+    dir="$(dirname "$manifest")"; root=""
+    local at="$dir"
+    while :; do
+      if compgen -G "$at/bun.lock*" >/dev/null || [ -f "$at/pnpm-lock.yaml" ] || [ -f "$at/yarn.lock" ] || [ -f "$at/package-lock.json" ]; then root="$at"; break; fi
+      [ "$at" = "$PROJECT" ] && break
+      at="$(dirname "$at")"
+    done
+    [ -n "$root" ] || root="$dir"
+    case "$seen" in *" $root "*) continue ;; esac
+    seen="$seen$root "
+    local pm="npm install"
+    if   compgen -G "$root/bun.lock*" >/dev/null; then pm="bun install"
+    elif [ -f "$root/pnpm-lock.yaml" ];        then pm="pnpm install"
+    elif [ -f "$root/yarn.lock" ];             then pm="yarn install"; fi
+    cmds+=( "( cd '${root}' && $pm )" )
+  done < <(find "$PROJECT" \( -name node_modules -o -name .git \) -prune -o -name package.json -print 2>/dev/null | sort)
+  local out="" c
+  for c in "${cmds[@]}"; do out="${out:+$out && }$c"; done
+  printf '%s' "$out"
+}
+
 # ── 1. link, install clean, read the versions back ────────────────────────────────────
 if [ "$NOLINK" = 0 ]; then
   if ( cd "$PROJECT" && "$HERE/prerelease-link.sh" link --project "$PROJECT" --version "$VERSION" ) >"$WORK/link.log" 2>&1
@@ -221,6 +250,14 @@ dirtymap() {
 changes() { comm -13 "$1" "$2" | sed 's/ [0-9a-f]\{16\}$//; s/ gone$//'; }
 
 dirtymap | sort > "$WORK/linked.txt"
+# A JVM, Python or C# estate can carry TypeScript packages too (a web client, or a build step that
+# runs `meta gen` and `meta verify` through `bun install --frozen-lockfile`). The link repins their
+# package.json, so each one's package manager runs here, unfrozen, before the port's own install:
+# otherwise the first frozen install in the estate's build fails on a lockfile that "had changes".
+if [ "$PORT" != ts ]; then
+  TS_INSTALL="$(npm_install_cmd)"
+  if [ -n "$TS_INSTALL" ]; then step "install (TypeScript packages)" "$TS_INSTALL" || finish; fi
+fi
 step "install (clean)" "$INSTALL_CMD" || finish
 dirtymap | sort > "$WORK/base.txt"
 changes "$WORK/linked.txt" "$WORK/base.txt" > "$WORK/installed.txt"

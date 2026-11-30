@@ -35,6 +35,13 @@ are in the `case` block of `estate-run.sh`; `--install-cmd`, `--gen-cmd`, `--ver
 `--versions-cmd` override them. Rust has no estate path: a Rust consumer pins the commit
 (`docs/features/prerelease.md`, "Rust").
 
+A Java, Python or C# estate can carry TypeScript packages too: a web client, or a build step that
+runs `meta gen` and `meta verify` through `bun install --frozen-lockfile`. The link repins every
+`package.json` that names an `@metaobjectsdev/*` package, so before the port's own install the
+script runs a step "install (TypeScript packages)": one unfrozen install per lockfile root, in that
+root's package manager (`bun`, `pnpm`, `yarn`, or `npm` where there is no lockfile). Without it the
+estate's first frozen install fails with "lockfile had changes, but lockfile is frozen".
+
 ### Multi-module JVM estates
 
 The Java default install is `mvn -B -q -U test-compile`: it builds every module of the reactor in
