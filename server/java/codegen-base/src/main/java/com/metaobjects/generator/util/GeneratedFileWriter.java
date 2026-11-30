@@ -539,6 +539,7 @@ public final class GeneratedFileWriter {
 
     private static Outcome write(Path outFile, String content, boolean unmarked) throws IOException {
         Run run = ACTIVE_RUN.get();
+        refuseStringifiedObject(outFile, content, run);
         if (run != null) {
             run.emittedPaths.add(outFile.toAbsolutePath().normalize());
         }
@@ -637,6 +638,26 @@ public final class GeneratedFileWriter {
      * warned, since an order-dependent output is not something the user can act on from a
      * log line) and write it to disk, creating parent directories as needed.
      */
+    /**
+     * {@code [object Object]} anywhere but as the exact quoted string literal, which is code on
+     * purpose (an emitted query-string encoder mirroring JavaScript's).
+     */
+    private static final Pattern STRINGIFIED_OBJECT = Pattern.compile("(?<!\")\\[object Object\\](?!\")");
+
+    /**
+     * Text an object was turned into reads {@code [object Object]} where code belongs. It often
+     * still compiles, so it is refused by name before the write, and a capture run (the drift
+     * gate) fails on it the same way instead of reporting the tree in sync.
+     */
+    static void refuseStringifiedObject(Path outFile, String content, Run run) {
+        if (!STRINGIFIED_OBJECT.matcher(content).find()) return;
+        String by = run == null || run.current == null ? "" : " (generator '" + run.current + "')";
+        throw new GeneratorException(
+            "ERR_GEN_STRINGIFIED_OBJECT: generated output contains \"[object Object]\", so " + outFile
+                + by + " was not written. A generator turned an object into text where code belongs; "
+                + "build the text with the code writer instead.");
+    }
+
     private static void performWrite(Path outFile, String content, Run run) throws IOException {
         if (run != null) {
             run.claim(outFile, content);
@@ -652,6 +673,7 @@ public final class GeneratedFileWriter {
      * @return {@code true} when the file was written, {@code false} when it was left alone
      */
     public static boolean writeIfChanged(Path file, String content) throws IOException {
+        refuseStringifiedObject(file, content, ACTIVE_RUN.get());
         return writeIfChanged(file, content.getBytes(StandardCharsets.UTF_8));
     }
 

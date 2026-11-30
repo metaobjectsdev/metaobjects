@@ -38,6 +38,21 @@ export class Needs {
  */
 export class Frag {
   constructor(readonly parts: readonly unknown[]) {}
+
+  /**
+   * A fragment has no text until a writer lays it out, so turning one into a string (a
+   * template literal, `+`, `join`) is refused here rather than writing `[object Object]` into
+   * the generated file. ts-poet's `Code` printed itself, so a generator written against 1.2
+   * that interpolates an engine fragment lands here.
+   */
+  toString(): string {
+    throw new Error(
+      "ERR_FRAG_AS_TEXT: a code fragment (Frag) was turned into a string, which would write " +
+        "\"[object Object]\" into the generated file. Splice it into frag(...) or joinFrags(...), " +
+        "or write it with a TsWriter (w.line(..., f), w.fragment(f)); to read one fragment's text, " +
+        "use new TsWriter().fragment(f).toString().",
+    );
+  }
 }
 
 /** A fragment of the parts given, in order. */

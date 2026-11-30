@@ -34,7 +34,8 @@ use crate::fingerprint::{
     hash_tree_except,
 };
 use crate::generator::{
-    ERR_OUT_DIR, ERR_PATH_COLLISION, EmittedFile, GenContext, GenError, Generator,
+    ERR_GEN_STRINGIFIED_OBJECT, ERR_OUT_DIR, ERR_PATH_COLLISION, EmittedFile, GenContext, GenError,
+    Generator,
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
@@ -814,8 +815,36 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
             )));
         }
     }
+    // Text an object was turned into reads `[object Object]`. It often still compiles, so it
+    // is refused by name here, before anything is written or compared, in gen and verify alike.
+    let stringified: Vec<String> = emitted
+        .iter()
+        .filter(|r| has_stringified_object(&r.file.content))
+        .map(|r| format!("{} (generator \"{}\")", r.file.path, r.generated_by))
+        .collect();
+    if !stringified.is_empty() {
+        return Err(RunError::Generator(GenError::new(
+            ERR_GEN_STRINGIFIED_OBJECT,
+            format!(
+                "generated output contains \"[object Object]\", so none of this run's files were written: {}. \
+                 A generator turned an object into text where code belongs; build the text with the code writer instead.",
+                stringified.join("; ")
+            ),
+        )));
+    }
     p.timings.add_phase(STAGE_RENDER, start.elapsed());
     Ok(emitted)
+}
+
+/// `[object Object]` anywhere but as the exact quoted string literal, which is code on purpose
+/// (the emitted query-string encoder mirrors JavaScript's).
+fn has_stringified_object(text: &str) -> bool {
+    const MARKER: &str = "[object Object]";
+    text.match_indices(MARKER).any(|(at, _)| {
+        let before = text[..at].ends_with('"');
+        let after = text[at + MARKER.len()..].starts_with('"');
+        !before && !after
+    })
 }
 
 /// The generated files a reader of the run's output sees: every manifest entry that names
@@ -1180,6 +1209,16 @@ fn remove_empty_parents(path: &Path, stop: &Path) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_stringified_object_is_found_and_the_quoted_literal_is_not() {
+        assert!(super::has_stringified_object("let x = [object Object];"));
+        assert!(super::has_stringified_object("a\n[object Object]\n"));
+        assert!(!super::has_stringified_object(
+            "Param::Map(_) => \"[object Object]\".to_string(),"
+        ));
+        assert!(!super::has_stringified_object("nothing here"));
+    }
+
     use super::*;
 
     #[test]

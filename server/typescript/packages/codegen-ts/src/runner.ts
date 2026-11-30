@@ -64,6 +64,12 @@ function isNestedIn(path: string, dir: string): boolean {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
+
+/** What JavaScript writes for an object turned into text without a `toString` of its own. */
+const STRINGIFIED_OBJECT = "[object Object]";
+/** {@link STRINGIFIED_OBJECT} anywhere but as the exact quoted string literal. */
+const STRINGIFIED_OBJECT_RE = /(?<!")\[object Object\](?!")/;
+
 export interface RunGenOpts {
   config: MetaobjectsGenConfig;
   metadata: MetaData;
@@ -1186,7 +1192,23 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     }
   }
 
-  // 4c. The caller's check of the emitted text (`checkEmitted`): before the write, so a file
+  // 4c. Text a generator built by stringifying an object (a template literal or `+` over a
+  // fragment, a writer piece or a model node) reads `[object Object]` where the code should be.
+  // It compiles often enough to slip through, so it is refused by name here, before the write,
+  // in gen and in verify alike. Written as the exact string literal `"[object Object]"` it is
+  // code on purpose (an emitted query-string encoder mirroring JavaScript's), so that is allowed.
+  const stringified = emitted.filter((f) => STRINGIFIED_OBJECT_RE.test(f.content));
+  if (stringified.length > 0) {
+    const named = stringified.map((f) => `${projectRoot === undefined ? f.fullPath : relative(projectRoot, f.fullPath)} (generator "${f.generatedBy}")`);
+    throw new Error(
+      `ERR_GEN_STRINGIFIED_OBJECT: generated output contains "${STRINGIFIED_OBJECT}", so none of this run's ` +
+        `files were written: ${named.join("; ")}. A generator turned an object into text, most often a ` +
+        `fragment (Frag) put in a template literal, joined or added to a string. Splice it into frag(...) ` +
+        `or write it with a TsWriter (w.line(..., f), w.fragment(f)) instead.`,
+    );
+  }
+
+  // 4d. The caller's check of the emitted text (`checkEmitted`): before the write, so a file
   // that does not parse is never written, merged or recorded, and `verify --codegen` (a dry
   // run through here) fails on it instead of reporting the tree in sync.
   if (opts.checkEmitted !== undefined) {

@@ -164,7 +164,12 @@ there is described in full here. This list is where to start.
     been declared` (TS2300). Since 1.3.0 `meta gen` and `meta verify --codegen` parse every
     emitted TypeScript file and refuse such output by file and generator, writing nothing.
     Compose with `joinFrags(sections, "\n")` and write the result with `TsWriter.fragment(...)`,
-    or re-eject `entity`.
+    or re-eject `entity`. A composer that puts a `Frag` in a template literal (`${renderZodValidators(e)}`),
+    adds it to a string or joins an array of them got the text ts-poet's `Code` printed; a `Frag`
+    has no text of its own, so that now throws `ERR_FRAG_AS_TEXT` naming the fix, and any output
+    still carrying `[object Object]` is refused by `meta gen` and `meta verify` (see Fixed). An
+    owned entity generator moving onto the writer can subclass `EntityFileWriter`, now exported
+    from `@metaobjectsdev/codegen-ts/engine`.
   - **The nine generator markers become `provides`**, and `meta gen` refuses a generator that
     still sets one, naming every such generator in one run: `emitsEntityModule` →
     `provides: { entityModule: true }`, `emitsQueries` → `{ queries: true }`, `emitsNames` →
@@ -2057,8 +2062,9 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   (ADR-0063). A generator says what a line contains, and the writer decides where it sits. It
   builds the file in memory with no formatter. It collects imports while the body is written,
   treats blank lines as requests that collapse, and prints a list on one line when the line fits
-  120 columns, otherwise one item per line. `TsWriter` accepts ts-poet `Code` fragments and
-  collects their `imp()` imports, so a generator can move to it one function at a time. The
+  120 columns, otherwise one item per line. Imports travel with the writer fragments
+  (`frag`, `joinFrags`, `importName`, `importType`); the ts-poet `Code` bridge it first carried was
+  removed later in this release (see Changed, "the vendored ts-poet printer is removed"). The
   writer is exported from the package root and from `@metaobjectsdev/codegen-ts/engine`, so an
   owned (ejected) generator can use it too. Both classes are built to be extended: every
   method is public or protected, so a subclass can override one step, such as import order,
@@ -2511,8 +2517,8 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   `emitsUiTier`, `emitsHonoRoutes`, `mountsRoutes`, `emitsApiDocs` and `emitsModelDocs` (and
   `provides.modelDocs`) are gone from `Generator`; the `provides` declaration (ADR-0034
   Amendment 12) is the only way to say what a generator writes. `meta gen` now refuses a
-  generator that still sets one, naming the marker and its `provides` replacement, instead of
-  reading it. The name-based fallbacks that treated a copy named `queries-file`, `entity-file`,
+  generator that still sets one, naming every such generator in one run with each marker and its
+  `provides` replacement, instead of reading it. The name-based fallbacks that treated a copy named `queries-file`, `entity-file`,
   `routes-file` or a UI generator's name as providing its tier are removed with them, as is
   `UI_TIER_GENERATOR_NAMES`. A copy that carries a shipped generator's name and declares no
   `provides` at all (one ejected before the markers) still runs, with one warning naming the
@@ -3279,18 +3285,12 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 - **`@metaobjectsdev/cli` no longer installs `dprint-node`.** The TypeScript generators printed
   code with `ts-poet`, which loads `dprint-node` on import, and dprint-node ships all seven of
   its platform binaries in one package (24 MB, of which a machine runs one). `codegen-ts` now
-  vendors the part of ts-poet the generators use (`src/poet.ts`, Apache-2.0, licence in
-  `LICENSE.ts-poet`) and runs the same dprint TypeScript plugin as WebAssembly
-  (`@dprint/typescript`, pinned to 0.87.1, the version dprint-node 1.0.8 compiles in, 5 MB) with
-  ts-poet's configuration, so generated code is byte-identical: every codegen golden and
-  conformance fixture is unchanged. `codegen-ts-react`, `codegen-ts-tanstack` and
-  `codegen-ts-angular` drop their `ts-poet` dependency and import the printer from
-  `@metaobjectsdev/codegen-ts/engine`, which an ejected template also uses. A bare `ts-poet`
-  import in an older owned generator is still pointed at that entry by `meta gen`, which
-  carries `code`, `imp`, `joinCode`, `Import` and the `Code` type; ts-poet's `def`, `literalOf`,
-  `arrayOf`, `asOneline`, `Import.fromMaybeString`, `saveFiles`, `conditionalOutput` and its
-  `toString` import options are not carried over, so an owned generator that imports one of them
-  no longer loads. A fresh npm
+  writes code with its own code writer (ADR-0063; the vendored ts-poet printer and the dprint
+  WebAssembly formatter this entry first carried were removed later in this release, see Changed,
+  "the vendored ts-poet printer is removed"). `codegen-ts-react`, `codegen-ts-tanstack` and
+  `codegen-ts-angular` drop their `ts-poet` dependency. A `ts-poet` import in an owned generator
+  no longer loads: `code`, `imp`, `joinCode`, `Import` and `Code` are not carried over in any
+  form; see "Upgrading from 1.2.0". A fresh npm
   install of the CLI drops from 151 MB (134,641,989 bytes) to 133 MB (115,302,944 bytes) of
   `node_modules`. `scripts/check-peer-ranges.ts` now also fails a publishable package that
   requires `dprint-node`, `ts-poet` or any `@types/*` package through `dependencies`,
@@ -3548,6 +3548,23 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
   output and exited 0, and `verify --codegen` failed only the names artifacts. While `.hashes.json`
   is present it is now the whole manifest, and the migrating write replaces the stale files
   (ADR-0064 §2, corrected).
+
+- **`gen` and `verify` refuse generated output containing `[object Object]`, in every port.** A
+  generator that turns an object into text, most often an owned TypeScript generator putting an
+  engine `Frag` in a template literal where ts-poet's `Code` used to print itself, writes
+  `[object Object]` where code belongs; one estate's TypeScript generation wrote it into 236
+  files, and since the text often still compiles, gen, the zero-write regen and the drift gate all
+  passed. `meta gen`/`meta verify --codegen` (TypeScript), `metaobjects gen`/`verify` (Python),
+  `dotnet meta gen`/`verify` (C#), `mvn metaobjects:generate`/`:verify` (Java and Kotlin) and the
+  Rust `run`/`verify` now refuse such output by file and generator
+  (`ERR_GEN_STRINGIFIED_OBJECT`) before writing or comparing it. The exact quoted string literal
+  `"[object Object]"` is allowed, since it is code on purpose (the Rust port's emitted
+  query-string encoder mirrors JavaScript's). In TypeScript a `Frag` also refuses to become a
+  string (`ERR_FRAG_AS_TEXT`), so the stack points at the line that did it.
+
+- **`EntityFileWriter` is exported from `@metaobjectsdev/codegen-ts/engine`.** It was reachable only
+  through the `templates/*` subpaths, so an owned entity generator moving onto the writer could
+  not subclass it from the engine entry.
 
 - **`meta gen` and `meta verify --codegen` refuse emitted TypeScript that does not parse.** Gen,
   the zero-write regen and the drift gate compare text, so a generator that emitted a file

@@ -98,6 +98,8 @@ impl std::error::Error for GenError {}
 pub const ERR_NAME_COLLISION: &str = "ERR_NAME_COLLISION";
 /// Two generators (or two objects) claim one output path.
 pub const ERR_PATH_COLLISION: &str = "ERR_PATH_COLLISION";
+/// A generated file carries `[object Object]`: an object was turned into text where code belongs.
+pub const ERR_GEN_STRINGIFIED_OBJECT: &str = "ERR_GEN_STRINGIFIED_OBJECT";
 /// A field or reference the generator cannot turn into Rust.
 pub const ERR_UNSUPPORTED: &str = "ERR_RUST_UNSUPPORTED";
 /// Crate dependencies between packages form a cycle, which Cargo refuses.

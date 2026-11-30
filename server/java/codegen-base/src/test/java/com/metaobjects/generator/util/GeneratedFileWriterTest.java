@@ -543,6 +543,47 @@ public class GeneratedFileWriterTest {
         assertEquals("two", Files.readString(out));
     }
 
+    // === a stringified object never reaches a generated file ===========================
+
+    @Test
+    public void refusesOutputContainingAStringifiedObject_namingFileAndGenerator() throws Exception {
+        Path out = tmp.getRoot().toPath().resolve("gen/helper.ts");
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginRun()) {
+            run.attributeTo("ts-helper");
+            GeneratedFileWriter.write(out, "export const x = [object Object];\n");
+            fail("expected ERR_GEN_STRINGIFIED_OBJECT");
+        } catch (GeneratorException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("ERR_GEN_STRINGIFIED_OBJECT"));
+            assertTrue(e.getMessage(), e.getMessage().contains("helper.ts") && e.getMessage().contains("'ts-helper'"));
+        }
+        assertFalse(Files.exists(out));
+        try {
+            GeneratedFileWriter.writeIfChanged(out, "[object Object]");
+            fail("expected ERR_GEN_STRINGIFIED_OBJECT from writeIfChanged");
+        } catch (GeneratorException e) {
+            assertTrue(e.getMessage().contains("ERR_GEN_STRINGIFIED_OBJECT"));
+        }
+        assertFalse(Files.exists(out));
+    }
+
+    @Test
+    public void aCaptureRunFailsOnAStringifiedObjectToo() throws Exception {
+        Path out = tmp.getRoot().toPath().resolve("virtual/helper.ts");
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginCaptureRun()) {
+            GeneratedFileWriter.write(out, "[object Object]");
+            fail("expected ERR_GEN_STRINGIFIED_OBJECT");
+        } catch (GeneratorException e) {
+            assertTrue(e.getMessage().contains("ERR_GEN_STRINGIFIED_OBJECT"));
+        }
+    }
+
+    @Test
+    public void theQuotedStringLiteralIsCodeOnPurposeAndIsWritten() throws Exception {
+        Path out = tmp.getRoot().toPath().resolve("gen/Q.java");
+        String body = "/** GENERATED */\nclass Q { String t = \"[object Object]\"; }\n";
+        assertEquals(GeneratedFileWriter.Outcome.WRITTEN, GeneratedFileWriter.write(out, body));
+    }
+
     @Test
     public void captureRun_holdsEveryWriteInMemoryAndWritesNothing() throws Exception {
         Path a = tmp.getRoot().toPath().resolve("virtual/out/A.java");

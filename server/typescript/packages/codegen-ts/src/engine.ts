@@ -61,4 +61,7 @@ export * from "./view-context.js";
 export * from "./writer/code-writer.js";
 export * from "./writer/ts-fragment.js";
 export * from "./writer/ts-writer.js";
+// The entity-file writer class, by name: an owned entity generator moving onto the writer
+// subclasses it. Its module stays a template `meta eject` copies, so it is not an engine module.
+export { EntityFileWriter, type EntityFileWriterClass } from "./templates/entity-file.js";
 export { AUTHORING_SURFACE, ENGINE_MODULES } from "./engine-surface.js";

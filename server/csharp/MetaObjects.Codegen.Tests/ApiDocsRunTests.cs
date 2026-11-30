@@ -150,6 +150,41 @@ public sealed class ApiDocsRunTests : IDisposable
     }
 
     [Fact]
+    public void Gen_refuses_output_containing_a_stringified_object_naming_file_and_generator()
+    {
+        var outcome = Gen(new OwnedDocs(Docs, "api/csharp/X.md", "value: [object Object]\n"));
+
+        Assert.False(outcome.Ok);
+        Assert.Contains(outcome.LoadErrors, e =>
+            e.Contains("ERR_GEN_STRINGIFIED_OBJECT", StringComparison.Ordinal)
+            && e.Contains("api/csharp/X.md", StringComparison.Ordinal)
+            && e.Contains("\"api-docs\"", StringComparison.Ordinal));
+        Assert.Empty(FilesUnder(Docs));
+    }
+
+    [Fact]
+    public void The_quoted_string_literal_is_code_on_purpose_and_is_written()
+    {
+        var outcome = Gen(new OwnedDocs(Docs, "api/csharp/X.md", "var text = \"[object Object]\";\n"));
+
+        Assert.True(outcome.Ok, string.Join("\n", outcome.LoadErrors));
+        Assert.Equal(["api/csharp/X.md"], FilesUnder(Docs));
+    }
+
+    [Fact]
+    public void The_drift_check_fails_on_output_containing_a_stringified_object()
+    {
+        var load = Load();
+        var config = new GenConfig { OutDir = Out, Namespace = "Acme.Generated" };
+        CodegenRunner.Run(config, load.Root, [new EntityGenerator()]);
+
+        var drift = CodegenDrift.Compute(config, load.Root, [new EntityGenerator(), new OwnedDocs(Docs, "api/csharp/X.md", "[object Object]")]);
+
+        Assert.False(drift.Clean);
+        Assert.Contains("ERR_GEN_STRINGIFIED_OBJECT", drift.Error ?? string.Join("\n", drift.Lines), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_drift_check_compares_the_entry_directory_and_names_a_hand_edit_by_it()
     {
         var load = Load();

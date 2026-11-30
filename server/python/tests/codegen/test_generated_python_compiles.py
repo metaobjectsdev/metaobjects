@@ -124,3 +124,30 @@ def test_verify_fails_on_generated_python_that_does_not_compile(
     assert _run(root, "verify", *flags) == 1
     out = capsys.readouterr()
     assert "in sync" not in out.out
+
+
+# A member that compiles but carries what an object turned into text reads as.
+STRINGIFIED = 'model_config = "x"  # [object Object]'
+
+
+def test_gen_refuses_output_containing_a_stringified_object(project, capsys) -> None:
+    root = project(STRINGIFIED)
+    assert _run(root, "gen") == 1
+    err = capsys.readouterr().err
+    assert "ERR_GEN_STRINGIFIED_OBJECT" in err
+    assert "Widget.py" in err and "entity-model" in err
+    assert not (root / "out" / "Widget.py").exists()
+
+
+def test_verify_fails_on_output_containing_a_stringified_object(project, capsys) -> None:
+    root = project('model_config = {"extra": "forbid"}')
+    assert _run(root, "gen") == 0
+    project(STRINGIFIED)
+    capsys.readouterr()
+    assert _run(root, "verify", "--codegen") == 1
+    assert "in sync" not in capsys.readouterr().out
+
+
+def test_the_quoted_literal_is_allowed(project) -> None:
+    root = project('model_config = {"extra": "forbid"}  # "[object Object]"')
+    assert _run(root, "gen") == 0

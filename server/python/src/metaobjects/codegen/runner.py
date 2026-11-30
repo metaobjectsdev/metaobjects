@@ -143,6 +143,34 @@ def assert_emitted_python_compiles(out_dir: str, emitted: dict[str, tuple[str, s
         )
 
 
+class StringifiedObjectError(ValueError):
+    """A generator emitted text carrying ``[object Object]``: an object turned into a string."""
+
+
+_STRINGIFIED_OBJECT = "[object Object]"
+# The marker anywhere but as the exact quoted string literal, which is code on purpose (an
+# emitted query-string encoder mirroring JavaScript's).
+_STRINGIFIED_OBJECT_RE = re.compile(r'(?<!")\[object Object\](?!")')
+
+
+def assert_no_stringified_object(out_dir: str, emitted: dict[str, tuple[str, str]]) -> None:
+    """Raise :class:`StringifiedObjectError` naming each emitted file that carries
+    ``[object Object]`` and the generator that emitted it. Reads memory; writes nothing."""
+    hits = [
+        f"{os.path.relpath(full, out_dir)} (generator {by!r})"
+        for full, (content, by) in emitted.items()
+        if _STRINGIFIED_OBJECT_RE.search(content)
+    ]
+    if hits:
+        raise StringifiedObjectError(
+            f"ERR_GEN_STRINGIFIED_OBJECT: generated output contains {_STRINGIFIED_OBJECT!r}, so "
+            "none of these files were written: "
+            + "; ".join(hits)
+            + ". A generator turned an object into text where code belongs; build the text "
+            "with the code writer instead."
+        )
+
+
 def run_gen(
     config: GenConfig,
     metadata: MetaData,
@@ -301,6 +329,9 @@ def run_gen(
     # malformed source would otherwise be written by `gen` and reported "in sync" by
     # `verify`, and the adopter's import is the first thing to disagree.
     assert_emitted_python_compiles(config.out_dir, emitted)
+    # Text an object was turned into (`[object Object]`) is refused the same way, in gen and
+    # verify alike: it often still compiles, so nothing else would catch it.
+    assert_no_stringified_object(config.out_dir, emitted)
     if config.plan is not None:
         config.plan.files.update(
             (_manifest_key(config, full), (_stable_name(by), sources.get(full)))
