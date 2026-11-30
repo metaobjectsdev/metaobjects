@@ -19,6 +19,30 @@ test("a changed view renders as one entry, not a drop/create pair", () => {
   expect(out.map((c) => c.kind)).toEqual(["replace-view", "drop-view"]);
 });
 
+test("a pair folds only when the drop and the create name the same view in the same schema", () => {
+  const v = { name: "order_summary", sql: "SELECT 1" };
+  const changes: Change[] = [
+    { kind: "drop-view", view: "order_summary", schema: "public", reason: { kind: "undeclared" }, status: allowed },
+    { kind: "create-view", view: v, schema: "reporting", reason: { kind: "missing" }, status: allowed },
+    { kind: "drop-view", view: "v", schema: "a", reason, status: allowed },
+    { kind: "create-view", view: { name: "v", sql: "SELECT 'a'" }, schema: "a", reason, status: allowed },
+    { kind: "drop-view", view: "v", schema: "b", reason, status: allowed },
+    { kind: "create-view", view: { name: "v", sql: "SELECT 'b'" }, schema: "b", reason, status: allowed },
+  ];
+  const out = collapseViewPairs(changes);
+  const row = (c: Change) =>
+    c.kind === "drop-view" ? [c.kind, c.schema, c.view]
+    : c.kind === "create-view" || c.kind === "replace-view" ? [c.kind, c.schema, c.view.sql]
+    : [c.kind];
+  expect(out.map(row))
+    .toEqual([
+      ["drop-view", "public", "order_summary"],
+      ["create-view", "reporting", "SELECT 1"],
+      ["replace-view", "a", "SELECT 'a'"],
+      ["replace-view", "b", "SELECT 'b'"],
+    ]);
+});
+
 test("a difference diff marks as a possible `*` expansion names it as a possible cause", () => {
   const text = describeChange({
     kind: "replace-view", view: starView, reason: { ...reason, starExpansion: true }, status: allowed,

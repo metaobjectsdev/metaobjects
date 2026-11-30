@@ -17,7 +17,7 @@ import { resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import { renderRoutesFile } from "../src/templates/routes-file.js";
 import { renderRoutesFileHono } from "../src/templates/routes-file-hono.js";
-import { CRUD_VERBS, resolveExpose, intersectExpose } from "../src/routes-expose.js";
+import { CRUD_VERBS, resolveExpose, intersectExpose, authSeamDoc, authSeamJsDoc } from "../src/routes-expose.js";
 import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
@@ -157,6 +157,24 @@ describe("#348 — the verb vocabulary cannot drift from the runtime it calls", 
         .filter((v): v is string => v !== undefined);
       expect(declared.length).toBeGreaterThan(0);   // the parse must not yield []
       expect(declared).toEqual([...CRUD_VERBS]);
+    }
+  });
+});
+
+describe("authSeamJsDoc — the 1.2 string form an owned routes generator still calls", () => {
+  test("returns the paragraph as ` * ` doc lines, one per authSeamDoc line, with no trailing break", () => {
+    // Oracle: the 1.2 contract the deprecation note names — each paragraph line becomes a
+    // ` * <line>` doc line and a blank line becomes ` *`. An owned 1.2 generator wraps the
+    // result in `/**` ... ` */` itself, so a throw or a re-indented line breaks its output.
+    for (const opts of [
+      { framework: "fastify" as const, handlerName: "registerUserRoutes", narrowable: true },
+      { framework: "hono" as const, handlerName: "mountUserRoutes", mountPathExpr: "`/api/users/*`", narrowable: false },
+    ]) {
+      const out = authSeamJsDoc(opts);
+      const expected = authSeamDoc(opts).map((l) => (l === "" ? " *" : ` * ${l}`));
+      expect(out.split("\n")).toEqual(expected);
+      expect(out.startsWith(" *\n * Auth: these endpoints are unauthenticated.")).toBe(true);
+      expect(out).toContain(opts.handlerName);
     }
   });
 });

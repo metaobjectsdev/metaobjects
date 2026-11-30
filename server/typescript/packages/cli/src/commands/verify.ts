@@ -2120,16 +2120,17 @@ const DRIFT_PRESENTATION: Record<Change["kind"], { glyph: string; noun: string }
  * case already renders, keeping the reason that says what differs.
  */
 export function collapseViewPairs(changes: readonly Change[]): Change[] {
+  const key = (schema: string | undefined, name: string): string => `${schema ?? ""}\u0000${name}`;
   const created = new Map<string, Extract<Change, { kind: "create-view" }>>();
   const dropped = new Set<string>();
   for (const c of changes) {
-    if (c.kind === "create-view") created.set(c.view.name, c);
-    else if (c.kind === "drop-view") dropped.add(c.view);
+    if (c.kind === "create-view") created.set(key(c.schema, c.view.name), c);
+    else if (c.kind === "drop-view") dropped.add(key(c.schema, c.view));
   }
   const out: Change[] = [];
   for (const c of changes) {
-    if (c.kind === "create-view" && dropped.has(c.view.name)) continue;   // folded into its drop
-    const make = c.kind === "drop-view" ? created.get(c.view) : undefined;
+    if (c.kind === "create-view" && dropped.has(key(c.schema, c.view.name))) continue;   // folded into its drop
+    const make = c.kind === "drop-view" ? created.get(key(c.schema, c.view)) : undefined;
     if (c.kind !== "drop-view" || make === undefined) { out.push(c); continue; }
     out.push({
       kind: "replace-view", view: make.view, status: make.status,

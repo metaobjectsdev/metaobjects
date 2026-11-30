@@ -1062,6 +1062,7 @@ case "$ACTION" in
     echo "── linking $PROJECT → $BASE (owner $OWNER) ──"
     [ -n "$VERSION" ] && say "pinning vendor dependencies to $VERSION"
     pin_snapshot
+    trap 'rc=$?; pin_record || true; exit "$rc"' EXIT
     for eco in $(detected); do
       case "$eco" in
         npm)    link_npm ;;
@@ -1071,6 +1072,7 @@ case "$ACTION" in
       esac
     done
     pin_record
+    trap - EXIT
     legacy_exclude_notice
     install_detector
     drop_lockfiles

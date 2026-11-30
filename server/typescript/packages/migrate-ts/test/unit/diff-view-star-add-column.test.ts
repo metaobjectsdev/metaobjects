@@ -49,6 +49,19 @@ describe("add-column recreates a `*` view over the table (Postgres)", () => {
     expect(kinds(r)).toEqual(["add-column"]);
   });
 
+  for (const body of [
+    "SELECT o.id /* o.* , */ FROM orders o",
+    "SELECT o.id -- o.*,\nFROM orders o",
+    "SELECT o.id, '-- not a comment' AS note, '/*' AS a, o.status FROM orders o",
+  ]) {
+    test(`${JSON.stringify(body)} names its columns and is left alone`, async () => {
+      const r = await diff(
+        snap(table([ID, STATUS, EXTRA]), view(body)), snap(table([ID, STATUS]), view(body)), { dialect },
+      );
+      expect(kinds(r)).toEqual(["add-column"]);
+    });
+  }
+
   test("multiplication in the select list does not count as selecting every column", async () => {
     const body = "SELECT o.id, o.price * o.qty AS total FROM orders o";
     const r = await diff(
@@ -62,6 +75,12 @@ describe("add-column recreates a `*` view over the table (Postgres)", () => {
     "SELECT public.orders.* FROM public.orders",
     "SELECT DISTINCT ON (o.id) * FROM orders o",
     "SELECT o.id, * FROM orders o",
+    "SELECT DISTINCT ON (lower(o.email)) o.* FROM orders o",
+    "SELECT DISTINCT ON (lower(trim(o.email))) o.* FROM orders o",
+    "SELECT\n  -- every column\n  o.* FROM orders o",
+    "SELECT /* all */ * FROM orders",
+    "SELECT o.* -- all\nFROM orders o",
+    "SELECT o.* /* all */ FROM orders o",
   ]) {
     test(`${body} is dropped and recreated with the migration`, async () => {
       const r = await diff(
@@ -104,6 +123,15 @@ describe("verify --db names a possible `*` expansion only where it can be the ca
     const reason = viewReason(r.changes);
     expect(reason).toMatchObject({ kind: "definition", compared: "text" });
     expect(reason).not.toHaveProperty("starExpansion");
+  });
+
+  test("a `*` body whose select list holds EXTRACT(... FROM ...) is marked when the select list differs", async () => {
+    const r = await diff(
+      snap(T, view("SELECT EXTRACT(YEAR FROM o.created) AS y, o.* FROM orders o")),
+      snap(T, live("SELECT EXTRACT(year FROM o.created) AS y, o.id, o.status FROM orders o")),
+      { dialect: "postgres", shadowSchema: shadowOf("SELECT EXTRACT(year FROM o.created) AS y, o.id, o.status, o.extra FROM orders o") },
+    );
+    expect(viewReason(r.changes)).toMatchObject({ kind: "definition", compared: "text", starExpansion: true });
   });
 
   test("a body that multiplies, not selects `*`, is not marked", async () => {

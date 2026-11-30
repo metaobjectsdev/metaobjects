@@ -483,7 +483,7 @@ check "unlink prints one reconcile command, in the lockfile directory" 'grep -qx
 check "unlink does not run two package managers together" '! grep -q "bun install npm install" "$WORK/out"'
 check "unlink does not echo the registry host from a lockfile" '! grep -q "127.0.0.1" "$WORK/out"'
 check "unlink still names the package version from the lockfile" 'grep -q "<registry>/metadata-1.1.0-rc.9.tgz" "$WORK/out"'
-check "the pin record is gone after unlink" '[ ! -e "$(git -C "$bunp" rev-parse --git-path prerelease-link-pins)" ]'
+check "the pin record is gone after unlink" '(cd "$bunp" && [ ! -e "$(git rev-parse --git-path prerelease-link-pins)" ])'
 
 # --to overrides the record.
 link "$bunp" || fail "second link failed: $(tail -5 "$WORK/out")"
@@ -514,6 +514,26 @@ git -C "$bunp" checkout -q -- package.json sub/package.json
 link "$bunp" || fail "seventh link failed: $(tail -5 "$WORK/out")"
 unlink_noto "$bunp"
 check "manifests checked out between two links are restored byte for byte" 'git -C "$bunp" diff --quiet -- package.json sub/package.json'
+
+# A link that fails after the npm repin still records the pins it changed, so unlink with no
+# --to restores them rather than repinning to the latest published release.
+partp="$WORK/partproj"
+mkdir -p "$partp"
+git init -q "$partp"
+cat > "$partp/package.json" <<'JSON'
+{ "name": "partial", "version": "1.0.0", "dependencies": { "@metaobjectsdev/metadata": "1.2.0" } }
+JSON
+cat > "$partp/App.csproj" <<'XML'
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="MetaObjects" Version="1.2.0" /></ItemGroup></Project>
+XML
+git -C "$partp" add -A && git -C "$partp" commit -q -m init
+mkdir "$partp/NuGet.config"   # a directory where link_nuget writes its file: that step fails
+if link "$partp"; then fail "link succeeded although its NuGet step could not write NuGet.config"; else pass "link fails when a later step fails"; fi
+check "the npm manifest was repinned before the failure" 'grep -q "1.1.0-rc.9" "$partp/package.json"'
+check "a failed link still records the pins it changed" '(cd "$partp" && [ -s "$(git rev-parse --git-path prerelease-link-pins)/index.tsv" ])'
+rmdir "$partp/NuGet.config"
+unlink_noto "$partp"
+check "unlink after a failed link restores the pre-link pins" 'grep -q "restoring the pins this project had before link" "$WORK/out" && git -C "$partp" diff --quiet -- package.json'
 
 # detector: a lockfile line holding a tarball URL on a non-public host is not echoed with it.
 lockproj="$WORK/lockproj"

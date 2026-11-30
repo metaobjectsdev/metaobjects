@@ -35,19 +35,59 @@ export function liveViewReadsTable(live: ViewDescriptor, table: string): boolean
 
 /** A qualifier before `.*`: `o.`, `"o".`, `public.orders.`. */
 const STAR_QUALIFIER = String.raw`(?:(?:\w+|"(?:[^"]|"")*")\s*\.\s*)*`;
+/** `(...)` holding up to two further levels of balanced parentheses: `(lower(trim(x)))`. */
+const BALANCED_PARENS = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
 /**
  * `*` or `qualifier.*` as a select-list item: right after `SELECT` (with `ALL`, `DISTINCT` or
  * `DISTINCT ON (...)`) or a comma, and followed by a comma or `FROM`.
  */
 const SELECT_LIST_STAR_RE = new RegExp(
-  String.raw`(?:\bselect(?:\s+all|\s+distinct(?:\s+on\s*\([^)]*\))?)?|,)\s*${STAR_QUALIFIER}\*\s*(?:,|\bfrom\b)`,
+  String.raw`(?:\bselect(?:\s+all|\s+distinct(?:\s+on\s*${BALANCED_PARENS})?)?|,)\s*${STAR_QUALIFIER}\*\s*(?:,|\bfrom\b)`,
   "i",
 );
 
 /**
+ * `sql` with every `-- line` and `/* block *\/` comment outside a `'…'` literal or a `"…"`
+ * identifier replaced by one space.
+ */
+function stripSqlComments(sql: string): string {
+  let out = "";
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    const ch = sql[i] as string;
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < n) {
+        if (sql[j] === ch) {
+          if (sql[j + 1] === ch) { j += 2; continue; }
+          j++;
+          break;
+        }
+        j++;
+      }
+      out += sql.slice(i, j);
+      i = j;
+    } else if (ch === "-" && sql[i + 1] === "-") {
+      const eol = sql.indexOf("\n", i);
+      i = eol === -1 ? n : eol;
+      out += " ";
+    } else if (ch === "/" && sql[i + 1] === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      i = end === -1 ? n : end + 2;
+      out += " ";
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+/**
  * Does the body select `*` or `alias.*` as a column list? `count(*)`, `price * qty` and a
- * `/* comment *\/` are not column lists.
+ * comment are not column lists.
  */
 export function viewSelectsStar(sql: string): boolean {
-  return SELECT_LIST_STAR_RE.test(sql);
+  return SELECT_LIST_STAR_RE.test(stripSqlComments(sql));
 }
