@@ -46,7 +46,8 @@ public abstract class Piece
 {
     public static implicit operator Piece(string text) => new Text(text);
 
-    /// <summary>A list with no padding inside its brackets: <c>[a, b]</c>, <c>f(a, b)</c>, <c>&lt;A, B&gt;</c>.</summary>
+    /// <summary>A list with no padding inside its brackets, such as <c>[a, b]</c>. Broken, it takes the writer's
+    /// trailing comma, so use <see cref="Args"/> where C# refuses one (an argument, parameter or type list).</summary>
     public static Piece List(string open, IEnumerable<Piece> items, string close) => new Group(open, items, close);
 
     /// <summary>A list padded inside its brackets when it stays on one line: <c>{ a, b }</c>.</summary>
