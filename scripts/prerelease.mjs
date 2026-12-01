@@ -348,7 +348,7 @@ const restore = () => {
 };
 // The repository's record of which commit each candidate was built from. It is written however the
 // run ends, because a run that stops after one registry has still burned the candidate number
-// there, and a Rust consumer pins the commit this row names. Written after restore(), so the
+// there, and a candidate published before the Rust crates joined names the commit to pin. Written after restore(), so the
 // entry is the only change the run leaves behind.
 let recorded = false;
 const recordCandidate = () => {
