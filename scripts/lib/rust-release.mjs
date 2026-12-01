@@ -211,7 +211,11 @@ export function crateVersionTaken(json, version) {
   return (json.versions ?? []).some((v) => v.num === version);
 }
 
-/** The environment variable cargo reads a named registry's index address from. */
+/**
+ * The environment variable cargo reads a named registry's index address from.
+ * @param {string} registry
+ * @returns {string}
+ */
 export const cargoIndexVar = (registry) => `CARGO_REGISTRIES_${registry.toUpperCase().replaceAll("-", "_")}_INDEX`;
 
 /** Where crates.io lives, in each form cargo accepts: the sparse index and the retired git index. */
