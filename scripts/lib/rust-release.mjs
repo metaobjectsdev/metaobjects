@@ -210,3 +210,50 @@ export function candidateRustManifest(text, version, registry) {
 export function crateVersionTaken(json, version) {
   return (json.versions ?? []).some((v) => v.num === version);
 }
+
+/** The environment variable cargo reads a named registry's index address from. */
+export const cargoIndexVar = (registry) => `CARGO_REGISTRIES_${registry.toUpperCase().replaceAll("-", "_")}_INDEX`;
+
+/** Where crates.io lives, in each form cargo accepts: the sparse index and the retired git index. */
+const CRATES_IO = /(^|[/@.])(crates\.io|index\.crates\.io|crates-io)([/:.]|$)|rust-lang\/crates\.io-index/;
+
+/**
+ * Refuse a `cargo publish` invocation that could reach anywhere but the private registry.
+ * `args` is the argument list after `cargo publish`; `env` is the child environment.
+ * It proves the target from what cargo will be GIVEN, because a dry run prints no target.
+ *
+ * @param {{args: string[], env: Record<string, string | undefined>, registry: string, expectedIndex: string}} input
+ * @throws when the invocation is not bound to exactly the expected private registry.
+ */
+export function assertCargoPublishTarget({ args, env, registry, expectedIndex }) {
+  const at = args.indexOf("--registry");
+  if (at === -1 || args[at + 1] !== registry || args.indexOf("--registry", at + 1) !== -1)
+    throw new Error(`cargo publish must name exactly one --registry, "${registry}"; got [${args.join(" ")}]`);
+  const banned = args.filter((a) => a === "--index" || a === "--token" || a.startsWith("--index=") || a.startsWith("--token="));
+  if (banned.length) throw new Error(`cargo publish must not set ${banned.join(", ")}: the target is the named registry`);
+  const index = env[cargoIndexVar(registry)];
+  if (index !== expectedIndex)
+    throw new Error(`cargo would read registry "${registry}" from ${index ?? "nothing"}, not the configured ${expectedIndex}`);
+  if (CRATES_IO.test(expectedIndex)) throw new Error(`the expected index ${expectedIndex} is crates.io`);
+  for (const v of ["CARGO_REGISTRY_TOKEN", "CARGO_REGISTRY_DEFAULT", "CARGO_REGISTRIES_CRATES_IO_TOKEN", "CARGO_REGISTRIES_CRATES_IO_INDEX"])
+    if (env[v]) throw new Error(`${v} is set in the cargo environment: it could redirect or authorize a crates.io publish`);
+}
+
+/**
+ * Read what cargo printed and refuse anything that names a target other than the private registry.
+ * Cargo reports a publish as ``Uploaded <crate> to registry `<name>` `` and
+ * ``Published <crate> at registry `<name>` ``, and states a registry's index address in a
+ * ``name of alternative registry `<index>` `` note; each must match. A dry run prints none of the
+ * first two, so `published` demands them for a real publish.
+ *
+ * @param {{output: string, registry: string, expectedIndex: string, published?: boolean}} input
+ * @throws when the output names another registry, or a real publish never confirms this one.
+ */
+export function assertCargoPublishOutput({ output, registry, expectedIndex, published = false }) {
+  for (const m of output.matchAll(/\b(?:Uploaded|Published)\b[^\n]*?\b(?:to|at) registry `([^`]*)`/g))
+    if (m[1] !== registry) throw new Error(`cargo reports a publish to registry \`${m[1]}\`, not \`${registry}\`: ${m[0].trim()}`);
+  for (const m of output.matchAll(/alternative registry `([^`]*)`/g))
+    if (m[1] !== expectedIndex) throw new Error(`cargo reports registry index ${m[1]}, not the configured ${expectedIndex}`);
+  if (published && !new RegExp(`Published [^\\n]* at registry \`${registry}\``).test(output))
+    throw new Error(`cargo never confirmed a publish to registry \`${registry}\``);
+}

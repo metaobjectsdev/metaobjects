@@ -10,6 +10,7 @@
 
 import {
   isRustProductPath, newestRustTag, rustPublishDecision, rustPublishOrder, bumpRustManifest, candidateRustManifest,
+  assertCargoPublishTarget, assertCargoPublishOutput, cargoIndexVar,
   crateVersionTaken, EXPECTED_REGISTRY,
 } from "./lib/rust-release.mjs";
 
@@ -115,6 +116,35 @@ check(cand.includes('metaobjects = { path = "../metaobjects", version = "1.3.0-r
 check(cand.includes('clap = { version = "4.5", features = ["derive"] }'), "a candidate leaves a crates.io dependency on crates.io");
 check(candidateRustManifest(cand, "1.3.0-rc.6", "mo-prerelease") === cand, "the registry key is not added twice");
 check(candidateRustManifest(root, "1.3.0-rc.6", "mo-prerelease").includes('version = "1.3.0-rc.6"'), "the workspace version moves");
+
+// The publish-target gate: a crates.io-bound invocation is refused; the private one passes.
+const REG = "mo-prerelease";
+const IDX = "sparse+https://registry.example/api/packages/owner/cargo/";
+const goodEnv = { [cargoIndexVar(REG)]: IDX, PATH: "/usr/bin" };
+const goodArgs = ["-p", "metaobjects", "--locked", "--registry", REG];
+const target = (over = {}) => assertCargoPublishTarget({ args: goodArgs, env: goodEnv, registry: REG, expectedIndex: IDX, ...over });
+check(cargoIndexVar(REG) === "CARGO_REGISTRIES_MO_PRERELEASE_INDEX", "the index variable cargo reads for a hyphenated registry name");
+check(!throws(() => target()), "a publish naming the private registry and its index is allowed");
+check(throws(() => target({ args: ["-p", "metaobjects", "--locked"] })), "no --registry would publish to crates.io: refused");
+check(throws(() => target({ args: [...goodArgs, "--registry", "crates-io"] })), "a second --registry is refused");
+check(throws(() => target({ args: ["--registry", "crates-io"] })), "--registry crates-io is refused");
+check(throws(() => target({ args: [...goodArgs, "--index", "https://index.crates.io/"] })), "--index is refused");
+check(throws(() => target({ args: [...goodArgs, "--token=abc"] })), "--token is refused");
+check(throws(() => target({ env: { PATH: "/usr/bin" } })), "a registry with no index configured is refused");
+check(throws(() => target({ env: { [cargoIndexVar(REG)]: "sparse+https://index.crates.io/" } })), "an index other than the configured one is refused");
+check(throws(() => target({ env: { ...goodEnv, CARGO_REGISTRY_TOKEN: "x" } })), "a crates.io token in the environment is refused");
+check(throws(() => target({ env: { ...goodEnv, CARGO_REGISTRY_DEFAULT: "crates-io" } })), "a redirected default registry is refused");
+check(throws(() => target({ env: { [cargoIndexVar(REG)]: "sparse+https://index.crates.io/" }, expectedIndex: "sparse+https://index.crates.io/" })),
+  "an expected index that is crates.io is refused");
+const outOk = "   Uploaded metaobjects v1.3.0-rc.6 to registry `mo-prerelease`\n   Published metaobjects v1.3.0-rc.6 at registry `mo-prerelease`\n"
+  + `note: name of alternative registry \`${IDX}\` set to \`mo_prerelease\`\n`;
+const reported = (output, published = true) => assertCargoPublishOutput({ output, registry: REG, expectedIndex: IDX, published });
+check(!throws(() => reported(outOk)), "cargo reporting the private registry throughout is accepted");
+check(throws(() => reported("   Published metaobjects v1.3.0-rc.6 at registry `crates-io`\n")), "a publish reported at crates-io is refused");
+check(throws(() => reported(outOk + "   Uploaded x v1 to registry `crates-io`\n")), "one upload to another registry among good ones is refused");
+check(throws(() => reported("note: name of alternative registry `sparse+https://index.crates.io/` set to `x`\n", false)), "a different index address is refused");
+check(throws(() => reported("   Packaged 3 files\n")), "a real publish that never confirms the private registry is refused");
+check(!throws(() => reported("   Uploading metaobjects v1.3.0-rc.6 (path)\nwarning: aborting upload due to dry run\n", false)), "a dry run's output, which names no target, is accepted");
 
 // What crates.io answers.
 check(crateVersionTaken({ versions: [{ num: "1.3.0" }, { num: "1.2.0" }] }, "1.3.0"), "a published version is taken");

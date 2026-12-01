@@ -71,7 +71,7 @@ import { join, relative } from "node:path";
 import { FRAGMENT_DIR, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
-import { RUST_DIR, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
+import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
   appendCandidateLog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
 } from "./prerelease-version.mjs";
@@ -504,7 +504,7 @@ if (wants("rust")) {
     CARGO_TARGET_DIR: keptScratch("rust-target"),
     CARGO_INCREMENTAL: "0", CARGO_PROFILE_DEV_DEBUG: "0" };
   delete env.CARGO_REGISTRY_TOKEN;                          // the crates.io token variable: never in this child
-  delete env.CARGO_REGISTRY_DEFAULT; delete env.CARGO_REGISTRIES_CRATES_IO_TOKEN;
+  delete env.CARGO_REGISTRY_DEFAULT; delete env.CARGO_REGISTRIES_CRATES_IO_TOKEN; delete env.CARGO_REGISTRIES_CRATES_IO_INDEX;
 
   // Offline: re-pin the workspace's own crates in the lockfile, fetching nothing.
   await run(`cd ${RUST_DIR} && cargo update --workspace --offline`, { env });
@@ -513,17 +513,24 @@ if (wants("rust")) {
   // GATE 8 — the crates must pack and build from their own tarballs, the siblings resolving from
   // the private registry. `--workspace` resolves a sibling from the tarball it just made, which is
   // what lets a crate that depends on an unpublished sibling verify at all.
-  const probe = await run(`cd ${RUST_DIR} && cargo publish --dry-run --workspace --locked --allow-dirty --registry ${CARGO_REGISTRY} 2>&1`, { env });
-  // Believe only what cargo reports: it must have read the private index, and must name no
-  // upload to crates.io. (Reading crates.io for third-party dependencies is ordinary and expected.)
-  if (!probe.includes("Updating `mo-prerelease` index") || /Uploading .* to crates\.io|registry `crates-io`/.test(probe))
-    die(`cargo's dry run did not target ${CARGO_REGISTRY} — aborting:\n${probe}`);
+  // A dry run prints no target, so the target is proven from what cargo is GIVEN (the one place
+  // that decides it) and checked again against what cargo REPORTS.
+  const cargoPublish = async (extra) => {
+    const args = [...extra, "--locked", "--allow-dirty", "--registry", CARGO_REGISTRY];
+    try { assertCargoPublishTarget({ args, env, registry: CARGO_REGISTRY, expectedIndex: `sparse+${CARGO_URL}` }); }
+    catch (e) { die(`refusing to run cargo publish: ${e.message}`); }
+    const out = await run(`cd ${RUST_DIR} && cargo publish ${args.join(" ")} 2>&1`, { env });
+    try { assertCargoPublishOutput({ output: out, registry: CARGO_REGISTRY, expectedIndex: `sparse+${CARGO_URL}`, published: !extra.includes("--dry-run") }); }
+    catch (e) { die(`${e.message}\n${out}`); }
+    return out;
+  };
+  await cargoPublish(["--dry-run", "--workspace"]);
   ok(`cargo publish dry run passed against ${expectedHost}`);
 
   begin("rust");
   if (!DRY) for (const name of RUST_CRATES) {
     // cargo waits for each crate to appear in the index before it returns, so the next can resolve it.
-    await run(`cd ${RUST_DIR} && cargo publish -p ${name} --locked --allow-dirty --registry ${CARGO_REGISTRY}`, { env, stdio: "inherit" });
+    console.log(await cargoPublish(["-p", name]));
     info(`published ${name}@${V.cargo}`);
   }
   ok(DRY ? "rust: dry run, nothing published" : `rust: ${RUST_CRATES.length} crates @ ${V.cargo} → ${expectedHost}`);
