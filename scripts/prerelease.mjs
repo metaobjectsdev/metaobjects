@@ -234,7 +234,7 @@ const burnedPublicIters = async () => {
 
 const explicitIter = flag("iter", null);
 const burned = await burnedPublicIters();
-// The next free iteration across all four ecosystems. The `??` above skips this whole
+// The next free iteration across all five ecosystems. The `??` above skips this whole
 // call — including its registry fetches — when --iter was given.
 const nextIter = async () => {
   const taken = [...await usedIters(), ...burned];

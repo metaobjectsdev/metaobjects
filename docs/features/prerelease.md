@@ -12,7 +12,7 @@ releases with a verified one-command revert.
 
 | | |
 |---|---|
-| Registry | one Gitea instance serving npm, PyPI, NuGet and Maven — the address is configuration (`MO_REGISTRY_BASE`), never a committed default; see [§7](#7-running-your-own-registry) |
+| Registry | one Gitea instance serving npm, PyPI, NuGet, Maven and Cargo — the address is configuration (`MO_REGISTRY_BASE`), never a committed default; see [§7](#7-running-your-own-registry) |
 | Reads | **anonymous** — a consumer needs the URL and the owner, no account and no token |
 | Writes | token only, in gitignored local config, never in a committed file |
 | Publisher | `bun run prerelease:publish` (`scripts/prerelease.mjs`) |
@@ -242,6 +242,8 @@ vendor namespaces (`@metaobjectsdev/*`, `metaobjects`, `MetaObjects*`, `com.meta
 Everything else keeps resolving from the public registry — verified: `zod` and `pyyaml`
 still come from npmjs.org and pypi.org while the vendor packages come from the pre-release
 registry.
+
+`link` does not configure Cargo: a Rust consumer adds the registry by hand, as [§2a Rust](#rust) shows.
 
 Everything it writes is delimited by managed markers, so `unlink` removes exactly what
 `link` added:
