@@ -110,7 +110,7 @@ export const CANDIDATE_LOG_HEADER =
 
 /**
  * One row of the candidate log. `candidate` is the canonical `<base>-rc.<N>`; `registries` the
- * ecosystems actually published (npm, python, csharp, java).
+ * ecosystems actually published (npm, python, csharp, java, rust).
  */
 export function candidateLogRow({ candidate, commit, dirty, date, registries }) {
   if (!/^\d+\.\d+\.\d+-rc\.\d+$/.test(candidate)) throw new Error(`not a candidate version: ${candidate}`);

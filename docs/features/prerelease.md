@@ -12,7 +12,7 @@ releases with a verified one-command revert.
 
 | | |
 |---|---|
-| Registry | one Gitea instance serving npm, PyPI, NuGet and Maven — the address is configuration (`MO_REGISTRY_BASE`), never a committed default; see [§7](#7-running-your-own-registry) |
+| Registry | one Gitea instance serving npm, PyPI, NuGet, Maven and Cargo — the address is configuration (`MO_REGISTRY_BASE`), never a committed default; see [§7](#7-running-your-own-registry) |
 | Reads | **anonymous** — a consumer needs the URL and the owner, no account and no token |
 | Writes | token only, in gitignored local config, never in a committed file |
 | Publisher | `bun run prerelease:publish` (`scripts/prerelease.mjs`) |
@@ -46,7 +46,7 @@ to be talked out of it. One forgotten flag burns a version number permanently.
 
 `<N>` is a
 **monotonic iteration counter**, derived from what the registry already holds across all
-four ecosystems so that `--only npm` today and `--only csharp` tomorrow cannot collide.
+five ecosystems so that `--only npm` today and `--only csharp` tomorrow cannot collide.
 
 **Why a counter and not a commit sha.** npm *strips* SemVer build metadata:
 `0.24.0-rc.1+aaa` and `0.24.0-rc.1+bbb` compare **equal**, so the second publish is refused
@@ -104,7 +104,7 @@ Then:
 ```bash
 bun run prerelease:publish                      # next iteration, npm + Maven (the default scope)
 bun run prerelease:publish --only python,csharp # pick ports
-bun run prerelease:publish --only all           # all four
+bun run prerelease:publish --only all           # all five (npm, python, csharp, java, rust)
 bun run prerelease:publish --iter 7             # pin the iteration number
 bun run prerelease:publish --base 0.25.0        # target a different in-development version
 bun run prerelease:publish --dry-run            # build + normalize + gate, publish nothing
@@ -150,7 +150,7 @@ check that gates the final cut (`docs/RELEASING.md`, Step 0).
 bun run prerelease:candidate          # = bun run prerelease:publish --only all
 ```
 
-The default scope is npm and Maven only, so a Python or a C# estate gets nothing from a bare
+The default scope is npm and Maven only, so a Python, C# or Rust estate gets nothing from a bare
 `prerelease:publish`. Use the full command for any candidate an estate in those ports will run;
 name a narrower `--only` only for a fix you are iterating on one port.
 
@@ -172,9 +172,39 @@ pushed: a sha nobody can fetch is not a record.
 
 ### Rust
 
-There is no Rust candidate on the private registry: the four crates are ready to publish and not
-published, and the registry serves npm, PyPI, NuGet and Maven. A Rust consumer **pins the commit** the
-candidate's row in the log names:
+The four crates (`metaobjects`, `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`) publish
+to the registry's Cargo index with the other ports: `--only rust` (or its alias `--only cargo`) alone,
+and `--only all` as part of a full candidate, after the other ecosystems. They publish in the order
+`scripts/release.mjs` uses for crates.io (each crate after the ones it depends on), at the candidate's
+SemVer form, `1.3.0-rc.N`. The run edits the manifests for the publish and restores them on exit: it
+adds `registry = "mo-prerelease"` to each sibling-crate dependency, so a published crate's siblings
+resolve from the private registry and never from crates.io or git. The publish names the registry
+explicitly, the crates.io token variable is removed from cargo's environment, and a dry run of the whole
+workspace must report the private index before anything is uploaded. Before any ecosystem publishes, the
+run also refuses a candidate number the registry already holds for any crate.
+
+Add the registry to the consumer's `.cargo/config.toml` (reads are anonymous; `<registry-base>` and
+`<owner>` are the same values `registry.env` carries):
+
+```toml
+[registries.mo-prerelease]
+index = "sparse+<registry-base>/api/packages/<owner>/cargo/"
+```
+
+```toml
+[dependencies]
+metaobjects = { version = "=1.3.0-rc.6", registry = "mo-prerelease" }
+```
+
+```bash
+cargo install metaobjects-cli --version 1.3.0-rc.6 --registry mo-prerelease
+```
+
+A crate's other dependencies still come from crates.io; only the `metaobjects*` crates come from the
+private registry. Cargo resolves a candidate only for an exact requirement such as `=1.3.0-rc.6`.
+
+**Fallback: pin the commit.** A candidate published before the crates joined it (`1.3.0-rc.5` and earlier)
+has no crates on the registry, and the commit its row in the log names still works:
 
 ```toml
 [dependencies]
@@ -212,6 +242,8 @@ vendor namespaces (`@metaobjectsdev/*`, `metaobjects`, `MetaObjects*`, `com.meta
 Everything else keeps resolving from the public registry — verified: `zod` and `pyyaml`
 still come from npmjs.org and pypi.org while the vendor packages come from the pre-release
 registry.
+
+`link` does not configure Cargo: a Rust consumer adds the registry by hand, as [§2a Rust](#rust) shows.
 
 Everything it writes is delimited by managed markers, so `unlink` removes exactly what
 `link` added:

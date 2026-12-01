@@ -5,7 +5,8 @@
 //
 //   bun run prerelease:publish                       # next iteration, npm + Maven (the default scope)
 //   bun run prerelease:publish --only npm,csharp     # pick ports
-//   bun run prerelease:publish --only all            # all four
+//   bun run prerelease:publish --only all            # all five (npm, python, csharp, java, rust)
+//   bun run prerelease:publish --only rust           # just the four Rust crates (alias: cargo)
 //   bun run prerelease:candidate                     # the same: a FULL candidate, every registry
 //   bun run prerelease:publish --iter 5              # pin the iteration number
 //   bun run prerelease:publish --base 0.25.0         # override the in-development version
@@ -29,6 +30,7 @@
 //   NuGet  0.24.0-rc.3     SemVer2, verbatim
 //   PyPI   0.24.0rc3       PEP 440 canonical form
 //   Maven  7.24.0-rc.3     same minor.patch, major = npm major + 7 (1.1.0-rc.2 -> 8.1.0-rc.2)
+//   Cargo  0.24.0-rc.3     SemVer2, verbatim (the four crates, published in dependency order)
 //
 // The iteration counter — not a commit sha — is the collision breaker, because npm STRIPS
 // SemVer build metadata: `0.24.0-rc.1+aaa` and `0.24.0-rc.1+bbb` compare EQUAL, so the
@@ -59,12 +61,17 @@
 //      bare `mvn deploy` has no target at all.
 //   6. Version declarations are edited in place and ALWAYS restored on exit; the script
 //      refuses to start if any of them is already dirty.
+//   7. Cargo publishes with an explicit `--registry` naming the private registry, whose index
+//      address cargo is given through the environment, so crates.io is never the target; the
+//      crates.io token variable is removed from the child environment, and the sibling-crate
+//      dependencies are pinned to that same registry in the edited manifests.
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { FRAGMENT_DIR, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
+import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
   appendCandidateLog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
 } from "./prerelease-version.mjs";
@@ -131,6 +138,9 @@ const NPM_REG   = assertTarget(`${BASE}/api/packages/${OWNER}/npm/`, "npm");
 const PYPI_URL  = assertTarget(`${BASE}/api/packages/${OWNER}/pypi`, "pypi");
 const NUGET_SRC = assertTarget(`${BASE}/api/packages/${OWNER}/nuget/index.json`, "nuget");
 const MAVEN_URL = assertTarget(`${BASE}/api/packages/${OWNER}/maven`, "maven");
+// Gitea's Cargo registry is a sparse index; cargo is handed it by name through the environment.
+const CARGO_URL = assertTarget(`${BASE}/api/packages/${OWNER}/cargo/`, "cargo");
+const CARGO_REGISTRY = "mo-prerelease";
 
 // ── version scheme ────────────────────────────────────────────────────────────────────
 // What the repository says it is: the lockstep set is every package carrying this version.
@@ -189,7 +199,7 @@ const LOCKSTEP = sh("ls -d server/typescript/packages/*/ client/web/packages/*/"
 
 const ITER_RE = new RegExp(`^\\d+\\.${BASEVER.split(".").slice(1).join("\\.")}(?:-rc\\.|rc)(\\d+)$`);
 
-// Iteration: explicit, else 1 + the highest already taken — across ALL FOUR ecosystems on
+// Iteration: explicit, else 1 + the highest already taken — across ALL FIVE ecosystems on
 // the pre-release registry, so `--only npm` today and `--only csharp` tomorrow cannot
 // collide (a used number is a hard 409 on every one of them). Every page: the registry serves
 // 50 per page whatever `limit` asks, and a used number past the first page was invisible.
@@ -224,7 +234,7 @@ const burnedPublicIters = async () => {
 
 const explicitIter = flag("iter", null);
 const burned = await burnedPublicIters();
-// The next free iteration across all four ecosystems. The `??` above skips this whole
+// The next free iteration across all five ecosystems. The `??` above skips this whole
 // call — including its registry fetches — when --iter was given.
 const nextIter = async () => {
   const taken = [...await usedIters(), ...burned];
@@ -246,14 +256,16 @@ const V = {
   nuget: CANON,
   pypi:  `${BASEVER}rc${ITER}`,
   maven: mavenVersion(CANON),
+  cargo: CANON,
 };
 
-const ALL = ["npm", "python", "csharp", "java"];
+const ALL = ["npm", "python", "csharp", "java", "rust"];
 // The default is npm AND Maven: a JVM adopter cannot test a candidate that exists only on npm, and
 // the one that tried had to build the Maven artifacts from source by hand. Python and C# stay opt-in.
 const DEFAULT_ONLY = "npm,java";
 const onlyArg = flag("only", DEFAULT_ONLY);
-const ONLY = onlyArg === "all" ? ALL : onlyArg.split(",").map((s) => s.trim());
+// `cargo` is accepted for `rust`: the registry calls it that, the port is called this.
+const ONLY = onlyArg === "all" ? ALL : onlyArg.split(",").map((s) => s.trim()).map((s) => (s === "cargo" ? "rust" : s));
 const unknown = ONLY.filter((p) => !ALL.includes(p));
 if (unknown.length) die(`--only expects ${ALL.join("|")}|all, got '${unknown.join(",")}'`);
 const wants = (p) => ONLY.includes(p);
@@ -262,7 +274,7 @@ console.log(`\n── pre-release ${CANON}${DRY ? "  (DRY RUN)" : ""} → ${expe
 // Name where the base came from. A version number is spent permanently the moment it is
 // published, so the one value worth reading before the run is the one that was inferred.
 info(`released: ${RELEASED ?? "unknown"}   committed: ${COMMITTED}   base: ${BASEVER} (from ${BASE_SOURCE})   iteration: ${ITER}`);
-info(`npm ${V.npm}  ·  pypi ${V.pypi}  ·  nuget ${V.nuget}  ·  maven ${V.maven}`);
+info(`npm ${V.npm}  ·  pypi ${V.pypi}  ·  nuget ${V.nuget}  ·  maven ${V.maven}  ·  cargo ${V.cargo}`);
 info(`ports: ${ONLY.join(", ")}\n`);
 ok(`publish target verified: ${expectedHost} (configured registry; not a public one)`);
 
@@ -274,6 +286,7 @@ const VERSION_FILES = [
   // the Java step if it lags, so the candidate bump has to reach it too.
   "examples/showcase/jvm/pom.xml",
   "server/python/pyproject.toml", "server/csharp/Directory.Build.props",
+  "server/rust/Cargo.toml", "server/rust/*/Cargo.toml", "server/rust/Cargo.lock",
   "bun.lock",
 ];
 const dirty = sh(`git status --porcelain -- ${VERSION_FILES.map((f) => `'${f}'`).join(" ")}`).trim();
@@ -293,6 +306,21 @@ if (ONLY.length === ALL.length) {
 const CANDIDATE_LOG = "tools/prerelease/candidates.md";
 const builtFromDirtyTree = sh("git status --porcelain --untracked-files=all").split("\n")
   .some((l) => l.trim() && l.slice(3) !== CANDIDATE_LOG);
+// The crates, in the order the release publishes them (scripts/lib/rust-release.mjs). Read before
+// anything is edited or published, so a candidate number the registry already holds for a crate stops
+// the run BEFORE npm or Maven have published theirs: a used number is a hard 409 on every ecosystem.
+const RUST_CRATES = wants("rust")
+  ? rustPublishOrder(JSON.parse(sh(`cd ${RUST_DIR} && cargo metadata --format-version 1 --no-deps --locked`)))
+  : [];
+for (const name of RUST_CRATES) {
+  let status;
+  try {
+    status = sh(`curl -sS --max-time 10 -o /dev/null -w "%{http_code}" -u "${OWNER}:${TOKEN}" "${BASE}/api/v1/packages/${OWNER}/cargo/${name}/${V.cargo}"`).trim();
+  } catch (e) { die(`could not ask the pre-release registry whether ${name}@${V.cargo} exists: ${e.message}`); }
+  if (status === "200") die(`${name}@${V.cargo} is already on the pre-release registry — pick the next free iteration (--iter)`);
+  if (status !== "404") die(`the pre-release registry answered HTTP ${status} for ${name}@${V.cargo}; cannot tell whether it is free`);
+}
+if (RUST_CRATES.length) ok(`cargo: ${RUST_CRATES.length} crates (${RUST_CRATES.join(" → ")}) free at ${V.cargo}`);
 const published = [];  // registries this run published to completely, in order
 const started = [];    // registries whose first publish call began; one that is not in `published` was cut short
 const begin = (eco) => { if (!DRY) started.push(eco); };
@@ -320,7 +348,7 @@ const restore = () => {
 };
 // The repository's record of which commit each candidate was built from. It is written however the
 // run ends, because a run that stops after one registry has still burned the candidate number
-// there, and a Rust consumer pins the commit this row names. Written after restore(), so the
+// there, and a candidate published before the Rust crates joined names the commit to pin. Written after restore(), so the
 // entry is the only change the run leaves behind.
 let recorded = false;
 const recordCandidate = () => {
@@ -458,6 +486,55 @@ if (wants("java")) {
      { stdio: "inherit" });
   ok(DRY ? "java: dry run, built (package), nothing deployed" : `java: reactor @ ${V.maven} → ${expectedHost}`);
   if (!DRY) published.push("java");
+}
+
+// ── rust ──────────────────────────────────────────────────────────────────────────────
+// The four crates, to the registry's Cargo index, in dependency order. This is the path the final
+// release takes to crates.io, run first against a registry where a mistake can be undone.
+if (wants("rust")) {
+  const manifests = [join(RUST_DIR, "Cargo.toml"),
+    ...JSON.parse(await run(`cd ${RUST_DIR} && cargo metadata --format-version 1 --no-deps --locked`)).packages
+      .map((p) => relative(ROOT, p.manifest_path))];
+  touch(...manifests, join(RUST_DIR, "Cargo.lock"));
+  for (const m of manifests)
+    writeFileSync(join(ROOT, m), candidateRustManifest(readFileSync(join(ROOT, m), "utf8"), V.cargo, CARGO_REGISTRY));
+  const env = { ...process.env,
+    CARGO_REGISTRIES_MO_PRERELEASE_INDEX: `sparse+${CARGO_URL}`,
+    CARGO_REGISTRIES_MO_PRERELEASE_TOKEN: `Bearer ${TOKEN}`,
+    CARGO_TARGET_DIR: keptScratch("rust-target"),
+    CARGO_INCREMENTAL: "0", CARGO_PROFILE_DEV_DEBUG: "0" };
+  delete env.CARGO_REGISTRY_TOKEN;                          // the crates.io token variable: never in this child
+  delete env.CARGO_REGISTRY_DEFAULT; delete env.CARGO_REGISTRIES_CRATES_IO_TOKEN; delete env.CARGO_REGISTRIES_CRATES_IO_INDEX;
+
+  // Offline: re-pin the workspace's own crates in the lockfile, fetching nothing.
+  await run(`cd ${RUST_DIR} && cargo update --workspace --offline`, { env });
+  ok(`rust manifests → ${V.cargo} (${manifests.length} files, siblings pinned to the private registry)`);
+
+  // GATE 8 — the crates must pack and build from their own tarballs, the siblings resolving from
+  // the private registry. `--workspace` resolves a sibling from the tarball it just made, which is
+  // what lets a crate that depends on an unpublished sibling verify at all.
+  // A dry run prints no target, so the target is proven from what cargo is GIVEN (the one place
+  // that decides it) and checked again against what cargo REPORTS.
+  const cargoPublish = async (extra) => {
+    const args = [...extra, "--locked", "--allow-dirty", "--registry", CARGO_REGISTRY];
+    try { assertCargoPublishTarget({ args, env, registry: CARGO_REGISTRY, expectedIndex: `sparse+${CARGO_URL}` }); }
+    catch (e) { die(`refusing to run cargo publish: ${e.message}`); }
+    const out = await run(`cd ${RUST_DIR} && cargo publish ${args.join(" ")} 2>&1`, { env });
+    try { assertCargoPublishOutput({ output: out, registry: CARGO_REGISTRY, expectedIndex: `sparse+${CARGO_URL}`, published: !extra.includes("--dry-run") }); }
+    catch (e) { die(`${e.message}\n${out}`); }
+    return out;
+  };
+  await cargoPublish(["--dry-run", "--workspace"]);
+  ok(`cargo publish dry run passed against ${expectedHost}`);
+
+  begin("rust");
+  if (!DRY) for (const name of RUST_CRATES) {
+    // cargo waits for each crate to appear in the index before it returns, so the next can resolve it.
+    console.log(await cargoPublish(["-p", name]));
+    info(`published ${name}@${V.cargo}`);
+  }
+  ok(DRY ? "rust: dry run, nothing published" : `rust: ${RUST_CRATES.length} crates @ ${V.cargo} → ${expectedHost}`);
+  if (!DRY) published.push("rust");
 }
 
 restoreAndRecord();

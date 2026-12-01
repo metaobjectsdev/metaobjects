@@ -32,8 +32,8 @@ inside the estate is refused). `--keep-linked` skips the restore and leaves the 
 regenerated tree in place. `--no-link` skips link and unlink but still restores the estate. `--help`
 lists the flags. The default install, generation, verify and version-read commands for each port
 are in the `case` block of `estate-run.sh`; `--install-cmd`, `--gen-cmd`, `--verify-cmd` and
-`--versions-cmd` override them. Rust has no estate path: a Rust consumer pins the commit
-(`docs/features/prerelease.md`, "Rust").
+`--versions-cmd` override them. Rust has no estate path: a Rust consumer adds the private Cargo
+registry by hand (`docs/features/prerelease.md`, "Rust").
 
 A Java, Python or C# estate can carry TypeScript packages too: a web client, or a build step that
 runs `meta gen` and `meta verify` through `bun install --frozen-lockfile`. The link repins every
