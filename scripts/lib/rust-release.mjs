@@ -181,6 +181,24 @@ export function bumpRustManifest(text, version) {
 }
 
 /**
+ * A crate manifest cut as a pre-release candidate for a PRIVATE registry: `bumpRustManifest`'s
+ * version edit, plus `registry = "<name>"` on every sibling dependency given by `path`. Without
+ * it a published crate's sibling dependency names no registry at all, and cargo resolves it from
+ * crates.io, where no candidate exists. Nothing else in the text changes.
+ *
+ * @param {string} text
+ * @param {string} version
+ * @param {string} registry the name the private registry is configured under in cargo
+ * @returns {string}
+ */
+export function candidateRustManifest(text, version, registry) {
+  return bumpRustManifest(text, version).split(/(?<=\n)/).map((line) =>
+    /\bpath\s*=/.test(line) && !/\bregistry\s*=/.test(line)
+      ? line.replace(/(\bversion\s*=\s*"[^"]*")/, `$1, registry = "${registry}"`)
+      : line).join("");
+}
+
+/**
  * Whether crates.io already holds `version` of a crate, from the JSON its
  * `/api/v1/crates/<name>` endpoint answers. A crate that does not exist answers 404, which
  * the caller reads as free before calling this.

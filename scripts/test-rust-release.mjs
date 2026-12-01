@@ -9,7 +9,7 @@
 // after its dependencies, and a version once taken is taken.
 
 import {
-  isRustProductPath, newestRustTag, rustPublishDecision, rustPublishOrder, bumpRustManifest,
+  isRustProductPath, newestRustTag, rustPublishDecision, rustPublishOrder, bumpRustManifest, candidateRustManifest,
   crateVersionTaken, EXPECTED_REGISTRY,
 } from "./lib/rust-release.mjs";
 
@@ -106,6 +106,15 @@ check(bumpedMember.includes('metaobjects = { path = "../metaobjects", version = 
   "each sibling crate's requirement moves");
 check(bumpedMember.includes('clap = { version = "4.5", features = ["derive"] }'), "a registry dependency is left alone");
 check(bumpedMember.includes("version.workspace = true"), "an inherited version stays inherited");
+
+// A candidate manifest for a private registry: siblings resolve from it, nothing else changes.
+const cand = candidateRustManifest(member, "1.3.0-rc.6", "mo-prerelease");
+check(cand.includes('metaobjects = { path = "../metaobjects", version = "1.3.0-rc.6", registry = "mo-prerelease" }')
+  && cand.includes('metaobjects-codegen = { path = "../metaobjects-codegen", version = "1.3.0-rc.6", registry = "mo-prerelease" }'),
+  "a candidate names the private registry on each sibling dependency");
+check(cand.includes('clap = { version = "4.5", features = ["derive"] }'), "a candidate leaves a crates.io dependency on crates.io");
+check(candidateRustManifest(cand, "1.3.0-rc.6", "mo-prerelease") === cand, "the registry key is not added twice");
+check(candidateRustManifest(root, "1.3.0-rc.6", "mo-prerelease").includes('version = "1.3.0-rc.6"'), "the workspace version moves");
 
 // What crates.io answers.
 check(crateVersionTaken({ versions: [{ num: "1.3.0" }, { num: "1.2.0" }] }, "1.3.0"), "a published version is taken");
