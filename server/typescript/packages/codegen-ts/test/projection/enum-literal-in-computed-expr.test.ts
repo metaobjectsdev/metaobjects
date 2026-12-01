@@ -31,7 +31,7 @@ test("eq on an int-stored enum writes the mapped integer", async () => {
   expect(sql).not.toContain("'Unknown'");
 });
 
-test("ne, gt and a literal on the left are mapped too", async () => {
+test("ne and a literal on the left are mapped too", async () => {
   expect(await view(INT, cmp("ne", "Active"))).toMatch(/d\.status <> 1\b/);
   const { op: _o, ...rest } = cmp("eq", "Active");
   const flipped = await view(INT, { op: "eq", left: { value: "Active" }, right: rest.left });
@@ -43,6 +43,35 @@ test("a simple CASE on an int-stored enum maps its WHEN literals", async () => {
   const sql = await view(INT, { case: [{ when: { value: "Unknown" }, then: { value: true } }], operand: { field: "status" }, else: { value: false } });
   expect(sql).not.toContain("'Unknown'");
   expect(sql).toMatch(/WHEN 0 THEN/);
+});
+
+const STATUS = { field: "status" };
+const compound: [string, unknown][] = [
+  ["coalesce", { fn: "coalesce", args: [STATUS, STATUS] }],
+  ["nullif", { fn: "nullif", args: [STATUS, STATUS] }],
+  ["greatest", { fn: "greatest", args: [STATUS, STATUS] }],
+  ["least", { fn: "least", args: [STATUS, STATUS] }],
+  ["case result", { case: [{ when: { op: "isNull", arg: STATUS }, then: STATUS }], else: STATUS }],
+];
+
+test.each(compound)("a literal facing a %s over an int-stored enum is mapped on either side", async (_name, operand) => {
+  for (const [left, right] of [[operand, { value: "Unknown" }], [{ value: "Unknown" }, operand]]) {
+    const sql = await view(INT, { op: "eq", left, right });
+    expect(sql).toMatch(/(= 0\b|\b0 =)/);
+    expect(sql).not.toContain("'Unknown'");
+  }
+});
+
+test("a simple CASE over a coalesce operand maps its WHEN literals", async () => {
+  const sql = await view(INT, { case: [{ when: { value: "Unknown" }, then: { value: true } }], operand: compound[0]![1], else: { value: false } });
+  expect(sql).not.toContain("'Unknown'");
+  expect(sql).toMatch(/WHEN 0 THEN/);
+});
+
+test("a literal facing a coalesce over a @stringValueMap enum writes the stored string", async () => {
+  const sql = await view(STR, { op: "eq", left: compound[0]![1], right: { value: "Unknown" } });
+  expect(sql).toContain("'unk'");
+  expect(sql).not.toContain("'Unknown'");
 });
 
 test("eq on a @stringValueMap enum writes the stored string", async () => {

@@ -93,14 +93,20 @@ there is described in full here. This list is where to start.
   `"csharp": { "outputLayout": "package", "packageNamespaces": true }` in
   `.metaobjects/config.json`; a self-hosted runner that builds its own `GenConfig` sets
   `OutputLayout = OutputLayout.Package` and `PackageNamespacesFromMetadata = true`.
-- **A hand-composed registry adds the four vocabulary packs split out of core.** Rules
-  (`metaobjects-rules`), view expressions (`metaobjects-view-expressions`: `origin.function`,
-  `@union`, `@unionAll`, `@grain`, `@grainOrdinal`), reporting (`metaobjects-reporting`:
-  `object.report`, `dimension.*`, `measure.*`, `segment.filter`, `@segment`) and requirements
-  (`metaobjects-requirements`) are now their own providers. Every port's default bundle carries
-  them, so a project that loads through the default changes nothing. A registry composed from the
-  1.2 provider list does not, and a model that uses their vocabulary fails to load with an unknown
-  type or subtype, naming it. Compose from the default bundle (C#
+- **A hand-composed registry adds the four vocabulary packs.** Reporting
+  (`metaobjects-reporting`: `object.report`, `dimension.*`, `measure.*`, `segment.filter`,
+  `@segment`) and requirements (`metaobjects-requirements`) were part of the core provider in 1.2
+  and are now their own providers. View expressions (`metaobjects-view-expressions`:
+  `origin.function`, `@union`, `@unionAll`, `@grain`, `@grainOrdinal`) is new in 1.3.0 for a
+  project on 1.2.0 to 1.2.3; the 1.2.4 candidates carried it in core. Rules (`metaobjects-rules`:
+  `api.*`, `operation.*`, `binding.*`, `transition.*`) is new in 1.3.0. Every port's default
+  bundle carries all four, so a project that loads through the default changes nothing. A registry
+  composed from a 1.2 provider list does not carry the packs split from its core. A model that
+  uses a type or subtype of a missing pack (`object.report`, `segment.filter`, `origin.function`)
+  fails to load with an unknown type or subtype, naming it. An attribute that a missing pack adds
+  (`@segment`, `@union`, `@unionAll`, `@grain`, `@grainOrdinal`) is refused with
+  `ERR_UNKNOWN_ATTR` only by a strict load; a non-strict load, the C# `MetaDataLoader` default,
+  does not report it. Compose from the default bundle (C#
   `Provider.ComposeRegistry(CoreTypes.LibraryProviders)`, TypeScript `coreProviders`, Python
   `core_providers`), or add the four providers to your list. Java and Kotlin discover them
   through `META-INF/services`, as before.

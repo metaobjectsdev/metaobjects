@@ -926,25 +926,20 @@ function resolveExprNode(
     if (!isPlainObject(x) || typeof x.field !== "string") return undefined;
     return lookup?.(x.field)?.field ?? base.fields().find((f) => f.name === x.field);
   };
-  // A literal member symbol compared with a stored-encoded field.enum is written as the value the
-  // column holds (the @intValueMap integer / @stringValueMap string), not the symbol. Anything
-  // that is not a `{ value: <string> }` beside such a field is resolved as usual.
-  const subAgainst = (x: unknown, other: unknown, temporal: ReportTemporal): ViewExprNode | undefined => {
-    const f = fieldOf(other);
-    const map = f !== undefined && f.subType === FIELD_SUBTYPE_ENUM ? enumStorageMapOf(f) : undefined;
-    if (map === undefined || !isPlainObject(x) || typeof x.value !== "string") return sub(x, temporal);
-    const stored = encodeIntEnumFilterValue(x.value, FILTER_OP_EQ, map, (f as MetaField).name, "origin.computed @expr");
-    return { kind: "lit", value: stored as ViewExprLiteral };
-  };
 
   if ("field" in raw) {
     const name = raw.field;
     if (typeof name !== "string") return undefined;
     const own = lookup?.(name);
-    if (own !== undefined) return own.expr;
+    if (own !== undefined) {
+      refFields.set(own.expr, own.field);
+      return own.expr;
+    }
     const field = base.fields().find((f) => f.name === name);
     if (!field) return undefined;
-    return { kind: "col", ref: `${baseAlias}.${sourceColumnNameFor(field, ctx)}` };
+    const col: ViewExprNode = { kind: "col", ref: `${baseAlias}.${sourceColumnNameFor(field, ctx)}` };
+    refFields.set(col, field);
+    return col;
   }
   if ("value" in raw) {
     return { kind: "lit", value: raw.value as ViewExprLiteral };
@@ -968,10 +963,11 @@ function resolveExprNode(
     const whens: { when: ViewExprNode; then: ViewExprNode }[] = [];
     for (const arm of arms) {
       if (!isPlainObject(arm)) return undefined;
-      // A simple CASE compares each WHEN value with the operand, so the operand's encoding applies.
-      const when = EXPR_CASE_OPERAND in raw ? subAgainst(arm[EXPR_CASE_WHEN], raw[EXPR_CASE_OPERAND], nowTemporal) : sub(arm[EXPR_CASE_WHEN]);
+      let when = sub(arm[EXPR_CASE_WHEN]);
       const then = sub(arm[EXPR_CASE_THEN]);
       if (when === undefined || then === undefined) return undefined;
+      // A simple CASE compares each WHEN value with the operand, so the operand's encoding applies.
+      if (operand !== undefined) when = asStoredLiteral(arm[EXPR_CASE_WHEN], when, operand);
       whens.push({ when, then });
     }
     const otherwise = EXPR_CASE_ELSE in raw ? sub(raw[EXPR_CASE_ELSE]) : undefined;
@@ -1008,9 +1004,11 @@ function resolveExprNode(
       // A `now` takes the kind of the field it is compared with.
       const lf = fieldOf(raw.left);
       const rf = fieldOf(raw.right);
-      const left = subAgainst(raw.left, raw.right, rf !== undefined ? temporalOfField(rf) : nowTemporal);
-      const right = subAgainst(raw.right, raw.left, lf !== undefined ? temporalOfField(lf) : nowTemporal);
-      return left && right ? { kind: "cmp", op, left, right } : undefined;
+      const left = sub(raw.left, rf !== undefined ? temporalOfField(rf) : nowTemporal);
+      const right = sub(raw.right, lf !== undefined ? temporalOfField(lf) : nowTemporal);
+      return left && right
+        ? { kind: "cmp", op, left: asStoredLiteral(raw.left, left, right), right: asStoredLiteral(raw.right, right, left) }
+        : undefined;
     }
     if (op === FILTER_OP_IS_NULL || op === EXPR_OP_IS_NOT_NULL) {
       const arg = sub(raw.arg);
@@ -1034,6 +1032,36 @@ function resolveExprNode(
 interface ResolvedRef {
   readonly expr: ViewExprNode;
   readonly field: MetaField;
+}
+
+/** The field each resolved `{ field }` ref names, by the node it resolved to. */
+const refFields = new WeakMap<ViewExprNode, MetaField>();
+
+/** The field whose column form `node` has: the one a ref names, else the first among the operands
+ *  whose value the node returns (coalesce, a same-typed function, a case's results). */
+function storedFieldOf(node: ViewExprNode): MetaField | undefined {
+  const ref = refFields.get(node);
+  if (ref !== undefined) return ref;
+  const results = node.kind === "coalesce" || (node.kind === "fn" && EXPR_FUNCTIONS[node.name]?.result === "same") ? node.args
+    : node.kind === "case" ? [...node.whens.map((w) => w.then), ...(node.else !== undefined ? [node.else] : [])]
+    : [];
+  for (const result of results) {
+    const field = storedFieldOf(result);
+    if (field !== undefined) return field;
+  }
+  return undefined;
+}
+
+/** `node` (resolved from `raw`) as compared with `other`: a literal member symbol facing a
+ *  stored-encoded field.enum is the value the column holds (the @intValueMap integer /
+ *  @stringValueMap string), not the symbol. */
+function asStoredLiteral(raw: unknown, node: ViewExprNode, other: ViewExprNode): ViewExprNode {
+  if (!isPlainObject(raw) || typeof raw.value !== "string") return node;
+  const field = storedFieldOf(other);
+  const map = field !== undefined && field.subType === FIELD_SUBTYPE_ENUM ? enumStorageMapOf(field) : undefined;
+  if (field === undefined || map === undefined) return node;
+  const stored = encodeIntEnumFilterValue(raw.value, FILTER_OP_EQ, map, field.name, "origin.computed @expr");
+  return { kind: "lit", value: stored as ViewExprLiteral };
 }
 
 /** The relative-date kind of a temporal field; an instant for anything else. */
