@@ -99,10 +99,10 @@ e11() { local d before; d="$(fresh "$IDEMPOTENT")"
     --gen-cmd 'sh gen.sh' >/dev/null 2>&1; [ $? = 1 ] || return 1
   [ -z "$(git -C "$d" status --porcelain --untracked-files=all)" ]; }
 
-e19() { local d out; d="$(fresh "$IDEMPOTENT")"
+e21() { local d out; d="$(fresh "$IDEMPOTENT")"
   out="$(run "$d" 1.3.0-rc.6 python $VERS 'printf "Name: metaobjects\nVersion: 1.3.0rc6\nLocation: /x\n"')"; rc=$?
   [ $rc = 0 ] && grep -q 'installed version is 1.3.0rc6 | passed' <<<"$out"; }
-e20() { local d out; d="$(fresh "$IDEMPOTENT")"
+e22() { local d out; d="$(fresh "$IDEMPOTENT")"
   out="$(run "$d" 1.3.0-rc.6 python $VERS 'printf "Name: metaobjects\nVersion: 1.2.3\n"')"; rc=$?
   [ $rc = 1 ] && grep -q 'installed version is 1.3.0rc6 | \*\*FAILED' <<<"$out"; }
 
@@ -116,8 +116,8 @@ t "E8 a stale package or rc.10 fails the read-back check" e8
 t "E9 the estate is put back on its starting commit" e9
 t "E12 --no-link still restores the estate" e12
 t "E13 --keep-linked leaves the regenerated tree in place" e13
-t "E19 pip-show output (version on its own line) passes the read-back" e19
-t "E20 pip-show output on another version fails the read-back" e20
+t "E21 pip-show output (version on its own line) passes the read-back" e21
+t "E22 pip-show output on another version fails the read-back" e22
 t "E10 a report path inside the estate is refused" e10
 t "E11 a link that fails partway still restores the estate" e11
 e14() { local d bin log; d="$(fresh "$IDEMPOTENT")"; bin="$(mktemp -d "$ROOT/bin.XXXXXX")"; log="$bin/mvn.log"
@@ -128,7 +128,7 @@ e14() { local d bin log; d="$(fresh "$IDEMPOTENT")"; bin="$(mktemp -d "$ROOT/bin
   grep -qx -- '-B -q -U test-compile' "$log" && ! grep -q 'dependency:resolve' "$log"; }
 
 t "E14 the java install default builds the reactor" e14
-e20() { local d out; d="$(fresh "$IDEMPOTENT")"
+e15() { local d out; d="$(fresh "$IDEMPOTENT")"
   # The install regenerates (as a phase-bound `generate` does under test-compile), so the first
   # gen then changes nothing more: the file must still be listed, under the install.
   out="$(bash "$RUN" --project "$d" --port java --version 1.3.0-rc.1 --no-link --verify-cmd true \
