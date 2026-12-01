@@ -63,7 +63,11 @@ there is described in full here. This list is where to start.
 - **Deprecated: `tsOnly` in `meta types --format json`.** It is still emitted through 1.3.x,
   derived from the new `implementedIn`, and is removed in 1.4. Read `implementedIn` instead.
 - **A template that names a variable not on its payload now raises at render time** instead of
-  rendering the variable as empty. Regenerate, and fix the name the error reports.
+  rendering the variable as empty. Regenerate, and fix the name the error reports. The generated
+  render helpers change on regenerate: they pass the payload's field tree to the renderer (in
+  Python, a `verify=[PayloadField(...)]` argument and one new import), which is what makes the
+  check possible. An inline `render()` call that is not given the field tree is unchanged and
+  still renders an unknown variable as empty.
 - **C#, EF Core migrations.** The first `dotnet ef migrations add` after upgrading scaffolds the
   indexes, comments and CHECK constraints the context now declares. A Postgres context gets
   generated design-time services that scaffold a changed `@sequenceStart` safely; in EF's default
@@ -166,7 +170,9 @@ there is described in full here. This list is where to start.
 - **Every join a generated view or report makes is `LEFT OUTER`.** A row whose reference is null,
   or whose related row is missing, now appears with nulls in the joined columns instead of
   vanishing. Expect the regenerated view bodies to differ in `meta migrate`: one view replacement
-  per view that joined through a required reference.
+  per view that joined through a required reference. To keep the old row-dropping behaviour for a
+  view, declare `@filter: { "<hop>.id": { isNull: false } }` on the projection (no new
+  vocabulary); the filter lowers to a `WHERE` that removes the rows the outer join added.
 - **TypeScript and C#: a projection that extends another keeps its super's identity anchor.** Over a
   table-per-hierarchy root, a projection whose own fields bind a subtype's column used to return
   only that subtype's rows; its view now returns **every** row of the shared table, the subtype
@@ -358,7 +364,12 @@ there is described in full here. This list is where to start.
   four-space indent is refused with `ERR_WRITER_LEADING_WHITESPACE`, naming the subclass (in
   1.3.0 release candidates it wrote a module that did not compile). Drop the indent.
   `_emit_cross_field_rules` returns a step that writes the method onto the writer (or `None`)
-  instead of lines. `metaobjects gen` and every `metaobjects verify` mode that includes codegen
+  instead of lines. A member of several lines (a method) cannot be returned from
+  `_emit_field_lines` at all, because every returned piece is one unindented line of text, and
+  stripping its indentation is refused too. Override `_write_model` and write the method through
+  the code writer, which indents it; `extra` is the step written after the members, so wrap it to
+  keep what the base class put there. `_emit_cross_field_rules` is the Create-model alternative
+  (the `<Name>Create` class only). `metaobjects gen` and every `metaobjects verify` mode that includes codegen
   (`--codegen`, and a bare `verify`) also refuse any generated `.py` file that does not compile,
   naming the file and the generator; `verify --templates` alone checks prompt templates only and
   does not compile generated code:
@@ -372,6 +383,31 @@ there is described in full here. This list is where to start.
   def _emit_field_lines(self, entity, imports, object_index, config=None):
       lines, uses = super()._emit_field_lines(entity, imports, object_index, config)
       return ['model_config = ConfigDict(extra="forbid")', *lines], uses
+  ```
+
+  A multi-line member, such as a `model_validator` with a nested `if`/`raise`:
+
+  ```python
+  # 1.3: override _write_model; the writer indents each line it is given
+  def _write_model(self, w, header, doc, members, extra):
+      if header.startswith("class Booking("):  # the entity model, not Create or Patch
+          prior = extra
+
+          def check_dates(w):
+              if prior is not None:
+                  prior(w)
+              w.use("model_validator", "pydantic")
+              w.blank()
+              w.text('''
+                  @model_validator(mode="after")
+                  def _check_dates(self):
+                      if self.ends_at < self.starts_at:
+                          raise ValueError("ends_at before starts_at")
+                      return self
+              ''')
+
+          extra = check_dates
+      super()._write_model(w, header, doc, members, extra)
   ```
 - **Python, by hand for owned subclasses: the router and extractor hooks take the writer.**
   `RouterGenerator._emit_repository_protocol`, `_emit_reverse_finders`, `_emit_route_handler`,

@@ -552,5 +552,19 @@ MO_REGISTRY_BASE="https://registry.widget.internal:3000" bash "$DETECT" "$lockpr
 check "detector output carries no registry host" '! grep -q "widget.internal" "$WORK/lock-out" && ! grep -q "token=abc" "$WORK/lock-out"'
 check "detector output still names the package and version" 'grep -q "metadata-1.1.0-rc.9.tgz" "$WORK/lock-out" && grep -q "package-lock.json" "$WORK/lock-out"'
 
+# a project that tracks its own copy of the detector: link leaves it alone, so unlink leaves it clean.
+detp="$WORK/detp"
+mkdir -p "$detp/tools/prerelease"
+git -C "$detp" init -q; git -C "$detp" config user.email t@t; git -C "$detp" config user.name t
+printf '{"dependencies":{"@metaobjectsdev/metadata":"1.2.0"}}\n' > "$detp/package.json"
+printf '#!/usr/bin/env bash\n# the project'"'"'s own older copy\nexit 0\n' > "$detp/tools/prerelease/detect-prerelease-pins.sh"
+chmod +x "$detp/tools/prerelease/detect-prerelease-pins.sh"
+git -C "$detp" add -A && git -C "$detp" commit -q -m init
+link "$detp" || fail "link failed on the project with a tracked detector: $(tail -5 "$WORK/out")"
+check "link leaves a tracked detector copy unmodified" 'git -C "$detp" diff --quiet -- tools/prerelease/detect-prerelease-pins.sh'
+unlink_noto "$detp"
+check "unlink leaves the tracked detector copy unmodified" 'git -C "$detp" diff --quiet -- tools/prerelease/detect-prerelease-pins.sh'
+check "unlink leaves the project clean" '[ -z "$(git -C "$detp" status --porcelain --untracked-files=all)" ]'
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "all prerelease-link tests passed"
