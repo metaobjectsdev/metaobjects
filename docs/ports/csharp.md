@@ -559,6 +559,21 @@ written. An entry that already carries an indent still reads right, because the 
 common margin before it indents. A `ContextUsings` line is a `using ...;` directive, which the writer
 prints once, in the order given.
 
+Each of those statement hooks also has an overload that takes the `CsWriter` as its first argument
+(`OwnedTypeConfig(CsWriter w, ...)`, `EntityConfigTrailer(CsWriter w, ...)` and the rest, all but
+`ContextUsings`). Override that one to write a nested block with `w.Braced(...)`, such as an
+`OwnsOne(x => x.Nav, b => { ... })` or an `if` around several statements, instead of returning one string
+with embedded newlines. Its default writes what the text hook returns, so an existing text override still
+works. What one writer overload writes is a single model entry: `ModelConfigChunkSize` never splits it
+across two `ConfigureModelNN` methods.
+
+**Framework names.** With `csharp.packageNamespaces` on, a package segment can shadow a framework
+namespace (`acme::app::system` derives `Acme.App.System`). Each generator therefore writes a framework
+reference through its `Fx` prefix (`$"{Fx}System.Text.Json.JsonSerializer"`), or through
+`CSharpNaming.Framework(config, name)`, which gives `global::System...` exactly when package namespaces
+are on. Nothing rewrites generated text afterwards. If an emitted file still writes a bare reference that
+a namespace of the run shadows, the runner names that file in a warning.
+
 **One line at a time.** Each of these is a `protected virtual` hook whose default is the line it
 replaces; override it, call base, and adjust. On `EntityGenerator`: `ValueObjectMemberAttributes`
 (the `[JsonPropertyName]` before each value-object member), `ColumnAttributeArguments` (the

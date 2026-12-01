@@ -42,8 +42,17 @@ public class NamesGenerator : PerEntityGenerator
     /// extends — an <c>object.value</c>, say — is not reached, so it acquires no artifact
     /// and no phantom participation.</para>
     /// </summary>
+    /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
+        Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         var emitted = new HashSet<string>(StringComparer.Ordinal);
         var files = new List<EmittedFile>();
 
@@ -434,7 +443,7 @@ public class NamesGenerator : PerEntityGenerator
     protected virtual void WriteColumnsByField(CsWriter w, ObjectNames names, bool hasBase)
     {
         var hides = hasBase ? "new " : "";
-        using (w.Braced($"public static {hides}readonly Dictionary<string, string> ColumnsByField = new(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static {hides}readonly Dictionary<string, string> ColumnsByField = new({Fx}System.StringComparer.Ordinal)", "};"))
         {
             var skippedMembers = CollidingFlattenedMembers(names);
             foreach (var f in names.Fields.Values.OrderBy(v => v.Name, StringComparer.Ordinal))

@@ -188,6 +188,7 @@ public class ExtractorGenerator : IGenerator
     /// <summary>The initializer expression mapping one mirror member onto the POCO member.</summary>
     private static string StrictArg(MetaObject owner, MetaField field, GenContext ctx)
     {
+        var Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         string m = $"m.{field.Name}";
         bool required = CSharpNaming.IsRequired(owner, field);
 
@@ -212,8 +213,8 @@ public class ExtractorGenerator : IGenerator
             string et = EnumTypeRef(owner, field, ctx);
             if (Fr010FieldMapping.IsArray(field))
                 return $"({m} ?? global::System.Linq.Enumerable.Empty<string?>()).Where(x => x is not null)" +
-                       $".Select(x => System.Enum.Parse<{et}>(x!)).ToList()";
-            return required ? $"System.Enum.Parse<{et}>({m}!)" : $"{m} is null ? ({et}?)null : System.Enum.Parse<{et}>({m})";
+                       $".Select(x => {Fx}System.Enum.Parse<{et}>(x!)).ToList()";
+            return required ? $"{Fx}System.Enum.Parse<{et}>({m}!)" : $"{m} is null ? ({et}?)null : {Fx}System.Enum.Parse<{et}>({m})";
         }
 
         string baseType = CSharpNaming.DbColumnTypeClrOverride(field) ?? CSharpNaming.ScalarForField(field) ?? "string";

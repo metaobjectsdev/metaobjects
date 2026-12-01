@@ -83,3 +83,47 @@ public sealed class FrameworkQualifierTests
     public void An_empty_string_is_not_a_raw_string()
         => Assert.Equal("var s = \"\"; global::System.A.B();", Q("var s = \"\"; System.A.B();"));
 }
+
+// The check that replaced the runner's rewrite: generators qualify their own framework references, and a
+// file that still writes a bare one a generated namespace shadows is named, with the fix.
+public sealed class FrameworkShadowCheckTests
+{
+    private const string Shadow = "namespace Acme.App.System;\npublic class Clock { }\n";
+
+    [Fact]
+    public void Bare_references_are_found_in_code_only_with_their_line()
+    {
+        var refs = FrameworkQualifier.BareReferences(
+            "using System.Linq;\n// System.Foo\nvar s = \"System.Bar\";\nvar x = System.Math.Abs(1);\nglobal::Microsoft.A.B();\nMicrosoft.C.D();");
+        Assert.Equal([(4, "System"), (6, "Microsoft")], refs);
+    }
+
+    [Fact]
+    public void A_bare_reference_a_generated_namespace_shadows_is_named()
+    {
+        var w = Assert.Single(FrameworkQualifier.ShadowWarnings([
+            ("routes", "acme/app/OrderRoutes.g.cs", "namespace Acme.App;\n\nvar x = 1;\nvar o = System.Math.Abs(x);\n"),
+            ("entity", "acme/app/system/Clock.g.cs", Shadow),
+        ]));
+        Assert.StartsWith("routes: acme/app/OrderRoutes.g.cs:4 writes a bare framework reference (System.…)", w);
+        Assert.Contains("CSharpNaming.Framework", w);
+    }
+
+    [Fact]
+    public void A_qualified_reference_or_a_namespace_outside_the_shadow_is_not_named()
+    {
+        Assert.Empty(FrameworkQualifier.ShadowWarnings([
+            ("routes", "acme/app/OrderRoutes.g.cs", "namespace Acme.App;\nvar o = global::System.Math.Abs(1);\n"),
+            ("routes", "other/Routes.g.cs", "namespace Other;\nvar o = System.Math.Abs(1);\n"),
+            ("entity", "acme/app/system/Clock.g.cs", Shadow),
+        ]));
+    }
+
+    [Fact]
+    public void Nothing_is_named_when_no_generated_namespace_shadows_a_framework_root()
+    {
+        Assert.Empty(FrameworkQualifier.ShadowWarnings([
+            ("routes", "acme/app/OrderRoutes.g.cs", "namespace Acme.App;\nvar o = System.Math.Abs(1);\n"),
+        ]));
+    }
+}

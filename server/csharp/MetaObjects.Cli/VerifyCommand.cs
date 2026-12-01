@@ -512,6 +512,9 @@ public static class VerifyCommand
         // The committed output imports the helper runtime package its project may not reference (1.3.0).
         advisories.AddRange(HelperRuntimeReference.ForRun(config, generators, config.ProjectRoot)
             .Select(w => $"warning: {w}"));
+        // Object-typed fields the entity generator leaves off a view-mapped class: said once, here.
+        advisories.AddRange(Codegen.Generators.EntityGenerator.UnemittedObjectFields(load.Root, generators)
+            .Select(w => $"warning: {w}"));
         return Codegen.CodegenDrift.Compute(config, load.Root, generators);
     }
 

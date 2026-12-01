@@ -15,30 +15,30 @@ namespace Acme.Shop;
 /// </summary>
 public static class CarFilterAllowlist
 {
-    public static readonly HashSet<string> Fields = new(System.StringComparer.Ordinal)
+    public static readonly HashSet<string> Fields = new(global::System.StringComparer.Ordinal)
     {
         "plate",
     };
 
-    public static readonly Dictionary<string, HashSet<string>> OpsByField = new(System.StringComparer.Ordinal)
+    public static readonly Dictionary<string, HashSet<string>> OpsByField = new(global::System.StringComparer.Ordinal)
     {
-        ["plate"] = new(System.StringComparer.Ordinal) { "eq", "ne", "in", "like", "isNull" },
+        ["plate"] = new(global::System.StringComparer.Ordinal) { "eq", "ne", "in", "like", "isNull" },
     };
 
     /// <summary>Each filterable field's rule: its operators, how its values are typed and checked.</summary>
-    public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>(System.StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>(global::System.StringComparer.Ordinal)
     {
         ["plate"] = new(FilterValueKind.String, "eq", "ne", "in", "like", "isNull"),
     };
 
     /// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>
-    public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>(System.StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>(global::System.StringComparer.Ordinal)
     {
         ["plate"] = new(),
     };
 
     /// <summary>Every field of the entity, filterable or not, except a credential.</summary>
-    public static readonly IReadOnlySet<string> FieldNames = new HashSet<string>(System.StringComparer.Ordinal)
+    public static readonly IReadOnlySet<string> FieldNames = new HashSet<string>(global::System.StringComparer.Ordinal)
     {
         "id",
         "kind",

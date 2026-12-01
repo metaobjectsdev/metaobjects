@@ -12,14 +12,14 @@ namespace Acme.Shop;
 
 public static class TagRoutes
 {
-    private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(System.StringComparer.OrdinalIgnoreCase)
+    private static readonly global::System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(global::System.StringComparer.OrdinalIgnoreCase)
     {
         ["Id"] = new SortFieldRule(property: "Id"),
         ["Name"] = new SortFieldRule(property: "Name"),
     };
 
     // api.unknownFields: reject — the declared field names (wire spelling); any other body key is a 400.
-    private static readonly System.Collections.Generic.HashSet<string> KnownFields = new(System.StringComparer.Ordinal)
+    private static readonly global::System.Collections.Generic.HashSet<string> KnownFields = new(global::System.StringComparer.Ordinal)
     {
         "id",
         "name",
@@ -55,19 +55,19 @@ public static class TagRoutes
 
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
-                q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
             // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                __take = (int)System.Math.Min(__limit, int.MaxValue);
+                __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
 
             var rows = await q.ToListAsync();
 
             // withCount=1 → { rows, total } envelope; otherwise bare row array.
-            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", System.StringComparison.OrdinalIgnoreCase));
+            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount) return Results.Ok(rows);
             var totalQ = EfCoreFilterDispatch.Apply(db.Tags.AsNoTracking(), listQuery, TagFilterAllowlist.Rules);
             var total = await totalQ.CountAsync();
@@ -84,20 +84,20 @@ public static class TagRoutes
 
         app.MapPost(prefix + "/tags", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
         {
-            var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var jsonOpts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
-            System.Text.Json.JsonDocument __body;
-            try { __body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
-            catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
+            global::System.Text.Json.JsonDocument __body;
+            try { __body = await global::System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
+            catch (global::System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
             using var __bodyScope = __body;
-            if (__body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+            if (__body.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object)
                 return ValidationIssues.Unreadable();
             if (UnknownFieldCheck.Reject(__body.RootElement, KnownFields, http) is { } __unknown) return __unknown;
             var __issues = new ValidationIssues();
             Tag? input = null;
-            try { input = System.Text.Json.JsonSerializer.Deserialize<Tag>(__body.RootElement.GetRawText(), jsonOpts); }
-            catch (System.Exception __e) { __issues.AddReadFailure(__e, typeof(Tag)); }
+            try { input = global::System.Text.Json.JsonSerializer.Deserialize<Tag>(__body.RootElement.GetRawText(), jsonOpts); }
+            catch (global::System.Exception __e) { __issues.AddReadFailure(__e, typeof(Tag)); }
             if (input is null) return __issues.Any ? __issues.ToResult() : ValidationIssues.Unreadable();
             // Server-owned: a generated key, the TPH discriminator and M:N navigations are not settable by the client; the value is ignored.
             input.Id = default!;
@@ -105,7 +105,7 @@ public static class TagRoutes
             if (__issues.Any) return __issues.ToResult();
             db.Tags.Add(input);
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -116,22 +116,22 @@ public static class TagRoutes
             return Results.Created(prefix + "/tags", input);
         });
 
-        async System.Threading.Tasks.Task<IResult> UpdateTag(HttpContext http, global::Acme.Generated.AppDbContext db)
+        async global::System.Threading.Tasks.Task<IResult> UpdateTag(HttpContext http, global::Acme.Generated.AppDbContext db)
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
             var existing = await db.Tags.FindAsync(id);
             if (existing is null) return Results.NotFound(new { error = "not_found" });
-            System.Text.Json.JsonDocument body;
-            try { body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
-            catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
+            global::System.Text.Json.JsonDocument body;
+            try { body = await global::System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
+            catch (global::System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
             using var bodyScope = body;
-            if (body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();
+            if (body.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();
             if (UnknownFieldCheck.Reject(body.RootElement, KnownFields, http) is { } __unknown) return __unknown;
             // Deserialize each value with the app's CONFIGURED JSON options, not defaults —
             // a field.timestamp binds to DateTimeOffset via a custom converter registered on
             // ConfigureHttpJsonOptions, and default options cannot read the wire format, throwing 500.
-            var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var jsonOpts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
             var entry = db.Entry(existing);
             var __keys = SerializerKeys.PropertyByKey(existing.GetType(), jsonOpts);
@@ -141,11 +141,11 @@ public static class TagRoutes
                 var __clr = __keys.TryGetValue(prop.Name, out var __mapped) ? __mapped : null;
                 var target = (__clr is null ? null : entry.Metadata.FindProperty(__clr))
                     ?? entry.Metadata.FindProperty(prop.Name)
-                    ?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, System.StringComparison.OrdinalIgnoreCase));
+                    ?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, global::System.StringComparison.OrdinalIgnoreCase));
                 if (target is null) continue;
                 var __wire = ValidationIssues.WireName(existing.GetType(), target.Name, jsonOpts);
                 if (target.IsPrimaryKey()) continue;                        // PK is route-authoritative
-                if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                if (prop.Value.ValueKind == global::System.Text.Json.JsonValueKind.Null)
                 {
                     // FR-035 PATCH-2: explicit null clears a nullable column; on a
                     // NOT-NULL (@required) column it is a 400 (matching the cross-port contract).
@@ -153,10 +153,10 @@ public static class TagRoutes
                     entry.CurrentValues[target] = null;
                     continue;
                 }
-                var clr = System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;
+                var clr = global::System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;
                 object? __val;
-                try { __val = System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }
-                catch (System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }
+                try { __val = global::System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }
+                catch (global::System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }
                 // FR-036 A2 — validate the PRESENT, non-null value with the same per-field
                 // DataAnnotations as create. This validates ONLY the present value (never the
                 // whole row) so an ABSENT @required field is untouched, not a 400.
@@ -165,7 +165,7 @@ public static class TagRoutes
             }
             if (__issues.Any) return __issues.ToResult();
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -185,7 +185,7 @@ public static class TagRoutes
             if (existing is null) return Results.NotFound(new { error = "not_found" });
             db.Tags.Remove(existing);
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(

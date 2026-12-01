@@ -1097,6 +1097,10 @@ public static class CodegenCli
         // its project may not reference (1.3.0 moved it out of MetaObjects.Codegen).
         foreach (var w in HelperRuntimeReference.ForRun(config, suite, projectRoot))
             Console.Error.WriteLine($"  warning: {w}");
+        // Advisory: object-typed fields the entity generator leaves off a view-mapped class. Said here,
+        // once per verify, rather than on every gen.
+        foreach (var w in Generators.EntityGenerator.UnemittedObjectFields(load.Root, suite))
+            Console.Error.WriteLine($"  warning: {w}");
         // ADR-0064: locally, an unchanged key and output that still hashes to what gen recorded answer
         // "no drift" without rendering. CI and --full always render.
         if (a.Entities is null && suite.All(g => g.Cacheable) && GenFingerprint.MayAnswerNoDrift(

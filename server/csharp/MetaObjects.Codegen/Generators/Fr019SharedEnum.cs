@@ -150,9 +150,21 @@ public static class Fr019SharedEnum
             return config.PackageNamespacesFromMetadata
                 ? ValueObjectNames.Global(MaterializedNamespace(shared, config), shared.Name)
                 : shared.Name;
-        // Bind the namespace to the enum's declaring metadata package (ADR-0001):
-        //   TypeOverrides → PackageNamespaces → Convention with ProvidedEnumPrepend →
-        //   ProvidedEnumNamespace (FR-019 legacy single-string fallback) → Error.
+        return $"{ProvidedEnumNamespace(shared, config)}.{shared.Name}";
+    }
+
+    /// <summary>
+    /// The namespace a <c>@provided</c> shared enum is referenced from — the counterpart of
+    /// <see cref="MaterializedNamespace"/> for an enum the project supplies itself.
+    /// <see cref="SharedEnumTypeReference"/> builds its reference from this, so an owned generator
+    /// that needs the namespace alone (a <c>using</c>, an alias) agrees with it by construction.
+    /// Bound to the enum's declaring metadata package (ADR-0001): <c>TypeOverrides</c> →
+    /// <c>PackageNamespaces</c> → <c>Convention</c> with <c>ProvidedEnumPrepend</c> →
+    /// <see cref="GenConfig.ProvidedEnumNamespace"/> (the FR-019 single-string fallback) → error.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No namespace is configured for the enum.</exception>
+    public static string ProvidedEnumNamespace(SharedEnum shared, GenConfig config)
+    {
         var ns = PackageBindingResolver.TryResolve(config, shared.Package, shared.Name, useProvidedEnumPrepend: true)
                  ?? config.ProvidedEnumNamespace;
         if (string.IsNullOrEmpty(ns))
@@ -161,6 +173,6 @@ public static class Fr019SharedEnum
                 $"@provided but no C# namespace is configured to reference it from. Set " +
                 $"Convention.ProvidedEnumPrepend, map its package in PackageNamespaces, " +
                 $"or set the legacy ProvidedEnumNamespace fallback.");
-        return $"{PackageBindingResolver.ValidNamespace(ns, shared.Package)}.{shared.Name}";
+        return PackageBindingResolver.ValidNamespace(ns, shared.Package);
     }
 }

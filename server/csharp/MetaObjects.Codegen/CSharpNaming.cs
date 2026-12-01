@@ -289,6 +289,21 @@ public static class CSharpNaming
     public static string? DbColumnTypeClrOverride(MetaField field) =>
         field.DbColumnType == DbConstants.DB_COLUMN_TYPE_JSONB ? JsonbClrType : null;
 
+    /// <summary>
+    /// A framework name (<c>System.…</c>, <c>Microsoft.…</c>) as generated code spells it: <c>global::</c>-qualified
+    /// when package namespaces are on, as written otherwise. With package namespaces a generated file sits in a
+    /// namespace derived from a metadata package, so a package segment can shadow a framework namespace
+    /// (<c>acme::app::system</c> derives <c>Acme.App.System</c>, and a bare <c>System.Text.Json</c> inside it
+    /// resolves there: CS0234). Every generator, and every owned copy of one, spells a framework reference
+    /// through this (or <see cref="FrameworkPrefix"/>), so the output is right as emitted; nothing rewrites it.
+    /// A <c>using</c> directive needs neither: it resolves from the global namespace.
+    /// </summary>
+    public static string Framework(GenConfig config, string name) => FrameworkPrefix(config) + name;
+
+    /// <summary>What <see cref="Framework"/> puts before a framework name: <c>"global::"</c> when package
+    /// namespaces are on, else <c>""</c>. For a site that spells several framework names in one string.</summary>
+    public static string FrameworkPrefix(GenConfig config) => config.PackageNamespacesFromMetadata ? "global::" : "";
+
     /// <summary>True when any of <paramref name="obj"/>'s own fields is a jsonb open-bag
     /// (so the generated file needs <c>using System.Text.Json;</c> for the JsonDocument type).</summary>
     public static bool RequiresSystemTextJson(MetaObject obj) =>

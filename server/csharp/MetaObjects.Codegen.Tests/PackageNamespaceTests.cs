@@ -188,7 +188,7 @@ public sealed class PackageNamespaceTests
         paths.Add(typeof(MetaObjects.Render.Extract.ExtractSchema).Assembly.Location);
         paths.Add(typeof(MetaObject).Assembly.Location);
         var comp = CSharpCompilation.Create("pkgns_" + Guid.NewGuid().ToString("N"),
-            sources.Select(f => CSharpSyntaxTree.ParseText(MetaObjects.Codegen.FrameworkQualifier.Qualify(f.Content), new CSharpParseOptions(LanguageVersion.CSharp12), path: f.Path)),
+            sources.Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12), path: f.Path)),
             paths.Where(File.Exists).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         return comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)

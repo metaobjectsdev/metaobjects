@@ -214,8 +214,8 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
             case IPAddress ip: return new(ip.ToString(), false);
 """);
                 if (durations) w.Line(DurationCase);
-                w.Text("""
-            case IEnumerable: return new(System.Text.Json.JsonSerializer.Serialize(value), false);
+                w.Text($$"""
+            case IEnumerable: return new({{CSharpNaming.FrameworkPrefix(ctx.Config)}}System.Text.Json.JsonSerializer.Serialize(value), false);
             case IFormattable f: return new(f.ToString(null, CultureInfo.InvariantCulture), false);
             default: return new(Convert.ToString(value, CultureInfo.InvariantCulture), true);
 """);

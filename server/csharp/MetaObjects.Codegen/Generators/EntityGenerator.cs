@@ -113,10 +113,19 @@ public class EntityGenerator : IGenerator
         files.Add(file);
     }
 
+    /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         ctx = ctx.Narrow(Include);
         _wire = ctx.Root.WireFormat;
+        Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         _config = ctx.Config;
         _ctx = ctx;
         CSharpNaming.RefuseDivergingPropertyHook(Name, ReportRows.WithReportRows(ctx), ctx.Config, PropertyName);
@@ -288,6 +297,48 @@ public class EntityGenerator : IGenerator
     private static string HelperFileName(string stem, string ns, IReadOnlyCollection<string> namespaces) =>
         namespaces.Count > 1 ? $"{stem}.{ns}.g.cs" : $"{stem}.g.cs";
 
+    // Whether a view-mapped class leaves out an object-typed field: a plain read-only projection
+    // leaves out every one (EF maps no owned type on a view-mapped, usually keyless, class here);
+    // a write-through read model leaves out only a flattened one.
+    private static bool SkipsViewObjectField(MetaField field, bool includeJsonbObjects) =>
+        field.SubType == FIELD_SUBTYPE_OBJECT && (!includeJsonbObjects || field.Storage == STORAGE_FLATTENED);
+
+    /// <summary>
+    /// The object-typed fields this generator leaves off a view-mapped class, one advisory line each
+    /// with its fix: every object-typed field of a read-only projection, and every flattened value
+    /// object of a write-through entity's <c>&lt;Entity&gt;View</c> read model. Empty when no entity
+    /// generator is in <paramref name="generators"/>. <c>dotnet meta verify</c> prints these once;
+    /// <c>gen</c> does not, so a clean regen prints nothing. Advisory only: the output is correct
+    /// without the field, which simply is not readable through the view class.
+    /// </summary>
+    public static IReadOnlyList<string> UnemittedObjectFields(MetaRoot root, IEnumerable<IGenerator> generators)
+    {
+        if (!generators.Any(g => g is EntityGenerator)) return [];
+        var lines = new List<string>();
+        foreach (var o in root.Objects()
+                     .Where(o => root.InScope(o) && !InstanceArtifacts.IsAbstract(o) && InstanceArtifacts.HasAnyRdbSource(o)
+                                 && !TphPlanBuilder.IsTphSubtype(o, root))
+                     .OrderBy(o => o.ResolutionKey(), StringComparer.Ordinal))
+        {
+            if (o.IsReadOnlyProjection())
+            {
+                foreach (var f in o.Fields().Where(f => SkipsViewObjectField(f, includeJsonbObjects: false)))
+                    lines.Add($"entity-generator: object-typed field \"{o.Name}.{f.Name}\" is not emitted on projection " +
+                        $"{o.Name}: a view-mapped class carries no value object here. Remove the field from the projection, " +
+                        "or read the value through its entity: a write-through entity's <Entity>View read model carries " +
+                        "a value object stored as jsonb.");
+            }
+            else if (o.IsEntity() && o.IsWriteThrough())
+            {
+                foreach (var f in o.Fields().Where(f => SkipsViewObjectField(f, includeJsonbObjects: true)))
+                    lines.Add($"entity-generator: flattened value object \"{o.Name}.{f.Name}\" is not emitted on the read model " +
+                        $"{CSharpNaming.ViewModelClassName(o)}: the replica view does not project a flattened value object. " +
+                        "Store it with @storage: jsonb to read it through the view, or read it from the table entity.");
+            }
+        }
+        return lines;
+    }
+
     // EF Core entity (table) or projection (view) class. For a write-through entity
     // (#214) this emits the WRITE half: the table-mapped, derived-FREE entity (the
     // derived origin.* fields live only on the view read model — EmitWriteThroughReadModel).
@@ -408,22 +459,16 @@ public class EntityGenerator : IGenerator
                 }
                 else if (field.SubType == FIELD_SUBTYPE_OBJECT)
                 {
-                    // Owned-type navigation only on entities; projection collection
-                    // origins are materialized elsewhere.
-                    if (isProjection)
-                    {
-                        // #214 [1] — a write-through entity's read model (includeJsonbObjects)
-                        // DOES carry its non-derived single-jsonb-column value-object columns:
-                        // reads route to the view, so the column must be present to be readable.
-                        // The DbContext registers the matching owned-VO config (OwnsOne/OwnsMany
-                        // .ToJson). A FLATTENED VO (multi-column spread) is out of scope on the
-                        // view. A plain projection keeps the original warn-and-skip.
-                        if (!includeJsonbObjects || field.Storage == STORAGE_FLATTENED)
-                        {
-                            ctx.Warn($"{Name}: skipping object-typed field \"{entity.Name}.{field.Name}\" on projection (collection materialization not emitted here).");
-                            continue;
-                        }
-                    }
+                    // Owned-type navigation only on entities.
+                    // #214 [1] — a write-through entity's read model (includeJsonbObjects)
+                    // DOES carry its non-derived single-jsonb-column value-object columns:
+                    // reads route to the view, so the column must be present to be readable.
+                    // The DbContext registers the matching owned-VO config (OwnsOne/OwnsMany
+                    // .ToJson). A FLATTENED VO (multi-column spread) is out of scope on the
+                    // view, and a plain projection carries none. The skip is reported once, by
+                    // `dotnet meta verify` (UnemittedObjectFields), never on every regen.
+                    if (isProjection && SkipsViewObjectField(field, includeJsonbObjects))
+                        continue;
                     WriteObjectNavProperty(w, entity, field, ctx);
                 }
                 else if (field.SubType == FIELD_SUBTYPE_MAP)
@@ -530,7 +575,7 @@ public class EntityGenerator : IGenerator
     protected virtual IEnumerable<string> TphDerivedTypeAttributes(MetaObject root, GenContext ctx) =>
         TphPlanBuilder.For(root, ctx.Root) is { } plan
             ? plan.Subtypes.Select(sub =>
-                $"[System.Text.Json.Serialization.JsonDerivedType(typeof({ValueObjectNames.Ref(sub.Entity, ctx.Config)}))]")
+                $"[{Fx}System.Text.Json.Serialization.JsonDerivedType(typeof({ValueObjectNames.Ref(sub.Entity, ctx.Config)}))]")
             : [];
 
     // Extension hook — class-level attributes of an adopter's own, emitted after the framework's
@@ -746,7 +791,7 @@ public class EntityGenerator : IGenerator
                 w.Line(arrColumn);
             }
             WriteArrayValidatorAttributes(w, field);
-            ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: false, _wire);
+            ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: false, _wire, Fx);
             ContractMembers.WriteDurationConverterAttribute(w, field, _wire);
             // A NON-required decimal array is nullable (no initializer) so PATCH null / an omitted
             // POST value stays a NULL column instead of failing as a required collection.
@@ -763,7 +808,7 @@ public class EntityGenerator : IGenerator
         else
             WriteNumericValidatorAttributes(w, field);
         var required = CSharpNaming.IsRequired(entity, field);
-        ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !required, _wire);
+        ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !required, _wire, Fx);
         ContractMembers.WriteDurationConverterAttribute(w, field, _wire);
         // Mirrors WriteScalarProperty's own initializer handling (its non-TPH sibling): a
         // literal-safe @default (bool/int/long/double/float/decimal/string) wins over the
@@ -1439,12 +1484,12 @@ public class EntityGenerator : IGenerator
                         return ParseIsoDurationMicros(d) is { } us ? ($"TimeSpan.FromTicks({us * 10}L)", false) : null;
                     case CrossKind.Temporal when lit is string t && temporalClr is not null:
                     {
-                        var inv = "System.Globalization.CultureInfo.InvariantCulture";
+                        var inv = $"{Fx}System.Globalization.CultureInfo.InvariantCulture";
                         return temporalClr switch
                         {
                             "DateOnly" => ($"DateOnly.Parse({CsLiteral(t)}, {inv})", false),
                             "TimeOnly" => ($"TimeOnly.Parse({CsLiteral(t)}, {inv})", false),
-                            "DateTimeOffset" => ($"DateTimeOffset.Parse({CsLiteral(t)}, {inv}, System.Globalization.DateTimeStyles.AssumeUniversal)", false),
+                            "DateTimeOffset" => ($"DateTimeOffset.Parse({CsLiteral(t)}, {inv}, {Fx}System.Globalization.DateTimeStyles.AssumeUniversal)", false),
                             "DateTime" => ($"DateTime.Parse({CsLiteral(t)}, {inv})", false),
                             _ => null,
                         };
@@ -2699,7 +2744,7 @@ public static class MetaNetValidation
                 WriteArrayValidatorAttributes(w, field);
             // EF Core 8 on SQLite materializes a primitive collection only through IList<T> (an
             // ICollection<T> property throws at query compile time), so a scalar array is an IList<T>.
-            ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: false, _wire);
+            ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: false, _wire, Fx);
             ContractMembers.WriteDurationConverterAttribute(w, field, _wire);
             // A NON-required decimal array is nullable (no initializer) so PATCH null / an omitted
             // POST value stays a NULL column instead of failing as a required collection; a
@@ -2760,7 +2805,7 @@ public static class MetaNetValidation
             ContractMembers.WriteNetConverterAttribute(w, field);
         // ADR-0019 Amendment 1: a decimal crosses JSON as a canonical string. Attached per
         // property (not through host JsonSerializerOptions) so no host configuration drops it.
-        ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !ScalarIsNonNull(owner, field), _wire);
+        ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !ScalarIsNonNull(owner, field), _wire, Fx);
         // field.duration: a TimeSpan crosses JSON as its canonical ISO-8601 string, never as
         // System.Text.Json's own "01:30:00".
         ContractMembers.WriteDurationConverterAttribute(w, field, _wire);
