@@ -260,9 +260,26 @@ function filesUnder(dir: string): string[] {
  * `import("…").Type`, and a dynamic `import("…")`, which is counted as the module it names.
  */
 function outsideEngineSurface(files: readonly string[]): string[] {
-  const sources = files.filter((f) => /\.tsx?$/.test(f));
-  const program = ts.createProgram({ rootNames: sources, options: COMPILER_OPTIONS });
+  return engineSurfaceScanner(files)(files);
+}
+
+/**
+ * One compiler program over `files`, and the scan of any subset of them against it. The
+ * program is the expensive part — it loads and binds the codegen packages every owned copy
+ * imports — so the depth check builds one for all the copies and scans each copy's files
+ * through it, rather than one program per copy (30-odd full loads of the same packages,
+ * which is what outran the test's limit on a busy machine). Each copy lives in its own
+ * directory, so no file of one is a file of another, and a binding resolves to the same
+ * declaration whichever program holds it.
+ */
+function engineSurfaceScanner(files: readonly string[]): (subset: readonly string[]) => string[] {
+  const isSource = (f: string): boolean => /\.tsx?$/.test(f);
+  const program = ts.createProgram({ rootNames: files.filter(isSource), options: COMPILER_OPTIONS });
   const checker = program.getTypeChecker();
+  return (subset) => scanImports(program, checker, subset.filter(isSource));
+}
+
+function scanImports(program: ts.Program, checker: ts.TypeChecker, sources: readonly string[]): string[] {
   const outside = new Set<string>();
 
   const recordFile = (fileName: string): void => {
@@ -462,8 +479,9 @@ describe("eject contract — depth", () => {
   test("an owned copy imports only the engine surface", () => {
     const waiting = pending("depth");
     const problems: string[] = [];
+    const scan = engineSurfaceScanner([...owned.values()].flatMap((copy) => copy.files));
     for (const [name, copy] of owned) {
-      const actual = outsideEngineSurface(copy.files);
+      const actual = scan(copy.files);
       const expected = (waiting.get(name) ?? []).flatMap((p) => p.outside ?? []).sort();
       if (JSON.stringify(actual) === JSON.stringify(expected)) continue;
       if (expected.length === 0) {

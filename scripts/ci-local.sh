@@ -396,7 +396,7 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
   scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
-    && scripts/test-ci-lane-memory.sh
+    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh
 }
 
 # ── the no-magic-physical-names gate is wired in all five ports ───────────────
@@ -1518,6 +1518,7 @@ kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c";
 ci_cleanup() {
   local p; for p in "${LANE_PID[@]:-}"; do [ -n "$p" ] && kill -0 "$p" 2>/dev/null && kill_tree "$p"; done
   stop_pg_sidecar
+  [ -n "${CI_CLAIM:-}" ] && rm -f "$CI_CLAIM"
   rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"}
 }
 trap ci_cleanup EXIT
@@ -1793,6 +1794,51 @@ if [ "${MO_CI_LIST_ONLY:-0}" = "1" ]; then
   use_pg_sidecar() { :; }
   echo "Steps that would run:"
 fi
+
+# ── One run per checkout ──────────────────────────────────────────────────────
+# Two runs in ONE checkout share every build directory a lane writes, and each corrupts the
+# other: `mvn clean verify` in server/java deletes the classes the other run's tests are
+# loading (NoClassDefFoundError across the metadata module), and the Rust codegen tests in
+# both build their generated crates into server/rust/target, where cargo takes one run's
+# build of a crate for the other's (the api_contract `rules` probe answering 404 on a route
+# its model declares). Found 2026-12-01, when two --affected runs started in the same second
+# in one gate worktree: java-reactor and conformance: rust went red, and each was green run
+# alone, so it read as a flake under load. A run therefore claims its checkout, and a second
+# one refuses, naming the first, instead of running beside it.
+#
+# The claim is a file in this worktree's own git directory (every worktree has its own, so
+# sibling worktrees never contend) holding the claiming run's pid and that process's start
+# time, written whole and linked into place in one step, so a second run never reads a
+# half-written claim. A claim whose process is gone, or whose pid now belongs to a process
+# that started at another time, is left over from a run that was killed, and is replaced.
+# MO_CI_LIST_ONLY runs nothing and claims nothing. ci_cleanup releases the claim.
+ci_proc_start() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
+CI_CLAIM=""
+claim_checkout() {
+  local gitdir file mine holder hpid hstart _try
+  gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  file="$gitdir/mo-ci-local.claim"
+  mine="$file.$$"   # beside the claim: a hard link cannot cross filesystems
+  printf '%s %s\n' "$$" "$(ci_proc_start "$$")" > "$mine" || return 0
+  for _try in 1 2; do
+    if ln "$mine" "$file" 2>/dev/null; then rm -f "$mine"; CI_CLAIM="$file"; return 0; fi
+    holder="$(cat "$file" 2>/dev/null)"
+    hpid="${holder%% *}"; hstart="${holder#* }"
+    if [ -n "$hpid" ] && [ -n "$hstart" ] && [ "$(ci_proc_start "$hpid")" = "$hstart" ]; then
+      echo "" >&2
+      echo "✖ another scripts/ci-local.sh run (pid $hpid, started $hstart) is using this checkout." >&2
+      echo "  Two runs in one checkout rebuild the same server/java and server/rust trees under" >&2
+      echo "  each other and fail each other's lanes. Wait for that run to finish, or stop it." >&2
+      rm -f "$mine"
+      exit 2
+    fi
+    rm -f "$file"   # left by a run that is gone
+  done
+  rm -f "$mine"
+  echo "✖ could not claim this checkout for the run ($file)" >&2
+  exit 2
+}
+[ "${MO_CI_LIST_ONLY:-0}" = "1" ] || claim_checkout
 
 # ── Step invocations ──────────────────────────────────────────────────────────
 run_or_list_lanes() {
