@@ -34,6 +34,14 @@ public class NamesGenerator : PerEntityGenerator
     public override string Name => "names";
 
     /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
+    /// <summary>
     /// Pass 1 — every matched object that participates in the database (#248). Pass 2 — the
     /// abstract bases those participants EXTEND, each carrying the columns it declares so a
     /// child states them once rather than restating its parent's.
@@ -42,14 +50,6 @@ public class NamesGenerator : PerEntityGenerator
     /// extends — an <c>object.value</c>, say — is not reached, so it acquires no artifact
     /// and no phantom participation.</para>
     /// </summary>
-    /// <summary>
-    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
-    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
-    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
-    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
-    /// </summary>
-    protected string Fx { get; set; } = "";
-
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         Fx = CSharpNaming.FrameworkPrefix(ctx.Config);

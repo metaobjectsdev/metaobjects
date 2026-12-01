@@ -66,8 +66,6 @@ public class FilterAllowlistGenerator : PerEntityGenerator
                     && InstanceArtifacts.EmitsInstanceArtifacts(entity))
                 || InstanceArtifacts.IsSourcelessEntity(entity);
 
-    // FR-044 — a served report joins the set as its ROW MODEL (ReportRows), whose derived
-    // fields are what the allowlist lists; a raw report node in the entity set is dropped.
     /// <summary>
     /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
     /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
@@ -76,6 +74,8 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// </summary>
     protected string Fx { get; set; } = "";
 
+    // FR-044 — a served report joins the set as its ROW MODEL (ReportRows), whose derived
+    // fields are what the allowlist lists; a raw report node in the entity set is dropped.
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
