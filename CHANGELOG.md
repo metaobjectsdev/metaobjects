@@ -3598,6 +3598,17 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 
 ### Fixed
 
+- **TypeScript: a literal compared with an enum is written as the stored value.** A view over an
+  `@intValueMap` enum wrote `= 'Unknown'` against an integer column when the enum sat behind a
+  computed operand (`coalesce`, `nullif`, `greatest`, `least`, a `case` result) as well as a bare
+  field. The emitter now writes the mapped integer (or the `@stringValueMap` string) on every
+  operand that yields an enum.
+- **C#: a parameter or argument list has no trailing comma.** A broken `Piece.Args` list ends
+  with its last item and no comma whatever `trailingComma` says; a broken `Piece.List` keeps its
+  trailing comma, which C# accepts in an initializer or collection expression.
+- **C#: `CsWriter.Braced("")` writes the lone `{` of an anonymous block.** An empty head used to
+  write a blank line, because `Line("")` requests one.
+
 - **TypeScript: the service, queries and CRUD-route generators no longer import an entity module
   nobody wrote.** When the filter of `serviceFile()`, `serviceRoutesFile()`,
   `serviceRoutesHonoFile()`, `queriesFile()`, `routesFile()` or `routesFileHono()` admitted an
