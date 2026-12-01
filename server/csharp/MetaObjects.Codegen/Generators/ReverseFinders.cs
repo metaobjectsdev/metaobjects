@@ -129,7 +129,7 @@ public static class ReverseFinderBuilder
         var ns = ValueObjectNames.CompanionNamespace(entity, ctx.Config);
         var rowName = rowTypeOverride ?? cls;                          // #214 write-through → <Entity>View
         var rowType = ctx.Config.PackageNamespacesFromMetadata ? ValueObjectNames.Global(entityNs, rowName) : rowName;
-        var sys = ctx.Config.PackageNamespacesFromMetadata ? "global::" : "";
+        var sys = CSharpNaming.FrameworkPrefix(ctx.Config);
         var queriesCls = CSharpNaming.QueriesClassName(entity);
         var dbSet = readDbSetOverride ?? CSharpNaming.DbSetName(entity); // #214 write-through → <Entity>Views
 

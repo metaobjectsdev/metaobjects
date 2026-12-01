@@ -1,29 +1,85 @@
 // With package namespaces on, a generated file sits in a namespace derived from a metadata package,
 // so a package segment can shadow a framework namespace (`acme::app::system` derives `Acme.App.System`,
-// and a bare `System.Text.Json` inside it resolves into that namespace: CS0234). The runner therefore
-// spells every framework reference in a generated C# file `global::`-qualified.
+// and a bare `System.Text.Json` inside `Acme.App` resolves into that namespace: CS0234). Every generator
+// therefore spells a framework reference through CSharpNaming.Framework / FrameworkPrefix, so its output
+// is right as written (ADR-0063: the writer owns the text; nothing rewrites it afterwards).
 //
-// Only code is touched. The file is read with a small C# lexer, so line and block comments, regular,
-// verbatim, interpolated and raw string literals and char literals are copied through unchanged; the
-// holes of a regular or verbatim interpolated string are code and are qualified. A using, global using,
-// namespace or preprocessor line is left alone.
+// This is the check that stays behind: the runner names a file that still writes a BARE framework
+// reference where a generated namespace actually shadows it, which is an owned generator written before
+// the prefix, or a reference spelled by hand. It finds the references with a small C# lexer, so line and
+// block comments, regular, verbatim, interpolated and raw string literals and char literals are not
+// code; the holes of a regular or verbatim interpolated string are. A using, global using, namespace
+// or preprocessor line is not a reference: it resolves from the global namespace.
 
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MetaObjects.Codegen;
 
-/// <summary>Qualifies <c>System.</c> / <c>Microsoft.</c> references in generated C# with <c>global::</c>.</summary>
+/// <summary>Finds bare <c>System.</c> / <c>Microsoft.</c> references in generated C#, and the ones a
+/// generated namespace shadows.</summary>
 public static class FrameworkQualifier
 {
-    /// <summary><paramref name="file"/> with its framework references qualified, when
-    /// <paramref name="config"/> has package namespaces on and the file is C# source; else unchanged.</summary>
-    public static EmittedFile Apply(GenConfig config, EmittedFile file)
+    private static readonly Regex NamespaceDecl = new(@"^[ \t]*namespace[ \t]+([A-Za-z_][\w.]*)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// One warning per generated C# file that writes a bare framework reference a generated namespace
+    /// shadows: a namespace of the run with a <c>System</c> or <c>Microsoft</c> segment whose parent
+    /// encloses the file's namespace. Nothing when no namespace of the run has such a segment, so a
+    /// bare reference that still compiles is never reported.
+    /// </summary>
+    public static IReadOnlyList<string> ShadowWarnings(IEnumerable<(string Generator, string Path, string Content)> files)
     {
-        if (!config.PackageNamespacesFromMetadata || !file.Path.EndsWith(".cs", StringComparison.Ordinal)) return file;
-        return file with { Content = Qualify(file.Content) };
+        var cs = files.Where(f => f.Path.EndsWith(".cs", StringComparison.Ordinal)).ToList();
+        // Each shadowing namespace's parent, by the framework root it shadows.
+        var shadows = new List<(string Parent, string Root)>();
+        foreach (var ns in cs.SelectMany(f => NamespaceDecl.Matches(f.Content).Select(m => m.Groups[1].Value)).Distinct(StringComparer.Ordinal))
+        {
+            var segs = ns.Split('.');
+            for (var k = 1; k < segs.Length; k++)
+                if (segs[k] is "System" or "Microsoft")
+                    shadows.Add((string.Join('.', segs[..k]), segs[k]));
+        }
+        if (shadows.Count == 0) return [];
+        var warnings = new List<string>();
+        foreach (var f in cs)
+        {
+            var spaces = NamespaceDecl.Matches(f.Content).Select(m => m.Groups[1].Value).ToList();
+            var roots = shadows
+                .Where(sh => spaces.Any(ns => ns == sh.Parent || ns.StartsWith(sh.Parent + ".", StringComparison.Ordinal)))
+                .Select(sh => sh.Root).ToHashSet(StringComparer.Ordinal);
+            if (roots.Count == 0) continue;
+            var bare = BareReferences(f.Content).Where(r => roots.Contains(r.Root)).ToList();
+            if (bare.Count == 0) continue;
+            var first = bare[0];
+            warnings.Add(
+                $"{f.Generator}: {f.Path}:{first.Line} writes a bare framework reference ({first.Root}.…) " +
+                $"that a generated namespace shadows{(bare.Count > 1 ? $" ({bare.Count} in the file)" : "")}; " +
+                "it will not compile (CS0234). Spell it through CSharpNaming.Framework(config, name) or the " +
+                "generator's Fx prefix, or write global::.");
+        }
+        return warnings;
     }
 
-    /// <summary>The lexer behind <see cref="Apply"/>, over a whole C# source text.</summary>
+    /// <summary>Each bare framework reference in code in <paramref name="src"/>: its 1-based line and
+    /// its root (<c>System</c> or <c>Microsoft</c>).</summary>
+    public static IReadOnlyList<(int Line, string Root)> BareReferences(string src)
+    {
+        var q = Qualify(src);
+        var hits = new List<(int, string)>();
+        int i = 0, k = 0, line = 1;
+        while (i < src.Length)
+        {
+            if (k < q.Length && q[k] == src[i]) { if (src[i] == '\n') line++; i++; k++; continue; }
+            // Qualify only ever inserts "global::" before a reference.
+            hits.Add((line, src[i] == 'S' ? "System" : "Microsoft"));
+            k += "global::".Length;
+        }
+        return hits;
+    }
+
+    /// <summary><paramref name="src"/> with every bare framework reference in code <c>global::</c>-qualified:
+    /// the lexer <see cref="BareReferences"/> reads with.</summary>
     public static string Qualify(string src)
     {
         var sb = new StringBuilder(src.Length + 256);

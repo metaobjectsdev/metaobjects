@@ -354,7 +354,7 @@ public static class CodegenCli
         return File.Exists(Path.Combine(projectRoot, TemplateSpecFileName)) ? TemplateSpecFileName : null;
     }
 
-    private static IGenerator Unwrapped(IGenerator g) => g is HandEditsGenerator h ? h.Inner : g;
+    private static IGenerator Unwrapped(IGenerator g) => g.Unwrap();
 
     /// <summary>Read every declared template spec once, so a missing or malformed file is a clean
     /// error before anything is written. <c>null</c> when they all read.</summary>
@@ -1096,6 +1096,10 @@ public static class CodegenCli
         // Advisory, on every path below: the committed output imports the helper runtime package
         // its project may not reference (1.3.0 moved it out of MetaObjects.Codegen).
         foreach (var w in HelperRuntimeReference.ForRun(config, suite, projectRoot))
+            Console.Error.WriteLine($"  warning: {w}");
+        // Advisory: object-typed fields the entity generator leaves off a view-mapped class. Said here,
+        // once per verify, rather than on every gen.
+        foreach (var w in Generators.EntityGenerator.UnemittedObjectFields(load.Root, suite.Select(Unwrapped)))
             Console.Error.WriteLine($"  warning: {w}");
         // ADR-0064: locally, an unchanged key and output that still hashes to what gen recorded answer
         // "no drift" without rendering. CI and --full always render.

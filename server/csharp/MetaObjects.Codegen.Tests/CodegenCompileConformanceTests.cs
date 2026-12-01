@@ -109,7 +109,7 @@ public class CodegenCompileConformanceTests
 
     /// <summary>The same selections under the opt-in package layout, with the corpus package bound to
     /// a namespace that has a <c>System</c> segment: a bare <c>System.*</c> reference in a file in
-    /// it resolves into that namespace, which is what the runner's framework qualification exists for.</summary>
+    /// it resolves into that namespace, which is why every generator writes its framework references through CSharpNaming.FrameworkPrefix.</summary>
     public static TheoryData<string, bool> PackageSelections => new()
     {
         { "entity,db-context,filter-allowlist,callable,names", true },
@@ -176,7 +176,7 @@ public class CodegenCompileConformanceTests
         }
 
         // The runner's post-pass: every file goes through it before it is written.
-        var files = generators.SelectMany(g => g.Generate(ctx)).Select(f => FrameworkQualifier.Apply(ctx.Config, f)).ToList();
+        var files = generators.SelectMany(g => g.Generate(ctx)).ToList();
         Assert.True(files.Count > 0, $"selection '{selection}' generated no files at all");
 
         // FR-044 — every view-backed report of the corpus (twenty-five today) generates a keyless

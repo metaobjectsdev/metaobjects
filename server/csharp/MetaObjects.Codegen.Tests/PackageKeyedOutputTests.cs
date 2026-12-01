@@ -137,7 +137,7 @@ public sealed class PackageKeyedOutputTests
         Assert.Contains("crm/billing/InvoiceQueries.g.cs", files.Select(f => f.Path));
 
         // The runner's post-pass is part of the output the adopter builds.
-        var sources = files.Select(f => (f.Path, Content: FrameworkQualifier.Apply(Ctx(root, true).Config, f).Content)).ToList();
+        var sources = files.Select(f => (f.Path, f.Content)).ToList();
         var errors = CompileErrors(sources);
         Assert.True(errors.Count == 0, string.Join("\n", errors.Take(15)));
     }
@@ -208,7 +208,7 @@ public sealed class PackageKeyedOutputTests
             { "field.int": { "name": "quantity", "@required": true, "@default": 3 } } ] } } ] } }
         """);
         var ctx = Ctx(root, package: true);
-        var files = Run(ctx).Select(f => FrameworkQualifier.Apply(ctx.Config, f)).ToList();
+        var files = Run(ctx).ToList();
         Assert.Contains("crm/sub/BridgeAuth.g.cs", files.Select(f => f.Path));
         var errors = CompileErrors(files.Select(f => (f.Path, f.Content)));
         Assert.True(errors.Count == 0, string.Join("\n", errors.Take(15)));

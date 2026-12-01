@@ -77,7 +77,8 @@ public static class ContractMembers
     // closed type the property has (decimal, decimal?, IList<decimal>). Under the default
     // `wire.decimals: native` (ADR-0019 Amendment 2) it writes what System.Text.Json writes, a
     // JSON number, and keeps only the input rules; `string` writes the canonical string.
-    public static void WriteDecimalConverterAttribute(CsWriter w, MetaField field, bool nullable, WireFormat wire)
+    // `fx` is the run's framework prefix (CSharpNaming.FrameworkPrefix).
+    public static void WriteDecimalConverterAttribute(CsWriter w, MetaField field, bool nullable, WireFormat wire, string fx = "")
     {
         if (!IsDecimalWireField(field)) return;
         if (wire.Decimals == DecimalWireForm.Native)
@@ -95,7 +96,7 @@ public static class ContractMembers
         }
         var converter = field.ResolvedIsArray() ? "DecimalListJsonConverter"
             : nullable ? "NullableDecimalJsonConverter" : "DecimalJsonConverter";
-        w.Line($"[System.Text.Json.Serialization.JsonConverter(typeof(DecimalWire.{converter}))]");
+        w.Line($"[{fx}System.Text.Json.Serialization.JsonConverter(typeof(DecimalWire.{converter}))]");
     }
 
     // String length + pattern DataAnnotations for a string scalar, combining the field

@@ -220,7 +220,7 @@ public class ContractTypesGenerator : PerEntityGenerator
                 ContractMembers.WriteNumericValidatorAttributes(w, field);
                 if (mustSend && !CSharpNaming.IsValueType(ElementType(field))) w.Line("[Required]");
             }
-            ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !mustSend, wire);
+            ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !mustSend, wire, CSharpNaming.FrameworkPrefix(ctx.Config));
             ContractMembers.WriteDurationConverterAttribute(w, field, wire);
             ContractMembers.WriteNetConverterAttribute(w, field);
         }

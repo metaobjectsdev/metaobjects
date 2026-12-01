@@ -89,11 +89,20 @@ public class RoutesGenerator : PerEntityGenerator
     // emits NO standalone routes file (the base mounts polymorphic + per-subtype CRUD).
     // The subtype skip needs the root, which Filter doesn't receive, so it is applied
     // here where the GenContext is in scope.
+    /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
     // FR-044 — a served report joins the set as its ROW MODEL (ReportRows): a keyless,
     // projection-shaped object, so GenerateStandardRoutes emits the list GET and the POST
     // refusal and nothing else. A raw report node in the entity set is dropped.
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
+        Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         var served = ReportRows.WithReportRows(ctx.Narrow(Include))
             .Where(e => AppliesTo(e, ctx.Root))
             .ToList();
@@ -366,7 +375,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         // Refuse to start when the host's serializer contract cannot be read to strip a credential.
         if (p.Credentials.Count > 0)
-            w.Line($"SerializerKeys.EnsureContract(app.ServiceProvider, new System.Type[] {{ typeof({p.ReadCls}) }}, {NamesLiteral(p.Credentials)});");
+            w.Line($"SerializerKeys.EnsureContract(app.ServiceProvider, new {Fx}System.Type[] {{ typeof({p.ReadCls}) }}, {NamesLiteral(p.Credentials)});");
         WriteDecimalRangeGroup(w);
 
         WriteListRoute(w, p);
@@ -449,7 +458,7 @@ public class RoutesGenerator : PerEntityGenerator
         var fm = FilterMapArg($"{cls}FilterAllowlist", p.Entity, p.Ctx.Config);
         WriteListQuery(w, readCls, $"{cls}FilterAllowlist", fm, "SortRules",
             p.SqliteSort
-                ? $"ApplySort{cls}(q, __sortProp, desc, db.Database.ProviderName?.Contains(\"Sqlite\", System.StringComparison.OrdinalIgnoreCase) == true)"
+                ? $"ApplySort{cls}(q, __sortProp, desc, db.Database.ProviderName?.Contains(\"Sqlite\", {Fx}System.StringComparison.OrdinalIgnoreCase) == true)"
                 : $"ApplySort{cls}(q, __sortProp, desc)");
         w.Blank();
         if (p.IsReport)
@@ -465,7 +474,7 @@ public class RoutesGenerator : PerEntityGenerator
         }
         w.Blank();
         w.Line("// withCount=1 → { rows, total } envelope; otherwise bare row array.");
-        w.Line("var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", System.StringComparison.OrdinalIgnoreCase));");
+        w.Line($"var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", {Fx}System.StringComparison.OrdinalIgnoreCase));");
         if (export is null)
             w.Line($"if (!withCount) return {OkResult("rows", credentials)};");
         else
@@ -536,22 +545,22 @@ public class RoutesGenerator : PerEntityGenerator
         // is a 400. The per-key merge (shared with the TPH per-subtype handler) is
         // emitted by WritePartialMergeLoop.
         w.Blank();
-        w.Line("async System.Threading.Tasks.Task<IResult> Update" + cls + "(HttpContext http, " + p.ContextType + " db)");
+        w.Line($"async {Fx}System.Threading.Tasks.Task<IResult> Update" + cls + "(HttpContext http, " + p.ContextType + " db)");
         w.Open("{");
         WriteReadId(w, p.PkType!);
         w.Line("var existing = await db." + dbSet + ".FindAsync(id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
-        w.Line("System.Text.Json.JsonDocument body;");
-        w.Line("try { body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }");
-        w.Line("catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }");
+        w.Line($"{Fx}System.Text.Json.JsonDocument body;");
+        w.Line($"try {{ body = await {Fx}System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }}");
+        w.Line($"catch ({Fx}System.Text.Json.JsonException) {{ return RouteErrors.InvalidJson(); }}");
         w.Line("using var bodyScope = body;");
-        w.Line("if (body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();");
+        w.Line($"if (body.RootElement.ValueKind != {Fx}System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();");
         WriteUnknownFieldsCheck(w, ctx.Root, "body");
         w.Line("// Deserialize each value with the app's CONFIGURED JSON options, not defaults —");
         w.Line("// a field.timestamp binds to DateTimeOffset via a custom converter registered on");
         w.Line("// ConfigureHttpJsonOptions, and default options cannot read the wire format, throwing 500.");
-        w.Line("var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)");
-        using (w.Hanging()) w.Line("http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
+        w.Line($"var jsonOpts = (({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>)");
+        using (w.Hanging()) w.Line($"http.RequestServices.GetService(typeof({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
         using (w.Hanging()) w.Line(".Value.SerializerOptions;");
         w.Line("var entry = db.Entry(existing);");
         WriteUpdateAutoSet(w, p.AutoSetFields);
@@ -758,7 +767,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (p.BaseCredentials.Count > 0)
         {
             var credTypes = new[] { baseCls }.Concat(tph.Subtypes.Select(st => ValueObjectNames.TypeRef(st.Entity, ctx.Root, ctx.Config, ValueObjectNames.Namespace(baseEntity, ctx.Config))));
-            w.Line($"SerializerKeys.EnsureContract(app.ServiceProvider, new System.Type[] {{ {string.Join(", ", credTypes.Select(t => $"typeof({t})"))} }}, {NamesLiteral(p.BaseCredentials)});");
+            w.Line($"SerializerKeys.EnsureContract(app.ServiceProvider, new {Fx}System.Type[] {{ {string.Join(", ", credTypes.Select(t => $"typeof({t})"))} }}, {NamesLiteral(p.BaseCredentials)});");
         }
         WriteDecimalRangeGroup(w);
 
@@ -814,7 +823,7 @@ public class RoutesGenerator : PerEntityGenerator
         WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "ApplySort(q, __sortProp, desc)");
         WriteListPage(w, ctx.Root.Api.Pagination);
         w.Line("var rows = await q.ToListAsync();");
-        w.Line("var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", System.StringComparison.OrdinalIgnoreCase));");
+        w.Line($"var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", {Fx}System.StringComparison.OrdinalIgnoreCase));");
         w.Line($"if (!withCount) return {OkResult("rows", p.BaseCredentials)};");
         w.Line($"var total = await EfCoreFilterDispatch.Apply(db.{dbSet}.AsNoTracking(), listQuery, {baseCls}FilterAllowlist.Rules{fmB}).CountAsync();");
         w.Line($"return {OkResult("new { rows, total }", p.BaseCredentials, envelope: true)};");
@@ -968,8 +977,9 @@ public class RoutesGenerator : PerEntityGenerator
         new[] { CSharpNaming.PropertyName(f, config), f.Name }.Distinct(StringComparer.OrdinalIgnoreCase);
 
     // `string.Equals(prop.Name, "a", ...) || string.Equals(prop.Name, "b", ...)` over the keys.
-    protected static string KeyMatch(IEnumerable<string> keys) =>
-        string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{k}\", System.StringComparison.OrdinalIgnoreCase)"));
+    // `fx` is the run's framework prefix (CSharpNaming.FrameworkPrefix).
+    protected static string KeyMatch(IEnumerable<string> keys, string fx = "") =>
+        string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{k}\", {fx}System.StringComparison.OrdinalIgnoreCase)"));
 
     // The sort rules (case-insensitive) a list route hands ListQueryParser: each key gives the CLR property to
     // sort on and the field's DECLARED @sortableDefaultOrder. The keys are the property names (the field name
@@ -979,7 +989,7 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config)
     {
         var pairs = fields.Select(f => (Field: f.Name, Prop: CSharpNaming.PropertyName(f, config), Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string)).ToList();
-        w.Line($"private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new(System.StringComparer.OrdinalIgnoreCase)");
+        w.Line($"private static readonly {Fx}System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new({Fx}System.StringComparer.OrdinalIgnoreCase)");
         w.Open("{");
         // Property names first, so a field name that spells another field's property never shadows it.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1036,12 +1046,12 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("private readonly string? _location;");
         w.Line("public CredentialOmittingResult(object value, string[] names, bool envelope = false, int status = 200, string? location = null)");
         w.Line("{ _value = value; _names = names; _envelope = envelope; _status = status; _location = location; }");
-        w.Line("public async System.Threading.Tasks.Task ExecuteAsync(HttpContext http)");
+        w.Line($"public async {Fx}System.Threading.Tasks.Task ExecuteAsync(HttpContext http)");
         w.Open("{");
-        w.Line("var opts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)");
-        using (w.Hanging()) w.Line("http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
+        w.Line($"var opts = (({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>)");
+        using (w.Hanging()) w.Line($"http.RequestServices.GetService(typeof({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
         using (w.Hanging()) w.Line(".Value.SerializerOptions;");
-        w.Line("var node = System.Text.Json.JsonSerializer.SerializeToNode(_value, _value.GetType(), opts);");
+        w.Line($"var node = {Fx}System.Text.Json.JsonSerializer.SerializeToNode(_value, _value.GetType(), opts);");
         w.Line("// The keys are the serializer's own for these properties and the envelope's rows (naming policy, rename, attribute), never guessed from names.");
         w.Line("SerializerKeys.StripBody(node, _value, _envelope, opts, _names);");
         w.Line("http.Response.StatusCode = _status;");
@@ -1057,7 +1067,7 @@ public class RoutesGenerator : PerEntityGenerator
         foreach (var f in entity.Fields())
         {
             if (f.AutoSet is not (AUTO_SET_ON_CREATE or AUTO_SET_ON_UPDATE)) continue;
-            if (NowExprFor(f) is not { } now) continue;   // non-temporal @autoSet — skip
+            if (NowExprFor(f, CSharpNaming.FrameworkPrefix(config)) is not { } now) continue;   // non-temporal @autoSet — skip
             list.Add(new AutoSetField(
                 Nav: CSharpNaming.PropertyName(f, config),
                 NowExpr: now,
@@ -1070,13 +1080,14 @@ public class RoutesGenerator : PerEntityGenerator
     // (ADR-0036 Wave 2: field.timestamp is DateTimeOffset, or DateTime under @localTime;
     // field.date → DateOnly; field.time → TimeOnly). Fully qualified so no extra using is
     // needed. Returns null for a non-temporal field.
-    protected static string? NowExprFor(MetaField field) =>
+    // `fx` is the run's framework prefix (CSharpNaming.FrameworkPrefix).
+    protected static string? NowExprFor(MetaField field, string fx = "") =>
         CSharpNaming.ScalarForField(field) switch
         {
-            "DateTimeOffset" => "System.DateTimeOffset.UtcNow",
-            "DateTime"       => "System.DateTime.Now",           // @localTime: naive wall-clock
-            "DateOnly"       => "System.DateOnly.FromDateTime(System.DateTime.UtcNow)",
-            "TimeOnly"       => "System.TimeOnly.FromDateTime(System.DateTime.UtcNow)",
+            "DateTimeOffset" => $"{fx}System.DateTimeOffset.UtcNow",
+            "DateTime"       => $"{fx}System.DateTime.Now",           // @localTime: naive wall-clock
+            "DateOnly"       => $"{fx}System.DateOnly.FromDateTime({fx}System.DateTime.UtcNow)",
+            "TimeOnly"       => $"{fx}System.TimeOnly.FromDateTime({fx}System.DateTime.UtcNow)",
             _                => null,
         };
 
@@ -1107,6 +1118,7 @@ public class RoutesGenerator : PerEntityGenerator
 
     protected static List<MapVoField> MapValueObjectFields(MetaObject entity, MetaRoot root, GenConfig config)
     {
+        var Fx = CSharpNaming.FrameworkPrefix(config);
         var list = new List<MapVoField>();
         foreach (var f in entity.Fields())
         {
@@ -1117,13 +1129,14 @@ public class RoutesGenerator : PerEntityGenerator
             list.Add(new MapVoField(
                 WireKeys: WireKeys(f, config), WireName: f.Name,
                 Nav: CSharpNaming.PropertyName(f, config),
-                DeserType: $"System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>"));
+                DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>"));
         }
         return list;
     }
 
     protected static List<VoField> ValueObjectFields(MetaObject entity, MetaRoot root, ColumnNamingStrategy strategy, bool includeNames, GenConfig config)
     {
+        var Fx = CSharpNaming.FrameworkPrefix(config);
         var list = new List<VoField>();
         foreach (var f in entity.Fields())
         {
@@ -1136,7 +1149,7 @@ public class RoutesGenerator : PerEntityGenerator
             list.Add(new VoField(
                 WireKeys: WireKeys(f, config), WireName: f.Name,
                 Nav: CSharpNaming.PropertyName(f, config),
-                DeserType: isArray ? $"System.Collections.Generic.List<{voType}>" : voType,
+                DeserType: isArray ? $"{Fx}System.Collections.Generic.List<{voType}>" : voType,
                 JsonColumnRef: CSharpNaming.ColumnRef(entity, f, strategy, includeNames, config),
                 IsArray: isArray,
                 Required: f.IsRequired));
@@ -1162,7 +1175,7 @@ public class RoutesGenerator : PerEntityGenerator
         var names = objects.SelectMany(o => o.Fields()).Select(f => f.Name)
             .Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
         w.Line("// api.unknownFields: reject — the declared field names (wire spelling); any other body key is a 400.");
-        w.Line("private static readonly System.Collections.Generic.HashSet<string> " + KnownFieldsConst + " = new(System.StringComparer.Ordinal)");
+        w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> " + KnownFieldsConst + $" = new({Fx}System.StringComparer.Ordinal)");
         w.Open("{");
         foreach (var n in names) w.Line($"\"{n}\",");
         w.Close("};");
@@ -1197,10 +1210,10 @@ public class RoutesGenerator : PerEntityGenerator
     // sets no block; with the block, a limit above maxLimit is 400 limit_too_large, and without it there is no
     // maximum. `limit=0` is a page of zero rows, as every other port serves it, not "no limit".
     // The parsed ?offset, skipped (an offset is at most 2^53 - 1; EF's Skip takes an int).
-    private static void WriteSkip(CsWriter w)
+    private void WriteSkip(CsWriter w)
     {
         w.Line("if (listQuery.Offset is { } __offset && __offset > 0)");
-        using (w.Hanging()) w.Line("q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));");
+        using (w.Hanging()) w.Line($"q = q.Skip((int){Fx}System.Math.Min(__offset, int.MaxValue));");
     }
 
     protected virtual void WriteListPage(CsWriter w, ApiPagination? page)
@@ -1216,7 +1229,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         if (page is not null)
             w.Line($"if (__limit > {page.MaxLimit}) return Results.BadRequest(new {{ error = \"limit_too_large\", maxLimit = {page.MaxLimit} }});");
-        w.Line("__take = (int)System.Math.Min(__limit, int.MaxValue);");
+        w.Line($"__take = (int){Fx}System.Math.Min(__limit, int.MaxValue);");
         w.Close("}");
         w.Line("q = q.Take(__take);");
     }
@@ -1259,11 +1272,11 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"app.MapPost(prefix + \"{mapPath}\", async (HttpContext http, {ctxType} db) =>");
         w.Open("{");
         WriteJsonOptsLocal(w);
-        w.Line("System.Text.Json.JsonDocument __body;");
-        w.Line("try { __body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }");
-        w.Line("catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }");
+        w.Line($"{Fx}System.Text.Json.JsonDocument __body;");
+        w.Line($"try {{ __body = await {Fx}System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }}");
+        w.Line($"catch ({Fx}System.Text.Json.JsonException) {{ return RouteErrors.InvalidJson(); }}");
         w.Line("using var __bodyScope = __body;");
-        w.Line("if (__body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)");
+        w.Line($"if (__body.RootElement.ValueKind != {Fx}System.Text.Json.JsonValueKind.Object)");
         using (w.Hanging()) w.Line("return ValidationIssues.Unreadable();");
         if (root is not null) WriteUnknownFieldsCheck(w, root, "__body");
         w.Line("var __issues = new ValidationIssues();");
@@ -1272,17 +1285,17 @@ public class RoutesGenerator : PerEntityGenerator
         // so a camelCase wire key ("createdAt") matches its PascalCase property ("CreatedAt").
         if (requiredKeys.Count > 0)
         {
-            w.Line("var __present = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);");
+            w.Line($"var __present = new {Fx}System.Collections.Generic.HashSet<string>({Fx}System.StringComparer.OrdinalIgnoreCase);");
             w.Line("foreach (var __p in __body.RootElement.EnumerateObject())");
-            using (w.Hanging()) w.Line("if (__p.Value.ValueKind != System.Text.Json.JsonValueKind.Null) __present.Add(__p.Name);");
+            using (w.Hanging()) w.Line($"if (__p.Value.ValueKind != {Fx}System.Text.Json.JsonValueKind.Null) __present.Add(__p.Name);");
             w.Line("foreach (var __req in new[] { " + string.Join(", ", requiredKeys.Select(k => "\"" + k + "\"")) + " })");
             using (w.Hanging()) w.Line("if (!__present.Contains(__req)) __issues.AddRequired(__req);");
         }
         // A value that cannot be read (a wrong-shaped VO, a decimal out of range, a malformed date) throws
         // JsonException: it is listed at its path, and the body cannot be checked further.
         w.Line($"{cls}? input = null;");
-        w.Line("try { input = System.Text.Json.JsonSerializer.Deserialize<" + cls + ">(__body.RootElement.GetRawText(), jsonOpts); }");
-        w.Line("catch (System.Exception __e) { __issues.AddReadFailure(__e, typeof(" + cls + ")); }");
+        w.Line($"try {{ input = {Fx}System.Text.Json.JsonSerializer.Deserialize<" + cls + ">(__body.RootElement.GetRawText(), jsonOpts); }");
+        w.Line($"catch ({Fx}System.Exception __e) {{ __issues.AddReadFailure(__e, typeof(" + cls + ")); }");
         w.Line("if (input is null) return __issues.Any ? __issues.ToResult() : ValidationIssues.Unreadable();");
         WriteCreateServerOwned(w, serverOwned);
         WriteCreateIgnoreDenied(w, deniedNavs);
@@ -1349,6 +1362,7 @@ public class RoutesGenerator : PerEntityGenerator
     protected static List<string> ServerOwnedCreateResets(
         MetaObject entity, MetaRoot root, GenConfig config, MetaField? discField = null, MetaObject? navOwner = null)
     {
+        var Fx = CSharpNaming.FrameworkPrefix(config);
         var list = new List<string>();
         if (entity.PrimaryIdentity() is MetaPrimaryIdentity pk
             && pk.Generation is MetaObjects.Core.Identity.IdentityConstants.GENERATION_INCREMENT
@@ -1362,7 +1376,7 @@ public class RoutesGenerator : PerEntityGenerator
         foreach (var nav in M2MNavigationBuilder.For(navOwner ?? entity, root, _ => { }))
         {
             var target = ValueObjectNames.Ref(nav.Target, config);
-            list.Add($"input.{CSharpNaming.Pascal(nav.Name)} = new System.Collections.Generic.List<{target}>();");
+            list.Add($"input.{CSharpNaming.Pascal(nav.Name)} = new {Fx}System.Collections.Generic.List<{target}>();");
         }
         return list;
     }
@@ -1409,7 +1423,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Blank();
         w.Line("/// <summary>Escape hatch: insert without @autoSet stamping (created-at/updated-at");
         w.Line("/// written verbatim from <paramref name=\"input\"/>) for import / restore / replication.</summary>");
-        w.Line($"public static async System.Threading.Tasks.Task<{cls}> InsertPreserving({ctxType} db, {cls} input)");
+        w.Line($"public static async {Fx}System.Threading.Tasks.Task<{cls}> InsertPreserving({ctxType} db, {cls} input)");
         w.Open("{");
         w.Line($"db.{dbSet}.Add(input);");
         w.Line("await db.SaveChangesAsync();");
@@ -1509,8 +1523,8 @@ public class RoutesGenerator : PerEntityGenerator
 
     protected virtual void WriteJsonOptsLocal(CsWriter w)
     {
-        w.Line("var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)");
-        using (w.Hanging()) w.Line("http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
+        w.Line($"var jsonOpts = (({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>)");
+        using (w.Hanging()) w.Line($"http.RequestServices.GetService(typeof({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
         using (w.Hanging()) w.Line(".Value.SerializerOptions;");
     }
 
@@ -1568,7 +1582,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (deniedClr.Count > 0)
             w.Line($"if (__clr is {string.Join(" or ", deniedClr.Select(n => "\"" + n + "\""))}) continue; // @formExclude / credential: not writable");
         foreach (var key in deniedKeys)
-            w.Line($"if (string.Equals(prop.Name, \"{key}\", System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable");
+            w.Line($"if (string.Equals(prop.Name, \"{key}\", {Fx}System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable");
         // Program D — typed value-object arms FIRST (owned-nav columns are invisible to
         // EF's FindProperty below, so the generic scalar path would silently drop them).
         // Present value → deserialize + recursive VO validation + assign the CLR nav
@@ -1579,9 +1593,9 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var vf = voFields[i];
             var v = "__vo" + i;
-            w.Line($"if ({KeyMatch(vf.WireKeys)} || __clr == \"{vf.Nav}\")");
+            w.Line($"if ({KeyMatch(vf.WireKeys, Fx)} || __clr == \"{vf.Nav}\")");
             w.Open("{");
-            w.Line("if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Null)");
+            w.Line($"if (prop.Value.ValueKind == {Fx}System.Text.Json.JsonValueKind.Null)");
             w.Open("{");
             if (vf.Required)
             {
@@ -1600,8 +1614,8 @@ public class RoutesGenerator : PerEntityGenerator
             // array column) throws JsonException — return the cross-port 400 rather than an
             // unhandled 500 (matches every other port + this port's own reference lane).
             w.Line($"{vf.DeserType} {v};");
-            w.Line($"try {{ {v} = System.Text.Json.JsonSerializer.Deserialize<{vf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
-            w.Line($"catch (System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{vf.WireName}\"); continue; }}");
+            w.Line($"try {{ {v} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{vf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
+            w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{vf.WireName}\"); continue; }}");
             w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vf.WireName}\")) continue;");
             w.Line($"existing.{vf.Nav} = {v}{(vf.Required ? "!" : "")};");
             w.Line("continue;");
@@ -1616,13 +1630,13 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var mf = mapVoFields[i];
             var mv = "__map" + i;
-            w.Line($"if ({KeyMatch(mf.WireKeys)} || __clr == \"{mf.Nav}\")");
+            w.Line($"if ({KeyMatch(mf.WireKeys, Fx)} || __clr == \"{mf.Nav}\")");
             w.Open("{");
-            w.Line("if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Null)");
+            w.Line($"if (prop.Value.ValueKind == {Fx}System.Text.Json.JsonValueKind.Null)");
             w.Line($"{{ existing.{mf.Nav} = null; continue; }}");
             w.Line($"{mf.DeserType}? {mv};");
-            w.Line($"try {{ {mv} = System.Text.Json.JsonSerializer.Deserialize<{mf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
-            w.Line($"catch (System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{mf.WireName}\"); continue; }}");
+            w.Line($"try {{ {mv} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{mf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
+            w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{mf.WireName}\"); continue; }}");
             w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mf.WireName}\")) continue;");
             w.Line($"existing.{mf.Nav} = {mv};");
             w.Line("continue;");
@@ -1630,26 +1644,26 @@ public class RoutesGenerator : PerEntityGenerator
         }
         w.Line("var target = (__clr is null ? null : entry.Metadata.FindProperty(__clr))");
         using (w.Hanging()) w.Line("?? entry.Metadata.FindProperty(prop.Name)");
-        using (w.Hanging()) w.Line("?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, System.StringComparison.OrdinalIgnoreCase));");
+        using (w.Hanging()) w.Line($"?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, {Fx}System.StringComparison.OrdinalIgnoreCase));");
         w.Line("if (target is null) continue;");
         w.Line("var __wire = ValidationIssues.WireName(existing.GetType(), target.Name, jsonOpts);");
         w.Line("if (target.IsPrimaryKey()) continue;                        // PK is route-authoritative");
         if (discProp is not null)
         {
-            w.Line($"if (string.Equals(target.Name, \"{discProp}\", System.StringComparison.Ordinal)) continue; // discriminator is immutable");
+            w.Line($"if (string.Equals(target.Name, \"{discProp}\", {Fx}System.StringComparison.Ordinal)) continue; // discriminator is immutable");
         }
         // Issue #203 — @autoSet columns are server-owned: an onUpdate column is stamped to
         // now() (below), an onCreate column is never rewritten. Either way the caller can
         // never set them via the PATCH/PUT body, so skip any present key.
         foreach (var nav in autoSetNavs)
-            w.Line($"if (string.Equals(target.Name, \"{nav}\", System.StringComparison.Ordinal)) continue; // @autoSet: server-owned");
+            w.Line($"if (string.Equals(target.Name, \"{nav}\", {Fx}System.StringComparison.Ordinal)) continue; // @autoSet: server-owned");
         // FR-037 R1 — @mutability readOnly / writeOnce are not PATCH-settable. STRIPPED,
         // never 400'd: the uniform behaviour of every excluded key on this path. Skipping
         // BEFORE the null branch also covers the FR-035 present-null arm, since clearing a
         // column is itself a write.
         foreach (var nav in frozenNavs)
-            w.Line($"if (string.Equals(target.Name, \"{nav}\", System.StringComparison.Ordinal)) continue; // @mutability: not patch-settable");
-        w.Line("if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Null)");
+            w.Line($"if (string.Equals(target.Name, \"{nav}\", {Fx}System.StringComparison.Ordinal)) continue; // @mutability: not patch-settable");
+        w.Line($"if (prop.Value.ValueKind == {Fx}System.Text.Json.JsonValueKind.Null)");
         w.Open("{");
         w.Line("// FR-035 PATCH-2: explicit null clears a nullable column; on a");
         w.Line("// NOT-NULL (@required) column it is a 400 (matching the cross-port contract).");
@@ -1657,7 +1671,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("entry.CurrentValues[target] = null;");
         w.Line("continue;");
         w.Close("}");
-        w.Line("var clr = System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;");
+        w.Line($"var clr = {Fx}System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;");
         // ADR-0019 Amendment 1 (W2): a decimal is read from a JSON-number string or a JSON number,
         // exactly; anything else, or a value decimal cannot hold, is the 400 validation envelope.
         // `DecimalWire` resolves to the copy the entity generator emits into this namespace (the
@@ -1675,10 +1689,10 @@ public class RoutesGenerator : PerEntityGenerator
                 w.Line("if (!DecimalWire.FitsDeclared(existing.GetType(), target.Name, __dec)) { __issues.Add(\"too_big\", __wire + \" exceeds its declared precision and scale\", __wire); continue; }");
                 w.Line("__val = __dec;");
                 w.Close("}");
-                w.Line("else if (clr == typeof(System.Collections.Generic.IList<decimal>))");
+                w.Line($"else if (clr == typeof({Fx}System.Collections.Generic.IList<decimal>))");
                 w.Open("{");
-                w.Line("if (prop.Value.ValueKind != System.Text.Json.JsonValueKind.Array) { __issues.Add(\"invalid_type\", __wire + \" is not an array\", __wire); continue; }");
-                w.Line("var __decs = new System.Collections.Generic.List<decimal>();");
+                w.Line($"if (prop.Value.ValueKind != {Fx}System.Text.Json.JsonValueKind.Array) {{ __issues.Add(\"invalid_type\", __wire + \" is not an array\", __wire); continue; }}");
+                w.Line($"var __decs = new {Fx}System.Collections.Generic.List<decimal>();");
                 w.Line("var __decBad = false;");
                 w.Line("foreach (var __el in prop.Value.EnumerateArray())");
                 w.Open("{");
@@ -1697,15 +1711,15 @@ public class RoutesGenerator : PerEntityGenerator
             // namespace) and refuse anything else with the validation envelope.
             if (hasDuration)
             {
-                w.Line($"{arm} (clr == typeof(System.TimeSpan))");
+                w.Line($"{arm} (clr == typeof({Fx}System.TimeSpan))");
                 w.Open("{");
                 w.Line("if (!DurationWire.TryParseElement(prop.Value, out var __dur)) { __issues.Add(\"invalid_type\", __wire + \" is not an ISO-8601 duration\", __wire); continue; }");
                 w.Line("__val = __dur;");
                 w.Close("}");
-                w.Line("else if (clr == typeof(System.Collections.Generic.IList<System.TimeSpan>))");
+                w.Line($"else if (clr == typeof({Fx}System.Collections.Generic.IList<{Fx}System.TimeSpan>))");
                 w.Open("{");
-                w.Line("if (prop.Value.ValueKind != System.Text.Json.JsonValueKind.Array) { __issues.Add(\"invalid_type\", __wire + \" is not an array\", __wire); continue; }");
-                w.Line("var __durs = new System.Collections.Generic.List<System.TimeSpan>();");
+                w.Line($"if (prop.Value.ValueKind != {Fx}System.Text.Json.JsonValueKind.Array) {{ __issues.Add(\"invalid_type\", __wire + \" is not an array\", __wire); continue; }}");
+                w.Line($"var __durs = new {Fx}System.Collections.Generic.List<{Fx}System.TimeSpan>();");
                 w.Line("var __durBad = false;");
                 w.Line("foreach (var __el in prop.Value.EnumerateArray())");
                 w.Open("{");
@@ -1718,15 +1732,15 @@ public class RoutesGenerator : PerEntityGenerator
             }
             w.Line("else");
             w.Open("{");
-            w.Line("try { __val = System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }");
-            w.Line("catch (System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }");
+            w.Line($"try {{ __val = {Fx}System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }}");
+            w.Line($"catch ({Fx}System.Exception __e) {{ __issues.AddReadFailure(__e, clr, __wire); continue; }}");
             w.Close("}");
         }
         else
         {
             w.Line("object? __val;");
-            w.Line("try { __val = System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }");
-            w.Line("catch (System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }");
+            w.Line($"try {{ __val = {Fx}System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }}");
+            w.Line($"catch ({Fx}System.Exception __e) {{ __issues.AddReadFailure(__e, clr, __wire); continue; }}");
         }
         w.Line("// FR-036 A2 — validate the PRESENT, non-null value with the same per-field");
         w.Line("// DataAnnotations as create. This validates ONLY the present value (never the");
@@ -1778,7 +1792,7 @@ public class RoutesGenerator : PerEntityGenerator
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", NullsLargestSort("q", "EF.Property<object>(x!, __sortProp)"));
         WriteListPage(w, root.Api.Pagination);
         w.Line("var rows = await q.ToListAsync();");
-        w.Line("var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", System.StringComparison.OrdinalIgnoreCase));");
+        w.Line($"var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", {Fx}System.StringComparison.OrdinalIgnoreCase));");
         w.Line($"if (!withCount) return {OkResult("rows", credentials)};");
         w.Line($"var total = await EfCoreFilterDispatch.Apply(db.{dbSet}.OfType<{subType}>().AsNoTracking(), listQuery, {subAllowlist}.Rules{fmS}).CountAsync();");
         w.Line($"return {OkResult("new { rows, total }", credentials, envelope: true)};");
@@ -1815,21 +1829,21 @@ public class RoutesGenerator : PerEntityGenerator
         // Per-subtype update (PATCH + PUT): partial merge of the JSON body onto the scoped
         // entity, NEVER touching the PK or the discriminator. Cross-subtype id → 404.
         w.Blank();
-        w.Line("async System.Threading.Tasks.Task<IResult> Update" + subCls + "(HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db)");
+        w.Line($"async {Fx}System.Threading.Tasks.Task<IResult> Update" + subCls + "(HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db)");
         w.Open("{");
         WriteReadId(w, pkType!);
         w.Line($"var existing = await db.{dbSet}.OfType<{subType}>().FirstOrDefaultAsync(x => x.{pkProp} == id);");
         w.Line("if (existing is null) return Results.NotFound(new { error = \"not_found\" });");
-        w.Line("System.Text.Json.JsonDocument body;");
-        w.Line("try { body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }");
-        w.Line("catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }");
+        w.Line($"{Fx}System.Text.Json.JsonDocument body;");
+        w.Line($"try {{ body = await {Fx}System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }}");
+        w.Line($"catch ({Fx}System.Text.Json.JsonException) {{ return RouteErrors.InvalidJson(); }}");
         w.Line("using var bodyScope = body;");
-        w.Line("if (body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();");
+        w.Line($"if (body.RootElement.ValueKind != {Fx}System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();");
         WriteUnknownFieldsCheck(w, root, "body");
         w.Line("// Configured JSON options (not defaults) so a custom converter — e.g. the");
         w.Line("// field.timestamp DateTimeOffset converter — is honored; defaults throw 500 on it.");
-        w.Line("var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)");
-        using (w.Hanging()) w.Line("http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
+        w.Line($"var jsonOpts = (({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>)");
+        using (w.Hanging()) w.Line($"http.RequestServices.GetService(typeof({Fx}Microsoft.Extensions.Options.IOptions<{Fx}Microsoft.AspNetCore.Http.Json.JsonOptions>))!)");
         using (w.Hanging()) w.Line(".Value.SerializerOptions;");
         w.Line("var entry = db.Entry(existing);");
         WriteUpdateAutoSet(w, autoSetFields);
@@ -1889,7 +1903,7 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteSaveChanges(CsWriter w)
     {
         w.Line("try { await db.SaveChangesAsync(); }");
-        w.Line("catch (System.Exception __saveError)");
+        w.Line($"catch ({Fx}System.Exception __saveError)");
         w.Open("{");
         w.Line("if (ConstraintErrors.Classify(__saveError) is { } __constraint)");
         using (w.Hanging()) w.Line("return Results.Json(");
@@ -1957,7 +1971,7 @@ public class RoutesGenerator : PerEntityGenerator
             // (it just has no relations under this segment): 200 with an empty list,
             // never 404 and never the sibling's rows.
             w.Line($"if (!await db.{sourceScope.DbSet}.OfType<{sourceScope.SubtypeClass}>().AnyAsync(x => x.{sourceScope.PkProp} == id))");
-            using (w.Hanging()) w.Line($"return Results.Ok(new System.Collections.Generic.List<{targetCls}>());");
+            using (w.Hanging()) w.Line($"return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
         }
         if (nav.Symmetric)
         {
@@ -1966,7 +1980,7 @@ public class RoutesGenerator : PerEntityGenerator
             using (w.Hanging()) w.Line($".Where(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) || EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id))");
             using (w.Hanging()) w.Line($".Select(j => new {{ S = EF.Property<{fkType}>(j, \"{srcFkProp}\"), T = EF.Property<{fkType}>(j, \"{tgtFkProp}\") }})");
             using (w.Hanging()) w.Line(".ToListAsync();");
-            w.Line($"var relatedIds = new System.Collections.Generic.HashSet<{fkType}>();");
+            w.Line($"var relatedIds = new {Fx}System.Collections.Generic.HashSet<{fkType}>();");
             w.Line("foreach (var p in pairs)");
             using (w.Hanging()) w.Line("relatedIds.Add(p.S.Equals(id) ? p.T : p.S);");
         }
@@ -1977,7 +1991,7 @@ public class RoutesGenerator : PerEntityGenerator
             using (w.Hanging()) w.Line($".Select(j => EF.Property<{fkType}>(j, \"{tgtFkProp}\"))");
             using (w.Hanging()) w.Line(".ToListAsync()).ToHashSet();");
         }
-        w.Line($"if (relatedIds.Count == 0) return Results.Ok(new System.Collections.Generic.List<{targetCls}>());");
+        w.Line($"if (relatedIds.Count == 0) return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
         w.Line($"var rows = await {targetFrom}.AsNoTracking()");
         using (w.Hanging()) w.Line($".Where(t => relatedIds.Contains(EF.Property<{fkType}>(t, \"{targetPk}\")))");
         using (w.Hanging()) w.Line(".ToListAsync();");

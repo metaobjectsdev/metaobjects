@@ -66,10 +66,21 @@ public class FilterAllowlistGenerator : PerEntityGenerator
                     && InstanceArtifacts.EmitsInstanceArtifacts(entity))
                 || InstanceArtifacts.IsSourcelessEntity(entity);
 
+    /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
     // FR-044 — a served report joins the set as its ROW MODEL (ReportRows), whose derived
     // fields are what the allowlist lists; a raw report node in the entity set is dropped.
-    public override IEnumerable<EmittedFile> Generate(GenContext ctx) =>
-        ReportRows.WithReportRows(ctx.Narrow(Include)).Where(Filter).Select(e => GenerateOne(e, ctx));
+    public override IEnumerable<EmittedFile> Generate(GenContext ctx)
+    {
+        Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
+        return ReportRows.WithReportRows(ctx.Narrow(Include)).Where(Filter).Select(e => GenerateOne(e, ctx));
+    }
 
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx)
     {
@@ -141,7 +152,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// <summary>The <c>Fields</c> set: the filterable field names. Ordinal comparison, because the URL grammar is case-exact.</summary>
     protected virtual void WriteFields(CsWriter w, IReadOnlyDictionary<string, IReadOnlyList<string>> opsByField)
     {
-        using (w.Braced("public static readonly HashSet<string> Fields = new(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static readonly HashSet<string> Fields = new({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var f in opsByField.Keys) w.Line($"\"{f}\",");
         }
@@ -150,10 +161,10 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// <summary>The <c>OpsByField</c> dictionary: each field's operator set.</summary>
     protected virtual void WriteOpsByField(CsWriter w, IReadOnlyDictionary<string, IReadOnlyList<string>> opsByField)
     {
-        using (w.Braced("public static readonly Dictionary<string, HashSet<string>> OpsByField = new(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static readonly Dictionary<string, HashSet<string>> OpsByField = new({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, ops) in opsByField)
-                w.Line($"[\"{field}\"] = new(System.StringComparer.Ordinal) {{ {string.Join(", ", ops.Select(op => $"\"{op}\""))} }},");
+                w.Line($"[\"{field}\"] = new({Fx}System.StringComparer.Ordinal) {{ {string.Join(", ", ops.Select(op => $"\"{op}\""))} }},");
         }
     }
 
@@ -164,7 +175,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     protected virtual void WriteRules(CsWriter w, IReadOnlyList<(string Field, FilterRuleSpec Rule)> rules)
     {
         w.Line("/// <summary>Each filterable field's rule: its operators, how its values are typed and checked.</summary>");
-        using (w.Braced("public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, rule) in rules)
             {
@@ -184,7 +195,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     protected virtual void WriteSortRules(CsWriter w, IReadOnlyList<(string Field, string? DefaultOrder)> rules)
     {
         w.Line("/// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>");
-        using (w.Braced("public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, order) in rules)
                 w.Line(order is null ? $"[\"{field}\"] = new()," : $"[\"{field}\"] = new(\"{order}\"),");
@@ -198,7 +209,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     protected virtual void WriteFieldNames(CsWriter w, IReadOnlyList<string> names)
     {
         w.Line("/// <summary>Every field of the entity, filterable or not, except a credential.</summary>");
-        using (w.Braced("public static readonly IReadOnlySet<string> FieldNames = new HashSet<string>(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static readonly IReadOnlySet<string> FieldNames = new HashSet<string>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var name in names) w.Line($"\"{name}\",");
         }
@@ -221,7 +232,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     protected virtual void WritePropertyByField(CsWriter w, IReadOnlyDictionary<string, string> renamed)
     {
         w.Line("/// <summary>The CLR property of each field whose property name is not the field name in another case.</summary>");
-        using (w.Braced("public static readonly IReadOnlyDictionary<string, string> PropertyByField = new Dictionary<string, string>(System.StringComparer.Ordinal)", "};"))
+        using (w.Braced($"public static readonly IReadOnlyDictionary<string, string> PropertyByField = new Dictionary<string, string>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, property) in renamed) w.Line($"[\"{field}\"] = \"{property}\",");
         }

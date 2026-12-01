@@ -48,7 +48,7 @@ public static class ReportExportWriter
             case Enum e: return new(e.ToString(), true);
             case Uri u: return new(u.OriginalString, true);
             case IPAddress ip: return new(ip.ToString(), false);
-            case IEnumerable: return new(System.Text.Json.JsonSerializer.Serialize(value), false);
+            case IEnumerable: return new(global::System.Text.Json.JsonSerializer.Serialize(value), false);
             case IFormattable f: return new(f.ToString(null, CultureInfo.InvariantCulture), false);
             default: return new(Convert.ToString(value, CultureInfo.InvariantCulture), true);
         }

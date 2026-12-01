@@ -12,7 +12,7 @@ namespace Acme.Shop;
 
 public static class LineTotalsRoutes
 {
-    private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(System.StringComparer.OrdinalIgnoreCase)
+    private static readonly global::System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(global::System.StringComparer.OrdinalIgnoreCase)
     {
         ["Label"] = new SortFieldRule(property: "Label"),
         ["Lines"] = new SortFieldRule(property: "Lines"),
@@ -54,7 +54,7 @@ public static class LineTotalsRoutes
             if (limit > maxRows)
                 return Results.BadRequest(new { error = "report_too_large", maxRows });
             if (listQuery.Offset is { } __offset && __offset > 0)
-                q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
             q = q.Take((int)(limit ?? maxRows + 1L));
 
             var rows = await q.ToListAsync();
@@ -62,7 +62,7 @@ public static class LineTotalsRoutes
                 return Results.BadRequest(new { error = "report_too_large", maxRows });
 
             // withCount=1 → { rows, total } envelope; otherwise bare row array.
-            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", System.StringComparison.OrdinalIgnoreCase));
+            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount) return Results.Ok(rows);
             var totalQ = EfCoreFilterDispatch.Apply(db.LineTotals.AsNoTracking(), listQuery, LineTotalsFilterAllowlist.Rules);
             var total = await totalQ.CountAsync();

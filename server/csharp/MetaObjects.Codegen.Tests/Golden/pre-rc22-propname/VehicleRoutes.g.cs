@@ -12,14 +12,14 @@ namespace Acme.Shop;
 
 public static class VehicleRoutes
 {
-    private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(System.StringComparer.OrdinalIgnoreCase)
+    private static readonly global::System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(global::System.StringComparer.OrdinalIgnoreCase)
     {
         ["Id"] = new SortFieldRule(property: "Id"),
         ["Plate"] = new SortFieldRule(property: "Plate"),
     };
 
     // api.unknownFields: reject — the declared field names (wire spelling); any other body key is a 400.
-    private static readonly System.Collections.Generic.HashSet<string> KnownFields = new(System.StringComparer.Ordinal)
+    private static readonly global::System.Collections.Generic.HashSet<string> KnownFields = new(global::System.StringComparer.Ordinal)
     {
         "id",
         "kind",
@@ -30,7 +30,7 @@ public static class VehicleRoutes
         "vinHash",
     };
 
-    private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> CarSortRules = new(System.StringComparer.OrdinalIgnoreCase)
+    private static readonly global::System.Collections.Generic.Dictionary<string, SortFieldRule> CarSortRules = new(global::System.StringComparer.OrdinalIgnoreCase)
     {
         ["Id"] = new SortFieldRule(property: "Id"),
         ["Plate"] = new SortFieldRule(property: "Plate"),
@@ -38,7 +38,7 @@ public static class VehicleRoutes
         ["RegNo"] = new SortFieldRule(property: "RegNo"),
     };
 
-    private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> VanSortRules = new(System.StringComparer.OrdinalIgnoreCase)
+    private static readonly global::System.Collections.Generic.Dictionary<string, SortFieldRule> VanSortRules = new(global::System.StringComparer.OrdinalIgnoreCase)
     {
         ["Id"] = new SortFieldRule(property: "Id"),
         ["Plate"] = new SortFieldRule(property: "Plate"),
@@ -54,7 +54,7 @@ public static class VehicleRoutes
     /// </remarks>
     public static IEndpointRouteBuilder MapVehicleRoutes(this IEndpointRouteBuilder app, string prefix = "/api")
     {
-        SerializerKeys.EnsureContract(app.ServiceProvider, new System.Type[] { typeof(Vehicle), typeof(Car), typeof(Van) }, new string[] { "VinHash" });
+        SerializerKeys.EnsureContract(app.ServiceProvider, new global::System.Type[] { typeof(Vehicle), typeof(Car), typeof(Van) }, new string[] { "VinHash" });
         IEndpointRouteBuilder mount = app;
         app = app.MapGroup(string.Empty).AddEndpointFilter(new DecimalRangeEndpointFilter());
         app.MapGet(prefix + "/vehicles", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
@@ -74,16 +74,16 @@ public static class VehicleRoutes
             }
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
-                q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
             // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                __take = (int)System.Math.Min(__limit, int.MaxValue);
+                __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
             var rows = await q.ToListAsync();
-            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", System.StringComparison.OrdinalIgnoreCase));
+            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount) return (IResult)new CredentialOmittingResult(rows, new string[] { "VinHash" });
             var total = await EfCoreFilterDispatch.Apply(db.Vehicles.AsNoTracking(), listQuery, VehicleFilterAllowlist.Rules).CountAsync();
             return (IResult)new CredentialOmittingResult(new { rows, total }, new string[] { "VinHash" }, envelope: true);
@@ -104,7 +104,7 @@ public static class VehicleRoutes
                 .Where(j => EF.Property<long>(j, "VehicleId").Equals(id))
                 .Select(j => EF.Property<long>(j, "TagId"))
                 .ToListAsync()).ToHashSet();
-            if (relatedIds.Count == 0) return Results.Ok(new System.Collections.Generic.List<global::Acme.Shop.Tag>());
+            if (relatedIds.Count == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
             var rows = await db.Tags.AsNoTracking()
                 .Where(t => relatedIds.Contains(EF.Property<long>(t, "Id")))
                 .ToListAsync();
@@ -128,16 +128,16 @@ public static class VehicleRoutes
             }
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
-                q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
             // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                __take = (int)System.Math.Min(__limit, int.MaxValue);
+                __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
             var rows = await q.ToListAsync();
-            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", System.StringComparison.OrdinalIgnoreCase));
+            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount) return (IResult)new CredentialOmittingResult(rows, new string[] { "VinHash" });
             var total = await EfCoreFilterDispatch.Apply(db.Vehicles.OfType<global::Acme.Shop.Car>().AsNoTracking(), listQuery, global::Acme.Shop.CarFilterAllowlist.Rules).CountAsync();
             return (IResult)new CredentialOmittingResult(new { rows, total }, new string[] { "VinHash" }, envelope: true);
@@ -153,32 +153,32 @@ public static class VehicleRoutes
 
         app.MapPost(prefix + "/vehicles/car", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
         {
-            var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var jsonOpts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
-            System.Text.Json.JsonDocument __body;
-            try { __body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
-            catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
+            global::System.Text.Json.JsonDocument __body;
+            try { __body = await global::System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
+            catch (global::System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
             using var __bodyScope = __body;
-            if (__body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+            if (__body.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object)
                 return ValidationIssues.Unreadable();
             if (UnknownFieldCheck.Reject(__body.RootElement, KnownFields, http) is { } __unknown) return __unknown;
             var __issues = new ValidationIssues();
             global::Acme.Shop.Car? input = null;
-            try { input = System.Text.Json.JsonSerializer.Deserialize<global::Acme.Shop.Car>(__body.RootElement.GetRawText(), jsonOpts); }
-            catch (System.Exception __e) { __issues.AddReadFailure(__e, typeof(global::Acme.Shop.Car)); }
+            try { input = global::System.Text.Json.JsonSerializer.Deserialize<global::Acme.Shop.Car>(__body.RootElement.GetRawText(), jsonOpts); }
+            catch (global::System.Exception __e) { __issues.AddReadFailure(__e, typeof(global::Acme.Shop.Car)); }
             if (input is null) return __issues.Any ? __issues.ToResult() : ValidationIssues.Unreadable();
             // Server-owned: a generated key, the TPH discriminator and M:N navigations are not settable by the client; the value is ignored.
             input.Id = default!;
             input.Kind = default!;
-            input.Tags = new System.Collections.Generic.List<global::Acme.Shop.Tag>();
+            input.Tags = new global::System.Collections.Generic.List<global::Acme.Shop.Tag>();
             // @formExclude / credential: not settable through the generated create; the value is ignored.
             input.VinHash = default!;
             __issues.ValidateObject(input, jsonOpts);
             if (__issues.Any) return __issues.ToResult();
             db.Vehicles.Add(input);
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -189,21 +189,21 @@ public static class VehicleRoutes
             return (IResult)new CredentialOmittingResult(input, new string[] { "VinHash" }, status: 201, location: prefix + "/vehicles/car/" + input.Id);
         });
 
-        async System.Threading.Tasks.Task<IResult> UpdateCar(HttpContext http, global::Acme.Generated.AppDbContext db)
+        async global::System.Threading.Tasks.Task<IResult> UpdateCar(HttpContext http, global::Acme.Generated.AppDbContext db)
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
             var existing = await db.Vehicles.OfType<global::Acme.Shop.Car>().FirstOrDefaultAsync(x => x.Id == id);
             if (existing is null) return Results.NotFound(new { error = "not_found" });
-            System.Text.Json.JsonDocument body;
-            try { body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
-            catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
+            global::System.Text.Json.JsonDocument body;
+            try { body = await global::System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
+            catch (global::System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
             using var bodyScope = body;
-            if (body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();
+            if (body.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();
             if (UnknownFieldCheck.Reject(body.RootElement, KnownFields, http) is { } __unknown) return __unknown;
             // Configured JSON options (not defaults) so a custom converter — e.g. the
             // field.timestamp DateTimeOffset converter — is honored; defaults throw 500 on it.
-            var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var jsonOpts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
             var entry = db.Entry(existing);
             var __keys = SerializerKeys.PropertyByKey(existing.GetType(), jsonOpts);
@@ -212,16 +212,16 @@ public static class VehicleRoutes
             {
                 var __clr = __keys.TryGetValue(prop.Name, out var __mapped) ? __mapped : null;
                 if (__clr is "VinHash") continue; // @formExclude / credential: not writable
-                if (string.Equals(prop.Name, "vinHash", System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable
+                if (string.Equals(prop.Name, "vinHash", global::System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable
                 var target = (__clr is null ? null : entry.Metadata.FindProperty(__clr))
                     ?? entry.Metadata.FindProperty(prop.Name)
-                    ?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, System.StringComparison.OrdinalIgnoreCase));
+                    ?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, global::System.StringComparison.OrdinalIgnoreCase));
                 if (target is null) continue;
                 var __wire = ValidationIssues.WireName(existing.GetType(), target.Name, jsonOpts);
                 if (target.IsPrimaryKey()) continue;                        // PK is route-authoritative
-                if (string.Equals(target.Name, "Kind", System.StringComparison.Ordinal)) continue; // discriminator is immutable
-                if (string.Equals(target.Name, "RegNo", System.StringComparison.Ordinal)) continue; // @mutability: not patch-settable
-                if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                if (string.Equals(target.Name, "Kind", global::System.StringComparison.Ordinal)) continue; // discriminator is immutable
+                if (string.Equals(target.Name, "RegNo", global::System.StringComparison.Ordinal)) continue; // @mutability: not patch-settable
+                if (prop.Value.ValueKind == global::System.Text.Json.JsonValueKind.Null)
                 {
                     // FR-035 PATCH-2: explicit null clears a nullable column; on a
                     // NOT-NULL (@required) column it is a 400 (matching the cross-port contract).
@@ -229,10 +229,10 @@ public static class VehicleRoutes
                     entry.CurrentValues[target] = null;
                     continue;
                 }
-                var clr = System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;
+                var clr = global::System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;
                 object? __val;
-                try { __val = System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }
-                catch (System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }
+                try { __val = global::System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }
+                catch (global::System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }
                 // FR-036 A2 — validate the PRESENT, non-null value with the same per-field
                 // DataAnnotations as create. This validates ONLY the present value (never the
                 // whole row) so an ABSENT @required field is untouched, not a 400.
@@ -241,7 +241,7 @@ public static class VehicleRoutes
             }
             if (__issues.Any) return __issues.ToResult();
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -261,7 +261,7 @@ public static class VehicleRoutes
             if (existing is null) return Results.NotFound(new { error = "not_found" });
             db.Vehicles.Remove(existing);
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -276,12 +276,12 @@ public static class VehicleRoutes
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
             if (!await db.Vehicles.OfType<global::Acme.Shop.Car>().AnyAsync(x => x.Id == id))
-                return Results.Ok(new System.Collections.Generic.List<global::Acme.Shop.Tag>());
+                return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
             var relatedIds = (await db.VehicleTags.AsNoTracking()
                 .Where(j => EF.Property<long>(j, "VehicleId").Equals(id))
                 .Select(j => EF.Property<long>(j, "TagId"))
                 .ToListAsync()).ToHashSet();
-            if (relatedIds.Count == 0) return Results.Ok(new System.Collections.Generic.List<global::Acme.Shop.Tag>());
+            if (relatedIds.Count == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
             var rows = await db.Tags.AsNoTracking()
                 .Where(t => relatedIds.Contains(EF.Property<long>(t, "Id")))
                 .ToListAsync();
@@ -305,16 +305,16 @@ public static class VehicleRoutes
             }
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
-                q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
             // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                __take = (int)System.Math.Min(__limit, int.MaxValue);
+                __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
             var rows = await q.ToListAsync();
-            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", System.StringComparison.OrdinalIgnoreCase));
+            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount) return (IResult)new CredentialOmittingResult(rows, new string[] { "VinHash" });
             var total = await EfCoreFilterDispatch.Apply(db.Vehicles.OfType<global::Acme.Shop.Van>().AsNoTracking(), listQuery, global::Acme.Shop.VanFilterAllowlist.Rules).CountAsync();
             return (IResult)new CredentialOmittingResult(new { rows, total }, new string[] { "VinHash" }, envelope: true);
@@ -330,32 +330,32 @@ public static class VehicleRoutes
 
         app.MapPost(prefix + "/vehicles/van", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
         {
-            var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var jsonOpts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
-            System.Text.Json.JsonDocument __body;
-            try { __body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
-            catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
+            global::System.Text.Json.JsonDocument __body;
+            try { __body = await global::System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
+            catch (global::System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
             using var __bodyScope = __body;
-            if (__body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+            if (__body.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object)
                 return ValidationIssues.Unreadable();
             if (UnknownFieldCheck.Reject(__body.RootElement, KnownFields, http) is { } __unknown) return __unknown;
             var __issues = new ValidationIssues();
             global::Acme.Shop.Van? input = null;
-            try { input = System.Text.Json.JsonSerializer.Deserialize<global::Acme.Shop.Van>(__body.RootElement.GetRawText(), jsonOpts); }
-            catch (System.Exception __e) { __issues.AddReadFailure(__e, typeof(global::Acme.Shop.Van)); }
+            try { input = global::System.Text.Json.JsonSerializer.Deserialize<global::Acme.Shop.Van>(__body.RootElement.GetRawText(), jsonOpts); }
+            catch (global::System.Exception __e) { __issues.AddReadFailure(__e, typeof(global::Acme.Shop.Van)); }
             if (input is null) return __issues.Any ? __issues.ToResult() : ValidationIssues.Unreadable();
             // Server-owned: a generated key, the TPH discriminator and M:N navigations are not settable by the client; the value is ignored.
             input.Id = default!;
             input.Kind = default!;
-            input.Tags = new System.Collections.Generic.List<global::Acme.Shop.Tag>();
+            input.Tags = new global::System.Collections.Generic.List<global::Acme.Shop.Tag>();
             // @formExclude / credential: not settable through the generated create; the value is ignored.
             input.VinHash = default!;
             __issues.ValidateObject(input, jsonOpts);
             if (__issues.Any) return __issues.ToResult();
             db.Vehicles.Add(input);
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -366,21 +366,21 @@ public static class VehicleRoutes
             return (IResult)new CredentialOmittingResult(input, new string[] { "VinHash" }, status: 201, location: prefix + "/vehicles/van/" + input.Id);
         });
 
-        async System.Threading.Tasks.Task<IResult> UpdateVan(HttpContext http, global::Acme.Generated.AppDbContext db)
+        async global::System.Threading.Tasks.Task<IResult> UpdateVan(HttpContext http, global::Acme.Generated.AppDbContext db)
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
             var existing = await db.Vehicles.OfType<global::Acme.Shop.Van>().FirstOrDefaultAsync(x => x.Id == id);
             if (existing is null) return Results.NotFound(new { error = "not_found" });
-            System.Text.Json.JsonDocument body;
-            try { body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
-            catch (System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
+            global::System.Text.Json.JsonDocument body;
+            try { body = await global::System.Text.Json.JsonDocument.ParseAsync(http.Request.Body); }
+            catch (global::System.Text.Json.JsonException) { return RouteErrors.InvalidJson(); }
             using var bodyScope = body;
-            if (body.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();
+            if (body.RootElement.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ValidationIssues.Unreadable();
             if (UnknownFieldCheck.Reject(body.RootElement, KnownFields, http) is { } __unknown) return __unknown;
             // Configured JSON options (not defaults) so a custom converter — e.g. the
             // field.timestamp DateTimeOffset converter — is honored; defaults throw 500 on it.
-            var jsonOpts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var jsonOpts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
             var entry = db.Entry(existing);
             var __keys = SerializerKeys.PropertyByKey(existing.GetType(), jsonOpts);
@@ -389,15 +389,15 @@ public static class VehicleRoutes
             {
                 var __clr = __keys.TryGetValue(prop.Name, out var __mapped) ? __mapped : null;
                 if (__clr is "VinHash") continue; // @formExclude / credential: not writable
-                if (string.Equals(prop.Name, "vinHash", System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable
+                if (string.Equals(prop.Name, "vinHash", global::System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable
                 var target = (__clr is null ? null : entry.Metadata.FindProperty(__clr))
                     ?? entry.Metadata.FindProperty(prop.Name)
-                    ?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, System.StringComparison.OrdinalIgnoreCase));
+                    ?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, global::System.StringComparison.OrdinalIgnoreCase));
                 if (target is null) continue;
                 var __wire = ValidationIssues.WireName(existing.GetType(), target.Name, jsonOpts);
                 if (target.IsPrimaryKey()) continue;                        // PK is route-authoritative
-                if (string.Equals(target.Name, "Kind", System.StringComparison.Ordinal)) continue; // discriminator is immutable
-                if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                if (string.Equals(target.Name, "Kind", global::System.StringComparison.Ordinal)) continue; // discriminator is immutable
+                if (prop.Value.ValueKind == global::System.Text.Json.JsonValueKind.Null)
                 {
                     // FR-035 PATCH-2: explicit null clears a nullable column; on a
                     // NOT-NULL (@required) column it is a 400 (matching the cross-port contract).
@@ -405,10 +405,10 @@ public static class VehicleRoutes
                     entry.CurrentValues[target] = null;
                     continue;
                 }
-                var clr = System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;
+                var clr = global::System.Nullable.GetUnderlyingType(target.ClrType) ?? target.ClrType;
                 object? __val;
-                try { __val = System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }
-                catch (System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }
+                try { __val = global::System.Text.Json.JsonSerializer.Deserialize(prop.Value.GetRawText(), clr, jsonOpts); }
+                catch (global::System.Exception __e) { __issues.AddReadFailure(__e, clr, __wire); continue; }
                 // FR-036 A2 — validate the PRESENT, non-null value with the same per-field
                 // DataAnnotations as create. This validates ONLY the present value (never the
                 // whole row) so an ABSENT @required field is untouched, not a 400.
@@ -417,7 +417,7 @@ public static class VehicleRoutes
             }
             if (__issues.Any) return __issues.ToResult();
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -437,7 +437,7 @@ public static class VehicleRoutes
             if (existing is null) return Results.NotFound(new { error = "not_found" });
             db.Vehicles.Remove(existing);
             try { await db.SaveChangesAsync(); }
-            catch (System.Exception __saveError)
+            catch (global::System.Exception __saveError)
             {
                 if (ConstraintErrors.Classify(__saveError) is { } __constraint)
                     return Results.Json(
@@ -452,12 +452,12 @@ public static class VehicleRoutes
         {
             if (!RouteErrors.TryReadId<long>(http, out var id)) return RouteErrors.InvalidId();
             if (!await db.Vehicles.OfType<global::Acme.Shop.Van>().AnyAsync(x => x.Id == id))
-                return Results.Ok(new System.Collections.Generic.List<global::Acme.Shop.Tag>());
+                return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
             var relatedIds = (await db.VehicleTags.AsNoTracking()
                 .Where(j => EF.Property<long>(j, "VehicleId").Equals(id))
                 .Select(j => EF.Property<long>(j, "TagId"))
                 .ToListAsync()).ToHashSet();
-            if (relatedIds.Count == 0) return Results.Ok(new System.Collections.Generic.List<global::Acme.Shop.Tag>());
+            if (relatedIds.Count == 0) return Results.Ok(new global::System.Collections.Generic.List<global::Acme.Shop.Tag>());
             var rows = await db.Tags.AsNoTracking()
                 .Where(t => relatedIds.Contains(EF.Property<long>(t, "Id")))
                 .ToListAsync();
@@ -488,12 +488,12 @@ public static class VehicleRoutes
         private readonly string? _location;
         public CredentialOmittingResult(object value, string[] names, bool envelope = false, int status = 200, string? location = null)
         { _value = value; _names = names; _envelope = envelope; _status = status; _location = location; }
-        public async System.Threading.Tasks.Task ExecuteAsync(HttpContext http)
+        public async global::System.Threading.Tasks.Task ExecuteAsync(HttpContext http)
         {
-            var opts = ((Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)
-                http.RequestServices.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
+            var opts = ((global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>)
+                http.RequestServices.GetService(typeof(global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>))!)
                 .Value.SerializerOptions;
-            var node = System.Text.Json.JsonSerializer.SerializeToNode(_value, _value.GetType(), opts);
+            var node = global::System.Text.Json.JsonSerializer.SerializeToNode(_value, _value.GetType(), opts);
             // The keys are the serializer's own for these properties and the envelope's rows (naming policy, rename, attribute), never guessed from names.
             SerializerKeys.StripBody(node, _value, _envelope, opts, _names);
             http.Response.StatusCode = _status;

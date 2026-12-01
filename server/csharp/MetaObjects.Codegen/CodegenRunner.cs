@@ -135,6 +135,8 @@ public static class CodegenRunner
         // Written files that import the packaged helper runtime: their projects must reference it.
         var helperImports = new List<(string Path, string Shown)>();
         var formerImports = new List<string>();
+        // With package namespaces on: every emitted file, for the framework-shadowing check after the run.
+        var csFiles = new List<(string Generator, string Path, string Content)>();
         var refused = new List<string>();
         var adopted = new List<string>();
         var overwritePaths = new HashSet<string>(StringComparer.Ordinal);
@@ -170,7 +172,8 @@ public static class CodegenRunner
                 var shown = generator.OutDir is { Length: > 0 } own ? own.TrimEnd('/', '\\') + "/" : "";
                 foreach (var generated in Emit(generator, ctx, selection))
                 {
-                    var file = FrameworkQualifier.Apply(config, generated);
+                    var file = generated;
+                    if (config.PackageNamespacesFromMetadata) csFiles.Add((generator.Name, file.Path, file.Content));
                     var full = Path.GetFullPath(Path.Combine(genRoot, file.Path));
                     if (!emitted.TryAdd(full, generator.Name))
                         throw new InvalidOperationException(
@@ -250,6 +253,9 @@ public static class CodegenRunner
 
         // 1.3.0 moved the helper runtime into its own package; say so when the app would not compile.
         warnings.AddRange(HelperRuntimeReference.WarningsForImporting(helperImports));
+        // Generators qualify framework references as they write them; a file that still writes a bare one
+        // a generated namespace shadows (an owned generator from before the prefix) is named, never rewritten.
+        warnings.AddRange(FrameworkQualifier.ShadowWarnings(csFiles));
         if (HelperRuntimeReference.FormerImportWarning(formerImports) is { } former) warnings.Add(former);
 
         if (sweeps && config.GenStateDir is { } genState && config.ProjectRoot is { } project)

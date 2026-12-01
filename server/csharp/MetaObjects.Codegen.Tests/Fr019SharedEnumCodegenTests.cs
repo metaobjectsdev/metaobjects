@@ -283,6 +283,28 @@ public class Fr019SharedEnumCodegenTests
     }
 
     [Fact]
+    public void Provided_enum_namespace_is_public_and_is_what_the_type_reference_uses()
+    {
+        var root = LoadMany(ExtEnumSrc, ExtConsumerSrc);
+        var shared = root.Objects().SelectMany(o => o.Fields())
+            .Select(Fr019SharedEnum.SharedEnumForField).OfType<SharedEnum>().Single();
+        var mapped = Ctx(root, providedNs: "Acme.Fallback",
+            packageNamespaces: new() { ["acme::ext::auth"] = "Acme.External.Auth" }).Config;
+        var fallback = Ctx(root, providedNs: "Acme.Fallback").Config;
+
+        // The namespace alone, from the same resolver chain the type reference walks.
+        Assert.Equal("Acme.External.Auth", Fr019SharedEnum.ProvidedEnumNamespace(shared, mapped));
+        Assert.Equal("Acme.Fallback", Fr019SharedEnum.ProvidedEnumNamespace(shared, fallback));
+        Assert.Equal(Fr019SharedEnum.ProvidedEnumNamespace(shared, mapped) + ".ContactMethod",
+            Fr019SharedEnum.SharedEnumTypeReference(shared, mapped));
+
+        // And it refuses with the same error when nothing is configured.
+        var ex = Assert.Throws<InvalidOperationException>(() => Fr019SharedEnum.ProvidedEnumNamespace(shared, Ctx(root).Config));
+        Assert.Contains("acme::ext::auth", ex.Message);
+        Assert.Contains("ProvidedEnumNamespace", ex.Message);
+    }
+
+    [Fact]
     public void Provided_enum_with_no_package_mapping_and_no_fallback_names_the_package()
     {
         var root = LoadMany(ExtEnumSrc, ExtConsumerSrc);

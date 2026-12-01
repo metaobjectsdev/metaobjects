@@ -180,7 +180,7 @@ public class DerivedNamespaceTests
         // asserted by Routes_reach_the_package_namespaces_of_the_types_they_name.
         var comp = CSharpCompilation.Create(
             "derived_ns_" + Guid.NewGuid().ToString("N"),
-            files.Where(f => !f.Path.EndsWith("Routes.g.cs", StringComparison.Ordinal)).Select(f => CSharpSyntaxTree.ParseText(MetaObjects.Codegen.FrameworkQualifier.Qualify(f.Content), new CSharpParseOptions(LanguageVersion.CSharp12), path: f.Path)),
+            files.Where(f => !f.Path.EndsWith("Routes.g.cs", StringComparison.Ordinal)).Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12), path: f.Path)),
             DbContextCompileTests.BuildReferences(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var errors = comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)

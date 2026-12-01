@@ -2560,6 +2560,41 @@ four `rules.*` and `verify.lifecycle.unreachable` settings, held to `fixtures/ru
 
 ### Changed
 
+- **C#: generators qualify framework references as they write them; the runner no longer rewrites
+  output.** With `csharp.packageNamespaces` on, a package segment can shadow a framework namespace
+  (`acme::app::system` derives `Acme.App.System`), so a bare `System.Text.Json` inside `Acme.App`
+  does not compile. The runner used to fix that by rewriting every `System.`/`Microsoft.` reference
+  in every emitted `.cs` file to `global::`, including the output of owned generators. Each
+  reference generator now spells framework names through `CSharpNaming.Framework(config, name)` /
+  `CSharpNaming.FrameworkPrefix(config)`, or its own `Fx` prefix, which is set when a run starts.
+  Through the runner the output is byte-identical. A generator called directly with package
+  namespaces on now writes the `global::` form itself. What stays in the runner is a check. A file
+  that still writes a bare reference that a namespace of the run actually shadows is named in a
+  warning, with the fix; the warning means that file will not compile. In practice that is an
+  owned copy ejected from a 1.3.0 candidate.
+- **C#: `DbContextGenerator`'s text hooks have `CsWriter` overloads.** `OwnedTypeConfig`,
+  `FieldTypeConfig`, `DbColumnTypeConfig`, `DefaultValueConfig`, `ReferenceConfig`,
+  `TphSubtypeFieldConfig`, `EntityConfigTrailer`, `EmitCheckConfig`, `DbSetLine`,
+  `ContextMemberLines`, `ContextPreambleLines` and `ContextTrailerLines` each take the writer as
+  their first argument as well. An override writes a nested block with `Braced` (an `OwnsOne(x =>
+  x.Nav, b => { … })`, an `if` around several statements) instead of building one string with
+  embedded newlines. Each writer overload defaults to its text hook, so an existing override keeps
+  working and a generator that overrides none writes the same bytes and the same `ConfigureModelNN`
+  split. What one writer overload writes is one model entry, never split across two methods. An
+  `OwnedTypeConfig` override that writes nothing leaves the field unconfigured.
+- **C#: `Fr019SharedEnum.ProvidedEnumNamespace(SharedEnum, GenConfig)` is public.** It returns the
+  namespace a provided shared enum is referenced in: the package binding, else
+  `ProvidedEnumNamespace`. It throws, naming the package, when neither is set. Before, only the
+  materialized case had a namespace seam (`MaterializedNamespace`). `SharedEnumTypeReference`
+  calls it, so the two never disagree.
+- **C#: an object-typed field a view class cannot carry is reported once by `verify`, not on every
+  `gen`.** The entity generator leaves an object-typed field off a read-only projection, and a
+  flattened value object off a write-through entity's `<Entity>View` read model. It used to print a
+  warning on every regen. `gen` now prints nothing. `dotnet meta verify` lists each such field once,
+  when the run includes the entity generator, with the fix. For a projection: remove the field, or
+  read the value through its entity. For a read model: store the value object `@storage: jsonb`,
+  which the read model carries.
+
 - **Java and Kotlin: Mustache treats a zero or `NaN` number as a falsy section.** mustache.java
   treats any non-null `Number` as true, so `{{#count}}…{{/count}}` with `count = 0` rendered its
   body in Java and dropped it in TypeScript, C# and Python. `com.metaobjects.render.Renderer` now

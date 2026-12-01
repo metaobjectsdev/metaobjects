@@ -95,10 +95,70 @@ public class DbContextGenerator : IGenerator
     /// (a different <c>using</c> order, say); every method of the writer is public or protected.</summary>
     protected virtual CsWriter NewWriter() => new();
 
+    // ── Writer seams (CsWriter overloads of the text hooks) ─────────────────────────────────
+    //
+    // Every text hook below has an overload that takes a CsWriter as its first parameter. Its
+    // default writes what the text hook returns, so an override of either one is honoured, and
+    // calling base from a writer overload writes the default lines first. What a writer overload
+    // writes is placed through the writer's own Text: its margin is removed and it is indented to
+    // its place, so an override writes at the margin and uses Braced/Open for a nested block.
+    //
+    // A writer overload's output is ONE entry. In OnModelCreating that means one unit that is never
+    // split across ConfigureModelNN methods, so a guard and what it guards, or an OwnsOne block and
+    // its lambda, stay together. While a writer overload is NOT overridden, the generator asks the
+    // text hook directly, so the entries (and where a large model splits) are exactly what they were.
+    // Only the fragment's body is used: a using or header a fragment writer collects is not carried
+    // over (it would land inside a method). A using belongs in ContextUsings.
+
+    private readonly Dictionary<string, bool> _writerOverrides = new(StringComparer.Ordinal);
+
+    // Whether this generator's runtime type overrides the CsWriter overload of hook `name`.
+    private bool OverridesWriterHook(string name)
+    {
+        if (_writerOverrides.TryGetValue(name, out var known)) return known;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        static bool WriterOverload(System.Reflection.MethodInfo m, string name) =>
+            m.Name == name && m.GetParameters() is [{ ParameterType: var first }, ..] && first == typeof(CsWriter);
+        var declared = typeof(DbContextGenerator).GetMethods(flags).Single(m => m.DeclaringType == typeof(DbContextGenerator) && WriterOverload(m, name));
+        // The most derived override of that slot; the slot's own declaration when nothing overrides it.
+        var effective = GetType().GetMethods(flags).First(m => WriterOverload(m, name) && m.GetBaseDefinition() == declared);
+        return _writerOverrides[name] = effective.DeclaringType != typeof(DbContextGenerator);
+    }
+
+    // The entries one hook contributes: the text hook's, unless the writer overload is overridden,
+    // in which case whatever it writes on a fresh writer is one entry (none when it writes nothing).
+    private IEnumerable<string> HookEntries(string name, Action<CsWriter> writerHook, Func<IEnumerable<string>> textHook)
+    {
+        if (!OverridesWriterHook(name)) return textHook();
+        var fragment = NewWriter();
+        writerHook(fragment);
+        var text = fragment.BodyOnly().TrimEnd('\n');
+        return text.Length == 0 ? [] : [text];
+    }
+
+    // Writes each entry of a text hook through the writer, as the generator always has.
+    private static void WriteEntries(CsWriter w, IEnumerable<string> entries)
+    {
+        foreach (var entry in entries) w.Text(entry);
+    }
+
+    // A nullable single-entry text hook as a list.
+    private static IEnumerable<string> One(string? entry) => entry is null ? [] : [entry];
+
+    /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         ctx = ctx.Narrow(Include);
         _config = ctx.Config;
+        Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         // FR-017 TPH: a concrete subtype shares the base's single table — it gets NO
         // DbSet and no per-subtype model config; the hierarchy is reached via the base
         // DbSet (`.OfType<Sub>()`). Filter subtypes out of the emitted set entirely.
@@ -231,7 +291,10 @@ public class DbContextGenerator : IGenerator
             if (IdentityStartOn(ctx)) EmitIdentityStartConfig(owner, e, modelLines);
             EmitCommentConfig(owner, e, configFields, modelLines, ctx);
             EmitIndexConfig(owner, e, ctx, modelLines);
-            EmitCheckConfig(owner, e, ctx, modelLines);
+            if (OverridesWriterHook(nameof(EmitCheckConfig)))
+                modelLines.AddRange(HookEntries(nameof(EmitCheckConfig), fw => EmitCheckConfig(fw, owner, e, ctx), () => []));
+            else
+                EmitCheckConfig(owner, e, ctx, modelLines);
 
             // identity.primary @generation: assigned — the caller supplies the key. EF's
             // convention makes a single integer or Guid key generated on add, which leaves a key
@@ -295,7 +358,7 @@ public class DbContextGenerator : IGenerator
 
             // The adopter's own per-entity lines (indexes, CHECKs, query filters, computed
             // columns), last so they see everything the entity was configured with.
-            modelLines.AddRange(EntityConfigTrailer(e, ctx));
+            modelLines.AddRange(HookEntries(nameof(EntityConfigTrailer), fw => EntityConfigTrailer(fw, e, ctx), () => EntityConfigTrailer(e, ctx)));
         }
 
         // #214 (FR-024 §7) — register the write-through read model against its replica view.
@@ -434,7 +497,7 @@ public class DbContextGenerator : IGenerator
             w.Line($"public {name}(DbContextOptions<{name}> options) : base(options) {{ }}");
             w.Blank();
         }
-        var members = ContextMemberLines(ctx).ToList();
+        var members = HookEntries(nameof(ContextMemberLines), fw => ContextMemberLines(fw, ctx), () => ContextMemberLines(ctx)).ToList();
         foreach (var line in members)
         {
             w.Text(line);
@@ -531,6 +594,10 @@ public class DbContextGenerator : IGenerator
     /// </summary>
     protected virtual IEnumerable<string> ContextMemberLines(GenContext ctx) => [];
 
+    /// <summary>Writer seam for <see cref="ContextMemberLines(GenContext)"/>: write the extra class
+    /// members at the margin. Default: the text hook's lines.</summary>
+    protected virtual void ContextMemberLines(CsWriter w, GenContext ctx) => WriteEntries(w, ContextMemberLines(ctx));
+
     /// <summary>
     /// Extension hook — emits one <c>public DbSet&lt;Entity&gt; Plural { get; set; }</c>
     /// (with its XML doc) per persisted object/projection, in the order computed by
@@ -543,7 +610,7 @@ public class DbContextGenerator : IGenerator
         {
             var name = CSharpNaming.Pascal(o.Name);
             XmlDocBuilder.WriteTo(w, o);
-            w.Text(DbSetLine(o, ctx));
+            WriteEntries(w, HookEntries(nameof(DbSetLine), fw => DbSetLine(fw, o, ctx), () => [DbSetLine(o, ctx)]));
             // #214 — a write-through entity additionally exposes a read-model DbSet mapped to
             // its replica view (reads route here; the derived fields live on the view row).
             if (o.IsWriteThrough())
@@ -572,8 +639,8 @@ public class DbContextGenerator : IGenerator
     protected virtual void EmitOnModelCreatingBody(CsWriter w, IReadOnlyList<string> modelLines, GenContext ctx)
     {
         // Materialized once: a hook may enumerate lazily, and each is asked exactly once per context.
-        var preamble = ContextPreambleLines(ctx).ToList();
-        var trailer = ContextTrailerLines(ctx).ToList();
+        var preamble = HookEntries(nameof(ContextPreambleLines), fw => ContextPreambleLines(fw, ctx), () => ContextPreambleLines(ctx)).ToList();
+        var trailer = HookEntries(nameof(ContextTrailerLines), fw => ContextTrailerLines(fw, ctx), () => ContextTrailerLines(ctx)).ToList();
         if (modelLines.Count == 0 && preamble.Count == 0 && trailer.Count == 0 && !AlwaysEmitOnModelCreating(ctx))
         {
             return;
@@ -630,6 +697,10 @@ public class DbContextGenerator : IGenerator
     /// </summary>
     protected virtual IEnumerable<string> ContextPreambleLines(GenContext ctx) => [];
 
+    /// <summary>Writer seam for <see cref="ContextPreambleLines(GenContext)"/>: write the statements
+    /// placed first in <c>OnModelCreating</c>. Default: the text hook's lines.</summary>
+    protected virtual void ContextPreambleLines(CsWriter w, GenContext ctx) => WriteEntries(w, ContextPreambleLines(ctx));
+
     /// <summary>
     /// Hook — complete lines placed LAST in <c>OnModelCreating</c>, after the model configuration
     /// (or after the <c>ConfigureModelNN</c> calls when the model is split). Default none. An
@@ -637,6 +708,10 @@ public class DbContextGenerator : IGenerator
     /// Like the preamble, these lines are not scanned for using / helper gating.
     /// </summary>
     protected virtual IEnumerable<string> ContextTrailerLines(GenContext ctx) => [];
+
+    /// <summary>Writer seam for <see cref="ContextTrailerLines(GenContext)"/>: write the statements
+    /// placed last in <c>OnModelCreating</c>. Default: the text hook's lines.</summary>
+    protected virtual void ContextTrailerLines(CsWriter w, GenContext ctx) => WriteEntries(w, ContextTrailerLines(ctx));
 
     /// <summary>
     /// Hook — whether <c>OnModelCreating</c> is emitted even when there is nothing to put in it
@@ -662,6 +737,10 @@ public class DbContextGenerator : IGenerator
     /// </summary>
     protected virtual string DbSetPropertyName(MetaObject entity, GenContext ctx) => CSharpNaming.DbSetName(entity);
 
+    /// <summary>Writer seam for <see cref="DbSetLine(MetaObject, GenContext)"/>: write the whole
+    /// <c>DbSet</c> declaration (an attribute above it, say). Default: the text hook's line.</summary>
+    protected virtual void DbSetLine(CsWriter w, MetaObject entity, GenContext ctx) => w.Text(DbSetLine(entity, ctx));
+
     /// <summary>
     /// Hook — extra configuration lines appended after everything else an entity is configured
     /// with (field types, defaults, M:N, TPH discriminator, references). Default none. For the
@@ -669,6 +748,10 @@ public class DbContextGenerator : IGenerator
     /// Called for each table-mapped entity (not a TPH subtype, not a read-only projection).
     /// </summary>
     protected virtual IEnumerable<string> EntityConfigTrailer(MetaObject entity, GenContext ctx) => [];
+
+    /// <summary>Writer seam for <see cref="EntityConfigTrailer(MetaObject, GenContext)"/>: write the
+    /// entity's extra configuration statements; what it writes is one model entry. Default: the text hook's lines.</summary>
+    protected virtual void EntityConfigTrailer(CsWriter w, MetaObject entity, GenContext ctx) => WriteEntries(w, EntityConfigTrailer(entity, ctx));
 
     // R6 Plan 2b — EF mapping for a @dbColumnType physical-override field. The CLR
     // property type is unchanged (the logical field's native binding); only the DB
@@ -684,6 +767,12 @@ public class DbContextGenerator : IGenerator
     //                                            raw JSON text ↔ string directly.
     // (ADR-0036 Wave 2: the retired timestamp_with_tz override is gone — timezone-awareness
     //  is the field.timestamp default, opted out of via @localTime; handled above.)
+    /// <summary>Writer seam for <see cref="DbColumnTypeConfig(string, MetaField)"/>: write the
+    /// <c>@dbColumnType</c> configuration of one field, as one model entry; writing nothing leaves
+    /// it with no column-type line. Default: the text hook's entry.</summary>
+    protected virtual void DbColumnTypeConfig(CsWriter w, string owner, MetaField f) =>
+        WriteEntries(w, One(DbColumnTypeConfig(owner, f)));
+
     protected virtual string? DbColumnTypeConfig(string owner, MetaField f)
     {
         var prop = PropertyName(f);
@@ -697,7 +786,7 @@ public class DbContextGenerator : IGenerator
             // (see the field.uri note above); an unqualified `Guid.Parse` in OnModelCreating
             // would only compile under a host's ImplicitUsings.
             DbConstants.DB_COLUMN_TYPE_UUID =>
-                lhs + ".HasColumnType(\"uuid\").HasConversion(v => System.Guid.Parse(v!), g => g.ToString(\"D\"));",
+                lhs + $".HasColumnType(\"uuid\").HasConversion(v => {Fx}System.Guid.Parse(v!), g => g.ToString(\"D\"));",
             DbConstants.DB_COLUMN_TYPE_JSONB =>
                 lhs + ".HasColumnType(\"jsonb\");",
             // rc.21 part B (U2): a text spelling is the column type, as `meta migrate` creates it.
@@ -790,7 +879,7 @@ public class DbContextGenerator : IGenerator
         foreach (var reference in entity.ReferenceIdentities().Where(r => r.Enforce))
         {
             if (!emitted.Add(FkKey(reference))) continue;
-            modelLines.AddRange(ReferenceConfig(entity, reference, ctx));
+            modelLines.AddRange(ReferenceEntries(entity, reference, ctx));
         }
 
         if (tph is null) return;
@@ -804,7 +893,7 @@ public class DbContextGenerator : IGenerator
                          .OfType<MetaReferenceIdentity>().Where(r => r.Enforce))
             {
                 if (!emitted.Add(FkKey(reference))) continue;
-                modelLines.AddRange(ReferenceConfig(st.Entity, reference, ctx));
+                modelLines.AddRange(ReferenceEntries(st.Entity, reference, ctx));
             }
         }
 
@@ -839,7 +928,7 @@ public class DbContextGenerator : IGenerator
                 {
                     if (!emitted.Add(FkKey(reference))) continue;
                     foreach (var leaf in leaves)
-                        modelLines.AddRange(ReferenceConfig(leaf, reference, ctx));
+                        modelLines.AddRange(ReferenceEntries(leaf, reference, ctx));
                 }
             }
         }
@@ -886,7 +975,7 @@ public class DbContextGenerator : IGenerator
     {
         foreach (var f in fields)
         {
-            modelLines.AddRange(DefaultValueConfig(entity, f, ctx));
+            modelLines.AddRange(HookEntries(nameof(DefaultValueConfig), fw => DefaultValueConfig(fw, entity, f, ctx), () => DefaultValueConfig(entity, f, ctx)));
         }
     }
 
@@ -897,6 +986,10 @@ public class DbContextGenerator : IGenerator
     /// the base returns nothing for a primary-key field, an array, a field with no <c>@default</c>
     /// and a <c>@dbColumnType</c> override. The emitted class is the entity's own name.
     /// </summary>
+    protected virtual void DefaultValueConfig(CsWriter w, MetaObject entity, MetaField f, GenContext ctx) =>
+        WriteEntries(w, DefaultValueConfig(entity, f, ctx));
+
+    /// <summary>Text hook behind <see cref="DefaultValueConfig(CsWriter, MetaObject, MetaField, GenContext)"/>; see the summary above.</summary>
     protected virtual IEnumerable<string> DefaultValueConfig(MetaObject entity, MetaField f, GenContext ctx)
     {
         var className = ValueObjectNames.Ref(entity, ctx.Config);
@@ -988,6 +1081,14 @@ public class DbContextGenerator : IGenerator
     /// table. Declared only on a dialect migrate builds (<c>postgres</c>, <c>sqlite</c>, <c>d1</c>):
     /// the text is dialect-specific and EF hands it to the provider verbatim. One statement per entry.
     /// </summary>
+    protected virtual void EmitCheckConfig(CsWriter w, string owner, MetaObject entity, GenContext ctx)
+    {
+        var lines = new List<string>();
+        EmitCheckConfig(owner, entity, ctx, lines);
+        WriteEntries(w, lines);
+    }
+
+    /// <summary>List hook behind <see cref="EmitCheckConfig(CsWriter, string, MetaObject, GenContext)"/>; see the summary above.</summary>
     protected virtual void EmitCheckConfig(string owner, MetaObject entity, GenContext ctx, List<string> modelLines)
     {
         if (entity.DbTable is null) return;
@@ -1495,7 +1596,7 @@ public class DbContextGenerator : IGenerator
     private void EmitTphSubtypeFieldConfig(MetaObject root, TphPlan tph, GenContext ctx, List<string> modelLines)
     {
         foreach (var st in tph.Subtypes)
-            modelLines.AddRange(TphSubtypeFieldConfig(root, st.Entity, ctx));
+            modelLines.AddRange(HookEntries(nameof(TphSubtypeFieldConfig), fw => TphSubtypeFieldConfig(fw, root, st.Entity, ctx), () => TphSubtypeFieldConfig(root, st.Entity, ctx)));
     }
 
     /// <summary>
@@ -1505,6 +1606,10 @@ public class DbContextGenerator : IGenerator
     /// <c>index.lookup</c>) for what it declares beyond its TPH ancestors, on the subtype's own builder. Called once per
     /// subtype of each discriminator <paramref name="root"/>; empty for a subtype that adds no field.
     /// </summary>
+    protected virtual void TphSubtypeFieldConfig(CsWriter w, MetaObject root, MetaObject subtype, GenContext ctx) =>
+        WriteEntries(w, TphSubtypeFieldConfig(root, subtype, ctx));
+
+    /// <summary>Text hook behind <see cref="TphSubtypeFieldConfig(CsWriter, MetaObject, MetaObject, GenContext)"/>; see the summary above.</summary>
     protected virtual IEnumerable<string> TphSubtypeFieldConfig(MetaObject root, MetaObject subtype, GenContext ctx)
     {
         var tph = TphPlanBuilder.For(root, ctx.Root);
@@ -1622,6 +1727,13 @@ public class DbContextGenerator : IGenerator
     /// deliberately does not map. <paramref name="entity"/> is the declaring entity (a TPH
     /// subtype for a reference it declares itself); the emitted class is its own name.
     /// </summary>
+    protected virtual void ReferenceConfig(CsWriter w, MetaObject entity, MetaReferenceIdentity reference, GenContext ctx) =>
+        WriteEntries(w, ReferenceConfig(entity, reference, ctx));
+
+    private IEnumerable<string> ReferenceEntries(MetaObject entity, MetaReferenceIdentity reference, GenContext ctx) =>
+        HookEntries(nameof(ReferenceConfig), fw => ReferenceConfig(fw, entity, reference, ctx), () => ReferenceConfig(entity, reference, ctx));
+
+    /// <summary>Text hook behind <see cref="ReferenceConfig(CsWriter, MetaObject, MetaReferenceIdentity, GenContext)"/>; see the summary above.</summary>
     protected virtual IEnumerable<string> ReferenceConfig(
         MetaObject entity, MetaReferenceIdentity reference, GenContext ctx)
     {
@@ -1703,11 +1815,11 @@ public class DbContextGenerator : IGenerator
         // `HomeCountry` over `CountryId` matches too); several, the one whose convention FK is these
         // properties — and with no such one the model build THROWS, naming the owner, rather than
         // configure a second relationship beside them (rc.21 fix round, M6).
-        var linq = "System.Linq.Enumerable";
+        var linq = $"{Fx}System.Linq.Enumerable";
         var fkNames = string.Join(", ", props.Select(p => $"\"{p}\""));
         var toTarget = $"{linq}.Where(b.OwnedEntityType.GetNavigations(), n => n.TargetEntityType.ClrType == typeof({targetRef}))";
         var byFk = $"{linq}.FirstOrDefault({toTarget}, n => {linq}.SequenceEqual({linq}.Select(n.ForeignKey.Properties, p => p.Name), new[] {{ {fkNames} }}))";
-        var ambiguous = $"new System.InvalidOperationException(\"{CSharpNaming.CSharpStringLiteral($"{entity.Name}.{nav} has several navigations to {target.Name} and none over {string.Join(", ", props)}: name the one this reference uses with that foreign key, or remove the others.")}\")";
+        var ambiguous = $"new {Fx}System.InvalidOperationException(\"{CSharpNaming.CSharpStringLiteral($"{entity.Name}.{nav} has several navigations to {target.Name} and none over {string.Join(", ", props)}: name the one this reference uses with that foreign key, or remove the others.")}\")";
         // rc.21 part B (N3): what codegen can know, it decides here. When this entity declares
         // another reference from the same owned member to the same target, a sole navigation may be
         // THAT reference's, so only the navigation over these exact properties is this one's; with
@@ -1923,7 +2035,7 @@ public class DbContextGenerator : IGenerator
     /// rc.21 — the fail-fast helpers a <c>@stringValueMap</c> enum's converters end in, emitted only
     /// when a converter references them (so a model with none is byte-identical).
     /// </summary>
-    private static void EmitUnmappedStoredEnumHelper(CsWriter w)
+    private void EmitUnmappedStoredEnumHelper(CsWriter w)
     {
         w.Blank();
         w.Text($$"""
@@ -1932,7 +2044,7 @@ public class DbContextGenerator : IGenerator
             /// database holds data the model says is impossible.
             /// </summary>
             private static T {{UnmappedEnumStoredValueHelperName}}<T>(string stored, string field) =>
-                throw new System.InvalidOperationException(
+                throw new {{Fx}}System.InvalidOperationException(
                     $"field.enum '{field}' read stored value '{stored}' with no member in " +
                     "@stringValueMap — the database holds a value the model does not describe.");
 
@@ -1941,7 +2053,7 @@ public class DbContextGenerator : IGenerator
             /// declared stored string, and writing another member's would corrupt the row silently.
             /// </summary>
             private static string {{UnmappedEnumStoredMemberHelperName}}(object? value, string field) =>
-                throw new System.InvalidOperationException(
+                throw new {{Fx}}System.InvalidOperationException(
                     $"field.enum '{field}' cannot write {value}: it has no stored string in " +
                     "@stringValueMap — the value is not one of the members the model declares.");
             """);
@@ -1952,7 +2064,7 @@ public class DbContextGenerator : IGenerator
     /// in. Emitted only when at least one such converter was generated, so a model with
     /// no <c>@intValueMap</c> produces byte-identical output.
     /// </summary>
-    private static void EmitUnmappedEnumHelper(CsWriter w)
+    private void EmitUnmappedEnumHelper(CsWriter w)
     {
         w.Blank();
         // Fully qualified: the generated file's usings are a fixed set (EmitUsings), and
@@ -1965,7 +2077,7 @@ public class DbContextGenerator : IGenerator
             /// would hand the caller a wrong-but-valid value, silently.
             /// </summary>
             private static T {{UnmappedEnumHelperName}}<T>(int stored, string field) =>
-                throw new System.InvalidOperationException(
+                throw new {{Fx}}System.InvalidOperationException(
                     $"field.enum '{field}' read stored value {stored} with no member in " +
                     "@intValueMap — the database holds a value the model does not describe.");
 
@@ -1975,7 +2087,7 @@ public class DbContextGenerator : IGenerator
             /// integer, and writing some other member's instead would corrupt the row silently.
             /// </summary>
             private static int {{UnmappedEnumMemberHelperName}}(object? value, string field) =>
-                throw new System.InvalidOperationException(
+                throw new {{Fx}}System.InvalidOperationException(
                     $"field.enum '{field}' cannot write {value}: it has no integer in " +
                     "@intValueMap — the value is not one of the members the model declares.");
             """);
@@ -2076,7 +2188,7 @@ public class DbContextGenerator : IGenerator
     /// untranslated and never invokes the expressions on it, so the lambdas' bodies are
     /// unchanged.</para>
     /// </remarks>
-    private static void EmitMapJsonbHelper(CsWriter w)
+    private void EmitMapJsonbHelper(CsWriter w)
     {
         w.Blank();
         // A value object that holds a map is stored as ONE document converted whole: EF Core 8 cannot
@@ -2090,40 +2202,40 @@ public class DbContextGenerator : IGenerator
             /// </summary>
             private static class {{MapJsonbHelperName}}
             {
-                private static readonly System.Text.Json.JsonSerializerOptions Options = new()
+                private static readonly {{Fx}}System.Text.Json.JsonSerializerOptions Options = new()
                 {
-                    Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+                    Converters = { new {{Fx}}System.Text.Json.Serialization.JsonStringEnumConverter() }
                 };
 
-                internal static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
-                    System.Collections.Generic.Dictionary<string, TValue>, string> RequiredConverter<TValue>() => new(
-                        v => System.Text.Json.JsonSerializer.Serialize(v, Options),
-                        v => System.Text.Json.JsonSerializer.Deserialize<
-                            System.Collections.Generic.Dictionary<string, TValue>>(v, Options)!);
+                internal static {{Fx}}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
+                    {{Fx}}System.Collections.Generic.Dictionary<string, TValue>, string> RequiredConverter<TValue>() => new(
+                        v => {{Fx}}System.Text.Json.JsonSerializer.Serialize(v, Options),
+                        v => {{Fx}}System.Text.Json.JsonSerializer.Deserialize<
+                            {{Fx}}System.Collections.Generic.Dictionary<string, TValue>>(v, Options)!);
 
                 /// <summary>Same conversion as RequiredConverter, over the NULLABLE dictionary a
                 /// non-required map's property carries — keep the two bodies identical. EF Core's
                 /// nullability-aware HasConversion checks the converter's model type against the
                 /// property's own annotation, so one factory cannot serve both arms.</summary>
-                internal static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
-                    System.Collections.Generic.Dictionary<string, TValue>?, string> Converter<TValue>() => new(
-                        v => System.Text.Json.JsonSerializer.Serialize(v, Options),
-                        v => System.Text.Json.JsonSerializer.Deserialize<
-                            System.Collections.Generic.Dictionary<string, TValue>>(v, Options)!);
+                internal static {{Fx}}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
+                    {{Fx}}System.Collections.Generic.Dictionary<string, TValue>?, string> Converter<TValue>() => new(
+                        v => {{Fx}}System.Text.Json.JsonSerializer.Serialize(v, Options),
+                        v => {{Fx}}System.Text.Json.JsonSerializer.Deserialize<
+                            {{Fx}}System.Collections.Generic.Dictionary<string, TValue>>(v, Options)!);
 
                 /// <summary>A whole value-object document (or collection of them) as one jsonb value,
                 /// for a value object that holds a map (EF Core 8 cannot own a dictionary inside JSON).</summary>
-                internal static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TModel, string> ObjectConverter<TModel>() => new(
-                    v => System.Text.Json.JsonSerializer.Serialize(v, Options),
-                    v => System.Text.Json.JsonSerializer.Deserialize<TModel>(v, Options)!);
+                internal static {{Fx}}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TModel, string> ObjectConverter<TModel>() => new(
+                    v => {{Fx}}System.Text.Json.JsonSerializer.Serialize(v, Options),
+                    v => {{Fx}}System.Text.Json.JsonSerializer.Deserialize<TModel>(v, Options)!);
 
-                internal static Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<TModel> ObjectComparer<TModel>() => new(
-                    (a, b) => System.Text.Json.JsonSerializer.Serialize(a, Options) == System.Text.Json.JsonSerializer.Serialize(b, Options),
-                    v => System.Text.Json.JsonSerializer.Serialize(v, Options).GetHashCode(),
-                    v => System.Text.Json.JsonSerializer.Deserialize<TModel>(System.Text.Json.JsonSerializer.Serialize(v, Options), Options)!);
+                internal static {{Fx}}Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<TModel> ObjectComparer<TModel>() => new(
+                    (a, b) => {{Fx}}System.Text.Json.JsonSerializer.Serialize(a, Options) == {{Fx}}System.Text.Json.JsonSerializer.Serialize(b, Options),
+                    v => {{Fx}}System.Text.Json.JsonSerializer.Serialize(v, Options).GetHashCode(),
+                    v => {{Fx}}System.Text.Json.JsonSerializer.Deserialize<TModel>({{Fx}}System.Text.Json.JsonSerializer.Serialize(v, Options), Options)!);
 
-                internal static Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<
-                    System.Collections.Generic.Dictionary<string, TValue>?> Comparer<TValue>() => new(
+                internal static {{Fx}}Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<
+                    {{Fx}}System.Collections.Generic.Dictionary<string, TValue>?> Comparer<TValue>() => new(
                         (a, b) => Eq(a, b), v => Hash(v), v => Snap(v));
 
                 /// <summary>Order-INDEPENDENT equality: a dictionary rebuilt in a different key
@@ -2132,17 +2244,17 @@ public class DbContextGenerator : IGenerator
                 /// comparer (no serialization at all); a value-object value falls through to a JSON
                 /// compare, since the generated POCO is a class and compares by reference.</summary>
                 private static bool Eq<TValue>(
-                    System.Collections.Generic.Dictionary<string, TValue>? a,
-                    System.Collections.Generic.Dictionary<string, TValue>? b)
+                    {{Fx}}System.Collections.Generic.Dictionary<string, TValue>? a,
+                    {{Fx}}System.Collections.Generic.Dictionary<string, TValue>? b)
                 {
                     if (a is null || b is null) return ReferenceEquals(a, b);
                     if (a.Count != b.Count) return false;
                     foreach (var kv in a)
                     {
                         if (!b.TryGetValue(kv.Key, out var other)) return false;
-                        if (System.Collections.Generic.EqualityComparer<TValue>.Default.Equals(kv.Value, other)) continue;
-                        if (System.Text.Json.JsonSerializer.Serialize(kv.Value, Options)
-                            != System.Text.Json.JsonSerializer.Serialize(other, Options)) return false;
+                        if ({{Fx}}System.Collections.Generic.EqualityComparer<TValue>.Default.Equals(kv.Value, other)) continue;
+                        if ({{Fx}}System.Text.Json.JsonSerializer.Serialize(kv.Value, Options)
+                            != {{Fx}}System.Text.Json.JsonSerializer.Serialize(other, Options)) return false;
                     }
                     return true;
                 }
@@ -2150,7 +2262,7 @@ public class DbContextGenerator : IGenerator
                 /// <summary>Keys and count only — order-independent (XOR), allocation-free, and
                 /// stable for a value-object value whose GetHashCode is reference-based. Equal
                 /// dictionaries always hash equal, which is all EF requires.</summary>
-                private static int Hash<TValue>(System.Collections.Generic.Dictionary<string, TValue>? v)
+                private static int Hash<TValue>({{Fx}}System.Collections.Generic.Dictionary<string, TValue>? v)
                 {
                     if (v is null) return 0;
                     var h = v.Count;
@@ -2161,15 +2273,15 @@ public class DbContextGenerator : IGenerator
                 /// <summary>The change-tracking snapshot. A value-object value needs a DEEP copy or
                 /// an in-place edit to a nested object mutates the snapshot too and goes undetected;
                 /// an immutable scalar only needs the dictionary copied.</summary>
-                private static System.Collections.Generic.Dictionary<string, TValue>? Snap<TValue>(
-                    System.Collections.Generic.Dictionary<string, TValue>? v) =>
+                private static {{Fx}}System.Collections.Generic.Dictionary<string, TValue>? Snap<TValue>(
+                    {{Fx}}System.Collections.Generic.Dictionary<string, TValue>? v) =>
                     v is null
                         ? null
                         : typeof(TValue).IsValueType || typeof(TValue) == typeof(string)
-                            ? new System.Collections.Generic.Dictionary<string, TValue>(v)
-                            : System.Text.Json.JsonSerializer.Deserialize<
-                                System.Collections.Generic.Dictionary<string, TValue>>(
-                                    System.Text.Json.JsonSerializer.Serialize(v, Options), Options)!;
+                            ? new {{Fx}}System.Collections.Generic.Dictionary<string, TValue>(v)
+                            : {{Fx}}System.Text.Json.JsonSerializer.Deserialize<
+                                {{Fx}}System.Collections.Generic.Dictionary<string, TValue>>(
+                                    {{Fx}}System.Text.Json.JsonSerializer.Serialize(v, Options), Options)!;
             }
             """);
     }
@@ -2343,10 +2455,8 @@ public class DbContextGenerator : IGenerator
         foreach (var f in fieldList.Where(f => f.SubType == FIELD_SUBTYPE_OBJECT
                      && (!jsonbObjectsOnly || f.Storage != STORAGE_FLATTENED)))
         {
-            if (OwnedTypeConfig(className, entity, f, ctx) is { } cfg)
-            {
-                modelLines.Add(cfg);
-            }
+            modelLines.AddRange(HookEntries(nameof(OwnedTypeConfig),
+                fw => OwnedTypeConfig(fw, className, entity, f, ctx), () => One(OwnedTypeConfig(className, entity, f, ctx))));
         }
 
         // Every other kind of field, in FieldTypeRank order: all maps, then all enums, then primitive
@@ -2403,7 +2513,8 @@ public class DbContextGenerator : IGenerator
                         }
                     }
                 }
-                modelLines.AddRange(FieldTypeConfig(className, entity, f, ctx));
+                modelLines.AddRange(HookEntries(nameof(FieldTypeConfig),
+                    fw => FieldTypeConfig(fw, className, entity, f, ctx), () => FieldTypeConfig(className, entity, f, ctx)));
             }
         }
         finally
@@ -2414,10 +2525,8 @@ public class DbContextGenerator : IGenerator
         foreach (var f in fieldList.Where(f => !f.ResolvedIsArray() && f.DbColumnType is not null))
         {
             // An override that returns null leaves the field with no column-type line.
-            if (DbColumnTypeConfig(className, f) is { } cfg)
-            {
-                modelLines.Add(cfg);
-            }
+            modelLines.AddRange(HookEntries(nameof(DbColumnTypeConfig),
+                fw => DbColumnTypeConfig(fw, className, f), () => One(DbColumnTypeConfig(className, f))));
         }
     }
 
@@ -2484,6 +2593,10 @@ public class DbContextGenerator : IGenerator
     /// apply to. Enum conversions come from <see cref="EnumConversionCall"/>, owned value objects
     /// from <see cref="OwnedTypeConfig"/> and <c>@dbColumnType</c> from <see cref="DbColumnTypeConfig"/>.
     /// </summary>
+    protected virtual void FieldTypeConfig(CsWriter w, string owner, MetaObject entity, MetaField f, GenContext ctx) =>
+        WriteEntries(w, FieldTypeConfig(owner, entity, f, ctx));
+
+    /// <summary>Text hook behind <see cref="FieldTypeConfig(CsWriter, string, MetaObject, MetaField, GenContext)"/>; see the summary above.</summary>
     protected virtual IEnumerable<string> FieldTypeConfig(string owner, MetaObject entity, MetaField f, GenContext ctx)
     {
         var lines = new List<string>();
@@ -2538,7 +2651,7 @@ public class DbContextGenerator : IGenerator
             // to compile except under a host's ImplicitUsings — the generated context must be
             // self-contained (this is also on the #214 write-through read-model path now).
             lines.Add(
-                $"modelBuilder.Entity<{owner}>().Property(x => x.{prop}).HasColumnType(\"text\").HasConversion(v => v!.ToString(), v => new System.Uri(v));");
+                $"modelBuilder.Entity<{owner}>().Property(x => x.{prop}).HasColumnType(\"text\").HasConversion(v => v!.ToString(), v => new {Fx}System.Uri(v));");
         }
 
         if (!array && f.SubType == FIELD_SUBTYPE_INET && !CSharpNaming.IsLenientNet(f))
@@ -2626,16 +2739,18 @@ public class DbContextGenerator : IGenerator
     // A TimeSpan <-> canonical ISO-8601 string converter: a duration inside a JSON document.
     private static string DurationConverter(MetaObject owner, GenContext ctx)
     {
+        var Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         var dw = DurationWireRef(owner, ctx);
-        return "new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<System.TimeSpan, string>(" +
+        return $"new {Fx}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<{Fx}System.TimeSpan, string>(" +
             $"v => {dw}.Format(v), v => {dw}.Parse(v))";
     }
 
     // A TimeSpan <-> microsecond-count converter: a duration column on a database without an interval type.
     private static string DurationMicrosConverter(MetaObject owner, GenContext ctx)
     {
+        var Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         var dw = DurationWireRef(owner, ctx);
-        return "new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<System.TimeSpan, long>(" +
+        return $"new {Fx}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<{Fx}System.TimeSpan, long>(" +
             $"v => {dw}.ToMicros(v), v => {dw}.FromMicros(v))";
     }
 
@@ -2810,6 +2925,16 @@ public class DbContextGenerator : IGenerator
     // required, so EF models it nullable — a gen↔schema nullability mismatch. Deferred
     // until the exact EF Core required-owned-JSON mapping can be validated against a
     // live provider.
+    /// <summary>
+    /// Writer seam for <see cref="OwnedTypeConfig(string, MetaObject, MetaField, GenContext)"/>: write the
+    /// owned-type configuration of one object-typed field, as one model entry, so a nested
+    /// <c>OwnsOne(x =&gt; x.Nav, b =&gt; { … })</c> block is written with <c>Braced</c> rather than built on
+    /// a local writer and returned as text. Writing nothing leaves the field unconfigured.
+    /// Default: the text hook's entry.
+    /// </summary>
+    protected virtual void OwnedTypeConfig(CsWriter w, string owner, MetaObject entity, MetaField field, GenContext ctx) =>
+        WriteEntries(w, One(OwnedTypeConfig(owner, entity, field, ctx)));
+
     protected virtual string? OwnedTypeConfig(string owner, MetaObject entity, MetaField field, GenContext ctx)
     {
         if (ValueObjectNames.ResolveFieldRef(field, ctx.Root) is not { } vo)
@@ -2848,7 +2973,7 @@ public class DbContextGenerator : IGenerator
             var modelType = CSharpNaming.IsRequired(entity, field) ? "" : "?";
             var voType = MapValueTypeRef(field, ctx);
             var clr = field.ResolvedIsArray()
-                ? $"System.Collections.Generic.ICollection<{voType}>{modelType}"
+                ? $"{Fx}System.Collections.Generic.ICollection<{voType}>{modelType}"
                 : voType + modelType;
             return $"modelBuilder.Entity<{owner}>().Property(x => x.{nav}).HasColumnName({parentColRef})"
                 + $".HasColumnType(\"jsonb\").HasConversion({MapJsonbHelperName}.ObjectConverter<{clr}>(), {MapJsonbHelperName}.ObjectComparer<{clr}>());";
@@ -2938,7 +3063,7 @@ public class DbContextGenerator : IGenerator
                 var nullable = CSharpNaming.IsRequired(vo, nf) ? "" : "?";
                 var nestedType = MapValueTypeRef(nf, ctx);
                 var clr = nf.ResolvedIsArray()
-                    ? $"System.Collections.Generic.ICollection<{nestedType}>{nullable}"
+                    ? $"{Fx}System.Collections.Generic.ICollection<{nestedType}>{nullable}"
                     : nestedType + nullable;
                 s.Line($"b.Property(p => p.{PropertyName(nf)}).HasColumnName(\"{nestedColAny}\")"
                     + $".HasColumnType(\"jsonb\").HasConversion({MapJsonbHelperName}.ObjectConverter<{clr}>(), {MapJsonbHelperName}.ObjectComparer<{clr}>());");
@@ -3028,8 +3153,8 @@ public class DbContextGenerator : IGenerator
                 && CSharpNaming.DbColumnTypeClrOverride(nf) is null)
             {
                 lines.Add(CSharpNaming.IsRequired(vo, nf)
-                    ? $"{builder}.Property(p => p.{prop}).HasConversion(v => v.ToString(\"0.############################\", System.Globalization.CultureInfo.InvariantCulture), s => decimal.Parse(s, System.Globalization.CultureInfo.InvariantCulture));"
-                    : $"{builder}.Property(p => p.{prop}).HasConversion(v => v == null ? null : v.Value.ToString(\"0.############################\", System.Globalization.CultureInfo.InvariantCulture), s => s == null ? (decimal?)null : decimal.Parse(s, System.Globalization.CultureInfo.InvariantCulture));");
+                    ? $"{builder}.Property(p => p.{prop}).HasConversion(v => v.ToString(\"0.############################\", {Fx}System.Globalization.CultureInfo.InvariantCulture), s => decimal.Parse(s, {Fx}System.Globalization.CultureInfo.InvariantCulture));"
+                    : $"{builder}.Property(p => p.{prop}).HasConversion(v => v == null ? null : v.Value.ToString(\"0.############################\", {Fx}System.Globalization.CultureInfo.InvariantCulture), s => s == null ? (decimal?)null : decimal.Parse(s, {Fx}System.Globalization.CultureInfo.InvariantCulture));");
                 continue;
             }
             // A duration member of a JSON document is stored as its canonical ISO-8601 string (the

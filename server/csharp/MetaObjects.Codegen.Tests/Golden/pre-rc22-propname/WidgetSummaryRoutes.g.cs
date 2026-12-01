@@ -12,7 +12,7 @@ namespace Acme.Shop;
 
 public static class WidgetSummaryRoutes
 {
-    private static readonly System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(System.StringComparer.OrdinalIgnoreCase)
+    private static readonly global::System.Collections.Generic.Dictionary<string, SortFieldRule> SortRules = new(global::System.StringComparer.OrdinalIgnoreCase)
     {
         ["WidgetId"] = new SortFieldRule(property: "WidgetId"),
     };
@@ -47,19 +47,19 @@ public static class WidgetSummaryRoutes
 
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
-                q = q.Skip((int)System.Math.Min(__offset, int.MaxValue));
+                q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
             // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
-                __take = (int)System.Math.Min(__limit, int.MaxValue);
+                __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
 
             var rows = await q.ToListAsync();
 
             // withCount=1 → { rows, total } envelope; otherwise bare row array.
-            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", System.StringComparison.OrdinalIgnoreCase));
+            var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount) return Results.Ok(rows);
             var totalQ = EfCoreFilterDispatch.Apply(db.WidgetSummaries.AsNoTracking(), listQuery, WidgetSummaryFilterAllowlist.Rules);
             var total = await totalQ.CountAsync();

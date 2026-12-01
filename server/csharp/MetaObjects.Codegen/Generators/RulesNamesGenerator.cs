@@ -45,8 +45,17 @@ public class RulesNamesGenerator : IGenerator
     /// </summary>
     public Func<MetaObject, bool>? Include { get; init; }
 
+    /// <summary>
+    /// What this run writes before a framework name (<c>System.…</c>, <c>Microsoft.…</c>):
+    /// <c>"global::"</c> when package namespaces are on, else <c>""</c>
+    /// (<see cref="CSharpNaming.FrameworkPrefix"/>). Set when a run starts; a hook or an owned copy that
+    /// writes a framework name spells it <c>$"{Fx}System.…"</c>, so the output is right as written.
+    /// </summary>
+    protected string Fx { get; set; } = "";
+
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
+        Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
         var narrowed = ctx.Narrow(Include);
         var settings = ctx.Root.Rules;
         var files = new List<EmittedFile>();
@@ -126,7 +135,7 @@ public class RulesNamesGenerator : IGenerator
                 Const(w, "Initial", initial);
             }
             w.DocSummary("The states no transition leaves.");
-            w.Line("public static readonly System.Collections.Generic.IReadOnlyList<string> TerminalStates = " +
+            w.Line($"public static readonly {Fx}System.Collections.Generic.IReadOnlyList<string> TerminalStates = " +
                    $"[{string.Join(", ", Lifecycles.TerminalStates(l).Select(Literal))}];");
             w.Blank();
 
