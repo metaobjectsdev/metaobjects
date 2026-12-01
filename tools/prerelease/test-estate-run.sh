@@ -99,6 +99,13 @@ e11() { local d before; d="$(fresh "$IDEMPOTENT")"
     --gen-cmd 'sh gen.sh' >/dev/null 2>&1; [ $? = 1 ] || return 1
   [ -z "$(git -C "$d" status --porcelain --untracked-files=all)" ]; }
 
+e21() { local d out; d="$(fresh "$IDEMPOTENT")"
+  out="$(run "$d" 1.3.0-rc.6 python $VERS 'printf "Name: metaobjects\nVersion: 1.3.0rc6\nLocation: /x\n"')"; rc=$?
+  [ $rc = 0 ] && grep -q 'installed version is 1.3.0rc6 | passed' <<<"$out"; }
+e22() { local d out; d="$(fresh "$IDEMPOTENT")"
+  out="$(run "$d" 1.3.0-rc.6 python $VERS 'printf "Name: metaobjects\nVersion: 1.2.3\n"')"; rc=$?
+  [ $rc = 1 ] && grep -q 'installed version is 1.3.0rc6 | \*\*FAILED' <<<"$out"; }
+
 t "E1 a clean run passes and lists what the first gen changed" e1
 t "E2 a gen that writes on every run fails the zero-write check" e2
 t "E3 a gen that rewrites identical bytes fails the zero-write check" e3
@@ -109,6 +116,8 @@ t "E8 a stale package or rc.10 fails the read-back check" e8
 t "E9 the estate is put back on its starting commit" e9
 t "E12 --no-link still restores the estate" e12
 t "E13 --keep-linked leaves the regenerated tree in place" e13
+t "E21 pip-show output (version on its own line) passes the read-back" e21
+t "E22 pip-show output on another version fails the read-back" e22
 t "E10 a report path inside the estate is refused" e10
 t "E11 a link that fails partway still restores the estate" e11
 e14() { local d bin log; d="$(fresh "$IDEMPOTENT")"; bin="$(mktemp -d "$ROOT/bin.XXXXXX")"; log="$bin/mvn.log"

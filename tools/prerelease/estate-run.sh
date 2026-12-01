@@ -263,6 +263,13 @@ dirtymap | sort > "$WORK/base.txt"
 changes "$WORK/linked.txt" "$WORK/base.txt" > "$WORK/installed.txt"
 row "files changed by install" "$(wc -l < "$WORK/installed.txt")" 0
 ( cd "$PROJECT" && bash -c "$VERSIONS_CMD" ) > "$WORK/versions.txt" 2>&1
+# `pip show` / `uv pip show` print `Name: metaobjects` and `Version: x` on separate lines: join a
+# Version line onto the Name line before it, so the checks below see one line per package.
+awk '/^Name:/ { if (held != "") print held; held = $0; next }
+     /^Version:/ && held != "" { print held " " $0; held = ""; next }
+     { if (held != "") { print held; held = "" } print }
+     END { if (held != "") print held }' "$WORK/versions.txt" > "$WORK/versions.joined" \
+  && mv "$WORK/versions.joined" "$WORK/versions.txt"
 # Every line that names a MetaObjects package must carry exactly the candidate (not rc.10 for rc.1,
 # not a package left on the release), and at least one must.
 VCOUNT="$(grep -ci 'metaobjects' "$WORK/versions.txt")"

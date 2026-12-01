@@ -994,6 +994,12 @@ link_mvn() {
 install_detector() {
   local dst="$PROJECT/tools/prerelease/detect-prerelease-pins.sh"
   [ "$HERE/detect-prerelease-pins.sh" -ef "$dst" ] && return 0
+  # A copy the project already tracks is its own: overwriting it would leave a modification
+  # that `unlink` (which removes only what `link` added) never reverts.
+  if git -C "$PROJECT" ls-files --error-unmatch -- tools/prerelease/detect-prerelease-pins.sh >/dev/null 2>&1; then
+    say "tools/prerelease/detect-prerelease-pins.sh is tracked here — left as it is"
+    return 0
+  fi
   mkdir -p "$(dirname "$dst")"
   cp "$HERE/detect-prerelease-pins.sh" "$dst"; chmod +x "$dst"
   say "installed tools/prerelease/detect-prerelease-pins.sh — COMMIT IT and run it in CI"
