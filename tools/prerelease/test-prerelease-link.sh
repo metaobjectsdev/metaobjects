@@ -566,5 +566,37 @@ unlink_noto "$detp"
 check "unlink leaves the tracked detector copy unmodified" 'git -C "$detp" diff --quiet -- tools/prerelease/detect-prerelease-pins.sh'
 check "unlink leaves the project clean" '[ -z "$(git -C "$detp" status --porcelain --untracked-files=all)" ]'
 
+# Regression: the residue verdict comes from the SHIPPED detector, not an older tracked copy.
+# The project's own copy here always exits 0; with the lockfile still pinning a vendor
+# package to a pre-release, an unlink that trusted it would report "verified clean".
+detr="$WORK/detr"
+mkdir -p "$detr/tools/prerelease"
+git -C "$detr" init -q; git -C "$detr" config user.email t@t; git -C "$detr" config user.name t
+printf '{"dependencies":{"@metaobjectsdev/metadata":"1.2.0"}}\n' > "$detr/package.json"
+cat > "$detr/package-lock.json" <<'JSON'
+{ "packages": { "node_modules/@metaobjectsdev/metadata": { "version": "1.1.0-rc.9" } } }
+JSON
+printf '#!/usr/bin/env bash\nexit 0\n' > "$detr/tools/prerelease/detect-prerelease-pins.sh"
+chmod +x "$detr/tools/prerelease/detect-prerelease-pins.sh"
+git -C "$detr" add -A && git -C "$detr" commit -q -m init
+MO_REGISTRY_BASE="http://127.0.0.1:$PORT" MO_REGISTRY_OWNER=owner MO_REGISTRY_TOKEN="" \
+  bash "$LINK" unlink --project "$detr" >"$WORK/out" 2>&1 && fail "unlink trusted a tracked older detector and passed over residue" || pass "unlink fails on residue despite a lenient tracked detector"
+check "unlink names the shipped detector as the verdict source" 'grep -q "verdict from the shipped detector" "$WORK/out"'
+
+# Regression: bun.lock lines for NON-vendor packages that resolve via the private registry
+# are not findings; a vendor line still is.
+bunr="$WORK/bunreg"
+mkdir -p "$bunr"
+cat > "$bunr/bun.lock" <<LOCK
+{
+  "packages": {
+    "left-pad": ["left-pad@1.3.0", "http://127.0.0.1:$PORT/", {}, "sha512-x"],
+  }
+}
+LOCK
+MO_REGISTRY_BASE="http://127.0.0.1:$PORT" bash "$DETECT" "$bunr" >"$WORK/bun-out" 2>&1 && pass "detector ignores a non-vendor bun.lock line on the private registry" || fail "detector flagged a non-vendor bun.lock line: $(cat "$WORK/bun-out")"
+sed -i 's#"left-pad": \["left-pad@1.3.0"#"@metaobjectsdev/metadata": ["@metaobjectsdev/metadata@1.2.0"#' "$bunr/bun.lock"
+MO_REGISTRY_BASE="http://127.0.0.1:$PORT" bash "$DETECT" "$bunr" >"$WORK/bun-out" 2>&1 && fail "detector passed a vendor bun.lock line on the private registry" || pass "detector still flags a vendor bun.lock line on the private registry"
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "all prerelease-link tests passed"

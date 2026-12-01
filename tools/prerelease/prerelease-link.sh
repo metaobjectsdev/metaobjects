@@ -628,8 +628,7 @@ vendor_prerelease_in() {
 # drift, and this function exists to explain the detector's own verdict, so a disagreement
 # between them is the one failure it must not have.
 lockfiles_with_prerelease() {
-  local detector="$PROJECT/tools/prerelease/detect-prerelease-pins.sh"
-  [ -x "$detector" ] || detector="$HERE/detect-prerelease-pins.sh"
+  local detector="$HERE/detect-prerelease-pins.sh"   # the shipped copy decides — see run_detector
   local re ns
   # `|| true` on both: under `set -euo pipefail` a failing command substitution in a bare
   # assignment aborts the script on the spot, which would make the guard below dead code and
@@ -1006,8 +1005,11 @@ install_detector() {
 }
 
 run_detector() {
-  local detector="$PROJECT/tools/prerelease/detect-prerelease-pins.sh"
-  [ -x "$detector" ] || detector="$HERE/detect-prerelease-pins.sh"
+  # The SHIPPED detector decides, never a copy the project tracks: `link` leaves a tracked copy
+  # alone, so it is often older, and an older copy gives `unlink` a verdict on a different
+  # rule set than the residue report above it. `check` and `unlink` both go through here.
+  local detector="$HERE/detect-prerelease-pins.sh"
+  say "verdict from the shipped detector ($detector)"
   MO_REGISTRY_BASE="$BASE" "$detector" "$PROJECT"
 }
 
