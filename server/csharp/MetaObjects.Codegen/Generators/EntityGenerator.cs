@@ -307,13 +307,14 @@ public class EntityGenerator : IGenerator
     /// The object-typed fields this generator leaves off a view-mapped class, one advisory line each
     /// with its fix: every object-typed field of a read-only projection, and every flattened value
     /// object of a write-through entity's <c>&lt;Entity&gt;View</c> read model. Empty when no entity
-    /// generator (bare or wrapped by <c>WithHandEdits</c>) in <paramref name="generators"/> accepts the object (its <see cref="Include"/>). <c>dotnet meta verify</c> prints these once;
+    /// generator in <paramref name="generators"/> accepts the object (its <see cref="Include"/>). Callers pass
+    /// the entries unwrapped (<see cref="GeneratorExtensions.Unwrap"/>). <c>dotnet meta verify</c> prints these once;
     /// <c>gen</c> does not, so a clean regen prints nothing. Advisory only: the output is correct
     /// without the field, which simply is not readable through the view class.
     /// </summary>
     public static IReadOnlyList<string> UnemittedObjectFields(MetaRoot root, IEnumerable<IGenerator> generators)
     {
-        var entityGenerators = generators.Select(g => g is HandEditsGenerator h ? h.Inner : g).OfType<EntityGenerator>().ToList();
+        var entityGenerators = generators.OfType<EntityGenerator>().ToList();
         if (entityGenerators.Count == 0) return [];
         var lines = new List<string>();
         foreach (var o in root.Objects()

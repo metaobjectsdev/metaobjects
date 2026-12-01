@@ -513,7 +513,7 @@ public static class VerifyCommand
         advisories.AddRange(HelperRuntimeReference.ForRun(config, generators, config.ProjectRoot)
             .Select(w => $"warning: {w}"));
         // Object-typed fields the entity generator leaves off a view-mapped class: said once, here.
-        advisories.AddRange(Codegen.Generators.EntityGenerator.UnemittedObjectFields(load.Root, generators)
+        advisories.AddRange(Codegen.Generators.EntityGenerator.UnemittedObjectFields(load.Root, generators.Select(g => g.Unwrap()))
             .Select(w => $"warning: {w}"));
         return Codegen.CodegenDrift.Compute(config, load.Root, generators);
     }

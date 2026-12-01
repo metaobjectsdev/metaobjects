@@ -696,7 +696,11 @@ public static class GeneratorExtensions
     /// <summary>The same entry with its <see cref="IGenerator.HandEdits"/> setting replaced:
     /// <c>new EntityGenerator().WithHandEdits(HandEdits.Overwrite)</c>.</summary>
     public static IGenerator WithHandEdits(this IGenerator generator, HandEdits handEdits) =>
-        new HandEditsGenerator(generator is HandEditsGenerator h ? h.Inner : generator, handEdits);
+        new HandEditsGenerator(generator.Unwrap(), handEdits);
+
+    /// <summary>The entry without its <c>WithHandEdits</c> wrapper; the entry itself when it has none.</summary>
+    public static IGenerator Unwrap(this IGenerator generator) =>
+        generator is HandEditsGenerator h ? h.Inner : generator;
 }
 
 /// <summary>An entry with its <c>handEdits</c> setting; everything else is the wrapped entry's.</summary>

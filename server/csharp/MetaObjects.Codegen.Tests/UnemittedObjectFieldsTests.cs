@@ -84,7 +84,7 @@ public class UnemittedObjectFieldsTests
     [Fact]
     public void Verify_reports_through_an_entity_generator_wrapped_by_WithHandEdits()
     {
-        var lines = EntityGenerator.UnemittedObjectFields(Load(), [new EntityGenerator().WithHandEdits(HandEdits.Overwrite)]);
+        var lines = EntityGenerator.UnemittedObjectFields(Load(), [new EntityGenerator().WithHandEdits(HandEdits.Overwrite).Unwrap()]);
         Assert.Equal(2, lines.Count);
     }
 
@@ -92,7 +92,7 @@ public class UnemittedObjectFieldsTests
     public void Verify_skips_an_object_the_entity_generators_include_excludes()
     {
         var lines = EntityGenerator.UnemittedObjectFields(Load(),
-            [new EntityGenerator { Include = o => o.Name != "OrderSummary" }.WithHandEdits(HandEdits.Overwrite)]);
+            [new EntityGenerator { Include = o => o.Name != "OrderSummary" }.WithHandEdits(HandEdits.Overwrite).Unwrap()]);
         var line = Assert.Single(lines);
         Assert.Contains("\"Invoice.billTo\"", line);
     }
