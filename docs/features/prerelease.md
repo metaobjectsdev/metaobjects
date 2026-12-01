@@ -308,6 +308,7 @@ top of it. Treat a failure as a build break.
 ### In a consumer: `tools/prerelease/detect-prerelease-pins.sh`
 
 `link` installs it into the consumer at `tools/prerelease/detect-prerelease-pins.sh`.
+A copy the consumer already tracks at that path is left as it is, so `unlink` has nothing of it to revert.
 **Commit it and run it in CI** (and from a pre-commit hook). It flags:
 
 1. the pre-release registry's host — read from `MO_REGISTRY_BASE`, never a committed
