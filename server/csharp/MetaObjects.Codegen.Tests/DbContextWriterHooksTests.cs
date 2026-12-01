@@ -211,4 +211,21 @@ public class DbContextWriterHooksTests
         // Every entry of the stock model here is a single statement line, so one method per statement.
         Assert.Equal(statements, methods);
     }
+
+    private sealed class UsingFragmentDb : DbContextGenerator
+    {
+        protected override void ContextPreambleLines(CsWriter w, GenContext ctx)
+        {
+            w.Using("Fragment.Only.Ns");
+            w.Line("var fragmentMarker = 1;");
+        }
+    }
+
+    [Fact]
+    public void A_writer_overload_that_calls_Using_puts_no_using_line_in_the_method_body()
+    {
+        var src = Db(new UsingFragmentDb(), Load());
+        Assert.Contains("var fragmentMarker = 1;", src);
+        Assert.DoesNotContain("Fragment.Only.Ns", src);
+    }
 }

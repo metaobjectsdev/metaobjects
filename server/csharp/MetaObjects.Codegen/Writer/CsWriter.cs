@@ -154,6 +154,9 @@ public class CsWriter : CodeWriter
     /// <summary>The <c>using</c> block, as printed.</summary>
     protected virtual IEnumerable<string> WriteUsings() => OrderUsings(_usings);
 
+    /// <summary>The body lines alone, with no header and no <c>using</c> block: what a fragment spliced into another file carries.</summary>
+    internal string BodyOnly() => base.Body();
+
     protected override string Body()
     {
         var body = base.Body();

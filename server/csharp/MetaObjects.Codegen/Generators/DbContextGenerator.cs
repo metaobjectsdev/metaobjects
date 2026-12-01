@@ -107,7 +107,8 @@ public class DbContextGenerator : IGenerator
     // split across ConfigureModelNN methods, so a guard and what it guards, or an OwnsOne block and
     // its lambda, stay together. While a writer overload is NOT overridden, the generator asks the
     // text hook directly, so the entries (and where a large model splits) are exactly what they were.
-    // A using belongs in ContextUsings: a fragment writer's own using block is not carried over.
+    // Only the fragment's body is used: a using or header a fragment writer collects is not carried
+    // over (it would land inside a method). A using belongs in ContextUsings.
 
     private readonly Dictionary<string, bool> _writerOverrides = new(StringComparer.Ordinal);
 
@@ -132,7 +133,7 @@ public class DbContextGenerator : IGenerator
         if (!OverridesWriterHook(name)) return textHook();
         var fragment = NewWriter();
         writerHook(fragment);
-        var text = fragment.ToString().TrimEnd('\n');
+        var text = fragment.BodyOnly().TrimEnd('\n');
         return text.Length == 0 ? [] : [text];
     }
 
