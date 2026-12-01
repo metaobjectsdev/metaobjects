@@ -251,6 +251,8 @@ run: unflagged cross-file redeclarations (`WARN_OVERLAY_IMPLICIT`), whitespace i
 The overlay lint reads the raw files, so it runs even when the model does not load; the name and
 deprecation lints read the loaded model and print nothing when it does not load (the load error
 is the gate's report).
+When the run includes the entity generator, `dotnet meta verify` also lists, once, each object-typed field that
+generator leaves off a projection or a write-through read model, with its fix. `gen` prints nothing for it.
 Mute each with `--no-overlay-lint`, `--no-name-lint`, `--no-deprecation-lint` or
 `--no-field-lint`, or the matching `META_NO_*_LINT=1`. The codes and message text match Node
 `meta verify`, gated by `fixtures/model-lint-conformance/` and `fixtures/field-lint-conformance/`.
