@@ -10,7 +10,7 @@ here.**
 
 ## [Unreleased]
 
-## [1.3.0] — unreleased
+## [1.3.0] — 2026-12-01
 
 
 _npm `1.3.0` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
