@@ -71,7 +71,13 @@ public class WriterConformanceTests
     {
         var options = c.TryGetProperty("options", out var o) ? o : default;
         CodeWriter w = dialect == DialectCore ? new CodeWriter(CoreOptions(options)) : new CsWriter { UsingOrder = CsOrder(options) };
-        foreach (var op in c.GetProperty("ops").EnumerateArray())
+        RunOps(w, c.GetProperty("ops"));
+        return w.ToString();
+    }
+
+    private static void RunOps(CodeWriter w, JsonElement ops)
+    {
+        foreach (var op in ops.EnumerateArray())
         {
             var items = op.EnumerateArray().ToList();
             var name = items[0].GetString()!;
@@ -85,7 +91,7 @@ public class WriterConformanceTests
                 case "text": w.Text(args[0].GetString()!); break;
                 default:
                     var cs = w as CsWriter ?? throw new InvalidOperationException($"op {name} is not a core op");
-                    var s = args.Select(a => a.GetString()!).ToArray();
+                    var s = args.Where(a => a.ValueKind == JsonValueKind.String).Select(a => a.GetString()!).ToArray();
                     switch (name)
                     {
                         case "header": cs.Header(s); break;
@@ -93,12 +99,15 @@ public class WriterConformanceTests
                         case "usingStatic": cs.UsingStatic(s[0]); break;
                         case "usingAlias": cs.UsingAlias(s[0], s[1]); break;
                         case "docSummary": cs.DocSummary(s); break;
+                        // A Braced scope: the head, then the ops written inside it.
+                        case "braced":
+                            using (cs.Braced(args[0].GetString()!)) RunOps(cs, args[1]);
+                            break;
                         default: throw new InvalidOperationException($"unknown op {name}");
                     }
                     break;
             }
         }
-        return w.ToString();
     }
 
     private static CodeWriterOptions CoreOptions(JsonElement o) => new()
@@ -127,5 +136,6 @@ public class WriterConformanceTests
         l.GetProperty("open").GetString()!,
         l.GetProperty("items").EnumerateArray().Select(ToPiece).ToList(),
         l.GetProperty("close").GetString()!,
-        l.TryGetProperty("pad", out var pad) && pad.GetBoolean());
+        l.TryGetProperty("pad", out var pad) && pad.GetBoolean(),
+        l.TryGetProperty("trailingComma", out var tc) ? tc.GetBoolean() : null);
 }

@@ -627,8 +627,8 @@ design-time services from assembly …" when they are found.
 The start in the model, and the services, are emitted only for a project whose
 `.metaobjects/config.json` names `"migrate": { "dialect": "postgres" }` (a self-hosted runner sets
 `GenConfig.Dialect`). Any other project gets neither, with a warning, and never needs the Npgsql
-package. `UseIdentityStartMigrations()`, the registration of an earlier runtime SQL rewrite, is
-kept as an `[Obsolete]` no-op so a call to it still compiles; remove the call.
+package. `UseIdentityStartMigrations()`, the registration of an earlier runtime SQL rewrite in the
+1.2.4 release candidates, is no longer generated, so a call to it does not compile; remove the call.
 
 
 **CHECK constraints** are the ones `meta migrate` creates: each scalar `field.enum`

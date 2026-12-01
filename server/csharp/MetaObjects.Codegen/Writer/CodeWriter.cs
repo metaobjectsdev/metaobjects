@@ -46,11 +46,19 @@ public abstract class Piece
 {
     public static implicit operator Piece(string text) => new Text(text);
 
-    /// <summary>A list with no padding inside its brackets: <c>[a, b]</c>, <c>f(a, b)</c>, <c>&lt;A, B&gt;</c>.</summary>
+    /// <summary>A list with no padding inside its brackets, such as <c>[a, b]</c>. Broken, it takes the writer's
+    /// trailing comma, so use <see cref="Args"/> where C# refuses one (an argument, parameter or type list).</summary>
     public static Piece List(string open, IEnumerable<Piece> items, string close) => new Group(open, items, close);
 
     /// <summary>A list padded inside its brackets when it stays on one line: <c>{ a, b }</c>.</summary>
     public static Piece Padded(string open, IEnumerable<Piece> items, string close) => new Group(open, items, close, pad: true);
+
+    /// <summary>
+    /// An argument or parameter list, <c>f(a, b)</c>: unpadded, and when it breaks its last item takes no
+    /// comma, whatever the writer's <see cref="CodeWriterOptions.TrailingComma"/>. C# refuses a trailing
+    /// comma in a parameter or argument list, though it accepts one in an initializer.
+    /// </summary>
+    public static Piece Args(string open, IEnumerable<Piece> items, string close) => new Group(open, items, close, trailingComma: false);
 
     /// <summary>Several parts of one line, concatenated.</summary>
     public static Piece Seq(params Piece[] parts) => new Sequence(parts);
@@ -92,13 +100,17 @@ public sealed class Group : Piece
     public string Close { get; }
     /// <summary><c>{ a, b }</c> (true) versus <c>[a, b]</c> or <c>f(a, b)</c> (false) when printed on one line.</summary>
     public bool Pad { get; }
+    /// <summary>Whether this list, broken, puts a comma after its last item: null takes the writer's
+    /// <see cref="CodeWriterOptions.TrailingComma"/>, false never does (<see cref="Piece.Args"/>).</summary>
+    public bool? TrailingComma { get; }
 
-    public Group(string open, IEnumerable<Piece> items, string close, bool pad = false)
+    public Group(string open, IEnumerable<Piece> items, string close, bool pad = false, bool? trailingComma = null)
     {
         Open = open;
         Items = items.ToList();
         Close = close;
         Pad = pad;
+        TrailingComma = trailingComma;
     }
 
     internal override void FlatInto(StringBuilder sb)
@@ -300,7 +312,7 @@ public class CodeWriter
         OpenPiece(before + group.Open);
         for (var n = 0; n < group.Items.Count; n++)
         {
-            var comma = n < group.Items.Count - 1 || TrailingComma ? "," : "";
+            var comma = n < group.Items.Count - 1 || (group.TrailingComma ?? TrailingComma) ? "," : "";
             Put(Piece.Seq(group.Items[n], comma));
         }
         return ClosePiece(group.Close + after);

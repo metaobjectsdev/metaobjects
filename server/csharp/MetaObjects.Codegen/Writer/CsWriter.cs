@@ -19,7 +19,8 @@ public enum UsingOrder
 
 /// <summary>
 /// The writer a C# generator writes through. Four-space indent, 120 columns, a trailing comma in
-/// broken lists. Not final: every method is public or protected.
+/// broken lists (except an argument or parameter list, <see cref="Piece.Args"/>). Not final: every
+/// method is public or protected.
 /// </summary>
 public class CsWriter : CodeWriter
 {
@@ -111,11 +112,12 @@ public class CsWriter : CodeWriter
     /// <summary>
     /// A block whose braces are on their own lines, the way C# is written:
     /// <c>using (w.Braced("public class A")) { ... }</c> writes <c>public class A</c>, <c>{</c>, the
-    /// body, then <c>}</c>. Pass a different <paramref name="tail"/> for <c>};</c>.
+    /// body, then <c>}</c>. Pass a different <paramref name="tail"/> for <c>};</c>. An empty head
+    /// writes a lone <c>{</c>: an anonymous block (a blank line would be a blank-line request).
     /// </summary>
     public IDisposable Braced(Piece head, string tail = "}")
     {
-        Line(head);
+        if (head.Flat().Length > 0) Line(head);
         return Block("{", tail);
     }
 

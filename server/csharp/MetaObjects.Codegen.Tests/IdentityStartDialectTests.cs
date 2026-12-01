@@ -68,11 +68,10 @@ public sealed class IdentityStartDialectTests
         Assert.DoesNotContain("Npgsql.EntityFrameworkCore.PostgreSQL.", services.Replace("\"Npgsql.EntityFrameworkCore.PostgreSQL\"", ""));
         Assert.DoesNotContain(".Internal", services);
         Assert.DoesNotContain("EF1001", services);
-        // The earlier runtime registration survives for one release as an [Obsolete] no-op, so
-        // an adopter's UseIdentityStartMigrations() call still compiles (EfModelGapsTests proves it).
-        Assert.Contains("public static class AppDbContextIdentityStartMigrations", services);
-        Assert.Equal(2, services.Split("[Obsolete(Message)]").Length - 1);
-        Assert.Contains("DbContextOptionsBuilder UseIdentityStartMigrations(this DbContextOptionsBuilder options) => options;", services);
+        // The earlier runtime registration's [Obsolete] no-op, kept through the 1.2.4 candidates, is
+        // not generated: 1.3.0 removes it (EfModelGapsTests proves a call to it no longer compiles).
+        Assert.DoesNotContain("UseIdentityStartMigrations", services);
+        Assert.DoesNotContain("[Obsolete", services);
     }
 
     [Fact]

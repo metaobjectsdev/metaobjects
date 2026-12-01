@@ -257,6 +257,8 @@ column type is that subtype's. A string cast may name a text `@dbColumnType` spe
 NULL of an unbounded varchar is `{ cast: { value: null }, as: string, dbColumnType: varchar }`.
 An enum casts to an integer only when it is stored as one (`@intValueMap`), which is also how an
 int-stored enum and an int meet in one `case`: `then: { cast: { field: status }, as: int }`.
+A literal compared with an enum (`{ value: <member> }`) is written as the member's stored value,
+on either side and on any operand that yields the enum, a computed one included.
 
 **Functions** (`{ fn, args }`). Beside `coalesce`: `greatest` and `least` (ordered arguments of
 one type), `nullif` (two of one type), `lower`, `upper`, `btrim` (a string, optionally the

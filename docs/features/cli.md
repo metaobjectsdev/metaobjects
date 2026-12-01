@@ -397,6 +397,9 @@ points to `docsSiteFile()` for people and `agentDocsFile()` for agents.
   relationships, and enums with their member sets. It **cites the migrations rather than
   restating the DDL** — the migration files are the DDL, they are generated, and a page
   that reproduces `CREATE TABLE` is a second spelling that goes stale.
+  It lists the tables `meta migrate` manages: an abstract base, a sourceless object, an
+  `@unmanaged` object and an object outside the project's scope have none, and a TPH
+  hierarchy is one table. A project whose tables are all owned elsewhere gets views only.
 - **`agent/ui.md`** — before touching a form or a grid. Per field: the control the form
   renders, label, HTML type, rules, form-excluded, and what the LIST endpoint accepts for
   filtering and sorting; plus each declared `layout.dataGrid`. The endpoint under each

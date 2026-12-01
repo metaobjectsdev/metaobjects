@@ -181,20 +181,3 @@ public sealed class AppDbContextDesignTimeServices : IDesignTimeServices
             : Equals(operation[n], o[n]));
     }
 }
-
-/// <summary>Kept for one release so code written against the earlier runtime registration still
-/// compiles. It does nothing: the identity start is applied at design time.</summary>
-public static class AppDbContextIdentityStartMigrations
-{
-    private const string Message = "UseIdentityStartMigrations() is no longer needed and does nothing: the identity start is " +
-        "applied at design time by AppDbContextDesignTimeServices, which dotnet ef migrations add finds on its own. Remove the call.";
-
-    /// <summary>Does nothing.</summary>
-    [Obsolete(Message)]
-    public static DbContextOptionsBuilder UseIdentityStartMigrations(this DbContextOptionsBuilder options) => options;
-
-    /// <summary>Does nothing.</summary>
-    [Obsolete(Message)]
-    public static DbContextOptionsBuilder<TContext> UseIdentityStartMigrations<TContext>(this DbContextOptionsBuilder<TContext> options)
-        where TContext : DbContext => options;
-}

@@ -1,0 +1,53 @@
+{
+  "description": "An argument or parameter list (Piece.Args) that breaks puts no comma after its last item, which C# refuses there, while the dialect's other lists keep the trailing comma.",
+  "dialect": "csharp",
+  "ops": [
+    [
+      "line",
+      "public static void Configure",
+      {
+        "list": {
+          "open": "(",
+          "items": [
+            "ModelBuilder modelBuilder",
+            "IReadOnlyDictionary<string, string> columnNamesByProperty",
+            "ILogger<ConfigureContext> logger"
+          ],
+          "close": ")",
+          "trailingComma": false
+        }
+      }
+    ],
+    [
+      "line",
+      "var names = new[] ",
+      {
+        "list": {
+          "open": "{",
+          "items": [
+            "\"alphaAlphaAlphaAlphaAlpha\"",
+            "\"betaBetaBetaBetaBetaBetaBeta\"",
+            "\"gammaGammaGammaGammaGamma\"",
+            "\"deltaDeltaDelta\""
+          ],
+          "close": "}",
+          "pad": true
+        }
+      },
+      ";"
+    ]
+  ],
+  "expected": [
+    "public static void Configure(",
+    "    ModelBuilder modelBuilder,",
+    "    IReadOnlyDictionary<string, string> columnNamesByProperty,",
+    "    ILogger<ConfigureContext> logger",
+    ")",
+    "var names = new[] {",
+    "    \"alphaAlphaAlphaAlphaAlpha\",",
+    "    \"betaBetaBetaBetaBetaBetaBeta\",",
+    "    \"gammaGammaGammaGammaGamma\",",
+    "    \"deltaDeltaDelta\",",
+    "};"
+  ]
+}
