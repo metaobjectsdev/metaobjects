@@ -432,6 +432,9 @@ gate_no_prerelease_versions() { scripts/check-no-prerelease-versions.sh; }
 # byte-exact bill of materials every port is gated against) against its content at the
 # last release tag, classifies each difference, and requires the declared version to
 # have moved by at least that much. Offline; git + one JSON file.
+gate_metamodel_version() { node scripts/check-metamodel-version.mjs && node scripts/test-metamodel-version.mjs; }
+
+# ── export surface: a removed public name is in the upgrade list ──────────────
 # Every public name removed since the last release is named in the CHANGELOG upgrade list
 # (scripts/check-export-surface.mjs; baselines in scripts/export-surface/baseline/). TypeScript is
 # listed from source, so it runs here; Python, C# and the JVM run in their own lanes, after the
@@ -442,7 +445,6 @@ gate_export_surface_python() { node scripts/check-export-surface.mjs --port pyth
 gate_export_surface_csharp() { node scripts/check-export-surface.mjs --port csharp --build; }
 # Reads the classes java-reactor compiled (server/java/*/target/classes).
 gate_export_surface_jvm() { node scripts/check-export-surface.mjs --port jvm; }
-gate_metamodel_version() { node scripts/check-metamodel-version.mjs && node scripts/test-metamodel-version.mjs; }
 
 # ── a migration guide must not tell you to delete vocabulary that came back ───
 # `verified-by-retirement.md` told adopters to DELETE every `@supersededBy` and every

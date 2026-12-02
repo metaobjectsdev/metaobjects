@@ -101,7 +101,6 @@ export async function collectPages(fetchPage, limit = 50, maxPages = 1000) {
   throw new Error(`the listing did not end within ${maxPages} pages`);
 }
 
-/** The header of the committed candidate log (tools/prerelease/candidates.md). */
 /**
  * The CHANGELOG a candidate's packages carry: every section above the released version's own
  * `## [<released>]` heading (the notes this candidate is tested against), then one line pointing
@@ -117,6 +116,7 @@ export function candidateChangelog(markdown, released) {
     `https://github.com/metaobjectsdev/metaobjects/blob/v${released}/CHANGELOG.md\n`;
 }
 
+/** The header of the committed candidate log (tools/prerelease/candidates.md). */
 export const CANDIDATE_LOG_HEADER =
   "# Staged candidates\n\n" +
   "One row per `bun run prerelease:publish` that published or was cut short. The columns, and the rule\n" +
