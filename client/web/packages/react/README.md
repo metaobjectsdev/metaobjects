@@ -12,8 +12,9 @@ pnpm add @metaobjectsdev/react
 
 A Cloudflare Turnstile challenge for any form: no dependency beyond React, Cloudflare's script
 loaded once per page on first use, and SSR-safe (a server render emits only the empty container).
-Verify the token on the server with `verifyTurnstileToken` or the Hono `turnstile()` middleware
-from `@metaobjectsdev/runtime-ts/turnstile`.
+Verify the token on the server with `verifyTurnstileToken` from
+`@metaobjectsdev/runtime-ts/turnstile`, or the Hono `turnstile()` middleware from
+`@metaobjectsdev/runtime-ts/turnstile/hono`.
 
 ```tsx
 import { useState } from "react";
