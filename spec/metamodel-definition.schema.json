@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metaobjects.dev/schema/metamodel-definition.schema.json",
+  "title": "MetaObjects provider definition file",
+  "description": "The shape of one provider definition file: spec/metamodel/*.json and every pack's metamodel/*.json. Prose: spec/metamodel-definitions.md. The TypeScript types are ProviderDefinition, TypeDef, ExtendDef and ChildDef in server/typescript/packages/metadata/src/provider-data.ts.",
+  "type": "object",
+  "required": ["provider"],
+  "additionalProperties": false,
+  "properties": {
+    "provider": {
+      "description": "The owning provider id. Groups documentation pages and records which provider registered each attribute (ADR-0062).",
+      "type": "string",
+      "minLength": 1
+    },
+    "types": {
+      "description": "The provider's type definitions. One entry may be the universal `*.*` entry, whose named attr children are common attributes accepted on every node.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/typeDef" }
+    },
+    "extends": {
+      "description": "Attributes and child rules this provider adds to types another provider registered.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/extendDef" }
+    }
+  },
+  "$defs": {
+    "portList": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "subTypeSelector": {
+      "description": "A single subtype, a list of admitted subtypes, or the `*` wildcard.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "typeDef": {
+      "type": "object",
+      "required": ["type", "subType", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "subType": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "dataType": { "type": "string", "minLength": 1 },
+        "rules": { "type": "string" },
+        "example": { "type": "string" },
+        "whenToUse": { "type": "string" },
+        "implementedIn": { "$ref": "#/$defs/portList" },
+        "ports": { "$ref": "#/$defs/portList" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/childDef" }
+        },
+        "parents": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "extendsBase": { "type": "boolean" },
+        "maxOccurs": { "type": "integer", "minimum": 1 },
+        "defaultName": { "type": "string", "minLength": 1 }
+      }
+    },
+    "extendDef": {
+      "type": "object",
+      "required": ["type", "subType", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "subType": { "$ref": "#/$defs/subTypeSelector" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/childDef" }
+        }
+      }
+    },
+    "childDef": {
+      "description": "One entry in a type's unified children list. `type: \"attr\"` declares an attribute; any other type declares a structural child.",
+      "type": "object",
+      "required": ["type", "name", "min", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "subType": { "$ref": "#/$defs/subTypeSelector" },
+        "name": { "type": "string", "minLength": 1 },
+        "min": { "type": "integer", "minimum": 0 },
+        "max": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ]
+        },
+        "named": { "type": "boolean" },
+        "description": { "type": "string" },
+        "rules": { "type": "string" },
+        "example": { "type": "string" },
+        "whenToUse": { "type": "string" },
+        "default": {},
+        "allowedValues": { "type": "array", "minItems": 1 },
+        "isArray": { "type": "boolean" },
+        "ports": { "$ref": "#/$defs/portList" },
+        "implementedIn": { "$ref": "#/$defs/portList" },
+        "ref": { "$ref": "#/$defs/referenceFacet" }
+      },
+      "allOf": [
+        {
+          "description": "An attribute is single-valued (max 1) and names one value type, never a list.",
+          "if": { "properties": { "type": { "const": "attr" } } },
+          "then": {
+            "properties": {
+              "max": { "const": 1 },
+              "subType": { "type": "string" }
+            }
+          }
+        },
+        {
+          "description": "The reference facet is carried only by a string attribute (single or isArray).",
+          "if": { "required": ["ref"], "properties": { "ref": true } },
+          "then": {
+            "required": ["subType"],
+            "properties": {
+              "type": { "const": "attr" },
+              "subType": { "const": "string" }
+            }
+          }
+        }
+      ]
+    },
+    "referenceFacet": {
+      "description": "What a reference attribute may point at (spec/metamodel-definitions.md, 'The reference facet'). Read by every port's spec reader and enforced by its loader.",
+      "type": "object",
+      "required": ["targetType"],
+      "additionalProperties": false,
+      "properties": {
+        "targetType": {
+          "description": "The type the value must resolve to (`resource`, `object`, `role`). Never the `*` wildcard.",
+          "type": "string",
+          "minLength": 1,
+          "not": { "const": "*" }
+        },
+        "targetSubTypes": {
+          "description": "The admitted subtypes of targetType. Absent: any subtype.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "not": { "const": "*" } },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "fieldPath": {
+          "description": "The value is `Target.field`: the dotted tail names a field of the target and is not resolved by this facet. Only for a top-level target. Default false.",
+          "type": "boolean"
+        },
+        "sameSystem": {
+          "description": "The target must be in the same system as the node that declares the attribute. Default false.",
+          "type": "boolean"
+        },
+        "errorCode": {
+          "description": "The code raised when the reference does not resolve or resolves to the wrong kind. Absent: ERR_REF_UNRESOLVED and ERR_REF_WRONG_KIND.",
+          "type": "string",
+          "pattern": "^ERR_[A-Z0-9_]+$"
+        },
+        "wrongSystemCode": {
+          "description": "The code raised when sameSystem fails. Required when sameSystem is true.",
+          "type": "string",
+          "pattern": "^ERR_[A-Z0-9_]+$"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["sameSystem"], "properties": { "sameSystem": { "const": true } } },
+          "then": { "required": ["wrongSystemCode"], "properties": { "wrongSystemCode": true } },
+          "else": { "not": { "required": ["wrongSystemCode"], "properties": { "wrongSystemCode": true } } }
+        },
+        {
+          "if": { "required": ["fieldPath"], "properties": { "fieldPath": { "const": true } } },
+          "then": { "not": { "required": ["sameSystem"], "properties": { "sameSystem": { "const": true } } } }
+        }
+      ]
+    }
+  }
+}
