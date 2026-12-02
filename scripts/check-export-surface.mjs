@@ -4,7 +4,6 @@
 //
 //   node scripts/check-export-surface.mjs --port ts                 # one port (ts|python|jvm|csharp)
 //   node scripts/check-export-surface.mjs --port ts,python,jvm,csharp
-//   node scripts/check-export-surface.mjs --port ts --record 1.3.0  # write the baseline after a release
 //   node scripts/check-export-surface.mjs --port csharp,jvm --build [--m2 <repo>]  # build what is listed first
 //
 // Why: in 1.3.0, five estates upgraded by following the CHANGELOG and hit names that were gone
@@ -23,18 +22,18 @@
 //     release's own `## [<release>]` heading, plus the `Upgrading:` paragraph of every fragment in
 //     changelog.d/ (the release author moves those under `### Upgrading`).
 //
-// A removal passes only when the upgrade text names it inside a code span (`name`):
+// A removal passes only when the upgrade text names it inside an inline code span (`name`); a
+// fenced code block shows replacement code and never names anything:
 //   - a removed entry (package entry, module, class, type) by its own name, written in full or as
 //     a trailing part of two segments or more (`apidocs.builder`); for a JVM or C# type its simple
 //     name is enough. An entry inside another removed entry (`@metaobjectsdev/ai-runtime/otel`) is
 //     covered by the outer one, which is reported in its place;
-//   - a removed name in an entry that is still there, by the name itself. A JVM or C# member is
-//     named only when the same upgrade bullet also names its type, because a member name alone
-//     (`of`, `build`) is too common to mean anything.
-// Or when scripts/export-surface/allowlist.json lists it with a written reason. An allowlist row
-// that matches no removal fails too, so the list cannot go stale.
+//   - a removed name in an entry that is still there, by the name itself, in an upgrade bullet that
+//     also names its entry: the package entry or module as above, or for a JVM or C# member its
+//     type's simple name. A name alone (`of`, `root`, `entityFile`) is too common to mean anything.
+// There is no other way to pass: a removed public name is in the upgrade list or the check fails.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { listJvmSurface } from "./export-surface/list-jvm.mjs";
@@ -88,14 +87,10 @@ export function upgradeBullets(changelog, release, fragments = []) {
   return bullets;
 }
 
-/** Inline code spans and fenced code blocks of a text. @param {string} text @returns {string[]} */
+/** Inline code spans of a text; fenced code blocks are left out. @param {string} text @returns {string[]} */
 function codeSpans(text) {
-  /** @type {string[]} */
-  const spans = [];
-  for (const m of text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) spans.push(m[1] ?? "");
   const withoutFences = text.replace(/```[^\n]*\n[\s\S]*?```/g, "");
-  for (const m of withoutFences.matchAll(/`([^`\n]+)`/g)) spans.push(m[1] ?? "");
-  return spans;
+  return [...withoutFences.matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? "");
 }
 
 const IDENT = /[A-Za-z_$][A-Za-z0-9_$]*/g;
@@ -138,26 +133,21 @@ export function entrySpellings(port, entry) {
  * @param {{ entries: Record<string, string[]> }} baseline
  * @param {{ entries: Record<string, string[]>, unimportable?: Record<string, string> }} live
  * @param {string[]} bullets from upgradeBullets
- * @param {{ port: string, entry: string, name?: string, reason: string }[]} allowlist
- * @returns {{ unnamed: { entry: string, name?: string }[], removed: number, staleAllow: { entry: string, name?: string }[], unlisted: string[] }}
+ * @returns {{ unnamed: { entry: string, name?: string }[], removed: number, unlisted: string[] }}
  */
-export function compareSurface(port, baseline, live, bullets, allowlist = []) {
+export function compareSurface(port, baseline, live, bullets) {
   const spansPerBullet = bullets.map(codeSpans);
-  const allSpans = spansPerBullet.flat();
-  const allTokens = new Set(allSpans.flatMap((s) => [...tokens(s)]));
   const typed = port === "jvm" || port === "csharp";
-  const entryNamed = (/** @type {string} */ entry) => {
+  const namesEntry = (/** @type {string[]} */ spans, /** @type {string} */ entry) => {
     const spellings = entrySpellings(port, entry);
-    return allSpans.some((span) => spellings.some((s) => containsWhole(span, s)));
+    return spans.some((span) => spellings.some((s) => containsWhole(span, s)));
   };
-  const memberNamed = (/** @type {string} */ entry, /** @type {string} */ name) => {
-    if (!typed) return allTokens.has(name);
-    const simple = entry.slice(entry.lastIndexOf(".") + 1);
-    return spansPerBullet.some((spans) => {
-      const t = new Set(spans.flatMap((s) => [...tokens(s)]));
-      return t.has(simple) && t.has(name);
-    });
-  };
+  const entryNamed = (/** @type {string} */ entry) => spansPerBullet.some((spans) => namesEntry(spans, entry));
+  const memberNamed = (/** @type {string} */ entry, /** @type {string} */ name) => spansPerBullet.some((spans) => {
+    const t = new Set(spans.flatMap((s) => [...tokens(s)]));
+    if (!t.has(name)) return false;
+    return typed ? t.has(entry.slice(entry.lastIndexOf(".") + 1)) : namesEntry(spans, entry);
+  });
 
   const removedEntries = Object.keys(baseline.entries).filter((e) => !(e in live.entries) && !(e in (live.unimportable ?? {})));
   const sep = SEP[port] ?? ".";
@@ -173,34 +163,8 @@ export function compareSurface(port, baseline, live, bullets, allowlist = []) {
   }
   const unlisted = Object.keys(live.unimportable ?? {}).filter((e) => e in baseline.entries);
 
-  const allowed = allowlist.filter((a) => a.port === port);
-  const used = new Set();
-  const unnamed = removals.filter((r) => {
-    const a = allowed.findIndex((x) => x.entry === r.entry && (x.name ?? undefined) === r.name);
-    if (a !== -1) { used.add(a); return false; }
-    return r.name === undefined ? !entryNamed(r.entry) : !memberNamed(r.entry, r.name);
-  });
-  const staleAllow = allowed.filter((_, i) => !used.has(i));
-  return { unnamed, removed: removals.length, staleAllow, unlisted };
-}
-
-// ── allowlist ────────────────────────────────────────────────────────────────────────
-
-/** Allowlist rows, each with a written reason.
- * @param {string} path @returns {{ port: string, entry: string, name?: string, reason: string }[]} */
-export function readAllowlist(path) {
-  if (!existsSync(path)) return [];
-  const rows = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(rows)) throw new Error(`${path}: must be a JSON array`);
-  for (const [i, r] of rows.entries()) {
-    if (!PORTS.includes(r.port) || typeof r.entry !== "string" || (r.name !== undefined && typeof r.name !== "string")) {
-      throw new Error(`${path}[${i}]: needs "port" (${PORTS.join("|")}), "entry" and optionally "name"`);
-    }
-    if (typeof r.reason !== "string" || r.reason.trim().length < 20) {
-      throw new Error(`${path}[${i}] (${r.entry}${r.name ? ` ${r.name}` : ""}): needs a written "reason" of at least a sentence`);
-    }
-  }
-  return rows;
+  const unnamed = removals.filter((r) => (r.name === undefined ? !entryNamed(r.entry) : !memberNamed(r.entry, r.name)));
+  return { unnamed, removed: removals.length, unlisted };
 }
 
 // ── live listers ─────────────────────────────────────────────────────────────────────
@@ -295,38 +259,26 @@ async function main(argv) {
   const ports = (flag("port") ?? PORTS.join(",")).split(",").map((s) => s.trim()).filter(Boolean);
   const bad = ports.filter((p) => !PORTS.includes(p));
   if (bad.length) { console.error(`check-export-surface: unknown port ${bad.join(",")} (expected ${PORTS.join("|")})`); return 2; }
-  const record = flag("record");
   if (argv.includes("--build")) for (const port of ports) buildPort(port, { m2: flag("m2") });
-
-  if (record !== undefined) {
-    for (const port of ports) {
-      const live = await liveSurface(port);
-      writeFileSync(baselinePath(port), baselineJson({ release: record, source: `this tree at the ${record} release`, entries: live.entries }));
-      console.log(`export surface: recorded ${port} as ${record} (${Object.keys(live.entries).length} entries)`);
-    }
-    return 0;
-  }
 
   const { readFragments, FRAGMENT_DIR } = await import(pathToFileURL(join(ROOT, "scripts", "lib", "changelog-fragments.mjs")).href);
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
   const fragments = readFragments(join(ROOT, FRAGMENT_DIR));
-  const allowlist = readAllowlist(join(HERE, "allowlist.json"));
   let failed = false;
   for (const port of ports) {
     const baseline = JSON.parse(readFileSync(baselinePath(port), "utf8"));
     const live = await liveSurface(port);
     const bullets = upgradeBullets(changelog, baseline.release, fragments);
-    const { unnamed, removed, staleAllow, unlisted } = compareSurface(port, baseline, live, bullets, allowlist);
+    const { unnamed, removed, unlisted } = compareSurface(port, baseline, live, bullets);
     const problems = [];
     for (const e of unlisted) problems.push(`  ${e}: could not be listed (${live.unimportable?.[e]}), so its removals cannot be checked`);
     for (const r of unnamed) problems.push(r.name === undefined ? `  ${r.entry}  (the whole entry is gone)` : `  ${r.entry}: ${r.name}`);
-    for (const a of staleAllow) problems.push(`  allowlist row matches no removal, delete it: ${a.entry}${a.name ? ` ${a.name}` : ""}`);
     if (problems.length) {
       failed = true;
       console.error(`✖ export surface (${port}): ${unnamed.length} of ${removed} public names removed since ${baseline.release} are not in the CHANGELOG upgrade list`);
       console.error(problems.join("\n"));
-      console.error(`  Name each one in a code span (\`name\`) under the release's "### Upgrading from …" list, with what to use instead;`
-        + ` or, when it was never meant to be public, add it to scripts/export-surface/allowlist.json with the reason.`);
+      console.error(`  Name each one in a code span (\`name\`) under the release's "### Upgrading from …" list, in the bullet that`
+        + ` names its package, module or type, with what to use instead.`);
     } else {
       console.log(`✓ export surface (${port}): ${removed} removal${removed === 1 ? "" : "s"} since ${baseline.release}, every one named in the upgrade list`);
     }

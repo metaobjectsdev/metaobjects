@@ -3,7 +3,7 @@ package com.metaobjects.generator.util;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -12,21 +12,26 @@ import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.ToolProvider;
 
+import com.metaobjects.generator.GeneratorException;
 import com.sun.source.util.JavacTask;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Parses generated {@code .java} with the JDK's own parser ({@code JavacTask.parse()}, never
  * {@code analyze()}): a syntax error is found with no classpath and no symbol resolution.
  *
- * <p>When the running JVM is a bare JRE ({@code getSystemJavaCompiler()} is null) the check is
- * skipped with one WARN rather than failing the build: Maven normally runs on a JDK, and refusing
- * to generate on a JRE would punish the build for a tool it lacks, not for broken output.
+ * <p>When the running JVM is a bare JRE ({@code getSystemJavaCompiler()} is null) the check fails
+ * closed with {@code ERR_GEN_SYNTAX}: output that cannot be parsed is never reported as generated.
  */
 final class JavaSyntaxCheck implements GeneratedSyntaxCheck {
-    private static final Logger LOG = LoggerFactory.getLogger(JavaSyntaxCheck.class);
-    private static final AtomicBoolean WARNED = new AtomicBoolean();
+    private final Supplier<JavaCompiler> compilers;
+
+    JavaSyntaxCheck() {
+        this(ToolProvider::getSystemJavaCompiler);
+    }
+
+    JavaSyntaxCheck(Supplier<JavaCompiler> compilers) {
+        this.compilers = compilers;
+    }
 
     @Override
     public boolean handles(String fileName) {
@@ -35,12 +40,11 @@ final class JavaSyntaxCheck implements GeneratedSyntaxCheck {
 
     @Override
     public Optional<Error> firstError(String fileName, String content) {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        JavaCompiler compiler = compilers.get();
         if (compiler == null) {
-            if (WARNED.compareAndSet(false, true)) {
-                LOG.warn("No JDK compiler is available (running on a JRE): generated .java files are not syntax-checked.");
-            }
-            return Optional.empty();
+            throw new GeneratorException("ERR_GEN_SYNTAX: no JDK compiler is available (this JVM is a bare JRE), so "
+                + fileName + " cannot be parsed. Generation needs a JDK to parse generated Java: run the build "
+                + "on a JDK (set JAVA_HOME to one).");
         }
         JavaFileObject source = new SimpleJavaFileObject(URI.create("string:///" + fileName.replace('\\', '/')),
                 JavaFileObject.Kind.SOURCE) {

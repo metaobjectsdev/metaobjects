@@ -6,5 +6,6 @@
   error's line and column. In C# nothing from the run is written; in Java and Kotlin the broken
   file is not written and the run fails before the hash manifest is. Valid output is unchanged.
   `MetaObjects.Codegen` (and so the `dotnet meta` tool) now depends on `Microsoft.CodeAnalysis.CSharp`,
-  and `metaobjects-codegen-kotlin` on `kotlin-compiler-embeddable`. On a bare JRE the Java check is
-  skipped with one warning.
+  and `metaobjects-codegen-kotlin` on `kotlin-compiler-embeddable`. On a bare JRE, which has no Java
+  parser, `gen` and `verify` fail with `ERR_GEN_SYNTAX` naming the missing JDK: run the build on a
+  JDK.

@@ -77,8 +77,9 @@ means adding/updating a conformance fixture** so every port verifies it — see
   compatibility tests deleted with their breaks left nothing to flag the upgrade notes they made
   wrong.
 - **A removed public name needs an upgrade note.** `scripts/check-export-surface.mjs` compares each
-  port's public names with the last release and fails until every removed one is named, in a code
-  span, in the release's "Upgrading from" list (or a fragment's `Upgrading:` paragraph).
+  port's public names with the last release and fails until every removed one is named, in an
+  inline code span beside its package, module or type, in the release's "Upgrading from" list (or a
+  fragment's `Upgrading:` paragraph).
 - Match the surrounding code's style, naming, and idioms.
 - Read an existing generator/port before adding a new one — the patterns are
   intentionally consistent.

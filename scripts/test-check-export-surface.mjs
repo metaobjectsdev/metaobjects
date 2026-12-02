@@ -3,10 +3,7 @@
 // naming a removal in it. The listers are exercised by the check itself, in each port's lane.
 //
 //   node scripts/test-check-export-surface.mjs
-import { compareSurface, entrySpellings, readAllowlist, upgradeBullets } from "./check-export-surface.mjs";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { compareSurface, entrySpellings, upgradeBullets } from "./check-export-surface.mjs";
 
 let fails = 0;
 const check = (cond, label) => (cond ? console.log(`ok:   ${label}`) : (console.error(`FAIL: ${label}`), fails++));
@@ -15,7 +12,7 @@ const unnamedOf = (r) => r.unnamed.map((u) => (u.name === undefined ? u.entry : 
 const LOG = [
   "# Changelog", "", "## [Unreleased]", "", "## [1.3.0] — unreleased", "",
   "### Upgrading from 1.2.0", "",
-  "- **`formatTs` is removed.** Write through `TsWriter`.",
+  "- **`formatTs` is removed from `@metaobjectsdev/codegen-ts`.** Write through `TsWriter`.",
   "  - nested: `@metaobjectsdev/ai-runtime` is no longer published.",
   "- **Java: `SpringRecordBuilder` changes.** Call `SpringRecordBuilder.write` for `members`.",
   "- Prose that mentions joinCode without a code span.",
@@ -77,30 +74,37 @@ check(unnamedOf(r).includes("com.metaobjects.Gone"), "a removed type no bullet n
 r = compareSurface("jvm", jvmBase, jvmLive, ["- `Gone` is removed; use `SpringRecordBuilder`."]);
 check(!unnamedOf(r).includes("com.metaobjects.Gone"), "a removed JVM type is named by its simple name");
 
-// ── allowlist and unlisted entries ──────────────────────────────────────────────────
-r = compareSurface("ts", tsBase, tsLive, bullets, [
-  { port: "ts", entry: "@metaobjectsdev/docs-site", reason: "never public: an internal entry exported by mistake" },
-  { port: "ts", entry: "@metaobjectsdev/codegen-ts", name: "nothingRemoved", reason: "a row that matches no removal at all" },
-  { port: "python", entry: "@metaobjectsdev/codegen-ts", name: "joinCode", reason: "another port's row does not apply here" },
-]);
-check(!unnamedOf(r).includes("@metaobjectsdev/docs-site"), "an allowlisted removal passes");
-check(unnamedOf(r).includes("@metaobjectsdev/codegen-ts:joinCode"), "an allowlist row for another port does not apply");
-check(r.staleAllow.length === 1 && r.staleAllow[0].name === "nothingRemoved", "an allowlist row that matches no removal is reported");
+// ── compareSurface: a member needs its entry in the same bullet, and fences name nothing ──
+const fenced = upgradeBullets([
+  "## [Unreleased]", "", "### Upgrading from 1.3.0", "",
+  "- **`@metaobjectsdev/codegen-ts` generators are owned.** Copy them, then call the copy:",
+  "  ```ts",
+  "  import { entityFile } from \"./codegen/generators/entity\";",
+  "  import { generateSite } from \"@metaobjectsdev/docs-site\";",
+  "  entityFile()",
+  "  ```",
+  "", "## [1.3.0] — 2026-11-20", "",
+].join("\n"), "1.3.0");
+r = compareSurface("ts",
+  { entries: { "@metaobjectsdev/codegen-ts": ["entityFile", "TsWriter"], "@metaobjectsdev/docs-site": ["generateSite"] } },
+  { entries: { "@metaobjectsdev/codegen-ts": ["TsWriter"] } }, fenced);
+check(unnamedOf(r).includes("@metaobjectsdev/codegen-ts:entityFile"),
+  "a removed name shown only in a fenced block is not named, even in a bullet that names its package");
+check(unnamedOf(r).includes("@metaobjectsdev/docs-site"), "a removed entry shown only in a fenced block is not named");
+r = compareSurface("ts", { entries: { "@metaobjectsdev/codegen-ts": ["joinCode"] } }, { entries: { "@metaobjectsdev/codegen-ts": [] } },
+  ["- `joinCode` is gone; write through the writer.", "- `@metaobjectsdev/codegen-ts` keeps `TsWriter`."]);
+check(unnamedOf(r).includes("@metaobjectsdev/codegen-ts:joinCode"), "a TypeScript name and its package in different bullets do not name it");
+const pyBase = { entries: { "metaobjects.render": ["root", "render"], "metaobjects.runtime.manager": ["ObjectManagerDb"] } };
+const pyLive = { entries: { "metaobjects.render": ["render"], "metaobjects.runtime.manager": ["ObjectManagerDb"] } };
+r = compareSurface("python", pyBase, pyLive, ["- **`ObjectManagerDb` takes a driver.** Write `ObjectManagerDb(root, driver)`."]);
+check(unnamedOf(r).includes("metaobjects.render:root"), "a Python name in another bullet's code does not name a removal from an unrelated module");
+r = compareSurface("python", pyBase, pyLive, ["- `metaobjects.render`: `root` is removed; pass the model to `render`."]);
+check(!unnamedOf(r).includes("metaobjects.render:root"), "a Python name in the bullet that names its module passes");
+
+// ── unlisted entries ────────────────────────────────────────────────────────────────
 r = compareSurface("ts", tsBase, { entries: {}, unimportable: { "@metaobjectsdev/codegen-ts": "Cannot find module" } }, bullets);
 check(r.unlisted.includes("@metaobjectsdev/codegen-ts") && !unnamedOf(r).includes("@metaobjectsdev/codegen-ts"),
   "an entry that could not be listed is reported as unlisted, not as removed");
-
-const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "export-surface-"));
-try {
-  const f = join(dir, "allow.json");
-  writeFileSync(f, JSON.stringify([{ port: "ts", entry: "x", reason: "short" }]));
-  threw = false;
-  try { readAllowlist(f); } catch { threw = true; }
-  check(threw, "an allowlist row without a written reason is refused");
-  check(readAllowlist(join(dir, "missing.json")).length === 0, "a missing allowlist is empty");
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
 
 if (fails) { console.error(`\n${fails} failed`); process.exit(1); }
 console.log("\nall passed");

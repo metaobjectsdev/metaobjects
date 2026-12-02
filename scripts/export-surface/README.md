@@ -36,23 +36,17 @@ published. The upgrade text is every `### Upgrading…` subsection above that re
 
 ## What names a removal
 
-A removal passes only when the upgrade text names it inside a code span:
+A removal passes only when the upgrade text names it inside an inline code span. A fenced code
+block shows replacement code and names nothing.
 
 - a removed package entry, module, class or type, in full or by a trailing part of two segments or
   more (`apidocs.builder`); a JVM or C# type also by its simple name. An entry inside another
   removed entry is covered by the outer one;
-- a removed name in an entry that is still there, by the name itself. A JVM or C# member also
-  needs its type's simple name in the same bullet, because member names repeat across types.
+- a removed name in an entry that is still there, by the name itself, in an upgrade bullet that
+  also names its entry: the package entry or module as above, or for a JVM or C# member its type's
+  simple name. A name alone (`of`, `root`, `entityFile`) repeats across entries and means nothing.
 
-A name that was never meant to be public goes in `allowlist.json` instead, one row per name,
-each with a written reason:
-
-```json
-[{ "port": "ts", "entry": "@metaobjectsdev/codegen-ts", "name": "internalHelper",
-   "reason": "exported by mistake in 1.2.0 for a test; never documented or used outside the repo" }]
-```
-
-A row that matches no removal fails the check, so the list cannot go stale.
+There is no exception list: a removed public name is in the upgrade list, or the check fails.
 
 ## After a release
 
@@ -65,5 +59,5 @@ node scripts/export-surface/record-published.mjs 1.3.0 --port ts  # one port
 
 It needs npm, uv, curl, the JDK and dotnet, downloads into `$DEV_SCRATCH` (or the system temp
 directory) and deletes it afterwards. The Maven version is the npm major + 7. A package that was
-not published at that version is left out of the baseline and says so. `--record <release>` on the
-check itself records this tree's surface instead, for a port whose registry is unreachable.
+not published at that version is left out of the baseline and says so. This is the only way a
+baseline is recorded: it is what the registries published, never this tree.
