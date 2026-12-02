@@ -380,6 +380,25 @@ mod tests {
     }
 
     #[test]
+    fn the_missing_variable_check_reads_names_as_the_engine_does() {
+        let p = json!({ "ys": ["a", "b"], "s": "hello" });
+        assert_eq!(
+            run("{{ys.01}}", &p, "text").unwrap_err().0,
+            "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (ys.01)"
+        );
+        assert_eq!(
+            run("{{ys.1}} {{s.length}} {{s.0}}", &p, "text").unwrap(),
+            "b 5 h"
+        );
+        assert_eq!(
+            run("{{#s.length}}{{missing}}{{/s.length}}", &p, "text")
+                .unwrap_err()
+                .0,
+            "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (missing)"
+        );
+    }
+
+    #[test]
     fn refuses_what_it_does_not_run() {
         let p = json!({});
         assert!(run("{{=<% %>=}}", &p, "text").is_err());

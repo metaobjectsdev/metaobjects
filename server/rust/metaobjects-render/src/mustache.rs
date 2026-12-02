@@ -134,9 +134,9 @@ impl LineState {
     }
 }
 
-/// JavaScript's `\s`: Unicode white space, plus the byte-order mark.
+/// JavaScript's `\s`: Unicode white space except NEL (U+0085), plus the byte-order mark.
 fn is_js_whitespace(c: char) -> bool {
-    c.is_whitespace() || c == '\u{FEFF}'
+    (c.is_whitespace() && c != '\u{0085}') || c == '\u{FEFF}'
 }
 
 fn render_tokens<'a>(
@@ -294,7 +294,7 @@ fn array_index(key: &str) -> Option<usize> {
 }
 
 /// JavaScript truthiness: `false`, `null`, `0`, `NaN` and `""` are falsy, everything else truthy.
-fn is_truthy(value: &Value) -> bool {
+pub(crate) fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(b) => *b,
@@ -305,7 +305,7 @@ fn is_truthy(value: &Value) -> bool {
 }
 
 /// What an inverted section renders for: a falsy value or an empty list.
-fn is_falsy_or_empty(value: &Value) -> bool {
+pub(crate) fn is_falsy_or_empty(value: &Value) -> bool {
     !is_truthy(value) || value.as_array().is_some_and(Vec::is_empty)
 }
 
@@ -426,5 +426,10 @@ mod tests {
         );
         // A line that also interpolates keeps its whitespace.
         assert_eq!(run("  {{#items}}{{.}}{{/items}}\n", &p), "  12\n");
+        // NEL is not white space to JavaScript's `\s`, so its line is not standalone.
+        assert_eq!(
+            run("a\n{{#items}}\u{0085}\n{{/items}}b", &p),
+            "a\n\u{0085}\n\u{0085}\nb"
+        );
     }
 }

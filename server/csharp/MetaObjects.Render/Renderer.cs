@@ -225,17 +225,37 @@ public static class Renderer
         return true;
     }
 
-    // One property read, as JavaScript finds it: a payload member, or a list's `length`.
+    // One property read, as JavaScript finds it: a payload member, a list's `length`, or a list's
+    // index (a canonical non-negative integer, so `0` and not `01`). A dynamic object cannot say
+    // which members it lacks, so every name on it is present, with the value it reads as.
     private static bool TryProperty(object? ctx, string key, out object? value)
     {
-        if (PayloadAccessors.TryLookup(ctx, key, out value)) return true;
-        if (key == LengthProperty && ctx is ICollection list and not IDictionary)
+        if (ctx is System.Dynamic.IDynamicMetaObjectProvider)
         {
-            value = list.Count;
+            value = DynamicMember(ctx, key, false);
             return true;
+        }
+        if (PayloadAccessors.TryLookup(ctx, key, out value)) return true;
+        if (ctx is IList items and not IDictionary)
+        {
+            if (key == LengthProperty)
+            {
+                value = items.Count;
+                return true;
+            }
+            if (int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index)
+                && index.ToString(System.Globalization.CultureInfo.InvariantCulture) == key
+                && index < items.Count)
+            {
+                value = items[index];
+                return true;
+            }
         }
         return false;
     }
+
+    private static readonly RendererSettingsDefaults.ValueGetterDelegate DynamicMember =
+        RendererSettingsDefaults.DefaultValueGetters()[typeof(System.Dynamic.IDynamicMetaObjectProvider)];
 
     private const string LengthProperty = "length";
 
