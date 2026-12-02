@@ -834,12 +834,10 @@ via their respective conformance runners (Kotlin on the Java engine), and so doe
 `metaobjects-render` crate. See [`docs/CONFORMANCE.md`](../CONFORMANCE.md)
 for the per-port pass/skip ledger.
 
-Two renderers still drift on a case their engine reads differently, and ledger it rather than
-skip it: C# on `render-shadowed-dotted-prefix` (Stubble stops a dotted name at the first context
-holding its first part), and Rust on that case, `render-list-length` and `render-zero-falsiness`
-(the `mustache-ng` engine's own name lookup, data model and truthiness). A ledgered case must
-still differ from the baseline, so an engine that comes into agreement fails its runner until the
-entry leaves the ledger.
+Every port renders every case the same. The C# and Rust runners keep a drift ledger, empty
+today: a case an engine reads differently is ledgered rather than skipped, and must still differ
+from the baseline, so an engine that comes into agreement fails its runner until the entry leaves
+the ledger.
 
 **Jinja bodies (Python and TypeScript, ADR-0061)**
 
