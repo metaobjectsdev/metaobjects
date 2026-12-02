@@ -232,11 +232,17 @@ describe("extends: a shared estate file under the project's", () => {
     expect(await codeOf(loadSettingsFile(join(dir, "project.json")))).toBe("ERR_SETTINGS_INVALID");
   });
 
-  test("a file that is not there, and files that extend each other, are refused", async () => {
+  test("a relative path to a file that is not there is refused", async () => {
     const missing = await dirWith({ "p.json": { extends: "./nope.json" } });
     expect(await codeOf(loadSettingsFile(join(missing, "p.json")))).toBe("ERR_SETTINGS_EXTENDS_NOT_FOUND");
+  });
+
+  test("a package specifier the project cannot resolve is refused", async () => {
     const noPackage = await dirWith({ "p.json": { extends: "@estate/not-installed" } });
     expect(await codeOf(loadSettingsFile(join(noPackage, "p.json")))).toBe("ERR_SETTINGS_EXTENDS_NOT_FOUND");
+  });
+
+  test("files that extend each other are refused", async () => {
     const cycle = await dirWith({ "a.json": { extends: "./b.json" }, "b.json": { extends: "./a.json" } });
     expect(await codeOf(loadSettingsFile(join(cycle, "a.json")))).toBe("ERR_SETTINGS_EXTENDS_CYCLE");
   });
@@ -264,6 +270,21 @@ describe("what a settings file may not say", () => {
 
   test("a target on an undeclared platform is refused", async () => {
     expect(await load({ ...minimal, targets: { cloud: { platform: "aws", country: "IE" } } })).toBe("ERR_SETTINGS_UNKNOWN_PLATFORM");
+  });
+
+  test("a resourceDefaults or secrets.generated key that is not a declared platform is refused", async () => {
+    expect(await load({ ...minimal, resourceDefaults: { dokcer: { rdb: { product: "postgres" } } } })).toBe("ERR_SETTINGS_UNKNOWN_PLATFORM");
+    const stores = { stores: { vault: { product: "openbao" } } };
+    expect(await load({ ...minimal, secrets: { ...stores, generated: { dokcer: "vault" } } })).toBe("ERR_SETTINGS_UNKNOWN_PLATFORM");
+  });
+
+  test("a name inherited from Object.prototype is not a declared platform, store or target", async () => {
+    expect(await load({ ...minimal, targets: { cloud: { platform: "constructor", country: "IE" } } })).toBe("ERR_SETTINGS_UNKNOWN_PLATFORM");
+    const stores = { stores: { vault: { product: "openbao" } } };
+    expect(await load({ ...minimal, secrets: { ...stores, adopted: "toString" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    expect(await load({ ...minimal, secrets: { ...stores, targets: { constructor: "vault" } } })).toBe("ERR_SETTINGS_UNKNOWN_TARGET");
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": minimal }), "s.json"));
+    expect(() => resolveTarget(s, "constructor")).toThrow("ERR_SETTINGS_UNKNOWN_TARGET");
   });
 
   test("secrets may name only declared stores and targets", async () => {

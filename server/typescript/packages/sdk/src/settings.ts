@@ -228,7 +228,11 @@ async function readSettingsDocument(file: string): Promise<z.infer<typeof Settin
   return doc as z.infer<typeof SettingsLayerSchema> & JsonObject;
 }
 
-/** Where an `extends` value points: a path relative to the extending file, or a package specifier. */
+/**
+ * Where an `extends` value points: a path relative to the extending file, or a package specifier.
+ * The package form is how a project reaches an estate's shared settings kept in another repository,
+ * as tsconfig's `extends` does.
+ */
 function resolveExtends(spec: string, fromFile: string): string {
   if (spec.startsWith(".") || isAbsolute(spec)) {
     const target = resolvePath(dirname(fromFile), spec);
@@ -299,14 +303,20 @@ export async function loadSettings(metaRoot: string): Promise<Settings | undefin
   return loadSettingsFile(file);
 }
 
+/** The value `record` itself holds under `key`; never one inherited from Object.prototype. */
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function checkNames(data: SettingsFile, file: string): void {
-  const platforms = data.platforms ?? {};
-  for (const [name, target] of Object.entries(data.targets ?? {})) {
-    if (!(target.platform in platforms)) {
-      throw new SettingsError(
-        "ERR_SETTINGS_UNKNOWN_PLATFORM",
-        `${file}: target "${name}" is on platform "${target.platform}", which "platforms" does not declare.`,
-      );
+  const platformNames: [string, string][] = [
+    ...Object.entries(data.targets ?? {}).map(([t, target]): [string, string] => [`target "${t}" is on platform`, target.platform]),
+    ...Object.keys(data.resourceDefaults ?? {}).map((p): [string, string] => ["resourceDefaults names platform", p]),
+    ...Object.keys(data.secrets?.generated ?? {}).map((p): [string, string] => ["secrets.generated names platform", p]),
+  ];
+  for (const [where, platform] of platformNames) {
+    if (own(data.platforms, platform) === undefined) {
+      throw new SettingsError("ERR_SETTINGS_UNKNOWN_PLATFORM", `${file}: ${where} "${platform}", which "platforms" does not declare.`);
     }
   }
   const secrets = data.secrets;
@@ -318,12 +328,12 @@ function checkNames(data: SettingsFile, file: string): void {
     ...(secrets.adopted === undefined ? [] : [["secrets.adopted", secrets.adopted] as [string, string]]),
   ];
   for (const [where, store] of named) {
-    if (!(store in stores)) {
+    if (own(stores, store) === undefined) {
       throw new SettingsError("ERR_SETTINGS_UNKNOWN_STORE", `${file}: ${where} names store "${store}", which secrets.stores does not declare.`);
     }
   }
   for (const target of Object.keys(secrets.targets ?? {})) {
-    if (!(target in (data.targets ?? {}))) {
+    if (own(data.targets, target) === undefined) {
       throw new SettingsError("ERR_SETTINGS_UNKNOWN_TARGET", `${file}: secrets.targets names target "${target}", which "targets" does not declare.`);
     }
   }
@@ -390,11 +400,11 @@ function generatorLayer(defaults: Readonly<Record<string, SettingValue>> | undef
 
 /** The target a node is placed on, with its platform's settings. Throws when either is not declared. */
 export function resolveTarget(settings: Settings, targetName: string): ResolvedTarget {
-  const target = settings.data.targets?.[targetName];
+  const target = own(settings.data.targets, targetName);
   if (target === undefined) {
     throw new SettingsError("ERR_SETTINGS_UNKNOWN_TARGET", `no target "${targetName}" in ${settings.files[0]}.`);
   }
-  const platformSettings = settings.data.platforms?.[target.platform];
+  const platformSettings = own(settings.data.platforms, target.platform);
   if (platformSettings === undefined) {
     // loadSettingsFile already refused this; reachable only for a hand-built Settings.
     throw new SettingsError("ERR_SETTINGS_UNKNOWN_PLATFORM", `target "${targetName}" names platform "${target.platform}", which is not declared.`);
@@ -435,16 +445,16 @@ export function resolveResource(settings: Settings, input: ResolveResourceInput)
   const target = resolveTarget(settings, input.target);
   const values = generatorLayer(input.generatorDefaults);
   const d = settings.data;
-  layerValues(values, d.resourceDefaults?.[target.platform]?.[input.kind], "resourceDefaults", settings,
+  layerValues(values, own(own(d.resourceDefaults, target.platform), input.kind), "resourceDefaults", settings,
     ["resourceDefaults", target.platform, input.kind], isSettingValue);
   if (input.environment !== undefined) {
     const { name, purpose } = input.environment;
-    const block = d.purposes?.[purpose]?.[input.kind];
+    const block = own(own(d.purposes, purpose), input.kind);
     if (isPlainObject(block)) {
       layerValues(values, block, "purpose", settings, ["purposes", purpose, input.kind], isSettingValue);
     }
     if (input.provision !== undefined) {
-      layerValues(values, d.environments?.[name]?.provisions?.[input.provision], "environment", settings,
+      layerValues(values, own(own(d.environments, name)?.provisions, input.provision), "environment", settings,
         ["environments", name, "provisions", input.provision], isSettingValue);
     }
   }
@@ -466,8 +476,8 @@ export function resolveApp(settings: Settings, input: ResolveAppInput): Readonly
   const values = generatorLayer(input.generatorDefaults);
   if (input.environment !== undefined) {
     const { name, purpose } = input.environment;
-    layerValues(values, settings.data.purposes?.[purpose], "purpose", settings, ["purposes", purpose], isSettingValue);
-    layerValues(values, settings.data.environments?.[name]?.apps?.[input.app], "environment", settings,
+    layerValues(values, own(settings.data.purposes, purpose), "purpose", settings, ["purposes", purpose], isSettingValue);
+    layerValues(values, own(own(settings.data.environments, name)?.apps, input.app), "environment", settings,
       ["environments", name, "apps", input.app], isSettingValue);
   }
   return values;
@@ -490,9 +500,9 @@ export function resolveGeneratedStore(settings: Settings, targetName: string): R
   const target = resolveTarget(settings, targetName);
   const secrets = settings.data.secrets;
   if (secrets === undefined) return undefined;
-  const byTarget = secrets.targets?.[targetName];
+  const byTarget = own(secrets.targets, targetName);
   const chosenBy = byTarget !== undefined ? ["secrets", "targets", targetName] : ["secrets", "generated", target.platform];
-  const name = byTarget ?? secrets.generated?.[target.platform];
+  const name = byTarget ?? own(secrets.generated, target.platform);
   if (name === undefined) return undefined;
   return { name, store: secrets.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
 }

@@ -59,7 +59,9 @@ settings file loads, and are read by later 1.4.0 changes. Any other top-level ke
 A settings file may extend a shared estate file, which may extend another. The files merge key
 by key and the nearer file wins, so a fleet-wide upgrade from Postgres 18 to 19 is one line in the
 shared file. Arrays replace rather than append. Each file may leave out what the file it extends
-supplies; the merged result must be complete.
+supplies; the merged result must be complete. `extends` takes a path relative to the file, or a
+package specifier: an estate's shared settings usually live in another repository, and a published
+package is how a project reaches them, as with tsconfig's `extends`.
 
 On top of the merged file, one value for one node comes from these layers, lowest first:
 
@@ -100,7 +102,7 @@ arrives with it.
 | `ERR_SETTINGS_INVALID` | A file is not JSON, has a key the format does not know, a purpose outside the four, or a nested value where a plain one belongs; or the merged settings miss a required key |
 | `ERR_SETTINGS_EXTENDS_NOT_FOUND` | `extends` names a file or package that cannot be found |
 | `ERR_SETTINGS_EXTENDS_CYCLE` | Settings files extend each other in a cycle |
-| `ERR_SETTINGS_UNKNOWN_PLATFORM` | A target is on a platform `platforms` does not declare |
+| `ERR_SETTINGS_UNKNOWN_PLATFORM` | A target, a `resourceDefaults` key or a `secrets.generated` key names a platform `platforms` does not declare |
 | `ERR_SETTINGS_UNKNOWN_STORE` | `secrets` names a store `secrets.stores` does not declare |
 | `ERR_SETTINGS_UNKNOWN_TARGET` | `secrets.targets` names, or a resolver is asked for, a target `targets` does not declare |
 
