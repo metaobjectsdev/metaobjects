@@ -16,3 +16,18 @@ export {
 } from "./image-adapter-provider.js";
 // <ImageUpload> and cropToBlob live on the `@metaobjectsdev/react/image-upload` subpath, which
 // needs the optional peer react-easy-crop (see src/image-upload.tsx).
+export {
+  TurnstileWidget,
+  useTurnstile,
+  loadTurnstileScript,
+  TURNSTILE_SCRIPT_URL,
+  TURNSTILE_SCRIPT_LOAD_ERROR,
+  type TurnstileWidgetProps,
+  type TurnstileHandle,
+  type TurnstileApi,
+  type TurnstileRenderOptions,
+  type TurnstileTheme,
+  type TurnstileSize,
+  type TurnstileAppearance,
+  type UseTurnstileReturn,
+} from "./turnstile.js";

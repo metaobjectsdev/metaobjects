@@ -101,6 +101,7 @@ This package has two tiers, and only the first is a MetaObjects guarantee
 | `.` and `./drivers` | **Core** | The metadata-driven runtime: `ObjectManager`, the query builder, the validator runner, the relation / M:N / TPH resolvers, type coercion, the constraint-error mapping, `extractObject`. Conformance-gated; a defect here is a MetaObjects bug. |
 | `./drizzle-fastify`, `./hono`, `./fastify` | **Helper** | The HTTP adapters that mount CRUD on a web framework: the mount helpers, the filter/sort parser, the error envelopes, pagination. Reference code, not a promise. |
 | `./service`, `./service/fastify`, `./service/hono` | **Helper** | The service layer's store mechanics (transaction, write-rule stamping), and the request and reply helpers of its Fastify and Hono transports. Reference code, not a promise. |
+| `./turnstile`, `./turnstile/hono` | **Helper** | Cloudflare Turnstile bot-check verification and its Hono middleware (see [Bot check](#bot-check-cloudflare-turnstile)). Not model-driven; no generator calls it. |
 
 Generated route and transport files are the only callers of the helper tier, and they are yours once
 you run `meta eject routes` (or `routes-hono`, `entity` for the allowlist types, or a service generator). Eject
@@ -124,6 +125,53 @@ importing `@metaobjectsdev/runtime-ts/drizzle-fastify` and `/hono` exactly as be
 `./fastify` entry (the `ObjectManager`-backed mount) has no generator calling it, so eject
 never copies it; it is still helper-tier, so copy it by hand if you mount it and want to
 own it.
+
+## Bot check (Cloudflare Turnstile)
+
+`@metaobjectsdev/runtime-ts/turnstile` verifies a Cloudflare Turnstile token server-side; the
+browser half is `<TurnstileWidget>` / `useTurnstile()` in `@metaobjectsdev/react`. It imports only
+the platform `fetch`, so it runs on Workers, Bun, Deno and Node 18+.
+
+```typescript
+import { verifyTurnstileToken, detectTurnstileTestKey } from "@metaobjectsdev/runtime-ts/turnstile";
+
+const result = await verifyTurnstileToken(env.TURNSTILE_SECRET_KEY, token, request.headers.get("cf-connecting-ip") ?? undefined);
+if (!result.success) return new Response("bot check failed", { status: 403 });
+// result: { success, errorCodes, challengeTs?, hostname?, action?, cdata?, testKey? }
+```
+
+It fails closed and never throws: a missing token or secret, a network error, a timeout
+(`timeoutMs`, default 5000), a non-2xx answer or an unreadable body all come back as
+`success: false` with an error code naming the cause (`missing-input-response`,
+`request-timeout`, `network-error`, `http-error`, `bad-response`, or Cloudflare's own codes).
+Options: `{ timeoutMs, fetch, idempotencyKey, url }`.
+
+**Test keys.** `detectTurnstileTestKey(key)` recognises Cloudflare's published dummy site and
+secret keys and says what each does; `alwaysPasses: true` means every visitor gets through, so
+check it at startup and refuse, or warn about, a production deployment that still carries one.
+A verdict reached with a test secret carries `testKey`.
+
+```typescript
+if (detectTurnstileTestKey(env.TURNSTILE_SITE_KEY)?.alwaysPasses) console.warn("Turnstile: always-pass test site key in use");
+```
+
+**Hono.** `@metaobjectsdev/runtime-ts/turnstile/hono` wraps it as middleware. The token is read
+from the `cf-turnstile-response` header, then a JSON or form body field of that name (`field`
+renames both; `getToken` replaces the lookup); the visitor IP from `CF-Connecting-IP`. A request
+that fails answers `403 { "error": "turnstile_failed", "codes": [...] }` (or your `onFailure`);
+one that passes reaches the handler with the verdict in `c.get("turnstile")`, and its body still
+readable.
+
+```typescript
+import { turnstile } from "@metaobjectsdev/runtime-ts/turnstile/hono";
+
+app.post("/api/questions",
+  turnstile({ secret: (c) => c.env.TURNSTILE_SECRET_KEY, field: "turnstileToken", expectedAction: "ask" }),
+  handler);
+```
+
+`expectedAction` and `expectedHostname` refuse a valid token solved for another widget or site.
+A token is single-use and lives five minutes: verify it once, on the request it came with.
 
 ## Driver compatibility note
 

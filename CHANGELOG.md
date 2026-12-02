@@ -10,6 +10,16 @@ here.**
 
 ## [Unreleased]
 
+- **A Cloudflare Turnstile bot check, client and server (TypeScript).** `@metaobjectsdev/react`
+  adds `<TurnstileWidget>` and `useTurnstile()`: Cloudflare's script loaded once per page,
+  token, expiry, error and reset handled, SSR-safe, and no new dependency.
+  `@metaobjectsdev/runtime-ts/turnstile` adds `verifyTurnstileToken(secret, token, remoteIp?)`,
+  which calls siteverify with a timeout, fails closed and never throws, and
+  `detectTurnstileTestKey()`, which recognises Cloudflare's test keys and flags the always-pass
+  ones a production deployment must not carry. `@metaobjectsdev/runtime-ts/turnstile/hono` wraps
+  the check as Hono middleware (`403 { "error": "turnstile_failed", "codes": [...] }` on failure).
+  Both entries are helper tier. See the two packages' READMEs, "Bot check".
+
 - **C# and Rust render dotted names, a list's `length` and `0` as TypeScript does.** C# resolves a
   dotted name whole against each context, innermost outward, so a context holding only the first
   segment no longer hides an outer match (`render-shadowed-dotted-prefix`). The Rust

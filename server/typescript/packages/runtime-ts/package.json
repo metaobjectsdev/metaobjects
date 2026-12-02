@@ -45,6 +45,16 @@
       "bun": "./src/hono/index.ts",
       "types": "./dist/hono/index.d.ts",
       "default": "./dist/hono/index.js"
+    },
+    "./turnstile": {
+      "bun": "./src/turnstile.ts",
+      "types": "./dist/turnstile.d.ts",
+      "default": "./dist/turnstile.js"
+    },
+    "./turnstile/hono": {
+      "bun": "./src/hono/turnstile.ts",
+      "types": "./dist/hono/turnstile.d.ts",
+      "default": "./dist/hono/turnstile.js"
     }
   },
   "files": [
