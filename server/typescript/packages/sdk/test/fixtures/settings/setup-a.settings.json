@@ -1,0 +1,101 @@
+{
+  "targets": {
+    "aws-eu-west":    { "platform": "aws", "account": "quillhaven-production", "region": "eu-west-1",    "country": "IE",
+                        "zones": { "a": "eu-west-1a", "b": "eu-west-1b", "c": "eu-west-1c" } },
+    "aws-eu-central": { "platform": "aws", "account": "quillhaven-production", "region": "eu-central-1", "country": "DE",
+                        "zones": { "a": "eu-central-1a", "b": "eu-central-1b" } },
+    "aws-us-east":    { "platform": "aws", "account": "quillhaven-production", "region": "us-east-1",    "country": "US",
+                        "zones": { "a": "us-east-1a", "b": "us-east-1b", "c": "us-east-1c" } },
+    "aws-us-west":    { "platform": "aws", "account": "quillhaven-production", "region": "us-west-2",    "country": "US",
+                        "zones": { "a": "us-west-2a", "b": "us-west-2b" } },
+    "aws-lower-eu":   { "platform": "aws", "account": "quillhaven-lower",      "region": "eu-west-1",    "country": "IE" },
+    "aws-lower-us":   { "platform": "aws", "account": "quillhaven-lower",      "region": "us-east-1",    "country": "US" }
+  },
+
+  "placement": [
+    { "purpose": "production", "location": "EU.EuWest",    "target": "aws-eu-west" },
+    { "purpose": "production", "location": "EU.EuCentral", "target": "aws-eu-central" },
+    { "purpose": "production", "location": "US.UsEast",    "target": "aws-us-east" },
+    { "purpose": "production", "location": "US.UsWest",    "target": "aws-us-west" },
+    { "location": "EU.EuWest", "target": "aws-lower-eu" },
+    { "location": "US.UsEast", "target": "aws-lower-us" }
+  ],
+
+  "platforms": {
+    "aws": { "emitter": "terraform", "compute": "ecs-fargate", "schedule": "eventbridge-scheduler", "traffic": "route53-latency" }
+  },
+
+  "resourceDefaults": {
+    "aws": {
+      "rdb":         { "product": "aurora-postgresql", "version": "17" },
+      "keyValue":    { "product": "elasticache-valkey", "version": "8" },
+      "objectStore": { "product": "s3" },
+      "document":    { "product": "documentdb", "version": "8.0" },
+      "search":      { "product": "opensearch-service", "version": "3.1" },
+      "queue":       { "product": "sqs" },
+      "stream":      { "product": "msk", "version": "4.1" }
+    }
+  },
+
+  "fileTransports": {
+    "aws": { "sftp": { "product": "transfer-family" } }
+  },
+
+  "secrets": {
+    "stores": {
+      "aws": { "product": "aws-secrets-manager" }
+    },
+    "generated": { "aws": "aws" },
+    "adopted": "aws"
+  },
+
+  "purposes": {
+    "production":  { "replicas": 3, "rdb": { "instanceClass": "db.r8g.large", "backupDays": 35 } },
+    "staging":     { "replicas": 1, "rdb": { "instanceClass": "db.t4g.medium", "backupDays": 7 } },
+    "test":        { "replicas": 1, "rdb": { "instanceClass": "db.t4g.medium", "backupDays": 0 } },
+    "development": { "replicas": 1, "rdb": { "instanceClass": "db.t4g.medium", "backupDays": 0 } }
+  },
+
+  "environments": {
+    "Production": {
+      "apps": {
+        "quillhaven::parcels::Parcels.api": { "replicas": 6, "memoryMb": 2048 },
+        "corvid::wayfinder::Wayfinder.planner": { "tag": "4.2.0" },
+        "corvid::wayfinder::Wayfinder.nightlySolve": { "tag": "4.2.0", "memoryMb": 8192 }
+      },
+      "provisions": {
+        "parcels-db-us": { "instanceClass": "db.r8g.xlarge", "writeForwarding": true },
+        "parcels-events-us": { "brokersPerZone": 1, "retentionHours": 168 }
+      },
+      "hosts": {
+        "quillhaven::parcels::Parcels.api": { "EU": "eu.parcels.quillhaven.example", "US": "us.parcels.quillhaven.example" },
+        "quillhaven::rates::Rates.api": "rates.quillhaven.example"
+      },
+      "addresses": {
+        "larkspur::pay::PaymentsApi": "https://api.larkspur.example",
+        "tidewell::CustomsFilingIntake": "sftp.tidewell.example:22"
+      }
+    },
+    "Staging": {
+      "addresses": {
+        "larkspur::pay::PaymentsApi": "https://sandbox.larkspur.example",
+        "tidewell::CustomsFilingIntake": "sftp-test.tidewell.example:22"
+      }
+    },
+    "Preview": {
+      "addresses": {
+        "quillhaven::rates::api::RateApi": { "borrow": "Staging" },
+        "quillhaven::ledger::api::LedgerApi": { "borrow": "Staging" },
+        "corvid::wayfinder::RouteApi": { "borrow": "Staging" },
+        "tidewell::CustomsFilingIntake": "sftp-test.tidewell.example:22"
+      }
+    },
+    "Development": {
+      "addresses": {
+        "quillhaven::ledger::api::LedgerApi": { "borrow": "Staging" },
+        "corvid::wayfinder::RouteApi": { "borrow": "Staging" },
+        "tidewell::CustomsFilingIntake": "sftp-test.tidewell.example:22"
+      }
+    }
+  }
+}

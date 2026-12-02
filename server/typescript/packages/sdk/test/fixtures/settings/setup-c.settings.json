@@ -1,0 +1,88 @@
+{
+  "targets": {
+    "dc-rotterdam": { "platform": "docker", "country": "NL",
+                      "zones": { "a": "rtm-hall1.dc.quillhaven.example", "b": "rtm-hall2.dc.quillhaven.example", "c": "rtm-hall3.dc.quillhaven.example" } },
+    "dc-frankfurt": { "platform": "docker", "country": "DE",
+                      "zones": { "a": "fra-hall1.dc.quillhaven.example", "b": "fra-hall2.dc.quillhaven.example" } },
+    "dc-ashburn":   { "platform": "docker", "country": "US",
+                      "zones": { "a": "iad-hall1.dc.quillhaven.example", "b": "iad-hall2.dc.quillhaven.example", "c": "iad-hall3.dc.quillhaven.example" } },
+    "dc-reno":      { "platform": "docker", "country": "US",
+                      "zones": { "a": "rno-hall1.dc.quillhaven.example", "b": "rno-hall2.dc.quillhaven.example" } },
+    "lab-rotterdam": { "platform": "docker", "host": "rtm-lab-01.dc.quillhaven.example", "country": "NL" },
+    "lab-ashburn":   { "platform": "docker", "host": "iad-lab-01.dc.quillhaven.example", "country": "US" },
+    "laptop":        { "platform": "docker", "host": "local", "country": "any" }
+  },
+
+  "placement": [
+    { "purpose": "production", "location": "EU.EuWest",    "target": "dc-rotterdam" },
+    { "purpose": "production", "location": "EU.EuCentral", "target": "dc-frankfurt" },
+    { "purpose": "production", "location": "US.UsEast",    "target": "dc-ashburn" },
+    { "purpose": "production", "location": "US.UsWest",    "target": "dc-reno" },
+    { "location": "EU.EuWest", "target": "lab-rotterdam" },
+    { "location": "US.UsEast", "target": "lab-ashburn" },
+    { "purpose": "development", "target": "laptop" }
+  ],
+
+  "platforms": {
+    "docker": { "emitter": "compose", "schedule": "systemd-timer", "traffic": "caddy" }
+  },
+
+  "resourceDefaults": {
+    "docker": {
+      "rdb":         { "product": "postgres", "version": "18" },
+      "keyValue":    { "product": "valkey", "version": "9" },
+      "objectStore": { "product": "seaweedfs" },
+      "document":    { "product": "mongodb", "version": "8" },
+      "search":      { "product": "opensearch", "version": "2" },
+      "queue":       { "product": "rabbitmq", "version": "4.4" },
+      "stream":      { "product": "kafka", "version": "4.1.0" }
+    }
+  },
+
+  "fileTransports": {
+    "docker": { "sftp": { "product": "sftpgo", "version": "v2.7.5" } }
+  },
+
+  "secrets": {
+    "stores": {
+      "datacentre": { "product": "openbao", "address": "https://bao.dc.quillhaven.example", "mount": "estate/" },
+      "partners":   { "product": "openbao", "address": "https://bao.dc.quillhaven.example", "mount": "partners/" },
+      "laptop":     { "product": "env-file", "path": ".env.local" }
+    },
+    "generated": { "docker": "datacentre" },
+    "adopted": "partners",
+    "targets": { "laptop": "laptop" }
+  },
+
+  "purposes": {
+    "production":  { "replicas": 2 },
+    "staging":     { "replicas": 1 },
+    "test":        { "replicas": 1 },
+    "development": { "replicas": 1 }
+  },
+
+  "environments": {
+    "Production": {
+      "apps": {
+        "quillhaven::parcels::Parcels.api": { "replicas": 4 },
+        "corvid::wayfinder::Wayfinder.planner": { "tag": "4.2.0" },
+        "corvid::wayfinder::Wayfinder.nightlySolve": { "tag": "4.2.0" }
+      },
+      "hosts": {
+        "quillhaven::parcels::Parcels.api": { "EU": "eu.parcels.quillhaven.example", "US": "us.parcels.quillhaven.example" },
+        "quillhaven::rates::Rates.api": "rates.quillhaven.example",
+        "quillhaven::ledger::Ledger.api": "ledger.quillhaven.example"
+      },
+      "addresses": {
+        "larkspur::pay::PaymentsApi": "https://api.larkspur.example",
+        "tidewell::CustomsFilingIntake": "sftp.tidewell.example:22"
+      }
+    },
+    "Staging": {
+      "addresses": {
+        "larkspur::pay::PaymentsApi": "https://sandbox.larkspur.example",
+        "tidewell::CustomsFilingIntake": "sftp-test.tidewell.example:22"
+      }
+    }
+  }
+}
