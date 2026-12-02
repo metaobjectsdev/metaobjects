@@ -19,6 +19,37 @@
 export { ConfigSchema, DEFAULT_CONFIG, loadConfig, setConfigWarningSink, splitUnknownTopLevelKeys, CONFIG_TOP_LEVEL_KEYS, saveConfig, AllowTokenEnum, physicalNamingFromConfig, wireFormatFromConfig, enumDefaultsFromConfig, rulesSettingsFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, HAND_EDITS_POLICIES, type HandEditsPolicy } from "./config.js";
 export type { Config } from "./config.js";
 
+// Settings (ADR-0070, calls 5 and 13): `.metaobjects/settings.json`, read by TypeScript only,
+// its `extends` chain, and the resolver for a node's target, product, size and secret store.
+export {
+  SETTINGS_FILE,
+  SETTINGS_PURPOSES,
+  SETTINGS_LAYERS,
+  SETTINGS_ERROR_CODES,
+  SettingsError,
+  SettingsFileSchema,
+  loadSettings,
+  loadSettingsFile,
+  resolveTarget,
+  resolveResource,
+  resolveApp,
+  resolveGeneratedStore,
+  resolveAdoptedStore,
+  type Settings,
+  type SettingsFile,
+  type SettingsPurpose,
+  type SettingsLayer,
+  type SettingsErrorCode,
+  type SettingValue,
+  type Resolved,
+  type ResolvedTarget,
+  type ResolvedResource,
+  type ResolvedStore,
+  type EnvironmentRef,
+  type ResolveResourceInput,
+  type ResolveAppInput,
+} from "./settings.js";
+
 // Metadata dependencies (FR-023) — the `dependencies` config key's schema,
 // constants, the manifest/lock schemas + integrity hashing, and the snapshot
 // verification + exclusion-key helpers `resolveCollection` composes into

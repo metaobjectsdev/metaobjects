@@ -46,6 +46,7 @@ docs/
 │   ├── image-upload.md              # view.image form control (TS-web)
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
+│   ├── settings.md                  # .metaobjects/settings.json: platform, product, size and secret store, layered (TypeScript, ADR-0070)
 │   ├── libraries.md                 # reusable declared design you opt into, a layer at a time (FR-043)
 │   ├── reporting.md                 # dimensions, measures, segments, reports: vocabulary and load rules (FR-044)
 │   ├── business-rules.md            # operations, permission names and lifecycles: vocabulary, load rules, verify checks (ADR-0066)
@@ -80,6 +81,7 @@ this tree is documentation, not the source of truth.
 | Compare what TS vs Java vs Kotlin vs C# vs Python emit for the same metadata | any [`features/*.md`](features/) — every feature shows all five ports side-by-side |
 | Author metadata in YAML instead of JSON | [`features/yaml-authoring.md`](features/yaml-authoring.md) |
 | Point the toolchain at metadata that lives somewhere other than `metaobjects/`, or scope what a project generates and migrates | [`features/metadata-sources.md`](features/metadata-sources.md) |
+| Say which platform, product, size and secret store a deployment uses, layered from a shared estate file (`.metaobjects/settings.json`, TypeScript) | [`features/settings.md`](features/settings.md) |
 | Build on a metadata model another repository publishes (`dependencies`, `meta deps sync`, overlay/extend across the boundary) | [`features/metadata-dependencies.md`](features/metadata-dependencies.md) |
 | Adopt a design MetaObjects already ships — users/groups/roles, an LLM trace envelope — instead of authoring it (`libraries`, `meta eject <library>`) | [`features/libraries.md`](features/libraries.md) |
 | Record what the system is supposed to do, and stop agents reviving retired features | [`features/requirements.md`](features/requirements.md) |
