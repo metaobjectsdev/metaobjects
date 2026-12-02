@@ -159,8 +159,8 @@ Made when the calls were split into changes for 1.4.0:
 - **Settings live in a separate settings file that only TypeScript reads.** They are not new keys
   in `.metaobjects/config.json`, so no other port's config reader changes.
 - **Terraform targets AWS. Cloudflare stays on wrangler.** The existing Cloudflare emitter keeps
-  writing `wrangler.jsonc`; the Terraform work starts with Amazon. This replaces call 15's
-  "Terraform starts with Cloudflare".
+  writing `wrangler.jsonc`; the Terraform work starts with Amazon. This replaces the design's
+  "Terraform starts with Cloudflare", which call 15 above therefore does not list.
 
 ## The promotion into core, and GOVERNANCE.md
 
