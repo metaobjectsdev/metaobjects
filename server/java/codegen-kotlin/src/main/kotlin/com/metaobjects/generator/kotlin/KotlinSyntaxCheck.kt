@@ -51,8 +51,9 @@ class KotlinSyntaxCheck : GeneratedSyntaxCheck {
         val LOCK = Any()
 
         val psiFactory: KtPsiFactory by lazy {
+            // Never disposed: the environment lives as long as the JVM. A shutdown hook disposing it
+            // runs after Maven has closed the plugin's class realm and fails with NoClassDefFoundError.
             val disposable: Disposable = Disposer.newDisposable("metaobjects-kotlin-syntax-check")
-            Runtime.getRuntime().addShutdownHook(Thread { Disposer.dispose(disposable) })
             val configuration = CompilerConfiguration()
             configuration.put(CLIConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.NONE)
             configuration.put(CommonConfigurationKeys.MODULE_NAME, "metaobjects-syntax-check")

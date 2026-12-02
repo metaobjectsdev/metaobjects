@@ -624,6 +624,26 @@ public class GeneratedFileWriterTest {
     }
 
     @Test
+    public void aCaptureRunNamesBrokenJavaByItsProjectPath_notTheCaptureDirectory() throws Exception {
+        // verify renders into a directory outside the project that stands in for the real output
+        // directory; the adopter can only act on the path in their project.
+        Path project = tmp.newFolder("project").toPath();
+        Path rendered = tmp.newFolder("verify-capture", "out-0").toPath();
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginCaptureRun()) {
+            run.keyCapturesAs(project, java.util.Map.of(rendered, project.resolve("generated/java")));
+            run.attributeTo("spring-entity");
+            GeneratedFileWriter.write(rendered.resolve("shop/Broken.java"), "// GENERATED\nclass Broken {\n");
+            run.assertSyntaxClean();
+            fail("expected ERR_GEN_SYNTAX");
+        } catch (GeneratorException e) {
+            String m = e.getMessage();
+            assertTrue(m, m.contains("generated/java/shop/Broken.java (generator 'spring-entity')"));
+            assertFalse(m, m.contains("verify-capture"));
+            assertFalse(m, m.contains("nothing was written"));
+        }
+    }
+
+    @Test
     public void validJavaIsWritten() throws Exception {
         Path ok = tmp.getRoot().toPath().resolve("gen/Ok.java");
         try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginRun()) {

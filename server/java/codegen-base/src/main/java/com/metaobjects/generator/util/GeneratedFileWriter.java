@@ -236,16 +236,21 @@ public final class GeneratedFileWriter {
         }
 
         private void noteCaptured(Path outFile) {
+            String key = OrphanSweep.keyFor(projectRoot, realPath(outFile));
+            if (key != null) generated.put(key, new HashManifest.Provenance(currentGeneratedBy, currentSourceNode));
+        }
+
+        /** The output path {@code outFile} stands in for: a capture run's rendered path mapped to
+         *  the real output directory; any other path unchanged. */
+        private Path realPath(Path outFile) {
             Path real = outFile.toAbsolutePath().normalize();
             for (Map.Entry<Path, Path> e : realDirByRendered.entrySet()) {
                 Path rendered = e.getKey().toAbsolutePath().normalize();
                 if (real.startsWith(rendered)) {
-                    real = e.getValue().toAbsolutePath().normalize().resolve(rendered.relativize(real));
-                    break;
+                    return e.getValue().toAbsolutePath().normalize().resolve(rendered.relativize(real));
                 }
             }
-            String key = OrphanSweep.keyFor(projectRoot, real);
-            if (key != null) generated.put(key, new HashManifest.Provenance(currentGeneratedBy, currentSourceNode));
+            return real;
         }
 
         /** The bytes a capture run's generators emitted, by normalized absolute path; {@code null}
@@ -706,8 +711,9 @@ public final class GeneratedFileWriter {
     }
 
     private static String syntaxMessage(List<String> failures) {
-        return "ERR_GEN_SYNTAX: generated output does not parse, so nothing was written for "
-            + failures.size() + " file(s). A generator emitted source its language's parser rejects: "
+        return "ERR_GEN_SYNTAX: generated output does not parse in "
+            + failures.size() + " file(s), so it was neither written nor reported as in sync. "
+            + "A generator emitted source its language's parser rejects: "
             + String.join("; ", failures);
     }
 
@@ -726,7 +732,7 @@ public final class GeneratedFileWriter {
             GeneratedSyntaxCheck.Error e = error.get();
             String shown = outFile.toString();
             if (run != null && run.projectRoot != null) {
-                String key = OrphanSweep.keyFor(run.projectRoot, outFile);
+                String key = OrphanSweep.keyFor(run.projectRoot, run.realPath(outFile));
                 if (key != null) shown = key;
             }
             String by = run == null || run.current == null ? "(no generator)" : run.current;
