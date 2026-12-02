@@ -73,7 +73,7 @@ import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
 import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
-  appendCandidateLog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
+  appendCandidateLog, candidateChangelog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
 } from "./prerelease-version.mjs";
 
 const argv = process.argv.slice(2);
@@ -301,6 +301,23 @@ if (ONLY.length === ALL.length) {
   if (unfolded) die(unfolded);
   ok("changelog fragments folded into the prepared section");
 }
+// ── GATE 9 — every public name removed since the last release is in the upgrade list ───
+// Run before anything is edited or published, for each port this run publishes: an adopter testing
+// the candidate follows the upgrade list, and a removed name it does not give is the defect class
+// five 1.3.0 estates hit (scripts/export-surface/README.md). The JVM build uses this tool's own
+// local repository, never ~/.m2.
+const SURFACE_PORT = { npm: "ts", python: "python", csharp: "csharp", java: "jvm" };
+const surfacePorts = ONLY.map((p) => SURFACE_PORT[p]).filter(Boolean);
+if (surfacePorts.length) {
+  const m2 = join(SCRATCH, "m2repo");
+  mkdirSync(m2, { recursive: true });
+  try {
+    await run(`node scripts/check-export-surface.mjs --port ${surfacePorts.join(",")} --build --m2 '${m2}'`, { stdio: "inherit" });
+  } catch {
+    die("a public name removed since the last release is not in the CHANGELOG upgrade list (above); name it there before cutting a candidate");
+  }
+  ok(`export surface: every removed public name is in the upgrade list (${surfacePorts.join(", ")})`);
+}
 // Whether the tree the candidate is built from has uncommitted work, taken now, before any
 // version edit and before restore(). New untracked files count; the candidate log itself does not.
 const CANDIDATE_LOG = "tools/prerelease/candidates.md";
@@ -341,8 +358,17 @@ const touch = (...files) => {
       die(`about to mutate ${f}, which the clean-tree gate never covered — restoring it could destroy uncommitted work`);
   touched.push(...files);
 };
+// Files this run CREATES (the CHANGELOG copy in each npm package), deleted on exit. Each must not
+// exist before the run, so deleting it can only remove what the run itself wrote.
+const created = [];
+const create = (file, content) => {
+  if (existsSync(join(ROOT, file))) die(`about to create ${file}, which already exists — deleting it on exit could destroy work`);
+  created.push(file);
+  writeFileSync(join(ROOT, file), content);
+};
 const restore = () => {
   if (restored) return; restored = true;
+  for (const f of created) rmSync(join(ROOT, f), { force: true });
   if (!touched.length) return;
   try { sh(`git checkout -- ${touched.map((f) => `'${f}'`).join(" ")}`); } catch {}
 };
@@ -373,15 +399,22 @@ const keptScratch = (name) => { const d = join(SCRATCH, name); mkdirSync(d, { re
 // ── npm ───────────────────────────────────────────────────────────────────────────────
 if (wants("npm")) {
   const set = [];
+  // Every candidate package carries the CHANGELOG it was built with, so an adopter testing the
+  // candidate reads the upgrade list that matches it (node_modules/@metaobjectsdev/<pkg>/CHANGELOG.md),
+  // not the last release's or a stale checkout's: the unreleased sections, then a link to the rest
+  // (candidateChangelog). Candidates only: a release links its tagged copy.
+  const changelog = candidateChangelog(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), RELEASED);
   for (const { dir, pkg } of LOCKSTEP) {   // same lockstep rule as scripts/release.mjs
     const p = { ...pkg, version: V.npm };
+    if (Array.isArray(p.files) && !p.files.includes("CHANGELOG.md")) p.files = [...p.files, "CHANGELOG.md"];
     const f = join(dir, "package.json");
     touch(f);
     writeFileSync(join(ROOT, f), JSON.stringify(p, null, 2) + "\n");
+    create(join(dir, "CHANGELOG.md"), changelog);
     set.push({ dir, short: p.name.replace("@metaobjectsdev/", "") });
   }
   if (!set.length) die("no packages matched the lockstep set");
-  ok(`npm lockstep set: ${set.length} packages → ${V.npm}`);
+  ok(`npm lockstep set: ${set.length} packages → ${V.npm}, each with the CHANGELOG`);
 
   touch("bun.lock");
   await run("rm -f bun.lock && bun install");                  // re-pins workspace:* to V.npm
@@ -394,6 +427,10 @@ if (wants("npm")) {
   const bad = Object.entries(pj.dependencies || {}).filter(([k, v]) => k.startsWith("@metaobjectsdev/") && v !== V.npm);
   if (bad.length) die(`packed cli pins stale sibling deps: ${JSON.stringify(bad)}`);
   ok(`packed deps pinned to ${V.npm}`);
+  let packedChangelog = "";
+  try { packedChangelog = await run(`tar -xzOf ${p}/*.tgz package/CHANGELOG.md`); } catch {}
+  if (packedChangelog !== changelog) die("the packed cli does not carry this candidate's CHANGELOG.md");
+  ok("packed cli carries this candidate's CHANGELOG.md");
 
   const home = scratch("npmhome");
   writeFileSync(join(home, ".npmrc"),
@@ -444,8 +481,16 @@ if (wants("csharp")) {
   const projs = ["MetaObjects/MetaObjects", "MetaObjects.Render/MetaObjects.Render",
                  "MetaObjects.Codegen/MetaObjects.Codegen", "MetaObjects.AspNetCore/MetaObjects.AspNetCore",
                  "MetaObjects.Cli/MetaObjects.Cli"];
-  for (const p of projs) await run(`cd server/csharp && dotnet pack ${p}.csproj -c Release -o ${out} -p:Version=${V.nuget} --nologo -v q`);
-  ok(`csharp packed ${V.nuget} (${projs.length} packages)`);
+  // Each package carries this candidate's CHANGELOG, and its release notes say so: the release
+  // notes' tag link (Directory.Build.props) names a tag no candidate has.
+  const notes = join(scratch("nuget-changelog"), "CHANGELOG.md");
+  writeFileSync(notes, candidateChangelog(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), RELEASED));
+  const releaseNotes = `Release candidate ${V.nuget}: the upgrade list is CHANGELOG.md in this package.`;
+  for (const p of projs) {
+    await run(`cd server/csharp && dotnet pack ${p}.csproj -c Release -o ${out} -p:Version=${V.nuget}` +
+      ` -p:CandidateChangelog=${notes} "-p:PackageReleaseNotes=${releaseNotes}" --nologo -v q`);
+  }
+  ok(`csharp packed ${V.nuget} (${projs.length} packages, each with the CHANGELOG)`);
   begin("csharp");
   if (!DRY) {
     await run(`dotnet nuget push "${out}/*.nupkg" --source "${NUGET_SRC}" --api-key "${TOKEN}"`);

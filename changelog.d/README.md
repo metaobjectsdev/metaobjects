@@ -36,5 +36,8 @@ apply to the CHANGELOG:
 - A change that moves `metamodelVersion` says that it moved, and to what.
 - Upgrade notes go in the same bullet, as an indented paragraph that starts `Upgrading:`. The
   release author moves them under the release's `### Upgrading` heading when writing the section.
+  A change that removes or renames a public name (an export, a public module, class, member or
+  type) names the old name in a code span in that paragraph: `scripts/check-export-surface.mjs`
+  reads it and fails while a removed name is not there.
 
 Fragments are for unreleased work only. A released section of `CHANGELOG.md` is edited in place.

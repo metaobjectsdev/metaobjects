@@ -432,6 +432,16 @@ gate_no_prerelease_versions() { scripts/check-no-prerelease-versions.sh; }
 # byte-exact bill of materials every port is gated against) against its content at the
 # last release tag, classifies each difference, and requires the declared version to
 # have moved by at least that much. Offline; git + one JSON file.
+# Every public name removed since the last release is named in the CHANGELOG upgrade list
+# (scripts/check-export-surface.mjs; baselines in scripts/export-surface/baseline/). TypeScript is
+# listed from source, so it runs here; Python, C# and the JVM run in their own lanes, after the
+# build that lane already does. The matching rules' own tests run here once.
+gate_export_surface_ts() { bun_install && node scripts/test-check-export-surface.mjs && node scripts/check-export-surface.mjs --port ts; }
+gate_export_surface_python() { node scripts/check-export-surface.mjs --port python; }
+# --build builds the library assemblies first (Release; a no-op when they are current).
+gate_export_surface_csharp() { node scripts/check-export-surface.mjs --port csharp --build; }
+# Reads the classes java-reactor compiled (server/java/*/target/classes).
+gate_export_surface_jvm() { node scripts/check-export-surface.mjs --port jvm; }
 gate_metamodel_version() { node scripts/check-metamodel-version.mjs && node scripts/test-metamodel-version.mjs; }
 
 # ── a migration guide must not tell you to delete vocabulary that came back ───
@@ -1550,6 +1560,7 @@ run_gates_bun() {
   if want gates; then step_if bun "site payload is true"         gate_site_payload;           fi
   if want gates; then step_if bun "site reference is fresh"     gate_site_reference;         fi
   if want gates; then step_if bun "release tag gate"             gate_release_tag;            fi
+  if want gates; then step_if bun "export surface (ts)"          gate_export_surface_ts;      fi
   if want gates; then step_if bun "scripts/ typecheck"        gate_scripts_typecheck;      fi
   if want gates; then step_if bun "requirements ledger verifies" gate_requirements_ledger;    fi
   if want gates; then step_if bun "requirements cover vocabulary" gate_requirements_vocabulary; fi
@@ -1605,10 +1616,12 @@ lane_ts_integ() {
 lane_cube() { [ "$NO_INTEG" -eq 0 ] && run_cube_lane; return 0; }
 lane_csharp() {
   if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi
+  if want csharp; then step_if dotnet "export surface (csharp)" gate_export_surface_csharp; fi
   if integ_ready; then use_pg_sidecar; step "integration-tests (csharp)" gate_integration_port csharp; fi
 }
 lane_python() {
   if want python; then step_if uv "conformance: python" gate_conf_python; fi
+  if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
   if integ_ready; then use_pg_sidecar; step "integration-tests (python)" gate_integration_port python; fi
 }
 # NOT run here: `conformance: java` and `conformance: kotlin`. Every test class those two
@@ -1619,6 +1632,7 @@ lane_java() {
   if want java; then
     echo "  (conformance: java / kotlin run inside java-reactor — every class they name is in a reactor module)"
     step_if mvn "java-reactor" gate_java_reactor
+    step_if mvn "export surface (jvm)" gate_export_surface_jvm
     # The reactor installs nothing, so the integration lanes get their jars HERE, whether
     # the reactor passed or not: a red module still leaves them their own verdict.
     if [ "${MO_CI_LIST_ONLY:-0}" != "1" ] && integ_ready && have mvn; then
@@ -1718,10 +1732,21 @@ run_ts_serial_steps() {
 # The packs build against the dist/ the ts steps write, so in a parallel run they share its lane.
 run_ts_then_packs() { run_ts_serial_steps; run_packs_steps; }
 # One function per other port, shared by the serial heavy tier and the parallel --affected lanes.
-run_csharp_steps()  { if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi; }
-run_python_steps()  { if want python; then step_if uv "conformance: python" gate_conf_python; fi; }
+run_csharp_steps()  {
+  if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi
+  if want csharp; then step_if dotnet "export surface (csharp)" gate_export_surface_csharp; fi
+}
+run_python_steps()  {
+  if want python; then step_if uv "conformance: python" gate_conf_python; fi
+  if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
+}
 run_rust_steps()    { if want rust; then step_if cargo "conformance: rust" gate_conf_rust; fi; }
-run_java_reactor_steps() { if want_any java java-slow; then step_if mvn "java-reactor" gate_java_reactor; fi; }
+run_java_reactor_steps() {
+  if want_any java java-slow; then
+    step_if mvn "java-reactor" gate_java_reactor
+    step_if mvn "export surface (jvm)" gate_export_surface_jvm
+  fi
+}
 
 # ── --affected, several ports: run their lanes side by side ───────────────────
 # Run one after another, a change touching every port would take the SUM of the ports'

@@ -166,6 +166,22 @@ version files, so the row is the only change the run leaves; **commit it**, so t
 records what each candidate was built from. Build a candidate from a commit that is already
 pushed: a sha nobody can fetch is not a record.
 
+**The upgrade list is checked first.** Before it edits or publishes anything, the run checks, for
+each port it publishes, that every public name removed since the last release is named in the
+CHANGELOG upgrade list (`scripts/check-export-surface.mjs`; how it matches names is in
+[`scripts/export-surface/README.md`](../../scripts/export-surface/README.md)). A name the list
+does not give stops the run. The C# and Java checks build those ports first.
+
+**The notes travel with the candidate.** An adopter tests a candidate against its upgrade list,
+so each candidate carries the CHANGELOG it was built with: every section above the last release's
+own heading, then a link to the full history at that release's tag. Every npm package has it as
+`CHANGELOG.md` (`node_modules/@metaobjectsdev/cli/CHANGELOG.md`), and every NuGet package has it at
+the package root, with release notes that point there. A PyPI, Maven or Cargo candidate does not
+carry it; read it at the candidate's commit from the log below:
+`https://github.com/metaobjectsdev/metaobjects/blob/<commit>/CHANGELOG.md`. Never read the notes
+from a checkout of `main` or from the last release: rc.4's packages carried none, and one estate
+filed items as undocumented against a stale copy.
+
 **Estate runs.** What an estate does with a candidate is
 [`tools/prerelease/estate-run.md`](../../tools/prerelease/estate-run.md), with
 `tools/prerelease/estate-run.sh` for the mechanical part.

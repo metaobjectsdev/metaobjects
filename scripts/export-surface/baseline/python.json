@@ -1,0 +1,1931 @@
+{
+ "release": "1.2.3",
+ "source": "metaobjects 1.2.3 from PyPI, listed by scripts/export-surface/record-published.mjs",
+ "entries": {
+  "metaobjects": [
+   "DirectorySource",
+   "ErrorCode",
+   "ExtractError",
+   "FileSource",
+   "InMemoryStringSource",
+   "LoadResult",
+   "MAX_NEST_DEPTH",
+   "META_ROUTE_PATH",
+   "MetaDataFormat",
+   "MetaDataLoader",
+   "MetaDataSource",
+   "MetaError",
+   "MetaObjectAware",
+   "ObjectClassRegistry",
+   "ObjectFactory",
+   "UriSource",
+   "ValueObject",
+   "assemble",
+   "canonical_serialize_effective",
+   "default_object_class_registry",
+   "extract_object",
+   "extract_schema_for",
+   "is_meta_object_aware",
+   "load_directory",
+   "load_string",
+   "load_uris",
+   "meta_json",
+   "or_throw",
+   "resolve_column_name"
+  ],
+  "metaobjects.agent_context": [
+   "AGENT_CONTEXT_MANIFEST_PATH",
+   "Manifest",
+   "agent_context_staleness",
+   "installed_metaobjects_version"
+  ],
+  "metaobjects.agent_context.scaffold": [
+   "AGENT_CONTEXT_MANIFEST_PATH",
+   "Manifest",
+   "agent_context_staleness",
+   "installed_metaobjects_version"
+  ],
+  "metaobjects.apidocs": [
+   "ApiModel",
+   "ApiSymbol",
+   "ApiSymbolKind",
+   "ApiUnit",
+   "FieldShape",
+   "Layout",
+   "PythonApiDocsRenderer",
+   "PythonApiModelBuilder",
+   "UnitExample",
+   "build_api_model",
+   "doc_page_output_path",
+   "model_cross_href",
+   "package_to_path",
+   "render_agent_api",
+   "render_index",
+   "render_unit_page",
+   "surface_cross_href"
+  ],
+  "metaobjects.apidocs.api_model": [
+   "ApiModel",
+   "ApiSymbol",
+   "ApiSymbolKind",
+   "ApiUnit",
+   "FieldShape",
+   "UnitExample"
+  ],
+  "metaobjects.apidocs.builder": [
+   "PythonApiModelBuilder",
+   "build_api_model"
+  ],
+  "metaobjects.apidocs.naming": [
+   "extractor_fn",
+   "filter_allowlist_module_name",
+   "filter_fields_const",
+   "filter_ops_const",
+   "model_class_name",
+   "model_import",
+   "output_parser_fn",
+   "output_prompt_fn",
+   "pk_param",
+   "pluralize",
+   "render_helper_fn",
+   "repository_class_name",
+   "reverse_finder_fk_segment",
+   "reverse_finder_fn",
+   "reverse_finder_in_fn",
+   "route_path",
+   "router_module_name",
+   "snake_case"
+  ],
+  "metaobjects.apidocs.paths": [
+   "Layout",
+   "doc_page_output_path",
+   "model_cross_href",
+   "package_to_path",
+   "surface_cross_href"
+  ],
+  "metaobjects.apidocs.renderer": [
+   "PythonApiDocsRenderer",
+   "render_agent_api",
+   "render_index",
+   "render_unit_page"
+  ],
+  "metaobjects.attr_class_map": [
+   "attr_class_for",
+   "register_attr_class",
+   "register_fallback_attr_class"
+  ],
+  "metaobjects.cli": [
+   "DEFAULT_PROMPTS_DIR",
+   "DOCS_COMMAND_REMOVED",
+   "FIELD_LINT_ENV",
+   "FLAG_FORM_NOT_READ",
+   "LEGACY_TEMPLATES_DIR",
+   "LIST_HEADER",
+   "NO_GENERATORS_SELECTED",
+   "NoGeneratorsSelectedError",
+   "REQUIRE_IMPLEMENTERS_ENV",
+   "TEMPLATE_SPEC_FILENAME",
+   "UNKNOWN_ATTR_GEN_ADVICE",
+   "VERSION_FLAGS",
+   "gen_state_dir_for",
+   "legacy_docs_message",
+   "legacy_template_spec_message",
+   "main",
+   "naming_candidates",
+   "naming_differs_message",
+   "no_generator_list_message",
+   "project_root_for",
+   "resolve_metadata_location",
+   "template_spec_generators",
+   "template_spec_path_for",
+   "wire_differs_message"
+  ],
+  "metaobjects.codegen": [],
+  "metaobjects.codegen.collection_name_collision": [
+   "ERR_COLLECTION_NAME_COLLISION",
+   "assert_no_collection_name_collisions"
+  ],
+  "metaobjects.codegen.collision_names": [
+   "ERR_PAYLOAD_NAME_COLLISION",
+   "package_qualified_name",
+   "pascal_segment"
+  ],
+  "metaobjects.codegen.config": [
+   "DEFAULT_API_PREFIX",
+   "GenConfig"
+  ],
+  "metaobjects.codegen.constants": [
+   "GENERATED_MARKER",
+   "generated_header",
+   "generated_package_init"
+  ],
+  "metaobjects.codegen.eject": [
+   "EjectResult",
+   "OWNED_DIR",
+   "RUNTIME_DIR",
+   "build_owned",
+   "eject",
+   "ejectable",
+   "ejected_source",
+   "identical_owned",
+   "owned_companions",
+   "owned_path",
+   "owned_status",
+   "owned_stem",
+   "owned_token",
+   "owned_verdict",
+   "packaged_module_path",
+   "packaged_runtime_path",
+   "packaged_source",
+   "runtime_path",
+   "runtime_status",
+   "undo"
+  ],
+  "metaobjects.codegen.extract_delegate_emitter": [
+   "delegate_helpers",
+   "has_nested",
+   "mapper_name",
+   "mirror_name",
+   "nested_mappers",
+   "nested_mirror_dataclasses",
+   "reachable_vos",
+   "ref_vo",
+   "used_helpers"
+  ],
+  "metaobjects.codegen.extract_schema_emitter": [
+   "ALL_EXTRACT_MAP_HELPERS",
+   "extract_map_imports",
+   "mirror_dataclass",
+   "mirror_initializer",
+   "schema_literal"
+  ],
+  "metaobjects.codegen.format": [
+   "ruff_format"
+  ],
+  "metaobjects.codegen.fr010_field_mapping": [
+   "coerce_default",
+   "default_value",
+   "enum_values",
+   "extract_map_call",
+   "extract_map_helper",
+   "fields",
+   "is_array",
+   "is_required",
+   "mirror_type",
+   "properties_map_literal",
+   "py_string_literal",
+   "resolve_normalize",
+   "scalar_kind",
+   "string_list_literal",
+   "xml_text"
+  ],
+  "metaobjects.codegen.generator": [
+   "DEFAULT_API_SUBDIR",
+   "EmittedFile",
+   "GenContext",
+   "generator_cacheable",
+   "generator_extra_inputs",
+   "once_per_run",
+   "per_entity",
+   "per_model",
+   "per_package"
+  ],
+  "metaobjects.codegen.generator_registry": [
+   "GENERATOR_LAYERS",
+   "GENERATOR_REGISTRY",
+   "GeneratorBuildContext",
+   "GeneratorEntry",
+   "RequirementTestsOptions",
+   "get_generator",
+   "list_generators",
+   "unsatisfied_requires"
+  ],
+  "metaobjects.codegen.generators": [],
+  "metaobjects.codegen.generators.api_docs_generator": [
+   "ApiDocsGenerator",
+   "api_docs_generator"
+  ],
+  "metaobjects.codegen.generators.entity_model": [
+   "EntityModelGenerator",
+   "entity_model",
+   "origin_guaranteed_non_null",
+   "render_entity_model"
+  ],
+  "metaobjects.codegen.generators.extractor_generator": [
+   "ExtractorGenerator",
+   "extractor_generator",
+   "render_extractor"
+  ],
+  "metaobjects.codegen.generators.filter_allowlist_generator": [
+   "FilterAllowlistGenerator",
+   "filter_allowlist_generator",
+   "ops_for_field_ordered",
+   "ops_for_subtype_ordered",
+   "render_filter_allowlist"
+  ],
+  "metaobjects.codegen.generators.find_inbound": [
+   "InboundShape",
+   "inbound_templates",
+   "is_xml",
+   "response_format_of",
+   "response_ref_of",
+   "response_shape"
+  ],
+  "metaobjects.codegen.generators.fr019_shared_enum": [
+   "SharedEnum",
+   "collect_shared_enums",
+   "enum_type_and_import",
+   "is_provided",
+   "materialized_shared_enums",
+   "resolve_shared_enum_decl",
+   "shared_enum_for_field"
+  ],
+  "metaobjects.codegen.generators.m2m_codegen": [
+   "M2mDescriptor",
+   "build_object_index",
+   "m2m_relationships",
+   "pk_field_name",
+   "resolve_m2m_descriptors"
+  ],
+  "metaobjects.codegen.generators.names_generator": [
+   "INDEX_NAMED_SUBTYPES",
+   "NamesGenerator",
+   "declares_names_content",
+   "names_artifact_super_of",
+   "names_generator",
+   "render_names"
+  ],
+  "metaobjects.codegen.generators.output_parser_generator": [
+   "OutputParserGenerator",
+   "output_parser_generator",
+   "render_output_parser"
+  ],
+  "metaobjects.codegen.generators.output_prompt_generator": [
+   "OutputPromptGenerator",
+   "output_prompt_generator",
+   "render_output_prompt"
+  ],
+  "metaobjects.codegen.generators.render_helper_generator": [
+   "RenderHelperGenerator",
+   "render_helper_generator"
+  ],
+  "metaobjects.codegen.generators.report_export_generator": [
+   "DEFAULT_EXPORT_MAX_ROWS",
+   "ReportExportGenerator",
+   "WRITER_MODULE",
+   "XML_NULLS",
+   "XML_NULLS_EMPTY",
+   "XML_NULLS_NIL",
+   "report_export_generator"
+  ],
+  "metaobjects.codegen.generators.requirement_tests_generator": [
+   "DEFAULT_WITNESS_MODULE",
+   "ERR_REQUIREMENT_WITNESS_KEY_COLLISION",
+   "GENERATOR_NAME",
+   "MAX_NAMED_UNCOVERED",
+   "OUTPUT_DIR",
+   "SKIP_REASON_PLANNED",
+   "SKIP_REASON_RETIRED",
+   "render_requirement_test",
+   "requirement_tests",
+   "requirement_tests_generator"
+  ],
+  "metaobjects.codegen.generators.router_generator": [
+   "DEFAULT_REPORT_MAX_ROWS",
+   "EXPORT_RUNTIME_MODULE",
+   "EXPORT_WRITER_MODULE",
+   "OWNED_RUNTIME",
+   "REPORT_EXPORT_GENERATOR",
+   "RUNTIME_MODULES",
+   "RUNTIME_SOURCE_DIR",
+   "RUNTIME_SUBPACKAGE",
+   "ReverseFk",
+   "RouterGenerator",
+   "render_router",
+   "reverse_fks_for",
+   "router_generator"
+  ],
+  "metaobjects.codegen.generators.template_generator": [
+   "SCOPES",
+   "template_generator"
+  ],
+  "metaobjects.codegen.generators.tph_plan": [
+   "TphPlan",
+   "TphSubtypePlan",
+   "is_tph_base",
+   "is_tph_subtype",
+   "route_segment",
+   "tph_plan_for",
+   "tph_subtype_binding"
+  ],
+  "metaobjects.codegen.generators.trace_helper_generator": [
+   "ANCHOR_FQNS",
+   "TraceHelperGenerator",
+   "render_trace_helper",
+   "trace_helper_generator"
+  ],
+  "metaobjects.codegen.instance_artifacts": [
+   "emits_instance_artifacts",
+   "has_item_route",
+   "is_abstract",
+   "is_served_report",
+   "is_sourceless_entity"
+  ],
+  "metaobjects.codegen.model_key": [
+   "ModelTree",
+   "build_model_tree",
+   "node_hash"
+  ],
+  "metaobjects.codegen.model_walk": [
+   "EmittedFile",
+   "GenContext",
+   "Generator",
+   "description",
+   "enum_values",
+   "field_is_array",
+   "is_abstract",
+   "is_required",
+   "max_length",
+   "object_ref_target",
+   "once_per_run",
+   "package_of",
+   "per_entity",
+   "per_model",
+   "per_package",
+   "primary_key_fields",
+   "route_path",
+   "to_snake_case"
+  ],
+  "metaobjects.codegen.orphan_sweep": [
+   "SweepResult",
+   "refused_orphan_message",
+   "sweep_orphans"
+  ],
+  "metaobjects.codegen.output_format_spec_emitter": [
+   "spec_literal"
+  ],
+  "metaobjects.codegen.overwrite_policy": [
+   "HASHES_FILE",
+   "HashManifest",
+   "STATUS_OVERWROTE_EDIT",
+   "content_hash",
+   "decide_and_write",
+   "has_hash_manifest",
+   "is_pristine_generated",
+   "read_generated_hash"
+  ],
+  "metaobjects.codegen.project_config": [
+   "API_DOCS_KEYS",
+   "ApiDocsConfig",
+   "CONFIG_FILENAME",
+   "ConfigError",
+   "DEFAULT_METADATA_DIR",
+   "DEFAULT_REQUIREMENT_WITNESS_MODULE",
+   "DOTTED_MODULE_PATTERN",
+   "GENERATOR_ENTRY_KEYS",
+   "HAND_EDITS_KEEP",
+   "HAND_EDITS_OVERWRITE",
+   "HAND_EDITS_VALUES",
+   "LEGACY_DOCS_KEY",
+   "MODULE_SYMBOL_PATTERN",
+   "ProjectConfig",
+   "REQUIREMENT_TESTS_KEYS",
+   "REQUIREMENT_TEST_GRAIN_VALUES",
+   "RequirementTestsConfig",
+   "TARGET_KEYS",
+   "TOP_LEVEL_KEYS",
+   "TargetConfig",
+   "load_project_config"
+  ],
+  "metaobjects.codegen.project_import": [
+   "import_project_symbol"
+  ],
+  "metaobjects.codegen.requirement_hooks": [
+   "RenderedTest",
+   "RequirementTestArgs"
+  ],
+  "metaobjects.codegen.requirement_walk": [
+   "DIGEST_VERSION",
+   "NO_CONCERN",
+   "REQUIREMENT_TEST_GRAINS",
+   "RequirementTestIdentity",
+   "RequirementView",
+   "ResolvedClaim",
+   "WalkedRequirement",
+   "assert_requirement_test_grain",
+   "default_requirement_test_filter",
+   "mangle",
+   "requirement_digest",
+   "requirement_test_identities",
+   "requirement_test_identity",
+   "requirement_test_units",
+   "walk_requirements",
+   "witness_key_collisions",
+   "witness_key_of"
+  ],
+  "metaobjects.codegen.runner": [
+   "RunGenResult",
+   "run_gen"
+  ],
+  "metaobjects.codegen.runtime": [],
+  "metaobjects.codegen.runtime.api_docs_builder": [
+   "PythonApiModelBuilder",
+   "build_api_model"
+  ],
+  "metaobjects.codegen.runtime.api_docs_model": [
+   "ApiModel",
+   "ApiSymbol",
+   "ApiSymbolKind",
+   "ApiUnit",
+   "FieldShape",
+   "UnitExample"
+  ],
+  "metaobjects.codegen.runtime.api_docs_paths": [
+   "Layout",
+   "doc_page_output_path",
+   "model_cross_href",
+   "package_to_path",
+   "surface_cross_href"
+  ],
+  "metaobjects.codegen.runtime.api_docs_renderer": [
+   "PythonApiDocsRenderer",
+   "render_agent_api",
+   "render_index",
+   "render_unit_page"
+  ],
+  "metaobjects.codegen.runtime.constraint_errors": [
+   "ConstraintFailure",
+   "classify_constraint_error"
+  ],
+  "metaobjects.codegen.runtime.decimal_wire": [
+   "MAX_DIGITS",
+   "WireOutput",
+   "check_decimal_range",
+   "coerce_decimal_fields",
+   "coerce_decimal_predicates",
+   "decimal_from_double15",
+   "format_decimal",
+   "parse_decimal",
+   "parse_decimal_operand",
+   "parse_json_object",
+   "render_wire",
+   "to_native",
+   "to_wire"
+  ],
+  "metaobjects.codegen.runtime.extract_delegate_emitter": [
+   "delegate_helpers",
+   "has_nested",
+   "mapper_name",
+   "mirror_name",
+   "nested_mappers",
+   "nested_mirror_dataclasses",
+   "reachable_vos",
+   "ref_vo",
+   "used_helpers"
+  ],
+  "metaobjects.codegen.runtime.extract_schema_emitter": [
+   "ALL_EXTRACT_MAP_HELPERS",
+   "extract_map_imports",
+   "mirror_dataclass",
+   "mirror_initializer",
+   "schema_literal"
+  ],
+  "metaobjects.codegen.runtime.filter_parser": [
+   "FilterParseResult",
+   "FilterPredicate",
+   "MAX_IN_LIST",
+   "parse_filter",
+   "parse_filter_qs"
+  ],
+  "metaobjects.codegen.runtime.fr010_field_mapping": [
+   "coerce_default",
+   "default_value",
+   "enum_values",
+   "extract_map_call",
+   "extract_map_helper",
+   "fields",
+   "is_array",
+   "is_required",
+   "mirror_type",
+   "properties_map_literal",
+   "py_string_literal",
+   "resolve_normalize",
+   "scalar_kind",
+   "string_list_literal",
+   "xml_text"
+  ],
+  "metaobjects.codegen.runtime.fr019_shared_enum": [
+   "SharedEnum",
+   "collect_shared_enums",
+   "enum_type_and_import",
+   "is_provided",
+   "materialized_shared_enums",
+   "resolve_shared_enum_decl",
+   "shared_enum_for_field"
+  ],
+  "metaobjects.codegen.runtime.m2m_codegen": [
+   "M2mDescriptor",
+   "build_object_index",
+   "m2m_relationships",
+   "pk_field_name",
+   "resolve_m2m_descriptors"
+  ],
+  "metaobjects.codegen.runtime.output_format_spec_emitter": [
+   "spec_literal"
+  ],
+  "metaobjects.codegen.runtime.report_export": [
+   "EXPORT_CONTENT_TYPES",
+   "EXPORT_FORMATS",
+   "content_disposition",
+   "export_too_large_envelope",
+   "export_with_count_envelope",
+   "invalid_format_envelope",
+   "is_truthy_flag",
+   "requested_format"
+  ],
+  "metaobjects.codegen.runtime.shared_predicates": [
+   "READ_ONLY_ROUTED_KINDS",
+   "SQL_EXPR_DEFAULT_PATTERNS",
+   "emits_router",
+   "emits_writable_router",
+   "has_literal_default",
+   "is_read_only_routed",
+   "is_sql_expr_default"
+  ],
+  "metaobjects.codegen.skip": [
+   "ABSENT",
+   "FINGERPRINT_FILE",
+   "FINGERPRINT_FORMAT",
+   "InputEntry",
+   "SkipRunInfo",
+   "StoredFingerprint",
+   "ci_environment",
+   "current_key",
+   "delete_stored",
+   "engine_entries",
+   "engine_identity",
+   "extras_entries",
+   "fingerprint_path",
+   "fold",
+   "hash_file",
+   "hash_tree",
+   "manifest_files_exist",
+   "manifest_files_match",
+   "module_source_entries",
+   "output_hashes",
+   "outputs_unchanged",
+   "read_stored",
+   "write_stored"
+  ],
+  "metaobjects.codegen.template_codegen": [],
+  "metaobjects.codegen.template_codegen.output_pattern": [
+   "expand_output_pattern"
+  ],
+  "metaobjects.codegen.template_codegen.template_data": [
+   "bare_name",
+   "build_entity_template_data",
+   "build_model_template_data",
+   "build_package_template_data",
+   "is_concrete",
+   "package_of"
+  ],
+  "metaobjects.codegen.template_codegen.template_spec": [
+   "parse_template_spec",
+   "template_spec_to_generators"
+  ],
+  "metaobjects.codegen.type_map": [
+   "PyType",
+   "effective_enum_values",
+   "field_is_array",
+   "py_type_for"
+  ],
+  "metaobjects.codegen.value_objects": [
+   "bound_payload_vo",
+   "is_field_required",
+   "is_legal_payload_target",
+   "model_class_name",
+   "model_import",
+   "object_ref_class_name",
+   "object_ref_target",
+   "pkg_of",
+   "resolve_payload_vo",
+   "root_of",
+   "value_object_names"
+  ],
+  "metaobjects.config": [
+   "ARTIFACT_SUFFIX",
+   "DEFAULT_METADATA_DIR",
+   "DEPENDENCY_SOURCE_ID_PREFIX",
+   "DEPS_DIR",
+   "INTEGRITY_PREFIX",
+   "LOCK_FILE",
+   "MANIFEST_FILE",
+   "NeutralConfig",
+   "read_neutral_config",
+   "resolve_collection",
+   "resolve_sources"
+  ],
+  "metaobjects.config.dependencies": [
+   "ARTIFACT_SUFFIX",
+   "Collection",
+   "DEPENDENCY_SOURCE_ID_PREFIX",
+   "DEPS_DIR",
+   "INTEGRITY_PREFIX",
+   "LOCK_FILE",
+   "MANIFEST_FILE",
+   "ResolvedDependency",
+   "dependency_source_id",
+   "explicitly_includes",
+   "imported_from",
+   "read_lock",
+   "refuse_library_package_misuse",
+   "refuse_unowned_packages",
+   "sha256_integrity",
+   "validate_lock",
+   "validate_manifest",
+   "verify_snapshot"
+  ],
+  "metaobjects.config.neutral_config": [
+   "DEFAULT_METADATA_DIR",
+   "NeutralConfig",
+   "find_project_dir",
+   "read_neutral_config"
+  ],
+  "metaobjects.config.source_resolver": [
+   "build_collection",
+   "resolve_collection",
+   "resolve_collection_full",
+   "resolve_sources"
+  ],
+  "metaobjects.core_types": [
+   "LIBRARY_PROVIDER_IDS",
+   "core_provider",
+   "core_providers"
+  ],
+  "metaobjects.datatype": [
+   "DataType"
+  ],
+  "metaobjects.documentation": [
+   "DOC_ATTR_ALIASES",
+   "DOC_ATTR_DEPRECATED",
+   "DOC_ATTR_DESCRIPTION",
+   "DOC_ATTR_NAMES",
+   "DOC_ATTR_NOTES",
+   "DOC_ATTR_REPLACED_BY",
+   "DOC_ATTR_SEE_ALSO",
+   "DOC_ATTR_TITLE",
+   "common_doc_attrs",
+   "doc_provider"
+  ],
+  "metaobjects.documentation.doc_constants": [
+   "DOC_ATTR_ALIASES",
+   "DOC_ATTR_DEPRECATED",
+   "DOC_ATTR_DESCRIPTION",
+   "DOC_ATTR_NAMES",
+   "DOC_ATTR_NOTES",
+   "DOC_ATTR_REPLACED_BY",
+   "DOC_ATTR_SEE_ALSO",
+   "DOC_ATTR_SUMMARY",
+   "DOC_ATTR_TITLE"
+  ],
+  "metaobjects.documentation.doc_provider": [
+   "doc_provider"
+  ],
+  "metaobjects.documentation.doc_schema": [
+   "common_doc_attrs"
+  ],
+  "metaobjects.errors": [
+   "ErrorCode",
+   "MetaError",
+   "ParseError"
+  ],
+  "metaobjects.field_lint": [
+   "FieldLintFinding",
+   "WARN_DUPLICATE_FIELD_NAME",
+   "WARN_REFERENCE_FIELD_NOT_FOUND",
+   "declared_duplicate_fields",
+   "lint_duplicate_fields",
+   "lint_reference_fields"
+  ],
+  "metaobjects.fmt": [
+   "FileReport",
+   "FormatFileResult",
+   "RunResult",
+   "STATUS_ERROR",
+   "STATUS_FORMATTED",
+   "STATUS_SKIPPED_OVERLAY",
+   "STATUS_SKIPPED_YAML",
+   "STATUS_UNCHANGED",
+   "STATUS_WOULD_FORMAT",
+   "format_file",
+   "run"
+  ],
+  "metaobjects.library": [
+   "known_packages",
+   "library_packages",
+   "library_sources"
+  ],
+  "metaobjects.library.embedded_library": [
+   "EMBEDDED_LIBRARY",
+   "EMBEDDED_LIBRARY_MANIFESTS"
+  ],
+  "metaobjects.library.library_sources": [
+   "LIBRARY_FILE_ID_PREFIX",
+   "LIBRARY_MANIFESTS",
+   "is_library_file_id",
+   "known_packages",
+   "known_tokens",
+   "library_file_id",
+   "library_packages",
+   "library_sources",
+   "split_layer_token"
+  ],
+  "metaobjects.loader": [],
+  "metaobjects.loader.merge": [
+   "merge_roots"
+  ],
+  "metaobjects.loader.meta_data_loader": [
+   "LoadResult",
+   "MetaDataLoader"
+  ],
+  "metaobjects.loader.registered_validation": [
+   "SymbolTable",
+   "ValidationContext",
+   "run"
+  ],
+  "metaobjects.loader.resolve_references": [
+   "resolve_references"
+  ],
+  "metaobjects.loader.sources": [
+   "DirectorySource",
+   "FileSource",
+   "InMemoryStringSource",
+   "MetaDataFormat",
+   "MetaDataSource",
+   "SymlinkLoopError",
+   "UriSource"
+  ],
+  "metaobjects.loader.sources.directory_source": [
+   "DirectorySource",
+   "SymlinkLoopError"
+  ],
+  "metaobjects.loader.sources.file_source": [],
+  "metaobjects.loader.sources.meta_data_source": [
+   "MetaDataFormat"
+  ],
+  "metaobjects.loader.sources.uri_source": [],
+  "metaobjects.loader.validate_discriminator": [
+   "validate_discriminator"
+  ],
+  "metaobjects.loader.validate_enum_normalize_ambiguity": [
+   "WARN_ENUM_NORMALIZE_AMBIGUOUS",
+   "validate_enum_normalize_ambiguity",
+   "validate_enum_normalize_collision"
+  ],
+  "metaobjects.loader.validate_field_mutability": [
+   "WARN_MUTABILITY_READONLY_HOST",
+   "WARN_MUTABILITY_VALUE_OBJECT",
+   "field_mutability",
+   "is_read_only_mutability",
+   "is_write_once_mutability",
+   "validate_field_mutability"
+  ],
+  "metaobjects.loader.validate_reporting": [
+   "dimension_via_terminal",
+   "validate_reporting"
+  ],
+  "metaobjects.loader.validate_source_escapes": [
+   "WARN_ORIGIN_UNDER_UNMANAGED",
+   "validate_source_escapes"
+  ],
+  "metaobjects.loader.validate_source_parameter_ref": [
+   "validate_source_parameter_ref"
+  ],
+  "metaobjects.loader.validate_source_physical_names": [
+   "validate_source_physical_names"
+  ],
+  "metaobjects.loader.validation_passes": [
+   "EXPR_FN_COALESCE",
+   "EXPR_OP_IS_NOT_NULL",
+   "EXPR_OP_NOT",
+   "InferResult",
+   "SORT_ORDER_VALUES",
+   "WalkedViaPath",
+   "infer_expr_type",
+   "ops_for_field",
+   "ops_for_subtype",
+   "run_validations",
+   "validate_expr_node"
+  ],
+  "metaobjects.meta": [],
+  "metaobjects.meta.core": [],
+  "metaobjects.meta.core.attr": [],
+  "metaobjects.meta.core.attr.attr_constants": [
+   "ATTR_SUBTYPES",
+   "ATTR_SUBTYPE_BOOLEAN",
+   "ATTR_SUBTYPE_CLASS",
+   "ATTR_SUBTYPE_DOUBLE",
+   "ATTR_SUBTYPE_EXPRESSION",
+   "ATTR_SUBTYPE_FILTER",
+   "ATTR_SUBTYPE_INT",
+   "ATTR_SUBTYPE_INT_MAP",
+   "ATTR_SUBTYPE_LONG",
+   "ATTR_SUBTYPE_PROPERTIES",
+   "ATTR_SUBTYPE_STRING",
+   "ATTR_SUBTYPE_STRINGARRAY"
+  ],
+  "metaobjects.meta.core.attr.meta_attr": [
+   "ClassAttr",
+   "ExpressionAttr",
+   "FilterAttr",
+   "IntMapAttr",
+   "MetaAttr",
+   "PropertiesAttr",
+   "StringArrayAttr"
+  ],
+  "metaobjects.meta.core.field": [],
+  "metaobjects.meta.core.field.credential": [
+   "is_credential_field"
+  ],
+  "metaobjects.meta.core.field.field_constants": [
+   "AUTO_SET_ON_CREATE",
+   "AUTO_SET_ON_UPDATE",
+   "AUTO_SET_VALUES",
+   "ENUM_MEMBER_PATTERN",
+   "FIELD_ATTR_AUTO_SET",
+   "FIELD_ATTR_COERCE_DEFAULT",
+   "FIELD_ATTR_COLUMN",
+   "FIELD_ATTR_CURRENCY",
+   "FIELD_ATTR_DEFAULT",
+   "FIELD_ATTR_ENUM_ALIAS",
+   "FIELD_ATTR_ENUM_DOC",
+   "FIELD_ATTR_EXAMPLE",
+   "FIELD_ATTR_FILTERABLE",
+   "FIELD_ATTR_FORM_EXCLUDE",
+   "FIELD_ATTR_INSTRUCTION",
+   "FIELD_ATTR_INT_VALUE_MAP",
+   "FIELD_ATTR_LENIENT",
+   "FIELD_ATTR_MAX_LENGTH",
+   "FIELD_ATTR_MUTABILITY",
+   "FIELD_ATTR_NORMALIZE",
+   "FIELD_ATTR_OBJECT_REF",
+   "FIELD_ATTR_PRECISION",
+   "FIELD_ATTR_PROVIDED",
+   "FIELD_ATTR_REQUIRED",
+   "FIELD_ATTR_SCALE",
+   "FIELD_ATTR_SORTABLE",
+   "FIELD_ATTR_SORTABLE_DEFAULT_ORDER",
+   "FIELD_ATTR_STORAGE",
+   "FIELD_ATTR_STRING_FORMAT",
+   "FIELD_ATTR_UNIQUE",
+   "FIELD_ATTR_VALUES",
+   "FIELD_ATTR_VALUE_TYPE",
+   "FIELD_SUBTYPES",
+   "FIELD_SUBTYPE_BOOLEAN",
+   "FIELD_SUBTYPE_CURRENCY",
+   "FIELD_SUBTYPE_DATE",
+   "FIELD_SUBTYPE_DECIMAL",
+   "FIELD_SUBTYPE_DOUBLE",
+   "FIELD_SUBTYPE_ENUM",
+   "FIELD_SUBTYPE_FLOAT",
+   "FIELD_SUBTYPE_INET",
+   "FIELD_SUBTYPE_INT",
+   "FIELD_SUBTYPE_LONG",
+   "FIELD_SUBTYPE_MAP",
+   "FIELD_SUBTYPE_OBJECT",
+   "FIELD_SUBTYPE_STRING",
+   "FIELD_SUBTYPE_TIME",
+   "FIELD_SUBTYPE_TIMESTAMP",
+   "FIELD_SUBTYPE_URI",
+   "FIELD_SUBTYPE_UUID",
+   "MUTABILITY_MODES",
+   "MUTABILITY_READ_ONLY",
+   "MUTABILITY_READ_WRITE",
+   "MUTABILITY_WRITE_ONCE",
+   "NORMALIZE_COLLAPSE",
+   "NORMALIZE_DEFAULT",
+   "NORMALIZE_MODES",
+   "NORMALIZE_NONE",
+   "NORMALIZE_STRIP",
+   "SORT_ORDER_ASC",
+   "SORT_ORDER_DESC",
+   "SORT_ORDER_VALUES",
+   "STORAGE_VALUES",
+   "STRING_FORMAT_EMAIL",
+   "STRING_FORMAT_HOSTNAME",
+   "STRING_FORMAT_VALUES"
+  ],
+  "metaobjects.meta.core.field.meta_field": [
+   "MetaField",
+   "is_shared_enum_declaration",
+   "resolve_shared_enum_declaration"
+  ],
+  "metaobjects.meta.core.identity": [],
+  "metaobjects.meta.core.identity.identity_constants": [
+   "GENERATION_ASSIGNED",
+   "GENERATION_INCREMENT",
+   "GENERATION_UUID",
+   "GENERATION_VALUES",
+   "IDENTITY_ATTR_FIELDS",
+   "IDENTITY_ATTR_GENERATION",
+   "IDENTITY_ATTR_UNIQUE",
+   "IDENTITY_REFERENCE_ATTR_ENFORCE",
+   "IDENTITY_REFERENCE_ATTR_REFERENCES",
+   "IDENTITY_SUBTYPES",
+   "IDENTITY_SUBTYPE_PRIMARY",
+   "IDENTITY_SUBTYPE_REFERENCE",
+   "IDENTITY_SUBTYPE_SECONDARY",
+   "IDENTITY_UNIQUE_KEY_SUBTYPES"
+  ],
+  "metaobjects.meta.core.identity.meta_identity": [
+   "MetaIdentity"
+  ],
+  "metaobjects.meta.core.index": [],
+  "metaobjects.meta.core.index.index_constants": [
+   "INDEX_ATTR_FIELDS",
+   "INDEX_SUBTYPES",
+   "INDEX_SUBTYPE_LOOKUP"
+  ],
+  "metaobjects.meta.core.index.meta_index": [
+   "MetaIndex"
+  ],
+  "metaobjects.meta.core.object": [],
+  "metaobjects.meta.core.object.meta_object": [
+   "MetaObject"
+  ],
+  "metaobjects.meta.core.object.meta_object_aware": [
+   "is_meta_object_aware"
+  ],
+  "metaobjects.meta.core.object.object_class_registry": [
+   "ObjectClassRegistry",
+   "default_object_class_registry"
+  ],
+  "metaobjects.meta.core.object.object_constants": [
+   "OBJECT_ATTR_DISCRIMINATOR",
+   "OBJECT_ATTR_DISCRIMINATOR_VALUE",
+   "OBJECT_PROJECTION_ATTR_FILTER",
+   "OBJECT_REPORT_ATTR_DIMENSIONS",
+   "OBJECT_REPORT_ATTR_FILTER",
+   "OBJECT_REPORT_ATTR_FROM",
+   "OBJECT_REPORT_ATTR_MEASURES",
+   "OBJECT_REPORT_ATTR_SEGMENT",
+   "OBJECT_REPORT_ATTR_SPINE",
+   "OBJECT_SUBTYPES",
+   "OBJECT_SUBTYPE_ENTITY",
+   "OBJECT_SUBTYPE_PROJECTION",
+   "OBJECT_SUBTYPE_REPORT",
+   "OBJECT_SUBTYPE_VALUE"
+  ],
+  "metaobjects.meta.core.object.object_extract": [
+   "ExtractError",
+   "MAX_NEST_DEPTH",
+   "assemble",
+   "extract_object",
+   "extract_schema_for",
+   "or_throw"
+  ],
+  "metaobjects.meta.core.object.value_object": [
+   "ValueObject"
+  ],
+  "metaobjects.meta.core.relationship": [],
+  "metaobjects.meta.core.relationship.derive_m2m_fields": [
+   "M2MDerivationError",
+   "M2MFields",
+   "derive_m2m_fields"
+  ],
+  "metaobjects.meta.core.relationship.meta_relationship": [
+   "MetaRelationship"
+  ],
+  "metaobjects.meta.core.relationship.relationship_constants": [
+   "CARDINALITY_MANY",
+   "CARDINALITY_ONE",
+   "ON_DELETE_DEFAULT_BY_SUBTYPE",
+   "ON_UPDATE_DEFAULT",
+   "REFERENTIAL_ACTIONS",
+   "RELATIONSHIP_ATTR_CARDINALITY",
+   "RELATIONSHIP_ATTR_OBJECT_REF",
+   "RELATIONSHIP_ATTR_ON_DELETE",
+   "RELATIONSHIP_ATTR_ON_UPDATE",
+   "RELATIONSHIP_ATTR_SOURCE_REF_FIELD",
+   "RELATIONSHIP_ATTR_SYMMETRIC",
+   "RELATIONSHIP_ATTR_THROUGH",
+   "RELATIONSHIP_SUBTYPES",
+   "RELATIONSHIP_SUBTYPE_AGGREGATION",
+   "RELATIONSHIP_SUBTYPE_ASSOCIATION",
+   "RELATIONSHIP_SUBTYPE_COMPOSITION"
+  ],
+  "metaobjects.meta.core.relationship.relationship_references": [
+   "PAIRING_SUFFIXES",
+   "reference_candidates_for",
+   "reference_fields",
+   "reference_pairing_keys",
+   "reference_target_entity",
+   "resolve_relationship_reference"
+  ],
+  "metaobjects.meta.core.reporting": [],
+  "metaobjects.meta.core.reporting.meta_dimension": [
+   "MetaDimension"
+  ],
+  "metaobjects.meta.core.reporting.meta_measure": [
+   "MetaMeasure"
+  ],
+  "metaobjects.meta.core.reporting.meta_segment": [
+   "MetaSegment"
+  ],
+  "metaobjects.meta.core.reporting.report_accessors": [
+   "ReportDimensionItem",
+   "report_derived_field_name",
+   "report_dimension_items",
+   "report_from",
+   "report_measure_item_name",
+   "report_measure_item_owner",
+   "report_measure_names",
+   "report_spine"
+  ],
+  "metaobjects.meta.core.reporting.report_read_model": [
+   "report_read_model",
+   "report_read_source"
+  ],
+  "metaobjects.meta.core.reporting.report_shape": [
+   "ROLE_DIMENSION",
+   "ROLE_MEASURE",
+   "ReportField",
+   "ReportShape",
+   "measure_result_sub_type",
+   "report_shape",
+   "report_spine_hops",
+   "reporting_member_owner",
+   "reporting_via_hops",
+   "resolve_dimension_of",
+   "resolve_reporting_field_ref"
+  ],
+  "metaobjects.meta.core.reporting.reporting_constants": [
+   "TYPE_DIMENSION",
+   "TYPE_MEASURE",
+   "TYPE_SEGMENT"
+  ],
+  "metaobjects.meta.core.requirement": [],
+  "metaobjects.meta.core.requirement.meta_requirement": [
+   "MetaRequirement"
+  ],
+  "metaobjects.meta.core.requirement.requirement_constants": [
+   "REQUIREMENT_ATTR_COUNTEREXAMPLE",
+   "REQUIREMENT_ATTR_DISPOSITION",
+   "REQUIREMENT_ATTR_IMPLEMENTED_BY",
+   "REQUIREMENT_ATTR_LEVEL",
+   "REQUIREMENT_ATTR_STATEMENT",
+   "REQUIREMENT_ATTR_STATUS",
+   "REQUIREMENT_ATTR_SUPERSEDED_BY",
+   "REQUIREMENT_ATTR_TRACKED_BY",
+   "REQUIREMENT_DISPOSITIONS",
+   "REQUIREMENT_DISPOSITION_ACCEPTED",
+   "REQUIREMENT_DISPOSITION_DEFERRED",
+   "REQUIREMENT_LEVEL_MEMBER",
+   "REQUIREMENT_LEVEL_OBJECT",
+   "REQUIREMENT_LEVEL_SEGMENT",
+   "REQUIREMENT_LEVEL_SERVICE",
+   "REQUIREMENT_LEVEL_SOLUTION",
+   "REQUIREMENT_LINK_FLOOR_LEVEL",
+   "REQUIREMENT_MAX_LEVEL",
+   "REQUIREMENT_MIN_LEVEL",
+   "REQUIREMENT_STATUSES",
+   "REQUIREMENT_STATUSES_FORBIDDING_IMPLEMENTORS",
+   "REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES",
+   "REQUIREMENT_STATUSES_WITH_OUTSTANDING_WORK",
+   "REQUIREMENT_STATUS_LIVE",
+   "REQUIREMENT_STATUS_PARTIAL",
+   "REQUIREMENT_STATUS_PLANNED",
+   "REQUIREMENT_STATUS_RETIRED",
+   "REQUIREMENT_SUBTYPES",
+   "REQUIREMENT_SUBTYPE_ARCHITECTURAL",
+   "REQUIREMENT_SUBTYPE_FUNCTIONAL"
+  ],
+  "metaobjects.meta.core.requirement.resolve_claim": [
+   "resolve_claim",
+   "resolve_claim_target",
+   "resolve_member",
+   "split_member_ref"
+  ],
+  "metaobjects.meta.core.validator": [],
+  "metaobjects.meta.core.validator.validator_constants": [
+   "VALIDATOR_ATTR_EQUALS",
+   "VALIDATOR_ATTR_FIELD",
+   "VALIDATOR_ATTR_FIELDS",
+   "VALIDATOR_ATTR_LEFT",
+   "VALIDATOR_ATTR_MAX",
+   "VALIDATOR_ATTR_MIN",
+   "VALIDATOR_ATTR_OP",
+   "VALIDATOR_ATTR_PATTERN",
+   "VALIDATOR_ATTR_RIGHT",
+   "VALIDATOR_ATTR_WHEN",
+   "VALIDATOR_SUBTYPE_ARRAY",
+   "VALIDATOR_SUBTYPE_AT_LEAST_ONE",
+   "VALIDATOR_SUBTYPE_COMPARISON",
+   "VALIDATOR_SUBTYPE_LENGTH",
+   "VALIDATOR_SUBTYPE_NUMERIC",
+   "VALIDATOR_SUBTYPE_PRESENT_IFF",
+   "VALIDATOR_SUBTYPE_REGEX",
+   "VALIDATOR_SUBTYPE_REQUIRED",
+   "VALIDATOR_SUBTYPE_REQUIRED_WHEN"
+  ],
+  "metaobjects.meta.meta_data": [
+   "MetaData"
+  ],
+  "metaobjects.meta.meta_root": [
+   "MetaRoot"
+  ],
+  "metaobjects.meta.persistence": [],
+  "metaobjects.meta.persistence.db": [],
+  "metaobjects.meta.persistence.db.db_constants": [
+   "DB_COLUMN_TYPE_JSONB",
+   "DB_COLUMN_TYPE_UUID",
+   "FIELD_ATTR_DB_COLUMN_TYPE",
+   "FIELD_ATTR_DB_INDEXED",
+   "FIELD_ATTR_LOCAL_TIME",
+   "IDENTITY_REFERENCE_ATTR_CONSTRAINT_NAME",
+   "IDENTITY_REFERENCE_ATTR_ON_DELETE",
+   "IDENTITY_REFERENCE_ATTR_ON_UPDATE",
+   "IDENTITY_SECONDARY_ATTR_EXPR",
+   "IDENTITY_SECONDARY_ATTR_ORDERS",
+   "IDENTITY_SECONDARY_ATTR_USING",
+   "IDENTITY_SECONDARY_ATTR_WHERE",
+   "VALID_DB_COLUMN_TYPES"
+  ],
+  "metaobjects.meta.persistence.db.db_provider": [
+   "db_provider"
+  ],
+  "metaobjects.meta.persistence.origin": [],
+  "metaobjects.meta.persistence.origin.meta_origin": [
+   "MetaOrigin"
+  ],
+  "metaobjects.meta.persistence.origin.origin_constants": [
+   "AGG_ALL",
+   "AGG_ANY",
+   "AGG_COLLECT",
+   "ASSEMBLY_ORIGIN_SUBTYPES",
+   "ORIGIN_ATTR_AGG",
+   "ORIGIN_ATTR_CONVERT",
+   "ORIGIN_ATTR_DISTINCT",
+   "ORIGIN_ATTR_EXPR",
+   "ORIGIN_ATTR_FILTER",
+   "ORIGIN_ATTR_FROM",
+   "ORIGIN_ATTR_OF",
+   "ORIGIN_ATTR_ORDER_BY",
+   "ORIGIN_ATTR_VIA",
+   "ORIGIN_SUBTYPES",
+   "ORIGIN_SUBTYPE_AGGREGATE",
+   "ORIGIN_SUBTYPE_COMPUTED",
+   "ORIGIN_SUBTYPE_FIRST",
+   "ORIGIN_SUBTYPE_PASSTHROUGH"
+  ],
+  "metaobjects.meta.persistence.source": [],
+  "metaobjects.meta.persistence.source.meta_source": [
+   "ALL_PHYSICAL_NAME_ALIASES",
+   "MetaSource"
+  ],
+  "metaobjects.meta.persistence.source.source_constants": [
+   "ALL_PHYSICAL_NAME_ALIASES",
+   "DEFAULT_SOURCE_KIND",
+   "DEFAULT_SOURCE_ROLE",
+   "PHYSICAL_NAME_ATTR_BY_KIND",
+   "SOURCE_ATTR_FUNCTION",
+   "SOURCE_ATTR_KIND",
+   "SOURCE_ATTR_MATERIALIZED_VIEW",
+   "SOURCE_ATTR_PARAMETER_REF",
+   "SOURCE_ATTR_PROC",
+   "SOURCE_ATTR_ROLE",
+   "SOURCE_ATTR_SCHEMA",
+   "SOURCE_ATTR_SQL",
+   "SOURCE_ATTR_TABLE",
+   "SOURCE_ATTR_UNMANAGED",
+   "SOURCE_ATTR_VIEW",
+   "SOURCE_KIND_MATERIALIZED_VIEW",
+   "SOURCE_KIND_STORED_PROC",
+   "SOURCE_KIND_TABLE",
+   "SOURCE_KIND_TABLE_FUNCTION",
+   "SOURCE_KIND_VIEW",
+   "SOURCE_RDB_KINDS",
+   "SOURCE_READ_ONLY_KINDS",
+   "SOURCE_ROLES",
+   "SOURCE_ROLE_PRIMARY",
+   "SOURCE_ROLE_REPLICA",
+   "SOURCE_SUBTYPES",
+   "SOURCE_SUBTYPE_RDB"
+  ],
+  "metaobjects.meta.presentation": [],
+  "metaobjects.meta.presentation.layout": [],
+  "metaobjects.meta.presentation.layout.layout_constants": [
+   "LAYOUT_ATTR_COLUMNS",
+   "LAYOUT_ATTR_DEFAULT_SORT_FIELD",
+   "LAYOUT_ATTR_DEFAULT_SORT_ORDER",
+   "LAYOUT_ATTR_FILTER",
+   "LAYOUT_ATTR_FILTERABLE",
+   "LAYOUT_ATTR_PAGE_SIZE",
+   "LAYOUT_SUBTYPES",
+   "LAYOUT_SUBTYPE_DATA_GRID"
+  ],
+  "metaobjects.meta.presentation.layout.meta_layout": [
+   "MetaLayout"
+  ],
+  "metaobjects.meta.presentation.ui": [],
+  "metaobjects.meta.presentation.ui.ui_provider": [
+   "ui_provider"
+  ],
+  "metaobjects.meta.presentation.view": [],
+  "metaobjects.meta.presentation.view.meta_view": [
+   "MetaView"
+  ],
+  "metaobjects.meta.presentation.view.view_constants": [
+   "VIEW_ATTR_LOCALE",
+   "VIEW_SUBTYPES",
+   "VIEW_SUBTYPE_CHECKBOX",
+   "VIEW_SUBTYPE_CURRENCY",
+   "VIEW_SUBTYPE_DATE",
+   "VIEW_SUBTYPE_DROPDOWN",
+   "VIEW_SUBTYPE_HIDDEN",
+   "VIEW_SUBTYPE_HOTLINK",
+   "VIEW_SUBTYPE_IMAGE",
+   "VIEW_SUBTYPE_MONTH",
+   "VIEW_SUBTYPE_NUMBER",
+   "VIEW_SUBTYPE_PASSWORD",
+   "VIEW_SUBTYPE_RADIO",
+   "VIEW_SUBTYPE_TEXT",
+   "VIEW_SUBTYPE_TEXTAREA",
+   "VIEW_SUBTYPE_WEB"
+  ],
+  "metaobjects.meta.provider_extends": [
+   "attr_schema_from_entry",
+   "register_extends"
+  ],
+  "metaobjects.meta.template": [],
+  "metaobjects.meta.template.meta_template": [
+   "MetaTemplate"
+  ],
+  "metaobjects.meta.template.prompt_provider": [
+   "prompt_provider"
+  ],
+  "metaobjects.meta.template.template_constants": [
+   "ALLOWED_FORMATS",
+   "ALLOWED_KINDS",
+   "PROMPT_STYLES",
+   "PROMPT_STYLE_DEFAULT",
+   "PROMPT_STYLE_EXAMPLE_ONLY",
+   "PROMPT_STYLE_GUIDE",
+   "PROMPT_STYLE_INLINE",
+   "RESPONSE_FORMATS",
+   "RESPONSE_FORMAT_DEFAULT",
+   "RESPONSE_FORMAT_JSON",
+   "RESPONSE_FORMAT_XML",
+   "TEMPLATE_ATTR_FORMAT",
+   "TEMPLATE_ATTR_HTML_BODY_REF",
+   "TEMPLATE_ATTR_KIND",
+   "TEMPLATE_ATTR_MAX_CHARS",
+   "TEMPLATE_ATTR_MAX_TOKENS",
+   "TEMPLATE_ATTR_MODEL",
+   "TEMPLATE_ATTR_OWNER",
+   "TEMPLATE_ATTR_PAYLOAD_REF",
+   "TEMPLATE_ATTR_PROMPT_STYLE",
+   "TEMPLATE_ATTR_REQUIRED_SLOTS",
+   "TEMPLATE_ATTR_REQUIRED_TAGS",
+   "TEMPLATE_ATTR_RESPONSE_FORMAT",
+   "TEMPLATE_ATTR_RESPONSE_REF",
+   "TEMPLATE_ATTR_SINCE",
+   "TEMPLATE_ATTR_SUBJECT_REF",
+   "TEMPLATE_ATTR_TEXT_BODY_REF",
+   "TEMPLATE_ATTR_TEXT_REF",
+   "TEMPLATE_ATTR_TOOL_NAME",
+   "TEMPLATE_ATTR_XML_TEXT",
+   "TEMPLATE_FORMAT_CSV",
+   "TEMPLATE_FORMAT_DEFAULT",
+   "TEMPLATE_FORMAT_HTML",
+   "TEMPLATE_FORMAT_JSON",
+   "TEMPLATE_FORMAT_MARKDOWN",
+   "TEMPLATE_FORMAT_SPREADSHEET",
+   "TEMPLATE_FORMAT_TEXT",
+   "TEMPLATE_FORMAT_XML",
+   "TEMPLATE_KIND_DEFAULT",
+   "TEMPLATE_KIND_DOCUMENT",
+   "TEMPLATE_KIND_EMAIL",
+   "TEMPLATE_SUBTYPES",
+   "TEMPLATE_SUBTYPE_OUTPUT",
+   "TEMPLATE_SUBTYPE_PROMPT",
+   "TEMPLATE_SUBTYPE_TOOLCALL"
+  ],
+  "metaobjects.meta_endpoint": [
+   "META_ROUTE_PATH",
+   "meta_json"
+  ],
+  "metaobjects.naming": [
+   "COLUMN_NAMING_KEBAB_CASE",
+   "COLUMN_NAMING_LITERAL",
+   "COLUMN_NAMING_SNAKE_CASE",
+   "COLUMN_NAMING_STRATEGIES",
+   "DEFAULT_COLUMN_NAMING",
+   "DEFAULT_TABLE_NAMING",
+   "NamingRules",
+   "PHYSICAL_NAMING_MIGRATION_GUIDE_URL",
+   "TABLE_NAMING_LITERAL",
+   "TABLE_NAMING_RULES",
+   "TABLE_NAMING_SNAKE_CASE",
+   "apply_column_naming_strategy",
+   "attach_naming",
+   "load_project_naming",
+   "naming_rules_of",
+   "package_of_resolution_key",
+   "removed_naming_source_message",
+   "resolve_column_name",
+   "resolve_index_name",
+   "strip_package",
+   "to_snake_case"
+  ],
+  "metaobjects.naming_refs": [
+   "CHILD_REF_SEP",
+   "PACKAGE_PARENT",
+   "PARENT_PREFIX",
+   "REF_BEARING_ATTR_NAMES",
+   "RefOverDropError",
+   "did_you_mean_hint",
+   "did_you_mean_super_hint",
+   "effective_package_of",
+   "expand_ref",
+   "lookup_canonical",
+   "owner_candidate_keys",
+   "ref_matches_object",
+   "ref_target",
+   "referrer_package_for",
+   "referrer_package_of",
+   "resolve_object_ref",
+   "resolve_object_ref_checked",
+   "resolve_ref",
+   "spell_ref",
+   "split_child_tail",
+   "top_level_node_of"
+  ],
+  "metaobjects.parser": [
+   "ParseResult",
+   "expand_package_for_path",
+   "parse_document"
+  ],
+  "metaobjects.parser_yaml": [
+   "parse_yaml"
+  ],
+  "metaobjects.provider": [
+   "Provider",
+   "compose_registry"
+  ],
+  "metaobjects.registry": [
+   "AttrSchema",
+   "ChildRule",
+   "LIBRARY_ATTR_ORIGIN",
+   "TypeDefinition",
+   "TypeRegistry"
+  ],
+  "metaobjects.registry_manifest": [
+   "ExclusionReason",
+   "METAMODEL_VERSION",
+   "build_registry_manifest",
+   "classify_per_type_attr",
+   "classify_type_subtype",
+   "emit_registry_manifest"
+  ],
+  "metaobjects.render": [
+   "ERR_OUTPUT_TAG_MISSING",
+   "ERR_PARTIAL_UNRESOLVED",
+   "ERR_REQUIRED_SLOT_UNUSED",
+   "ERR_TEMPLATE_ENGINE_UNSUPPORTED",
+   "ERR_TEMPLATE_NOT_STATIC",
+   "ERR_TEMPLATE_SYNTAX",
+   "ERR_VAR_NOT_ON_PAYLOAD",
+   "EmailDocument",
+   "ExtractOptions",
+   "ExtractSchema",
+   "ExtractionOutcome",
+   "ExtractionReport",
+   "ExtractionResult",
+   "FieldExtraction",
+   "FieldKind",
+   "FieldSpec",
+   "FilesystemProvider",
+   "Format",
+   "InMemoryProvider",
+   "JINJA_EXTENSIONS",
+   "MUSTACHE_EXTENSION",
+   "OutputFormatSpec",
+   "PROMPT_OVERRIDES_NONE",
+   "PayloadField",
+   "PromptField",
+   "PromptOverrides",
+   "PromptStyle",
+   "Provider",
+   "TEMPLATE_ENGINES",
+   "TEMPLATE_ENGINE_JINJA",
+   "TEMPLATE_ENGINE_MUSTACHE",
+   "Tolerance",
+   "VerifyError",
+   "engine_for_extension",
+   "extract",
+   "extract_map",
+   "no_overrides",
+   "prompt_style_from",
+   "render_output_format",
+   "template_engine_of",
+   "verify"
+  ],
+  "metaobjects.render.email_document": [
+   "EmailDocument"
+  ],
+  "metaobjects.render.engine": [
+   "JINJA_EXTENSIONS",
+   "MUSTACHE_EXTENSION",
+   "TEMPLATE_ENGINES",
+   "TEMPLATE_ENGINE_JINJA",
+   "TEMPLATE_ENGINE_MUSTACHE",
+   "engine_for_extension",
+   "partial_engine_message",
+   "partial_engine_mismatch",
+   "template_engine_of"
+  ],
+  "metaobjects.render.escapers": [
+   "FORMATS",
+   "FORMAT_CSV",
+   "FORMAT_HTML",
+   "FORMAT_JSON",
+   "FORMAT_MARKDOWN",
+   "FORMAT_SPREADSHEET",
+   "FORMAT_TEXT",
+   "FORMAT_XML",
+   "escape"
+  ],
+  "metaobjects.render.extract": [
+   "Coercion",
+   "ExtractOptions",
+   "ExtractSchema",
+   "ExtractionOutcome",
+   "ExtractionReport",
+   "ExtractionResult",
+   "FieldExtraction",
+   "FieldKind",
+   "FieldSpec",
+   "Format",
+   "JsonForgivingReader",
+   "MALFORMED",
+   "Normalizer",
+   "OnField",
+   "OnLocate",
+   "TRUNCATED",
+   "Tolerance",
+   "XmlForgivingReader",
+   "extract",
+   "extract_map",
+   "normalize_enum",
+   "scalar_coerce"
+  ],
+  "metaobjects.render.extract.coerce": [
+   "MALFORMED",
+   "scalar_coerce",
+   "value"
+  ],
+  "metaobjects.render.extract.extract": [
+   "extract"
+  ],
+  "metaobjects.render.extract.extract_map": [
+   "as_bool",
+   "as_double",
+   "as_int",
+   "as_long",
+   "as_string",
+   "as_string_list"
+  ],
+  "metaobjects.render.extract.json_forgiving_reader": [
+   "JsonForgivingReader",
+   "NULL_LITERAL",
+   "TRUNCATED",
+   "comment_end",
+   "comment_opens_at"
+  ],
+  "metaobjects.render.extract.locate": [
+   "json",
+   "json_candidates",
+   "xml"
+  ],
+  "metaobjects.render.extract.normalize": [
+   "COLLAPSE",
+   "DEFAULT",
+   "NONE",
+   "STRIP",
+   "normalize_enum"
+  ],
+  "metaobjects.render.extract.strip": [
+   "fenced_bodies",
+   "strip"
+  ],
+  "metaobjects.render.extract.types": [
+   "Coercion",
+   "ExtractOptions",
+   "ExtractSchema",
+   "ExtractionOutcome",
+   "ExtractionReport",
+   "ExtractionResult",
+   "FieldExtraction",
+   "FieldKind",
+   "FieldSpec",
+   "Format",
+   "Tolerance"
+  ],
+  "metaobjects.render.extract.xml_forgiving_reader": [
+   "TEXT_KEY",
+   "XmlForgivingReader",
+   "mask_non_markup"
+  ],
+  "metaobjects.render.filesystem_provider": [
+   "FilesystemProvider"
+  ],
+  "metaobjects.render.jinja_render": [
+   "JinjaRenderError",
+   "render_jinja"
+  ],
+  "metaobjects.render.jinja_verify": [
+   "JINJA_GLOBALS",
+   "jinja2_module",
+   "parse_jinja",
+   "ref_of_template_name",
+   "verify_jinja"
+  ],
+  "metaobjects.render.mustache_tags": [
+   "DEFAULT_CLOSE",
+   "DEFAULT_OPEN",
+   "KIND_AMP",
+   "KIND_CLOSE",
+   "KIND_COMMENT",
+   "KIND_DELIMITERS",
+   "KIND_INVERTED",
+   "KIND_NAME",
+   "KIND_PARTIAL",
+   "KIND_SECTION",
+   "KIND_TRIPLE",
+   "MustacheSyntaxError",
+   "Tag",
+   "delimiter_change",
+   "scan",
+   "without_comments"
+  ],
+  "metaobjects.render.payload_accessors": [
+   "HAS_PREFIX",
+   "LAST_ACCESSOR",
+   "accessor_value",
+   "capitalize",
+   "has_accessor_name",
+   "is_boolean_accessor",
+   "is_positional_accessor",
+   "with_derived_accessors"
+  ],
+  "metaobjects.render.prompt": [
+   "OutputFormatSpec",
+   "PROMPT_OVERRIDES_NONE",
+   "PromptField",
+   "PromptOverrides",
+   "PromptStyle",
+   "no_overrides",
+   "prompt_style_from",
+   "render_output_format"
+  ],
+  "metaobjects.render.prompt.output_format_renderer": [
+   "render_output_format"
+  ],
+  "metaobjects.render.prompt.output_format_spec": [
+   "OutputFormatSpec"
+  ],
+  "metaobjects.render.prompt.prompt_field": [
+   "PromptField"
+  ],
+  "metaobjects.render.prompt.prompt_overrides": [
+   "PROMPT_OVERRIDES_NONE",
+   "PromptOverrides",
+   "no_overrides"
+  ],
+  "metaobjects.render.prompt.prompt_style": [
+   "PromptStyle",
+   "prompt_style_from"
+  ],
+  "metaobjects.render.renderer": [
+   "InMemoryProvider",
+   "MAX_DEPTH",
+   "Provider",
+   "RenderError",
+   "RenderRequest",
+   "render"
+  ],
+  "metaobjects.render.verify": [
+   "ERR_OUTPUT_TAG_MISSING",
+   "ERR_PARTIAL_UNRESOLVED",
+   "ERR_REQUIRED_SLOT_UNUSED",
+   "ERR_TEMPLATE_ENGINE_UNSUPPORTED",
+   "ERR_TEMPLATE_NOT_STATIC",
+   "ERR_TEMPLATE_SYNTAX",
+   "ERR_VAR_NOT_ON_PAYLOAD",
+   "InMemoryProvider",
+   "MAX_DEPTH",
+   "PayloadField",
+   "VerifyError",
+   "slot_and_tag_findings",
+   "verify"
+  ],
+  "metaobjects.requirement_check": [
+   "AddressedRequirement",
+   "Diagnostic",
+   "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS",
+   "ERR_REQUIREMENT_BAD_LEVEL",
+   "ERR_REQUIREMENT_DANGLING_REF",
+   "ERR_REQUIREMENT_L4_NOT_OBJECT",
+   "ERR_REQUIREMENT_L5_NOT_MEMBER",
+   "ERR_REQUIREMENT_LEVEL_NESTING",
+   "ERR_REQUIREMENT_LINK_ABOVE_FLOOR",
+   "OBJECT_COVERAGE_SEVERITY",
+   "RequirementScan",
+   "RequirementSummary",
+   "SEVERITY_ERROR",
+   "SEVERITY_WARN",
+   "WARN_REQUIREMENT_DEFERRED_UNTRACKED",
+   "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE",
+   "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
+   "WARN_REQUIREMENT_OBJECT_UNCLAIMED",
+   "check_requirements",
+   "collect_addressed_requirements",
+   "effective_package",
+   "scan_requirements",
+   "summarise_requirements"
+  ],
+  "metaobjects.runtime": [
+   "DbApiDriver",
+   "Dialect",
+   "Filter",
+   "LlmCallInput",
+   "LlmCallRecorder",
+   "LlmCallRow",
+   "MYSQL",
+   "MySqlDriver",
+   "NullLlmCallRecorder",
+   "ObjectManager",
+   "ObjectManagerLlmCallRecorder",
+   "POSTGRES",
+   "PostgresDriver",
+   "SQLITE",
+   "STATUS_ERROR",
+   "STATUS_OK",
+   "SqliteDriver",
+   "ValidationFailure",
+   "ValidationResult",
+   "build_llm_call_row",
+   "persist_llm_call_row",
+   "record_llm_call",
+   "run_validators",
+   "truncate_row"
+  ],
+  "metaobjects.runtime.dialect": [
+   "Dialect",
+   "MYSQL",
+   "MySqlDialect",
+   "PG_OID_INT4",
+   "PG_OID_INT8",
+   "POSTGRES",
+   "PostgresDialect",
+   "SQLITE",
+   "SqliteDialect",
+   "sqlite_supports_returning"
+  ],
+  "metaobjects.runtime.drivers": [
+   "MySqlDriver",
+   "SqliteDriver"
+  ],
+  "metaobjects.runtime.llm_recorder": [
+   "LlmCallInput",
+   "NullLlmCallRecorder",
+   "ObjectManagerLlmCallRecorder",
+   "STATUS_ERROR",
+   "STATUS_OK",
+   "build_llm_call_row",
+   "persist_llm_call_row",
+   "record_llm_call",
+   "truncate_row"
+  ],
+  "metaobjects.runtime.n2m_resolver": [
+   "N2mDescriptor",
+   "N2mResolutionError",
+   "collect_column_ids",
+   "collect_symmetric_target_ids",
+   "resolve_n2m_descriptor"
+  ],
+  "metaobjects.runtime.object_manager": [
+   "DbApiDriver",
+   "ObjectManager",
+   "PostgresDriver",
+   "SelectResult"
+  ],
+  "metaobjects.runtime.tph": [
+   "TphSubtype",
+   "tph_subtype_of"
+  ],
+  "metaobjects.runtime.validator_runner": [
+   "ValidationFailure",
+   "ValidationResult",
+   "run_validators"
+  ],
+  "metaobjects.scope": [
+   "CompiledScope",
+   "compile_pattern",
+   "compile_scope",
+   "matches_scope"
+  ],
+  "metaobjects.serializer_json": [
+   "REFS_AUTHORED",
+   "REFS_CANONICAL",
+   "canonical_serialize",
+   "canonical_serialize_effective",
+   "serialize_shared_document"
+  ],
+  "metaobjects.shared": [],
+  "metaobjects.shared.base_types": [
+   "SUBTYPE_BASE",
+   "SUBTYPE_ROOT",
+   "TYPE_ATTR",
+   "TYPE_DIMENSION",
+   "TYPE_FIELD",
+   "TYPE_IDENTITY",
+   "TYPE_INDEX",
+   "TYPE_LAYOUT",
+   "TYPE_MEASURE",
+   "TYPE_METADATA",
+   "TYPE_OBJECT",
+   "TYPE_ORIGIN",
+   "TYPE_RELATIONSHIP",
+   "TYPE_REQUIREMENT",
+   "TYPE_SEGMENT",
+   "TYPE_SOURCE",
+   "TYPE_TEMPLATE",
+   "TYPE_VALIDATOR",
+   "TYPE_VIEW"
+  ],
+  "metaobjects.shared.separators": [
+   "ATTR_PREFIX",
+   "FUSED_KEY_SEP",
+   "PACKAGE_SEP"
+  ],
+  "metaobjects.shared.structural": [
+   "KEY_ABSTRACT",
+   "KEY_CHILDREN",
+   "KEY_EXTENDS",
+   "KEY_IS_ARRAY",
+   "KEY_NAME",
+   "KEY_OVERLAY",
+   "KEY_PACKAGE",
+   "KEY_VALUE"
+  ],
+  "metaobjects.source": [
+   "CodeSource",
+   "Contributor",
+   "DatabaseSource",
+   "DbLocation",
+   "ErrorSource",
+   "JsonPath",
+   "JsonPathBuilder",
+   "JsonSource",
+   "LoaderError",
+   "LoaderWarning",
+   "MergedSource",
+   "NodeContext",
+   "ResolvedSource",
+   "WARN_DUPLICATE_DECLARATION",
+   "WARN_LEGACY",
+   "WARN_LEGACY_PHYSICAL_NAME_ALIAS",
+   "YamlPosition",
+   "YamlPositionMap",
+   "YamlSource",
+   "get_position_map",
+   "get_yaml_position",
+   "parse_yaml_with_positions",
+   "resolved_source",
+   "semantic_diff",
+   "set_position_map"
+  ],
+  "metaobjects.source.error_source": [
+   "CodeSource",
+   "Contributor",
+   "DatabaseSource",
+   "DbLocation",
+   "ErrorSource",
+   "JsonSource",
+   "LoaderError",
+   "LoaderWarning",
+   "MergedSource",
+   "NodeContext",
+   "ResolvedSource",
+   "WARN_DUPLICATE_DECLARATION",
+   "WARN_LEGACY",
+   "WARN_LEGACY_PHYSICAL_NAME_ALIAS",
+   "YamlPosition",
+   "YamlSource",
+   "resolved_source"
+  ],
+  "metaobjects.source.json_path": [
+   "JsonPath",
+   "JsonPathBuilder"
+  ],
+  "metaobjects.source.semantic_diff": [
+   "semantic_diff"
+  ],
+  "metaobjects.source.yaml_core_schema": [
+   "CoreSchemaLoader",
+   "check_unique_keys",
+   "safe_load_core"
+  ],
+  "metaobjects.source.yaml_positions": [
+   "YamlPositionMap",
+   "get_position_map",
+   "get_yaml_position",
+   "parse_yaml_with_positions",
+   "set_position_map"
+  ],
+  "metaobjects.source_resolution": [
+   "primary_rdb_source",
+   "resolve_table_name"
+  ],
+  "metaobjects.spec_metamodel": [
+   "AttrEntry",
+   "DocFacet",
+   "ExtendsTarget",
+   "SPEC_FILES",
+   "SpecMetamodelReader",
+   "StructChild",
+   "apply_spec_descriptions",
+   "load_provider_extends"
+  ],
+  "metaobjects.super_resolve": [
+   "EXTENDS_TARGET_MISMATCH_RULE",
+   "extends_target_compatible",
+   "resolve_supers"
+  ],
+  "metaobjects.validation_types": [
+   "ReferenceDescriptor"
+  ],
+  "metaobjects.wire": [
+   "WIRE_DECIMALS",
+   "WIRE_DECIMALS_STRING",
+   "WIRE_NATIVE",
+   "WIRE_NULLS_EMIT",
+   "WIRE_NULLS_OMIT",
+   "WIRE_NULL_MEMBERS",
+   "WireFormat",
+   "attach_wire",
+   "wire_block",
+   "wire_candidates",
+   "wire_of"
+  ],
+  "metaobjects.yaml_desugar": [
+   "ARRAY_SUFFIX",
+   "CollectedError",
+   "DesugarResult",
+   "RESERVED_KEYS",
+   "desugar"
+  ]
+ }
+}

@@ -24,6 +24,9 @@ public static class CodegenRunner
     private static readonly System.Text.RegularExpressions.Regex StringifiedObject =
         new("(?<!\")\\[object Object\\](?!\")", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    private sealed record PendingFile(
+        IGenerator Generator, string GeneratedBy, string Shown, string Full, string? Key, bool Outside, EmittedFile File);
+
     private const string StringifiedObjectText = "[object Object]";
 
     /// <summary>True when a string value the model declares contains <paramref name="text"/>, so
@@ -137,6 +140,8 @@ public static class CodegenRunner
         var formerImports = new List<string>();
         // With package namespaces on: every emitted file, for the framework-shadowing check after the run.
         var csFiles = new List<(string Generator, string Path, string Content)>();
+        // Every emitted file, held until the whole run has been checked: nothing is written before that.
+        var pending = new List<PendingFile>();
         var refused = new List<string>();
         var adopted = new List<string>();
         var overwritePaths = new HashSet<string>(StringComparer.Ordinal);
@@ -170,9 +175,8 @@ public static class CodegenRunner
                 // An entry with its own directory reports its files by that directory, so a reader
                 // can tell the api reference's README.md from one under --out.
                 var shown = generator.OutDir is { Length: > 0 } own ? own.TrimEnd('/', '\\') + "/" : "";
-                foreach (var generated in Emit(generator, ctx, selection))
+                foreach (var file in Emit(generator, ctx, selection))
                 {
-                    var file = generated;
                     if (config.PackageNamespacesFromMetadata) csFiles.Add((generator.Name, file.Path, file.Content));
                     var full = Path.GetFullPath(Path.Combine(genRoot, file.Path));
                     if (!emitted.TryAdd(full, generator.Name))
@@ -189,44 +193,55 @@ public static class CodegenRunner
                             $"\"{shown + file.Path}\" (generator \"{generator.Name}\") was not written. A generator " +
                             "turned an object into text where code belongs; build the text with the code writer instead.");
                     if (generator.HandEdits == HandEdits.Overwrite) overwritePaths.Add(full);
+                    // The manifest key (see the note at the write below); a capture run keys by the real
+                    // directory it stands in for. Recorded now so a generator reading the run's output sees it.
+                    string? key = null;
+                    var outside = false;
                     if (capture is not null)
                     {
                         if (generatedFiles is not null && captureKeys is not null
                             && KeyUnder(captureKeys.ProjectRoot, Path.Combine(captureKeys.RealOutRoot(generator), file.Path)) is { } capturedKey)
                             generatedFiles[capturedKey] = new HashManifest.Provenance(generatedBy, file.SourceNode);
+                    }
+                    else
+                    {
+                        // BOTH SIDES NORMALISED THE SAME WAY. `full` and ProjectRoot both come from
+                        // Path.GetFullPath: normalised, NOT link-resolved, so the relative path between
+                        // them is the path between the two directories. Resolving only one side would,
+                        // under a directory symlink, walk every key out of the project and a drift gate
+                        // would report "in sync" over stale output.
+                        key = config.ProjectRoot is { } projectRoot
+                            ? Path.GetRelativePath(Path.GetFullPath(projectRoot), full)
+                            : file.Path;
+                        // A file written OUTSIDE the project has no place in its manifest: it gets the
+                        // manifest-less rule a run with no project gets.
+                        outside = config.ProjectRoot is not null
+                            && (key.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(key));
+                        if (outside) { untracked++; outsidePaths.Add(full); }
+                        else if (generatedFiles is not null) generatedFiles[key] = new HashManifest.Provenance(generatedBy, file.SourceNode);
+                    }
+                    pending.Add(new PendingFile(generator, generatedBy, shown, full, key, outside, file));
+                }
+            }
+
+            // Nothing is on disk yet: a run whose emitted C# does not parse is refused whole, in gen
+            // and in the drift gate alike (which renders through here).
+            EmittedCSharpCheck.Assert(pending.Select(f => (f.Generator.Name, f.Shown + f.File.Path, f.File.Content)));
+
+            foreach (var (generator, generatedBy, shown, full, key, outside, file) in pending)
+            {
+                    if (capture is not null)
+                    {
                         capture[full] = file.Content;
                         results.Add(new WriteResult(shown + file.Path, "written"));
                         continue;
                     }
-                    // The manifest key. Project-root-relative when the caller names a project,
-                    // so two runs with different --out cannot collide on one entry inside the
-                    // manifest that is anchored on that project. `file.Path` rides
-                    // along as the legacy spelling — it is what the manifest used to be keyed
-                    // by, and it is still what a refusal is REPORTED as (the name the reader
-                    // sees under --out).
-                    //
-                    // BOTH SIDES NORMALISED THE SAME WAY. `full` and ProjectRoot both come
-                    // from Path.GetFullPath — normalised, NOT link-resolved — so the relative
-                    // path between them is the path between the two directories. Resolving
-                    // only one side would, under a directory symlink, walk every key out of
-                    // the project; nothing would then match and a drift gate would report
-                    // "in sync" over stale output.
-                    var key = config.ProjectRoot is { } projectRoot
-                        ? Path.GetRelativePath(Path.GetFullPath(projectRoot), full)
-                        : file.Path;
-                    // A file written OUTSIDE the project has no place in the project's
-                    // manifest: its key would be `../`-relative and committed into
-                    // .hashes/. It gets the manifest-less rule a run with no project gets.
-                    var outside = config.ProjectRoot is not null
-                        && (key.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(key));
-                    if (outside) { untracked++; outsidePaths.Add(full); }
-                    else if (generatedFiles is not null) generatedFiles[key] = new HashManifest.Provenance(generatedBy, file.SourceNode);
                     if (HelperRuntimeReference.Imports(file.Content)) helperImports.Add((full, shown + file.Path));
                     else if (HelperRuntimeReference.ImportsFormer(file.Content)) formerImports.Add(shown + file.Path);
                     var status = WriteOne(
                         outside ? config with { GenStateDir = null } : config,
                         outside ? null : manifest,
-                        full, file.Path, key, file.Content, warnings,
+                        full, file.Path, key!, file.Content, warnings,
                         overwriteEdits: generator.HandEdits == HandEdits.Overwrite);
                     var reported = shown + file.Path;
                     if (status == OverwroteEdit)
@@ -236,11 +251,10 @@ public static class CodegenRunner
                         status = "written";
                     }
                     if (!outside && manifest is not null)
-                        provenance[key] = new HashManifest.Provenance(generatedBy, file.SourceNode);
+                        provenance[key!] = new HashManifest.Provenance(generatedBy, file.SourceNode);
                     results.Add(new WriteResult(reported, status));
                     if (status == "refused") refused.Add(reported);
                     else if (status == "adopted") adopted.Add(reported);
-                }
             }
         }
         finally

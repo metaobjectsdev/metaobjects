@@ -10,6 +10,14 @@ Publishing the candidate is `bun run prerelease:candidate`
 ([docs/features/prerelease.md](../../docs/features/prerelease.md), "Staged candidates"); the commit
 each candidate was built from is in [candidates.md](candidates.md).
 
+**Read the upgrade list that ships with the candidate**, never one from a `main` checkout or the
+last release. Every npm package of the candidate carries it as `CHANGELOG.md`
+(`node_modules/@metaobjectsdev/cli/CHANGELOG.md` once linked) and every NuGet package at its root.
+For a Python, Java, Kotlin or Rust estate, open
+`https://github.com/metaobjectsdev/metaobjects/blob/<commit>/CHANGELOG.md` with the candidate's
+commit from [candidates.md](candidates.md). An item reported as undocumented is checked against
+that copy before it is filed.
+
 ## The mechanical part: `estate-run.sh`
 
 ```bash

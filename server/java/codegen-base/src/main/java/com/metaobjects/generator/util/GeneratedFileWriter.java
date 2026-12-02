@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -186,8 +187,17 @@ public final class GeneratedFileWriter {
         // True when a string value in the loaded model carries the stringified-object marker, so
         // output carrying it may be the model's own prose. Set by the runner once the model is loaded.
         private boolean modelCarriesStringifiedObject;
+        // Files whose content did not parse, each already formatted for the error; never written.
+        private final List<String> syntaxFailures = new ArrayList<>();
 
         private Run() {}
+
+        /** Fail with {@code ERR_GEN_SYNTAX} naming every file this run refused for not parsing. The
+         *  runners call it after the last generator and before anything else is recorded or compared. */
+        public void assertSyntaxClean() {
+            if (syntaxFailures.isEmpty()) return;
+            throw new GeneratorException(syntaxMessage(syntaxFailures));
+        }
 
         /** Read the loaded model's string values for the stringified-object marker, so an
          *  {@code @description} or a requirement counterexample naming it still generates.
@@ -552,6 +562,7 @@ public final class GeneratedFileWriter {
     private static Outcome write(Path outFile, String content, boolean unmarked) throws IOException {
         Run run = ACTIVE_RUN.get();
         refuseStringifiedObject(outFile, content, run);
+        if (!parses(outFile, content, run)) return Outcome.REFUSED;
         if (run != null) {
             run.emittedPaths.add(outFile.toAbsolutePath().normalize());
         }
@@ -680,6 +691,53 @@ public final class GeneratedFileWriter {
                 + "model carries, so " + outFile
                 + by + " was not written. A generator turned an object into text where code belongs; "
                 + "build the text with the code writer instead.");
+    }
+
+    private static final List<GeneratedSyntaxCheck> SYNTAX_CHECKS = loadSyntaxChecks();
+
+    private static List<GeneratedSyntaxCheck> loadSyntaxChecks() {
+        List<GeneratedSyntaxCheck> checks = new ArrayList<>();
+        checks.add(new JavaSyntaxCheck());
+        for (GeneratedSyntaxCheck c : ServiceLoader.load(GeneratedSyntaxCheck.class,
+                GeneratedFileWriter.class.getClassLoader())) {
+            checks.add(c);
+        }
+        return checks;
+    }
+
+    private static final String NL = System.lineSeparator();
+
+    private static String syntaxMessage(List<String> failures) {
+        return "ERR_GEN_SYNTAX: generated output does not parse, so nothing was written for "
+            + failures.size() + " file(s). A generator emitted source its language's parser rejects:" + NL + "  "
+            + String.join(NL + "  ", failures);
+    }
+
+    /**
+     * Parse-only check of a generated {@code .java} or {@code .kt} file, before it is written or
+     * compared. Inside a run the failure is recorded, the file is not written, and the runner raises
+     * {@code ERR_GEN_SYNTAX} listing every such file via {@link Run#assertSyntaxClean()}; with no run
+     * it is raised at once. Returns false when the file did not parse.
+     */
+    private static boolean parses(Path outFile, String content, Run run) {
+        String name = outFile.getFileName().toString();
+        for (GeneratedSyntaxCheck check : SYNTAX_CHECKS) {
+            if (!check.handles(name)) continue;
+            java.util.Optional<GeneratedSyntaxCheck.Error> error = check.firstError(name, content);
+            if (error.isEmpty()) return true;
+            GeneratedSyntaxCheck.Error e = error.get();
+            String shown = outFile.toString();
+            if (run != null && run.projectRoot != null) {
+                String key = OrphanSweep.keyFor(run.projectRoot, outFile);
+                if (key != null) shown = key;
+            }
+            String by = run == null || run.current == null ? "(no generator)" : run.current;
+            String line = shown + " (generator '" + by + "') " + e.line() + ":" + e.column() + " " + e.message();
+            if (run == null) throw new GeneratorException(syntaxMessage(List.of(line)));
+            run.syntaxFailures.add(line);
+            return false;
+        }
+        return true;
     }
 
     /**

@@ -1,0 +1,67 @@
+package com.metaobjects.generator.kotlin
+
+import com.metaobjects.generator.util.GeneratedSyntaxCheck
+import java.util.Optional
+import org.jetbrains.kotlin.cli.common.CLIConfigurationKeys
+import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
+import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
+import org.jetbrains.kotlin.com.intellij.openapi.Disposable
+import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
+import org.jetbrains.kotlin.com.intellij.psi.PsiElement
+import org.jetbrains.kotlin.com.intellij.psi.PsiErrorElement
+import org.jetbrains.kotlin.com.intellij.psi.PsiRecursiveElementVisitor
+import org.jetbrains.kotlin.config.CommonConfigurationKeys
+import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.psi.KtPsiFactory
+
+/**
+ * Parse-only check of generated `.kt` files, with the Kotlin compiler's own parser (PSI,
+ * `PsiErrorElement`): no symbol resolution, no classpath. Registered through
+ * `META-INF/services` so [com.metaobjects.generator.util.GeneratedFileWriter] finds it only when
+ * this module is on the classpath. The PSI environment is created once, on first use.
+ */
+class KotlinSyntaxCheck : GeneratedSyntaxCheck {
+
+    override fun handles(fileName: String): Boolean = fileName.endsWith(".kt") || fileName.endsWith(".kts")
+
+    override fun firstError(fileName: String, content: String): Optional<GeneratedSyntaxCheck.Error> {
+        val text = content.replace("\r\n", "\n")
+        var found: PsiErrorElement? = null
+        synchronized(LOCK) {
+            val file = psiFactory.createFile(fileName, text)
+            file.accept(object : PsiRecursiveElementVisitor() {
+                override fun visitErrorElement(element: PsiErrorElement) {
+                    if (found == null) found = element
+                }
+
+                override fun visitElement(element: PsiElement) {
+                    if (found == null) super.visitElement(element)
+                }
+            })
+        }
+        val error = found ?: return Optional.empty()
+        val offset = error.textRange.startOffset.coerceIn(0, text.length)
+        var line = 1
+        var column = 1
+        for (i in 0 until offset) {
+            if (text[i] == '\n') { line++; column = 1 } else column++
+        }
+        return Optional.of(GeneratedSyntaxCheck.Error(line, column, error.errorDescription))
+    }
+
+    private companion object {
+        val LOCK = Any()
+
+        val psiFactory: KtPsiFactory by lazy {
+            val disposable: Disposable = Disposer.newDisposable("metaobjects-kotlin-syntax-check")
+            Runtime.getRuntime().addShutdownHook(Thread { Disposer.dispose(disposable) })
+            val configuration = CompilerConfiguration()
+            configuration.put(CLIConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.NONE)
+            configuration.put(CommonConfigurationKeys.MODULE_NAME, "metaobjects-syntax-check")
+            val environment = KotlinCoreEnvironment.createForProduction(
+                disposable, configuration, EnvironmentConfigFiles.JVM_CONFIG_FILES)
+            KtPsiFactory(environment.project, false)
+        }
+    }
+}

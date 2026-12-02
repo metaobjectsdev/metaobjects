@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   CANDIDATE_LOG_HEADER, appendCandidateLog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase,
-  latestReleaseTag, releasedVersion, run,
+  candidateChangelog, latestReleaseTag, releasedVersion, run,
 } from "./prerelease-version.mjs";
 
 let fails = 0;
@@ -206,6 +206,22 @@ await test("a registry cut short mid-publish is named in the row, and later ones
   const sha = "0123456789abcdef0123456789abcdef01234567";
   const registries = candidateRegistries({ published: [], started: ["npm"], only: ["npm"] });
   assert.match(candidateLogRow({ candidate: "1.3.0-rc.1", commit: sha, dirty: false, date: new Date(0), registries }), /npm \(cut short\) \|\n$/);
+});
+
+// P6  a candidate's npm packages carry the notes it is tested against: the unreleased sections,
+//     then a link to the released history (rc.4's tarballs carried no CHANGELOG, and an estate
+//     reported items "undocumented" against a stale copy).
+await test("a candidate's CHANGELOG is the unreleased sections plus a link to the released history", () => {
+  const log = "# Changelog\n\n## [Unreleased]\n\n## [1.3.0] — unreleased\n\n### Upgrading from 1.2.0\n\n- x\n\n## [1.2.3] — 2026-11-15\n\n- old\n";
+  const out = candidateChangelog(log, "1.2.3");
+  assert.ok(out.startsWith("# Changelog\n\n## [Unreleased]\n\n## [1.3.0] — unreleased\n\n### Upgrading from 1.2.0\n\n- x\n\n"));
+  assert.ok(!out.includes("- old"));
+  assert.match(out, /## Earlier releases\n\nThe notes for 1\.2\.3 and every release before it: https:\/\/github\.com\/metaobjectsdev\/metaobjects\/blob\/v1\.2\.3\/CHANGELOG\.md\n$/);
+  // Unknown or unrecorded released version: the whole file, never a truncated one.
+  assert.equal(candidateChangelog(log, null), log);
+  assert.equal(candidateChangelog(log, "1.2.9"), log);
+  // A dot in the version is a dot, not any character.
+  assert.equal(candidateChangelog("## [1x2y3]\n", "1.2.3"), "## [1x2y3]\n");
 });
 
 if (fails) { console.error(`${fails} failure(s)`); process.exit(1); }

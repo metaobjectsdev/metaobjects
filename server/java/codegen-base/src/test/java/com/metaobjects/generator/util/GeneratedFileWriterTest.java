@@ -578,6 +578,62 @@ public class GeneratedFileWriterTest {
         }
     }
 
+    // === generated source that does not parse is refused (ERR_GEN_SYNTAX) ===============
+
+    @Test
+    public void refusesBrokenJava_namingFileGeneratorAndPosition_andWritesNothing() throws Exception {
+        Path bad = tmp.getRoot().toPath().resolve("gen/Broken.java");
+        Path good = tmp.getRoot().toPath().resolve("gen/Fine.java");
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginRun()) {
+            run.attributeTo("spring-entity");
+            GeneratedFileWriter.write(good, "// GENERATED\nclass Fine {}\n");
+            assertEquals(GeneratedFileWriter.Outcome.REFUSED,
+                GeneratedFileWriter.write(bad, "// GENERATED\nclass Broken {\n  void f() {\n}\n"));
+            run.assertSyntaxClean();
+            fail("expected ERR_GEN_SYNTAX");
+        } catch (GeneratorException e) {
+            String m = e.getMessage();
+            assertTrue(m, m.contains("ERR_GEN_SYNTAX") && m.contains("Broken.java"));
+            assertTrue(m, m.contains("'spring-entity'") && m.matches("(?s).*Broken\\.java \\(generator 'spring-entity'\\) \\d+:\\d+ .*"));
+            assertFalse(m, m.contains("Fine.java"));
+        }
+        assertFalse(Files.exists(bad));
+    }
+
+    @Test
+    public void brokenJavaWithNoRunIsRaisedAtOnce() throws Exception {
+        Path bad = tmp.getRoot().toPath().resolve("gen/Broken.java");
+        try {
+            GeneratedFileWriter.write(bad, "// GENERATED\nclass Broken {\n");
+            fail("expected ERR_GEN_SYNTAX");
+        } catch (GeneratorException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("ERR_GEN_SYNTAX"));
+        }
+        assertFalse(Files.exists(bad));
+    }
+
+    @Test
+    public void aCaptureRunRefusesBrokenJavaToo() throws Exception {
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginCaptureRun()) {
+            GeneratedFileWriter.write(tmp.getRoot().toPath().resolve("v/Broken.java"), "class Broken {");
+            run.assertSyntaxClean();
+            fail("expected ERR_GEN_SYNTAX");
+        } catch (GeneratorException e) {
+            assertTrue(e.getMessage().contains("ERR_GEN_SYNTAX"));
+        }
+    }
+
+    @Test
+    public void validJavaIsWritten() throws Exception {
+        Path ok = tmp.getRoot().toPath().resolve("gen/Ok.java");
+        try (GeneratedFileWriter.Run run = GeneratedFileWriter.beginRun()) {
+            assertEquals(GeneratedFileWriter.Outcome.WRITTEN,
+                GeneratedFileWriter.write(ok, "// GENERATED\nrecord Ok(int a) {}\n"));
+            run.assertSyntaxClean();
+        }
+        assertTrue(Files.exists(ok));
+    }
+
     @Test
     public void theQuotedStringLiteralIsCodeOnPurposeAndIsWritten() throws Exception {
         Path out = tmp.getRoot().toPath().resolve("gen/Q.java");

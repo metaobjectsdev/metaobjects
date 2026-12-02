@@ -712,6 +712,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                         generatedBy(param, gen));
                 gen.execute(loader);
             }
+            capture.assertSyntaxClean();   // ERR_GEN_SYNTAX before anything is compared
             return new HashMap<>(capture.captured());
         }
     }

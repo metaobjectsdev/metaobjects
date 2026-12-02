@@ -16,6 +16,7 @@
 
   <properties>
     <kotlin.version>2.0.21</kotlin.version>
+    <kotlin.parser.version>1.9.24</kotlin.parser.version>
     <maven.compiler.release>21</maven.compiler.release>
   </properties>
 
@@ -25,6 +26,15 @@
       <groupId>org.jetbrains.kotlin</groupId>
       <artifactId>kotlin-stdlib</artifactId>
       <version>${kotlin.version}</version>
+    </dependency>
+    <!-- Parse-only syntax check of every generated .kt file (KotlinSyntaxCheck, ERR_GEN_SYNTAX):
+         the Kotlin compiler's PSI parser, pinned to the 1.9.24 line that kotlin-compile-testing 1.6.0
+         (the compile-conformance tests) is built against: a 2.0.x compiler on the test classpath breaks
+         KotlinCompilation (NoSuchFieldError JvmDefaultMode). Compile scope because gen and verify run it at build time. -->
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-compiler-embeddable</artifactId>
+      <version>${kotlin.parser.version}</version>
     </dependency>
     <dependency>
       <groupId>com.metaobjects</groupId>

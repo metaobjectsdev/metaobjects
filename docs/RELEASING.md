@@ -687,6 +687,20 @@ default, so a dispatch meant to report cannot write.
 Then verify: `npm dist-tag ls @metaobjectsdev/<pkg>` — authoritative, where `npm view` is
 CDN-cached and lags right after publish.
 
+### 5. Record the export-surface baseline
+
+Once the release is on every registry it went to, record what they published as the baseline the
+next release's public names are compared with, and commit it:
+
+```bash
+node scripts/export-surface/record-published.mjs <version>
+```
+
+Until this lands, `scripts/check-export-surface.mjs` compares the next release with the one before
+this one and reads both releases' upgrade lists, so a name this release's list already gave is
+taken as named again when the next release removes something with the same name. See
+[`scripts/export-surface/README.md`](../scripts/export-surface/README.md).
+
 ## Patch from a maintenance branch (`release/<major>.<minor>`)
 
 **When.** `main` already holds work for the next minor (or major) that must not ship yet, and a

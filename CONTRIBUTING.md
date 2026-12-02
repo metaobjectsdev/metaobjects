@@ -70,6 +70,15 @@ means adding/updating a conformance fixture** so every port verifies it — see
   (TS: `server/typescript/packages/metadata/src/constants.ts`).
 - **No `any` escape hatches** (TS) — use `unknown` and narrow.
 - **No backwards-compat hacks.**
+- **A deliberate break changes a compatibility test; it never deletes it.** When a break makes a
+  test of an older contract obsolete (a legacy-form, compat, owned-copy or extension-seam test),
+  change it to expect the clear failure the old form now gets, and add the upgrade note that names
+  the change. Review refuses a pull request that deletes such a test instead: in 1.3.0, three
+  compatibility tests deleted with their breaks left nothing to flag the upgrade notes they made
+  wrong.
+- **A removed public name needs an upgrade note.** `scripts/check-export-surface.mjs` compares each
+  port's public names with the last release and fails until every removed one is named, in a code
+  span, in the release's "Upgrading from" list (or a fragment's `Upgrading:` paragraph).
 - Match the surrounding code's style, naming, and idioms.
 - Read an existing generator/port before adding a new one — the patterns are
   intentionally consistent.

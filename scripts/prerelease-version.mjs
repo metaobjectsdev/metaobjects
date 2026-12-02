@@ -102,6 +102,21 @@ export async function collectPages(fetchPage, limit = 50, maxPages = 1000) {
 }
 
 /** The header of the committed candidate log (tools/prerelease/candidates.md). */
+/**
+ * The CHANGELOG a candidate's packages carry: every section above the released version's own
+ * `## [<released>]` heading (the notes this candidate is tested against), then one line pointing
+ * at the full history at that release's tag. The whole file when the released version is unknown
+ * or has no section. Trimmed because the full file is over a megabyte, carried by every package.
+ */
+export function candidateChangelog(markdown, released) {
+  if (!released) return markdown;
+  const at = markdown.search(new RegExp(`^## \\[${released.replaceAll(".", "\\.")}\\]`, "m"));
+  if (at === -1) return markdown;
+  return `${markdown.slice(0, at)}## Earlier releases\n\n` +
+    `The notes for ${released} and every release before it: ` +
+    `https://github.com/metaobjectsdev/metaobjects/blob/v${released}/CHANGELOG.md\n`;
+}
+
 export const CANDIDATE_LOG_HEADER =
   "# Staged candidates\n\n" +
   "One row per `bun run prerelease:publish` that published or was cut short. The columns, and the rule\n" +
