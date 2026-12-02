@@ -118,7 +118,14 @@ containers**.
    that physically declares the attribute. A reference inherited through `extends` means what
    it meant where it was written.
 
-6. **Canonical spelling.** The resolver records the target and rewrites the value to its
+6. **Untyped lookup, for the error code only.** When the typed lookup of rules 1 to 4 finds no
+   node, the resolver repeats the lookup along the same order (the same containers nearest first
+   and then the top level for a bare value, or the same qualified or dotted path), with the final
+   segment matching a node of any type. A container child and the top-level fallback both count.
+   Any same-named node found this way means the value names the wrong kind of node. The untyped
+   lookup never supplies a target.
+
+7. **Canonical spelling.** The resolver records the target and rewrites the value to its
    canonical spelling (ADR-0059 §5-§6). A target found inside a container is written as its
    top-level owner's canonical name plus the child path: `runsAs: api` under the system
    `quillhaven::parcels::Parcels` is written `quillhaven::parcels::Parcels.api`. A `fieldPath`
@@ -131,9 +138,20 @@ references are bound (ADR-0059 §5):
 
 | Step | The check | Code when it fails |
 |---|---|---|
-| 1 | The path resolves to a node of `targetType` | `errorCode`, else `ERR_REF_UNRESOLVED`; but when some node is found by that path and none of them is of `targetType`, `errorCode`, else `ERR_REF_WRONG_KIND` |
+| 1 | The typed lookup (rules 1 to 4) finds a node of `targetType` | When it finds none, the untyped lookup (rule 6) runs. It finds a same-named node: `errorCode`, else `ERR_REF_WRONG_KIND`. It finds none: `errorCode`, else `ERR_REF_UNRESOLVED` |
 | 2 | The node's subtype is in `targetSubTypes`, when the facet lists them | `errorCode`, else `ERR_REF_WRONG_KIND` |
 | 3 | `sameSystem`: the target is in the declaring node's system | `wrongSystemCode` |
+
+Two worked cases. They are normative:
+
+| Case | Model | Code |
+|---|---|---|
+| a | `runsAs: db` on an app under `system.software Parcels`. `Parcels` has a `resource.rdb db` and no `role db`. | `ERR_REF_WRONG_KIND` |
+| b | `runsAs: nobody`. No node named `nobody` exists in the referrer's containers or at the top level. | `ERR_REF_UNRESOLVED` |
+
+These two cases become conformance fixtures in the change that first registers vocabulary using
+the facet. No fixture exists before then, because no port reads the facet and the `system` and
+`role` vocabulary is not registered.
 
 A value raises at most one error, the first that fails. Each step's message names the attribute,
 the value as written and, for steps 2 and 3, what was found (its type, subtype and system).

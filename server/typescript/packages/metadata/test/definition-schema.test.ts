@@ -64,7 +64,12 @@ describe("definition schema — the existing definition files", () => {
 
   test("no existing definition file uses the reference facet yet", () => {
     for (const file of definitionFiles) {
-      expect(readFileSync(join(specDir, file), "utf-8")).not.toContain('"ref"');
+      const doc = JSON.parse(readFileSync(join(specDir, file), "utf-8")) as {
+        types?: { children?: object[] }[];
+        extends?: { children?: object[] }[];
+      };
+      const children = [...(doc.types ?? []), ...(doc.extends ?? [])].flatMap((t) => t.children ?? []);
+      expect(children.filter((c) => "ref" in c)).toEqual([]);
     }
   });
 });
