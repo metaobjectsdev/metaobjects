@@ -266,6 +266,8 @@ there is described in full here. This list is where to start.
     `{ routes: { framework: "fastify", expose, filter } }`, `emitsApiDocs` →
     `{ apiDocs: { subDir } }`, and `emitsModelDocs` is dropped with nothing in its place (the docs
     Markdown generator it marked is removed). The refusal prints the declaration for each.
+    The name-based fallbacks that treated a copy named like a shipped generator as providing its
+    tier are removed with them, and so is their export, `UI_TIER_GENERATOR_NAMES`.
   - **`formatTs` and the ts-poet printer** go; write through `TsWriter`:
 
   ```ts
@@ -337,6 +339,11 @@ there is described in full here. This list is where to start.
   that called `@metaobjectsdev/docs-site`'s `generateSite({ sourceDirs })` loads the model itself
   now and calls `buildDocsView` and `generateExplorerSite({ ..., output: "static" })`:
   [docs-are-generators](docs/features/migrations/docs-are-generators.md#since-130-generatesite-is-removed).
+  `@metaobjectsdev/docs-site` no longer exports `DEFAULT_ASSET_BASE` either, and the page builders
+  of the removed Markdown generator leave `@metaobjectsdev/codegen-ts` and
+  `@metaobjectsdev/codegen-ts/generators`: `buildEntityDocData`, `buildTemplateDocData` and
+  `renderMermaidErBlock`. An owned generator that built pages from them reads the model through
+  `buildDocsView` instead.
 - **`requirementsFile()` no longer writes `requirements.md`** (every port). The `requirements`
   generator writes only `requirements.toon`; people read the ledger in the explorer and agents in
   `agent/requirements.md`. The next `gen` deletes the generated `requirements.md` without a
@@ -440,8 +447,18 @@ there is described in full here. This list is where to start.
   one of `output-parser` and `extractor` you own; delete
   `codegen/runtime/extract_schema_emitter.py` and re-eject `trace-helper` (eject never overwrites
   an existing `codegen/runtime/` copy, even with `--force`). The module aliases added in 1.1.0
-  (`metaobjects.codegen.extract_delegate_emitter` and the others listed under Changed) are removed:
-  import from `metaobjects.codegen.runtime.*`.
+  are removed. Import each from its new path:
+  `metaobjects.codegen.extract_delegate_emitter`, `metaobjects.codegen.extract_schema_emitter`,
+  `metaobjects.codegen.fr010_field_mapping`, `metaobjects.codegen.output_format_spec_emitter`,
+  `metaobjects.codegen.generators.fr019_shared_enum` and `metaobjects.codegen.generators.m2m_codegen`
+  keep their module name under `metaobjects.codegen.runtime`; `metaobjects.apidocs.api_model`,
+  `metaobjects.apidocs.builder`, `metaobjects.apidocs.renderer` and `metaobjects.apidocs.paths` are
+  `metaobjects.codegen.runtime.api_docs_model`, `api_docs_builder`, `api_docs_renderer` and
+  `api_docs_paths` (`metaobjects.apidocs.naming` stays). In `metaobjects.codegen.runtime.extract_delegate_emitter`, `nested_mirror_dataclasses`,
+  `nested_mappers` and `delegate_helpers` are `write_nested_mirror_dataclasses`,
+  `write_nested_mappers` and `write_delegate_helpers`, which take the writer; in
+  `extract_schema_emitter`, `mirror_dataclass` and `mirror_initializer` are removed with no
+  replacement (no generator called them; the nested writers above write the mirrors).
 - **Java: the `mustache` generator is removed.** Replace a `MustacheTemplateGenerator`
   `<generator>` with `com.metaobjects.generator.template.TemplateScopeGenerator` and its args
   `templatesDir`, `template`, `scope` and `outputPattern` (docs/features/codegen-concepts.md), and
@@ -499,13 +516,35 @@ there is described in full here. This list is where to start.
   which send none unless the caller passes one:
   [default-list-page-of-fifty](docs/features/migrations/default-list-page-of-fifty.md).
 - **C#: the route helpers are the `MetaObjects.AspNetCore` package.** `MetaObjects.Codegen` and the
-  `dotnet meta` tool no longer carry EF Core or ASP.NET Core, and the helpers (`FilterParser`,
-  `FilterPredicate`, `ValueObjectValidator` and the rest) moved to the new package. Add
+  `dotnet meta` tool no longer carry EF Core or ASP.NET Core, and the helpers moved from namespace
+  `MetaObjects.Codegen.Runtime` to the new package's namespace `MetaObjects.AspNetCore`:
+  `FilterParser`, `FilterParseResult`, `FilterPredicate`, `EfCoreFilterDispatch`,
+  `ValueObjectValidator`, `ConstraintErrors` (with `ConstraintFailure` and `ConstraintKind`),
+  `ValidationIssues`, `UnknownFieldCheck`, `Iso8601TimestampConverter`, `DecimalWire`,
+  `DurationWire`, `DecimalRangeEndpointFilter`, `ReportExportHttp` and `SerializerKeys`. Change a
+  hand-written `using MetaObjects.Codegen.Runtime;` that names one to `using MetaObjects.AspNetCore;`. Add
   `<PackageReference Include="MetaObjects.AspNetCore" Version="1.3.0" />` to the project that compiles the
   generated routes; the next `dotnet meta gen` moves the `using` line. Generated list routes also speak the
   REST standard (`?search`, `filter[or]`, `filter[and]`), answer `400 {"error": "invalid_json"}` for a body
   that is not JSON and `400 {"error": "invalid_id"}` for a path id the key cannot hold, and an owned copy
   that sets `routes` and not `filter-allowlist` re-ejects both together.
+- **C#: an owned or subclassed generator writes through `CsWriter`, under new names.** On
+  `EntityGenerator`, the property emitters `ScalarProperty`, `EnumProperty`, `ObjectNavProperty`,
+  `MapProperty`, `TphSubtypeScalarProperty` and `TphSubtypeEnumProperty` are now
+  `WriteScalarProperty` and so on, and take a `CsWriter`; the static `M2mNavProperty` is
+  `WriteM2mNavProperty(CsWriter, ...)`; `AppendStringValidatorAttributes`,
+  `AppendNumericValidatorAttributes` and `AppendArrayValidatorAttributes` are
+  `WriteStringValidatorAttributes` and its pair; and `EmitSharedEnumsFile`, which returned one
+  file, is `EmitSharedEnumFiles`, which returns one file per shared enum. On `ExtractDelegateEmitter`,
+  `DelegatingMembers` is `WriteDelegatingMembers(CsWriter, ...)`. The `Emit*` class hooks take a
+  `CsWriter` in place of the `StringBuilder`. `CSharpNaming.AssertNoCollectionNameCollisions` is
+  removed: the generators claim each name through `GenContext.Claim`, and two entities with one
+  DbSet name fail with `ERR_COLLECTION_NAME_COLLISION`. Rename the override, or re-eject.
+- **C#: two members of the public metadata API are removed.** `ErrorCode.ERR_ENUM_INT_VALUE_MAP_ARRAY`
+  is gone, because an int-backed enum array now loads (under Added); drop a check for it.
+  `RegistryManifest.ExclusionReason` loses `PresentationOnly` and `NativeBinding`: the view
+  controls and `@object` are in the registry manifest now, marked with the ports that implement
+  them (`implementedIn`), so nothing is excluded for either reason.
 - **C#: a missing design-time services line is a generation error.** A project that declares
   `@sequenceStart`, whose `ModelSnapshot.cs` `dotnet meta gen` can see in another project, and whose
   migrations project does not carry `[assembly: DesignTimeServicesReference]` now fails with
@@ -513,14 +552,22 @@ there is described in full here. This list is where to start.
   next `dotnet ef migrations add` would have scaffolded `RESTART WITH n`.
 - **Python: `ObjectManager` is the abstract contract, and the class you constructed is
   `ObjectManagerDb` (breaking, by hand).** Constructing `ObjectManager(root, driver)` raises a `TypeError`
-  that names the replacement; there is no alias. Find every site with `grep -rn "ObjectManager(" .`:
+  that names the replacement; there is no alias. Find every site with `grep -rn "ObjectManager(" .`.
+  `DbApiDriver`, `PostgresDriver` and `SelectResult` are no longer importable from
+  `metaobjects.runtime.object_manager`; import them from `metaobjects.runtime` or
+  `metaobjects.runtime.drivers`:
   [python-object-manager-split](docs/features/migrations/python-object-manager-split.md).
 - **`@metaobjectsdev/ai-runtime` is no longer published.** The `trace-helper` generator writes its call loop
   (`llm-call.ts`) into the project, so remove the dependency and regenerate:
   [ai-runtime-unpublished](docs/features/migrations/ai-runtime-unpublished.md).
 - **react: `<ImageUpload>` is imported from `@metaobjectsdev/react/image-upload`, and `react-easy-crop` is
-  an optional peer.** Only a project that uses the component installs it:
+  an optional peer.** `cropToBlob` moves with it, to the same subpath. Only a project that uses the
+  component installs it:
   [react-image-upload-subpath](docs/features/migrations/react-image-upload-subpath.md).
+- **`@metaobjectsdev/sdk` no longer exports `CONCERN_TOKENS` or `detectConcerns`** (from the root
+  or `@metaobjectsdev/sdk/agent-context`). The agent-context skills stopped gating their reference
+  pages on concerns observed in the project, so the requirements pages install in every stack
+  and there is nothing left to detect; drop the import.
 - **The empty `@metaobjectsdev/forge` package is removed.** It exported nothing and had no importer; the
   forge vocabulary is unchanged and ships in `@metaobjectsdev/sdk` as `forgeTypesProvider`.
 - **A business-rules refusal is new at load.** Two operations or transitions whose permission names

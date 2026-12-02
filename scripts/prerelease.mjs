@@ -67,13 +67,13 @@
 //      dependencies are pinned to that same registry in the edited manifests.
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { FRAGMENT_DIR, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { TIER_ORDER } from "./publish-set.mjs";
 import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
-  appendCandidateLog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
+  appendCandidateLog, candidateChangelog, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
 } from "./prerelease-version.mjs";
 
 const argv = process.argv.slice(2);
@@ -301,6 +301,23 @@ if (ONLY.length === ALL.length) {
   if (unfolded) die(unfolded);
   ok("changelog fragments folded into the prepared section");
 }
+// ── GATE 9 — every public name removed since the last release is in the upgrade list ───
+// Run before anything is edited or published, for each port this run publishes: an adopter testing
+// the candidate follows the upgrade list, and a removed name it does not give is the defect class
+// five 1.3.0 estates hit (scripts/export-surface/README.md). The JVM build uses this tool's own
+// local repository, never ~/.m2.
+const SURFACE_PORT = { npm: "ts", python: "python", csharp: "csharp", java: "jvm" };
+const surfacePorts = ONLY.map((p) => SURFACE_PORT[p]).filter(Boolean);
+if (surfacePorts.length) {
+  const m2 = join(SCRATCH, "m2repo");
+  mkdirSync(m2, { recursive: true });
+  try {
+    await run(`node scripts/check-export-surface.mjs --port ${surfacePorts.join(",")} --build --m2 '${m2}'`, { stdio: "inherit" });
+  } catch {
+    die("a public name removed since the last release is not in the CHANGELOG upgrade list (above); name it there before cutting a candidate");
+  }
+  ok(`export surface: every removed public name is in the upgrade list (${surfacePorts.join(", ")})`);
+}
 // Whether the tree the candidate is built from has uncommitted work, taken now, before any
 // version edit and before restore(). New untracked files count; the candidate log itself does not.
 const CANDIDATE_LOG = "tools/prerelease/candidates.md";
@@ -341,8 +358,17 @@ const touch = (...files) => {
       die(`about to mutate ${f}, which the clean-tree gate never covered — restoring it could destroy uncommitted work`);
   touched.push(...files);
 };
+// Files this run CREATES (the CHANGELOG copy in each npm package, the Python project and each crate), deleted on exit. Each must not
+// exist before the run, so deleting it can only remove what the run itself wrote.
+const created = [];
+const create = (file, content) => {
+  if (existsSync(join(ROOT, file))) die(`about to create ${file}, which already exists — deleting it on exit could destroy work`);
+  created.push(file);
+  writeFileSync(join(ROOT, file), content);
+};
 const restore = () => {
   if (restored) return; restored = true;
+  for (const f of created) rmSync(join(ROOT, f), { force: true });
   if (!touched.length) return;
   try { sh(`git checkout -- ${touched.map((f) => `'${f}'`).join(" ")}`); } catch {}
 };
@@ -369,19 +395,27 @@ const scratch = (name) => { const d = join(SCRATCH, name); rmSync(d, { recursive
 // NOT the user's ~/.m2: a pre-release must never land in the local repository that ordinary
 // builds resolve from, or an unrelated `mvn` picks it up with no way to tell.
 const keptScratch = (name) => { const d = join(SCRATCH, name); mkdirSync(d, { recursive: true }); return d; };
+// Every candidate package, on every registry, carries the CHANGELOG it was built with, so an adopter
+// testing the candidate reads the upgrade list that matches it, not the last release's or a stale
+// checkout's: the unreleased sections, then a link to the rest (candidateChangelog). Candidates only:
+// a release links its tagged copy.
+const changelog = candidateChangelog(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"), RELEASED);
 
 // ── npm ───────────────────────────────────────────────────────────────────────────────
 if (wants("npm")) {
   const set = [];
+  // Each package has it at node_modules/@metaobjectsdev/<pkg>/CHANGELOG.md.
   for (const { dir, pkg } of LOCKSTEP) {   // same lockstep rule as scripts/release.mjs
     const p = { ...pkg, version: V.npm };
+    if (Array.isArray(p.files) && !p.files.includes("CHANGELOG.md")) p.files = [...p.files, "CHANGELOG.md"];
     const f = join(dir, "package.json");
     touch(f);
     writeFileSync(join(ROOT, f), JSON.stringify(p, null, 2) + "\n");
+    create(join(dir, "CHANGELOG.md"), changelog);
     set.push({ dir, short: p.name.replace("@metaobjectsdev/", "") });
   }
   if (!set.length) die("no packages matched the lockstep set");
-  ok(`npm lockstep set: ${set.length} packages → ${V.npm}`);
+  ok(`npm lockstep set: ${set.length} packages → ${V.npm}, each with the CHANGELOG`);
 
   touch("bun.lock");
   await run("rm -f bun.lock && bun install");                  // re-pins workspace:* to V.npm
@@ -394,6 +428,10 @@ if (wants("npm")) {
   const bad = Object.entries(pj.dependencies || {}).filter(([k, v]) => k.startsWith("@metaobjectsdev/") && v !== V.npm);
   if (bad.length) die(`packed cli pins stale sibling deps: ${JSON.stringify(bad)}`);
   ok(`packed deps pinned to ${V.npm}`);
+  let packedChangelog = "";
+  try { packedChangelog = await run(`tar -xzOf ${p}/*.tgz package/CHANGELOG.md`); } catch {}
+  if (packedChangelog !== changelog) die("the packed cli does not carry this candidate's CHANGELOG.md");
+  ok("packed cli carries this candidate's CHANGELOG.md");
 
   const home = scratch("npmhome");
   writeFileSync(join(home, ".npmrc"),
@@ -425,10 +463,19 @@ if (wants("npm")) {
 if (wants("python")) {
   const f = "server/python/pyproject.toml";
   touch(f);
-  writeFileSync(join(ROOT, f), readFileSync(join(ROOT, f), "utf8").replace(/^version = ".*"$/m, `version = "${V.pypi}"`));
+  // The sdist carries server/python/CHANGELOG.md; the wheel installs it as metaobjects/CHANGELOG.md.
+  writeFileSync(join(ROOT, f), readFileSync(join(ROOT, f), "utf8").replace(/^version = ".*"$/m, `version = "${V.pypi}"`)
+    + `\n[tool.hatch.build.targets.wheel.force-include]\n"CHANGELOG.md" = "metaobjects/CHANGELOG.md"\n`);
+  create("server/python/CHANGELOG.md", changelog);
   const dist = scratch("pydist");
   await run(`cd server/python && uv build --out-dir ${dist}`);
-  ok(`python built ${V.pypi}`);
+  let wheelChangelog = "", sdistChangelog = "";
+  try {
+    wheelChangelog = await run(`python3 -I -c "import sys, glob, zipfile; sys.stdout.write(zipfile.ZipFile(glob.glob(sys.argv[1] + '/*.whl')[0]).read('metaobjects/CHANGELOG.md').decode())" '${dist}'`);
+    sdistChangelog = await run(`tar -xzOf '${dist}/metaobjects-${V.pypi}.tar.gz' 'metaobjects-${V.pypi}/CHANGELOG.md'`);
+  } catch {}
+  if (wheelChangelog !== changelog || sdistChangelog !== changelog) die("the Python sdist and wheel do not carry this candidate's CHANGELOG.md");
+  ok(`python built ${V.pypi}, sdist and wheel each with the CHANGELOG`);
   begin("python");
   if (!DRY) {
     await run(`cd server/python && uv publish --publish-url "${PYPI_URL}" --username "${OWNER}" --password "${TOKEN}" ${dist}/*`);
@@ -444,8 +491,16 @@ if (wants("csharp")) {
   const projs = ["MetaObjects/MetaObjects", "MetaObjects.Render/MetaObjects.Render",
                  "MetaObjects.Codegen/MetaObjects.Codegen", "MetaObjects.AspNetCore/MetaObjects.AspNetCore",
                  "MetaObjects.Cli/MetaObjects.Cli"];
-  for (const p of projs) await run(`cd server/csharp && dotnet pack ${p}.csproj -c Release -o ${out} -p:Version=${V.nuget} --nologo -v q`);
-  ok(`csharp packed ${V.nuget} (${projs.length} packages)`);
+  // Each package carries this candidate's CHANGELOG, and its release notes say so: the release
+  // notes' tag link (Directory.Build.props) names a tag no candidate has.
+  const notes = join(scratch("nuget-changelog"), "CHANGELOG.md");
+  writeFileSync(notes, changelog);
+  const releaseNotes = `Release candidate ${V.nuget}: the upgrade list is CHANGELOG.md in this package.`;
+  for (const p of projs) {
+    await run(`cd server/csharp && dotnet pack ${p}.csproj -c Release -o ${out} -p:Version=${V.nuget}` +
+      ` -p:CandidateChangelog=${notes} "-p:PackageReleaseNotes=${releaseNotes}" --nologo -v q`);
+  }
+  ok(`csharp packed ${V.nuget} (${projs.length} packages, each with the CHANGELOG)`);
   begin("csharp");
   if (!DRY) {
     await run(`dotnet nuget push "${out}/*.nupkg" --source "${NUGET_SRC}" --api-key "${TOKEN}"`);
@@ -480,9 +535,14 @@ if (wants("java")) {
   // `package` for a dry run, not `install`: a dry run must not write artifacts anywhere.
   const goal = DRY ? "package" : "deploy";
   const repo = keptScratch("m2repo");
+  // Each jar carries META-INF/CHANGELOG.md (the candidate-changelog profile of server/java/pom.xml).
+  // The copies the build leaves in target/classes are deleted on exit, so no later build packs them.
+  const notesDir = scratch("maven-changelog");
+  writeFileSync(join(notesDir, "CHANGELOG.md"), changelog);
+  created.push(...poms.map((f) => join(dirname(f), "target", "classes", "META-INF", "CHANGELOG.md")));
   begin("java");
   await run(`cd server/java && mvn -B -s ${settings} -Dmaven.repo.local=${repo} ${goal} -DskipTests` +
-     ` -DaltDeploymentRepository="mo-prerelease::${MAVEN_URL}"`,
+     ` -Dcandidate.changelog.dir=${notesDir} -DaltDeploymentRepository="mo-prerelease::${MAVEN_URL}"`,
      { stdio: "inherit" });
   ok(DRY ? "java: dry run, built (package), nothing deployed" : `java: reactor @ ${V.maven} → ${expectedHost}`);
   if (!DRY) published.push("java");
@@ -492,12 +552,14 @@ if (wants("java")) {
 // The four crates, to the registry's Cargo index, in dependency order. This is the path the final
 // release takes to crates.io, run first against a registry where a mistake can be undone.
 if (wants("rust")) {
-  const manifests = [join(RUST_DIR, "Cargo.toml"),
-    ...JSON.parse(await run(`cd ${RUST_DIR} && cargo metadata --format-version 1 --no-deps --locked`)).packages
-      .map((p) => relative(ROOT, p.manifest_path))];
+  const crateManifests = JSON.parse(await run(`cd ${RUST_DIR} && cargo metadata --format-version 1 --no-deps --locked`)).packages
+    .map((p) => relative(ROOT, p.manifest_path));
+  const manifests = [join(RUST_DIR, "Cargo.toml"), ...crateManifests];
   touch(...manifests, join(RUST_DIR, "Cargo.lock"));
   for (const m of manifests)
     writeFileSync(join(ROOT, m), candidateRustManifest(readFileSync(join(ROOT, m), "utf8"), V.cargo, CARGO_REGISTRY));
+  // Each crate carries CHANGELOG.md: no crate declares `include`, so cargo packages the file beside its manifest.
+  for (const m of crateManifests) create(join(dirname(m), "CHANGELOG.md"), changelog);
   const env = { ...process.env,
     CARGO_REGISTRIES_MO_PRERELEASE_INDEX: `sparse+${CARGO_URL}`,
     CARGO_REGISTRIES_MO_PRERELEASE_TOKEN: `Bearer ${TOKEN}`,

@@ -444,6 +444,45 @@
       </activation>
       <!-- No distribution management - SNAPSHOT builds stay local -->
     </profile>
+    <!-- A pre-release candidate carries the CHANGELOG it was built with (scripts/prerelease.mjs passes
+         -Dcandidate.changelog.dir=<dir holding CHANGELOG.md>), so each jar has META-INF/CHANGELOG.md
+         and an adopter testing it reads the matching upgrade list. -->
+    <profile>
+      <id>candidate-changelog</id>
+      <activation>
+        <property>
+          <name>candidate.changelog.dir</name>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-resources-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>candidate-changelog</id>
+                <phase>process-resources</phase>
+                <goals>
+                  <goal>copy-resources</goal>
+                </goals>
+                <configuration>
+                  <outputDirectory>${project.build.outputDirectory}/META-INF</outputDirectory>
+                  <resources>
+                    <resource>
+                      <directory>${candidate.changelog.dir}</directory>
+                      <includes>
+                        <include>CHANGELOG.md</include>
+                      </includes>
+                    </resource>
+                  </resources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
     <!-- Release profile for Maven Central publishing - only for release builds -->
     <profile>
       <id>release</id>

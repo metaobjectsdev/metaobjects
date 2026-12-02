@@ -187,6 +187,8 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
                 }
             }
 
+            // ERR_GEN_SYNTAX: a file that did not parse was never written; refuse before the manifest is.
+            run.assertSyntaxClean();
             run.flush();
             Set<Path> emittedThisBuild = refuseSharedPaths(run.emissions(), run.emittedPaths());
             boolean sweepRefused = false;
