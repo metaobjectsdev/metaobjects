@@ -114,7 +114,9 @@ public static class Renderer
                 .SetEncodingFunction(v => escaper(v))
                 .AddValueGetter(PayloadAccessors.ViewType, PayloadAccessors.ViewLookup)
                 .AddValueGetter(typeof(List<object?>), (value, key, ignoreCase) =>
-                    key == LengthProperty ? ((System.Collections.IList)value).Count : elementAt(value, key, ignoreCase)))
+                    key == LengthProperty ? ((System.Collections.IList)value).Count : elementAt(value, key, ignoreCase))
+                .AddValueGetter(typeof(object), WholePathGetter)
+                .AddTruthyCheck<ResolvedNull>(_ => false))
             .Build();
 
         // Derived `has<Field>` accessors are part of the payload contract, not of the
@@ -122,7 +124,7 @@ public static class Renderer
         // resolves the same way it does against a generated JVM payload record.
         object? view = PayloadAccessors.WithDerivedAccessors(request.Payload);
         FailOnMissingVariable(expanded, view);
-        string result = stubble.Render(expanded, view);
+        string result = stubble.Render(JoinDottedNames(expanded), view);
 
         if (request.MaxChars is int cap && result.Length > cap)
             throw new RenderException(
@@ -236,4 +238,52 @@ public static class Renderer
     }
 
     private const string LengthProperty = "length";
+
+    // Stubble walks a dotted name segment by segment and STOPS at the first context that holds its
+    // first segment, where mustache.js tries the whole path against each context from the innermost
+    // outward. Stubble's Context is sealed, so the whole-path rule is installed through its value
+    // getters instead: every dotted name the engine will look up is handed to it as ONE key, its
+    // dots replaced by PathSeparator, so Stubble's own context walk (innermost outward, first hit
+    // wins) asks each context for the whole path and WholePathGetter resolves it with TryWalk, the
+    // same walk the missing-variable check uses. A private-use character, so no authored name holds it.
+    private const char PathSeparator = '\uE000';
+
+    private static string JoinDottedNames(string template)
+    {
+        List<MustacheTag> tags;
+        try { tags = MustacheTags.Scan(template); }
+        catch (MustacheSyntaxException) { return template; } // the engine reports a malformed template itself
+        var sb = new System.Text.StringBuilder(template);
+        foreach (var tag in tags)
+        {
+            if (tag.Kind is not (MustacheTagKind.Name or MustacheTagKind.Triple or MustacheTagKind.Amp
+                or MustacheTagKind.Section or MustacheTagKind.Inverted or MustacheTagKind.Close)) continue;
+            string name = tag.Value.Trim('{', '}').Trim();
+            if (name.IndexOf('.') <= 0) continue; // "." and ".x" are not dotted paths to the engine either
+            int at = template.IndexOf(name, tag.Start, tag.End - tag.Start, StringComparison.Ordinal);
+            if (at < 0) continue;
+            for (int i = at; i < at + name.Length; i++)
+                if (sb[i] == '.') sb[i] = PathSeparator;
+        }
+        return sb.ToString();
+    }
+
+    private static readonly RendererSettingsDefaults.ValueGetterDelegate ObjectMember =
+        RendererSettingsDefaults.DefaultValueGetters()[typeof(object)];
+
+    private static object? WholePathGetter(object value, string key, bool ignoreCase)
+    {
+        if (key.IndexOf(PathSeparator) < 0) return ObjectMember(value, key, ignoreCase);
+        if (!TryWalk(value, key.Split(PathSeparator), out object? found)) return null; // try the next context out
+        return found ?? ResolvedNull.Instance;
+    }
+
+    /// <summary>A whole path that resolved to a present null. Stubble reads a null from a getter as
+    /// "not here" and moves on to the next context out; mustache.js stops at the context where the path
+    /// resolved, so the null is handed over as this marker, which renders empty and is falsy.</summary>
+    private sealed class ResolvedNull
+    {
+        internal static readonly ResolvedNull Instance = new();
+        public override string ToString() => "";
+    }
 }

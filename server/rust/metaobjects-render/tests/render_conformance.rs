@@ -19,23 +19,9 @@ use serde_json::Value;
 
 use metaobjects_render::{Body, InMemoryProvider, RenderRequest, render};
 
-/// Cases the `mustache-ng` engine renders differently from the shared baseline, each with the
-/// rule it does not implement. Closing them means resolving names and section truthiness in this
-/// crate instead of the engine.
-const KNOWN_DRIFT: &[(&str, &str)] = &[
-    (
-        "render-shadowed-dotted-prefix",
-        "the engine stops a dotted name at the first context holding its first segment",
-    ),
-    (
-        "render-list-length",
-        "a list's `length` is not a property of the engine's data",
-    ),
-    (
-        "render-zero-falsiness",
-        "numbers reach the engine as text, so 0 is truthy",
-    ),
-];
+/// Cases this crate's engine renders differently from the shared baseline, each with the rule it
+/// does not implement. None today.
+const KNOWN_DRIFT: &[(&str, &str)] = &[];
 
 fn corpus() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/render-conformance")

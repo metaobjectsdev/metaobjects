@@ -142,4 +142,27 @@ public class RenderTests
         Assert.Equal(a, b);
         Assert.Equal("1|2|3|", a);
     }
+
+    // A dotted name is tried WHOLE against each context, innermost outward (mustache.js). Where the
+    // whole path resolves to a present null, that context wins: it renders empty and is falsy, and
+    // the outer value is NOT reached.
+    [Fact]
+    public void A_dotted_path_resolving_to_a_present_null_stops_at_that_context()
+    {
+        var payload = Obj(
+            ("a", Obj(("b", Obj(("v", 1L))))),
+            ("items", new List<object> { Obj(("a", Obj(("b", Obj(("v", null)))))) }));
+        Assert.Equal("[]none", Render("text", payload, P(),
+            template: "{{#items}}[{{a.b.v}}]{{^a.b.v}}none{{/a.b.v}}{{/items}}"));
+    }
+
+    [Fact]
+    public void A_shadowed_dotted_prefix_falls_through_in_triple_ampersand_and_changed_delimiters()
+    {
+        var payload = Obj(
+            ("a", Obj(("b", "<1>"))),
+            ("items", new List<object> { Obj(("a", Obj(("c", 2L)))) }));
+        Assert.Equal("<1>|<1>|&lt;1&gt;", Render("html", payload, P(),
+            template: "{{#items}}{{{a.b}}}|{{& a.b}}|{{=<% %>=}}<% a.b %><%={{ }}=%>{{/items}}"));
+    }
 }
