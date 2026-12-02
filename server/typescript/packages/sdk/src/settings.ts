@@ -1,0 +1,516 @@
+// Settings: tier 3 of the systems design (ADR-0070, calls 5 and 13).
+//
+// The model says WHAT runs and is kept, in which environment, at which locations. Everything a
+// platform needs beyond that — which platform, which product and version, which size, which
+// secret store — is a setting. Settings live in their own file, `.metaobjects/settings.json`,
+// beside `config.json` and never inside it: only TypeScript reads settings, so no other port's
+// config reader changes (ADR-0070, "Settings live in a separate settings file").
+//
+// A settings file may `extends` another (a shared estate file), and that one may extend a third.
+// The files merge key by key, the extending file winning, so a fleet-wide upgrade is one line in
+// the shared file. On top of the merged file, a value for one node is resolved through the layers
+// below, lowest first; each answer says which layer, and which file, it came from:
+//
+//   1. generator   — the default a generator passes in
+//   2. resourceDefaults.<platform>.<kind>   (resources: product and version)
+//   3. purposes.<purpose>                   (sizes and counts for every environment of that purpose)
+//   4. environments.<environment>.apps|provisions.<node name>   (one environment, one node)
+//
+// Which target a LOCATION means (`placement`) and the file-transport products (`fileTransports`)
+// belong to later changes. This module accepts both blocks so a complete settings file loads, and
+// reads neither: the resolver is told the target by name.
+
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
+import { z } from "zod";
+
+/** The settings file's basename, in the project's `.metaobjects/` directory. */
+export const SETTINGS_FILE = "settings.json";
+
+/** The closed set of environment purposes (ADR-0070, call 4: `environment.stage @purpose`). */
+export const SETTINGS_PURPOSES = ["production", "staging", "test", "development"] as const;
+export type SettingsPurpose = (typeof SETTINGS_PURPOSES)[number];
+
+/** The codes a settings failure carries. Settings are read by TypeScript only, so these are not loader codes. */
+export const SETTINGS_ERROR_CODES = [
+  "ERR_SETTINGS_INVALID",
+  "ERR_SETTINGS_EXTENDS_NOT_FOUND",
+  "ERR_SETTINGS_EXTENDS_CYCLE",
+  "ERR_SETTINGS_UNKNOWN_PLATFORM",
+  "ERR_SETTINGS_UNKNOWN_TARGET",
+  "ERR_SETTINGS_UNKNOWN_STORE",
+] as const;
+export type SettingsErrorCode = (typeof SETTINGS_ERROR_CODES)[number];
+
+export class SettingsError extends Error {
+  readonly code: SettingsErrorCode;
+  constructor(code: SettingsErrorCode, message: string) {
+    super(`${code}: ${message}`);
+    this.code = code;
+    this.name = "SettingsError";
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The schema. Strict wherever the design fixes the keys; open (a catch-all of plain values)
+// where a platform or product names its own (an Amazon `account`, a Railway `project`, an
+// `instanceClass`). A nested object is a typo trap, so open records hold scalars only, except
+// where the design nests one level (a purpose's per-kind block).
+// ---------------------------------------------------------------------------------------------
+
+const Name = z.string().min(1);
+
+/** A plain setting value: what a size, count, flag or identifier can be. */
+const SettingValue = z.union([z.string(), z.number(), z.boolean()]);
+export type SettingValue = z.infer<typeof SettingValue>;
+
+/** A node's settings: a flat record of plain values (`replicas`, `memoryMb`, `instanceClass`). */
+const NodeSettings = z.record(Name, SettingValue);
+
+/**
+ * The schema, built twice. A file in an `extends` chain may leave out what the file it extends
+ * supplies (a project that only moves `version` from "18" to "19"), so each FILE is checked with
+ * the required keys optional; the MERGED document is then checked complete.
+ */
+function settingsSchema(complete: boolean) {
+  // The static type is always the complete one: the layer schema's result is read only for its
+  // `extends`, and everything else is read from the merged document, which is checked complete.
+  const req = <T extends z.ZodType>(s: T): T => (complete ? s : (s.optional() as unknown as T));
+
+  const target = z
+    .object({
+      platform: req(Name),
+      /** ISO 3166 alpha-2 country, or `any` (accepted only for development and test; a later rule checks that). */
+      country: req(Name),
+      region: Name.optional(),
+      /** The platform's name for each failure domain. A target with no zones is one failure domain. */
+      zones: z.record(Name, Name).optional(),
+    })
+    .catchall(z.string());
+
+  const platform = z.object({ emitter: req(Name) }).catchall(z.string());
+
+  const resourceDefault = z.object({ product: req(Name), version: Name.optional() }).catchall(SettingValue);
+
+  /** A purpose block: plain values apply to apps; an object value is one resource kind's block. */
+  const purpose = z.record(Name, z.union([SettingValue, NodeSettings]));
+
+  const address = z.union([Name, z.object({ borrow: Name }).strict()]);
+
+  const environment = z
+    .object({
+      apps: z.record(Name, NodeSettings).optional(),
+      provisions: z.record(Name, NodeSettings).optional(),
+      /** Public host names: one name, or one per jurisdiction. */
+      hosts: z.record(Name, z.union([Name, z.record(Name, Name)])).optional(),
+      /** The address of each API on this environment's address list, or the environment it borrows it from. */
+      addresses: z.record(Name, address).optional(),
+    })
+    .strict();
+
+  const secretStore = z.object({ product: req(Name) }).catchall(z.string());
+
+  const secrets = z
+    .object({
+      stores: req(z.record(Name, secretStore)),
+      /** Which store keeps the credentials generated for each platform. */
+      generated: z.record(Name, Name).optional(),
+      /** Which store keeps adopted keys (issued by someone else, never generated here). */
+      adopted: Name.optional(),
+      /** A store for one target, ahead of its platform's `generated` store. */
+      targets: z.record(Name, Name).optional(),
+    })
+    .strict();
+
+  return z
+    .object({
+      /** Another settings file this one extends: a path relative to this file, or a package specifier. */
+      extends: Name.optional(),
+      targets: z.record(Name, target).optional(),
+      platforms: z.record(Name, platform).optional(),
+      resourceDefaults: z.record(Name, z.record(Name, resourceDefault)).optional(),
+      purposes: z.partialRecord(z.enum(SETTINGS_PURPOSES), purpose).optional(),
+      environments: z.record(Name, environment).optional(),
+      secrets: secrets.optional(),
+      /** Read by the placement change, not by this module. Accepted so a complete file loads. */
+      placement: z.array(z.unknown()).optional(),
+      /** Read by the file-transport change, not by this module. Accepted so a complete file loads. */
+      fileTransports: z.record(Name, z.unknown()).optional(),
+    })
+    .strict();
+}
+
+/** The merged settings: every required key present. */
+export const SettingsFileSchema = settingsSchema(true);
+/** One file of an `extends` chain: what the file it extends supplies may be left out. */
+const SettingsLayerSchema = settingsSchema(false);
+
+type TargetSettings = NonNullable<SettingsFile["targets"]>[string];
+type PlatformSettings = NonNullable<SettingsFile["platforms"]>[string];
+type SecretStoreSettings = NonNullable<SettingsFile["secrets"]>["stores"][string];
+
+export type SettingsFile = z.infer<typeof SettingsFileSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Loading and merging.
+// ---------------------------------------------------------------------------------------------
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+type JsonObject = { [key: string]: Json };
+
+/** For every leaf of the merged document, the file that wrote it. Keyed by the JSON path joined with NUL. */
+type Origins = Map<string, string>;
+
+/** A settings file and everything it extends, merged, with the file each value came from. */
+export interface Settings {
+  /** The merged document. */
+  readonly data: SettingsFile;
+  /** The files read, the project file first, then each file it extends in turn. */
+  readonly files: readonly string[];
+  /** The file that wrote the value at `path` (a key path into {@link data}), or undefined. */
+  originOf(path: readonly string[]): string | undefined;
+}
+
+function isPlainObject(v: unknown): v is JsonObject {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+const pathKey = (path: readonly string[]): string => path.join("\u0000");
+
+/** Record `file` as the origin of every leaf under `value` at `path`. Arrays are leaves: they replace, never merge. */
+function markOrigins(value: Json, path: string[], file: string, origins: Origins): void {
+  if (isPlainObject(value)) {
+    for (const [k, v] of Object.entries(value)) markOrigins(v, [...path, k], file, origins);
+  } else {
+    origins.set(pathKey(path), file);
+  }
+}
+
+/** Merge `over` onto `base`: objects merge key by key, anything else in `over` replaces. */
+function mergeInto(base: JsonObject, over: JsonObject, path: string[], file: string, origins: Origins): JsonObject {
+  const out: JsonObject = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    const here = [...path, k];
+    const prior = out[k];
+    if (isPlainObject(prior) && isPlainObject(v)) {
+      out[k] = mergeInto(prior, v, here, file, origins);
+    } else {
+      // Whatever `over` replaces, its old leaves no longer exist.
+      for (const key of [...origins.keys()]) {
+        if (key === pathKey(here) || key.startsWith(pathKey(here) + "\u0000")) origins.delete(key);
+      }
+      out[k] = v;
+      markOrigins(v, here, file, origins);
+    }
+  }
+  return out;
+}
+
+function describeIssues(file: string, error: z.ZodError): string {
+  const lines = error.issues.map((issue) => {
+    const at = issue.path.map(String).join(".");
+    return `  ${at === "" ? "(top level)" : at}: ${issue.message}`;
+  });
+  return [`${file} is not a valid MetaObjects settings file:`, ...lines].join("\n");
+}
+
+async function readSettingsDocument(file: string): Promise<z.infer<typeof SettingsLayerSchema> & JsonObject> {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(await readFile(file, "utf8"));
+  } catch (err) {
+    throw new SettingsError("ERR_SETTINGS_INVALID", `${file} could not be read as JSON: ${(err as Error).message}`);
+  }
+  const result = SettingsLayerSchema.safeParse(doc);
+  if (!result.success) throw new SettingsError("ERR_SETTINGS_INVALID", describeIssues(file, result.error));
+  return doc as z.infer<typeof SettingsLayerSchema> & JsonObject;
+}
+
+/**
+ * Where an `extends` value points: a path relative to the extending file, or a package specifier.
+ * The package form is how a project reaches an estate's shared settings kept in another repository,
+ * as tsconfig's `extends` does.
+ */
+function resolveExtends(spec: string, fromFile: string): string {
+  if (spec.startsWith(".") || isAbsolute(spec)) {
+    const target = resolvePath(dirname(fromFile), spec);
+    if (!existsSync(target)) {
+      throw new SettingsError("ERR_SETTINGS_EXTENDS_NOT_FOUND", `${fromFile} extends "${spec}", and ${target} does not exist.`);
+    }
+    return target;
+  }
+  try {
+    return createRequire(fromFile).resolve(spec);
+  } catch {
+    throw new SettingsError(
+      "ERR_SETTINGS_EXTENDS_NOT_FOUND",
+      `${fromFile} extends "${spec}", which is neither a relative path nor a package this project can resolve.`,
+    );
+  }
+}
+
+/**
+ * Read one settings file and everything it extends, and merge them: the file named here wins over
+ * the file it extends, key by key. Then check that the names the merged file uses exist in it:
+ * every target's platform is declared under `platforms`, and every store `secrets` names is
+ * declared under `secrets.stores`.
+ */
+export async function loadSettingsFile(file: string): Promise<Settings> {
+  const chain: { file: string; doc: z.infer<typeof SettingsLayerSchema> & JsonObject }[] = [];
+  let current = resolvePath(file);
+  for (;;) {
+    if (chain.some((c) => c.file === current)) {
+      const cycle = [...chain.map((c) => c.file), current].join(" -> ");
+      throw new SettingsError("ERR_SETTINGS_EXTENDS_CYCLE", `settings files extend each other in a cycle: ${cycle}`);
+    }
+    const doc = await readSettingsDocument(current);
+    chain.push({ file: current, doc });
+    if (doc.extends === undefined) break;
+    current = resolveExtends(doc.extends, current);
+  }
+
+  const origins: Origins = new Map();
+  let merged: JsonObject = {};
+  // The most distant file first, so each nearer file overrides it.
+  for (const { file: f, doc } of [...chain].reverse()) {
+    const { extends: _extends, ...rest } = doc;
+    merged = mergeInto(merged, rest as JsonObject, [], f, origins);
+  }
+
+  const complete = SettingsFileSchema.safeParse(merged);
+  if (!complete.success) {
+    const names = chain.map((c) => c.file).join(", which extends ");
+    throw new SettingsError("ERR_SETTINGS_INVALID", describeIssues(`the merged settings of ${names}`, complete.error));
+  }
+  const data = complete.data;
+  checkNames(data, chain[0]!.file);
+  return {
+    data,
+    files: chain.map((c) => c.file),
+    originOf: (path) => origins.get(pathKey(path)),
+  };
+}
+
+/**
+ * Read the project's settings, `<metaRoot>/settings.json`. A project with no settings file has no
+ * settings, and that is not an error: nothing in the model needs one until it deploys.
+ */
+export async function loadSettings(metaRoot: string): Promise<Settings | undefined> {
+  const file = join(metaRoot, SETTINGS_FILE);
+  if (!existsSync(file)) return undefined;
+  return loadSettingsFile(file);
+}
+
+/** The value `record` itself holds under `key`; never one inherited from Object.prototype. */
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function checkNames(data: SettingsFile, file: string): void {
+  const platformNames: [string, string][] = [
+    ...Object.entries(data.targets ?? {}).map(([t, target]): [string, string] => [`target "${t}" is on platform`, target.platform]),
+    ...Object.keys(data.resourceDefaults ?? {}).map((p): [string, string] => ["resourceDefaults names platform", p]),
+    ...Object.keys(data.secrets?.generated ?? {}).map((p): [string, string] => ["secrets.generated names platform", p]),
+  ];
+  for (const [where, platform] of platformNames) {
+    if (own(data.platforms, platform) === undefined) {
+      throw new SettingsError("ERR_SETTINGS_UNKNOWN_PLATFORM", `${file}: ${where} "${platform}", which "platforms" does not declare.`);
+    }
+  }
+  const secrets = data.secrets;
+  if (secrets === undefined) return;
+  const stores = secrets.stores;
+  const named: [string, string][] = [
+    ...Object.entries(secrets.generated ?? {}).map(([p, s]): [string, string] => [`secrets.generated.${p}`, s]),
+    ...Object.entries(secrets.targets ?? {}).map(([t, s]): [string, string] => [`secrets.targets.${t}`, s]),
+    ...(secrets.adopted === undefined ? [] : [["secrets.adopted", secrets.adopted] as [string, string]]),
+  ];
+  for (const [where, store] of named) {
+    if (own(stores, store) === undefined) {
+      throw new SettingsError("ERR_SETTINGS_UNKNOWN_STORE", `${file}: ${where} names store "${store}", which secrets.stores does not declare.`);
+    }
+  }
+  for (const target of Object.keys(secrets.targets ?? {})) {
+    if (own(data.targets, target) === undefined) {
+      throw new SettingsError("ERR_SETTINGS_UNKNOWN_TARGET", `${file}: secrets.targets names target "${target}", which "targets" does not declare.`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The resolver: which target, product, size and store for one node, and from which layer.
+// ---------------------------------------------------------------------------------------------
+
+/** The layer a resolved value came from, lowest first. */
+export const SETTINGS_LAYERS = ["generator", "resourceDefaults", "purpose", "environment"] as const;
+export type SettingsLayer = (typeof SETTINGS_LAYERS)[number];
+
+/** One resolved value, the layer that supplied it and, unless it is the generator's, the file that wrote it. */
+export interface Resolved<T = SettingValue> {
+  readonly value: T;
+  readonly layer: SettingsLayer;
+  /** The settings file, or undefined for a generator default. */
+  readonly file: string | undefined;
+  /** The key path in the merged settings, or undefined for a generator default. */
+  readonly path: readonly string[] | undefined;
+}
+
+export interface ResolvedTarget {
+  readonly name: string;
+  readonly platform: string;
+  readonly target: TargetSettings;
+  readonly platformSettings: PlatformSettings;
+  readonly file: string | undefined;
+}
+
+/** Which environment a node is resolved for: its name, and the purpose its `environment.stage` declares. */
+export interface EnvironmentRef {
+  readonly name: string;
+  readonly purpose: SettingsPurpose;
+}
+
+function layerValues(
+  out: Map<string, Resolved>,
+  values: Record<string, unknown> | undefined,
+  layer: SettingsLayer,
+  settings: Settings,
+  path: readonly string[],
+  include: (value: unknown) => value is SettingValue,
+): void {
+  if (values === undefined) return;
+  for (const [key, value] of Object.entries(values)) {
+    if (!include(value)) continue;
+    const at = [...path, key];
+    out.set(key, { value, layer, file: settings.originOf(at), path: at });
+  }
+}
+
+const isSettingValue = (v: unknown): v is SettingValue =>
+  typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+
+function generatorLayer(defaults: Readonly<Record<string, SettingValue>> | undefined): Map<string, Resolved> {
+  const out = new Map<string, Resolved>();
+  for (const [key, value] of Object.entries(defaults ?? {})) {
+    out.set(key, { value, layer: "generator", file: undefined, path: undefined });
+  }
+  return out;
+}
+
+/** The target a node is placed on, with its platform's settings. Throws when either is not declared. */
+export function resolveTarget(settings: Settings, targetName: string): ResolvedTarget {
+  const target = own(settings.data.targets, targetName);
+  if (target === undefined) {
+    throw new SettingsError("ERR_SETTINGS_UNKNOWN_TARGET", `no target "${targetName}" in ${settings.files[0]}.`);
+  }
+  const platformSettings = own(settings.data.platforms, target.platform);
+  if (platformSettings === undefined) {
+    // loadSettingsFile already refused this; reachable only for a hand-built Settings.
+    throw new SettingsError("ERR_SETTINGS_UNKNOWN_PLATFORM", `target "${targetName}" names platform "${target.platform}", which is not declared.`);
+  }
+  return {
+    name: targetName,
+    platform: target.platform,
+    target,
+    platformSettings,
+    file: settings.originOf(["targets", targetName, "platform"]),
+  };
+}
+
+export interface ResolveResourceInput {
+  /** The resource kind: the subtype of the `resource` node (`rdb`, `keyValue`, `objectStore`, ...). */
+  readonly kind: string;
+  /** The target the resource is placed on, by name. */
+  readonly target: string;
+  readonly environment?: EnvironmentRef;
+  /** The `provision.resource` node's name, for the environment layer. */
+  readonly provision?: string;
+  /** What the generator writes when no setting says otherwise. */
+  readonly generatorDefaults?: Readonly<Record<string, SettingValue>>;
+}
+
+export interface ResolvedResource {
+  readonly target: ResolvedTarget;
+  /** Every resolved value by key: `product`, `version`, and the sizes (`instanceClass`, `backupDays`, ...). */
+  readonly values: ReadonlyMap<string, Resolved>;
+}
+
+/**
+ * The product, version and sizes of one resource on one target: the generator's defaults, then
+ * `resourceDefaults.<platform>.<kind>`, then the environment purpose's `<kind>` block, then
+ * `environments.<name>.provisions.<provision>`. Each value says which layer and file supplied it.
+ */
+export function resolveResource(settings: Settings, input: ResolveResourceInput): ResolvedResource {
+  const target = resolveTarget(settings, input.target);
+  const values = generatorLayer(input.generatorDefaults);
+  const d = settings.data;
+  layerValues(values, own(own(d.resourceDefaults, target.platform), input.kind), "resourceDefaults", settings,
+    ["resourceDefaults", target.platform, input.kind], isSettingValue);
+  if (input.environment !== undefined) {
+    const { name, purpose } = input.environment;
+    const block = own(own(d.purposes, purpose), input.kind);
+    if (isPlainObject(block)) {
+      layerValues(values, block, "purpose", settings, ["purposes", purpose, input.kind], isSettingValue);
+    }
+    if (input.provision !== undefined) {
+      layerValues(values, own(own(d.environments, name)?.provisions, input.provision), "environment", settings,
+        ["environments", name, "provisions", input.provision], isSettingValue);
+    }
+  }
+  return { target, values };
+}
+
+export interface ResolveAppInput {
+  /** The app's canonical name (`pkg::System.app`), as the settings key it. */
+  readonly app: string;
+  readonly environment?: EnvironmentRef;
+  readonly generatorDefaults?: Readonly<Record<string, SettingValue>>;
+}
+
+/**
+ * The sizes, counts and tag of one app: the generator's defaults, then the plain values of the
+ * environment purpose's block (`replicas`), then `environments.<name>.apps.<app>`.
+ */
+export function resolveApp(settings: Settings, input: ResolveAppInput): ReadonlyMap<string, Resolved> {
+  const values = generatorLayer(input.generatorDefaults);
+  if (input.environment !== undefined) {
+    const { name, purpose } = input.environment;
+    layerValues(values, own(settings.data.purposes, purpose), "purpose", settings, ["purposes", purpose], isSettingValue);
+    layerValues(values, own(own(settings.data.environments, name)?.apps, input.app), "environment", settings,
+      ["environments", name, "apps", input.app], isSettingValue);
+  }
+  return values;
+}
+
+export interface ResolvedStore {
+  readonly name: string;
+  readonly store: SecretStoreSettings;
+  /** The key path that chose the store: `secrets.targets.<t>`, `secrets.generated.<platform>` or `secrets.adopted`. */
+  readonly chosenBy: readonly string[];
+  readonly file: string | undefined;
+}
+
+/**
+ * The store that keeps credentials generated for anything on `targetName`: the target's own store
+ * (`secrets.targets`) if it has one, else its platform's (`secrets.generated`). Undefined when the
+ * settings name neither.
+ */
+export function resolveGeneratedStore(settings: Settings, targetName: string): ResolvedStore | undefined {
+  const target = resolveTarget(settings, targetName);
+  const secrets = settings.data.secrets;
+  if (secrets === undefined) return undefined;
+  const byTarget = own(secrets.targets, targetName);
+  const chosenBy = byTarget !== undefined ? ["secrets", "targets", targetName] : ["secrets", "generated", target.platform];
+  const name = byTarget ?? own(secrets.generated, target.platform);
+  if (name === undefined) return undefined;
+  return { name, store: secrets.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
+}
+
+/** The store that keeps adopted keys, or undefined when the settings name none. */
+export function resolveAdoptedStore(settings: Settings): ResolvedStore | undefined {
+  const secrets = settings.data.secrets;
+  if (secrets?.adopted === undefined) return undefined;
+  const chosenBy = ["secrets", "adopted"];
+  return { name: secrets.adopted, store: secrets.stores[secrets.adopted]!, chosenBy, file: settings.originOf(chosenBy) };
+}

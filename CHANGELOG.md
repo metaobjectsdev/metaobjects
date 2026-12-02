@@ -10,10 +10,28 @@ here.**
 
 ## [Unreleased]
 
-## [1.3.0] — unreleased
+- **C# and Rust render dotted names, a list's `length` and `0` as TypeScript does.** C# resolves a
+  dotted name whole against each context, innermost outward, so a context holding only the first
+  segment no longer hides an outer match (`render-shadowed-dotted-prefix`). The Rust
+  `metaobjects-render` crate now renders with its own Mustache engine in place of `mustache-ng`:
+  the same whole-path lookup, a list's `length` as a number, and `0` falsy for a section while it
+  still prints as `0` (`render-list-length`, `render-zero-falsiness`). Both render-conformance
+  drift ledgers are empty. A Rust template that printed a list or an object now writes it as
+  JavaScript does (`1,2` / `[object Object]`) instead of nothing, and the U+FDD0 / U+FDD1
+  characters are no longer refused.
+
+## [1.3.0] — 2026-12-01
 
 
 _npm `1.3.0` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+
+- **Pre-release candidates publish the four Rust crates.** `bun run prerelease:publish --only rust`
+  (alias `cargo`, and part of `--only all`) publishes `metaobjects`, `metaobjects-render`,
+  `metaobjects-codegen` and `metaobjects-cli` to the private registry's Cargo index in dependency
+  order, so the sibling-crate publish path is proven before the crates.io cut. Sibling dependencies
+  are pinned to the private registry for the publish and restored afterwards. A Rust consumer adds
+  the registry in `.cargo/config.toml` (see `docs/features/prerelease.md`, "Rust"); candidates
+  before `1.3.0-rc.6` still pin a commit.
 
 **New metamodel vocabulary, experimental: `api.*`, `operation.*`, `binding.*` and `transition.*`
 (ADR-0066).** It is additive: nothing that loaded before stops loading. This vocabulary ships in
