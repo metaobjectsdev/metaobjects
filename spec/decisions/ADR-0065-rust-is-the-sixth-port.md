@@ -387,3 +387,24 @@ to infer it.
    with a lifecycle and a policy. The `rust` lane checks its committed generated crates with a
    forced `verify` and runs its HTTP test. It stands in for an adopter estate until one runs the
    Rust port; it is not one, and G3d (ADR-0035 Amendment 3) is not met by it.
+
+## Amendment 8: the render engine is the crate's own (2026-12-02)
+
+Decision 2 says `metaobjects-render` renders "over the `mustache-ng` crate". It no longer does. The
+crate renders with its own Mustache engine, `server/rust/metaobjects-render/src/mustache.rs`, and
+depends on no Mustache crate. The `mustache-ng` dependency is gone; `mustache.rs` is the only
+engine in the crate.
+
+Why the crate owns the engine: cross-port render parity with the TypeScript reference, which is the
+render output of record. `mustache-ng`'s lookup, its text-only number data model and its truthiness
+could not match TypeScript on three points, and the render conformance ledger carried each one as a
+difference:
+
+- dotted-name lookup: a dotted name is tried whole against each context before it is split, as the
+  TypeScript renderer does (`{{#items.0}}`, `{{a.b}}` where `a.b` is a key);
+- zero falsiness: a numeric `0` is falsy in a section, as in TypeScript, where `mustache-ng` received
+  numbers as text and treated `0` as truthy;
+- a list's `length`, readable from a dotted path.
+
+Decision 2's layout is otherwise unchanged. The `render-shadowed-dotted-prefix`, `render-list-length`
+and `render-zero-falsiness` fixtures run in Rust without a ledger entry (`docs/CONFORMANCE.md`).
