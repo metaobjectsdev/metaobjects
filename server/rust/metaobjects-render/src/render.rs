@@ -7,7 +7,8 @@
 //! which fails rather than truncates.
 //!
 //! Expanding partials first gives the same whitespace in every port and keeps cycle
-//! detection here. Set-delimiter tags are refused, as the Python and C# renderers refuse them.
+//! detection here. Set-delimiter tags are refused, as the Python renderer refuses them (the C#
+//! renderer refuses them only in a template that also uses partials).
 
 use std::collections::HashMap;
 use std::fmt;
