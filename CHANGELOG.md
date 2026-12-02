@@ -779,18 +779,6 @@ there is described in full here. This list is where to start.
 
 ### Added
 
-- **Every public name a release removes is in its upgrade list, and a candidate carries that
-  list.** In 1.3.0 five estates followed this CHANGELOG and hit removed names it did not give, and
-  one read a stale copy because the candidate's packages carried none. A new check,
-  `scripts/check-export-surface.mjs`, lists each port's public names (TypeScript package entries,
-  Python modules, Java and Kotlin classes and their public and protected members, C# types and
-  members), compares them with what the last release published (`scripts/export-surface/baseline/`),
-  and fails until every removed one is named in the "Upgrading from" list. It runs in each port's
-  lane of `scripts/ci-local.sh` and before a pre-release candidate publishes anything; its first
-  run added 31 names to the 1.3.0 list below. Each npm and NuGet package of a candidate now
-  carries `CHANGELOG.md`: the unreleased sections and a link to the released history. A PyPI,
-  Maven or Cargo candidate is read at its commit in `tools/prerelease/candidates.md`.
-
 - **`WARN_DERIVED_COMMAND_BYPASSES_DECLARED` in every port's rules gate.** Under
   `rules.lifecycle.commands: all`, a transition a declared command claims also gets a derived
   command, which makes the same transition without running the declared command's body and asks
@@ -1006,10 +994,9 @@ there is described in full here. This list is where to start.
   `DurationWire`, `DecimalRangeEndpointFilter`, `ReportExportHttp` and `SerializerKeys` moved from
   `MetaObjects.Codegen` (namespace `MetaObjects.Codegen.Runtime`) to the new `MetaObjects.AspNetCore`
   package (namespace `MetaObjects.AspNetCore`), which depends on ASP.NET Core and EF Core and on no
-  MetaObjects package. `MetaObjects.Codegen` drops its EF Core and ASP.NET Core references, so the
-  tool no longer carries EF Core (14 DLLs to 8; the two that are new are the C# parser
-  `dotnet meta gen` and `verify` check generated output with, under Fixed), and the first restore
-  of a `codegen/` project no longer pulls EF Core's 11 packages. `ExtractObject` and `M2MResolver` stay in `MetaObjects.Codegen` under
+  MetaObjects package. `MetaObjects.Codegen` drops its EF Core and ASP.NET Core references: the tool
+  installs about 42% smaller (14 DLLs to 6), and the first restore of a `codegen/` project no longer
+  pulls EF Core's 11 packages. `ExtractObject` and `M2MResolver` stay in `MetaObjects.Codegen` under
   `MetaObjects.Codegen.Runtime`. The packaged routes generator now writes `using MetaObjects.AspNetCore;`,
   so the next `dotnet meta gen` moves that line in every generated routes file. `dotnet meta gen` and
   `dotnet meta verify` warn when a generated file imports `MetaObjects.AspNetCore` and the project

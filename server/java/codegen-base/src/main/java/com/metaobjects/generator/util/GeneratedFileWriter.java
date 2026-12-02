@@ -705,12 +705,10 @@ public final class GeneratedFileWriter {
         return checks;
     }
 
-    private static final String NL = System.lineSeparator();
-
     private static String syntaxMessage(List<String> failures) {
         return "ERR_GEN_SYNTAX: generated output does not parse, so nothing was written for "
-            + failures.size() + " file(s). A generator emitted source its language's parser rejects:" + NL + "  "
-            + String.join(NL + "  ", failures);
+            + failures.size() + " file(s). A generator emitted source its language's parser rejects: "
+            + String.join("; ", failures);
     }
 
     /**

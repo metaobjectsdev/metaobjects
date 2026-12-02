@@ -44,6 +44,7 @@ const HERE = join(ROOT, "scripts", "export-surface");
 export const PORTS = ["ts", "python", "jvm", "csharp"];
 
 /** Entry separator per port, for "an enclosing entry names this one". */
+/** @type {Record<string, string>} */
 const SEP = { ts: "/", python: ".", jvm: ".", csharp: "." };
 
 // ── upgrade text ─────────────────────────────────────────────────────────────────────
@@ -62,8 +63,10 @@ export function upgradeBullets(changelog, release, fragments = []) {
   const lines = changelog.split("\n");
   const stop = lines.findIndex((l) => l.startsWith(`## [${release}]`));
   if (stop === -1) throw new Error(`CHANGELOG.md has no '## [${release}]' section; the baseline names a release it does not record`);
+  /** @type {string[]} */
   const bullets = [];
   let inUpgrading = false;
+  /** @type {string[] | undefined} */
   let current;
   const flush = () => { if (current !== undefined) bullets.push(current.join("\n")); current = undefined; };
   for (const line of lines.slice(0, stop)) {
@@ -85,23 +88,25 @@ export function upgradeBullets(changelog, release, fragments = []) {
   return bullets;
 }
 
-/** Inline code spans and fenced code blocks of a text. */
+/** Inline code spans and fenced code blocks of a text. @param {string} text @returns {string[]} */
 function codeSpans(text) {
+  /** @type {string[]} */
   const spans = [];
-  for (const m of text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) spans.push(m[1]);
+  for (const m of text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) spans.push(m[1] ?? "");
   const withoutFences = text.replace(/```[^\n]*\n[\s\S]*?```/g, "");
-  for (const m of withoutFences.matchAll(/`([^`\n]+)`/g)) spans.push(m[1]);
+  for (const m of withoutFences.matchAll(/`([^`\n]+)`/g)) spans.push(m[1] ?? "");
   return spans;
 }
 
 const IDENT = /[A-Za-z_$][A-Za-z0-9_$]*/g;
-const tokens = (s) => new Set(s.match(IDENT) ?? []);
+const tokens = (/** @type {string} */ s) => new Set(s.match(IDENT) ?? []);
 
-/** True when `needle` occurs in `hay` not glued to more identifier or path characters. */
+/** True when `needle` occurs in `hay` not glued to more identifier or path characters.
+ * @param {string} hay @param {string} needle */
 function containsWhole(hay, needle) {
   let at = hay.indexOf(needle);
   while (at !== -1) {
-    const before = at === 0 ? "" : hay[at - 1];
+    const before = at === 0 ? "" : hay[at - 1] ?? "";
     const after = hay[at + needle.length] ?? "";
     if (!/[A-Za-z0-9_$@/.-]/.test(before) && !/[A-Za-z0-9_$]/.test(after)) return true;
     at = hay.indexOf(needle, at + 1);
@@ -114,15 +119,16 @@ function containsWhole(hay, needle) {
  * (`apidocs.builder`), the npm package or entry without its scope (`codegen-ts/engine`), and for
  * a JVM or C# type its simple name. An enclosing entry that still exists does not name a removed
  * one inside it; an enclosing entry removed too is reported in its place (see compareSurface).
+ * @param {string} port @param {string} entry @returns {string[]}
  */
 export function entrySpellings(port, entry) {
-  const sep = SEP[port];
+  const sep = SEP[port] ?? ".";
   const out = new Set([entry]);
   const unscoped = port === "ts" ? entry.replace(/^@[^/]+\//, "") : entry;
   out.add(unscoped);
   const parts = unscoped.split(sep);
   for (let i = 2; i < parts.length; i++) out.add(parts.slice(parts.length - i).join(sep));
-  if (port === "jvm" || port === "csharp") out.add(parts[parts.length - 1]);
+  if (port === "jvm" || port === "csharp") out.add(parts[parts.length - 1] ?? entry);
   return [...out];
 }
 
@@ -133,18 +139,18 @@ export function entrySpellings(port, entry) {
  * @param {{ entries: Record<string, string[]>, unimportable?: Record<string, string> }} live
  * @param {string[]} bullets from upgradeBullets
  * @param {{ port: string, entry: string, name?: string, reason: string }[]} allowlist
- * @returns {{ unnamed: { entry: string, name?: string }[], removed: number, staleAllow: object[], unlisted: string[] }}
+ * @returns {{ unnamed: { entry: string, name?: string }[], removed: number, staleAllow: { entry: string, name?: string }[], unlisted: string[] }}
  */
 export function compareSurface(port, baseline, live, bullets, allowlist = []) {
   const spansPerBullet = bullets.map(codeSpans);
   const allSpans = spansPerBullet.flat();
   const allTokens = new Set(allSpans.flatMap((s) => [...tokens(s)]));
   const typed = port === "jvm" || port === "csharp";
-  const entryNamed = (entry) => {
+  const entryNamed = (/** @type {string} */ entry) => {
     const spellings = entrySpellings(port, entry);
     return allSpans.some((span) => spellings.some((s) => containsWhole(span, s)));
   };
-  const memberNamed = (entry, name) => {
+  const memberNamed = (/** @type {string} */ entry, /** @type {string} */ name) => {
     if (!typed) return allTokens.has(name);
     const simple = entry.slice(entry.lastIndexOf(".") + 1);
     return spansPerBullet.some((spans) => {
@@ -154,10 +160,11 @@ export function compareSurface(port, baseline, live, bullets, allowlist = []) {
   };
 
   const removedEntries = Object.keys(baseline.entries).filter((e) => !(e in live.entries) && !(e in (live.unimportable ?? {})));
-  const sep = SEP[port];
+  const sep = SEP[port] ?? ".";
   // A removed entry inside another removed entry (a nested class, a module of a removed package)
   // is covered by naming the outer one.
   const topRemoved = removedEntries.filter((e) => !removedEntries.some((o) => o !== e && e.startsWith(o + sep)));
+  /** @type {{ entry: string, name?: string }[]} */
   const removals = topRemoved.map((entry) => ({ entry }));
   for (const [entry, names] of Object.entries(baseline.entries)) {
     if (!(entry in live.entries)) continue;
@@ -179,7 +186,8 @@ export function compareSurface(port, baseline, live, bullets, allowlist = []) {
 
 // ── allowlist ────────────────────────────────────────────────────────────────────────
 
-/** Allowlist rows, each with a written reason. */
+/** Allowlist rows, each with a written reason.
+ * @param {string} path @returns {{ port: string, entry: string, name?: string, reason: string }[]} */
 export function readAllowlist(path) {
   if (!existsSync(path)) return [];
   const rows = JSON.parse(readFileSync(path, "utf8"));
@@ -197,13 +205,13 @@ export function readAllowlist(path) {
 
 // ── live listers ─────────────────────────────────────────────────────────────────────
 
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"], ...opts });
+const run = (/** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {import("node:child_process").ExecFileSyncOptions} */ opts = {}) => /** @type {string} */ ( execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"], ...opts }));
 
 /** The Java reactor's modules: what Maven Central gets, each as `metaobjects-<module>`. */
 export const JVM_MODULES = (() => {
   const pom = readFileSync(join(ROOT, "server/java/pom.xml"), "utf8");
   const block = pom.match(/<modules>([\s\S]*?)<\/modules>/)?.[1] ?? "";
-  return [...block.matchAll(/<module>([^<]+)<\/module>/g)].map((m) => m[1].trim());
+  return [...block.matchAll(/<module>([^<]+)<\/module>/g)].map((m) => String(m[1]).trim());
 })();
 /** Each module's Maven artifact. */
 export const JVM_ARTIFACTS = JVM_MODULES.map((m) => `metaobjects-${m}`);
@@ -215,17 +223,18 @@ export const CSHARP_LIBRARIES = readdirSync(join(ROOT, "server/csharp"), { withF
   .filter((n) => !/<IsPackable>\s*false|<PackAsTool>\s*true/i.test(readFileSync(join(ROOT, "server/csharp", n, `${n}.csproj`), "utf8")))
   .sort();
 
-/** The built assembly for a C# library: the newest of its Release and Debug outputs. */
+/** The built assembly for a C# library: the newest of its Release and Debug outputs. @param {string} name */
 function csharpAssembly(name) {
   const found = ["Release", "Debug"].map((c) => join(ROOT, "server/csharp", name, "bin", c, "net8.0", `${name}.dll`)).filter(existsSync);
   if (!found.length) throw new Error(`no built ${name}.dll under server/csharp/${name}/bin: build the C# port first (dotnet build server/csharp/MetaObjects.sln)`);
-  return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+  return /** @type {string} */ (found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]);
 }
 
 /**
  * Builds what a port's listing reads, for `--build`: the C# library assemblies (Release), or the
  * Java reactor's classes (`mvn compile`, into the given local repository: never the user's ~/.m2).
  * TypeScript and Python are listed from source and need no build.
+ * @param {string} port @param {{ m2?: string | undefined }} [opts]
  */
 export function buildPort(port, { m2 } = {}) {
   if (port === "csharp") {
@@ -240,17 +249,24 @@ export function buildPort(port, { m2 } = {}) {
   }
 }
 
+/**
+ * This tree's surface for a port.
+ * @param {string} port
+ * @returns {Promise<{ entries: Record<string, string[]>, unimportable?: Record<string, string> }>}
+ */
 export async function liveSurface(port) {
   if (port === "ts") {
     const { publishSet } = await import(pathToFileURL(join(ROOT, "scripts", "publish-set.mjs")).href);
-    const dirs = publishSet().set.map((p) => join(ROOT, p.dir));
+    const dirs = publishSet().set.map((/** @type {{ dir: string }} */ p) => join(ROOT, p.dir));
     return JSON.parse(run("bun", [join(HERE, "list-ts.mjs"), "--condition", "bun", "--dirs", dirs.join(",")]));
   }
   if (port === "python") {
     return JSON.parse(run("uv", ["run", "--quiet", "python", "-I", join(HERE, "list_python.py")], { cwd: join(ROOT, "server/python") }));
   }
   if (port === "jvm") {
-    const dirs = JVM_MODULES.map((m) => join(ROOT, "server/java", m, "target", "classes"));
+    // A module with no main sources (spring-boot-starter: a dependency bundle) compiles no classes.
+    const dirs = JVM_MODULES.filter((m) => existsSync(join(ROOT, "server/java", m, "src", "main")))
+      .map((m) => join(ROOT, "server/java", m, "target", "classes"));
     const missing = dirs.filter((d) => !existsSync(d));
     if (missing.length) throw new Error(`no compiled classes in ${missing.map((d) => d.slice(ROOT.length + 1)).join(", ")}: build the Java reactor first (mvn -f server/java/pom.xml compile)`);
     return listJvmSurface(dirs);
@@ -264,16 +280,18 @@ export async function liveSurface(port) {
 
 // ── CLI ──────────────────────────────────────────────────────────────────────────────
 
-const baselinePath = (port) => join(HERE, "baseline", `${port}.json`);
+const baselinePath = (/** @type {string} */ port) => join(HERE, "baseline", `${port}.json`);
 
-/** A baseline file's text: entries in code-point order, so a re-recording diffs by content only. */
+/** A baseline file's text: entries in code-point order, so a re-recording diffs by content only.
+ * @param {{ release: string, source: string, entries: Record<string, string[]> }} baseline */
 export function baselineJson({ release, source, entries }) {
-  const sorted = Object.fromEntries(Object.keys(entries).sort().map((k) => [k, [...entries[k]].sort()]));
+  const sorted = Object.fromEntries(Object.keys(entries).sort().map((k) => [k, [...(entries[k] ?? [])].sort()]));
   return JSON.stringify({ release, source, entries: sorted }, null, 1) + "\n";
 }
 
+/** @param {string[]} argv */
 async function main(argv) {
-  const flag = (n) => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
+  const flag = (/** @type {string} */ n) => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
   const ports = (flag("port") ?? PORTS.join(",")).split(",").map((s) => s.trim()).filter(Boolean);
   const bad = ports.filter((p) => !PORTS.includes(p));
   if (bad.length) { console.error(`check-export-surface: unknown port ${bad.join(",")} (expected ${PORTS.join("|")})`); return 2; }
@@ -300,7 +318,7 @@ async function main(argv) {
     const bullets = upgradeBullets(changelog, baseline.release, fragments);
     const { unnamed, removed, staleAllow, unlisted } = compareSurface(port, baseline, live, bullets, allowlist);
     const problems = [];
-    for (const e of unlisted) problems.push(`  ${e}: could not be listed (${live.unimportable[e]}), so its removals cannot be checked`);
+    for (const e of unlisted) problems.push(`  ${e}: could not be listed (${live.unimportable?.[e]}), so its removals cannot be checked`);
     for (const r of unnamed) problems.push(r.name === undefined ? `  ${r.entry}  (the whole entry is gone)` : `  ${r.entry}: ${r.name}`);
     for (const a of staleAllow) problems.push(`  allowlist row matches no removal, delete it: ${a.entry}${a.name ? ` ${a.name}` : ""}`);
     if (problems.length) {

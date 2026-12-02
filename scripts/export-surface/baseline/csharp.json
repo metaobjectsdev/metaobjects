@@ -1,6 +1,6 @@
 {
- "release": "1.2.3",
- "source": "the NuGet packages published as 1.2.3, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.0",
+ "source": "the NuGet packages published as 1.3.0, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "MetaObjects.AgentContext.AgentContextScaffold": [
    "AgentContextStaleness",
@@ -21,6 +21,344 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.AspNetCore.ConstraintErrors": [
+   "Classify"
+  ],
+  "MetaObjects.AspNetCore.ConstraintFailure": [
+   "Constraint",
+   "ConstraintFailure",
+   "Deconstruct",
+   "Equals",
+   "Error",
+   "GetHashCode",
+   "Kind",
+   "Status",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.ConstraintKind": [
+   "Check",
+   "ForeignKey",
+   "NotNull",
+   "Unique"
+  ],
+  "MetaObjects.AspNetCore.DecimalRangeEndpointFilter": [
+   "DecimalRangeEndpointFilter",
+   "ErrorCode",
+   "InvokeAsync",
+   "IsDecimalOverflow"
+  ],
+  "MetaObjects.AspNetCore.DecimalWire": [
+   "Fits",
+   "FitsDeclared",
+   "Format",
+   "FormatDouble15",
+   "FromDouble15",
+   "TryParse",
+   "TryParseElement"
+  ],
+  "MetaObjects.AspNetCore.DecimalWire.DecimalJsonConverter": [
+   "DecimalJsonConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.DecimalWire.DecimalListJsonConverter": [
+   "DecimalListJsonConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.DecimalWire.DeclaredAttribute": [
+   "Accepts",
+   "CreateConverter",
+   "DeclaredAttribute",
+   "Precision",
+   "Scale"
+  ],
+  "MetaObjects.AspNetCore.DecimalWire.NullableDecimalJsonConverter": [
+   "HandleNull",
+   "NullableDecimalJsonConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.DecimalWire.NumberAttribute": [
+   "CreateConverter",
+   "NumberAttribute",
+   "Precision",
+   "Scale"
+  ],
+  "MetaObjects.AspNetCore.DurationWire": [
+   "Canonical",
+   "Format",
+   "FractionDigits",
+   "FromMicros",
+   "Parse",
+   "Pattern",
+   "ToMicros",
+   "TryParse",
+   "TryParseElement"
+  ],
+  "MetaObjects.AspNetCore.DurationWire.DurationJsonConverter": [
+   "DurationJsonConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.DurationWire.DurationListJsonConverter": [
+   "DurationListJsonConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.DurationWire.IsoAttribute": [
+   "CreateConverter",
+   "IsoAttribute"
+  ],
+  "MetaObjects.AspNetCore.DurationWire.NullableDurationJsonConverter": [
+   "HandleNull",
+   "NullableDurationJsonConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.EfCoreFilterDispatch": [
+   "Apply",
+   "ApplyFilter",
+   "Validate"
+  ],
+  "MetaObjects.AspNetCore.FilterAnd": [
+   "Deconstruct",
+   "EqualityContract",
+   "Equals",
+   "FilterAnd",
+   "GetHashCode",
+   "Nodes",
+   "PrintMembers",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.FilterFieldRule": [
+   "EnumValues",
+   "FilterFieldRule",
+   "Format",
+   "Instant",
+   "Integer",
+   "Kind",
+   "LeadingWildcard",
+   "Ops"
+  ],
+  "MetaObjects.AspNetCore.FilterLeaf": [
+   "Deconstruct",
+   "EqualityContract",
+   "Equals",
+   "Field",
+   "FilterLeaf",
+   "GetHashCode",
+   "Op",
+   "PrintMembers",
+   "ToString",
+   "Value",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.FilterNode": [
+   "EqualityContract",
+   "Equals",
+   "FilterNode",
+   "GetHashCode",
+   "PrintMembers",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.FilterOr": [
+   "Deconstruct",
+   "EqualityContract",
+   "Equals",
+   "FilterOr",
+   "GetHashCode",
+   "Nodes",
+   "PrintMembers",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.FilterParseResult": [
+   "Deconstruct",
+   "Equals",
+   "Err",
+   "ErrorEnvelope",
+   "Field",
+   "FilterParseResult",
+   "GetHashCode",
+   "Ok",
+   "Predicates",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.FilterParser": [
+   "MaxInList",
+   "Parse"
+  ],
+  "MetaObjects.AspNetCore.FilterPredicate": [
+   "Deconstruct",
+   "Equals",
+   "Field",
+   "FilterPredicate",
+   "GetHashCode",
+   "Op",
+   "ToString",
+   "Value",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.FilterValueFormat": [
+   "AnyTemporalExpected",
+   "Expected",
+   "LooksLikeUnencodedPlusOffset",
+   "Matches",
+   "MatchesAnyTemporal",
+   "PlusOffsetHint",
+   "UtcIfZoned",
+   "UtcInstant"
+  ],
+  "MetaObjects.AspNetCore.FilterValueFormats": [
+   "Date",
+   "Decimal",
+   "Duration",
+   "Time",
+   "Timestamp",
+   "Uuid"
+  ],
+  "MetaObjects.AspNetCore.FilterValueKind": [
+   "Boolean",
+   "Datetime",
+   "Number",
+   "String"
+  ],
+  "MetaObjects.AspNetCore.Iso8601TimestampConverter": [
+   "Iso8601TimestampConverter",
+   "Read",
+   "Write"
+  ],
+  "MetaObjects.AspNetCore.ListQuery": [
+   "Deconstruct",
+   "Equals",
+   "Filter",
+   "GetHashCode",
+   "Limit",
+   "ListQuery",
+   "Offset",
+   "Search",
+   "Sort",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.ListQueryError": [
+   "Body",
+   "Details",
+   "Error",
+   "ListQueryError",
+   "Message"
+  ],
+  "MetaObjects.AspNetCore.ListQueryParser": [
+   "DefaultMaxInList",
+   "DefaultMaxNesting",
+   "PaginationExpected",
+   "Parse",
+   "SearchFields",
+   "SortExpected"
+  ],
+  "MetaObjects.AspNetCore.ListQueryResult": [
+   "Deconstruct",
+   "Equals",
+   "Error",
+   "GetHashCode",
+   "ListQueryResult",
+   "Ok",
+   "Query",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.ListSearch": [
+   "Deconstruct",
+   "Equals",
+   "Fields",
+   "GetHashCode",
+   "ListSearch",
+   "Term",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.ListSort": [
+   "Deconstruct",
+   "Descending",
+   "Equals",
+   "Field",
+   "GetHashCode",
+   "ListSort",
+   "Order",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.ReportExportHttp": [
+   "Attach",
+   "Csv",
+   "Formats",
+   "Json",
+   "Refuse",
+   "Requested",
+   "TooLarge",
+   "Xml"
+  ],
+  "MetaObjects.AspNetCore.RouteErrors": [
+   "InvalidId",
+   "InvalidIdCode",
+   "InvalidJson",
+   "InvalidJsonCode",
+   "TryReadId"
+  ],
+  "MetaObjects.AspNetCore.SerializerKeys": [
+   "EnsureContract",
+   "KeysOf",
+   "KeysOfType",
+   "PropertyByKey",
+   "Strip",
+   "StripBody"
+  ],
+  "MetaObjects.AspNetCore.SortFieldRule": [
+   "DefaultOrder",
+   "Property",
+   "SortFieldRule"
+  ],
+  "MetaObjects.AspNetCore.UnknownFieldCheck": [
+   "CompareCodePoints",
+   "Reject"
+  ],
+  "MetaObjects.AspNetCore.ValidationIssues": [
+   "Add",
+   "AddJson",
+   "AddReadFailure",
+   "AddRequired",
+   "Any",
+   "CodeFor",
+   "Count",
+   "Issues",
+   "ToResult",
+   "Unreadable",
+   "ValidateObject",
+   "ValidateObjectExcept",
+   "ValidateProperty",
+   "ValidationIssues",
+   "WireName"
+  ],
+  "MetaObjects.AspNetCore.ValueObjectValidator": [
+   "Collect",
+   "Validate"
+  ],
   "MetaObjects.AttrSchema": [
    "AllowedValues",
    "AttrSchema",
@@ -30,8 +368,10 @@
    "Equals",
    "Example",
    "GetHashCode",
+   "ImplementedIn",
    "IsArray",
    "Name",
+   "Ports",
    "Required",
    "Rules",
    "ToString",
@@ -123,7 +463,9 @@
    "CSharpApiModelBuilder"
   ],
   "MetaObjects.Codegen.ApiDocs.DocsPaths": [
+   "AssertNoDuplicateDocPaths",
    "DocPageOutputPath",
+   "IndexLabel",
    "ModelCrossHref",
    "PackageToPath",
    "SurfaceCrossHref"
@@ -147,7 +489,6 @@
   ],
   "MetaObjects.Codegen.CSharpNaming": [
    "ApplyStrategy",
-   "AssertNoCollectionNameCollisions",
    "CSharpStringLiteral",
    "Column",
    "ColumnRef",
@@ -156,9 +497,14 @@
    "EnumTypeName",
    "ExtractorClassName",
    "FieldMemberName",
+   "FieldNamesOf",
    "FilterAllowlistName",
+   "FlattenedColumnMemberName",
+   "Framework",
+   "FrameworkPrefix",
    "HasPrimarySource",
    "HostnameRegex",
+   "IndexRef",
    "IsLenientNet",
    "IsLocalTime",
    "IsRequired",
@@ -178,12 +524,16 @@
    "NamesArtifactSuperOf",
    "NamesClassIfReferenced",
    "NamesClassName",
+   "NamesRef",
    "ParserClassName",
    "Pascal",
    "PascalToken",
    "Pluralize",
+   "PropertyName",
    "QualifiedOwnerTypeRef",
    "QueriesClassName",
+   "RefuseDivergingPropertyHook",
+   "RenamedProperties",
    "RenderHelperName",
    "RequiresSystemNet",
    "RequiresSystemTextJson",
@@ -205,7 +555,8 @@
    "Table",
    "TableSchemaArg",
    "ViewDbSetName",
-   "ViewModelClassName"
+   "ViewModelClassName",
+   "ViewSchemaArg"
   ],
   "MetaObjects.Codegen.CodegenCli": [
    "ColumnNamingFlag",
@@ -275,6 +626,7 @@
   "MetaObjects.Codegen.CodegenRunner.RunResult": [
    "Complete",
    "Deconstruct",
+   "EmittedPaths",
    "Equals",
    "Files",
    "GetHashCode",
@@ -297,11 +649,91 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Codegen.DesignTimeServicesReferences": [
+   "Check",
+   "Warning"
+  ],
+  "MetaObjects.Codegen.Docs.DocViewPage": [
+   "Data",
+   "Deconstruct",
+   "DocViewPage",
+   "Equals",
+   "GetHashCode",
+   "Group",
+   "Path",
+   "Template",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Docs.DocsViewPages": [
+   "AgentPageMarker",
+   "AgentRequirementsData",
+   "AgentRequirementsPath",
+   "AgentSchemaData",
+   "AgentSchemaPath",
+   "LedgerData",
+   "PageData",
+   "Render",
+   "RequirementRows",
+   "RequirementsToonPath",
+   "SchemaRows",
+   "Template",
+   "ToonCell",
+   "ToonData"
+  ],
+  "MetaObjects.Codegen.Docs.ExplorerSite": [
+   "AppFiles",
+   "Emit",
+   "ModelFile",
+   "PromptCandidates",
+   "ReadPromptTexts",
+   "StampFile",
+   "TemplateNames",
+   "ThemeAssets",
+   "ViewFile"
+  ],
+  "MetaObjects.Codegen.Docs.ExplorerSite.Input": [
+   "AssetsDir",
+   "Deconstruct",
+   "Equals",
+   "Footer",
+   "GetHashCode",
+   "Input",
+   "TemplatesDir",
+   "Texts",
+   "Title",
+   "ToString",
+   "View",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Docs.RequirementRow": [
+   "ClaimedConcerns",
+   "Counterexample",
+   "Deconstruct",
+   "Depth",
+   "Description",
+   "Disposition",
+   "Equals",
+   "GetHashCode",
+   "ImplementedBy",
+   "Level",
+   "Path",
+   "RequirementRow",
+   "Statement",
+   "Status",
+   "SubType",
+   "Title",
+   "ToData",
+   "ToString",
+   "TrackedBy",
+   "op_Equality",
+   "op_Inequality"
+  ],
   "MetaObjects.Codegen.Docs.XmlDocBuilder": [
-   "AppendTo",
-   "Indent",
-   "Prepend",
-   "Render"
+   "Render",
+   "WriteTo"
   ],
   "MetaObjects.Codegen.EjectableGenerators": [
    "AllSourcePaths",
@@ -325,7 +757,9 @@
    "Equals",
    "GetHashCode",
    "Path",
+   "SourceNode",
    "ToString",
+   "WholeModel",
    "op_Equality",
    "op_Inequality"
   ],
@@ -335,40 +769,61 @@
    "Equals",
    "FieldNames",
    "GetHashCode",
+   "Members",
    "Name",
    "ToString",
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Codegen.FrameworkQualifier": [
+   "BareReferences",
+   "Qualify",
+   "ShadowWarnings"
+  ],
   "MetaObjects.Codegen.GenConfig": [
    "Baseline",
    "ColumnNamingStrategy",
+   "ContextAssemblyName",
    "ContextTypeName",
    "Convention",
+   "Dialect",
    "EmitAbstractShapes",
+   "EntitySelection",
    "Equals",
+   "ForeignKeyIndexes",
    "GenConfig",
    "GenStateDir",
    "GetHashCode",
    "HasNamespace",
    "IncludeNames",
+   "InputRoot",
    "Namespace",
    "OutDir",
+   "OutputLayout",
    "PackageNamespaces",
+   "PackageNamespacesFromMetadata",
    "ProjectRoot",
+   "PropertyNaming",
    "ProvidedEnumNamespace",
+   "SchemaConventions",
+   "SkipRedundantChecks",
    "SweepOrphans",
    "ToString",
    "TypeOverrides",
    "UnmappedStrategy",
+   "WithCSharpLayout",
    "op_Equality",
    "op_Inequality"
   ],
   "MetaObjects.Codegen.GenContext": [
    "Applicability",
+   "Claim",
+   "Claims",
    "Config",
    "Entities",
+   "EntryLabel",
    "GenContext",
+   "GeneratedFiles",
    "Generators",
    "Narrow",
    "ReportExportMaxRows",
@@ -403,6 +858,7 @@
   "MetaObjects.Codegen.GenFingerprint.Options": [
    "Baseline",
    "EmitAbstractShapes",
+   "Entities",
    "Equals",
    "Generators",
    "GetHashCode",
@@ -455,6 +911,7 @@
    "op_Inequality"
   ],
   "MetaObjects.Codegen.GeneratorExtensions": [
+   "Unwrap",
    "WithHandEdits"
   ],
   "MetaObjects.Codegen.GeneratorLayer": [
@@ -463,7 +920,8 @@
    "Client",
    "Docs",
    "Model",
-   "Persistence"
+   "Persistence",
+   "Service"
   ],
   "MetaObjects.Codegen.GeneratorRegistry": [
    "Entries",
@@ -472,6 +930,7 @@
    "List",
    "ListEntry",
    "Resolve",
+   "StableNameOf",
    "UnsatisfiedRequires"
   ],
   "MetaObjects.Codegen.GeneratorRegistryEntry": [
@@ -497,71 +956,196 @@
    "Native",
    "Neutral"
   ],
+  "MetaObjects.Codegen.Generators.AgentDocsGenerator": [
+   "AgentDocsGenerator",
+   "DefaultSubDir",
+   "Generate",
+   "Name",
+   "OutDir",
+   "SubDir",
+   "TemplateRoot",
+   "WholeModel"
+  ],
   "MetaObjects.Codegen.Generators.ApiDocsGenerator": [
    "ApiDocsGenerator",
    "ApiSubDir",
+   "BuildModel",
    "DefaultApiSubDir",
    "Generate",
    "ModelBaseUrl",
    "Name",
+   "NewRenderer",
    "OutDir",
+   "Page",
    "ProjectName"
   ],
   "MetaObjects.Codegen.Generators.CallableGenerator": [
    "CallableGenerator",
    "Filter",
    "GenerateOne",
-   "Name"
+   "Name",
+   "NewWriter",
+   "WriteCall",
+   "WriteFileHeader"
+  ],
+  "MetaObjects.Codegen.Generators.CheckConstraint": [
+   "CheckConstraint",
+   "Deconstruct",
+   "Equals",
+   "Expression",
+   "GetHashCode",
+   "Name",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.CheckConstraints": [
+   "DeclaredFor",
+   "FitPgIdentifier",
+   "For"
+  ],
+  "MetaObjects.Codegen.Generators.ContractMembers": [
+   "EnumPropertyTypeName",
+   "EscapeAttrString",
+   "IsDecimalWireField",
+   "IsDurationField",
+   "IsStrictNetField",
+   "MapValueTypeRef",
+   "WriteArrayValidatorAttributes",
+   "WriteDecimalConverterAttribute",
+   "WriteDurationConverterAttribute",
+   "WriteNetConverterAttribute",
+   "WriteNumericValidatorAttributes",
+   "WriteStringValidatorAttributes"
+  ],
+  "MetaObjects.Codegen.Generators.ContractTypesGenerator": [
+   "ClrType",
+   "ContractTypesGenerator",
+   "CreateFields",
+   "CreateName",
+   "ElementType",
+   "Filter",
+   "GenerateOne",
+   "Name",
+   "NewWriter",
+   "RequiredOnCreate",
+   "ServerOwned",
+   "UpdateFields",
+   "UpdateName",
+   "WriteCreateRecord",
+   "WriteFileHeader",
+   "WriteMember",
+   "WriteUpdateRecord"
+  ],
+  "MetaObjects.Codegen.Generators.ContractTypesGenerator.Shape": [
+   "Create",
+   "Update"
   ],
   "MetaObjects.Codegen.Generators.DbContextGenerator": [
+   "AlwaysEmitOnModelCreating",
    "AppliesTo",
+   "ContextBaseClass",
+   "ContextClassName",
+   "ContextIsPartial",
+   "ContextMemberLines",
+   "ContextNamespace",
+   "ContextPreambleLines",
+   "ContextTrailerLines",
+   "ContextUsings",
+   "DbColumnTypeConfig",
    "DbContextGenerator",
+   "DbSetLine",
+   "DbSetPropertyName",
+   "DefaultValueConfig",
+   "EmitCheckConfig",
+   "EmitContextConstructor",
    "EmitDbSetDeclarations",
    "EmitOnModelCreatingBody",
    "EmitUsings",
    "EmitsReferenceForeignKeys",
+   "EntityConfigTrailer",
+   "EnumConversionCall",
+   "ErrDesignTimeReferenceMissing",
+   "FieldTypeConfig",
+   "Fx",
    "Generate",
    "Include",
-   "Name"
+   "ModelConfigChunkSize",
+   "Name",
+   "NewWriter",
+   "OwnedTypeConfig",
+   "PropertyName",
+   "ReferenceConfig",
+   "TphSubtypeFieldConfig",
+   "WholeModel"
+  ],
+  "MetaObjects.Codegen.Generators.DocsSiteGenerator": [
+   "DefaultSubDir",
+   "DocsSiteGenerator",
+   "ExtraInputs",
+   "Generate",
+   "ModelInputs",
+   "Name",
+   "OutDir",
+   "OwnedDocsSiteDir",
+   "Prompts",
+   "ReadsRunOutput",
+   "RoutesFile",
+   "Stamp",
+   "SubDir",
+   "Title",
+   "VerifyFile",
+   "WholeModel"
   ],
   "MetaObjects.Codegen.Generators.EntityGenerator": [
    "AggregateResultScalar",
-   "AppendArrayValidatorAttributes",
-   "AppendNumericValidatorAttributes",
-   "AppendStringValidatorAttributes",
    "CollectEnumDecls",
+   "ColumnAttributeArguments",
    "DefaultInitializer",
    "DirectMappedParent",
    "DirectTphParent",
    "EmitAbstractShapeClass",
+   "EmitClassAttributes",
    "EmitClassBodyTrailer",
    "EmitClassDeclarationLine",
    "EmitClassHeader",
    "EmitFileUsings",
    "EmitMappedClass",
    "EmitPropertyAttributes",
-   "EmitSharedEnumsFile",
+   "EmitSharedEnumFiles",
    "EmitTphSubtypeClass",
    "EmitValueObjectPoco",
    "EmitWriteThroughReadModel",
+   "EmitsReverseFinders",
    "EmittedTphAncestor",
    "EntityGenerator",
-   "EnumProperty",
    "EscapeAttrString",
+   "Fx",
    "Generate",
    "Include",
-   "M2mNavProperty",
-   "MapProperty",
    "Name",
-   "ObjectNavProperty",
+   "NewWriter",
    "OriginGuaranteedNonNull",
+   "PropertyClrType",
+   "PropertyInitializer",
    "PropertyName",
    "ReferencedValueObjects",
-   "ScalarProperty",
+   "ScopesValueObjectClosure",
    "TphBaseOf",
-   "TphSubtypeEnumProperty",
-   "TphSubtypeScalarProperty",
-   "ValueShapes"
+   "TphDerivedTypeAttributes",
+   "UnemittedObjectFields",
+   "ValueObjectMemberAttributes",
+   "ValueShapes",
+   "WriteArrayValidatorAttributes",
+   "WriteEnumProperty",
+   "WriteM2mNavProperty",
+   "WriteMapProperty",
+   "WriteNumericValidatorAttributes",
+   "WriteObjectNavProperty",
+   "WriteScalarProperty",
+   "WriteStringValidatorAttributes",
+   "WriteTphSubtypeEnumProperty",
+   "WriteTphSubtypeScalarProperty"
   ],
   "MetaObjects.Codegen.Generators.EntityGenerator.ClassDeclarationKind": [
    "AbstractShape",
@@ -569,31 +1153,80 @@
    "TphSubtype",
    "ValueObject"
   ],
+  "MetaObjects.Codegen.Generators.ExpressionIndexesGenerator": [
+   "BuildStatement",
+   "CollectStatements",
+   "ExpressionIndexesGenerator",
+   "FileName",
+   "Generate",
+   "IndexNodes",
+   "Name",
+   "NearestConcreteAncestor",
+   "NewWriter",
+   "Quote",
+   "WriteFileHeader",
+   "WriteStatements"
+  ],
   "MetaObjects.Codegen.Generators.ExtractDelegateEmitter": [
-   "DelegatingMembers",
    "HasNested",
    "IsObjectField",
    "MirrorClosure",
    "MirrorFile",
    "MirrorName",
    "MirrorRef",
-   "RefVo"
+   "RefVo",
+   "WriteDelegatingMembers"
   ],
   "MetaObjects.Codegen.Generators.ExtractorGenerator": [
    "EmitExtractor",
    "ExtractorGenerator",
    "Generate",
-   "Name"
+   "Name",
+   "NewWriter",
+   "WriteExtract",
+   "WriteExtractLenient",
+   "WriteExtractWithOptions",
+   "WriteFileHeader",
+   "WriteMapper",
+   "WriteTypeDoc"
   ],
   "MetaObjects.Codegen.Generators.FilterAllowlistGenerator": [
    "AppliesTo",
    "ComputeFilterableOps",
+   "FieldNames",
    "Filter",
    "FilterAllowlistGenerator",
+   "FilterRules",
+   "Fx",
    "Generate",
    "GenerateOne",
    "Name",
-   "OpsForField"
+   "NewWriter",
+   "OpsForField",
+   "SortRules",
+   "WriteFieldNames",
+   "WriteFields",
+   "WriteFileHeader",
+   "WriteOpsByField",
+   "WritePropertyByField",
+   "WriteRules",
+   "WriteSortRules",
+   "WriteTypeDoc"
+  ],
+  "MetaObjects.Codegen.Generators.FilterRuleSpec": [
+   "Deconstruct",
+   "EnumValues",
+   "Equals",
+   "FilterRuleSpec",
+   "Format",
+   "GetHashCode",
+   "Instant",
+   "Integer",
+   "Kind",
+   "Ops",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
   ],
   "MetaObjects.Codegen.Generators.FindInbound": [
    "InboundTemplates",
@@ -601,6 +1234,25 @@
    "IsXml",
    "ResponseFormatOf",
    "ResponseShape"
+  ],
+  "MetaObjects.Codegen.Generators.ForeignKeyIndex": [
+   "Columns",
+   "Deconstruct",
+   "Equals",
+   "Fields",
+   "ForeignKeyIndex",
+   "GetHashCode",
+   "Name",
+   "Owner",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.ForeignKeyIndexes": [
+   "DeclaredIndexName",
+   "For",
+   "Name",
+   "StoredName"
   ],
   "MetaObjects.Codegen.Generators.Fr010FieldMapping": [
    "CSharpStringLiteral",
@@ -623,7 +1275,9 @@
   ],
   "MetaObjects.Codegen.Generators.Fr019SharedEnum": [
    "CollectSharedEnums",
+   "MaterializedNamespace",
    "MaterializedSharedEnums",
+   "ProvidedEnumNamespace",
    "ResolveSharedEnumDecl",
    "SharedEnumForField",
    "SharedEnumTypeReference"
@@ -662,12 +1316,42 @@
   "MetaObjects.Codegen.Generators.M2MNavigationBuilder": [
    "For"
   ],
+  "MetaObjects.Codegen.Generators.MetamodelDocsGenerator": [
+   "DefaultSubDir",
+   "Generate",
+   "MetamodelDocsGenerator",
+   "Name",
+   "OutDir",
+   "SubDir",
+   "TemplateRoot"
+  ],
   "MetaObjects.Codegen.Generators.NamesGenerator": [
    "Filter",
+   "Fx",
    "Generate",
    "GenerateOne",
+   "MemberGroups",
    "Name",
-   "NamesGenerator"
+   "NamesGenerator",
+   "NewWriter",
+   "Render",
+   "WriteColumnsByField",
+   "WriteFileHeader",
+   "WriteMembers",
+   "WriteTypeDoc"
+  ],
+  "MetaObjects.Codegen.Generators.NamesGenerator.Member": [
+   "Attribute",
+   "Decl",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Member",
+   "Name",
+   "NodePath",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
   ],
   "MetaObjects.Codegen.Generators.OutputFormatSpecEmitter": [
    "SpecLiteral"
@@ -677,14 +1361,25 @@
    "EmitParser",
    "Generate",
    "Name",
-   "OutputParserGenerator"
+   "NewWriter",
+   "OutputParserGenerator",
+   "WriteExtract",
+   "WriteFileHeader",
+   "WriteOptions",
+   "WriteParse",
+   "WriteRequireDeclaredFields",
+   "WriteTryParse"
   ],
   "MetaObjects.Codegen.Generators.OutputPromptGenerator": [
    "AppliesTo",
    "EmitPrompt",
    "Generate",
    "Name",
-   "OutputPromptGenerator"
+   "NewWriter",
+   "OutputPromptGenerator",
+   "WriteFileHeader",
+   "WriteRenderFormat",
+   "WriteSpec"
   ],
   "MetaObjects.Codegen.Generators.RenderHelperGenerator": [
    "AppliesTo",
@@ -697,11 +1392,17 @@
   "MetaObjects.Codegen.Generators.ReportExportGenerator": [
    "CsvBom",
    "DefaultMaxRows",
+   "DurationCase",
+   "DurationDoc",
    "Generate",
+   "HasDurationColumn",
+   "Literal",
    "MaxRows",
    "Name",
    "ReportExportGenerator",
    "ReportExportMaxRows",
+   "ReportModule",
+   "SharedWriter",
    "XmlNulls"
   ],
   "MetaObjects.Codegen.Generators.ReportExportXmlNulls": [
@@ -709,17 +1410,77 @@
    "Nil"
   ],
   "MetaObjects.Codegen.Generators.RequirementTestsGenerator": [
+   "ArgsFor",
+   "CarriageReturn",
+   "CommentText",
+   "DefaultTest",
    "ErrWitnessKeyCollision",
    "Filter",
    "Generate",
+   "GlobalPrefix",
    "Grain",
+   "HeaderGenerated",
+   "HeaderRewritten",
+   "IsIdentifier",
+   "Keywords",
+   "LineFeed",
+   "LineTerminator",
+   "MaxNamedUncovered",
    "Name",
    "OutDir",
+   "PackageKey",
+   "ParsedName",
+   "RefuseCollisions",
    "Renderer",
    "RequirementTestsGenerator",
+   "SkipPlanned",
+   "SkipReason",
+   "SkipRetired",
+   "StringLiteral",
+   "TestClass",
    "TestNamespace",
+   "UncoveredWarning",
    "WarnUncovered",
-   "WitnessClass"
+   "WitnessClass",
+   "WitnessInterface",
+   "WriteComment",
+   "WriteTestComments"
+  ],
+  "MetaObjects.Codegen.Generators.RequirementTestsGenerator.DottedName": [
+   "Code",
+   "Deconstruct",
+   "DottedName",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "Plain",
+   "PrintMembers",
+   "Segments",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RequirementTestsGenerator.Planned": [
+   "Args",
+   "Deconstruct",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "Identity",
+   "Planned",
+   "PrintMembers",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RequirementsGenerator": [
+   "Generate",
+   "Name",
+   "OutDir",
+   "RequirementsGenerator",
+   "SubDir",
+   "TemplateRoot",
+   "WholeModel"
   ],
   "MetaObjects.Codegen.Generators.ReverseFinderBuilder": [
    "For",
@@ -733,24 +1494,245 @@
    "ReverseFk",
    "Target",
    "TargetEntity",
+   "TargetField",
    "ToString",
    "op_Equality",
    "op_Inequality"
   ],
   "MetaObjects.Codegen.Generators.RoutesGenerator": [
    "AppliesTo",
+   "AutoSetFields",
+   "CreatedResult",
+   "CredentialNames",
+   "CredentialSpellings",
    "DefaultReportMaxRows",
+   "ExportOmit",
    "Filter",
+   "FilterMapArg",
+   "FrozenNavs",
+   "Fx",
    "Generate",
    "GenerateOne",
    "GenerateStandardRoutes",
    "GenerateTphRoutes",
+   "HasDecimalField",
+   "HasIsoDurationField",
+   "HierarchyMarkedFields",
+   "IsApiWriteDenied",
    "IsCredentialField",
+   "JunctionFkType",
+   "JunctionProperty",
+   "KeyMatch",
+   "M2mTargetHasCredentials",
+   "MapValueObjectFields",
    "Name",
+   "NamesLiteral",
+   "NewWriter",
+   "NowExprFor",
+   "NullsLargestSort",
+   "OkResult",
+   "PlanStandardRoutes",
+   "PlanTphRoutes",
+   "ReferencedTypes",
    "ReportMaxRows",
-   "RoutesGenerator"
+   "RequiredCreateKeys",
+   "RequiredReadOnlyProps",
+   "RoutesGenerator",
+   "ServerOwnedCreateResets",
+   "SqlSplice",
+   "TphUnionCredentialNames",
+   "ValueObjectFields",
+   "VoTypeRef",
+   "WireKeys",
+   "WriteApplySort",
+   "WriteArrayNullClears",
+   "WriteCreateAutoSet",
+   "WriteCreateHandler",
+   "WriteCreateIgnoreDenied",
+   "WriteCreatePersist",
+   "WriteCreateRoute",
+   "WriteCreateServerOwned",
+   "WriteCreateValidation",
+   "WriteCreateVoValidation",
+   "WriteDecimalRangeGroup",
+   "WriteDeleteRoute",
+   "WriteDeniedFields",
+   "WriteFileHeader",
+   "WriteGetRoute",
+   "WriteInsertPreserving",
+   "WriteJsonOptsLocal",
+   "WriteKnownFields",
+   "WriteListPage",
+   "WriteListQuery",
+   "WriteListRoute",
+   "WriteM2mRoute",
+   "WriteOmitResultClass",
+   "WritePartialMergeLoop",
+   "WriteProjectionRejects",
+   "WriteReadId",
+   "WriteReject",
+   "WriteReportExportBranch",
+   "WriteReportPaging",
+   "WriteSaveChanges",
+   "WriteSortRules",
+   "WriteTphApplySort",
+   "WriteTphGetRoute",
+   "WriteTphListRoute",
+   "WriteTphSubtypeRoutes",
+   "WriteUnauthenticatedRoutesDoc",
+   "WriteUnknownFieldsCheck",
+   "WriteUpdateAutoSet",
+   "WriteUpdateRoute"
+  ],
+  "MetaObjects.Codegen.Generators.RoutesGenerator.AutoSetField": [
+   "AutoSetField",
+   "Deconstruct",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "Nav",
+   "NowExpr",
+   "OnUpdate",
+   "PrintMembers",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RoutesGenerator.MapVoField": [
+   "Deconstruct",
+   "DeserType",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "MapVoField",
+   "Nav",
+   "PrintMembers",
+   "ToString",
+   "WireKeys",
+   "WireName",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RoutesGenerator.StandardRoutesPlan": [
+   "AutoSetFields",
+   "Cls",
+   "ContextType",
+   "Credentials",
+   "Ctx",
+   "DbSet",
+   "DecimalSortFields",
+   "Deconstruct",
+   "DeniedFields",
+   "Entity",
+   "EqualityContract",
+   "Equals",
+   "ExportMaxRows",
+   "FrozenNavs",
+   "GetHashCode",
+   "HasItem",
+   "IsProjection",
+   "IsReport",
+   "MapVoFields",
+   "PkColumnRef",
+   "PkFields",
+   "PkProp",
+   "PkType",
+   "PrintMembers",
+   "ReadCls",
+   "ReadDbSet",
+   "Route",
+   "SortFieldNodes",
+   "SortFields",
+   "SqliteSort",
+   "StandardRoutesPlan",
+   "TableRef",
+   "ToString",
+   "VoFields",
+   "Writable",
+   "WriteThrough",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RoutesGenerator.TphM2mSourceScope": [
+   "DbSet",
+   "Deconstruct",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "PkProp",
+   "PrintMembers",
+   "SubtypeClass",
+   "ToString",
+   "TphM2mSourceScope",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RoutesGenerator.TphRoutesPlan": [
+   "BaseCls",
+   "BaseCredentials",
+   "BaseEntity",
+   "BaseRoute",
+   "ContextType",
+   "Ctx",
+   "DbSet",
+   "Deconstruct",
+   "DiscField",
+   "DiscProp",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "HasItem",
+   "Hierarchy",
+   "HierarchyCredentials",
+   "PkProp",
+   "PkType",
+   "PrintMembers",
+   "SortFieldNodes",
+   "SortFields",
+   "ToString",
+   "Tph",
+   "TphRoutesPlan",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RoutesGenerator.VoField": [
+   "Deconstruct",
+   "DeserType",
+   "EqualityContract",
+   "Equals",
+   "GetHashCode",
+   "IsArray",
+   "JsonColumnRef",
+   "Nav",
+   "PrintMembers",
+   "Required",
+   "ToString",
+   "VoField",
+   "WireKeys",
+   "WireName",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Generators.RulesNamesGenerator": [
+   "Apis",
+   "Fx",
+   "Generate",
+   "Ident",
+   "Include",
+   "Name",
+   "Namespace",
+   "NewWriter",
+   "Operations",
+   "RenderApi",
+   "RenderEntity",
+   "RenderShellErrors",
+   "RulesNamesGenerator",
+   "WriteFileHeader",
+   "WriteLifecycle",
+   "WriteOperation"
   ],
   "MetaObjects.Codegen.Generators.SharedEnum": [
+   "Declaration",
    "Deconstruct",
    "Equals",
    "GetHashCode",
@@ -763,6 +1745,24 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Codegen.Generators.SharedModelGenerator": [
+   "DeclaredVersion",
+   "Exclude",
+   "Files",
+   "Generate",
+   "Include",
+   "Missing",
+   "ModelName",
+   "Name",
+   "OutDir",
+   "ProjectVersion",
+   "Providers",
+   "Required",
+   "Requirements",
+   "SharedModelGenerator",
+   "Version",
+   "VersionIn"
+  ],
   "MetaObjects.Codegen.Generators.TemplateGenerator": [
    "Create"
   ],
@@ -774,6 +1774,7 @@
    "GetHashCode",
    "OutputPath",
    "PrintMembers",
+   "SourceNode",
    "TemplateWalkResult",
    "ToString",
    "op_Equality",
@@ -795,6 +1796,7 @@
    "CollectSubtypeFields",
    "DiscriminatorRoot",
    "For",
+   "HierarchyCredentialNames",
    "IsTphDiscriminatorBase",
    "IsTphMember",
    "IsTphSubtype",
@@ -817,13 +1819,46 @@
    "Overwrite"
   ],
   "MetaObjects.Codegen.HashManifest": [
+   "Batch",
    "ContentHash",
    "Exists",
+   "FileNameFor",
+   "HasLegacy",
    "IsPristine",
    "IsRecorded",
    "Load",
+   "LoadProvenance",
+   "ObjectsOf",
+   "PlaceFile",
    "Record",
+   "RecordGeneratedProvenance",
    "Save"
+  ],
+  "MetaObjects.Codegen.HashManifest.BatchScope": [
+   "Complete",
+   "Dispose"
+  ],
+  "MetaObjects.Codegen.HashManifest.ManifestObject": [
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "ManifestObject",
+   "Name",
+   "Package",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.HashManifest.Provenance": [
+   "Deconstruct",
+   "Equals",
+   "GeneratedBy",
+   "GetHashCode",
+   "Provenance",
+   "SourceNode",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
   ],
   "MetaObjects.Codegen.HashManifest.Session": [
    "Entries",
@@ -837,10 +1872,12 @@
   "MetaObjects.Codegen.HelperRuntime": [
    "CoreFiles",
    "Files",
+   "FormerNamespace",
    "GeneratorMarkerLine",
    "OwnedDirectory",
    "OwnedNamespace",
    "OwnedReference",
+   "PackageId",
    "PackagedNamespace",
    "ReadSourceFile",
    "ResourcePrefix",
@@ -848,14 +1885,26 @@
    "RewriteGeneratorForEject",
    "UsedBy"
   ],
+  "MetaObjects.Codegen.HelperRuntimeReference": [
+   "ForRun",
+   "ForTrees",
+   "FormerImportWarning",
+   "Imports",
+   "ImportsFormer",
+   "Warnings",
+   "WarningsForImporting"
+  ],
   "MetaObjects.Codegen.IGenerator": [
    "Cacheable",
    "ExtraInputs",
    "Generate",
    "HandEdits",
+   "ModelInputs",
    "Name",
    "OutDir",
-   "ReportExportMaxRows"
+   "ReadsRunOutput",
+   "ReportExportMaxRows",
+   "WholeModel"
   ],
   "MetaObjects.Codegen.IRequirementTestRenderer": [
    "Render"
@@ -864,6 +1913,7 @@
    "EmitsInstanceArtifacts",
    "HasAnyRdbSource",
    "IsAbstract",
+   "IsCredentialField",
    "IsSourcelessEntity"
   ],
   "MetaObjects.Codegen.KeyNames": [
@@ -897,6 +1947,12 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Codegen.NameClaims": [
+   "Claim",
+   "ERR_COLLECTION_NAME_COLLISION",
+   "ERR_NAME_COLLISION",
+   "NameClaims"
+  ],
   "MetaObjects.Codegen.ObjectNames": [
    "Equals",
    "Fields",
@@ -921,6 +1977,7 @@
   "MetaObjects.Codegen.OrphanSweep": [
    "Classify",
    "RefusedMessage",
+   "Signature",
    "Sweep"
   ],
   "MetaObjects.Codegen.OrphanSweep.Result": [
@@ -932,6 +1989,7 @@
    "Removed",
    "Result",
    "ToString",
+   "Unrecorded",
    "op_Equality",
    "op_Inequality"
   ],
@@ -939,6 +1997,13 @@
    "Edited",
    "Pristine",
    "Stranger"
+  ],
+  "MetaObjects.Codegen.OutputLayout": [
+   "Flat",
+   "Package"
+  ],
+  "MetaObjects.Codegen.OutputPaths": [
+   "Of"
   ],
   "MetaObjects.Codegen.PackageBindingConvention": [
    "Case",
@@ -1027,132 +2092,14 @@
    "op_Equality",
    "op_Inequality"
   ],
-  "MetaObjects.Codegen.Runtime.ConstraintErrors": [
-   "Classify"
-  ],
-  "MetaObjects.Codegen.Runtime.ConstraintFailure": [
-   "Constraint",
-   "ConstraintFailure",
-   "Deconstruct",
-   "Equals",
-   "Error",
-   "GetHashCode",
-   "Kind",
-   "Status",
-   "ToString",
-   "op_Equality",
-   "op_Inequality"
-  ],
-  "MetaObjects.Codegen.Runtime.ConstraintKind": [
-   "Check",
-   "ForeignKey",
-   "NotNull",
-   "Unique"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalRangeEndpointFilter": [
-   "DecimalRangeEndpointFilter",
-   "ErrorCode",
-   "InvokeAsync",
-   "IsDecimalOverflow"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalWire": [
-   "Fits",
-   "FitsDeclared",
-   "Format",
-   "FormatDouble15",
-   "FromDouble15",
-   "TryParse",
-   "TryParseElement"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalWire.DecimalJsonConverter": [
-   "DecimalJsonConverter",
-   "Read",
-   "Write"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalWire.DecimalListJsonConverter": [
-   "DecimalListJsonConverter",
-   "Read",
-   "Write"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalWire.DeclaredAttribute": [
-   "Accepts",
-   "CreateConverter",
-   "DeclaredAttribute",
-   "Precision",
-   "Scale"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalWire.NullableDecimalJsonConverter": [
-   "HandleNull",
-   "NullableDecimalJsonConverter",
-   "Read",
-   "Write"
-  ],
-  "MetaObjects.Codegen.Runtime.DecimalWire.NumberAttribute": [
-   "CreateConverter",
-   "NumberAttribute",
-   "Precision",
-   "Scale"
-  ],
-  "MetaObjects.Codegen.Runtime.EfCoreFilterDispatch": [
-   "ApplyFilter",
-   "Validate"
-  ],
   "MetaObjects.Codegen.Runtime.ExtractObject": [
    "Assemble",
    "Extract",
    "ExtractSchemaFor",
    "MAX_NEST_DEPTH"
   ],
-  "MetaObjects.Codegen.Runtime.FilterParseResult": [
-   "Deconstruct",
-   "Equals",
-   "Err",
-   "ErrorEnvelope",
-   "Field",
-   "FilterParseResult",
-   "GetHashCode",
-   "Ok",
-   "Predicates",
-   "ToString",
-   "op_Equality",
-   "op_Inequality"
-  ],
-  "MetaObjects.Codegen.Runtime.FilterParser": [
-   "MaxInList",
-   "Parse"
-  ],
-  "MetaObjects.Codegen.Runtime.FilterPredicate": [
-   "Deconstruct",
-   "Equals",
-   "Field",
-   "FilterPredicate",
-   "GetHashCode",
-   "Op",
-   "ToString",
-   "Value",
-   "op_Equality",
-   "op_Inequality"
-  ],
-  "MetaObjects.Codegen.Runtime.Iso8601TimestampConverter": [
-   "Iso8601TimestampConverter",
-   "Read",
-   "Write"
-  ],
   "MetaObjects.Codegen.Runtime.M2MResolver": [
    "RelateAsync"
-  ],
-  "MetaObjects.Codegen.Runtime.ReportExportHttp": [
-   "Attach",
-   "Csv",
-   "Formats",
-   "Json",
-   "Refuse",
-   "Requested",
-   "TooLarge",
-   "Xml"
-  ],
-  "MetaObjects.Codegen.Runtime.ValueObjectValidator": [
-   "Validate"
   ],
   "MetaObjects.Codegen.SourceNames": [
    "Equals",
@@ -1231,14 +2178,110 @@
    "Flatten"
   ],
   "MetaObjects.Codegen.ValueObjectNames": [
+   "CompanionNamespace",
+   "CompanionRef",
+   "ContextTypeRef",
+   "Global",
+   "GlobalRef",
    "IsValueShape",
-   "Names",
+   "MemberKey",
    "Namespace",
    "PayloadShapeOf",
+   "Ref",
+   "RefOf",
    "ResolveFieldRef",
    "ResolveValueObject",
+   "ShortRef",
    "TypeName",
    "TypeRef"
+  ],
+  "MetaObjects.Codegen.Writer.CodeWriter": [
+   "AtBlockStart",
+   "Blank",
+   "Block",
+   "Body",
+   "BreakAt",
+   "Close",
+   "ClosePiece",
+   "CodeWriter",
+   "Fits",
+   "Indent",
+   "LastGroup",
+   "Line",
+   "Open",
+   "OpenPiece",
+   "Openers",
+   "Out",
+   "Prefix",
+   "Put",
+   "Text",
+   "ToString",
+   "TrailingComma",
+   "Unindented",
+   "WantBlank",
+   "Width",
+   "WidthOf"
+  ],
+  "MetaObjects.Codegen.Writer.CodeWriterOptions": [
+   "CodeWriterOptions",
+   "Equals",
+   "GetHashCode",
+   "Indent",
+   "ToString",
+   "TrailingComma",
+   "Width",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Codegen.Writer.CsWriter": [
+   "AddBaseType",
+   "Body",
+   "BodyOnly",
+   "Braced",
+   "CsWriter",
+   "DocSummary",
+   "GeneratedFileHeader",
+   "Hanging",
+   "Header",
+   "OrderUsings",
+   "Using",
+   "UsingAlias",
+   "UsingOrder",
+   "UsingStatic",
+   "WriteHeader",
+   "WriteUsings"
+  ],
+  "MetaObjects.Codegen.Writer.Group": [
+   "Close",
+   "Group",
+   "Items",
+   "Open",
+   "Pad",
+   "TrailingComma"
+  ],
+  "MetaObjects.Codegen.Writer.Piece": [
+   "Args",
+   "Flat",
+   "List",
+   "Padded",
+   "Piece",
+   "Seq",
+   "op_Implicit"
+  ],
+  "MetaObjects.Codegen.Writer.UsingOrder": [
+   "AsWritten",
+   "Sorted"
+  ],
+  "MetaObjects.Codegen.Writer.WriterErrors": [
+   "ImportConflict",
+   "LeadingWhitespace",
+   "NewlineInLine",
+   "UnbalancedClose",
+   "UnclosedBlock"
+  ],
+  "MetaObjects.Codegen.Writer.WriterException": [
+   "Code",
+   "WriterException"
   ],
   "MetaObjects.Config.CompiledScope": [
    "CompiledScope",
@@ -1250,6 +2293,28 @@
    "ToString",
    "op_Equality",
    "op_Inequality"
+  ],
+  "MetaObjects.Config.DependencyCheckResult": [
+   "Deconstruct",
+   "DependencyCheckResult",
+   "Detail",
+   "Equals",
+   "GetHashCode",
+   "InstalledIntegrity",
+   "InstalledVersion",
+   "LockIntegrity",
+   "LockVersion",
+   "Name",
+   "Status",
+   "StatusName",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.DependencyCheckStatus": [
+   "Current",
+   "Drifted",
+   "Unresolved"
   ],
   "MetaObjects.Config.DependencyFiles": [
    "ArtifactSuffix",
@@ -1274,7 +2339,11 @@
    "op_Inequality"
   ],
   "MetaObjects.Config.DependencyResolver": [
+   "CheckDependencies",
    "ExplicitlyIncludes",
+   "FormatCheckLine",
+   "Hash8",
+   "ManifestFile",
    "PackageOf",
    "ReadLock",
    "Sha256Integrity",
@@ -1291,6 +2360,7 @@
    "Name",
    "ToString",
    "Transport",
+   "Version",
    "op_Equality",
    "op_Inequality"
   ],
@@ -1300,15 +2370,18 @@
    "Imported",
    "ImportedNodes",
    "ImportedPackages",
+   "InLedger",
    "InMigrateScope",
    "InScope",
    "MigrateScope",
    "None",
+   "RequirementsInherit",
    "Resolve",
    "ScopeInclude",
    "Sources"
   ],
   "MetaObjects.Config.MetadataLocation": [
+   "ProjectConfig",
    "ProjectRootFor",
    "Resolve"
   ],
@@ -1316,18 +2389,62 @@
    "MetadataLocationException"
   ],
   "MetaObjects.Config.NeutralConfig": [
+   "Api",
    "ConfigDir",
    "DefaultMetadataDir",
    "Dependencies",
+   "Enums",
    "Libraries",
+   "MigrateConventions",
+   "MigrateDialect",
+   "MigrateForeignKeyIndexes",
    "MigrateScope",
+   "MigrateSkipRedundantChecks",
    "Namespace",
    "Naming",
    "OutDir",
+   "OutputLayout",
+   "PackageNamespaces",
+   "Providers",
    "Read",
+   "RequirementsInherit",
+   "Rules",
    "ScopeInclude",
    "Sources",
+   "TopLevelKeys",
+   "WarningSink",
    "Wire"
+  ],
+  "MetaObjects.Config.PackageNamespaceSetting": [
+   "Deconstruct",
+   "Equals",
+   "FromMetadata",
+   "GetHashCode",
+   "Map",
+   "Off",
+   "PackageNamespaceSetting",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.ProviderLoader": [
+   "Compose",
+   "Load"
+  ],
+  "MetaObjects.Config.ProviderSpec": [
+   "AssemblyPath",
+   "ConfigPath",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "ProviderSpec",
+   "ToString",
+   "TypeName",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.ReferenceSources": [
+   "NodesOf"
   ],
   "MetaObjects.Config.ResolvedDependency": [
    "ArtifactPath",
@@ -1345,8 +2462,10 @@
    "op_Inequality"
   ],
   "MetaObjects.Config.ResolvedMetadata": [
+   "Api",
    "Deconstruct",
    "Directory",
+   "Enums",
    "Equals",
    "Files",
    "GetHashCode",
@@ -1356,9 +2475,42 @@
    "Namespace",
    "Naming",
    "OutDir",
+   "Providers",
+   "ReferenceFiles",
+   "Registry",
    "ResolvedMetadata",
+   "Rules",
    "ToString",
    "Wire",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.ResolvedSourceFile": [
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Path",
+   "Reference",
+   "ResolvedSourceFile",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.RulesSettings": [
+   "Deconstruct",
+   "Default",
+   "Equals",
+   "GetHashCode",
+   "LifecycleCommands",
+   "LifecycleCommandsValues",
+   "LifecycleCreate",
+   "LifecycleCreateValues",
+   "LifecycleUnreachable",
+   "LifecycleUnreachableValues",
+   "PermissionNameValues",
+   "PermissionNames",
+   "RulesSettings",
+   "ToString",
    "op_Equality",
    "op_Inequality"
   ],
@@ -1367,9 +2519,111 @@
    "CompileScope",
    "MatchesScope"
   ],
+  "MetaObjects.Config.SharedModel": [
+   "ArtifactFileName",
+   "Build",
+   "Render"
+  ],
+  "MetaObjects.Config.SharedModelBuilt": [
+   "Deconstruct",
+   "Document",
+   "Equals",
+   "GetHashCode",
+   "Name",
+   "Nodes",
+   "Packages",
+   "SharedModelBuilt",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.SharedModelFiles": [
+   "Artifact",
+   "ArtifactPath",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Manifest",
+   "ManifestPath",
+   "SharedModelFiles",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.SharedModelInput": [
+   "Deconstruct",
+   "Equals",
+   "Exclude",
+   "Files",
+   "GetHashCode",
+   "Include",
+   "Name",
+   "Providers",
+   "Requirements",
+   "SharedModelInput",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.SharedModelPair": [
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Referrer",
+   "SharedModelPair",
+   "Target",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Config.SharedModelRefusal": [
+   "Pairs",
+   "Reason",
+   "ReasonId",
+   "SharedModelRefusal"
+  ],
+  "MetaObjects.Config.SharedModelRefusalReason": [
+   "EmptySelection",
+   "NonCoreVocabulary",
+   "NotClosed"
+  ],
   "MetaObjects.Config.SourceResolver": [
    "ResolveCollection",
-   "ResolveSources"
+   "ResolveCollectionFiles",
+   "ResolveSourceFiles",
+   "ResolveSources",
+   "SourceKeyReference"
+  ],
+  "MetaObjects.Core.Api.ApiConstants": [
+   "API_SUBTYPES",
+   "API_SUBTYPE_OPERATIONAL",
+   "BINDING_ATTR_METHOD",
+   "BINDING_ATTR_PATH",
+   "BINDING_SUBTYPES",
+   "BINDING_SUBTYPE_REST",
+   "BUSINESS_ERROR_CODE_PATTERN",
+   "HTTP_METHODS",
+   "OPERATION_ATTR_ERRORS",
+   "OPERATION_ATTR_INPUT_REF",
+   "OPERATION_ATTR_MANY",
+   "OPERATION_ATTR_OBJECT_REF",
+   "OPERATION_ATTR_OUTPUT_REF",
+   "OPERATION_ATTR_PERMISSION",
+   "OPERATION_ATTR_PUBLIC",
+   "OPERATION_ATTR_TRANSITIONS",
+   "OPERATION_SUBTYPES",
+   "OPERATION_SUBTYPE_COMMAND",
+   "OPERATION_SUBTYPE_QUERY",
+   "PERMISSION_NAME_PATTERN",
+   "RESERVED_ERROR_CODES",
+   "RESERVED_OPERATION_NAMES",
+   "SHELL_ERROR_CODES"
+  ],
+  "MetaObjects.Core.Api.ApiSchema": [
+   "CommandAttrs",
+   "OperationBaseAttrs",
+   "QueryAttrs",
+   "RestBindingAttrs"
   ],
   "MetaObjects.Core.Attr.AttrConstants": [
    "ATTR_SUBTYPES",
@@ -1386,10 +2640,25 @@
    "ATTR_SUBTYPE_STRINGARRAY"
   ],
   "MetaObjects.Core.Attr.ExpressionGrammar": [
+   "CastProblem",
+   "CastTargets",
+   "EXPR_CASE",
+   "EXPR_CASE_ELSE",
+   "EXPR_CASE_OPERAND",
+   "EXPR_CASE_THEN",
+   "EXPR_CASE_WHEN",
+   "EXPR_CAST",
+   "EXPR_CAST_AS",
+   "EXPR_CAST_DB_COLUMN_TYPE",
    "EXPR_FN_COALESCE",
+   "EXPR_NOW",
+   "EXPR_NOW_START_OF",
    "EXPR_OP_IS_NOT_NULL",
    "EXPR_OP_NOT",
+   "ExprViewOnlyNode",
+   "FieldRefs",
    "InferExprType",
+   "Nodes",
    "ValidateExprNode"
   ],
   "MetaObjects.Core.Attr.ExpressionGrammar.InferResult": [
@@ -1450,6 +2719,7 @@
    "FIELD_ATTR_SORTABLE_DEFAULT_ORDER",
    "FIELD_ATTR_STORAGE",
    "FIELD_ATTR_STRING_FORMAT",
+   "FIELD_ATTR_STRING_VALUE_MAP",
    "FIELD_ATTR_UNIQUE",
    "FIELD_ATTR_VALUES",
    "FIELD_ATTR_VALUE_TYPE",
@@ -1459,6 +2729,7 @@
    "FIELD_SUBTYPE_DATE",
    "FIELD_SUBTYPE_DECIMAL",
    "FIELD_SUBTYPE_DOUBLE",
+   "FIELD_SUBTYPE_DURATION",
    "FIELD_SUBTYPE_ENUM",
    "FIELD_SUBTYPE_FLOAT",
    "FIELD_SUBTYPE_INET",
@@ -1493,7 +2764,8 @@
    "LenientAttr",
    "MapValueTypeAttr",
    "ProvidedAttr",
-   "StringFormatAttr"
+   "StringFormatAttr",
+   "StringValueMapAttr"
   ],
   "MetaObjects.Core.Field.SharedEnumDeclaration": [
    "IsSharedEnumDeclaration",
@@ -1528,9 +2800,16 @@
    "IndexFieldsAttr"
   ],
   "MetaObjects.Core.Object.ObjectConstants": [
+   "OBJECT_ATTR_COLLECTION_NAME",
    "OBJECT_ATTR_DISCRIMINATOR",
    "OBJECT_ATTR_DISCRIMINATOR_VALUE",
+   "OBJECT_ATTR_OBJECT",
+   "OBJECT_ATTR_OBJECT_ADAPTER",
    "OBJECT_PROJECTION_ATTR_FILTER",
+   "OBJECT_PROJECTION_ATTR_GRAIN",
+   "OBJECT_PROJECTION_ATTR_GRAIN_ORDINAL",
+   "OBJECT_PROJECTION_ATTR_UNION",
+   "OBJECT_PROJECTION_ATTR_UNION_ALL",
    "OBJECT_REPORT_ATTR_DIMENSIONS",
    "OBJECT_REPORT_ATTR_FILTER",
    "OBJECT_REPORT_ATTR_FROM",
@@ -1544,6 +2823,7 @@
    "OBJECT_SUBTYPE_VALUE"
   ],
   "MetaObjects.Core.Object.ObjectSchema": [
+   "CollectionNameAttr",
    "ObjectAttrs",
    "ProjectionFilterAttr"
   ],
@@ -1617,6 +2897,10 @@
   "MetaObjects.Core.Relationship.RelationshipSchema": [
    "RelationshipAttrs"
   ],
+  "MetaObjects.Core.Reporting.DerivedExpr": [
+   "Fields",
+   "IsDerivedExpr"
+  ],
   "MetaObjects.Core.Reporting.ReportAccessors": [
    "ReportDerivedFieldName",
    "ReportDimensionItems",
@@ -1671,6 +2955,7 @@
    "op_Inequality"
   ],
   "MetaObjects.Core.Reporting.ReportShapes": [
+   "FlattenedMemberOf",
    "MeasureResultSubType",
    "Of",
    "ReadSource",
@@ -1688,6 +2973,11 @@
    "AGG_MAX",
    "AGG_MIN",
    "AGG_SUM",
+   "DERIVED_FNS",
+   "DERIVED_FN_ADD",
+   "DERIVED_FN_DIVIDE",
+   "DERIVED_FN_MULTIPLY",
+   "DERIVED_FN_SUBTRACT",
    "DIMENSION_SUBTYPES",
    "DIMENSION_SUBTYPE_ATTRIBUTE",
    "DIMENSION_SUBTYPE_TIME",
@@ -1703,12 +2993,14 @@
    "MEASURE_AGGS",
    "MEASURE_SUBTYPES",
    "MEASURE_SUBTYPE_AGGREGATE",
+   "MEASURE_SUBTYPE_DERIVED",
    "MEASURE_SUBTYPE_RATIO",
    "RELATIVE_START_OF_UNITS",
    "REPORTING_ATTR_AGG",
    "REPORTING_ATTR_DEFAULT",
    "REPORTING_ATTR_DENOMINATOR",
    "REPORTING_ATTR_DISTINCT",
+   "REPORTING_ATTR_EXPR",
    "REPORTING_ATTR_FILTER",
    "REPORTING_ATTR_GRAINS",
    "REPORTING_ATTR_NUMERATOR",
@@ -1719,6 +3011,15 @@
    "SEGMENT_SUBTYPES",
    "SEGMENT_SUBTYPE_FILTER",
    "TIME_GRAINS"
+  ],
+  "MetaObjects.Core.Reporting.ReportingMetaDataProvider": [
+   "Dependencies",
+   "Description",
+   "Id",
+   "Instance",
+   "ProviderId",
+   "RegisterTypes",
+   "ReportingMetaDataProvider"
   ],
   "MetaObjects.Core.Reporting.ReportingSchema": [
    "DimensionAttrsMap",
@@ -1743,6 +3044,7 @@
   "MetaObjects.Core.Requirement.RequirementCheck": [
    "Check",
    "CollectAddressed",
+   "CollectLedger",
    "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS",
    "ERR_REQUIREMENT_BAD_LEVEL",
    "ERR_REQUIREMENT_DANGLING_REF",
@@ -1947,6 +3249,15 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Core.Requirement.RequirementsMetaDataProvider": [
+   "Dependencies",
+   "Description",
+   "Id",
+   "Instance",
+   "ProviderId",
+   "RegisterTypes",
+   "RequirementsMetaDataProvider"
+  ],
   "MetaObjects.Core.Requirement.ResolvedClaim": [
    "Concern",
    "Deconstruct",
@@ -1971,7 +3282,116 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Core.Rules.RulesMetaDataProvider": [
+   "Dependencies",
+   "Description",
+   "Id",
+   "Instance",
+   "ProviderId",
+   "RegisterTypes",
+   "RulesMetaDataProvider"
+  ],
+  "MetaObjects.Core.Transition.DerivedTarget": [
+   "Deconstruct",
+   "DerivedTarget",
+   "Entity",
+   "Equals",
+   "GetHashCode",
+   "ToString",
+   "ViaInput",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Core.Transition.Lifecycle": [
+   "Deconstruct",
+   "Equals",
+   "Field",
+   "GetHashCode",
+   "Initial",
+   "Lifecycle",
+   "States",
+   "ToString",
+   "Transitions",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Core.Transition.Lifecycles": [
+   "DeriveOperationTarget",
+   "EntityLineage",
+   "EntityTransitions",
+   "LifecycleIsLive",
+   "LifecycleTransitionsOf",
+   "LifecyclesOf",
+   "OperationIsKeyed",
+   "OperationTarget",
+   "PrimaryKeyFields",
+   "ProjectionBaseEntity",
+   "ReachableStates",
+   "ReferrerPackageOf",
+   "ResolveObjectOn",
+   "StringList",
+   "TerminalStates",
+   "TransitionFrom",
+   "TransitionTo",
+   "TransitionsOf"
+  ],
+  "MetaObjects.Core.Transition.RulesCheck": [
+   "Address",
+   "Check",
+   "CommandTransitions",
+   "OperationPermission",
+   "SeverityError",
+   "SeverityWarn",
+   "TransitionCommandPermission",
+   "WARN_DERIVED_COMMAND_BYPASSES_DECLARED",
+   "WARN_LIFECYCLE_INITIAL_TERMINAL",
+   "WARN_LIFECYCLE_UNREACHABLE_STATE",
+   "WARN_PERMISSION_DERIVED_NAME",
+   "WARN_TRANSITION_PERMISSION_SHADOWED",
+   "WARN_TRANSITION_UNREACHABLE"
+  ],
+  "MetaObjects.Core.Transition.RulesCheckResult": [
+   "Deconstruct",
+   "Diagnostics",
+   "Equals",
+   "GetHashCode",
+   "RulesCheckResult",
+   "Summary",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Core.Transition.RulesSummary": [
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Lifecycles",
+   "Operations",
+   "RulesSummary",
+   "ToString",
+   "Transitions",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Core.Transition.TransitionConstants": [
+   "TRANSITION_ATTR_CONDITION",
+   "TRANSITION_ATTR_FROM",
+   "TRANSITION_ATTR_PERMISSION",
+   "TRANSITION_ATTR_PUBLIC",
+   "TRANSITION_ATTR_TO",
+   "TRANSITION_SUBTYPES",
+   "TRANSITION_SUBTYPE_ACTION"
+  ],
+  "MetaObjects.Core.Transition.TransitionSchema": [
+   "ActionAttrs",
+   "TransitionBaseAttrs"
+  ],
   "MetaObjects.Core.Validator.ValidatorConstants": [
+   "CHECK_VALIDATOR_SUBTYPES",
+   "CROSS_FIELD_VALIDATOR_SUBTYPES_FOR_DB_CHECK",
+   "VALIDATOR_ATTR_CONDITION",
+   "VALIDATOR_ATTR_CONSTRAINT_NAME",
+   "VALIDATOR_ATTR_DB_CHECK",
    "VALIDATOR_ATTR_EQUALS",
    "VALIDATOR_ATTR_FIELD",
    "VALIDATOR_ATTR_FIELDS",
@@ -1986,6 +3406,7 @@
    "VALIDATOR_SUBTYPE_ARRAY",
    "VALIDATOR_SUBTYPE_AT_LEAST_ONE",
    "VALIDATOR_SUBTYPE_COMPARISON",
+   "VALIDATOR_SUBTYPE_EXACTLY_ONE",
    "VALIDATOR_SUBTYPE_LENGTH",
    "VALIDATOR_SUBTYPE_NUMERIC",
    "VALIDATOR_SUBTYPE_PRESENT_IFF",
@@ -2025,12 +3446,24 @@
    "DATA_TYPE_OBJECT",
    "DATA_TYPE_STRING"
   ],
+  "MetaObjects.DocsView": [
+   "Build",
+   "Format",
+   "Serialize"
+  ],
+  "MetaObjects.DocsViewJson": [
+   "Compact",
+   "Number",
+   "Pretty",
+   "Quote"
+  ],
   "MetaObjects.ErrorCode": [
    "ERR_ABSTRACT_SUBTYPE_AUTHORED",
    "ERR_AMBIGUOUS_PATH",
    "ERR_BAD_ATTR_FILTER",
    "ERR_BAD_ATTR_VALUE",
    "ERR_BAD_DEFAULT_SORT_FIELD",
+   "ERR_BINDING_PATH_MISMATCH",
    "ERR_CHILD_NOT_ALLOWED",
    "ERR_CHILD_NOT_OBJECT",
    "ERR_COLLECTION_NOT_FOUND",
@@ -2038,6 +3471,8 @@
    "ERR_COLLECT_WHOLE_OBJECT",
    "ERR_COLUMN_NAME_COLLISION",
    "ERR_COMPUTED_TYPE_MISMATCH",
+   "ERR_CONSTRAINT_NAME_WITHOUT_CHECK",
+   "ERR_CROSS_FIELD_WITHOUT_CHECK",
    "ERR_DEPENDENCY_MANIFEST_INVALID",
    "ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE",
    "ERR_DEPENDENCY_NODE_COLLISION",
@@ -2053,12 +3488,14 @@
    "ERR_DUPLICATE_NAME",
    "ERR_ENTITY_PRIMARY_SOURCE_READONLY",
    "ERR_ENUM_EXTENDS_VALUES_CONFLICT",
-   "ERR_ENUM_INT_VALUE_MAP_ARRAY",
+   "ERR_ENUM_MAX_LENGTH_WITH_INT_VALUE_MAP",
    "ERR_ENUM_NORMALIZE_COLLISION",
+   "ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH",
    "ERR_EXTENDS_ORIGIN_MISMATCH",
    "ERR_EXTENDS_TARGET_MISMATCH",
    "ERR_EXTEND_REQUIRED_ATTR",
    "ERR_FILTERABLE_UNSUPPORTED_SUBTYPE",
+   "ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE",
    "ERR_IDENTITY_KEY_MISMATCH",
    "ERR_IDENTITY_NAME_REQUIRED",
    "ERR_INVALID_DIMENSION",
@@ -2072,6 +3509,8 @@
    "ERR_INVALID_TEMPLATE",
    "ERR_LIBRARY_PACKAGE_COLLISION",
    "ERR_LIBRARY_PACKAGE_NOT_OWNED",
+   "ERR_LIFECYCLE_NO_INITIAL",
+   "ERR_LIFECYCLE_REDECLARED",
    "ERR_MALFORMED_JSON",
    "ERR_MALFORMED_YAML",
    "ERR_MERGE_CONFLICT",
@@ -2080,6 +3519,10 @@
    "ERR_MUTABILITY_AUTOSET_CONFLICT",
    "ERR_MUTABILITY_DOWNGRADE",
    "ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF",
+   "ERR_OPERATION_SHAPE",
+   "ERR_OPERATION_TARGET_MISMATCH",
+   "ERR_OPERATION_TARGET_UNRESOLVED",
+   "ERR_OPERATION_UNKNOWN_TRANSITION",
    "ERR_ORIGIN_CARDINALITY",
    "ERR_ORIGIN_UNDER_SQL_BODY",
    "ERR_OVERLAY_NO_TARGET",
@@ -2087,22 +3530,27 @@
    "ERR_PARAMETER_REF_ON_NON_CALLABLE_KIND",
    "ERR_PARAMETER_REF_UNRESOLVED",
    "ERR_PASSTHROUGH_TYPE_MISMATCH",
+   "ERR_PERMISSION_PUBLIC_CONFLICT",
    "ERR_PHYSICAL_NAME_KIND_MISMATCH",
    "ERR_PHYSICAL_NAME_MULTIPLE",
    "ERR_PROJECTION_IDENTITY_NOT_EXTENDED",
    "ERR_PROJECTION_INHERITED_SOURCE",
    "ERR_PROJECTION_SOURCE_WRITABLE",
    "ERR_PROVIDER_ATTR_CONFLICT",
+   "ERR_PROVIDER_ATTR_SHADOW",
    "ERR_PROVIDER_DEPENDENCY_CYCLE",
    "ERR_PROVIDER_DUPLICATE_ID",
    "ERR_PROVIDER_MISSING_DEPENDENCY",
    "ERR_READONLY_ASSIGNED_PRIMARY",
+   "ERR_REFERENCE_SOURCE_TEMPLATE",
    "ERR_REGISTRY_SEALED",
    "ERR_REPORT_FOREIGN_MEASURE",
    "ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS",
    "ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED",
    "ERR_RESERVED_ATTR",
    "ERR_SCOPE_PATTERN_INVALID",
+   "ERR_SEQUENCE_START_OUT_OF_RANGE",
+   "ERR_SEQUENCE_WITHOUT_INCREMENT",
    "ERR_SORTABLE_UNSUPPORTED_SUBTYPE",
    "ERR_SOURCE_KIND_UNSUPPORTED",
    "ERR_SOURCE_MULTIPLE_PRIMARY",
@@ -2115,6 +3563,9 @@
    "ERR_SUBTYPE_RULE_VIOLATION",
    "ERR_TOO_MANY_OCCURRENCES",
    "ERR_TOP_LEVEL_NOT_OBJECT",
+   "ERR_TRANSITION_NAME_COLLISION",
+   "ERR_TRANSITION_NOT_ON_ENTITY",
+   "ERR_TRANSITION_UNKNOWN_STATE",
    "ERR_UNKNOWN",
    "ERR_UNKNOWN_ATTR",
    "ERR_UNKNOWN_EXPR_NODE",
@@ -2124,6 +3575,19 @@
    "ERR_UNRESOLVED_OBJECT_REF",
    "ERR_UNRESOLVED_SUPER",
    "ERR_YAML_COERCION"
+  ],
+  "MetaObjects.ExplorerModelScript": [
+   "Deconstruct",
+   "Equals",
+   "ExplorerModelScript",
+   "GetHashCode",
+   "Of",
+   "Script",
+   "Stamp",
+   "StampScript",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
   ],
   "MetaObjects.IDataTypeAware": [
    "DataType"
@@ -2216,19 +3680,25 @@
    "UriSource"
   ],
   "MetaObjects.Loader.ValidationPasses": [
+   "ConditionMessage",
    "FieldMutability",
    "IsReadOnlyMutability",
    "IsWriteOnceMutability",
    "ValidateAttrSchema",
    "ValidateColumnNameCollisions",
+   "ValidateCrossFieldValidators",
    "ValidateDataGridFilterValues",
    "ValidateDataGridSortFields",
+   "ValidateDbCheck",
    "ValidateDbColumnType",
+   "ValidateDerivedCycles",
    "ValidateDerivedFieldProvidability",
    "ValidateDiscriminator",
+   "ValidateEnumMaxLength",
    "ValidateEnumNormalizeAmbiguity",
    "ValidateEnumNormalizeCollision",
    "ValidateEnumValues",
+   "ValidateExtenderSubtypeScope",
    "ValidateFieldDefaults",
    "ValidateFieldMap",
    "ValidateFieldMutability",
@@ -2236,16 +3706,20 @@
    "ValidateFilterableHasIndex",
    "ValidateFilterableHasSupportedOps",
    "ValidateIdentityPassthrough",
+   "ValidateIdentitySequence",
    "ValidateIndexLookupFields",
    "ValidateM2MJunctionPairing",
    "ValidateMaxOccurs",
    "ValidateOnePrimarySource",
    "ValidateOneSideReferenceResolution",
    "ValidateOriginPaths",
+   "ValidateOriginSegmentsAndCorrelation",
    "ValidateProjectionFilter",
+   "ValidateProjectionUnionAndGrain",
    "ValidateRelationships",
    "ValidateReporting",
    "ValidateRetiredRequirementLinks",
+   "ValidateRules",
    "ValidateSortableHasSupportedSubtype",
    "ValidateSourceEscapes",
    "ValidateSourceParameterRef",
@@ -2308,14 +3782,110 @@
    "op_Equality",
    "op_Inequality"
   ],
+  "MetaObjects.Meta.ApiPagination": [
+   "ApiPagination",
+   "Deconstruct",
+   "DefaultLimit",
+   "Equals",
+   "GetHashCode",
+   "MaxLimit",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.ApiSettings": [
+   "ApiSettings",
+   "Deconstruct",
+   "Default",
+   "DefaultPageLimit",
+   "Equals",
+   "GetHashCode",
+   "InitDefaultLimit",
+   "InitMaxLimit",
+   "Of",
+   "Pagination",
+   "ToString",
+   "UnknownFields",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.CollectionNames": [
+   "ConfiguredPluralizer",
+   "Declared",
+   "Of",
+   "Segment",
+   "SnakeCollectionName",
+   "StandardPluralize"
+  ],
   "MetaObjects.Meta.ColumnNamingStrategy": [
+   "ByName",
+   "Equals",
+   "GetHashCode",
    "KebabCase",
    "Literal",
-   "SnakeCase"
+   "Name",
+   "Pascal",
+   "SnakeCase",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
   ],
   "MetaObjects.Meta.DecimalWireForm": [
    "Native",
    "String"
+  ],
+  "MetaObjects.Meta.DurationWireForm": [
+   "Iso",
+   "Native"
+  ],
+  "MetaObjects.Meta.EnumDefaults": [
+   "Deconstruct",
+   "Default",
+   "EnumDefaults",
+   "Equals",
+   "GetHashCode",
+   "MaxLength",
+   "Of",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.EnumLength": [
+   "ResolveMaxLength"
+  ],
+  "MetaObjects.Meta.EnumStorage": [
+   "StoredValue",
+   "StoredValues",
+   "StringValueMapOf"
+  ],
+  "MetaObjects.Meta.FilterPath": [
+   "Deconstruct",
+   "Entity",
+   "Equals",
+   "Field",
+   "FilterPath",
+   "GetHashCode",
+   "Hops",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.FilterPaths": [
+   "Resolve"
+  ],
+  "MetaObjects.Meta.FlattenedMember": [
+   "Deconstruct",
+   "Embedding",
+   "Equals",
+   "FlattenedMember",
+   "GetHashCode",
+   "Member",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.FlattenedMembers": [
+   "Resolve"
   ],
   "MetaObjects.Meta.IMetaObjectAware": [
    "GetMetaData",
@@ -2334,6 +3904,9 @@
    "Of",
    "Via"
   ],
+  "MetaObjects.Meta.MetaApi": [
+   "MetaApi"
+  ],
   "MetaObjects.Meta.MetaArrayValidator": [
    "MetaArrayValidator"
   ],
@@ -2341,6 +3914,9 @@
    "DataType",
    "MetaAttr",
    "Value"
+  ],
+  "MetaObjects.Meta.MetaBinding": [
+   "MetaBinding"
   ],
   "MetaObjects.Meta.MetaData": [
    "AddChild",
@@ -2416,6 +3992,7 @@
    "DefaultValue",
    "EffectiveEnumValues",
    "EnumValues",
+   "FlattenedColumnPrefix",
    "GetValue",
    "IsDerived",
    "IsReadOnlyMutability",
@@ -2467,7 +4044,9 @@
    "DefaultValue",
    "Denominator",
    "Distinct",
+   "Expr",
    "Filter",
+   "IsDerived",
    "IsRatio",
    "MetaMeasure",
    "Numerator",
@@ -2511,6 +4090,9 @@
    "SecondaryIdentities",
    "Sources",
    "Validators"
+  ],
+  "MetaObjects.Meta.MetaOperation": [
+   "MetaOperation"
   ],
   "MetaObjects.Meta.MetaOrigin": [
    "MetaOrigin"
@@ -2570,14 +4152,19 @@
    "TrackedBy"
   ],
   "MetaObjects.Meta.MetaRoot": [
+   "Api",
+   "EnumDefaults",
    "Fields",
    "FindObject",
    "ImportScope",
    "InScope",
+   "IsReference",
    "MetaRoot",
    "Objects",
    "PhysicalNaming",
+   "ReferenceNodes",
    "RootTemplates",
+   "Rules",
    "WireFormat"
   ],
   "MetaObjects.Meta.MetaSecondaryIdentity": [
@@ -2604,6 +4191,9 @@
   "MetaObjects.Meta.MetaTemplate": [
    "MetaTemplate"
   ],
+  "MetaObjects.Meta.MetaTransition": [
+   "MetaTransition"
+  ],
   "MetaObjects.Meta.MetaValidator": [
    "IsLength",
    "IsRegex",
@@ -2614,6 +4204,29 @@
   ],
   "MetaObjects.Meta.MetaView": [
    "MetaView"
+  ],
+  "MetaObjects.Meta.NamingStrategies": [
+   "BuiltInColumns",
+   "BuiltInPluralizers",
+   "BuiltInTables",
+   "Column",
+   "Columns",
+   "DefaultPluralizer",
+   "Pluralizer",
+   "Pluralizers",
+   "RegisterColumns",
+   "RegisterPluralizer",
+   "RegisterTables",
+   "ResetForTesting",
+   "Table",
+   "Tables",
+   "TryGetColumn",
+   "TryGetPluralizer",
+   "TryGetTable",
+   "UnknownMessage"
+  ],
+  "MetaObjects.Meta.NamingStrategyExtensions": [
+   "Apply"
   ],
   "MetaObjects.Meta.NullMemberForm": [
    "Emit",
@@ -2636,6 +4249,7 @@
   ],
   "MetaObjects.Meta.PhysicalNaming": [
    "ApplyTableNamingRule",
+   "Collections",
    "Columns",
    "Deconstruct",
    "Default",
@@ -2644,10 +4258,33 @@
    "Of",
    "PhysicalNaming",
    "ResolveColumnName",
+   "ResolveFlattenedColumnName",
+   "ResolveFlattenedColumnPrefix",
    "Tables",
+   "ToPascalColumn",
    "ToString",
    "op_Equality",
    "op_Inequality"
+  ],
+  "MetaObjects.Meta.ProjectionFilters": [
+   "Effective"
+  ],
+  "MetaObjects.Meta.ReverseReferenceHop": [
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Holder",
+   "Reference",
+   "ReverseReferenceHop",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.ReverseReferenceHops": [
+   "Find",
+   "Hint",
+   "HopName",
+   "OnTo"
   ],
   "MetaObjects.Meta.SourceResolution": [
    "AddressKey",
@@ -2655,8 +4292,19 @@
    "RefuseDivergentPrimaries"
   ],
   "MetaObjects.Meta.TableNamingRule": [
+   "ByName",
+   "Equals",
+   "GetHashCode",
    "Literal",
-   "SnakeCase"
+   "Name",
+   "SnakeCase",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.Meta.UnknownFieldsMode": [
+   "Drop",
+   "Reject"
   ],
   "MetaObjects.Meta.ValueObject": [
    "Get",
@@ -2674,6 +4322,7 @@
    "Decimals",
    "Deconstruct",
    "Default",
+   "Durations",
    "Equals",
    "GetHashCode",
    "NullMembers",
@@ -2685,8 +4334,18 @@
    "op_Inequality"
   ],
   "MetaObjects.MetaEndpoint": [
+   "ETagMatches",
+   "MetaDocs",
+   "MetaDocsETag",
+   "MetaDocsJson",
+   "MetaDocsRoutePath",
    "MetaJson",
    "MetaRoutePath"
+  ],
+  "MetaObjects.MetaEndpoint.Docs": [
+   "Body",
+   "ETag",
+   "Matches"
   ],
   "MetaObjects.MetaError": [
    "Code",
@@ -2706,11 +4365,32 @@
    "Code",
    "MetaModelException"
   ],
+  "MetaObjects.MetamodelDocsPage": [
+   "Data",
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "MetamodelDocsPage",
+   "Path",
+   "Template",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
+  ],
+  "MetaObjects.MetamodelDocsPages": [
+   "Build",
+   "BuildBuiltIn",
+   "DefinitionFiles",
+   "IndexPageRef",
+   "ProvidersPageRef",
+   "TypePageRef"
+  ],
   "MetaObjects.NamingRefs": [
    "DidYouMeanHint",
    "DidYouMeanSuperHint",
    "EffectivePackage",
    "EffectivePackageOf",
+   "IsRefBearingAttr",
    "LookupCanonical",
    "OwnerCandidateKeys",
    "RefBearingAttrNames",
@@ -2779,20 +4459,39 @@
    "YamlPositionsByPath"
   ],
   "MetaObjects.Persistence.Db.DbConstants": [
+   "DB_COLUMN_TYPE_CHARACTER_VARYING",
    "DB_COLUMN_TYPE_JSONB",
+   "DB_COLUMN_TYPE_SIZED_SPELLINGS",
+   "DB_COLUMN_TYPE_TEXT",
    "DB_COLUMN_TYPE_UUID",
+   "DB_COLUMN_TYPE_VARCHAR",
    "FIELD_ATTR_COLUMN",
    "FIELD_ATTR_DB_COLUMN_TYPE",
    "FIELD_ATTR_DB_INDEXED",
+   "FIELD_ATTR_FLATTENED_COLUMN_PREFIX",
    "FIELD_ATTR_LOCAL_TIME",
    "IDENTITY_ATTR_CONSTRAINT_NAME",
    "IDENTITY_ATTR_EXPR",
    "IDENTITY_ATTR_ON_DELETE",
    "IDENTITY_ATTR_ON_UPDATE",
    "IDENTITY_ATTR_ORDERS",
+   "IDENTITY_ATTR_SEQUENCE_NAME",
+   "IDENTITY_ATTR_SEQUENCE_START",
    "IDENTITY_ATTR_USING",
    "IDENTITY_ATTR_WHERE",
+   "ParseDbColumnType",
    "VALID_DB_COLUMN_TYPES"
+  ],
+  "MetaObjects.Persistence.Db.DbConstants.ParsedDbColumnType": [
+   "Deconstruct",
+   "Equals",
+   "GetHashCode",
+   "Kind",
+   "Length",
+   "ParsedDbColumnType",
+   "ToString",
+   "op_Equality",
+   "op_Inequality"
   ],
   "MetaObjects.Persistence.Db.DbMetaDataProvider": [
    "DbMetaDataProvider",
@@ -2807,12 +4506,19 @@
    "ConstraintNameSchema",
    "DbColumnTypeSchema",
    "DbIndexedSchema",
+   "EnumConstraintNameSchema",
+   "EnumDbCheckSchema",
    "ExprSchema",
+   "FlattenedColumnPrefixSchema",
    "LocalTimeSchema",
    "OrdersSchema",
    "ReferenceOnDeleteSchema",
    "ReferenceOnUpdateSchema",
+   "SequenceNameSchema",
+   "SequenceStartSchema",
    "UsingSchema",
+   "ValidatorConstraintNameSchema",
+   "ValidatorDbCheckSchema",
    "WhereSchema"
   ],
   "MetaObjects.Persistence.Db.ReferentialActions": [
@@ -2841,6 +4547,10 @@
    "AGG_ANY",
    "AGG_COLLECT",
    "ASSEMBLY_ORIGIN_SUBTYPES",
+   "COLUMN_VALUE_AGGREGATES",
+   "FILTER_OPERAND_FIELD",
+   "FILTER_OP_IS_DISTINCT_FROM",
+   "FILTER_OP_IS_NOT_DISTINCT_FROM",
    "ORIGIN_AGGREGATE_ATTR_AGG",
    "ORIGIN_AGGREGATE_ATTR_FILTER",
    "ORIGIN_AGGREGATE_ATTR_OF",
@@ -2848,10 +4558,17 @@
    "ORIGIN_AGG_VALUES",
    "ORIGIN_ATTR_DISTINCT",
    "ORIGIN_ATTR_ORDER_BY",
+   "ORIGIN_ATTR_SEGMENT",
    "ORIGIN_COMPUTED_ATTR_EXPR",
    "ORIGIN_FIRST_ATTR_FILTER",
    "ORIGIN_FIRST_ATTR_OF",
    "ORIGIN_FIRST_ATTR_VIA",
+   "ORIGIN_FUNCTION_ATTR_ARGS",
+   "ORIGIN_FUNCTION_ATTR_FUNCTION",
+   "ORIGIN_FUNCTION_ATTR_PARAMS",
+   "ORIGIN_FUNCTION_ATTR_RETURNS",
+   "ORIGIN_FUNCTION_ATTR_SCHEMA",
+   "ORIGIN_FUNCTION_IDENTIFIER",
    "ORIGIN_PASSTHROUGH_ATTR_CONVERT",
    "ORIGIN_PASSTHROUGH_ATTR_FROM",
    "ORIGIN_PASSTHROUGH_ATTR_VIA",
@@ -2859,6 +4576,7 @@
    "ORIGIN_SUBTYPE_AGGREGATE",
    "ORIGIN_SUBTYPE_COMPUTED",
    "ORIGIN_SUBTYPE_FIRST",
+   "ORIGIN_SUBTYPE_FUNCTION",
    "ORIGIN_SUBTYPE_PASSTHROUGH"
   ],
   "MetaObjects.Persistence.Origin.OriginSchema": [
@@ -2897,6 +4615,15 @@
   "MetaObjects.Persistence.Source.SourceSchema": [
    "RdbSourceAttrs"
   ],
+  "MetaObjects.Persistence.ViewExpressions.ViewExpressionsMetaDataProvider": [
+   "Dependencies",
+   "Description",
+   "Id",
+   "Instance",
+   "ProviderId",
+   "RegisterTypes",
+   "ViewExpressionsMetaDataProvider"
+  ],
   "MetaObjects.PositionMap": [
    "Any",
    "Entries",
@@ -2922,6 +4649,15 @@
    "ProviderId",
    "RegisterTypes",
    "UiMetaDataProvider"
+  ],
+  "MetaObjects.Presentation.Ui.UiWebMetaDataProvider": [
+   "Dependencies",
+   "Description",
+   "Id",
+   "Instance",
+   "ProviderId",
+   "RegisterTypes",
+   "UiWebMetaDataProvider"
   ],
   "MetaObjects.Presentation.View.ViewConstants": [
    "VIEW_CURRENCY_ATTR_LOCALE",
@@ -2960,11 +4696,13 @@
    "Equals",
    "Example",
    "GetHashCode",
+   "ImplementedIn",
    "IsArray",
    "Max",
    "MaxIsNull",
    "Min",
    "Name",
+   "Ports",
    "Required",
    "Rules",
    "SpecAttrEntry",
@@ -2980,6 +4718,8 @@
    "Equals",
    "Example",
    "GetHashCode",
+   "ImplementedIn",
+   "Ports",
    "Rules",
    "SpecDocFacet",
    "ToString",
@@ -3008,6 +4748,7 @@
    "Equals",
    "GetHashCode",
    "SpecExtendsDirective",
+   "StructChildren",
    "SubTypes",
    "ToString",
    "Type",
@@ -3055,8 +4796,6 @@
    "Fr024Pending",
    "Included",
    "InheritanceAnchor",
-   "NativeBinding",
-   "PresentationOnly",
    "StructuralKeyword"
   ],
   "MetaObjects.Render.EmailDocument": [
@@ -3436,14 +5175,17 @@
   ],
   "MetaObjects.SerializerJson": [
    "CanonicalSerialize",
-   "CanonicalSerializeEffective"
+   "CanonicalSerializeEffective",
+   "SerializeSharedDocument"
   ],
   "MetaObjects.Shared.BaseTypes": [
    "BASE_TYPES",
    "METADATA_SUBTYPES",
    "SUBTYPE_BASE",
    "SUBTYPE_ROOT",
+   "TYPE_API",
    "TYPE_ATTR",
+   "TYPE_BINDING",
    "TYPE_DIMENSION",
    "TYPE_FIELD",
    "TYPE_IDENTITY",
@@ -3452,12 +5194,14 @@
    "TYPE_MEASURE",
    "TYPE_METADATA",
    "TYPE_OBJECT",
+   "TYPE_OPERATION",
    "TYPE_ORIGIN",
    "TYPE_RELATIONSHIP",
    "TYPE_REQUIREMENT",
    "TYPE_SEGMENT",
    "TYPE_SOURCE",
    "TYPE_TEMPLATE",
+   "TYPE_TRANSITION",
    "TYPE_VALIDATOR",
    "TYPE_VIEW"
   ],
@@ -3735,8 +5479,10 @@
    "Description",
    "Example",
    "Factory",
+   "ImplementedIn",
    "MaxOccurs",
    "Parents",
+   "Ports",
    "References",
    "Rules",
    "TypeDefinition",
@@ -3761,6 +5507,7 @@
    "ApplyProviderExtends",
    "AttrOrigin",
    "AttrsOf",
+   "CommonAttrOrigin",
    "DefaultSubTypeOf",
    "Extend",
    "Find",

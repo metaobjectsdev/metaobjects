@@ -1,6 +1,6 @@
 {
- "release": "1.2.3",
- "source": "the com.metaobjects jars published to Maven Central as 8.2.3, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.0",
+ "source": "the com.metaobjects jars published to Maven Central as 8.3.0, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "com.metaobjects.DataTypeAware": [
    "getDataType"
@@ -55,12 +55,16 @@
    "ERR_BAD_ATTR_FILTER",
    "ERR_BAD_ATTR_VALUE",
    "ERR_BAD_DEFAULT_SORT_FIELD",
+   "ERR_BINDING_PATH_MISMATCH",
+   "ERR_CHILD_NOT_ALLOWED",
    "ERR_CHILD_NOT_OBJECT",
    "ERR_COLLECTION_NOT_FOUND",
    "ERR_COLLECT_MEMBER_UNRESOLVED",
    "ERR_COLLECT_WHOLE_OBJECT",
    "ERR_COLUMN_NAME_COLLISION",
    "ERR_COMPUTED_TYPE_MISMATCH",
+   "ERR_CONSTRAINT_NAME_WITHOUT_CHECK",
+   "ERR_CROSS_FIELD_WITHOUT_CHECK",
    "ERR_DEPENDENCY_MANIFEST_INVALID",
    "ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE",
    "ERR_DEPENDENCY_NODE_COLLISION",
@@ -76,12 +80,14 @@
    "ERR_DUPLICATE_NAME",
    "ERR_ENTITY_PRIMARY_SOURCE_READONLY",
    "ERR_ENUM_EXTENDS_VALUES_CONFLICT",
-   "ERR_ENUM_INT_VALUE_MAP_ARRAY",
+   "ERR_ENUM_MAX_LENGTH_WITH_INT_VALUE_MAP",
    "ERR_ENUM_NORMALIZE_COLLISION",
+   "ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH",
    "ERR_EXTENDS_ORIGIN_MISMATCH",
    "ERR_EXTENDS_TARGET_MISMATCH",
    "ERR_EXTEND_REQUIRED_ATTR",
    "ERR_FILTERABLE_UNSUPPORTED_SUBTYPE",
+   "ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE",
    "ERR_IDENTITY_KEY_MISMATCH",
    "ERR_IDENTITY_NAME_REQUIRED",
    "ERR_INVALID_DIMENSION",
@@ -95,6 +101,8 @@
    "ERR_INVALID_TEMPLATE",
    "ERR_LIBRARY_PACKAGE_COLLISION",
    "ERR_LIBRARY_PACKAGE_NOT_OWNED",
+   "ERR_LIFECYCLE_NO_INITIAL",
+   "ERR_LIFECYCLE_REDECLARED",
    "ERR_MALFORMED_JSON",
    "ERR_MALFORMED_YAML",
    "ERR_MERGE_CONFLICT",
@@ -103,6 +111,10 @@
    "ERR_MUTABILITY_AUTOSET_CONFLICT",
    "ERR_MUTABILITY_DOWNGRADE",
    "ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF",
+   "ERR_OPERATION_SHAPE",
+   "ERR_OPERATION_TARGET_MISMATCH",
+   "ERR_OPERATION_TARGET_UNRESOLVED",
+   "ERR_OPERATION_UNKNOWN_TRANSITION",
    "ERR_ORIGIN_CARDINALITY",
    "ERR_ORIGIN_UNDER_SQL_BODY",
    "ERR_OUTPUT_TAG_MISSING",
@@ -113,16 +125,19 @@
    "ERR_PARTIAL_UNRESOLVED",
    "ERR_PASSTHROUGH_TYPE_MISMATCH",
    "ERR_PAYLOAD_NAME_COLLISION",
+   "ERR_PERMISSION_PUBLIC_CONFLICT",
    "ERR_PHYSICAL_NAME_KIND_MISMATCH",
    "ERR_PHYSICAL_NAME_MULTIPLE",
    "ERR_PROJECTION_IDENTITY_NOT_EXTENDED",
    "ERR_PROJECTION_INHERITED_SOURCE",
    "ERR_PROJECTION_SOURCE_WRITABLE",
    "ERR_PROVIDER_ATTR_CONFLICT",
+   "ERR_PROVIDER_ATTR_SHADOW",
    "ERR_PROVIDER_DEPENDENCY_CYCLE",
    "ERR_PROVIDER_DUPLICATE_ID",
    "ERR_PROVIDER_MISSING_DEPENDENCY",
    "ERR_READONLY_ASSIGNED_PRIMARY",
+   "ERR_REFERENCE_SOURCE_TEMPLATE",
    "ERR_REGISTRY_SEALED",
    "ERR_REPORT_FOREIGN_MEASURE",
    "ERR_REQUIRED_SLOT_UNUSED",
@@ -130,6 +145,8 @@
    "ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED",
    "ERR_RESERVED_ATTR",
    "ERR_SCOPE_PATTERN_INVALID",
+   "ERR_SEQUENCE_START_OUT_OF_RANGE",
+   "ERR_SEQUENCE_WITHOUT_INCREMENT",
    "ERR_SORTABLE_UNSUPPORTED_SUBTYPE",
    "ERR_SOURCE_KIND_UNSUPPORTED",
    "ERR_SOURCE_MULTIPLE_PRIMARY",
@@ -145,6 +162,9 @@
    "ERR_TEMPLATE_SYNTAX",
    "ERR_TOO_MANY_OCCURRENCES",
    "ERR_TOP_LEVEL_NOT_OBJECT",
+   "ERR_TRANSITION_NAME_COLLISION",
+   "ERR_TRANSITION_NOT_ON_ENTITY",
+   "ERR_TRANSITION_UNKNOWN_STATE",
    "ERR_UNKNOWN",
    "ERR_UNKNOWN_ATTR",
    "ERR_UNKNOWN_EXPR_NODE",
@@ -217,6 +237,7 @@
    "getCanonicalSuperRef",
    "getChild",
    "getChildOfType",
+   "getChildTypes",
    "getChildren",
    "getChildrenOfType",
    "getChildrenStream",
@@ -358,17 +379,25 @@
    "MetaRoot",
    "fields",
    "findObject",
+   "getApiSettings",
    "getDependencySet",
+   "getEnumDefaults",
    "getLoader",
+   "getMigrateSettings",
    "getPhysicalNaming",
+   "getReferenceNodes",
    "getWireFormat",
    "hasSynthesizedName",
    "markSynthesizedName",
    "objects",
    "registerTypes",
+   "setApiSettings",
    "setDependencySet",
+   "setEnumDefaults",
    "setLoader",
+   "setMigrateSettings",
    "setPhysicalNaming",
+   "setReferenceNodes",
    "setWireFormat"
   ],
   "com.metaobjects.ValidationResult": [
@@ -418,6 +447,127 @@
    "toString",
    "version"
   ],
+  "com.metaobjects.api.ApiConstants": [
+   "API_SUBTYPE_OPERATIONAL",
+   "ATTR_ERRORS",
+   "ATTR_INPUT_REF",
+   "ATTR_MANY",
+   "ATTR_METHOD",
+   "ATTR_OBJECT_REF",
+   "ATTR_OUTPUT_REF",
+   "ATTR_PATH",
+   "ATTR_PERMISSION",
+   "ATTR_PUBLIC",
+   "ATTR_TRANSITIONS",
+   "BINDING_METHODS",
+   "BINDING_SUBTYPE_REST",
+   "BUSINESS_ERROR_CODE_PATTERN",
+   "OPERATION_SUBTYPE_COMMAND",
+   "OPERATION_SUBTYPE_QUERY",
+   "PERMISSION_NAME_PATTERN",
+   "RESERVED_ERROR_CODES",
+   "RESERVED_OPERATION_NAMES",
+   "TYPE_API",
+   "TYPE_BINDING",
+   "TYPE_OPERATION"
+  ],
+  "com.metaobjects.api.CommandOperation": [
+   "CommandOperation",
+   "registerTypes"
+  ],
+  "com.metaobjects.api.Lifecycles": [
+   "containsIdentity",
+   "deriveOperationTarget",
+   "entityLineage",
+   "entityTransitions",
+   "isAbstract",
+   "isEntity",
+   "lifecycleIsLive",
+   "lifecycleTransitionsOf",
+   "lifecyclesOf",
+   "operationIsKeyed",
+   "operationTarget",
+   "primaryKeyFields",
+   "projectionBaseEntity",
+   "reachableStates",
+   "referrerPackageOf",
+   "resolveObjectOn",
+   "stringList",
+   "stringValue",
+   "terminalStates",
+   "transitionFrom",
+   "transitionTo",
+   "transitionsOf"
+  ],
+  "com.metaobjects.api.Lifecycles.DerivedTarget": [
+   "entity",
+   "equals",
+   "hashCode",
+   "toString",
+   "viaInput"
+  ],
+  "com.metaobjects.api.Lifecycles.Lifecycle": [
+   "equals",
+   "field",
+   "hashCode",
+   "initial",
+   "states",
+   "toString",
+   "transitions"
+  ],
+  "com.metaobjects.api.MetaApi": [
+   "MetaApi"
+  ],
+  "com.metaobjects.api.MetaBinding": [
+   "MetaBinding"
+  ],
+  "com.metaobjects.api.MetaOperation": [
+   "MetaOperation"
+  ],
+  "com.metaobjects.api.OperationalApi": [
+   "OperationalApi",
+   "registerTypes"
+  ],
+  "com.metaobjects.api.QueryOperation": [
+   "QueryOperation"
+  ],
+  "com.metaobjects.api.RestBinding": [
+   "RestBinding",
+   "registerTypes"
+  ],
+  "com.metaobjects.api.RulesCheck": [
+   "WARN_DERIVED_COMMAND_BYPASSES_DECLARED",
+   "WARN_LIFECYCLE_INITIAL_TERMINAL",
+   "WARN_LIFECYCLE_UNREACHABLE_STATE",
+   "WARN_PERMISSION_DERIVED_NAME",
+   "WARN_TRANSITION_PERMISSION_SHADOWED",
+   "WARN_TRANSITION_UNREACHABLE",
+   "check",
+   "rulesAddress"
+  ],
+  "com.metaobjects.api.RulesCheck.Result": [
+   "diagnostics",
+   "equals",
+   "hashCode",
+   "summary",
+   "toString"
+  ],
+  "com.metaobjects.api.RulesCheck.Summary": [
+   "equals",
+   "hashCode",
+   "lifecycles",
+   "operations",
+   "toString",
+   "transitions"
+  ],
+  "com.metaobjects.api.RulesTypesMetaDataProvider": [
+   "LOGICAL_ID",
+   "RulesTypesMetaDataProvider",
+   "getDependencies",
+   "getDescription",
+   "getProviderId",
+   "registerTypes"
+  ],
   "com.metaobjects.attr.AttributeTypesMetaDataProvider": [
    "AttributeTypesMetaDataProvider",
    "getDependencies",
@@ -449,17 +599,52 @@
    "registerTypes"
   ],
   "com.metaobjects.attr.ExpressionAttribute": [
+   "EXPR_CASE",
+   "EXPR_CASE_ELSE",
+   "EXPR_CASE_OPERAND",
+   "EXPR_CASE_THEN",
+   "EXPR_CASE_WHEN",
+   "EXPR_CAST",
+   "EXPR_CAST_AS",
+   "EXPR_CAST_DB_COLUMN_TYPE",
+   "EXPR_CAST_TARGETS",
+   "EXPR_FN_BTRIM",
    "EXPR_FN_COALESCE",
+   "EXPR_FN_CONCAT",
+   "EXPR_FN_CONCAT_WS",
+   "EXPR_FN_GREATEST",
+   "EXPR_FN_LEAST",
+   "EXPR_FN_LEFT",
+   "EXPR_FN_LENGTH",
+   "EXPR_FN_LOWER",
+   "EXPR_FN_NULLIF",
+   "EXPR_FN_REPLACE",
+   "EXPR_FN_RIGHT",
+   "EXPR_FN_SPLIT_PART",
+   "EXPR_FN_SUBSTRING",
+   "EXPR_FN_UPPER",
+   "EXPR_FUNCTIONS",
+   "EXPR_NOW",
+   "EXPR_NOW_START_OF",
    "EXPR_OP_IS_NOT_NULL",
    "EXPR_OP_NOT",
    "ExpressionAttribute",
    "SUBTYPE_EXPRESSION",
+   "castProblem",
+   "exprViewOnlyNode",
    "getValueAsString",
    "inferExprType",
    "registerTypes",
    "setValueAsObject",
    "setValueAsString",
    "validateExprNode"
+  ],
+  "com.metaobjects.attr.ExpressionAttribute.FnSignature": [
+   "max",
+   "min",
+   "ordered",
+   "params",
+   "result"
   ],
   "com.metaobjects.attr.ExpressionAttribute.InferResult": [
    "errors",
@@ -638,20 +823,73 @@
    "totalTypeIndexEntries",
    "typeIndexSize"
   ],
+  "com.metaobjects.config.ApiSettings": [
+   "ApiSettings",
+   "DEFAULT",
+   "equals",
+   "hasPagination",
+   "hashCode",
+   "of",
+   "pagination",
+   "rejectsUnknownFields",
+   "toString",
+   "unknownFields",
+   "unknownFieldsOf"
+  ],
+  "com.metaobjects.config.ApiSettings.Pagination": [
+   "defaultLimit",
+   "equals",
+   "hashCode",
+   "maxLimit",
+   "toString"
+  ],
+  "com.metaobjects.config.ApiSettings.UnknownFields": [
+   "DROP",
+   "REJECT",
+   "valueOf",
+   "values",
+   "wireName"
+  ],
   "com.metaobjects.config.Dependencies": [
    "ARTIFACT_SUFFIX",
    "DEPS_DIR",
    "INTEGRITY_PREFIX",
    "LOCK_FILE",
+   "MANIFEST_FILE",
    "SOURCE_ID_PREFIX",
+   "UPSTREAM_DRIFT",
+   "check",
+   "directoryReader",
    "explicitlyIncludes",
+   "hash8",
    "packageOf",
+   "parseLock",
    "readLock",
    "refuseUnownedPackages",
    "sha256Integrity",
    "sourceId",
    "validateLock",
    "verifySnapshot"
+  ],
+  "com.metaobjects.config.Dependencies.CheckResult": [
+   "detail",
+   "equals",
+   "hashCode",
+   "installedIntegrity",
+   "installedVersion",
+   "line",
+   "lockIntegrity",
+   "lockVersion",
+   "name",
+   "status",
+   "toString"
+  ],
+  "com.metaobjects.config.Dependencies.CheckStatus": [
+   "CURRENT",
+   "DRIFTED",
+   "UNRESOLVED",
+   "valueOf",
+   "values"
   ],
   "com.metaobjects.config.Dependencies.LockEntry": [
    "artifact",
@@ -666,6 +904,7 @@
   ],
   "com.metaobjects.config.Dependencies.ResolvedDependency": [
    "artifactPath",
+   "content",
    "equals",
    "hashCode",
    "name",
@@ -675,30 +914,105 @@
    "toString",
    "version"
   ],
+  "com.metaobjects.config.Dependencies.SnapshotReader": [
+   "describe",
+   "path",
+   "read"
+  ],
   "com.metaobjects.config.DependencySet": [
    "EMPTY",
    "dependencies",
    "imported",
    "importedNodes",
    "importedPackages",
+   "inLedger",
    "inMigrateScope",
    "inScope",
    "isEmpty",
    "of",
+   "ofSnapshot",
    "refuseUnownedPackages",
    "resolve",
    "sources"
   ],
+  "com.metaobjects.config.EnumDefaults": [
+   "DEFAULT",
+   "EnumDefaults",
+   "getMaxLength",
+   "of"
+  ],
+  "com.metaobjects.config.MigrateSettings": [
+   "DEFAULT",
+   "MigrateSettings",
+   "getConventions",
+   "getDialect",
+   "indexesForeignKeys",
+   "isForeignKeyIndexes",
+   "of"
+  ],
   "com.metaobjects.config.NeutralConfig": [
    "DEFAULT_METADATA_DIR",
+   "SOURCE_KEY_PATH",
+   "SOURCE_KEY_REFERENCE",
+   "getApiSettings",
    "getDependencies",
+   "getEnumDefaults",
    "getMigrateScope",
+   "getMigrateSettings",
    "getPhysicalNaming",
+   "getRequirementsInherit",
+   "getRulesSettings",
    "getScopeInclude",
    "getSources",
    "getWireFormat",
    "parse",
    "read"
+  ],
+  "com.metaobjects.config.RulesSettings": [
+   "DEFAULT",
+   "RulesSettings",
+   "equals",
+   "hashCode",
+   "lifecycleCommands",
+   "lifecycleCreate",
+   "lifecycleUnreachable",
+   "permissionNames",
+   "toString"
+  ],
+  "com.metaobjects.config.RulesSettings.LifecycleCommands": [
+   "ALL",
+   "NONE",
+   "UNCLAIMED",
+   "of",
+   "valueOf",
+   "values",
+   "wireName"
+  ],
+  "com.metaobjects.config.RulesSettings.LifecycleCreate": [
+   "ANY",
+   "INITIAL",
+   "of",
+   "valueOf",
+   "values",
+   "wireName"
+  ],
+  "com.metaobjects.config.RulesSettings.LifecycleUnreachable": [
+   "ERROR",
+   "OFF",
+   "WARN",
+   "of",
+   "valueOf",
+   "values",
+   "wireName"
+  ],
+  "com.metaobjects.config.RulesSettings.PermissionNames": [
+   "ADVISE",
+   "DERIVE",
+   "REQUIRE",
+   "of",
+   "valueOf",
+   "values",
+   "wireName"
   ],
   "com.metaobjects.config.Scope": [
    "compilePattern",
@@ -709,12 +1023,71 @@
    "exclude",
    "include"
   ],
+  "com.metaobjects.config.SharedModel": [
+   "MANIFEST_FILE",
+   "artifactFileName",
+   "build",
+   "render"
+  ],
+  "com.metaobjects.config.SharedModel.Built": [
+   "document",
+   "equals",
+   "hashCode",
+   "name",
+   "nodes",
+   "packages",
+   "toString"
+  ],
+  "com.metaobjects.config.SharedModel.Files": [
+   "artifact",
+   "artifactPath",
+   "equals",
+   "hashCode",
+   "manifest",
+   "manifestPath",
+   "toString"
+  ],
+  "com.metaobjects.config.SharedModel.Input": [
+   "equals",
+   "exclude",
+   "files",
+   "hashCode",
+   "include",
+   "name",
+   "providers",
+   "requirements",
+   "toString"
+  ],
+  "com.metaobjects.config.SharedModel.Pair": [
+   "equals",
+   "hashCode",
+   "referrer",
+   "target",
+   "toString"
+  ],
+  "com.metaobjects.config.SharedModel.Reason": [
+   "EMPTY_SELECTION",
+   "NON_CORE_VOCABULARY",
+   "NOT_CLOSED",
+   "id",
+   "valueOf",
+   "values"
+  ],
+  "com.metaobjects.config.SharedModel.Refusal": [
+   "pairs",
+   "reason"
+  ],
   "com.metaobjects.config.SourceResolver": [
+   "discoverApiSettings",
+   "discoverEnumDefaults",
+   "discoverMigrateSettings",
    "discoverPhysicalNaming",
    "discoverWireFormat",
    "resolveCollection",
+   "resolveCollectionFiles",
    "resolveCollectionWithDependencies",
    "resolvePhysicalNaming",
+   "resolveSourceFiles",
    "resolveSources",
    "resolveWireFormat"
   ],
@@ -724,6 +1097,14 @@
    "files",
    "hashCode",
    "ownFiles",
+   "referenceFiles",
+   "toString"
+  ],
+  "com.metaobjects.config.SourceResolver.ResolvedFiles": [
+   "equals",
+   "files",
+   "hashCode",
+   "reference",
    "toString"
   ],
   "com.metaobjects.config.WireFormat": [
@@ -732,6 +1113,9 @@
    "decimals",
    "decimalsAsString",
    "decimalsOf",
+   "durations",
+   "durationsIso",
+   "durationsOf",
    "equals",
    "hashCode",
    "nullMembers",
@@ -743,6 +1127,13 @@
   "com.metaobjects.config.WireFormat.Decimals": [
    "NATIVE",
    "STRING",
+   "valueOf",
+   "values",
+   "wireName"
+  ],
+  "com.metaobjects.config.WireFormat.Durations": [
+   "ISO",
+   "NATIVE",
    "valueOf",
    "values",
    "wireName"
@@ -893,11 +1284,15 @@
    "DEFAULT",
    "KEBAB_CASE",
    "LITERAL",
+   "PASCAL",
    "PHYSICAL_NAMING_MIGRATION_GUIDE",
    "SNAKE_CASE",
    "apply",
    "removedConfigurationMessage",
    "resolve",
+   "resolveFlattened",
+   "resolveFlattenedPrefix",
+   "toPascalColumn",
    "toSnakeCase"
   ],
   "com.metaobjects.database.CoreDBMetaDataProvider": [
@@ -905,16 +1300,48 @@
    "CoreDBMetaDataProvider",
    "DB_COLUMN_TYPE",
    "DB_COLUMN_TYPE_JSONB",
+   "DB_COLUMN_TYPE_SIZED_SPELLINGS",
    "DB_COLUMN_TYPE_UUID",
+   "FLATTENED_COLUMN_PREFIX",
    "LOCAL_TIME",
    "VALID_DB_COLUMN_TYPES",
+   "dbColumnTypeLength",
    "getDependencies",
    "getDescription",
    "getProviderId",
    "registerTypes"
   ],
+  "com.metaobjects.database.EnumLength": [
+   "resolveMaxLength"
+  ],
   "com.metaobjects.database.IndexNaming": [
    "resolve"
+  ],
+  "com.metaobjects.database.NamingStrategies": [
+   "BUILT_IN_COLUMNS",
+   "BUILT_IN_PLURALIZERS",
+   "BUILT_IN_TABLES",
+   "DEFAULT_PLURALIZER",
+   "PLURALIZER_NONE",
+   "PLURALIZER_STANDARD",
+   "column",
+   "isColumn",
+   "isPluralizer",
+   "isTable",
+   "pluralizer",
+   "registerColumns",
+   "registerPluralizer",
+   "registerTables",
+   "registeredColumns",
+   "registeredPluralizers",
+   "registeredTables",
+   "resetForTesting",
+   "standardPluralize",
+   "table",
+   "unknownMessage"
+  ],
+  "com.metaobjects.database.NamingStrategies.NamingFunction": [
+   "apply"
   ],
   "com.metaobjects.database.PhysicalNaming": [
    "DEFAULT",
@@ -923,12 +1350,110 @@
    "TABLE_LITERAL",
    "TABLE_SNAKE_CASE",
    "applyTableRule",
+   "collections",
    "columns",
    "of",
    "tables"
   ],
   "com.metaobjects.database.PhysicalNamingHolder": [
    "getPhysicalNaming"
+  ],
+  "com.metaobjects.docs.explorer.ExplorerSite": [
+   "APP_FILES",
+   "MODEL_FILE",
+   "STAMP_FILE",
+   "TEMPLATE_NAMES",
+   "THEME_ASSETS",
+   "VIEW_FILE",
+   "emit",
+   "modelScript",
+   "readPromptTexts",
+   "stampScript"
+  ],
+  "com.metaobjects.docs.explorer.ExplorerSite.Input": [
+   "assetsDir",
+   "equals",
+   "footer",
+   "hashCode",
+   "templatesDir",
+   "texts",
+   "title",
+   "toString",
+   "view"
+  ],
+  "com.metaobjects.docs.explorer.ExplorerSite.ModelScript": [
+   "equals",
+   "hashCode",
+   "script",
+   "stamp",
+   "toString"
+  ],
+  "com.metaobjects.docs.metamodel.MetamodelDocsEmitter": [
+   "emit",
+   "provider"
+  ],
+  "com.metaobjects.docs.metamodel.MetamodelDocsPages": [
+   "DESCRIPTIONS_RESOURCE",
+   "INDEX_PAGE_REF",
+   "PROVIDERS_PAGE_REF",
+   "TYPE_PAGE_REF",
+   "build",
+   "embeddedDefinitions",
+   "providerDescriptions"
+  ],
+  "com.metaobjects.docs.metamodel.MetamodelDocsPages.Page": [
+   "data",
+   "equals",
+   "hashCode",
+   "path",
+   "template",
+   "toString"
+  ],
+  "com.metaobjects.docs.pages.DocsPagesEmitter": [
+   "AGENT_REQUIREMENTS_PAGE",
+   "AGENT_SCHEMA_PAGE",
+   "DEFAULT_AGENT_DIR",
+   "TOON_PATH",
+   "agentPages",
+   "inLedger",
+   "inScope",
+   "requirementsPages"
+  ],
+  "com.metaobjects.docs.pages.DocsViewPages": [
+   "AGENT_PAGE_MARKER",
+   "AGENT_REQUIREMENTS_REF",
+   "AGENT_SCHEMA_REF",
+   "REQUIREMENTS_LEDGER_REF",
+   "REQUIREMENTS_TOON_REF",
+   "agentRequirementsPageData",
+   "agentSchemaPageData",
+   "keepOneTrailingNewline",
+   "requirementRows",
+   "requirementsLedgerData",
+   "requirementsToonData",
+   "schemaRows",
+   "stripTrailingNewlines",
+   "toonCell"
+  ],
+  "com.metaobjects.docsview.DocsView": [
+   "FORMAT",
+   "build",
+   "serialize"
+  ],
+  "com.metaobjects.docsview.DocsViewJson": [
+   "compact",
+   "pretty",
+   "quote"
+  ],
+  "com.metaobjects.docsview.ExplorerModelScript": [
+   "ExplorerModelScript",
+   "equals",
+   "hashCode",
+   "of",
+   "script",
+   "stamp",
+   "stampScript",
+   "toString"
   ],
   "com.metaobjects.documentation.DocumentationConstants": [
    "DOC_ATTR_ALIASES",
@@ -1003,14 +1528,37 @@
    "create",
    "registerTypes"
   ],
+  "com.metaobjects.field.DurationField": [
+   "DurationField",
+   "SUBTYPE_DURATION",
+   "create",
+   "registerTypes"
+  ],
+  "com.metaobjects.field.DurationWire": [
+   "ACCEPTED",
+   "ACCEPTED_REGEX",
+   "EXPECTED",
+   "canonicalize",
+   "canonicalizeStored",
+   "format",
+   "formatPostgres",
+   "fromMicros",
+   "fromStored",
+   "isDuration",
+   "parse",
+   "parsePostgres",
+   "toMicros"
+  ],
   "com.metaobjects.field.EnumField": [
    "ATTR_COERCE_DEFAULT",
    "ATTR_DEFAULT",
    "ATTR_ENUM_ALIAS",
    "ATTR_ENUM_DOC",
    "ATTR_INT_VALUE_MAP",
+   "ATTR_MAX_LENGTH",
    "ATTR_NORMALIZE",
    "ATTR_PROVIDED",
+   "ATTR_STRING_VALUE_MAP",
    "ATTR_VALUES",
    "ENUM_MEMBER_PATTERN",
    "EnumField",
@@ -1023,6 +1571,7 @@
    "isSharedEnumDeclaration",
    "registerTypes",
    "resolveSharedEnumDeclaration",
+   "storedValue",
    "validateEnumValues"
   ],
   "com.metaobjects.field.FieldTypesMetaDataProvider": [
@@ -1031,6 +1580,15 @@
    "getDescription",
    "getProviderId",
    "registerTypes"
+  ],
+  "com.metaobjects.field.FlattenedMember": [
+   "FlattenedMember",
+   "embedding",
+   "equals",
+   "hashCode",
+   "member",
+   "resolve",
+   "toString"
   ],
   "com.metaobjects.field.FloatField": [
    "ATTR_MAX_VALUE",
@@ -1190,9 +1748,11 @@
    "overload"
   ],
   "com.metaobjects.field.ObjectField": [
+   "ATTR_FLATTENED_COLUMN_PREFIX",
    "ATTR_OBJECTREF",
    "ATTR_STORAGE",
    "ObjectField",
+   "STORAGE_FLATTENED",
    "SUBTYPE_OBJECT",
    "create",
    "getObjectRef",
@@ -1252,6 +1812,12 @@
    "create",
    "registerTypes"
   ],
+  "com.metaobjects.generator.AgentDocsGenerator": [
+   "ARG_SUB_DIR",
+   "ARG_TEMPLATE_DIR",
+   "AgentDocsGenerator",
+   "generate"
+  ],
   "com.metaobjects.generator.CodeGenMetaDataProvider": [
    "AI_BUSINESS_RULE",
    "AI_CONSTRAINTS",
@@ -1279,6 +1845,22 @@
    "registerJsonSchemaAttributes",
    "registerTypes"
   ],
+  "com.metaobjects.generator.DocsSiteGenerator": [
+   "ARG_GEN_STATE_DIR",
+   "ARG_PROJECT_ROOT",
+   "ARG_PROMPTS",
+   "ARG_ROUTES_FILE",
+   "ARG_STAMP",
+   "ARG_SUB_DIR",
+   "ARG_TITLE",
+   "ARG_VERIFY_FILE",
+   "DEFAULT_SUB_DIR",
+   "DocsSiteGenerator",
+   "OWNED_DOCS_SITE_DIR",
+   "extraInputs",
+   "generate",
+   "readsRunOutput"
+  ],
   "com.metaobjects.generator.EmitsPhysicalNameConstants": [
    "ARG_USE_NAMES",
    "deriveUseNames",
@@ -1303,6 +1885,7 @@
    "cacheable",
    "execute",
    "extraInputs",
+   "readsRunOutput",
    "setArgs",
    "setFilters",
    "setScripts"
@@ -1314,13 +1897,18 @@
    "getAndCreateDir",
    "getArg",
    "getArgs",
+   "getEntities",
    "getFilters",
    "getMetaDataFilters",
    "getOutputDir",
    "getOutputFilename",
    "getScripts",
    "hasArg",
+   "inEntitySelection",
+   "isSelected",
+   "passesFilters",
    "setArgs",
+   "setEntities",
    "setFilters",
    "setScripts",
    "toString"
@@ -1391,6 +1979,7 @@
    "DOCS",
    "MODEL",
    "PERSISTENCE",
+   "SERVICE",
    "manifestValue",
    "valueOf",
    "values"
@@ -1408,6 +1997,13 @@
    "create",
    "filters",
    "getFilters"
+  ],
+  "com.metaobjects.generator.MetamodelDocsGenerator": [
+   "ARG_SUB_DIR",
+   "ARG_TEMPLATE_DIR",
+   "DEFAULT_SUB_DIR",
+   "MetamodelDocsGenerator",
+   "generate"
   ],
   "com.metaobjects.generator.ModelWalk": [
    "collectionSegment",
@@ -1428,8 +2024,24 @@
   "com.metaobjects.generator.ProjectClassLoaderAware": [
    "setProjectClassLoader"
   ],
+  "com.metaobjects.generator.RequirementsGenerator": [
+   "ARG_SUB_DIR",
+   "ARG_TEMPLATE_DIR",
+   "RequirementsGenerator",
+   "generate"
+  ],
   "com.metaobjects.generator.RunAware": [
    "setRun"
+  ],
+  "com.metaobjects.generator.SharedModelGenerator": [
+   "ARG_EXCLUDE",
+   "ARG_FILES",
+   "ARG_INCLUDE",
+   "ARG_NAME",
+   "ARG_REQUIREMENTS",
+   "ARG_VERSION",
+   "SharedModelGenerator",
+   "generate"
   ],
   "com.metaobjects.generator.apidocs.ApiSymbol": [
    "ApiSymbol",
@@ -1480,6 +2092,7 @@
   ],
   "com.metaobjects.generator.apidocs.DocsPaths": [
    "docPageOutputPath",
+   "indexLabel",
    "modelCrossHref",
    "packageToPath",
    "surfaceCrossHref"
@@ -1653,19 +2266,9 @@
    "writeFile"
   ],
   "com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationGenerator": [
-   "AI_BUSINESS_RULE",
-   "AI_CONSTRAINTS",
-   "AI_CROSS_LANGUAGE_INFO",
-   "AI_DESCRIPTION",
-   "AI_EXAMPLES",
-   "AI_EXTENSION_GUIDANCE",
-   "AI_USAGE_CONTEXT",
-   "AI_VALIDATION_RULES",
-   "AI_VERSION",
    "MetaDataAIDocumentationGenerator",
    "getConfigurationSummary",
    "getWriter",
-   "registerAIDocAttributes",
    "setIncludeCrossLanguageInfo",
    "setIncludeExtensionGuidance",
    "setIncludeImplementationDetails",
@@ -1688,24 +2291,13 @@
    "ARG_SCHEMA_ID",
    "ARG_SCHEMA_VERSION",
    "ARG_TITLE",
-   "JSON_DESCRIPTION",
-   "JSON_ENUM",
-   "JSON_FORMAT",
-   "JSON_MAXIMUM",
-   "JSON_MINIMUM",
-   "JSON_PATTERN",
-   "JSON_SCHEMA_ID",
-   "JSON_SCHEMA_VERSION",
-   "JSON_TITLE",
    "MetaDataFileJsonSchemaGenerator",
    "getWriter",
    "parseArgs",
-   "registerJsonSchemaAttributes",
    "toString"
   ],
   "com.metaobjects.generator.direct.metadata.file.json.MetaDataFileSchemaWriter": [
    "MetaDataFileSchemaWriter",
-   "addConstraintFile",
    "toString",
    "withDescription",
    "withSchemaId",
@@ -1819,7 +2411,9 @@
    "addKeyMethods",
    "addKeys",
    "addPackagePrefixToMap",
+   "close",
    "context",
+   "createCodeWriter",
    "debug",
    "emittedFields",
    "filteredObjects",
@@ -1834,6 +2428,7 @@
    "getParameterName",
    "getSetterMethodName",
    "importList",
+   "indent",
    "initImportList",
    "initObjectReferenceMap",
    "initPackagePrefixMap",
@@ -1844,16 +2439,19 @@
    "namePrefix",
    "nameSuffix",
    "objectReferenceMap",
+   "out",
    "pkg",
    "pkgPrefix",
    "pkgPrefixMap",
    "pkgSuffix",
+   "pw",
    "standalone",
    "superName",
    "superObject",
    "superPkg",
    "type",
    "withContext",
+   "withIndentor",
    "withNamePrefix",
    "withNameSuffix",
    "withPkgPrefix",
@@ -1878,7 +2476,6 @@
    "execute",
    "writeExtractLenientMethod",
    "writeExtractMethod",
-   "writeFooter",
    "writeHeader",
    "writeLookupHelper"
   ],
@@ -1898,6 +2495,7 @@
   "com.metaobjects.generator.direct.object.javacode.JavaCodeWriter": [
    "ATTR_JAVANAME",
    "JavaCodeWriter",
+   "createCodeWriter",
    "getClassName",
    "getGetterMethodName",
    "getLanguageNameAttribute",
@@ -1905,6 +2503,7 @@
    "getLanguageType",
    "getParameterName",
    "getSetterMethodName",
+   "java",
    "writeComment",
    "writeGetter",
    "writeNewLine",
@@ -2096,6 +2695,19 @@
    "hashCode",
    "toString"
   ],
+  "com.metaobjects.generator.kotlin.ForeignKeyIndex": [
+   "ForeignKeyIndex",
+   "component1",
+   "component2",
+   "component3",
+   "copy",
+   "equals",
+   "getColumns",
+   "getFields",
+   "getName",
+   "hashCode",
+   "toString"
+  ],
   "com.metaobjects.generator.kotlin.Fr019SharedEnum": [
    "ARG_PROVIDED_ENUM_NAMESPACE",
    "ARG_PROVIDED_ENUM_PACKAGES",
@@ -2173,17 +2785,45 @@
    "valueOf",
    "values"
   ],
+  "com.metaobjects.generator.kotlin.KotlinAgentDocsGenerator": [
+   "ARG_SUB_DIR",
+   "ARG_TEMPLATE_DIR",
+   "Companion",
+   "KotlinAgentDocsGenerator",
+   "generate"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinAgentDocsGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinCrossFieldRules": [
+   "INSTANCE",
+   "rules"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinCrossFieldRules.WhenMappings": [],
   "com.metaobjects.generator.kotlin.KotlinDecimalWireEmitter": [
    "FILE_NAME",
    "INSTANCE",
    "body",
    "getBODY",
-   "write"
+   "render",
+   "write",
+   "writeBody"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinDurationWireEmitter": [
+   "FILE_NAME",
+   "INSTANCE",
+   "getBODY",
+   "render",
+   "write",
+   "writeBody"
   ],
   "com.metaobjects.generator.kotlin.KotlinEntityGenerator": [
+   "GENERATED_DOC",
    "HOSTNAME_REGEX",
    "KotlinEntityGenerator",
    "NET_JSON_SUPPORT",
+   "SITE_FIELD",
+   "SITE_GET",
+   "SITE_PARAM",
+   "crossFieldProperties",
    "emit",
    "emitAbstractShape",
    "emitTphSubtypeValidation",
@@ -2193,11 +2833,30 @@
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
+   "literalDefault",
+   "netJsonSupportSource",
    "resolveElementType",
    "resolvePropertyType",
    "validationAnnotations",
    "writeFinalFile",
    "writeSingleFile"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinEntityGenerator.AnnotationUse": [
+   "getArguments",
+   "getSiteTarget",
+   "getType",
+   "write"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinEntityGenerator.CrossFieldProperty": [
+   "getExpression",
+   "getName",
+   "getValidator"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinEntityGenerator.PropertyParam": [
+   "getAnnotations",
+   "getDefault",
+   "getName",
+   "getType"
   ],
   "com.metaobjects.generator.kotlin.KotlinEnumEmitter": [
    "INSTANCE",
@@ -2206,9 +2865,11 @@
   "com.metaobjects.generator.kotlin.KotlinExposedTableGenerator": [
    "ATTR_STORAGE",
    "Companion",
+   "DURATION_SUPPORT_FILE_NAME",
    "GEN_RANDOM_UUID_DEFAULT_SUFFIX",
    "INET_URI_SUPPORT_FILE_NAME",
    "INSTANT_TZ_SUPPORT_FILE_NAME",
+   "INT_ENUM_ARRAY_SUPPORT_FILE_NAME",
    "JSONB_MAPPER_SUPPORT_FILE_NAME",
    "KotlinExposedTableGenerator",
    "PORTABLE_SUPPORT_FILE_NAME",
@@ -2223,6 +2884,7 @@
    "emit",
    "execute",
    "exposedApi",
+   "foreignKeyIndexes",
    "getFilterClass",
    "getFinalWriter",
    "getLOG",
@@ -2238,17 +2900,15 @@
    "writeSingleFile"
   ],
   "com.metaobjects.generator.kotlin.KotlinExposedTableGenerator.Companion": [
-   "getJSONB_MAPPER_SUPPORT_BLOCK",
    "getKOTLIN_HARD_KEYWORDS",
    "getLOG",
-   "inetUriSupportBlock",
-   "inetUriSupportFileImports",
-   "instantTzSupportBlock",
-   "instantTzSupportFileImports",
-   "portableSupportBlock",
-   "portableSupportFileImports",
-   "uuidStringSupportBlock",
-   "uuidStringSupportFileImports"
+   "writeDurationSupport",
+   "writeInetUriSupport",
+   "writeInstantTzSupport",
+   "writeIntEnumArraySupport",
+   "writeJsonbMapperSupport",
+   "writePortableSupport",
+   "writeUuidStringSupport"
   ],
   "com.metaobjects.generator.kotlin.KotlinExposedTableGenerator.FkColumnSpec": [
    "component1",
@@ -2304,6 +2964,11 @@
    "hashCode",
    "toString"
   ],
+  "com.metaobjects.generator.kotlin.KotlinExposedTableGeneratorKt": [
+   "declaredIndexName",
+   "foreignKeyIndexName",
+   "storedIdentifier"
+  ],
   "com.metaobjects.generator.kotlin.KotlinExtractSchemaEmitter": [
    "INSTANCE",
    "buildMapOfLiteral",
@@ -2339,6 +3004,7 @@
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
+   "render",
    "writeFinalFile",
    "writeSingleFile"
   ],
@@ -2349,12 +3015,14 @@
    "AUTO_SET_ON_UPDATE",
    "COLUMN_NAMING_KEBAB_CASE",
    "COLUMN_NAMING_LITERAL",
+   "COLUMN_NAMING_PASCAL",
    "COLUMN_NAMING_SNAKE_CASE",
    "DEFAULT_COLUMN_NAMING",
    "INSTANCE",
    "applyColumnNamingStrategy",
    "autoSetPolicy",
    "camelToSnake",
+   "columnFields",
    "firstRdbSource",
    "hasRdbSource",
    "isAbstractEntity",
@@ -2373,6 +3041,7 @@
    "isTemporalField",
    "isWriteOnceMutability",
    "keyFields",
+   "kotlinStringLiteral",
    "lookupCanonicalObject",
    "mutabilityOf",
    "namesArtifactSuperOf",
@@ -2394,9 +3063,11 @@
   "com.metaobjects.generator.kotlin.KotlinGenUtil.KotlinFieldNames": [
    "component1",
    "component2",
+   "component3",
    "copy",
    "equals",
    "getColumn",
+   "getMembers",
    "getName",
    "hashCode",
    "toString"
@@ -2526,8 +3197,18 @@
    "hashCode",
    "toString"
   ],
+  "com.metaobjects.generator.kotlin.KotlinMetamodelDocsGenerator": [
+   "ARG_SUB_DIR",
+   "ARG_TEMPLATE_DIR",
+   "Companion",
+   "DEFAULT_SUB_DIR",
+   "KotlinMetamodelDocsGenerator",
+   "generate"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinMetamodelDocsGenerator.Companion": [],
   "com.metaobjects.generator.kotlin.KotlinNamesGenerator": [
    "KotlinNamesGenerator",
+   "collidingFlattenedMembers",
    "emit",
    "execute",
    "getFilterClass",
@@ -2544,8 +3225,10 @@
    "component2",
    "component3",
    "component4",
+   "component5",
    "copy",
    "equals",
+   "getFlattened",
    "getMember",
    "getPath",
    "getSection",
@@ -2562,6 +3245,7 @@
    "extractedName",
    "extractorName",
    "filterAllowlistName",
+   "flattenedColumnMember",
    "getRESERVED_TABLE_MEMBERS",
    "getRESERVED_TABLE_MEMBERS_EXPOSED_1X",
    "mirrorRef",
@@ -2617,10 +3301,6 @@
    "writeSingleFile"
   ],
   "com.metaobjects.generator.kotlin.KotlinOutputPromptGenerator.Companion": [],
-  "com.metaobjects.generator.kotlin.KotlinPoetFileWriter": [
-   "INSTANCE",
-   "write"
-  ],
   "com.metaobjects.generator.kotlin.KotlinRelationsGenerator": [
    "KotlinRelationsGenerator",
    "emit",
@@ -2697,7 +3377,6 @@
    "DEFAULT_MAX_ROWS",
    "KotlinReportExportGenerator",
    "WRITER_NAME",
-   "WRITER_TEMPLATE",
    "XML_NULLS_EMPTY",
    "XML_NULLS_NIL",
    "execute",
@@ -2738,10 +3417,35 @@
    "warnings"
   ],
   "com.metaobjects.generator.kotlin.KotlinRequirementTestsGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinRequirementsGenerator": [
+   "ARG_SUB_DIR",
+   "ARG_TEMPLATE_DIR",
+   "Companion",
+   "KotlinRequirementsGenerator",
+   "generate"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinRequirementsGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinSharedModelGenerator": [
+   "ARG_EXCLUDE",
+   "ARG_FILES",
+   "ARG_INCLUDE",
+   "ARG_NAME",
+   "ARG_REQUIREMENTS",
+   "ARG_VERSION",
+   "Companion",
+   "KotlinSharedModelGenerator",
+   "generate"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinSharedModelGenerator.Companion": [],
   "com.metaobjects.generator.kotlin.KotlinSpringConfigGenerator": [
+   "APPLICATION_READY_EVENT",
+   "CONFIGURATION",
+   "DATA_SOURCE",
    "DEFAULT_CLASS_NAME",
    "DEFAULT_METADATA_RESOURCE",
+   "EVENT_LISTENER",
    "KotlinSpringConfigGenerator",
+   "LOAD_RESOURCES",
    "configuredRequires",
    "execute",
    "exposedApi",
@@ -2820,6 +3524,7 @@
    "discriminatorFieldOf",
    "discriminatorValueOf",
    "everySubtypeField",
+   "hierarchyCredentialNames",
    "hierarchyWriteDeniedNames",
    "isTphBase",
    "isTphSubtype",
@@ -2854,10 +3559,13 @@
   ],
   "com.metaobjects.generator.kotlin.KotlinTypeMapper": [
    "ENUM_VARCHAR_LEN",
+   "EXPOSED_DURATION_ARRAY_FN",
+   "EXPOSED_DURATION_FN",
    "EXPOSED_INET_FN",
    "EXPOSED_INSTANT_TZ_FN",
    "EXPOSED_PORTABLE_DECIMAL_ARRAY_FN",
    "EXPOSED_PORTABLE_DECIMAL_FN",
+   "EXPOSED_PORTABLE_INT_ENUM_ARRAY_FN",
    "EXPOSED_PORTABLE_UUID_FN",
    "EXPOSED_URI_FN",
    "EXPOSED_UUID_STRING_FN",
@@ -2865,8 +3573,10 @@
    "decimalPrecision",
    "decimalScale",
    "enumTypeName",
+   "enumVarcharLength",
    "exposedColumnImport",
    "exposedColumnSpec",
+   "isIntBackedEnumArray",
    "isJsonbOpenBag",
    "isUnboundedDecimal",
    "kotlinTypeName",
@@ -2874,10 +3584,27 @@
    "mapValueScalarTypeName",
    "nowExpr",
    "payloadTypeName",
+   "usesDurationHelper",
    "usesInetUriHelper",
    "usesInstantWithTimeZone",
    "usesPortableHelper",
    "usesUuidStringHelper"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinUnknownBodyKeysEmitter": [
+   "FILE_NAME",
+   "INSTANCE",
+   "getBODY",
+   "render",
+   "write",
+   "writeBody"
+  ],
+  "com.metaobjects.generator.kotlin.KotlinValidationIssuesEmitter": [
+   "FILE_NAME",
+   "INSTANCE",
+   "getBODY",
+   "render",
+   "write",
+   "writeBody"
   ],
   "com.metaobjects.generator.kotlin.KotlinValidatorGenerator": [
    "KotlinValidatorGenerator",
@@ -2954,6 +3681,7 @@
   "com.metaobjects.generator.kotlin.apidocs.DocsPaths": [
    "INSTANCE",
    "docPageOutputPath",
+   "indexLabel",
    "modelCrossHref",
    "packageToPath",
    "surfaceCrossHref"
@@ -3028,6 +3756,94 @@
    "hashCode",
    "toString"
   ],
+  "com.metaobjects.generator.kotlin.writer.KotlinClassName": [
+   "KotlinClassName",
+   "copy",
+   "equals",
+   "getCanonicalName",
+   "getPackageName",
+   "getSimpleName",
+   "getSimpleNames",
+   "hashCode",
+   "isNullable",
+   "nestedClass",
+   "parameterizedBy",
+   "toString",
+   "topLevelClassName",
+   "write"
+  ],
+  "com.metaobjects.generator.kotlin.writer.KotlinParameterizedTypeName": [
+   "KotlinParameterizedTypeName",
+   "copy",
+   "equals",
+   "getRawType",
+   "getTypeArguments",
+   "hashCode",
+   "isNullable",
+   "toString",
+   "write"
+  ],
+  "com.metaobjects.generator.kotlin.writer.KotlinTypeName": [
+   "KotlinTypeName",
+   "copy",
+   "isNullable",
+   "suffix",
+   "write"
+  ],
+  "com.metaobjects.generator.kotlin.writer.KotlinTypes": [
+   "ANY",
+   "BOOLEAN",
+   "DOUBLE",
+   "FLOAT",
+   "INSTANCE",
+   "INT",
+   "LIST",
+   "LONG",
+   "MAP",
+   "STRING",
+   "UNIT"
+  ],
+  "com.metaobjects.generator.kotlin.writer.KotlinWriter": [
+   "Companion",
+   "DEFAULT_IMPORTS",
+   "HARD_KEYWORDS",
+   "KOTLIN",
+   "KotlinWriter",
+   "NO_BLOCK",
+   "block",
+   "call",
+   "commentLine",
+   "doc",
+   "escapeName",
+   "getHeadLines",
+   "getImportTargets",
+   "getImports",
+   "getLocals",
+   "getPackageName",
+   "header",
+   "indented",
+   "needsImport",
+   "packageHeader",
+   "packageName",
+   "record",
+   "reopen",
+   "sectionWriter",
+   "setPackageName",
+   "simpleName",
+   "str",
+   "toString",
+   "use",
+   "writeHeader",
+   "writeImports",
+   "writePackage"
+  ],
+  "com.metaobjects.generator.kotlin.writer.KotlinWriter.Companion": [
+   "call",
+   "escapeName",
+   "packageHeader",
+   "simpleName",
+   "str"
+  ],
   "com.metaobjects.generator.requirement.RenderedTest": [
    "RenderedTest",
    "equals",
@@ -3061,14 +3877,10 @@
   "com.metaobjects.generator.spring.AutoSetSupport": [
    "AUTO_SET_ON_CREATE",
    "AUTO_SET_ON_UPDATE",
-   "hasAutoSetFields",
-   "hasOnUpdateFields",
    "isAutoSet",
    "isOnUpdate",
    "nowExpr",
-   "onUpdateFields",
-   "policy",
-   "stampFields"
+   "policy"
   ],
   "com.metaobjects.generator.spring.FindInbound": [
    "inboundTemplates",
@@ -3112,6 +3924,7 @@
    "metaPackage",
    "name",
    "provided",
+   "stringValueMap",
    "toString",
    "values"
   ],
@@ -3151,6 +3964,7 @@
    "getSingleWriter",
    "resolveValueObject",
    "writeFinalFile",
+   "writeRecordMethod",
    "writeSingleFile"
   ],
   "com.metaobjects.generator.spring.OutputFormatSpecEmitter": [
@@ -3159,56 +3973,151 @@
   "com.metaobjects.generator.spring.SpringControllerGenerator": [
    "ARG_REPORT_MAX_ROWS",
    "ARG_RUNTIME_PACKAGE",
+   "CATCH_RUNTIME",
    "DEFAULT_REPORT_MAX_ROWS",
+   "NOT_FOUND_RESPONSE",
+   "PARAM_LIMIT",
+   "PARAM_OFFSET",
+   "PARAM_REQUEST",
+   "PARAM_SORT",
+   "PARAM_WITH_COUNT",
    "RUNTIME_PACKAGE",
    "SpringControllerGenerator",
    "appliesTo",
+   "authDoc",
+   "createDefaultPuts",
+   "createDeniedNames",
    "emit",
    "emitReadOnly",
    "emitTph",
    "execute",
+   "filterAllowlistArgs",
+   "generatedPkNames",
    "getFilterClass",
    "getFinalWriter",
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
+   "hiddenArgs",
+   "isNonSettableOnCreate",
+   "javaLiteral",
+   "loader",
    "logSkip",
+   "newWriter",
+   "okMapper",
+   "openControllerClass",
+   "openHandler",
+   "quotedList",
+   "redactAll",
+   "redactOne",
+   "reportExport",
+   "reportMaxRows",
+   "runtimePackage",
+   "runtimeType",
+   "serverOwnedOnCreate",
    "setRun",
+   "sortableFields",
+   "targetCredentials",
+   "tphCreateDeniedNames",
+   "useCollectionImports",
+   "useFilterImports",
+   "useReadOnlyImports",
+   "useWritableImports",
+   "writeAssignedElementLoop",
+   "writeAssignedMapLoop",
+   "writeConstraintCatch",
+   "writeControllerFile",
+   "writeCreateHandler",
+   "writeDeleteHandler",
+   "writeFillDefaults",
+   "writeFilterParse",
    "writeFinalFile",
-   "writeSingleFile"
+   "writeGetByIdHandler",
+   "writeIssuesVerdict",
+   "writeKnownFields",
+   "writeLimit",
+   "writeListHandler",
+   "writeM2mHandler",
+   "writeMapValueValidationLoop",
+   "writeMethodNotAllowed",
+   "writeParseBound",
+   "writeParseSortHelper",
+   "writePatchBinding",
+   "writePatchVerdict",
+   "writeReadOnlyConstructor",
+   "writeRedactHelpers",
+   "writeRejectWrites",
+   "writeReportBounds",
+   "writeReportExportHandler",
+   "writeReportListHandler",
+   "writeServerOwnedOnCreate",
+   "writeSingleFile",
+   "writeSortAllowlist",
+   "writeSortDefaultOrders",
+   "writeSortParse",
+   "writeStripWriteDenied",
+   "writeTphGetHandler",
+   "writeTphListHandler",
+   "writeTphListHead",
+   "writeTphNotFound",
+   "writeTphSubtypeCreate",
+   "writeTphSubtypeDelete",
+   "writeTphSubtypeGet",
+   "writeTphSubtypeHandlers",
+   "writeTphSubtypeList",
+   "writeTphSubtypeM2mHandler",
+   "writeTphSubtypeUpdate",
+   "writeUnknownFieldsGuard",
+   "writeUnreadableBodyHandler",
+   "writeUpdateHandler",
+   "writeValueObjectMapValidation",
+   "writeValueObjectValidation",
+   "writeWritableConstructor"
   ],
   "com.metaobjects.generator.spring.SpringDtoGenerator": [
    "ARG_RUNTIME_PACKAGE",
    "RUNTIME_PACKAGE",
    "SpringDtoGenerator",
    "appliesTo",
-   "attrBool",
-   "attrInt",
-   "componentType",
-   "dtoComponentFields",
    "emit",
    "emitAbstractShape",
+   "emitRecord",
    "emitTphUnion",
-   "escapeJavaString",
    "execute",
    "getFilterClass",
    "getFinalWriter",
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
-   "hasValidator",
-   "isRequired",
-   "isValueObjectJsonbField",
-   "originGuaranteedNonNull",
-   "scalarFields",
-   "settableFields",
-   "sizeAnnotation",
-   "validationAnnotations",
-   "valueObjectJsonbFields",
-   "valueObjectMapFields",
+   "hasEnumDecls",
+   "newWriter",
+   "writeAbsoluteUriDeserializer",
+   "writeAutoSetStampHelpers",
+   "writeEnumDecls",
    "writeFinalFile",
+   "writeInetLiteralDeserializer",
    "writeJavaFile",
-   "writeSingleFile"
+   "writeNetBindingsFile",
+   "writePatch",
+   "writePatchAccessors",
+   "writePatchBinder",
+   "writePatchDecimalBinder",
+   "writePatchDecimalListBinder",
+   "writePatchDurationBinder",
+   "writePatchDurationListBinder",
+   "writePatchFromJson",
+   "writeSingleFile",
+   "writeStampAutoSetOnUpdate",
+   "writeStampHelper"
+  ],
+  "com.metaobjects.generator.spring.SpringDtoGenerator.PatchBinders": [
+   "decimal",
+   "decimalList",
+   "duration",
+   "durationList",
+   "equals",
+   "hashCode",
+   "toString"
   ],
   "com.metaobjects.generator.spring.SpringFilterAllowlistGenerator": [
    "SpringFilterAllowlistGenerator",
@@ -3221,7 +4130,9 @@
    "getSingleOutputFilename",
    "getSingleWriter",
    "isFilterable",
+   "quotedList",
    "writeFinalFile",
+   "writeOpsByField",
    "writeSingleFile"
   ],
   "com.metaobjects.generator.spring.SpringGeneratorSupport": [
@@ -3232,19 +4143,24 @@
    "attrInt",
    "componentType",
    "credentialNames",
+   "crossFieldRules",
    "decimalAnnotationImports",
    "decimalJsonAnnotations",
    "declaredDecimalBound",
    "dtoComponentFields",
+   "durationAnnotationImports",
+   "durationJsonAnnotations",
    "escapeJavaString",
    "hasAutoSetFields",
    "hasOnUpdateFields",
    "hasValidator",
+   "hierarchyCredentialNames",
    "hierarchyWriteDeniedNames",
    "isApiWriteDenied",
    "isAssignedPrimaryKeyField",
    "isCredentialField",
    "isDecimalComponent",
+   "isDurationComponent",
    "isNonReadWriteMutability",
    "isRequired",
    "isValueObjectJsonbField",
@@ -3252,6 +4168,7 @@
    "m2mFinderNameForSubtype",
    "onUpdateFields",
    "originGuaranteedNonNull",
+   "recordComponentDeclaration",
    "repositoryAppliesTo",
    "scalarFields",
    "settableFields",
@@ -3263,7 +4180,16 @@
    "valueObjectJsonbFields",
    "valueObjectMapFields",
    "valueObjectRefOf",
+   "writeCrossFieldValidationMembers",
    "writeDeniedNames"
+  ],
+  "com.metaobjects.generator.spring.SpringJavaWriter": [
+   "NO_BLOCK",
+   "SpringJavaWriter",
+   "bodyBlock",
+   "continuation",
+   "continuationLevels",
+   "deeper"
   ],
   "com.metaobjects.generator.spring.SpringM2mSupport": [
    "resolve"
@@ -3290,8 +4216,20 @@
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
+   "writeColumnsByField",
+   "writeConstants",
    "writeFinalFile",
    "writeSingleFile"
+  ],
+  "com.metaobjects.generator.spring.SpringNamesGenerator.Member": [
+   "equals",
+   "flattened",
+   "hashCode",
+   "literal",
+   "member",
+   "path",
+   "section",
+   "toString"
   ],
   "com.metaobjects.generator.spring.SpringNaming": [
    "capitalize",
@@ -3306,7 +4244,6 @@
    "isLegalPayloadTarget",
    "jsonPropertyAnnotation",
    "namesName",
-   "packageHeader",
    "parserName",
    "patchName",
    "payloadTarget",
@@ -3329,7 +4266,6 @@
   ],
   "com.metaobjects.generator.spring.SpringOutputParserGenerator": [
    "SpringOutputParserGenerator",
-   "appendMapperHelpers",
    "appliesTo",
    "emit",
    "emitMapper",
@@ -3343,8 +4279,15 @@
    "mapperArgForField",
    "mapperNames",
    "resolveValueObject",
+   "writeCoercionHelpers",
+   "writeExtractLenient",
    "writeFinalFile",
-   "writeSingleFile"
+   "writeMapperHelpers",
+   "writeNumericCoercion",
+   "writeParsedCoercion",
+   "writeSingleFile",
+   "writeStrictParse",
+   "writeTemporalCoercion"
   ],
   "com.metaobjects.generator.spring.SpringOutputPromptGenerator": [
    "SpringOutputPromptGenerator",
@@ -3358,10 +4301,12 @@
    "getSingleWriter",
    "resolveValueObject",
    "writeFinalFile",
+   "writeRenderFormat",
    "writeSingleFile"
   ],
   "com.metaobjects.generator.spring.SpringRecordBuilder": [
-   "members"
+   "applies",
+   "writeMembers"
   ],
   "com.metaobjects.generator.spring.SpringRenderHelperGenerator": [
    "ARG_TEMPLATE_ROOT",
@@ -3379,7 +4324,10 @@
    "getSingleWriter",
    "resolveNestedObjectRef",
    "resolveValueObject",
+   "writeDocumentRender",
+   "writeEmailRender",
    "writeFinalFile",
+   "writePartRequest",
    "writeSingleFile"
   ],
   "com.metaobjects.generator.spring.SpringReportExportGenerator": [
@@ -3399,14 +4347,22 @@
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
+   "newWriter",
+   "writeCellsMethod",
+   "writeDurationCell",
+   "writeExportClass",
    "writeFinalFile",
-   "writeSingleFile"
+   "writeSingleFile",
+   "writeWriterBodies",
+   "writeWriterCells",
+   "writeWriterClass",
+   "writeWriterClassDoc",
+   "writeWriterSettings"
   ],
   "com.metaobjects.generator.spring.SpringRepositoryGenerator": [
    "ARG_RUNTIME_PACKAGE",
    "RUNTIME_PACKAGE",
    "SpringRepositoryGenerator",
-   "appliesTo",
    "emit",
    "emitReadOnly",
    "emitTph",
@@ -3416,12 +4372,15 @@
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
-   "m2mFinderName",
-   "m2mFinderNameForSubtype",
+   "newWriter",
    "reverseFksFor",
-   "targetSubtypeParam",
    "writeFinalFile",
-   "writeSingleFile"
+   "writeListAndCount",
+   "writeM2mFinder",
+   "writeReverseFinders",
+   "writeSingleFile",
+   "writeSortClause",
+   "writeTphSubtypeM2mFinder"
   ],
   "com.metaobjects.generator.spring.SpringRepositoryGenerator.ReverseFk": [
    "equals",
@@ -3433,7 +4392,6 @@
   ],
   "com.metaobjects.generator.spring.SpringTypeMapper": [
    "effectiveEnumValues",
-   "enumDeclaration",
    "enumTypeName",
    "intValueMap",
    "isLenientNetField",
@@ -3441,7 +4399,9 @@
    "mapValueObjectRefOf",
    "payloadJavaTypeName",
    "primaryKeyJavaType",
-   "wrapsAsList"
+   "stringValueMap",
+   "wrapsAsList",
+   "writeEnumDeclaration"
   ],
   "com.metaobjects.generator.spring.SpringValueObjectGenerator": [
    "ARG_RUNTIME_PACKAGE",
@@ -3453,6 +4413,8 @@
    "getSingleOutputFilePath",
    "getSingleOutputFilename",
    "getSingleWriter",
+   "hasEnumDecls",
+   "writeEnumDecls",
    "writeFinalFile",
    "writeSingleFile"
   ],
@@ -3494,7 +4456,9 @@
    "parse",
    "parseFilterOperand"
   ],
-  "com.metaobjects.generator.spring.runtime.CanonicalDecimal.InvalidDecimalException": [],
+  "com.metaobjects.generator.spring.runtime.CanonicalDecimal.InvalidDecimalException": [
+   "code"
+  ],
   "com.metaobjects.generator.spring.runtime.CanonicalDecimalDeserializer": [
    "CanonicalDecimalDeserializer",
    "createContextual",
@@ -3503,6 +4467,23 @@
   ],
   "com.metaobjects.generator.spring.runtime.CanonicalDecimalSerializer": [
    "CanonicalDecimalSerializer",
+   "serialize"
+  ],
+  "com.metaobjects.generator.spring.runtime.CanonicalDuration": [
+   "ACCEPTED",
+   "EXPECTED",
+   "format",
+   "isDuration",
+   "parse"
+  ],
+  "com.metaobjects.generator.spring.runtime.CanonicalDuration.InvalidDurationException": [],
+  "com.metaobjects.generator.spring.runtime.CanonicalDurationDeserializer": [
+   "CanonicalDurationDeserializer",
+   "deserialize",
+   "fromNode"
+  ],
+  "com.metaobjects.generator.spring.runtime.CanonicalDurationSerializer": [
+   "CanonicalDurationSerializer",
    "serialize"
   ],
   "com.metaobjects.generator.spring.runtime.ConstraintErrors": [
@@ -3566,12 +4547,27 @@
    "toString"
   ],
   "com.metaobjects.generator.spring.runtime.PatchValidationException": [
+   "BODY",
    "PatchValidationException",
-   "field"
+   "assignedValues",
+   "codeOf",
+   "collect",
+   "field",
+   "newProblems",
+   "problems"
+  ],
+  "com.metaobjects.generator.spring.runtime.PatchValidationException.Problem": [
+   "code",
+   "equals",
+   "field",
+   "hashCode",
+   "message",
+   "toString"
   ],
   "com.metaobjects.generator.spring.runtime.RecordComponentNames": [
    "escape",
-   "isReserved"
+   "isReserved",
+   "unescape"
   ],
   "com.metaobjects.generator.spring.runtime.ReportExport": [
    "CSV",
@@ -3586,8 +4582,30 @@
    "tooLarge",
    "withCount"
   ],
+  "com.metaobjects.generator.spring.runtime.UnknownBodyKeys": [
+   "ERROR",
+   "refusal"
+  ],
   "com.metaobjects.generator.spring.runtime.UnreadableBody": [
    "envelope"
+  ],
+  "com.metaobjects.generator.spring.runtime.ValidationIssues": [
+   "CUSTOM",
+   "INVALID_FORMAT",
+   "INVALID_TYPE",
+   "INVALID_VALUE",
+   "TOO_BIG",
+   "TOO_SMALL",
+   "ValidationIssues",
+   "add",
+   "addAt",
+   "addField",
+   "addPatchFailure",
+   "addViolations",
+   "addViolationsExcept",
+   "body",
+   "codeOf",
+   "isEmpty"
   ],
   "com.metaobjects.generator.template.OutputPattern": [
    "expand"
@@ -3626,8 +4644,10 @@
    "looksGenerated",
    "refusedHandEditedMessage",
    "refusedMessage",
+   "resolutionKey",
    "write",
-   "writeIfChanged"
+   "writeIfChanged",
+   "writeUnmarked"
   ],
   "com.metaobjects.generator.util.GeneratedFileWriter.Outcome": [
    "REFUSED",
@@ -3640,12 +4660,18 @@
    "adoptedPaths",
    "attributeTo",
    "captured",
+   "carryCommittedFiles",
    "close",
    "configureManifest",
    "emissions",
    "emittedPaths",
    "flush",
+   "generatedFiles",
+   "keyCapturesAs",
    "overwrittenHandEditedPaths",
+   "placeBy",
+   "placement",
+   "readModelText",
    "refusedCount",
    "untrackedCount"
   ],
@@ -3659,26 +4685,49 @@
    "isAbstract",
    "isImported",
    "isReport",
+   "isSqlExpressionDefault",
    "ownMetaObjects",
+   "passesFilters",
    "toCamelCase",
    "toRelativePackage"
   ],
   "com.metaobjects.generator.util.HashManifest": [
+   "ROOT_FILE_NAME",
    "contentHash",
    "exists",
+   "fileName",
+   "hasLegacy",
    "isPristine",
    "load",
    "loadOwners",
+   "loadProvenance",
    "record",
    "recordHash",
    "recordedHash",
    "save"
+  ],
+  "com.metaobjects.generator.util.HashManifest.ModelObject": [
+   "equals",
+   "hashCode",
+   "name",
+   "pkg",
+   "toString"
   ],
   "com.metaobjects.generator.util.HashManifest.Owner": [
    "equals",
    "generator",
    "hashCode",
    "outputDir",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.HashManifest.Placement": [
+   "packageOf"
+  ],
+  "com.metaobjects.generator.util.HashManifest.Provenance": [
+   "equals",
+   "generatedBy",
+   "hashCode",
+   "sourceNode",
    "toString"
   ],
   "com.metaobjects.generator.util.JavaIdentifiers": [
@@ -3713,6 +4762,10 @@
    "valueOf",
    "values"
   ],
+  "com.metaobjects.generator.util.OutputPackageCollisions": [
+   "CODE",
+   "assertDistinct"
+  ],
   "com.metaobjects.generator.util.RestSurfaceGate": [
    "emitsRestSurface",
    "firstRdbSource",
@@ -3721,17 +4774,23 @@
    "isServedReport",
    "isSourcelessEntity",
    "isWritable",
+   "requestBodyShapes",
    "restShapeOf"
   ],
   "com.metaobjects.generator.util.RouteNaming": [
+   "ERR_COLLECTION_NAME_COLLISION",
    "assertNoCollectionNameCollisions",
    "collectionSegment",
-   "pluralize"
+   "pluralize",
+   "snakeCollectionName"
   ],
   "com.metaobjects.generator.verify.TemplateVerify": [
    "ERR_PAYLOAD_REF_UNRESOLVED",
+   "ERR_RESPONSE_TAG_UNDECLARED",
+   "ERR_RESPONSE_UNRESOLVED",
    "KIND_OUTPUT",
    "KIND_PROMPT",
+   "responseFindings",
    "run"
   ],
   "com.metaobjects.generator.verify.TemplateVerify.Drift": [
@@ -3751,6 +4810,110 @@
    "toString",
    "unresolvedText",
    "warnings"
+  ],
+  "com.metaobjects.generator.verify.TemplateVerify.ResponseFinding": [
+   "code",
+   "equals",
+   "hashCode",
+   "path",
+   "toString",
+   "warning"
+  ],
+  "com.metaobjects.generator.writer.CodeWriter": [
+   "CodeWriter",
+   "atBlockStart",
+   "blank",
+   "block",
+   "body",
+   "breakAt",
+   "close",
+   "closePiece",
+   "describe",
+   "fits",
+   "flat",
+   "lastGroup",
+   "line",
+   "list",
+   "open",
+   "openPiece",
+   "openers",
+   "options",
+   "out",
+   "padded",
+   "piece",
+   "prefix",
+   "prefixes",
+   "put",
+   "text",
+   "toString",
+   "unindented",
+   "wantBlank",
+   "widthOf"
+  ],
+  "com.metaobjects.generator.writer.CodeWriter.Block": [
+   "close"
+  ],
+  "com.metaobjects.generator.writer.CodeWriter.Split": [
+   "after",
+   "before",
+   "equals",
+   "group",
+   "hashCode",
+   "toString"
+  ],
+  "com.metaobjects.generator.writer.Group": [
+   "Group",
+   "close",
+   "items",
+   "open",
+   "pad"
+  ],
+  "com.metaobjects.generator.writer.JavaWriter": [
+   "JavaWriter",
+   "call",
+   "commentLine",
+   "doc",
+   "headLines",
+   "header",
+   "imports",
+   "locals",
+   "needsImport",
+   "packageName",
+   "sectionWriter",
+   "simpleName",
+   "staticImports",
+   "staticLocals",
+   "str",
+   "toString",
+   "use",
+   "useStatic",
+   "writeHeader",
+   "writeImports",
+   "writePackage"
+  ],
+  "com.metaobjects.generator.writer.WriterException": [
+   "IMPORT_CONFLICT",
+   "LEADING_WHITESPACE",
+   "NEWLINE_IN_LINE",
+   "UNBALANCED_CLOSE",
+   "UNCLOSED_BLOCK",
+   "UNKNOWN_PIECE",
+   "WriterException",
+   "code"
+  ],
+  "com.metaobjects.generator.writer.WriterOptions": [
+   "DIRECT",
+   "JAVA",
+   "WriterOptions",
+   "equals",
+   "hashCode",
+   "indent",
+   "toString",
+   "trailingComma",
+   "width",
+   "withIndent",
+   "withTrailingComma",
+   "withWidth"
   ],
   "com.metaobjects.identity.IdentityTypesMetaDataProvider": [
    "IdentityTypesMetaDataProvider",
@@ -3794,6 +4957,8 @@
    "toString"
   ],
   "com.metaobjects.identity.PrimaryIdentity": [
+   "ATTR_SEQUENCE_NAME",
+   "ATTR_SEQUENCE_START",
    "PrimaryIdentity",
    "hasAutoGeneration",
    "registerTypes",
@@ -3873,8 +5038,12 @@
    "toString"
   ],
   "com.metaobjects.io.json.CanonicalJsonSerializer": [
+   "attrValueToJson",
    "canonicalSerialize",
-   "canonicalSerializeEffective"
+   "canonicalSerializeEffective",
+   "collectEffectiveStructuralChildren",
+   "isAutoGeneratedName",
+   "serializeSharedDocument"
   ],
   "com.metaobjects.io.json.CanonicalJsonSerializer.RefSpelling": [
    "AUTHORED",
@@ -3918,8 +5087,18 @@
    "writeJsonValue"
   ],
   "com.metaobjects.io.json.MetaEndpoint": [
+   "META_DOCS_ROUTE_PATH",
    "META_ROUTE_PATH",
+   "docs",
+   "etagMatches",
+   "metaDocsEtag",
+   "metaDocsJson",
    "metaJson"
+  ],
+  "com.metaobjects.io.json.MetaEndpoint.Docs": [
+   "body",
+   "etag",
+   "matches"
   ],
   "com.metaobjects.io.json.TemporalWireFormat": [
    "format",
@@ -4075,6 +5254,7 @@
    "getClassLoader",
    "getDependencies",
    "getLibraries",
+   "getReferenceSources",
    "getSourceDir",
    "getSources"
   ],
@@ -4086,6 +5266,7 @@
    "classLoader",
    "dependencies",
    "libraries",
+   "referenceSources",
    "register",
    "source",
    "sourceDir",
@@ -4094,18 +5275,25 @@
    "verbose"
   ],
   "com.metaobjects.loader.LoaderConfigurationConstants": [
+   "ARG_INIT_TIMEOUT_MS",
    "ARG_REGISTER",
    "ARG_STRICT",
    "ARG_VERBOSE"
   ],
   "com.metaobjects.loader.LoaderOptions": [
+   "DEFAULT_INIT_TIMEOUT_MS",
+   "INIT_TIMEOUT_PROPERTY",
    "LoaderOptions",
    "create",
    "equals",
+   "getInitTimeoutMs",
+   "getProviders",
    "getToStringOptions",
    "hashCode",
    "isStrict",
    "isVerbose",
+   "setInitTimeoutMs",
+   "setProviders",
    "setShouldRegister",
    "setStrict",
    "setVerbose",
@@ -4150,6 +5338,7 @@
    "PKG_SEPARATOR",
    "SUBTYPE_MANUAL",
    "TYPE_LOADER",
+   "addDeferredAttrError",
    "addEnvelopeWarning",
    "addError",
    "addPendingExtends",
@@ -4211,11 +5400,15 @@
    "overload",
    "processArguments",
    "processSources",
+   "recordTopLevelDeclaration",
+   "refuseReferenceTemplates",
    "register",
    "setDependencies",
    "setLibraries",
    "setLoaderRegistry",
    "setMetaDataClassLoader",
+   "setReferenceSourceIds",
+   "setReferenceURIs",
    "setSourceURIs",
    "setTypeRegistry",
    "shutdown",
@@ -4250,6 +5443,7 @@
    "REF_BEARING_ATTR_NAMES",
    "effectivePackageOf",
    "extendsPackageOf",
+   "isRefBearingAttr",
    "lookupCanonical",
    "ownerCandidateKeys",
    "refTarget",
@@ -4275,6 +5469,17 @@
    "hashCode",
    "owner",
    "tail",
+   "toString"
+  ],
+  "com.metaobjects.loader.ReverseReferenceHops": [
+   "find",
+   "hopName"
+  ],
+  "com.metaobjects.loader.ReverseReferenceHops.Hop": [
+   "equals",
+   "hashCode",
+   "holder",
+   "reference",
    "toString"
   ],
   "com.metaobjects.loader.UriSource": [
@@ -4820,6 +6025,7 @@
    "isJsonbField",
    "isUnique",
    "loadColumns",
+   "qualifiedName",
    "readStringMaxLength",
    "resolveDbColumnType",
    "setColumnNaming"
@@ -4884,9 +6090,19 @@
    "record"
   ],
   "com.metaobjects.manager.db.codec.JdbcCodecs": [
+   "decodeIntEnumList",
    "defaultCodec",
+   "encodeIntEnumList",
+   "enumIntValueMap",
    "forField",
    "register"
+  ],
+  "com.metaobjects.manager.db.codec.JdbcCodecs.DurationCodec": [
+   "postgresText",
+   "readInto",
+   "sqlLength",
+   "sqlType",
+   "write"
   ],
   "com.metaobjects.manager.db.codec.JdbcFieldCodec": [
    "NO_SQL_TYPE",
@@ -4894,6 +6110,10 @@
    "sqlLength",
    "sqlType",
    "write"
+  ],
+  "com.metaobjects.manager.db.codec.KeyText": [
+   "coerce",
+   "isNumeric"
   ],
   "com.metaobjects.manager.db.defs.BaseArgDef": [
    "BaseArgDef",
@@ -5014,6 +6234,7 @@
   ],
   "com.metaobjects.manager.db.driver.GenericSQLDriver": [
    "GenericSQLDriver",
+   "INT_ENUM_ARRAY_ELEMENT",
    "bindJsonbParameter",
    "bindNativeArrayParameter",
    "comparisonPlaceholder",
@@ -5118,6 +6339,7 @@
    "nativeArrayElementType",
    "orderTerm",
    "quoteIdent",
+   "setStatementValue",
    "supportsRangeInQuery",
    "toString"
   ],
@@ -5347,6 +6569,7 @@
    "addDirIfExists",
    "buildGenerators",
    "classpathElements",
+   "committedFilesBeside",
    "configuredOwners",
    "createLoader",
    "createProjectClassLoader",
@@ -5363,35 +6586,103 @@
    "getGenerators",
    "getGlobals",
    "getLoader",
+   "getLoaderTimeoutMs",
    "getProjectBaseDir",
    "getSourceDir",
    "globals",
    "isLax",
    "mergeAndOverwriteArgs",
+   "narrowed",
    "noConfiguredWriterKeeps",
    "onWholeRunSkipped",
    "outputsOutsideModule",
    "ownerOf",
    "project",
    "projectBuilder",
+   "providers",
    "refuseRemovedDocsConfiguration",
    "refuseSharedGeneratorDirs",
+   "resolveNeutralReferenceSourcesIfPomIsSilent",
    "resolveNeutralSourcesIfPomIsSilent",
    "resolvePhysicalNaming",
    "resolveProjectConfig",
    "resolveProjectConfigDir",
+   "resolveProviders",
    "runWasClean",
    "session",
    "setGenerators",
    "setGlobals",
    "setLax",
    "setLoader",
+   "setLoaderTimeoutMs",
    "skipsWhenUnchanged",
    "warnIfAgentContextStale"
   ],
   "com.metaobjects.mojo.AgentDocsMojo": [
    "AgentDocsMojo",
    "execute"
+  ],
+  "com.metaobjects.mojo.AgentDocsWriter": [
+   "AGENT_PAGES",
+   "AGENT_PAGES_ANCHOR",
+   "ALWAYS_ON_PATH",
+   "CLIENT_FRAMEWORKS",
+   "DEFAULT_SERVER",
+   "DOCS_DEFAULT_REF",
+   "MIGRATION_SUFFIX",
+   "SERVER_LANGS",
+   "SHIPPED_SCHEMA",
+   "canonicalStack",
+   "choseMigrateDialect",
+   "docsRefForVersion",
+   "hashContents",
+   "loadShipped",
+   "materialize",
+   "npmLineVersion",
+   "planScaffold",
+   "renderAgentPagesSection",
+   "run",
+   "shippedStackId",
+   "wiredAgentPages",
+   "withAgentPagesSection"
+  ],
+  "com.metaobjects.mojo.AgentDocsWriter.Manifest": [
+   "clients",
+   "equals",
+   "files",
+   "generatedBy",
+   "hashCode",
+   "parse",
+   "servers",
+   "skillsDir",
+   "toJson",
+   "toString",
+   "version"
+  ],
+  "com.metaobjects.mojo.AgentDocsWriter.Result": [
+   "created",
+   "equals",
+   "hashCode",
+   "notes",
+   "toString"
+  ],
+  "com.metaobjects.mojo.AgentDocsWriter.ScaffoldDecision": [
+   "conflicts",
+   "manifest",
+   "prunes",
+   "removed",
+   "writes"
+  ],
+  "com.metaobjects.mojo.AgentDocsWriter.ShippedContextException": [],
+  "com.metaobjects.mojo.AgentDocsWriter.ShippedTree": [
+   "equals",
+   "file",
+   "hashCode",
+   "manifest",
+   "skillsDir",
+   "stackEntry",
+   "stackIds",
+   "toString"
   ],
   "com.metaobjects.mojo.DocsMojo": [
    "DocsMojo",
@@ -5539,6 +6830,10 @@
    "withScript",
    "withScripts"
   ],
+  "com.metaobjects.mojo.InitMojo": [
+   "InitMojo",
+   "execute"
+  ],
   "com.metaobjects.mojo.LoaderParam": [
    "LoaderParam",
    "builder",
@@ -5546,6 +6841,7 @@
    "getFilters",
    "getLibraries",
    "getName",
+   "getReferenceSources",
    "getSourceDir",
    "getSources",
    "setClassname",
@@ -5553,6 +6849,7 @@
    "setLibraries",
    "setLoaderName",
    "setName",
+   "setReferenceSources",
    "setSourceDir",
    "setSources"
   ],
@@ -5588,6 +6885,7 @@
    "MetaDataGeneratorMojo",
    "executeGenerators",
    "forced",
+   "narrowed",
    "onWholeRunSkipped",
    "skipsWhenUnchanged"
   ],
@@ -5630,6 +6928,10 @@
    "setValueWithReflection",
    "uppercase"
   ],
+  "com.metaobjects.object.CollectionNames": [
+   "declared",
+   "of"
+  ],
   "com.metaobjects.object.CoreObjectsMetaDataProvider": [
    "CoreObjectsMetaDataProvider",
    "getDependencies",
@@ -5637,11 +6939,15 @@
    "getProviderId",
    "registerTypes"
   ],
+  "com.metaobjects.object.EffectiveProjectionFilter": [
+   "of"
+  ],
   "com.metaobjects.object.EntityMetaObject": [
    "EntityMetaObject",
    "getDefaultObjectClass"
   ],
   "com.metaobjects.object.MetaObject": [
+   "ATTR_COLLECTION_NAME",
    "ATTR_DESCRIPTION",
    "ATTR_DISCRIMINATOR",
    "ATTR_DISCRIMINATOR_VALUE",
@@ -5750,7 +7056,8 @@
   ],
   "com.metaobjects.object.ReportMetaObject": [
    "ReportMetaObject",
-   "getDefaultObjectClass"
+   "getDefaultObjectClass",
+   "registerTypes"
   ],
   "com.metaobjects.object.Validatable": [
    "validate"
@@ -6090,6 +7397,17 @@
    "SUBTYPE_FIRST",
    "registerTypes"
   ],
+  "com.metaobjects.origin.FunctionOrigin": [
+   "ATTR_ARGS",
+   "ATTR_FUNCTION",
+   "ATTR_PARAMS",
+   "ATTR_RETURNS",
+   "ATTR_SCHEMA",
+   "FunctionOrigin",
+   "IDENTIFIER",
+   "SUBTYPE_FUNCTION",
+   "registerTypes"
+  ],
   "com.metaobjects.origin.MetaOrigin": [
    "AGGREGATE_FUNCTIONS",
    "AGG_ALL",
@@ -6109,7 +7427,13 @@
    "ATTR_FROM",
    "ATTR_OF",
    "ATTR_ORDER_BY",
+   "ATTR_SEGMENT",
    "ATTR_VIA",
+   "COLUMN_VALUE_AGGREGATES",
+   "CORRELATED_FILTER_OPS",
+   "FILTER_OPERAND_FIELD",
+   "FILTER_OP_IS_DISTINCT_FROM",
+   "FILTER_OP_IS_NOT_DISTINCT_FROM",
    "MetaOrigin",
    "SUBTYPE_BASE",
    "TYPE_ORIGIN",
@@ -6133,9 +7457,29 @@
    "SUBTYPE_PASSTHROUGH",
    "registerTypes"
   ],
+  "com.metaobjects.origin.ViewExpressionsTypesMetaDataProvider": [
+   "ATTR_GRAIN",
+   "ATTR_GRAIN_ORDINAL",
+   "ATTR_UNION",
+   "ATTR_UNION_ALL",
+   "LOGICAL_ID",
+   "ViewExpressionsTypesMetaDataProvider",
+   "getDependencies",
+   "getDescription",
+   "getProviderId",
+   "registerTypes"
+  ],
   "com.metaobjects.presentation.ui.UiTypesMetaDataProvider": [
    "PROVIDER_ID",
    "UiTypesMetaDataProvider",
+   "getDependencies",
+   "getDescription",
+   "getProviderId",
+   "registerTypes"
+  ],
+  "com.metaobjects.presentation.ui.UiWebTypesMetaDataProvider": [
+   "PROVIDER_ID",
+   "UiWebTypesMetaDataProvider",
    "getDependencies",
    "getDescription",
    "getProviderId",
@@ -6272,8 +7616,10 @@
    "findType",
    "getAllTypeDefinitions",
    "getAllValidationConstraints",
+   "getAttrProvider",
    "getChildRequirement",
    "getChildRequirements",
+   "getCommonAttrProvider",
    "getCommonAttribute",
    "getCommonAttributes",
    "getFieldValidationConstraints",
@@ -6363,18 +7709,16 @@
    "METAMODEL_VERSION",
    "classifyPerTypeAttr",
    "classifyTypeSubType",
+   "composeLoaderRegistry",
    "composeMetamodelRegistry",
    "defaultLoaderRegistry",
    "emit",
    "metamodelProviders"
   ],
   "com.metaobjects.registry.RegistryManifest.ExclusionReason": [
-   "COMMON_ATTR_DUP",
    "FR024_PENDING",
    "INCLUDED",
    "INHERITANCE_ANCHOR",
-   "NATIVE_BINDING",
-   "PRESENTATION_ONLY",
    "STRUCTURAL_KEYWORD",
    "valueOf",
    "values"
@@ -6500,11 +7844,13 @@
    "equals",
    "example",
    "hashCode",
+   "implementedIn",
    "isArray",
    "max",
    "maxIsNull",
    "min",
    "name",
+   "ports",
    "rules",
    "subType",
    "toString",
@@ -6515,6 +7861,8 @@
    "equals",
    "example",
    "hashCode",
+   "implementedIn",
+   "ports",
    "rules",
    "toString",
    "whenToUse"
@@ -6532,6 +7880,7 @@
    "attrs",
    "equals",
    "hashCode",
+   "structChildren",
    "subTypes",
    "toString",
    "type",
@@ -6572,6 +7921,23 @@
    "isOwning",
    "isReferencing",
    "registerTypes"
+  ],
+  "com.metaobjects.relationship.FilterPath": [
+   "FilterPath",
+   "entity",
+   "equals",
+   "field",
+   "hashCode",
+   "hops",
+   "resolve",
+   "toString"
+  ],
+  "com.metaobjects.relationship.FilterPath.Result": [
+   "equals",
+   "error",
+   "hashCode",
+   "path",
+   "toString"
   ],
   "com.metaobjects.relationship.M2MFields": [
    "derive",
@@ -6978,6 +8344,7 @@
    "equals",
    "hashCode",
    "path",
+   "sourceNode",
    "toString"
   ],
   "com.metaobjects.render.templategen.TemplateGenerator": [
@@ -6989,6 +8356,7 @@
    "equals",
    "hashCode",
    "outputPath",
+   "sourceNode",
    "toString"
   ],
   "com.metaobjects.reporting.AggregateMeasure": [
@@ -6997,6 +8365,14 @@
   ],
   "com.metaobjects.reporting.AttributeDimension": [
    "AttributeDimension",
+   "registerTypes"
+  ],
+  "com.metaobjects.reporting.DerivedExpr": [
+   "fields",
+   "isDerivedExpr"
+  ],
+  "com.metaobjects.reporting.DerivedMeasure": [
+   "DerivedMeasure",
    "registerTypes"
   ],
   "com.metaobjects.reporting.FilterSegment": [
@@ -7015,10 +8391,12 @@
    "getAgg",
    "getDefaultValue",
    "getDenominator",
+   "getExpr",
    "getFilter",
    "getNumerator",
    "getOfColumns",
    "getSegmentName",
+   "isDerived",
    "isDistinct",
    "isRatio"
   ],
@@ -7057,7 +8435,9 @@
   ],
   "com.metaobjects.reporting.ReportShape": [
    "fields",
+   "flattenedMemberOf",
    "from",
+   "isFlattenedField",
    "measureResultSubType",
    "memberOwner",
    "of",
@@ -7066,6 +8446,7 @@
    "report",
    "reportSpineHops",
    "reportingViaHops",
+   "resolveDimensionOf",
    "resolveFieldRef",
    "resolveFieldRefEntity",
    "viewName"
@@ -7103,12 +8484,18 @@
    "ATTR_DEFAULT",
    "ATTR_DENOMINATOR",
    "ATTR_DISTINCT",
+   "ATTR_EXPR",
    "ATTR_FILTER",
    "ATTR_GRAINS",
    "ATTR_NUMERATOR",
    "ATTR_OF",
    "ATTR_SEGMENT",
    "ATTR_VIA",
+   "DERIVED_FNS",
+   "DERIVED_FN_ADD",
+   "DERIVED_FN_DIVIDE",
+   "DERIVED_FN_MULTIPLY",
+   "DERIVED_FN_SUBTRACT",
    "DIMENSION_SUBTYPE_ATTRIBUTE",
    "DIMENSION_SUBTYPE_TIME",
    "FILTER_RELATIVE_NOW",
@@ -7122,6 +8509,7 @@
    "ISO_DURATION_RE",
    "MEASURE_AGGS",
    "MEASURE_SUBTYPE_AGGREGATE",
+   "MEASURE_SUBTYPE_DERIVED",
    "MEASURE_SUBTYPE_RATIO",
    "RELATIVE_START_OF_UNITS",
    "REPORT_DIMENSION_GRAIN_SEPARATOR",
@@ -7133,6 +8521,7 @@
    "isWellFormedRelativeKeys"
   ],
   "com.metaobjects.reporting.ReportingTypesMetaDataProvider": [
+   "LOGICAL_ID",
    "ReportingTypesMetaDataProvider",
    "getDependencies",
    "getDescription",
@@ -7217,6 +8606,7 @@
    "WARN_REQUIREMENT_OBJECT_UNCLAIMED",
    "check",
    "collectAddressed",
+   "collectLedger",
    "effectivePackage",
    "formatDiagnostic",
    "scan",
@@ -7354,6 +8744,7 @@
    "view"
   ],
   "com.metaobjects.requirement.RequirementTypesMetaDataProvider": [
+   "LOGICAL_ID",
    "RequirementTypesMetaDataProvider",
    "getDependencies",
    "getDescription",
@@ -7723,6 +9114,22 @@
    "getToolName",
    "registerTypes"
   ],
+  "com.metaobjects.transition.ActionTransition": [
+   "ActionTransition",
+   "registerTypes"
+  ],
+  "com.metaobjects.transition.MetaTransition": [
+   "MetaTransition"
+  ],
+  "com.metaobjects.transition.TransitionConstants": [
+   "ATTR_CONDITION",
+   "ATTR_FROM",
+   "ATTR_PERMISSION",
+   "ATTR_PUBLIC",
+   "ATTR_TO",
+   "SUBTYPE_ACTION",
+   "TYPE_TRANSITION"
+  ],
   "com.metaobjects.util.DataConverter": [
    "toBigDecimal",
    "toBigDecimalArray",
@@ -7773,10 +9180,14 @@
    "ERR_COLLECT_WHOLE_OBJECT",
    "ERR_COLUMN_NAME_COLLISION",
    "ERR_CONFIG_FORMAT",
+   "ERR_CONSTRAINT_NAME_WITHOUT_CHECK",
+   "ERR_CROSS_FIELD_WITHOUT_CHECK",
    "ERR_ENUM_EXTENDS_VALUES_CONFLICT",
-   "ERR_ENUM_INT_VALUE_MAP_ARRAY",
+   "ERR_ENUM_MAX_LENGTH_WITH_INT_VALUE_MAP",
    "ERR_ENUM_NORMALIZE_COLLISION",
+   "ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH",
    "ERR_FILTERABLE_UNSUPPORTED_SUBTYPE",
+   "ERR_FLATTENED_COLUMN_PREFIX_WITHOUT_FLATTENED_STORAGE",
    "ERR_INVALID_INDEX",
    "ERR_INVALID_ORIGIN",
    "ERR_INVALID_REFERENCE",
@@ -7792,6 +9203,8 @@
    "ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS",
    "ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED",
    "ERR_RESERVED_ATTR",
+   "ERR_SEQUENCE_START_OUT_OF_RANGE",
+   "ERR_SEQUENCE_WITHOUT_INCREMENT",
    "ERR_SORTABLE_UNSUPPORTED_SUBTYPE",
    "ERR_SOURCE_MULTIPLE_PRIMARY",
    "ERR_SOURCE_NO_PRIMARY",
@@ -7922,6 +9335,13 @@
    "registerTypes",
    "validate"
   ],
+  "com.metaobjects.validator.ExactlyOneValidator": [
+   "ATTR_FIELDS",
+   "ExactlyOneValidator",
+   "SUBTYPE_EXACTLY_ONE",
+   "registerTypes",
+   "validate"
+  ],
   "com.metaobjects.validator.LengthValidator": [
    "ATTR_MAX",
    "ATTR_MIN",
@@ -7932,6 +9352,9 @@
    "validate"
   ],
   "com.metaobjects.validator.MetaValidator": [
+   "ATTR_CONDITION",
+   "ATTR_CONSTRAINT_NAME",
+   "ATTR_DB_CHECK",
    "ATTR_MAX",
    "ATTR_MIN",
    "MetaValidator",

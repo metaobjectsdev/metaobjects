@@ -50,6 +50,17 @@ try {
     }
     run("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", ...wanted.map((n) => `${n}@${version}`)], { cwd: dir });
     const dirs = wanted.map((n) => join(dir, "node_modules", ...n.split("/")));
+    // An entry that imports an optional peer (drizzle-orm under runtime-ts/drivers) only imports
+    // with that peer installed, so install every peer the packages name, at the range they name.
+    const peers = new Map();
+    for (const d of dirs) {
+      for (const [n, range] of Object.entries(JSON.parse(readFileSync(join(d, "package.json"), "utf8")).peerDependencies ?? {})) {
+        if (!n.startsWith("@metaobjectsdev/") && !existsSync(join(dir, "node_modules", ...n.split("/")))) peers.set(n, range);
+      }
+    }
+    // One install with the packages, so npm resolves the peers they require with them and prunes none.
+    if (peers.size) run("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts",
+      ...wanted.map((n) => `${n}@${version}`), ...[...peers].map(([n, range]) => `${n}@${range}`)], { cwd: dir });
     const out = JSON.parse(run("node", [join(HERE, "list-ts.mjs"), "--condition", "default", "--dirs", dirs.join(",")], { cwd: dir }));
     if (Object.keys(out.unimportable).length) throw new Error(`ts: entries that would not import: ${JSON.stringify(out.unimportable)}`);
     write("ts", out.entries, `the npm packages published as ${version}, listed by scripts/export-surface/record-published.mjs`);

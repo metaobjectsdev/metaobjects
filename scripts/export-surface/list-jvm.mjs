@@ -14,16 +14,18 @@ import { join, relative } from "node:path";
 const BATCH = 400;
 const HEADER = /^(?:(public|protected)\s+)?(?:(?:abstract|final|static|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record|@interface)\s+([^\s<]+)/;
 
-/** Class names (binary, dotted) in a jar or a directory of classes. */
+/** Class names (binary, dotted) in a jar or a directory of classes. @param {string} root @returns {string[]} */
 function classNames(root) {
+  /** @type {string[]} */
   let paths;
   if (statSync(root).isDirectory()) {
-    paths = [];
-    const walk = (d) => {
+    const found = /** @type {string[]} */ ([]);
+    paths = found;
+    const walk = (/** @type {string} */ d) => {
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else if (e.name.endsWith(".class")) paths.push(relative(root, p));
+        else if (e.name.endsWith(".class")) found.push(relative(root, p));
       }
     };
     walk(root);
@@ -36,7 +38,8 @@ function classNames(root) {
     .sort();
 }
 
-/** The member name a javap member line declares, or undefined for one that is not surface. */
+/** The member name a javap member line declares, or undefined for one that is not surface.
+ * @param {string} line @param {string} simpleName @returns {string | undefined} */
 function memberName(line, simpleName) {
   const body = line.trim().replace(/;$/, "");
   if (body === "static {}" || body === "") return undefined;
@@ -48,19 +51,22 @@ function memberName(line, simpleName) {
   return name.includes(".") ? simpleName : name;
 }
 
-/** `{ entries: { "<class>": [members] } }` for the given jars / class directories. */
+/** `{ entries: { "<class>": [members] } }` for the given jars / class directories.
+ * @param {string[]} roots @returns {{ entries: Record<string, string[]>, unimportable: Record<string, string> }} */
 export function listJvmSurface(roots) {
+  /** @type {Record<string, string[]>} */
   const entries = {};
   for (const root of roots) {
     const names = classNames(root);
     for (let i = 0; i < names.length; i += BATCH) {
       const out = execFileSync("javap", ["-protected", "-cp", root, ...names.slice(i, i + BATCH)],
         { encoding: "utf8", maxBuffer: 1 << 28 });
+      /** @type {string | undefined} */
       let current;
       for (const line of out.split("\n")) {
         const h = line.match(HEADER);
         if (h && !line.startsWith(" ")) {
-          const binary = h[2];
+          const binary = String(h[2]);
           current = h[1] && !/[$]\d/.test(binary) ? binary.replaceAll("$", ".") : undefined;
           if (current !== undefined) entries[current] ??= [];
           continue;
@@ -68,10 +74,11 @@ export function listJvmSurface(roots) {
         if (current === undefined || !line.startsWith("  ")) continue;
         const simple = current.slice(current.lastIndexOf(".") + 1);
         const m = memberName(line, simple);
-        if (m !== undefined && !entries[current].includes(m)) entries[current].push(m);
+        const members = entries[current] ??= [];
+        if (m !== undefined && !members.includes(m)) members.push(m);
       }
     }
   }
-  for (const k of Object.keys(entries)) entries[k].sort();
+  for (const members of Object.values(entries)) members.sort();
   return { entries, unimportable: {} };
 }

@@ -8,6 +8,7 @@ import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.com.intellij.openapi.Disposable
 import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
+import org.jetbrains.kotlin.com.intellij.openapi.util.text.StringUtilRt
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.com.intellij.psi.PsiErrorElement
 import org.jetbrains.kotlin.com.intellij.psi.PsiRecursiveElementVisitor
@@ -26,7 +27,7 @@ class KotlinSyntaxCheck : GeneratedSyntaxCheck {
     override fun handles(fileName: String): Boolean = fileName.endsWith(".kt") || fileName.endsWith(".kts")
 
     override fun firstError(fileName: String, content: String): Optional<GeneratedSyntaxCheck.Error> {
-        val text = content.replace("\r\n", "\n")
+        val text = StringUtilRt.convertLineSeparators(content)
         var found: PsiErrorElement? = null
         synchronized(LOCK) {
             val file = psiFactory.createFile(fileName, text)
@@ -42,12 +43,8 @@ class KotlinSyntaxCheck : GeneratedSyntaxCheck {
         }
         val error = found ?: return Optional.empty()
         val offset = error.textRange.startOffset.coerceIn(0, text.length)
-        var line = 1
-        var column = 1
-        for (i in 0 until offset) {
-            if (text[i] == '\n') { line++; column = 1 } else column++
-        }
-        return Optional.of(GeneratedSyntaxCheck.Error(line, column, error.errorDescription))
+        val before = text.substring(0, offset).lines()
+        return Optional.of(GeneratedSyntaxCheck.Error(before.size, before.last().length + 1, error.errorDescription))
     }
 
     private companion object {
