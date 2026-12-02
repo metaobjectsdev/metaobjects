@@ -1,0 +1,162 @@
+# Provider definition files and the reference facet
+
+A provider's vocabulary is data. Each core provider is one JSON file under
+[`metamodel/`](metamodel/), and each independent pack keeps its own under
+`packs/<name>/metamodel/` (ADR-0069). Every port reads the same files: it lowers each type,
+attribute and child rule onto its registry, and its code supplies only what data cannot say
+(factories and imperative validators). This page is the normative description of that file
+format, and [`metamodel-definition.schema.json`](metamodel-definition.schema.json) is its JSON
+Schema. The TypeScript types are `ProviderDefinition`, `TypeDef`, `ExtendDef` and `ChildDef` in
+`server/typescript/packages/metadata/src/provider-data.ts`.
+
+The schema is held to the files by
+`server/typescript/packages/metadata/test/definition-schema.test.ts`, which validates every file
+in `spec/metamodel/` against it unchanged.
+
+## The file
+
+| Key | Meaning |
+|---|---|
+| `provider` | The owning provider id. It groups documentation pages, and the registry records it as the owner of each attribute the file registers (ADR-0062). |
+| `types` | The types this provider registers. One entry may be the universal `*.*` entry, whose named `attr` children are common attributes accepted on every node. |
+| `extends` | Attributes and child rules this provider adds to types another provider registered. `subType` is one subtype, a list, or `*` for every registered subtype. |
+
+A **type entry** carries `type`, `subType` and `description`, and optionally `dataType`, `rules`,
+`example`, `whenToUse`, `ports`, `implementedIn`, `children`, `parents`, `extendsBase`,
+`maxOccurs` and `defaultName`. Their meanings are documented on `TypeDef`.
+
+A **child entry** is one item of a type's unified `children` list. `type: "attr"` declares an
+attribute: its `subType` is the attribute's value type (one, never a list), `max` is 1, and a
+list-valued attribute sets `isArray: true`. Any other `type` declares a structural child, with
+full cardinality (`min`, `max`, `null` for unbounded) and one subtype, a list, or `*`. An
+attribute may also carry `default`, `allowedValues`, `ports` and `implementedIn`, and, when it
+is a reference, `ref`.
+
+## The reference facet
+
+A **reference attribute** holds the name of another node. The `ref` facet on its child entry
+says what that node must be. With it, "a `grant.rdb` may only name a `resource.rdb`" is one line
+of data, and every port's loader enforces it without code of its own for each pack.
+
+```json
+{ "type": "attr", "subType": "string", "name": "resource", "min": 1, "max": 1,
+  "description": "The resource this grant is on.",
+  "ref": {
+    "targetType": "resource",
+    "targetSubTypes": ["rdb"],
+    "sameSystem": true,
+    "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+  } }
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `targetType` | yes | The type the value must resolve to. Never `*`. |
+| `targetSubTypes` | no | The subtypes of `targetType` the value may resolve to. Absent: any. Never empty, never `*`. |
+| `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. It is today's `dottedFieldPath` (`identity.reference @references`). |
+| `sameSystem` | no, default `false` | The target must be in the same system as the node that declares the attribute (below). |
+| `errorCode` | no | The code raised when the value does not resolve or resolves to the wrong kind. Absent: `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`. |
+| `wrongSystemCode` | when `sameSystem` is `true` | The code raised when `sameSystem` fails. Present only when `sameSystem` is `true`. |
+
+Rules on where the facet may appear:
+
+- Only on an attribute (`type: "attr"`) whose value type is `string`. When the attribute is
+  list-valued (`isArray: true`), every element is a reference and is checked on its own.
+- In a `types` entry or an `extends` entry alike. A provider may make another provider's
+  attribute a reference only by owning that attribute (ADR-0062).
+- Error codes are loader codes (`ERR_` and upper case). A code a provider names is the
+  provider's to document; the two default codes and every code core uses are in
+  `fixtures/conformance/ERROR-CODES.json` once a reader raises them.
+
+**Existing references keep their codes.** Core declares four references in TypeScript code
+today (`core-types.ts`: `relationship.* @objectRef` raises `ERR_INVALID_RELATIONSHIP`,
+`identity.reference @references` raises `ERR_INVALID_REFERENCE`, and `field.object` and
+`field.map @objectRef` raise `ERR_UNRESOLVED_OBJECT_REF`). When they move into the definition
+files, each one names its code in `errorCode`, so no fixture or adopter sees a different code.
+The two default codes apply to references that are new with the facet.
+
+**The manifest.** The registry manifest (`fixtures/registry-conformance/`) writes `ref` on an
+attribute only when the attribute has one. A registry with no facet writes the manifest it
+writes today, byte for byte, so a port can learn to read the facet before any definition file
+uses it.
+
+## How a reference is looked up
+
+The facet's lookup builds on two rules every port already follows: ADR-0059 §2 (a reference
+splits into an owner and a dotted child tail; the owner resolves by its form, and a bare owner
+is package-local under ADR-0042) and ADR-0029's child addressing (a package qualifies only the
+top-level node; each later dotted segment is a child's bare name). It adds two things: the
+lookup is **typed by the facet**, and a bare name may be found **inside the referrer's own
+containers**.
+
+1. **Kind-typed final segment.** The last segment of the path matches only nodes of
+   `targetType`. A role and an app in one system may both be named `api`: `runsAs: api` finds
+   the role, because `runsAs` targets `role`, and `app: Parcels.api` finds the app. Names are
+   unique per type within one parent, so the final segment finds at most one node of the
+   target type under a given parent.
+
+2. **Intermediate segments match by name.** Each segment before the last matches a child by
+   name, of any type. If two children of one parent share that name (an app and a role both
+   named `api`), the step is ambiguous and the reference does not resolve. Nothing today
+   addresses a node through a child that shares its name with a sibling.
+
+3. **Qualified and dotted values.** A value with `::` or a dot resolves exactly as ADR-0059 §2
+   says, with the final segment typed as in rule 1: `pkg::Parcels.db`, `Parcels.db`,
+   `EU.EuWest`. `Parcels.db` is the system `Parcels` in the referrer's package (or at root), then
+   its child `db` of type `targetType`.
+
+4. **Bare values look in the referrer's containers first.** A bare value (no `::`, no dot) is
+   looked for among the children of each container of the referrer, nearest first, up to and
+   including the referrer's top-level node. At each container only a child of `targetType`
+   counts, and the first one found is the target. When no container has one, the value resolves
+   as a top-level node under ADR-0042 (the referrer's package, else root). So a `grant.rdb`
+   under `role.service api` under `system.software Parcels` reads `resource: db` as
+   `Parcels.db`. An `object` is always top-level and no container ever holds one, so the four
+   existing `object` references resolve exactly as they do today.
+
+5. **Which package the referrer is in** is ADR-0059 §3's: the package of the top-level node
+   that physically declares the attribute. A reference inherited through `extends` means what
+   it meant where it was written.
+
+6. **Canonical spelling.** The resolver records the target and rewrites the value to its
+   canonical spelling (ADR-0059 §5-§6). A target found inside a container is written as its
+   top-level owner's canonical name plus the child path: `runsAs: api` under the system
+   `quillhaven::parcels::Parcels` is written `quillhaven::parcels::Parcels.api`. A `fieldPath`
+   value keeps its field segment.
+
+## What the loader checks, in order
+
+For each value of an attribute that carries the facet, after the tree has loaded and before
+references are bound (ADR-0059 §5):
+
+| Step | The check | Code when it fails |
+|---|---|---|
+| 1 | The path resolves to a node of `targetType` | `errorCode`, else `ERR_REF_UNRESOLVED`; but when some node is found by that path and none of them is of `targetType`, `errorCode`, else `ERR_REF_WRONG_KIND` |
+| 2 | The node's subtype is in `targetSubTypes`, when the facet lists them | `errorCode`, else `ERR_REF_WRONG_KIND` |
+| 3 | `sameSystem`: the target is in the declaring node's system | `wrongSystemCode` |
+
+A value raises at most one error, the first that fails. Each step's message names the attribute,
+the value as written and, for steps 2 and 3, what was found (its type, subtype and system).
+
+**The system of a node** is its nearest ancestor, or the node itself, whose type is `system`.
+For `sameSystem`, the declaring node's system and the target's system must be the same node.
+A declaring node with no system fails step 3, because a reference that must stay inside a system
+cannot be declared outside one. The `system` type is registered by core in 1.4.0 (ADR-0070); a
+facet that sets `sameSystem` before then can never pass and no definition file sets it.
+
+## What the facet does not do
+
+- It does not make an attribute required. `min` does that, and an absent attribute is the
+  required-attribute check's error, not the facet's.
+- It checks references the loader can decide from the loaded model alone. A rule that needs the
+  whole model (an API with exactly one provider) or the settings is a `meta verify` rule, not a
+  facet (ADR-0070, call 16).
+- It does not cover references whose grammar names members as well as nodes
+  (`@implementedBy`), which the requirement gate resolves separately (ADR-0059 §4).
+
+## Status
+
+The format and the schema are specified here. No definition file uses `ref` yet, and no port's
+spec reader reads it. Each port learns to read and enforce the facet in its own change, while no
+definition file uses it, so no registry output changes. The four existing core references then
+move from code into the definition files, keeping their codes.
