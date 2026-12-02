@@ -10,6 +10,16 @@ here.**
 
 ## [Unreleased]
 
+- **C# and Rust render dotted names, a list's `length` and `0` as TypeScript does.** C# resolves a
+  dotted name whole against each context, innermost outward, so a context holding only the first
+  segment no longer hides an outer match (`render-shadowed-dotted-prefix`). The Rust
+  `metaobjects-render` crate now renders with its own Mustache engine in place of `mustache-ng`:
+  the same whole-path lookup, a list's `length` as a number, and `0` falsy for a section while it
+  still prints as `0` (`render-list-length`, `render-zero-falsiness`). Both render-conformance
+  drift ledgers are empty. A Rust template that printed a list or an object now writes it as
+  JavaScript does (`1,2` / `[object Object]`) instead of nothing, and the U+FDD0 / U+FDD1
+  characters are no longer refused.
+
 ## [1.3.0] — 2026-12-01
 
 

@@ -23,7 +23,6 @@ public class RenderConformanceTests
     /// </summary>
     private static readonly HashSet<string> KnownDrift = new(StringComparer.Ordinal)
     {
-        "render-shadowed-dotted-prefix",
     };
 
     private static string CorpusRoot()

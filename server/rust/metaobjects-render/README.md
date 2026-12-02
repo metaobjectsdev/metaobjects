@@ -10,8 +10,9 @@ in every MetaObjects port:
 - a payload carries derived `has<Field>` booleans and a `-last` flag on each object element of a list;
 - `maxChars` is a fail-closed budget: an over-budget render is an error, never a truncation.
 
-The Mustache engine underneath is [`mustache-ng`](https://crates.io/crates/mustache-ng). The
-behaviour is held to the shared `fixtures/render-conformance/` corpus that every port runs.
+The Mustache engine is the crate's own: it resolves names, reads truthiness and removes standalone
+lines as the reference renderer does, so a template renders the same bytes as in every other port.
+The behaviour is held to the shared `fixtures/render-conformance/` corpus that every port runs.
 
 The other half of a prompt is the answer. `extract::extract` reads a typed answer out of a model's
 reply, tolerating fences, prose, comments, trailing commas and cut-off values, and reports how each
