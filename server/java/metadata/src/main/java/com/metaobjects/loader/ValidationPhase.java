@@ -4489,7 +4489,7 @@ public final class ValidationPhase {
         String via = origin.hasMetaAttr(MetaOrigin.ATTR_VIA, false)
             ? origin.getMetaAttr(MetaOrigin.ATTR_VIA, false).getValueAsString() : null;
         if (via == null) return null;
-        String[] parts = via.split("\\.");
+        String[] parts = splitViaPath(via);
         MetaObject current = resolveRootObject(root, parts[0], referrerPkg);
         for (int i = 1; i < parts.length && current != null; i++) {
             MetaRelationship rel = findRelationship(current, parts[i]);
@@ -5203,6 +5203,18 @@ public final class ValidationPhase {
         OriginTarget(MetaObject entity, MetaField<?> field) { this.entity = entity; this.field = field; }
     }
 
+    /** Split a {@code @via} path into its owner and hops; the owner ends at the first '.' after
+     *  the last "::" (ADR-0059 section 2), so {@code ..::Entity.rel} keeps {@code ..::Entity}. */
+    private static String[] splitViaPath(String via) {
+        References.Split s = References.splitChildTail(via);
+        if (s.tail().isEmpty()) return new String[] { s.owner() };
+        String[] hops = s.tail().substring(1).split("\\.");
+        String[] out = new String[hops.length + 1];
+        out[0] = s.owner();
+        System.arraycopy(hops, 0, out, 1, hops.length);
+        return out;
+    }
+
     private static OriginTarget validateFromOrOfPath(String pathAttr, MetaRoot root,
                                              MetaObject projection, String fieldName,
                                              String label,
@@ -5213,8 +5225,12 @@ public final class ValidationPhase {
         // root-level objects, so the bare entity name is used.
         String projectionName = projection.getName();
         String referrer = projection.getShortName() + "::" + fieldName;
-        int dotIdx = pathAttr.indexOf('.');
-        if (dotIdx < 1 || dotIdx == pathAttr.length() - 1) {
+        // ADR-0059 section 2: the owner ends at the first '.' after the last "::", so a
+        // parent-relative "..::Entity.field" keeps its owner whole.
+        References.Split pathSplit = References.splitChildTail(pathAttr);
+        String entityName = pathSplit.owner();
+        String targetFieldName = pathSplit.tail().isEmpty() ? "" : pathSplit.tail().substring(1);
+        if (entityName.isEmpty() || targetFieldName.isEmpty()) {
             // Malformed shape (not "Entity.field") — not a reference resolution
             // failure per se, but emit format=resolved with target=the bad string
             // so consumers see the same envelope shape across all FR5d sites.
@@ -5226,8 +5242,6 @@ public final class ValidationPhase {
                 ErrorCode.ERR_INVALID_ORIGIN,
                 ResolvedSource.from(envelope, referrer, pathAttr));
         }
-        String entityName = pathAttr.substring(0, dotIdx);
-        String targetFieldName = pathAttr.substring(dotIdx + 1);
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
@@ -5297,7 +5311,7 @@ public final class ValidationPhase {
         String projectionName = projection.getName();
         String referrer = projection.getShortName() + "::" + fieldName;
         java.util.List<MetaData> hops = new java.util.ArrayList<>();
-        String[] segments = viaAttr.split("\\.");
+        String[] segments = splitViaPath(viaAttr);
         if (segments.length < 2) {
             throw new MetaDataException(
                 ErrorMessageConstants.ERR_INVALID_ORIGIN

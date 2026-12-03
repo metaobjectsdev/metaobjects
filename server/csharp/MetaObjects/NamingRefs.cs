@@ -71,6 +71,18 @@ public static class NamingRefs
         return dot == -1 ? (raw, "") : (raw[..dot], raw[dot..]);
     }
 
+    /// <summary>
+    /// Split an origin <c>@via</c> path into its owner and hop names (ADR-0059 §2): the owner ends
+    /// at the first <c>.</c> after the last <c>::</c>, so <c>..::Entity.rel</c> keeps <c>..::Entity</c> whole.
+    /// </summary>
+    public static string[] SplitViaPath(string via)
+    {
+        var (owner, tail) = SplitChildTail(via);
+        return tail.Length == 0
+            ? [owner]
+            : [owner, .. tail[CHILD_REF_SEPARATOR.Length..].Split(CHILD_REF_SEPARATOR)];
+    }
+
     /// <summary>Expand the two relative forms against a package; throws on over-drop.</summary>
     private static string ExpandOwner(string owner, string packageContext)
     {

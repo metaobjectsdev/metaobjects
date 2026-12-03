@@ -308,8 +308,9 @@ fn validate_from_path(
     let referrer = format!("{}::{field_name}", h.fqn());
     let pkg = m.pkg(host);
     let rs = || resolved_src(src, referrer.clone(), from);
-    let dot = from.find('.');
-    let Some(dot) = dot.filter(|&d| d >= 1 && d != from.len() - 1) else {
+    let (entity_name, field_tail) = split_child_tail(from);
+    let field_part = field_tail.strip_prefix('.').unwrap_or("");
+    if entity_name.is_empty() || field_part.is_empty() {
         push(
             errs,
             ERR_INVALID_ORIGIN,
@@ -320,8 +321,7 @@ fn validate_from_path(
             &rs(),
         );
         return None;
-    };
-    let (entity_name, field_part) = (&from[..dot], &from[dot + 1..]);
+    }
     let Some(entity) = m.find_object(entity_name, pkg) else {
         push(
             errs,
@@ -381,8 +381,11 @@ fn validate_via_path(
     let referrer = format!("{}::{field_name}", h.fqn());
     let rs = |t: &str| resolved_src(src, referrer.clone(), t);
     let at = format!("origin.@via \"{via}\" on {}.{field_name}", h.name);
-    let segments: Vec<&str> = via.split('.').collect();
-    if segments.len() < 2 {
+    let (via_owner, via_tail) = split_child_tail(via);
+    let segments: Vec<&str> = std::iter::once(via_owner)
+        .chain(via_tail.split('.').skip(1))
+        .collect();
+    if via_owner.is_empty() || segments.len() < 2 {
         push(
             errs,
             ERR_INVALID_ORIGIN,
@@ -1939,8 +1942,9 @@ fn origin_related_entity(m: &M<'_>, origin: NodeId, obj: NodeId) -> Option<NodeI
         .map(|t| t.entity);
     }
     let via = m.own(origin, "via")?.as_str()?;
-    let mut parts = via.split('.');
-    let mut cur = m.find_object(parts.next()?, m.pkg(obj));
+    let (via_owner, via_tail) = split_child_tail(via);
+    let parts = via_tail.split('.').skip(1);
+    let mut cur = m.find_object(via_owner, m.pkg(obj));
     for hop in parts {
         let c = cur?;
         let rel = m.kids(c).iter().copied().find(|&k| {

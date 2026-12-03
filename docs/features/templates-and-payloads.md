@@ -797,6 +797,9 @@ for payload typing per #270)
 - [`fixtures/conformance/origin-aggregate-sum/`](../../fixtures/conformance/origin-aggregate-sum/) — `origin.aggregate @agg=sum`
 - [`fixtures/conformance/origin-multi-level-via/`](../../fixtures/conformance/origin-multi-level-via/) — dotted-path `@via` traversal across hops
 - [`fixtures/conformance/error-origin-bad-via-path/`](../../fixtures/conformance/error-origin-bad-via-path/) — unresolvable `@via` rejected
+- [`fixtures/conformance/origin-parent-relative-refs/`](../../fixtures/conformance/origin-parent-relative-refs/) — `@from`, `@of` and `@via` written `..::Entity.member` (ADR-0059 §2) load to the same model as their `pkg::` twin
+- [`fixtures/conformance/error-origin-parent-relative-unresolved/`](../../fixtures/conformance/error-origin-parent-relative-unresolved/) — a `..::` `@from` naming no entity is `ERR_INVALID_ORIGIN`
+- [`fixtures/conformance/error-origin-parent-relative-wrong-kind/`](../../fixtures/conformance/error-origin-parent-relative-wrong-kind/) — a `..::` `@via` whose hop names a field, not a relationship or reference, is `ERR_INVALID_ORIGIN`
 - [`fixtures/conformance/error-origin-bad-aggregate-fn/`](../../fixtures/conformance/error-origin-bad-aggregate-fn/) — unknown `@agg` rejected
 - [`fixtures/conformance/error-origin-passthrough-type-mismatch/`](../../fixtures/conformance/error-origin-passthrough-type-mismatch/) — a `passthrough` field whose `field.<subType>` differs from its `@from` source fails with `ERR_PASSTHROUGH_TYPE_MISMATCH`
 - [`fixtures/conformance/error-origin-passthrough-array-mismatch/`](../../fixtures/conformance/error-origin-passthrough-array-mismatch/) — a `passthrough` field whose array-ness differs from its `@from` source fails with `ERR_PASSTHROUGH_TYPE_MISMATCH`

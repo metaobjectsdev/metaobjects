@@ -179,7 +179,7 @@ from ..meta.persistence.db.db_constants import (
     IDENTITY_SECONDARY_ATTR_EXPR as IDENTITY_ATTR_EXPR,
 )
 from ..source import resolved_source
-from ..naming_refs import did_you_mean_hint, resolve_object_ref, referrer_package_of
+from ..naming_refs import did_you_mean_hint, resolve_object_ref, referrer_package_of, split_child_tail
 from ..naming_refs import ref_target as bound_ref_target
 from ..meta.core.field.flattened_member import resolve_flattened_member
 from ..meta.core.object.effective_projection_filter import effective_projection_filter
@@ -2297,8 +2297,11 @@ def _validate_entity_field_ref(
     (``<projection-FQN>::<fieldName>``) attached to the FR5d ResolvedSource
     envelope so consumers know which node declared the broken reference.
     """
-    parts = ref.split(".", 1)
-    if len(parts) != 2:
+    # ADR-0059 §2: the owner ends at the first '.' AFTER the last '::', so a
+    # parent-relative '..::Entity.field' owner keeps its dots.
+    _owner, _tail = split_child_tail(ref)
+    parts = (_owner, _tail[1:])
+    if not _owner or not _tail[1:]:
         # Malformed shape — not a reference-resolution failure per se, but TS
         # emits format=resolved here too (with target=the bad string) so every
         # FR5d site is shape-consistent across the four ports.
@@ -2402,8 +2405,9 @@ def _validate_via_path(
     message on a hop failure (mirrors TS reference at validation-passes.ts
     L304-L325).
     """
-    segments = via.split(".")
-    if len(segments) < 2:
+    _owner, _tail = split_child_tail(via)
+    segments = [_owner, *_tail[1:].split(".")] if _tail else [_owner]
+    if not _owner or len(segments) < 2:
         errors.append(
             MetaError(
                 f"{context} @via='{via}' must be in 'EntityName.relName[.relName...]' format",
