@@ -51,10 +51,14 @@ export function removeTree(path: string): void {
 const removedAtExit = new Set<string>();
 
 /**
- * Remove `path` when this process exits normally (the `exit` event; a process killed by a signal
- * leaves it behind). For state a process shares across its own runs and no
- * later process reads (runGen's gen-state for a run with no project): without it, every process
- * that ever ran one left a directory in the scratch root.
+ * Remove `path` when this process exits normally (the `exit` event). For state a process shares
+ * across its own runs and no later process reads (runGen's gen-state for a run with no project).
+ *
+ * This alone does NOT keep the scratch root clean. A process killed by a signal never emits
+ * `exit`, and neither does a `bun test` process, serial or `--parallel` worker (Bun 1.3.14): the
+ * test runner ends without firing `exit` or `beforeExit`. Every test process that generated with
+ * no project therefore left its directory behind, ~120 MiB for a codegen-ts worker, and they
+ * filled a 16 GiB RAM-backed scratch root. {@link sweepDeadProcessDirs} removes those.
  */
 export function removeTreeAtExit(path: string): void {
   if (removedAtExit.has(path)) return;
@@ -70,4 +74,60 @@ export function removeTreeAtExit(path: string): void {
     });
   }
   removedAtExit.add(path);
+}
+
+/** How long a dead-looking process's directory is left alone before a sweep removes it, measured
+ *  from the directory's own mtime, which moves only when a direct entry is created, removed or
+ *  renamed. A partial guard for a process in another PID namespace (a container sharing the
+ *  scratch root), whose live PID this process cannot see: writes deeper in its tree do not
+ *  refresh that mtime. */
+const SWEEP_MIN_AGE_MS = 15 * 60 * 1000;
+
+const swept = new Set<string>();
+
+/** True when no process with this PID exists. A PID owned by another user answers EPERM: alive. */
+function processIsGone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
+/**
+ * Remove this user's directories `<prefix><pid>` (optionally followed by `-<anything>`) under
+ * {@link scratchRoot} whose process no longer exists and that have not changed for
+ * {@link SWEEP_MIN_AGE_MS}. Runs once per prefix per process; never throws. The cleanup for
+ * per-process state whose owner never ran its exit handler (see {@link removeTreeAtExit}).
+ */
+export function sweepDeadProcessDirs(prefix: string): void {
+  const root = scratchRoot();
+  const key = `${root}\0${prefix}`;
+  if (swept.has(key)) return;
+  swept.add(key);
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  const uid = process.getuid?.();
+  for (const name of names) {
+    if (!name.startsWith(prefix)) continue;
+    const m = /^(\d+)(?:-|$)/.exec(name.slice(prefix.length));
+    if (m === null) continue;
+    const pid = Number(m[1]);
+    if (pid === process.pid || !processIsGone(pid)) continue;
+    const path = join(root, name);
+    try {
+      const st = lstatSync(path);
+      if (!st.isDirectory() || now - st.mtimeMs < SWEEP_MIN_AGE_MS) continue;
+      if (uid !== undefined && st.uid !== uid) continue;
+      removeTree(path);
+    } catch {
+      // Another sweeper got there first, or the entry belongs to someone we cannot remove.
+    }
+  }
 }
