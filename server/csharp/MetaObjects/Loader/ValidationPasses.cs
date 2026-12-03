@@ -1127,6 +1127,22 @@ public static partial class ValidationPasses
     /// against the field node identity.
     private readonly record struct ResolvedFromTarget(MetaData Entity, MetaData Field);
 
+    /// ADR-0059 §2: a `..::` owner with more parent steps than the referrer's package has segments
+    /// is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. Pushes the
+    /// error and returns true when the owner over-drops.
+    private static bool ReportOverDrop(string owner, string referrerPkg, string where, ErrorSource source, List<MetaError> errors)
+    {
+        try { NamingRefs.OwnerCandidateKeys(owner, referrerPkg); return false; }
+        catch (RefOverDropException)
+        {
+            errors.Add(new MetaError(
+                $"{where}: \"{owner}\" climbs above the root package — each \"..::\" drops one segment of the package \"{referrerPkg}\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                Envelope: source));
+            return true;
+        }
+    }
+
     /// Validate a passthrough `@from` / aggregate `@of` "Entity.field" reference.
     /// Returns the resolved (entity, field) on full success, or null when any
     /// error was pushed (malformed shape / unknown entity / unknown field).
@@ -1144,8 +1160,11 @@ public static partial class ValidationPasses
         // "where the broken reference lives" identifier).
         string referrer = $"{projection.Fqn()}::{fieldName}";
 
-        int dotIdx = fromAttr.IndexOf('.', StringComparison.Ordinal);
-        if (dotIdx < 1 || dotIdx == fromAttr.Length - 1)
+        // ADR-0059 §2: the owner ends at the first '.' after the last '::', so a
+        // parent-relative `..::Entity.field` keeps its owner whole.
+        var (entityName, fieldTail) = NamingRefs.SplitChildTail(fromAttr);
+        string targetFieldName = fieldTail.Length == 0 ? "" : fieldTail[CHILD_REF_SEPARATOR.Length..];
+        if (entityName.Length == 0 || targetFieldName.Length == 0)
         {
             // Malformed shape (not "Entity.field") — not a reference resolution
             // failure per se, but emit format=resolved with target=the bad string
@@ -1158,8 +1177,9 @@ public static partial class ValidationPasses
             return null;
         }
 
-        string entityName = fromAttr[..dotIdx];
-        string targetFieldName = fromAttr[(dotIdx + 1)..];
+        if (ReportOverDrop(entityName, NamingRefs.EffectivePackage(projection),
+                $"{label} \"{fromAttr}\" on {projectionName}.{fieldName}", ResolvedSource.From(originSource, referrer, fromAttr), errors))
+            return null;
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         var sourceObj = FindObject(root, entityName, NamingRefs.EffectivePackage(projection));
@@ -1230,7 +1250,7 @@ public static partial class ValidationPasses
         // FR5d — referrer is `<projection-FQN>::<fieldName>`.
         string referrer = $"{projection.Fqn()}::{fieldName}";
 
-        var segments = viaAttr.Split('.');
+        var segments = NamingRefs.SplitViaPath(viaAttr);
         if (segments.Length < 2)
         {
             errors.Add(new MetaError(
@@ -1243,6 +1263,10 @@ public static partial class ValidationPasses
 
         string entityName = segments[0];
         var relSegments = segments.Skip(1).ToArray();
+
+        if (ReportOverDrop(entityName, NamingRefs.EffectivePackage(projection),
+                $"origin.@via \"{viaAttr}\" on {projectionName}.{fieldName}", ResolvedSource.From(originSource, referrer, viaAttr), errors))
+            return null;
 
         // ADR-0042 — a bare @via HEAD resolves in the projection's package.
         var currentObj = FindObject(root, entityName, NamingRefs.EffectivePackage(projection));
@@ -2133,7 +2157,7 @@ public static partial class ValidationPasses
             return ValidateFromPath(of, root, obj, origin.Parent?.Name ?? "", [], "", origin.Source)?.Entity;
         if (origin.OwnAttr(ORIGIN_AGGREGATE_ATTR_VIA) is not string via) return null;
         var pkg = NamingRefs.EffectivePackage(obj);
-        var segments = via.Split('.');
+        var segments = NamingRefs.SplitViaPath(via);
         var current = NamingRefs.ResolveObjectRef(root, segments[0], pkg);
         foreach (var hop in segments.Skip(1))
         {

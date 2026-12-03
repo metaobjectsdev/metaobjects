@@ -453,6 +453,55 @@ describe("deprecated-reference lint — origin @of / @via (aggregate)", () => {
   });
 });
 
+describe("end-to-end loader coverage — parent-relative origin paths (ADR-0059 §2)", () => {
+  test("`..::` @of and @via load, and the lint still reports the deprecated targets after resolution", async () => {
+    const findings = await lint([
+      {
+        "object.entity": {
+          name: "Week",
+          children: [
+            { "source.rdb": { "@table": "weeks" } },
+            { "field.long": { name: "id" } },
+            { "field.long": { name: "programId" } },
+            { "field.int": { name: "minutes", "@deprecated": "use durationMinutes" } },
+            { "identity.reference": { name: "programRef", "@fields": ["programId"], "@references": "acme::app::Program" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Program",
+          package: "acme::app",
+          children: [
+            { "source.rdb": { "@table": "programs" } },
+            { "source.rdb": { "@kind": "view", "@view": "v_program", "@role": "replica" } },
+            { "field.long": { name: "id" } },
+            {
+              "field.int": {
+                name: "totalMinutes",
+                children: [{ "origin.aggregate": { "@agg": "sum", "@of": "..::Week.minutes", "@via": "..::app::Program.weeks" } }],
+              },
+            },
+            {
+              "relationship.composition": {
+                name: "weeks",
+                "@objectRef": "..::Week",
+                "@cardinality": "many",
+                "@deprecated": "replaced by the weeklySchedule relationship",
+              },
+            },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+          ],
+        },
+      },
+    ]);
+    const messages = findings.map((d) => d.message);
+    expect(messages.some((m) => m.includes("origin.aggregate @of references deprecated field.int acme::Week.minutes"))).toBe(true);
+    expect(messages.some((m) => m.includes("origin.aggregate @via references deprecated relationship.composition acme::app::Program.weeks"))).toBe(true);
+  });
+});
+
 describe("deprecated-reference lint — inherited deprecated counts (ADR-0039 resolving)", () => {
   test("a target that INHERITS @deprecated from its own abstract base still warns, naming the concrete target", async () => {
     const findings = await lint([

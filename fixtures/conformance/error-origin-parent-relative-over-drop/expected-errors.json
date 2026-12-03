@@ -1,0 +1,17 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "resolved",
+        "files": [
+          "meta.shop.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.projection'].children[3]['field.string'].children[0]['origin.passthrough']",
+        "referrer": "ProgramSummary::title",
+        "target": "..::..::..::Program.title"
+      }
+    }
+  ],
+  "warnings": []
+}

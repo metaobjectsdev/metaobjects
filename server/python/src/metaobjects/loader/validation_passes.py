@@ -179,7 +179,7 @@ from ..meta.persistence.db.db_constants import (
     IDENTITY_SECONDARY_ATTR_EXPR as IDENTITY_ATTR_EXPR,
 )
 from ..source import resolved_source
-from ..naming_refs import did_you_mean_hint, resolve_object_ref, referrer_package_of
+from ..naming_refs import did_you_mean_hint, resolve_object_ref, referrer_package_of, split_child_tail, owner_candidate_keys, RefOverDropError
 from ..naming_refs import ref_target as bound_ref_target
 from ..meta.core.field.flattened_member import resolve_flattened_member
 from ..meta.core.object.effective_projection_filter import effective_projection_filter
@@ -2297,8 +2297,11 @@ def _validate_entity_field_ref(
     (``<projection-FQN>::<fieldName>``) attached to the FR5d ResolvedSource
     envelope so consumers know which node declared the broken reference.
     """
-    parts = ref.split(".", 1)
-    if len(parts) != 2:
+    # ADR-0059 §2: the owner ends at the first '.' AFTER the last '::', so a
+    # parent-relative '..::Entity.field' owner keeps its dots.
+    _owner, _tail = split_child_tail(ref)
+    parts = (_owner, _tail[1:])
+    if not _owner or not _tail[1:]:
         # Malformed shape — not a reference-resolution failure per se, but TS
         # emits format=resolved here too (with target=the bad string) so every
         # FR5d site is shape-consistent across the four ports.
@@ -2311,6 +2314,8 @@ def _validate_entity_field_ref(
         )
         return None
     entity_name, field_name = parts
+    if _report_over_drop(entity_name, referrer_pkg, context, attr_name, ref, origin_node, referrer, errors):
+        return None
     # ADR-0042 — a bare @from/@of entity head resolves in the host/projection's package.
     entity = resolve_object_ref(root, entity_name, referrer_pkg)
     if entity is None:
@@ -2376,6 +2381,25 @@ class WalkedViaPath(NamedTuple):
     reverse: Mapping[int, str] | None = None
 
 
+def _report_over_drop(owner: str, referrer_pkg: str, where: str, attr_name: str, ref: str,
+                      origin_node: MetaData, referrer: str, errors: list[MetaError]) -> bool:
+    """ADR-0059 §2: a ``..::`` owner climbing above the root package is
+    ERR_BAD_ATTR_VALUE. Appends the error and returns True on over-drop."""
+    try:
+        owner_candidate_keys(owner, referrer_pkg)
+        return False
+    except RefOverDropError:
+        errors.append(
+            MetaError(
+                f"{where} @{attr_name}='{ref}': \"{owner}\" climbs above the root package — "
+                f"each \"..::\" drops one segment of the package \"{referrer_pkg}\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                envelope=resolved_source(origin_node.source, referrer, ref),
+            )
+        )
+        return True
+
+
 def _validate_via_path(
     via: str,
     context: str,
@@ -2402,8 +2426,9 @@ def _validate_via_path(
     message on a hop failure (mirrors TS reference at validation-passes.ts
     L304-L325).
     """
-    segments = via.split(".")
-    if len(segments) < 2:
+    _owner, _tail = split_child_tail(via)
+    segments = [_owner, *_tail[1:].split(".")] if _tail else [_owner]
+    if not _owner or len(segments) < 2:
         errors.append(
             MetaError(
                 f"{context} @via='{via}' must be in 'EntityName.relName[.relName...]' format",
@@ -2416,6 +2441,8 @@ def _validate_via_path(
     # First segment: starting entity. ADR-0042 — a bare @via HEAD resolves in the
     # host/projection's package.
     current_name = segments[0]
+    if _report_over_drop(current_name, referrer_pkg, context, "via", via, origin_node, referrer, errors):
+        return None
     current_entity = resolve_object_ref(root, current_name, referrer_pkg)
     if current_entity is None:
         errors.append(
