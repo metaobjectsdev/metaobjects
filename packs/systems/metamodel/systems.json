@@ -219,7 +219,7 @@
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The resources this app uses. Each entry names a resource.* node: a bare name is a resource of the same system; `System.resource` (or `pkg::System.resource`) names one in another. A name that resolves to nothing, or to a node that is not a resource, fails the load (ERR_SYSTEMS_UNRESOLVED_REF)."
+          "description": "The resources this app uses. Each entry names a resource.* node: a bare name is a resource of the same system; `System.resource` (or `pkg::System.resource`) names one in another. Checked only for apps under system.internal: there a name that resolves to nothing, or to a node that is not a resource, fails the load (ERR_SYSTEMS_UNRESOLVED_REF). Under core's system.software it is carried but not checked until D2 replaces this pack."
         },
         {
           "type": "attr",
@@ -228,7 +228,7 @@
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The apps and outside systems this app calls. Each entry names an app.* or system.external node: a bare name is one in the same system (an outside system may also be declared at the document root); `System.child` names one in another system. A name that resolves to nothing, or to another kind of node, fails the load (ERR_SYSTEMS_UNRESOLVED_REF). Who may reach whom is derived from this list, so it is the list to keep current."
+          "description": "The apps and outside systems this app calls. Each entry names an app.* or system.external node: a bare name is one in the same system (an outside system may also be declared at the document root); `System.child` names one in another system. Checked only for apps under system.internal: there a name that resolves to nothing, or to another kind of node, fails the load (ERR_SYSTEMS_UNRESOLVED_REF). Under core's system.software it is carried but not checked until D2 replaces this pack. Who may reach whom is derived from this list, so it is the list to keep current."
         },
         {
           "type": "attr",

@@ -38,8 +38,8 @@ export const SYSTEMS_DEFINITION = definition as ProviderDefinition;
 /**
  * An app's @needs and @calls name real nodes. Core owns `app.*` since 1.4.0 (ADR-0070), so
  * the pack cannot hang a validator on it; it checks the apps of its own `system.internal`
- * instead. An app of core's `system.software` is not checked here: @needs and @calls are
- * this pack's, and retire with it.
+ * instead. @needs and @calls are checked only for apps under `system.internal`; under core's
+ * `system.software` they are carried but not checked until D2 replaces this pack.
  */
 const validateInternalSystem: NodeValidator = (node, ctx) => {
   for (const app of node.children().filter((c) => c.type === TYPE_APP)) {

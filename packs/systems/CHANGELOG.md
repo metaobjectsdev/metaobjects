@@ -12,7 +12,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   `system.internal`, `system.external` and `resource.database`, `.cache`, `.bucket`, `.keyvalue`
   until they move onto core's names: `database` → `rdb`, `bucket` → `objectStore`, `keyvalue` and
   `cache` → `keyValue`, `internal` and `external` → `software`. `@needs` and `@calls` are checked
-  on the apps of a `system.internal`; an app under core's `system.software` does not carry them.
+  only for apps under `system.internal`; under core's `system.software` they are carried but not
+  checked until D2 replaces this pack.
 
 - **First version.** `system.internal`, `system.external`; `app.service`, `app.client`,
   `app.job` (replacing the earlier design's `container.*`); `resource.database`, `.cache`,

@@ -41,8 +41,10 @@ referrer's package. The systems packs apply this rule in their own validators, n
 loader's [reference facet](../../spec/metamodel-definitions.md#the-reference-facet).
 
 - `@needs` must name `resource.*` nodes, and `@calls` must name `app.*` or `system.external` nodes.
-  A name that resolves to nothing, or to the wrong kind of node, fails the load with
-  `ERR_SYSTEMS_UNRESOLVED_REF`. A rename therefore breaks the build rather than going stale.
+  They are checked only for apps under `system.internal`: there a name that resolves to nothing,
+  or to the wrong kind of node, fails the load with `ERR_SYSTEMS_UNRESOLVED_REF`, so a rename
+  breaks the build rather than going stale. Under core's `system.software` they are carried but
+  not checked until D2 replaces this pack.
 - `@settings` (an `object.settings` of the config pack) and `@shell` (a UI pack's `nav.shell`) are
   recorded by name only. This pack requires neither pack, so it does not resolve them.
 
