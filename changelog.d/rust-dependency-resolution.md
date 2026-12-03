@@ -12,8 +12,7 @@
   `migrate.scope`, and `metaobjects::dependencies::requirement_ledger` answers which
   requirements are the project's own ledger. Rust now runs the resolution arm of
   `fixtures/dependency-conformance/` (all 36 cases, the 7 ledger cases included) and all 10
-  `fixtures/scope-conformance/` cases. The check arm (`cargo meta verify --deps`) is not built
-  yet. SHA-256 moves from `metaobjects_codegen::sha256` to `metaobjects::sha256`; the old path
+  `fixtures/scope-conformance/` cases. SHA-256 moves from `metaobjects_codegen::sha256` to `metaobjects::sha256`; the old path
   re-exports it.
 
   Upgrading: a Rust project that declares `dependencies` must now have the snapshot and lock

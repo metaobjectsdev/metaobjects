@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::config::DependencySpec;
+use crate::config::dependency_name_ok;
 use crate::errors::{
-    ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE, ERR_DEPENDENCY_NODE_COLLISION,
-    ERR_DEPENDENCY_PACKAGE_NOT_OWNED, ERR_DEPENDENCY_SNAPSHOT_STALE, MetaError,
+    ERR_DEPENDENCY_MANIFEST_INVALID, ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE,
+    ERR_DEPENDENCY_NODE_COLLISION, ERR_DEPENDENCY_PACKAGE_NOT_OWNED, ERR_DEPENDENCY_SNAPSHOT_STALE,
+    MetaError,
 };
 use crate::library::library_packages;
 use crate::manifest::METAMODEL_VERSION;
@@ -29,6 +31,8 @@ pub const DEPS_DIR: &str = "deps";
 pub const LOCK_FILE: &str = "deps.lock.json";
 /// The suffix of a dependency's canonical-JSON artifact.
 pub const ARTIFACT_SUFFIX: &str = ".metaobjects.json";
+/// The publisher's manifest, beside its artifact.
+pub const MANIFEST_FILE: &str = "metaobjects.pkg.json";
 /// A dependency artifact loads under the id `dep:<name>/<artifact>`.
 pub const DEPENDENCY_SOURCE_ID_PREFIX: &str = "dep:";
 /// The prefix of an `integrity` value: `sha256-` and 64 lowercase hex digits.
@@ -37,6 +41,16 @@ pub const INTEGRITY_PREFIX: &str = "sha256-";
 const TYPE_REQUIREMENT: &str = "requirement";
 const ATTR_STATUS: &str = "status";
 
+const MANIFEST_KEYS: &[&str] = &[
+    "schema_version",
+    "name",
+    "version",
+    "metamodelVersion",
+    "artifact",
+    "integrity",
+    "packages",
+    "nodes",
+];
 const LOCK_KEYS: &[&str] = &["schema_version", "dependencies"];
 const LOCK_ENTRY_KEYS: &[&str] = &[
     "version",
@@ -262,6 +276,45 @@ fn validate_resolved_from(
         return Err(fail("'resolvedFrom.dir' must be a non-empty string".into()));
     }
     Ok(())
+}
+
+/// A validated publisher manifest (`metaobjects.pkg.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Manifest {
+    pub name: String,
+    /// The fields a manifest shares with a lock entry.
+    pub entry: LockEntry,
+}
+
+/// Validate a parsed `metaobjects.pkg.json`. Every shape violation (an unknown key, a
+/// resurrected `mode` among them, an unsorted `packages` / `nodes`, a malformed field) is
+/// `ERR_DEPENDENCY_MANIFEST_INVALID`.
+pub fn validate_manifest(v: &Value) -> Result<Manifest, MetaError> {
+    let fail = |m: String| {
+        MetaError::code(
+            ERR_DEPENDENCY_MANIFEST_INVALID,
+            format!("{MANIFEST_FILE}: {m}"),
+        )
+    };
+    let Some(obj) = v.as_object() else {
+        return Err(fail("must be an object".into()));
+    };
+    let extra = unknown_keys(obj, MANIFEST_KEYS);
+    if !extra.is_empty() {
+        return Err(fail(format!("unknown key(s): {extra:?}")));
+    }
+    if obj.get("schema_version").and_then(Value::as_u64) != Some(1) {
+        return Err(fail("'schema_version' must be 1".into()));
+    }
+    let name = obj
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|n| dependency_name_ok(n))
+        .ok_or_else(|| fail("'name' must match ^[a-z0-9][a-z0-9._-]*$".into()))?;
+    Ok(Manifest {
+        name: name.to_string(),
+        entry: validate_common_fields(obj, &fail)?,
+    })
 }
 
 /// Validate a parsed `.metaobjects/deps.lock.json`. Every shape violation (an unknown key,

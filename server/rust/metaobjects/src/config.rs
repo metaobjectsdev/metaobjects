@@ -629,7 +629,8 @@ fn parse_source_spec(
     spec
 }
 
-fn dependency_name_ok(name: &str) -> bool {
+/// `^[a-z0-9][a-z0-9._-]*$`: a dependency's name, in the config, a manifest and a lock.
+pub(crate) fn dependency_name_ok(name: &str) -> bool {
     let mut chars = name.chars();
     chars
         .next()

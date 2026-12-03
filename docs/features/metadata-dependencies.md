@@ -474,11 +474,12 @@ classifies those as breaking automatically — see [Deferred](#deferred).
 ## What fails at `meta deps check` / `verify --deps`
 
 The check ships in TypeScript (`meta deps check`, `meta verify --deps`), Python (`metaobjects deps
-check`, `metaobjects verify --deps`) and C# (`dotnet meta verify --deps`), against the same corpus
-and with the same three states and the same `ERR_DEPENDENCY_UPSTREAM_DRIFT`. The Python and C#
-check resolve the `path` transport only (see [Deferred](#deferred)). Python's `deps check`, like
+check`, `metaobjects verify --deps`), C# (`dotnet meta verify --deps`) and Rust (`cargo meta
+verify --deps`), against the same corpus and with the same three states and the same
+`ERR_DEPENDENCY_UPSTREAM_DRIFT`. The Python, C# and Rust checks resolve the `path` transport only
+(see [Deferred](#deferred)). Python's `deps check`, like
 TypeScript's, also loads the locked snapshots together once the hashes match; `verify --deps` is
-the comparison alone in all three. Run `verify --deps` before `verify`'s own load: C# runs it
+the comparison alone in every port. Run `verify --deps` before `verify`'s own load: C# runs it
 first, so a dependency that is declared but not yet synced is reported as `unresolved` (the
 check exits 1). The load that follows still refuses the missing or stale snapshot with
 `ERR_DEPENDENCY_SNAPSHOT_STALE` and exit 2.
@@ -842,12 +843,10 @@ but **not** built yet — do not assume any of the following exists:
 - **A JVM classpath read with `"commit": false`** — a Java or Kotlin build reading a dependency's
   artifact straight off the classpath with no committed snapshot. The committed snapshot is the only
   shipped path.
-- **`npm`, `python`, `maven` and `nuget` transports in the Python, Java and C# check.** Those
+- **`npm`, `python`, `maven` and `nuget` transports in the Python, Java, C# and Rust check.** Those
   ports' check resolves `path` only; any other dependency reports `unresolved` and names the Node
   `meta deps check`, because resolving it needs the consumer's installed packages or local package
   caches (a check that cannot check must not pass).
-- **A Rust check.** The Rust port loads committed snapshots, but `cargo meta verify --deps`
-  exits 2; run the Node `meta deps check`.
 
 ## Verified by
 
