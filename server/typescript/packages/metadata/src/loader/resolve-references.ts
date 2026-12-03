@@ -32,6 +32,10 @@ import {
 } from "../naming-refs.js";
 import { resolveSuperRef } from "../super-resolve.js";
 import { dimensionViaTerminal } from "./reporting-validation.js";
+import type { TypeRegistry } from "../registry.js";
+import type { ReferenceFacet } from "../validation-types.js";
+import { CHILD_REF_SEPARATOR } from "../shared/structural.js";
+import { SymbolTableImpl } from "./symbol-table.js";
 
 /** One resolved reference: its owner object and the canonical spelling. */
 interface Resolved {
@@ -73,12 +77,42 @@ function referrerPackage(root: MetaData, node: MetaData, attr: string, declPkg: 
   return declPkg;
 }
 
+/** Resolves one reference value of `attr` on `node`, or undefined when it names nothing. */
+type ResolveValue = (value: string) => Resolved | undefined;
+
+/** A facet reference (spec/metamodel-definitions.md, rule 7): the target the typed
+ *  lookup finds, spelled as its top-level owner's canonical name plus the child path. A
+ *  `fieldPath` value keeps its field segment. */
+function facetResolver(
+  symbols: SymbolTableImpl,
+  node: MetaData,
+  facet: ReferenceFacet,
+  declPkg: string,
+): ResolveValue {
+  return (value) => {
+    const target = symbols.lookup(node, value, facet, declPkg).target;
+    if (target === undefined) return undefined;
+    const owner = topLevelNodeOf(target);
+    let tail = "";
+    for (let n: MetaData = target; n !== owner && n.parent !== undefined; n = n.parent) {
+      tail = `${CHILD_REF_SEPARATOR}${n.name}${tail}`;
+    }
+    if (facet.fieldPath === true) tail = splitChildTail(value).tail;
+    return { target, canonical: spellRef(owner, declPkg, tail) };
+  };
+}
+
 function resolveAttr(root: MetaData, node: MetaData, attr: MetaAttr, declPkg: string): void {
-  const value = attr.value;
   const refPkg = referrerPackage(root, node, attr.name, declPkg);
+  bindAttr(node, attr, (v) => resolveOne(root, v, refPkg, declPkg));
+}
+
+/** Record each resolved value's target on `attr` and rewrite it to its canonical spelling. */
+function bindAttr(node: MetaData, attr: MetaAttr, resolveValue: ResolveValue): void {
+  const value = attr.value;
   if (typeof value === "string") {
     if (value === "") return;
-    const r = resolveOne(root, value, refPkg, declPkg);
+    const r = resolveValue(value);
     if (r === undefined) return;
     attr.resolvedTarget = r.target;
     if (r.canonical !== value) {
@@ -89,7 +123,7 @@ function resolveAttr(root: MetaData, node: MetaData, attr: MetaAttr, declPkg: st
   }
   if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
     const items = value as readonly string[];
-    const resolved = items.map((v) => (v === "" ? undefined : resolveOne(root, v, refPkg, declPkg)));
+    const resolved = items.map((v) => (v === "" ? undefined : resolveValue(v)));
     if (resolved.every((r) => r === undefined)) return;
     attr.resolvedTarget = resolved.map((r) => r?.target);
     const canonical: AttrValue = items.map((v, i) => resolved[i]?.canonical ?? v);
@@ -122,9 +156,19 @@ function resolveExtends(root: MetaData, node: MetaData): void {
 /**
  * Resolve every own reference attribute (ADR-0059 R4) and every `extends` in the
  * tree, record the targets, and rewrite resolved values to their canonical spelling.
- * Must run after the last validation pass and before `freeze()`.
+ * With `registry`, an attribute whose schema carries the reference facet is resolved
+ * too, by the facet's typed lookup. Must run after the last validation pass and before
+ * `freeze()`.
  */
-export function resolveReferences(root: MetaData): void {
+export function resolveReferences(root: MetaData, registry?: TypeRegistry): void {
+  let symbols: SymbolTableImpl | undefined;
+  const facetOf = (node: MetaData, name: string): ReferenceFacet | undefined => {
+    if (registry === undefined) return undefined;
+    const schema =
+      registry.find(node.type, node.subType)?.attributes.find((a) => a.name === name) ??
+      registry.getCommonAttrs().find((a) => a.name === name);
+    return schema?.ref;
+  };
   const visit = (node: MetaData): void => {
     if (node !== root) {
       resolveExtends(root, node);
@@ -134,7 +178,15 @@ export function resolveReferences(root: MetaData): void {
       // ADR-0039: own — this pass rewrites the declared-here layer; an inherited
       // attribute is resolved once, on the node that declares it.
       for (const attr of node.ownMetaAttrs()) {
-        if (isRefBearingAttr(node, attr.name)) resolveAttr(root, node, attr, declPkg);
+        if (isRefBearingAttr(node, attr.name)) {
+          resolveAttr(root, node, attr, declPkg);
+          continue;
+        }
+        const facet = facetOf(node, attr.name);
+        if (facet !== undefined) {
+          symbols ??= SymbolTableImpl.build(root);
+          bindAttr(node, attr, facetResolver(symbols, node, facet, declPkg));
+        }
       }
     }
     // ADR-0039: own — structural walk over the physical declaration tree.

@@ -3374,7 +3374,7 @@ function formatReferenceCandidates(candidates: readonly MetaReferenceIdentity[])
 }
 
 // NOTE: identity.reference @references resolution moved to the validation registry
-// (defaultValidationRegistry → a declarative reference descriptor with dottedFieldPath).
+// (defaultValidationRegistry → a declarative reference descriptor with fieldPath).
 
 // ---------------------------------------------------------------------------
 // Index-key resolution for index.lookup AND identity.secondary (#342)

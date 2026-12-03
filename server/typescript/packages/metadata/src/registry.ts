@@ -3,7 +3,7 @@ import { SUBTYPE_BASE, TYPE_ATTR } from "./shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "./shared/structural.js";
 import { type AttrSubType } from "./core/attr/attr-constants.js";
 import type { DataType } from "./data-type.js";
-import type { ReferenceDescriptor, NodeValidator } from "./validation-types.js";
+import type { ReferenceDescriptor, ReferenceFacet, NodeValidator } from "./validation-types.js";
 import { MetaModelError } from "./errors.js";
 
 export class TypeId {
@@ -97,6 +97,11 @@ export interface AttrSchema {
   example?: string;
   /** FR-033 — guidance on when to reach for this attribute. Optional. */
   whenToUse?: string;
+  /**
+   * The reference facet (spec/metamodel-definitions.md): present when the attribute's
+   * value names another node, and says what that node must be. The loader enforces it.
+   */
+  ref?: ReferenceFacet;
 }
 
 export interface TypeDefinition {

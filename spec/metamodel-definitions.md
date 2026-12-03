@@ -76,7 +76,9 @@ files, each one names its code in `errorCode`, so no fixture or adopter sees a d
 The two default codes apply to references that are new with the facet.
 
 **The manifest.** The registry manifest (`fixtures/registry-conformance/`) writes `ref` on an
-attribute only when the attribute has one. A registry with no facet writes the manifest it
+attribute only when the attribute has one, after `ports` and before `description`. Its keys come
+in the table's order: `targetType`, `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each
+only when `true`), then `errorCode` and `wrongSystemCode` (each only when present). A registry with no facet writes the manifest it
 writes today, byte for byte, so a port can learn to read the facet before any definition file
 uses it.
 
@@ -174,7 +176,11 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 ## Status
 
-The format and the schema are specified here. No definition file uses `ref` yet, and no port's
-spec reader reads it. Each port learns to read and enforce the facet in its own change, while no
-definition file uses it, so no registry output changes. The four existing core references then
-move from code into the definition files, keeping their codes.
+The format and the schema are specified here. No definition file uses `ref` yet. The
+TypeScript spec reader reads it and its loader enforces it (`provider-data.ts`,
+`loader/symbol-table.ts`, `loader/validation-registry.ts`); its registry manifest writes the
+facet as described above. The other ports learn to read and enforce the facet in their own
+changes, while no definition file uses it, so no registry output changes. The two default codes
+join `fixtures/conformance/ERROR-CODES.json` in the change that adds the two worked cases as
+fixtures, since every port's catalog test reads that one file. The four existing core references
+then move from code into the definition files, keeping their codes.
