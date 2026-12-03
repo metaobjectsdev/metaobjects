@@ -162,7 +162,7 @@ def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceF
         if key not in r:
             return None
         code = r[key]
-        if not isinstance(code, str) or not _LOADER_CODE.match(code):
+        if not isinstance(code, str) or not _LOADER_CODE.fullmatch(code):
             fail(f"{key} must be a loader code (ERR_ and upper case)")
         return code
 

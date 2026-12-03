@@ -213,6 +213,7 @@ def _with_ref(reference: str, sub_type: str = "string") -> str:
             "string", "fieldPath and sameSystem",
         ),
         ('{ "targetType": "role", "errorCode": "bad" }', "string", "loader code"),
+        ('{ "targetType": "role", "errorCode": "ERR_X\\n" }', "string", "loader code"),
         ('{ "targetType": "role", "targetSubType": "rdb" }', "string", 'unknown key "targetSubType"'),
         ('{ "targetType": "role", "fieldPath": "yes" }', "string", "fieldPath must be a boolean"),
         ('[ "role" ]', "string", "ref must be an object"),
