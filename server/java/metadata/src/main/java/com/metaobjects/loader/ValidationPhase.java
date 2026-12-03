@@ -2396,8 +2396,8 @@ public final class ValidationPhase {
     // =========================================================================
 
     // NOTE: identity.reference @references resolution moved to the validation registry
-    // (RegisteredValidation.defaultRegistry → a declarative reference descriptor with
-    // dottedFieldPath). See the registry run in run(...).
+    // (RegisteredValidation: a declarative reference descriptor whose facet sets
+    // fieldPath). See the registry run in run(...).
 
     // =========================================================================
     // field.object + @storage validation

@@ -150,8 +150,8 @@ Two worked cases. They are normative:
 | b | `runsAs: nobody`. No node named `nobody` exists in the referrer's containers or at the top level. | `ERR_REF_UNRESOLVED` |
 
 These two cases become conformance fixtures in the change that first registers vocabulary using
-the facet. No fixture exists before then, because no port reads the facet and the `system` and
-`role` vocabulary is not registered.
+the facet. No fixture exists before then, because no definition file uses the facet and the
+`system` and `role` vocabulary is not registered.
 
 A value raises at most one error, the first that fails. Each step's message names the attribute,
 the value as written and, for steps 2 and 3, what was found (its type, subtype and system).
@@ -175,6 +175,7 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 ## Status
 
 The format and the schema are specified here. No definition file uses `ref` yet. Ports whose
-spec reader reads and enforces `ref`: C#, Java (and Kotlin, through it). Each port learns to read and enforce the facet in its own change, while no
-definition file uses it, so no registry output changes. The four existing core references then
-move from code into the definition files, keeping their codes.
+spec reader reads and enforces `ref`: C#, Java (and Kotlin, through it). Each port learns to
+read and enforce the facet in its own change, while no definition file uses it, so no registry
+output changes. The four existing core references then move from code into the definition files,
+keeping their codes.
