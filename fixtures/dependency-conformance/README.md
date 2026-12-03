@@ -296,6 +296,12 @@ package are `ERR_DEPENDENCY_UNRESOLVED`; a `dir` that exists but holds no `metao
   (`dotnet meta verify --deps`, through `DependencyResolver.CheckDependencies`), which like
   Python's resolves the `path` transport only. Not the transport arm: C# never syncs. The runner is
   `server/csharp/MetaObjects.Conformance.Tests/DependencyConformanceTests.cs`.
+- **Rust** — the resolution arm: resolution, load-time failure, lock/snapshot integrity, and
+  the ledger (`server/rust/metaobjects/tests/dependency_conformance.rs`). `inScope` is Python's
+  formula. The port has no requirement gate and no requirement-tests generator yet, so the
+  ledger is asserted through the scan they will read (`dependencies::requirement_ledger`), not
+  through a requirement-tests walk. Not the check arm yet (`cargo meta verify --deps` exits 2),
+  and not the transport arm: Rust never syncs.
 
 ## Reference implementation
 

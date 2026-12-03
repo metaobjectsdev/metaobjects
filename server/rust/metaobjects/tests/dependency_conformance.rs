@@ -1,0 +1,315 @@
+//! The dependency gate (FR-023): the resolution arm of the shared
+//! `fixtures/dependency-conformance/cases.json`, ledger included. Each case resolves the
+//! same file set (or fails with the same code) as every other port, and, when it asks,
+//! loads to the same imported, selected and migrate-governed sets, the same load error and
+//! the same requirement ledger.
+//!
+//! The check arm (`expectCheck`, `verify --deps`) is not run here. Python, Java and C#
+//! also assert the ledger through a requirement-tests generator's identities; this port
+//! has none, so it asserts the ledger's scan alone.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use metaobjects::collection::{Collection, resolve_collection};
+use metaobjects::dependencies::{refuse_unowned_packages, requirement_ledger};
+use metaobjects::loader::{LoadResult, Loader};
+use metaobjects::naming::NamingRegistry;
+use metaobjects::parser::TYPE_OBJECT;
+use metaobjects::providers::default_registry;
+use serde_json::Value;
+
+fn corpus_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/dependency-conformance")
+}
+
+/// A fresh directory under `$DEV_SCRATCH` (RAM) or the system temp dir, removed on drop.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let base = std::env::var_os("DEV_SCRATCH")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let dir = base.join(format!(
+            "mo-dependency-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn write(p: &Path, bytes: &[u8]) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, bytes).unwrap();
+}
+
+/// Lay the case out under `root`; returns the directory resolution runs from.
+fn materialize(root: &Path, case: &Value) -> PathBuf {
+    for (rel, content) in case["tree"].as_object().unwrap() {
+        write(&root.join(rel), content.as_str().unwrap().as_bytes());
+    }
+    if let Some(files) = case.get("treeFiles").and_then(Value::as_object) {
+        for (rel, corpus_rel) in files {
+            // Copied byte for byte: the lock pins the artifact's hash.
+            let bytes = std::fs::read(corpus_dir().join(corpus_rel.as_str().unwrap())).unwrap();
+            write(&root.join(rel), &bytes);
+        }
+    }
+    let from = root.join(
+        case.get("resolveFrom")
+            .and_then(Value::as_str)
+            .unwrap_or("."),
+    );
+    std::fs::create_dir_all(&from).unwrap();
+    if !case["config"].is_null() {
+        let text = serde_json::to_string_pretty(&case["config"]).unwrap();
+        write(&from.join(".metaobjects/config.json"), text.as_bytes());
+    }
+    if let Some(lock) = case.get("lock") {
+        let text = serde_json::to_string_pretty(lock).unwrap();
+        write(&from.join(".metaobjects/deps.lock.json"), text.as_bytes());
+    }
+    from
+}
+
+fn load(collection: &Collection) -> LoadResult {
+    let mut registry = default_registry().expect("the built-in providers compose");
+    registry.seal();
+    let (sources, read_errors) = collection.read_sources();
+    assert!(read_errors.is_empty(), "{read_errors:?}");
+    Loader::new(&registry)
+        .naming(
+            NamingRegistry::builtin(),
+            collection.physical_naming.clone(),
+        )
+        .load_sources(&sources)
+}
+
+fn strings(v: &Value) -> BTreeSet<String> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Every loaded top-level object's resolution key: the set the corpus's
+/// `expectImported` / `expectSelected` / `expectMigrateGoverned` are exhaustive over.
+fn top_level_objects(result: &LoadResult) -> Vec<String> {
+    // ADR-0039 sanctioned own: the metadata root has no super chain, so its own children
+    // are its top-level nodes.
+    result
+        .tree
+        .own_children(result.root)
+        .iter()
+        .filter(|&&id| result.tree.node(id).type_name == TYPE_OBJECT)
+        .map(|&id| result.tree.resolution_key(id))
+        .collect()
+}
+
+fn clean_load(collection: &Collection) -> Result<LoadResult, String> {
+    let result = load(collection);
+    if let Some(e) = result.errors.first() {
+        return Err(format!("the model did not load: {} {}", e.code, e.message));
+    }
+    refuse_unowned_packages(
+        &result.tree,
+        result.root,
+        &collection.imported_packages,
+        &collection.imported_nodes,
+    )
+    .map_err(|e| format!("refused: {} {}", e.code, e.message))?;
+    Ok(result)
+}
+
+fn check_set(
+    what: &str,
+    case: &Value,
+    key: &str,
+    objects: &[String],
+    keep: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let Some(expected) = case.get(key) else {
+        return Ok(());
+    };
+    let actual: BTreeSet<String> = objects.iter().filter(|f| keep(f)).cloned().collect();
+    let expected = strings(expected);
+    if actual != expected {
+        return Err(format!("{what} {actual:?} != expected {expected:?}"));
+    }
+    Ok(())
+}
+
+/// Run one case; `Err` describes how it diverged.
+fn run_case(case: &Value) -> Result<(), String> {
+    let scratch = Scratch::new();
+    let root = scratch.0.clone();
+    let from = materialize(&root, case);
+    let resolved = resolve_collection(&from, Some(&from), &NamingRegistry::builtin());
+
+    if let Some(code) = case.get("expectError").and_then(Value::as_str) {
+        return match resolved {
+            Err(e) if e.code == code => Ok(()),
+            Err(e) => Err(format!("failed with {} not {code}: {}", e.code, e.message)),
+            Ok(_) => Err(format!("resolved, expected {code}")),
+        };
+    }
+    let Some(expect_files) = case.get("expectFiles") else {
+        return Err("the case has neither expectFiles nor expectError".into());
+    };
+    let collection = resolved.map_err(|e| format!("unexpected error: {} {}", e.code, e.message))?;
+    let actual: Vec<String> = collection
+        .files
+        .iter()
+        .map(|f| {
+            f.strip_prefix(&root)
+                .unwrap_or_else(|_| panic!("{} is outside the case root", f.display()))
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    let expected = strings(expect_files);
+    let set: BTreeSet<String> = actual.iter().cloned().collect();
+    if set != expected || actual.len() != expected.len() {
+        return Err(format!("files {actual:?} != expected {expected:?}"));
+    }
+
+    let needs_load = ["expectImported", "expectSelected", "expectMigrateGoverned"]
+        .iter()
+        .any(|k| case.get(*k).is_some());
+    if needs_load {
+        let result = clean_load(&collection)?;
+        let objects = top_level_objects(&result);
+        check_set("imported", case, "expectImported", &objects, |f| {
+            collection.imported(f)
+        })?;
+        check_set("selected", case, "expectSelected", &objects, |f| {
+            collection.in_scope(f)
+        })?;
+        check_set(
+            "migrate-governed",
+            case,
+            "expectMigrateGoverned",
+            &objects,
+            |f| collection.in_migrate_scope(f),
+        )?;
+    }
+
+    if let Some(expected) = case.get("expectLedger") {
+        let result = clean_load(&collection)?;
+        let ledger = requirement_ledger(
+            &result.tree,
+            result.root,
+            |f| collection.in_ledger(f),
+            |f| collection.imported(f),
+        );
+        let actual = ledger.statuses(&result.tree);
+        let expected: BTreeMap<String, String> = expected
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+            .collect();
+        if actual != expected {
+            return Err(format!("ledger {actual:?} != expected {expected:?}"));
+        }
+        if ledger.requirements.len() != expected.len() {
+            return Err(format!(
+                "{} ledger requirements, a duplicate address collapsed",
+                ledger.requirements.len()
+            ));
+        }
+        let measured = case
+            .get("expectCoverageMeasured")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if ledger.measure_coverage != measured {
+            return Err(format!(
+                "coverage measured {} != expected {measured}",
+                ledger.measure_coverage
+            ));
+        }
+    }
+
+    if let Some(code) = case.get("expectLoadError").and_then(Value::as_str) {
+        let result = load(&collection);
+        // The loader's own errors come first; the ownership refusal runs only after a clean
+        // load (an overlay whose target the upstream removed fails with its own code).
+        let (got, files) = match result.errors.first() {
+            Some(e) => (e.code, e.source.files().to_vec()),
+            None => match refuse_unowned_packages(
+                &result.tree,
+                result.root,
+                &collection.imported_packages,
+                &collection.imported_nodes,
+            ) {
+                Err(e) => (e.code, e.source.files().to_vec()),
+                Ok(()) => return Err(format!("loaded clean, expected {code}")),
+            },
+        };
+        if got != code {
+            return Err(format!("load failed with {got}, expected {code}"));
+        }
+        if let Some(expected) = case.get("expectErrorFiles") {
+            let expected: Vec<String> = expected
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect();
+            if files.first() != expected.first() {
+                return Err(format!("the error names {files:?}, expected {expected:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn every_resolution_case_resolves_and_loads_as_in_every_port() {
+    let text = std::fs::read_to_string(corpus_dir().join("cases.json")).unwrap();
+    let corpus: Value = serde_json::from_str(&text).unwrap();
+    let cases: Vec<&Value> = corpus["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c.get("expectCheck").is_none())
+        .collect();
+    // The corpus README counts 36 resolution cases, 7 of them with a ledger arm: a silently
+    // shrunk corpus is a failed gate, not a pass.
+    assert_eq!(cases.len(), 36, "the resolution arm's case count");
+    assert_eq!(
+        cases
+            .iter()
+            .filter(|c| c.get("expectLedger").is_some())
+            .count(),
+        7,
+        "the ledger arm's case count"
+    );
+    let failures: Vec<String> = cases
+        .iter()
+        .filter_map(|case| {
+            run_case(case)
+                .err()
+                .map(|e| format!("{}: {e}", case["name"].as_str().unwrap()))
+        })
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases diverged:\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
+}
