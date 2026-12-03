@@ -417,4 +417,5 @@ The 1.4.0 wave-0 Rust dependency check (Wave 0 row R1b) supersedes the `--deps` 
 Amendment 6. `cargo meta verify --deps` now runs the FR-023 dependency check, over the `path`
 transport only, as the Python, C#, Java and Kotlin checks do. It exits 1 when a dependency is
 drifted or unresolved (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), and 2 only when the config or the lock
-cannot be read. The check is opt-in and never part of a bare `verify`. `--db` still exits 2.
+cannot be read or the directory it is pointed at is not a project (a check that found nothing to
+read must not pass). The check is opt-in and never part of a bare `verify`. `--db` still exits 2.

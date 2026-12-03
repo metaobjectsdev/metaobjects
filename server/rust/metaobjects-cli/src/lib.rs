@@ -25,7 +25,7 @@ use metaobjects::dependency_check::{
 };
 use metaobjects::naming::NamingRegistry;
 use metaobjects::rules_check::Severity;
-use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
+use metaobjects::sources::{CONFIG_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::{LoadTimings, ms, render_table};
 use metaobjects_codegen::eject::{self, CopyState, EjectError, EngineSource};
 use metaobjects_codegen::engine::{
@@ -104,7 +104,7 @@ OPTIONS (verify):
                          publisher artifact (metaobjects.pkg.json and the artifact beside it)
                          hashed and compared with .metaobjects/deps.lock.json. Exits 1 when
                          one drifted or cannot be compared, 2 when the config or lock cannot
-                         be read. Only the `path` transport is resolved here; `meta deps
+                         be read or --project is not a project. Only the `path` transport is resolved here; `meta deps
                          check` (Node) resolves the package transports.
                          A bare `verify` runs every gate but --deps; naming gates runs only
                          those.
@@ -656,20 +656,36 @@ fn cmd_verify(
 
 /// The dependency check (FR-023): each declared dependency's publisher artifact against
 /// the lock. 0 when every one is current, 1 when any drifted or could not be compared
-/// (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), 2 when the config or the lock cannot be read.
+/// (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), 2 when the config or the lock cannot be read or `root`
+/// is not a project.
 fn verify_deps(root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "verify --deps";
     let meta_root = root.join(DEFAULT_METAOBJECTS_DIR);
     let specs = if meta_root.join(CONFIG_FILE).is_file() {
         match load_config(&meta_root, &NamingRegistry::builtin()) {
-            Ok(loaded) => loaded.config.dependencies,
+            Ok(loaded) => {
+                // A misspelled key (`dependancies`) is a warning, not an error: show it, or
+                // the check would pass on a declaration it never read.
+                print_warnings(err, &loaded.warnings);
+                loaded.config.dependencies
+            }
             Err(e) => {
                 let _ = writeln!(err, "{COMMAND}: {e}");
                 return 2;
             }
         }
-    } else {
+    } else if root.join(DEFAULT_METADATA_DIR).is_dir() {
+        // A project with no config, on the default sources: it declares nothing.
         Vec::new()
+    } else {
+        // Not a project at all (a mistyped `--project`, or the metadata directory named in
+        // place of the root): a check that found nothing to read must not pass.
+        let _ = writeln!(
+            err,
+            "{COMMAND}: {} is not a MetaObjects project: it has no {DEFAULT_METAOBJECTS_DIR}/{CONFIG_FILE} and no {DEFAULT_METADATA_DIR} directory. --project names the project root.",
+            root.display()
+        );
+        return 2;
     };
     if specs.is_empty() {
         let _ = writeln!(
@@ -1273,10 +1289,31 @@ mod tests {
         assert_eq!(code, 2, "{err}");
         assert!(err.contains("ERR_DEPENDENCY_SNAPSHOT_STALE"), "{err}");
 
-        write("app/.metaobjects/config.json", r#"{"schema_version":1}"#);
-        let (code, out, _) = verify();
-        assert_eq!(code, 0);
+        // A misspelled key is reported, not silently read as "no dependencies".
+        write(
+            "app/.metaobjects/config.json",
+            r#"{"schema_version":1,"dependancies":[]}"#,
+        );
+        let (code, out, err) = verify();
+        assert_eq!(code, 0, "{err}");
         assert!(out.contains("no dependencies declared"), "{out}");
+        assert!(
+            err.contains("dependancies"),
+            "the unknown key is named: {err}"
+        );
+
+        // A path that is not a project fails instead of passing on nothing.
+        for wrong in [base.join("app-typo"), base.join("acme/metaobjects")] {
+            let (code, _, err) = run_cli(&[
+                "meta",
+                "verify",
+                "--deps",
+                "--project",
+                wrong.to_str().unwrap(),
+            ]);
+            assert_eq!(code, 2, "{}: {err}", wrong.display());
+            assert!(err.contains("is not a MetaObjects project"), "{err}");
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 
