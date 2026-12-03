@@ -431,6 +431,19 @@ public class TypeDefinitionBuilder {
      * @param requirement Child requirement to add
      * @return This builder for method chaining
      */
+    /**
+     * Give the named attr requirement already added to this builder its reference facet
+     * ({@code spec/metamodel-definitions.md}). Package-private: the registry uses it to lower a
+     * provider definition's {@code ref} onto an attr it registers.
+     */
+    void attrRef(String attrName, com.metaobjects.validation.ReferenceFacet ref) {
+        ChildRequirement req = childRequirements.get(attrName);
+        if (req == null || !"attr".equals(req.getExpectedType())) {
+            throw new IllegalStateException("no attr requirement '" + attrName + "' to give a reference facet");
+        }
+        childRequirements.put(attrName, req.withRef(ref));
+    }
+
     public TypeDefinitionBuilder childRequirement(ChildRequirement requirement) {
         addChildRequirement(requirement);
         return this;

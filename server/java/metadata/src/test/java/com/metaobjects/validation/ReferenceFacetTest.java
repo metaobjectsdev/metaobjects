@@ -1,0 +1,717 @@
+package com.metaobjects.validation;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.metaobjects.ErrorCode;
+import com.metaobjects.MetaData;
+import com.metaobjects.MetaDataException;
+import com.metaobjects.attr.MetaAttribute;
+import com.metaobjects.config.SharedModel;
+import com.metaobjects.io.json.CanonicalJsonSerializer;
+import com.metaobjects.loader.InMemoryStringSource;
+import com.metaobjects.loader.LoaderOptions;
+import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.MetaDataSource;
+import com.metaobjects.registry.ChildRequirement;
+import com.metaobjects.registry.CommonAttributeDef;
+import com.metaobjects.registry.MetaDataRegistry;
+import com.metaobjects.MetaDataTypeId;
+import com.metaobjects.registry.MetaDataTypeProvider;
+import com.metaobjects.registry.RegistryManifest;
+import com.metaobjects.registry.TypeDefinition;
+import com.metaobjects.registry.spec.SpecMetamodelReader;
+import org.junit.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+/**
+ * The reference facet ({@code spec/metamodel-definitions.md}): the spec reader carries
+ * {@code ref} on an attr entry, the loader's generic resolver enforces it, the symbol table
+ * resolves {@code System.child} and {@code pkg::System.child}, the lookup is kind-typed, and
+ * the registry manifest writes the facet only when an attr has one.
+ *
+ * <p>No shipped definition file uses the facet yet, so these tests compose a test provider
+ * with a small system vocabulary of its own: the types are registered in code, and the
+ * reference attributes come from a provider definition read by the spec reader. Mirrors the
+ * TS {@code test/reference-facet.test.ts} and the C# {@code ReferenceFacetTests} case for
+ * case.</p>
+ */
+public class ReferenceFacetTest {
+
+    /** A test node of any type: the registry instantiates it with (type, subType, name). */
+    public static final class SystemTestNode extends MetaData {
+        public SystemTestNode(String type, String subType, String name) {
+            super(type, subType, name);
+        }
+    }
+
+    private static final String PROVIDER_ID = "test-reference-facet";
+
+    /** The reference attributes, as a provider definition: an {@code extends} entry per type,
+     *  plus the root admitting the test vocabulary. */
+    private static final String DEFINITION = """
+        {
+          "provider": "test-reference-facet",
+          "extends": [
+            { "type": "metadata", "subType": "root", "children": [
+              { "type": "system", "subType": "*", "name": "*", "min": 0, "max": null },
+              { "type": "deployment", "subType": "*", "name": "*", "min": 0, "max": null },
+              { "type": "app", "subType": "*", "name": "*", "min": 0, "max": null },
+              { "type": "resource", "subType": "*", "name": "*", "min": 0, "max": null }
+            ] },
+            { "type": "app", "subType": "service", "children": [
+              { "type": "attr", "subType": "string", "name": "runsAs", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM" } },
+              { "type": "attr", "subType": "string", "name": "calls", "isArray": true, "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "app" } },
+              { "type": "attr", "subType": "string", "name": "reads", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "resource", "fieldPath": true } }
+            ] },
+            { "type": "grant", "subType": "rdb", "children": [
+              { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "resource", "targetSubTypes": ["rdb"], "sameSystem": true,
+                         "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
+            ] },
+            { "type": "deployment", "subType": "test", "children": [
+              { "type": "attr", "subType": "string", "name": "app", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "app" } },
+              { "type": "attr", "subType": "string", "name": "anyRole", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role", "errorCode": "ERR_TEST_ROLE" } },
+              { "type": "attr", "subType": "string", "name": "pinnedRole", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_TEST_OUTSIDE" } },
+              { "type": "attr", "subType": "string", "name": "via", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role" } }
+            ] }
+          ]
+        }
+        """;
+
+    static final MetaDataTypeProvider PROVIDER = new MetaDataTypeProvider() {
+        @Override public String getProviderId() { return PROVIDER_ID; }
+        @Override public String[] getDependencies() { return new String[]{"core-types", "attribute-types"}; }
+        @Override public String getDescription() { return "Test-only: a small system vocabulary with reference attrs."; }
+        @Override public void registerTypes(MetaDataRegistry registry) {
+            type(registry, "system", "software", "app", "role", "resource");
+            type(registry, "app", "service");
+            type(registry, "role", "service", "grant", "resource");
+            type(registry, "grant", "rdb");
+            type(registry, "resource", "rdb");
+            type(registry, "resource", "queue");
+            type(registry, "deployment", "test");
+            registry.applyProviderExtends(SpecMetamodelReader.fromJson(DEFINITION), PROVIDER_ID, Map.of());
+        }
+    };
+
+    private static void type(MetaDataRegistry registry, String type, String subType, String... children) {
+        registry.registerType(SystemTestNode.class, def -> {
+            def.type(type).subType(subType).description("A test " + type + ".");
+            def.optionalChild(MetaAttribute.TYPE_ATTR, "*", "*");
+            for (String child : children) def.optionalChild(child, "*", "*");
+        });
+    }
+
+    private static MetaDataRegistry registry() {
+        return RegistryManifest.composeLoaderRegistry(List.of(PROVIDER));
+    }
+
+    /** A load's root and every error it raised (the recorded ones plus the thrown one). */
+    private record Result(MetaData root, List<MetaDataException> errors) {}
+
+    private static Result load(String text) {
+        return load(text, MetaDataSource.MetaDataFormat.YAML);
+    }
+
+    private static Result load(String text, MetaDataSource.MetaDataFormat format) {
+        LoaderOptions options = LoaderOptions.create(false, false, true).setProviders(List.of(PROVIDER));
+        MetaDataLoader loader = new MetaDataLoader(options, MetaDataLoader.SUBTYPE_MANUAL, "referenceFacet");
+        loader.init();
+        List<MetaDataException> errors = new ArrayList<>();
+        try {
+            loader.load(List.of(new InMemoryStringSource(text,
+                format == MetaDataSource.MetaDataFormat.YAML ? "systems.yaml" : "systems.json", format)));
+        } catch (MetaDataException e) {
+            errors.addAll(loader.getErrors());
+            if (!errors.contains(e)) errors.add(e);
+            return new Result(loader.getRoot(), errors);
+        }
+        errors.addAll(loader.getErrors());
+        return new Result(loader.getRoot(), errors);
+    }
+
+    private static List<String> codes(Result r) {
+        return r.errors().stream().map(e -> e.getCodeName().orElse("")).toList();
+    }
+
+    private static void clean(Result r) {
+        assertEquals(List.of(), r.errors().stream()
+            .map(e -> e.getCodeName().orElse("") + ": " + e.getMessage()).toList());
+    }
+
+    private static String message(Result r, int i) {
+        return r.errors().get(i).getMessage();
+    }
+
+    /** Two systems in package {@code acme}: Parcels (an app and a role both named {@code api}) and Ledger. */
+    private static String model(String parcelsExtra, String outside) {
+        return """
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - resource.rdb: { name: db }
+                      - resource.queue: { name: jobs }
+                      - role.service:
+                          name: api
+                          children:
+                            - grant.rdb: { name: g1, resource: db }
+                      - app.service:
+                          name: api
+                          runsAs: api
+            """ + parcelsExtra + "\n" + """
+                - system.software:
+                    name: Ledger
+                    children:
+                      - resource.rdb: { name: books }
+                      - role.service: { name: clerk }
+                      - app.service: { name: web, runsAs: clerk }
+            """ + outside + "\n";
+    }
+
+    private static String model(String parcelsExtra) {
+        return model(parcelsExtra, "");
+    }
+
+    /** A node by its path from the root; a step is {@code name} or {@code type:name}. */
+    private static MetaData at(MetaData root, String... steps) {
+        MetaData n = root;
+        for (String step : steps) {
+            int colon = step.indexOf(':');
+            String type = colon < 0 ? null : step.substring(0, colon);
+            String name = colon < 0 ? step : step.substring(colon + 1);
+            MetaData from = n;
+            n = from.getChildren(MetaData.class, false).stream()
+                .filter(c -> !(c instanceof MetaAttribute))
+                .filter(c -> name.equals(c.getShortName()) && (type == null || type.equals(c.getType())))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no " + step + " under " + from.getName()));
+        }
+        return n;
+    }
+
+    /** The node the loader bound {@code attr} on {@code node} to (the first, for a list). */
+    private static MetaData boundTo(MetaData node, String attr) {
+        Object t = node.getMetaAttr(attr).getResolvedTarget();
+        if (t instanceof List<?> l) return l.isEmpty() ? null : (MetaData) l.get(0);
+        return (MetaData) t;
+    }
+
+    private static Object value(MetaData node, String attr) {
+        return node.getMetaAttr(attr).getValue();
+    }
+
+    // ------------------------------------------------------------------
+    // The spec reader
+    // ------------------------------------------------------------------
+
+    @Test
+    public void theReaderLowersRefOntoTheAttributeRequirement() {
+        ChildRequirement req = registry().getTypeDefinition("grant", "rdb").getChildRequirement("resource");
+        ReferenceFacet ref = req.getRef();
+        assertNotNull(ref);
+        assertEquals("resource", ref.targetType());
+        assertEquals(List.of("rdb"), ref.targetSubTypes());
+        assertTrue(ref.sameSystem());
+        assertFalse(ref.fieldPath());
+        assertNull(ref.errorCode());
+        assertEquals("ERR_GRANT_CROSSES_SYSTEM", ref.wrongSystemCode());
+    }
+
+    private static String withRef(String reference, String subType) {
+        return """
+            { "provider": "bad", "types": [ { "type": "widget", "subType": "x", "description": "x", "children": [
+              { "type": "attr", "subType": "%s", "name": "to", "min": 0, "max": 1, "description": "x", "ref": %s }
+            ] } ] }
+            """.formatted(subType, reference);
+    }
+
+    @Test
+    public void theReaderRefusesAFacetTheFormatDoesNotAllow() {
+        String[][] cases = {
+            {"{ \"targetType\": \"role\" }", "int", "only a string attr"},
+            {"{ \"targetType\": \"*\" }", "string", "targetType"},
+            {"{ \"targetType\": \"role\", \"targetSubTypes\": [] }", "string", "targetSubTypes"},
+            {"{ \"targetType\": \"role\", \"targetSubTypes\": [\"*\"] }", "string", "targetSubTypes"},
+            {"{ \"targetType\": \"role\", \"targetSubTypes\": [\"a\", \"a\"] }", "string", "targetSubTypes"},
+            {"{ \"targetType\": \"role\", \"sameSystem\": true }", "string", "wrongSystemCode"},
+            {"{ \"targetType\": \"role\", \"wrongSystemCode\": \"ERR_X\" }", "string", "wrongSystemCode"},
+            {"{ \"targetType\": \"role\", \"fieldPath\": true, \"sameSystem\": true, \"wrongSystemCode\": \"ERR_X\" }",
+                "string", "fieldPath and sameSystem"},
+            {"{ \"targetType\": \"role\", \"errorCode\": \"bad\" }", "string", "loader code"},
+            {"{ \"targetType\": \"role\", \"targetSubType\": \"rdb\" }", "string", "unknown key \"targetSubType\""},
+            {"{ \"targetType\": \"role\", \"fieldPath\": \"yes\" }", "string", "fieldPath must be a boolean"},
+            {"[ \"role\" ]", "string", "ref must be an object"},
+        };
+        for (String[] c : cases) {
+            IllegalStateException ex = assertThrows(c[0], IllegalStateException.class,
+                () -> SpecMetamodelReader.fromJson(withRef(c[0], c[1])));
+            assertTrue(c[0] + " → " + ex.getMessage(), ex.getMessage().contains(c[2]));
+            assertTrue(ex.getMessage(), ex.getMessage().contains("attr \"to\" on \"widget.x\""));
+        }
+    }
+
+    @Test
+    public void theReaderRefusesAFacetOnAStructuralChild() {
+        String json = """
+            { "provider": "bad", "types": [ { "type": "widget", "subType": "x", "description": "x", "children": [
+              { "type": "role", "subType": "*", "name": "*", "min": 0, "max": null, "ref": { "targetType": "role" } }
+            ] } ] }
+            """;
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> SpecMetamodelReader.fromJson(json));
+        assertTrue(ex.getMessage(), ex.getMessage().contains("only an attr may be a reference"));
+    }
+
+    @Test
+    public void theReaderCarriesAFacetOnATypesEntryAttr() {
+        SpecMetamodelReader reader = SpecMetamodelReader.fromJson(
+            withRef("{ \"targetType\": \"role\", \"targetSubTypes\": [\"b\", \"a\"] }", "string"));
+        ReferenceFacet facet = reader.attrDoc("widget", "x", "to").ref();
+        assertNotNull(facet);
+        assertEquals(List.of("b", "a"), facet.targetSubTypes());
+    }
+
+    @Test
+    public void noShippedDefinitionFileUsesTheFacetYet() {
+        MetaDataRegistry registry = RegistryManifest.defaultLoaderRegistry();
+        for (MetaDataTypeId id : registry.getRegisteredTypes()) {
+            TypeDefinition def = registry.getTypeDefinition(id.type(), id.subType());
+            for (ChildRequirement req : def.getChildRequirements()) {
+                assertNull(id + " @" + req.getName(), req.getRef());
+            }
+        }
+        for (CommonAttributeDef common : registry.getCommonAttributes()) {
+            assertNull(common.name(), common.ref());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // The loader
+    // ------------------------------------------------------------------
+
+    @Test
+    public void aValidModelLoadsClean() {
+        clean(load(model("")));
+    }
+
+    @Test
+    public void aRoleAndAnAppBothNamedApiTheLookupIsKindTyped() {
+        Result r = load(model("          - app.service: { name: worker, runsAs: api, calls: [api, Parcels.api] }"));
+        clean(r);
+        MetaData worker = at(r.root(), "Parcels", "worker");
+        // runsAs targets a role: the role `api`, not the app `api`.
+        assertEquals("role", boundTo(worker, "runsAs").getType());
+        assertEquals("acme::Parcels.api", value(worker, "runsAs"));
+        // calls targets an app: both spellings bind the app `api`.
+        assertEquals(List.of("acme::Parcels.api", "acme::Parcels.api"), value(worker, "calls"));
+        for (Object t : (List<?>) worker.getMetaAttr("calls").getResolvedTarget()) {
+            assertSame(at(r.root(), "Parcels", "app:api"), t);
+        }
+    }
+
+    @Test
+    public void unresolvedAValueNamingNoNode() {
+        Result r = load(model("          - app.service: { name: worker, calls: [nobody] }"));
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(r));
+        assertEquals(ErrorCode.ERR_REF_UNRESOLVED, r.errors().get(0).getCode().orElseThrow());
+        assertTrue(message(r, 0), message(r, 0).contains("@calls \"nobody\""));
+    }
+
+    @Test
+    public void wrongKindNormativeCaseA() {
+        Result r = load(model("          - app.service: { name: worker, runsAs: db }"));
+        assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(r));
+        assertEquals(ErrorCode.ERR_REF_WRONG_KIND, r.errors().get(0).getCode().orElseThrow());
+        assertTrue(message(r, 0), message(r, 0).contains("resource.rdb"));
+    }
+
+    @Test
+    public void unresolvedNormativeCaseB() {
+        assertEquals(List.of("ERR_REF_UNRESOLVED"),
+            codes(load(model("          - app.service: { name: worker, runsAs: nobody }"))));
+    }
+
+    @Test
+    public void wrongKindWhenTwoTopLevelNodesOfOtherTypesShareTheName() {
+        String outside = """
+                - system.software: { name: Shared }
+                - deployment.test: { name: Shared }
+            """;
+        assertEquals(List.of("ERR_REF_WRONG_KIND"),
+            codes(load(model("          - app.service: { name: worker, runsAs: Shared }", outside))));
+    }
+
+    @Test
+    public void wrongSubtypeAGrantRdbNamingAResourceQueue() {
+        Result r = load(model("""
+                      - role.service:
+                          name: mover
+                          children:
+                            - grant.rdb: { name: g2, resource: jobs }
+            """));
+        assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(r));
+        assertTrue(message(r, 0), message(r, 0).contains("resource.queue"));
+        assertTrue(message(r, 0), message(r, 0).contains("system \"acme::Parcels\""));
+    }
+
+    private static final String CROSSES = """
+                  - role.service:
+                      name: auditor
+                      children:
+                        - grant.rdb: { name: g3, resource: Ledger.books }
+        """;
+
+    @Test
+    public void crossesSystemRaisesTheFacetWrongSystemCode() {
+        Result r = load(model(CROSSES));
+        assertEquals(List.of("ERR_GRANT_CROSSES_SYSTEM"), codes(r));
+        // A provider's own code is not an ErrorCode member: getCode() is ERR_UNKNOWN, the spelling is kept.
+        assertEquals(ErrorCode.ERR_UNKNOWN, r.errors().get(0).getCode().orElseThrow());
+        assertEquals("ERR_GRANT_CROSSES_SYSTEM", r.errors().get(0).getProviderCode().orElseThrow());
+        assertTrue(message(r, 0), message(r, 0).contains("system \"acme::Ledger\""));
+    }
+
+    @Test
+    public void aSharedModelRefusalKeepsTheProviderCode() throws Exception {
+        Path dir = Files.createTempDirectory("reference-facet");
+        Path file = dir.resolve("systems.yaml");
+        try {
+            Files.writeString(file, model(CROSSES));
+            MetaDataException ex = assertThrows(MetaDataException.class, () -> SharedModel.build(
+                new SharedModel.Input("acme", List.of(file), List.of(), List.of(), List.of(PROVIDER))));
+            assertEquals("ERR_GRANT_CROSSES_SYSTEM", ex.getCodeName().orElseThrow());
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    public void aFacetErrorCodeReplacesBothDefaultCodes() {
+        String outside = """
+                - deployment.test: { name: d1, anyRole: Parcels.nobody }
+                - deployment.test: { name: d2, anyRole: Parcels.db }
+            """;
+        assertEquals(List.of("ERR_TEST_ROLE", "ERR_TEST_ROLE"), codes(load(model("", outside))));
+    }
+
+    @Test
+    public void systemChildAndPkgSystemChildResolveFromOutsideAnySystem() {
+        Result r = load(model("", "    - deployment.test: { name: d1, app: Parcels.api, anyRole: acme::Ledger.clerk }"));
+        clean(r);
+        MetaData d1 = at(r.root(), "d1");
+        assertEquals("app", boundTo(d1, "app").getType());
+        assertEquals("acme::Parcels.api", value(d1, "app"));
+        assertEquals("acme::Ledger.clerk", value(d1, "anyRole"));
+        assertSame(at(r.root(), "Ledger", "clerk"), boundTo(d1, "anyRole"));
+    }
+
+    @Test
+    public void aBareValueFromOutsideASystemDoesNotSeeInsideOne() {
+        assertEquals(List.of("ERR_REF_UNRESOLVED"),
+            codes(load(model("", "    - deployment.test: { name: d1, app: web }"))));
+    }
+
+    @Test
+    public void sameSystemFromANodeOutsideAnySystemFailsWithWrongSystemCode() {
+        assertEquals(List.of("ERR_TEST_OUTSIDE"),
+            codes(load(model("", "    - deployment.test: { name: d1, pinnedRole: Parcels.api }"))));
+    }
+
+    @Test
+    public void anIntermediateSegmentSharedByTwoChildrenIsAmbiguous() {
+        // `Parcels.api.g1`: `api` names both a role and an app under Parcels.
+        assertEquals(List.of("ERR_REF_UNRESOLVED"),
+            codes(load(model("", "    - deployment.test: { name: d1, app: Parcels.api.g1 }"))));
+    }
+
+    @Test
+    public void anOverDroppingParentRelativeValueIsABadAttrValue() {
+        Result r = load(model("", "    - deployment.test: { name: d1, app: \"..::..::Parcels.api\" }"));
+        assertEquals(List.of("ERR_BAD_ATTR_VALUE"), codes(r));
+        assertTrue(message(r, 0), message(r, 0).contains("climbs above the root package"));
+    }
+
+    // ------------------------------------------------------------------
+    // Inheritance and canonical spelling
+    // ------------------------------------------------------------------
+
+    /** Load, serialize canonically, reload: the reloaded model loads clean and {@code attr} on
+     *  the node at {@code referrer} names the node at {@code target} in both trees. Returns the
+     *  value written. */
+    private static Object roundTrip(String yaml, String[] referrer, String attr, String[] target) {
+        Result first = load(yaml);
+        clean(first);
+        assertSame(at(first.root(), target), boundTo(at(first.root(), referrer), attr));
+        Result second = load(CanonicalJsonSerializer.canonicalSerialize(first.root()),
+            MetaDataSource.MetaDataFormat.JSON);
+        clean(second);
+        assertSame(at(second.root(), target), boundTo(at(second.root(), referrer), attr));
+        return value(at(second.root(), referrer), attr);
+    }
+
+    @Test
+    public void anInheritedReferenceIsLookedUpWhereItWasWritten() {
+        // Ledger has no role `api`: `web` inherits `runsAs: api` from Parcels' `base`.
+        Result r = load("""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - role.service: { name: api }
+                      - app.service: { name: base, runsAs: api }
+                - system.software:
+                    name: Ledger
+                    children:
+                      - app.service: { name: web, extends: acme::Parcels.base }
+            """);
+        clean(r);
+        assertSame(at(r.root(), "Parcels", "api"), boundTo(at(r.root(), "Ledger", "web"), "runsAs"));
+    }
+
+    @Test
+    public void anInheritedSameSystemReferenceIsJudgedWhereItWasWritten() {
+        // Ledger has its own role `api`, but `web`'s `runsAs: api` was written in Parcels.
+        Result r = load("""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - role.service: { name: api }
+                      - app.service: { name: base, runsAs: api }
+                - system.software:
+                    name: Ledger
+                    children:
+                      - role.service: { name: api }
+                      - app.service: { name: web, extends: acme::Parcels.base }
+            """);
+        clean(r);
+        assertSame(at(r.root(), "Parcels", "role:api"), boundTo(at(r.root(), "Ledger", "web"), "runsAs"));
+    }
+
+    private static String inheriting(String extra) {
+        return """
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - role.service: { name: clerk }
+                - system.software:
+                    name: Ledger
+                    extends: Parcels
+                    children:
+                      - app.service: { name: web, runsAs: clerk }
+            """ + extra + "\n";
+    }
+
+    @Test
+    public void anInheritedChildKeepsThePathItWasAddressedByAndIsInThatSystem() {
+        Object written = roundTrip(
+            inheriting("    - deployment.test: { name: d1, anyRole: Ledger.clerk }"),
+            new String[]{"d1"}, "anyRole", new String[]{"Parcels", "clerk"});
+        assertEquals("acme::Ledger.clerk", written);
+        // `web` reaches the inherited `clerk` through its own system, so sameSystem holds.
+        Result r = load(inheriting(""));
+        clean(r);
+        assertEquals("acme::Ledger.clerk", value(at(r.root(), "Ledger", "web"), "runsAs"));
+    }
+
+    @Test
+    public void aPathThroughASharedIntermediateNameKeepsTheValueAsWritten() {
+        Object written = roundTrip("""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - app.service: { name: api }
+                      - role.service:
+                          name: api
+                          children:
+                            - resource.rdb: { name: local }
+                            - grant.rdb: { name: g1, resource: local }
+            """,
+            new String[]{"Parcels", "role:api", "g1"}, "resource", new String[]{"Parcels", "role:api", "local"});
+        assertEquals("local", written);
+    }
+
+    @Test
+    public void aTopLevelKeySharedByTwoTypesKeepsTheValueAsWritten() {
+        Object written = roundTrip("""
+            metadata.root:
+              package: acme
+              children:
+                - deployment.test: { name: Shared }
+                - system.software:
+                    name: Shared
+                    children:
+                      - role.service: { name: r }
+                      - app.service: { name: a, runsAs: r }
+            """,
+            new String[]{"system:Shared", "a"}, "runsAs", new String[]{"system:Shared", "r"});
+        assertEquals("r", written);
+    }
+
+    @Test
+    public void aRootAbsoluteValueAContainerChildWouldShadowKeepsItsRootPrefix() {
+        Object written = roundTrip("""
+            metadata.root:
+              children:
+                - app.service: { name: api }
+                - system.software:
+                    name: S
+                    children:
+                      - app.service: { name: api }
+                      - app.service: { name: worker, calls: ["::api"] }
+            """,
+            new String[]{"S", "worker"}, "calls", new String[]{"app:api"});
+        assertEquals(List.of("::api"), written);
+    }
+
+    @Test
+    public void aFieldPathValueNamesATopLevelTargetNeverAContainerChild() {
+        Result r = load(model("          - app.service: { name: worker, reads: db.name }", "    - resource.rdb: { name: db }"));
+        clean(r);
+        MetaData worker = at(r.root(), "Parcels", "worker");
+        assertSame(at(r.root(), "db"), boundTo(worker, "reads"));
+        assertEquals("acme::db.name", value(worker, "reads"));
+    }
+
+    @Test
+    public void aFacetAttributeNamedLikeACoreReferenceIsBoundByItsFacet() {
+        Result r = load(model("", "    - deployment.test: { name: d1, via: Parcels.api }"));
+        clean(r);
+        MetaData d1 = at(r.root(), "d1");
+        assertEquals("role", boundTo(d1, "via").getType());
+        assertEquals("acme::Parcels.api", value(d1, "via"));
+    }
+
+    // ------------------------------------------------------------------
+    // The core object references keep their codes and hints
+    // ------------------------------------------------------------------
+
+    @Test
+    public void aWrongKindObjectReferenceStillSuggestsTheObjectInAnotherPackage() {
+        // `@objectRef: Address` finds the field itself among its containers (wrong kind); the
+        // object `Address` exists only in package `common`.
+        Result r = load("""
+            metadata.root:
+              children:
+                - object.value: { name: Address, package: common, children: [ { field.string: { name: street } } ] }
+                - object.value:
+                    name: Order
+                    package: shop
+                    children:
+                      - field.object: { name: Address, objectRef: Address }
+            """);
+        assertEquals(List.of("ERR_UNRESOLVED_OBJECT_REF"), codes(r));
+        assertTrue(message(r, 0), message(r, 0).contains("An object named \"Address\" exists in: common::Address."));
+    }
+
+    @Test
+    public void aParentRelativeReferencesValueStillSuggestsTheObjectInAnotherPackage() {
+        // ADR-0059 §2: `..::Address.id` from `acme::shop` names `acme::Address`; only `common::Address` exists.
+        Result r = load("""
+            metadata.root:
+              children:
+                - object.value: { name: Address, package: common, children: [ { field.string: { name: id } } ] }
+                - object.entity:
+                    name: Order
+                    package: acme::shop
+                    children:
+                      - field.long: { name: id }
+                      - field.string: { name: addressId }
+                      - identity.primary: { name: pk, fields: [id] }
+                      - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
+            """);
+        assertEquals(List.of("ERR_INVALID_REFERENCE"), codes(r));
+        assertTrue(message(r, 0), message(r, 0).contains("An object named \"Address\" exists in: common::Address."));
+    }
+
+    @Test
+    public void aParentRelativeReferencesValueResolvesItsOwner() {
+        Result r = load("""
+            metadata.root:
+              children:
+                - object.entity:
+                    name: Address
+                    package: acme
+                    children:
+                      - field.long: { name: id }
+                      - identity.primary: { name: pk, fields: [id] }
+                - object.entity:
+                    name: Order
+                    package: acme::shop
+                    children:
+                      - field.long: { name: id }
+                      - field.long: { name: addressId }
+                      - identity.primary: { name: pk, fields: [id] }
+                      - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
+            """);
+        clean(r);
+        MetaData reference = at(r.root(), "Order", "address");
+        assertSame(at(r.root(), "Address"), boundTo(reference, "references"));
+        assertEquals("acme::Address.id", value(reference, "references"));
+    }
+
+    // ------------------------------------------------------------------
+    // The registry manifest
+    // ------------------------------------------------------------------
+
+    private static JsonObject manifestAttr(JsonObject manifest, String type, String subType, String name) {
+        for (JsonElement t : manifest.getAsJsonArray("types")) {
+            JsonObject to = t.getAsJsonObject();
+            if (!type.equals(to.get("type").getAsString()) || !subType.equals(to.get("subType").getAsString())) continue;
+            for (JsonElement a : to.getAsJsonArray("attrs")) {
+                if (name.equals(a.getAsJsonObject().get("name").getAsString())) return a.getAsJsonObject();
+            }
+        }
+        throw new AssertionError("no attr " + type + "." + subType + " @" + name);
+    }
+
+    @Test
+    public void theManifestWritesRefOnlyOnAnAttributeThatHasOneInTheFixedKeyOrder() {
+        JsonObject manifest = JsonParser.parseString(RegistryManifest.emit(registry())).getAsJsonObject();
+        JsonObject resource = manifestAttr(manifest, "grant", "rdb", "resource");
+        assertEquals(List.of("name", "valueType", "isArray", "required", "ref", "description"),
+            new ArrayList<>(resource.keySet()));
+        Gson gson = new Gson();
+        assertEquals(
+            "{\"targetType\":\"resource\",\"targetSubTypes\":[\"rdb\"],\"sameSystem\":true,\"wrongSystemCode\":\"ERR_GRANT_CROSSES_SYSTEM\"}",
+            gson.toJson(resource.get("ref")));
+        assertEquals("{\"targetType\":\"role\",\"errorCode\":\"ERR_TEST_ROLE\"}",
+            gson.toJson(manifestAttr(manifest, "deployment", "test", "anyRole").get("ref")));
+        assertEquals("{\"targetType\":\"resource\",\"fieldPath\":true}",
+            gson.toJson(manifestAttr(manifest, "app", "service", "reads").get("ref")));
+    }
+
+    @Test
+    public void aRegistryWithNoFacetWritesNoRefKey() {
+        assertFalse(RegistryManifest.emit(RegistryManifest.defaultLoaderRegistry()).contains("\"ref\""));
+    }
+}

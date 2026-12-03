@@ -518,9 +518,14 @@ public class MetaDataLoader implements LoaderConfigurable {
         }
         String ownerRef = p.superName.substring(0, segStart) + parts[0];
         // ADR-0059 R2/R3 — the owner resolves by the one resolver, in the declaring node's
-        // package (a nested referrer takes its enclosing top-level node's).
-        return References.resolveOwner(root, ownerRef, References.extendsPackageOf(p.child),
+        // package (a nested referrer takes its enclosing top-level node's). An object owner
+        // first, as before; failing that, a top-level node of any type (ADR-0029: the package
+        // qualifies the root-level node, whatever its type — a `System.child` extends), as the
+        // TS and C# resolvers do.
+        String pkg = References.extendsPackageOf(p.child);
+        MetaData owner = References.resolveOwner(root, ownerRef, pkg,
             com.metaobjects.object.MetaObject.TYPE_OBJECT).node();
+        return owner != null ? owner : References.resolveOwner(root, ownerRef, pkg, null).node();
     }
 
     /**

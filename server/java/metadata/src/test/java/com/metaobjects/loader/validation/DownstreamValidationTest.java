@@ -44,7 +44,7 @@ public class DownstreamValidationTest extends SharedRegistryTestBase {
         assertFalse("identity.reference declares its @references cross-reference",
             idRef.getReferences().isEmpty());
         assertTrue("identity.reference resolves the entity segment of a dotted path",
-            idRef.getReferences().get(0).dottedFieldPath());
+            idRef.getReferences().get(0).facet().fieldPath());
     }
 
     @Test

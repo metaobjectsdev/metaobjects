@@ -447,6 +447,7 @@ public final class RegistryManifest {
      */
     private record ManifestAttr(String name, String valueType, boolean isArray, boolean required,
                                 List<String> allowedValues, List<String> implementedIn, List<String> ports,
+                                com.metaobjects.validation.ReferenceFacet ref,
                                 String description, String rules, String example, String whenToUse) {}
 
     /**
@@ -536,8 +537,13 @@ public final class RegistryManifest {
             List<String> ports = sortedOrNull(doc != null ? doc.ports() : null);
             // The ports that implement a cross-port attr so far, from the spec, sorted.
             List<String> implementedIn = sortedOrNull(doc != null ? doc.implementedIn() : null);
+            // The reference facet (spec/metamodel-definitions.md); preserve the prior copy on the collapse.
+            com.metaobjects.validation.ReferenceFacet ref = req.getRef();
+            if (ref == null && existing != null) {
+                ref = existing.ref();
+            }
             byName.put(name, new ManifestAttr(name, valueType, isArray, required, allowedValues, implementedIn, ports,
-                    description, null, null, null));
+                    ref, description, null, null, null));
         }
 
         List<ManifestAttr> attrs = new ArrayList<>(byName.values());
@@ -769,7 +775,7 @@ public final class RegistryManifest {
             // ADR-0036 Wave 1 — no common attr declares a closed value-set today
             // (null → the allowedValues key is omitted by the serializer).
             commonAttrs.add(new ManifestAttr(def.name(), def.valueType(), def.isArray(), false,
-                null, null, null, def.description() != null ? def.description() : "", null, null, null));
+                null, null, null, def.ref(), def.description() != null ? def.description() : "", null, null, null));
         }
         commonAttrs.sort(Comparator.comparing(ManifestAttr::name));
 
@@ -920,6 +926,12 @@ public final class RegistryManifest {
                 appendStringArray(sb, a.ports(), fieldIndent);
                 sb.append(",\n");
             }
+            // The reference facet (spec/metamodel-definitions.md), ONLY when the attr has one.
+            if (a.ref() != null) {
+                sb.append(fieldIndent).append("\"ref\": ");
+                appendRef(sb, a.ref(), fieldIndent);
+                sb.append(",\n");
+            }
             // FR-033: `description` (required) follows `required`; the optional
             // `rules`/`example`/`whenToUse` follow, emitted ONLY when present.
             sb.append(fieldIndent).append("\"description\": ").append(jsonString(a.description()));
@@ -997,6 +1009,30 @@ public final class RegistryManifest {
     }
 
     /** Append a JSON string-array at the given base indent (JSON.stringify(_, _, 2) layout). */
+    /**
+     * Append an attr's reference facet. Key order is fixed: {@code targetType}, then
+     * {@code targetSubTypes} (sorted), {@code fieldPath} and {@code sameSystem} (each only when
+     * true), {@code errorCode}, {@code wrongSystemCode} (each only when present). An absent key is
+     * the facet's default, so two ports that read the same facet write the same bytes.
+     */
+    private static void appendRef(StringBuilder sb, com.metaobjects.validation.ReferenceFacet r, String baseIndent) {
+        String indent = baseIndent + "  ";
+        List<String> lines = new ArrayList<>();
+        lines.add(indent + "\"targetType\": " + jsonString(r.targetType()));
+        if (r.targetSubTypes() != null) {
+            StringBuilder subs = new StringBuilder(indent + "\"targetSubTypes\": ");
+            appendStringArray(subs, sortedCopy(r.targetSubTypes()), indent);
+            lines.add(subs.toString());
+        }
+        if (r.fieldPath()) lines.add(indent + "\"fieldPath\": true");
+        if (r.sameSystem()) lines.add(indent + "\"sameSystem\": true");
+        if (r.errorCode() != null) lines.add(indent + "\"errorCode\": " + jsonString(r.errorCode()));
+        if (r.wrongSystemCode() != null) {
+            lines.add(indent + "\"wrongSystemCode\": " + jsonString(r.wrongSystemCode()));
+        }
+        sb.append("{\n").append(String.join(",\n", lines)).append('\n').append(baseIndent).append('}');
+    }
+
     private static void appendStringArray(StringBuilder sb, List<String> values, String baseIndent) {
         if (values.isEmpty()) {
             sb.append("[]");

@@ -661,6 +661,12 @@ public enum ErrorCode {
     /** ADR-0066: a binding.rest @path whose placeholders are not the target's key fields (B1). */
     ERR_BINDING_PATH_MISMATCH,
 
+    /** The reference facet (spec/metamodel-definitions.md): a reference value that names no node. */
+    ERR_REF_UNRESOLVED,
+
+    /** The reference facet: a reference value that names a node of the wrong type or subtype. */
+    ERR_REF_WRONG_KIND,
+
     /** An internal loader error with no stable error code. */
     ERR_UNKNOWN,
 }

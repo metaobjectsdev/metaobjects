@@ -69,6 +69,13 @@ public class ChildRequirement {
     private final java.util.List<String> allowedValues;
 
     /**
+     * The reference facet ({@code spec/metamodel-definitions.md}) of a reference attr
+     * requirement: what its value must resolve to. Null when the attr is not a reference, and on
+     * every non-attr requirement. Set only through {@link #withRef} on a fresh copy.
+     */
+    private com.metaobjects.validation.ReferenceFacet ref;
+
+    /**
      * Create a basic child requirement with pattern matching only
      *
      * @param name Expected child name or "*" for any name
@@ -447,9 +454,11 @@ public class ChildRequirement {
      * @return a new ChildRequirement identical apart from the doc description
      */
     public ChildRequirement withDocDescription(String docDescription) {
-        return new ChildRequirement(name, expectedType, expectedSubType, required,
+        ChildRequirement copy = new ChildRequirement(name, expectedType, expectedSubType, required,
                 parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
                 docDescription, min, max, maxIsNull, named, allowedValues);
+        copy.ref = ref;
+        return copy;
     }
 
     /**
@@ -463,9 +472,37 @@ public class ChildRequirement {
      * @return a new ChildRequirement identical apart from the closed value-set
      */
     public ChildRequirement withAllowedValues(java.util.List<String> allowedValues) {
-        return new ChildRequirement(name, expectedType, expectedSubType, required,
+        ChildRequirement copy = new ChildRequirement(name, expectedType, expectedSubType, required,
                 parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
                 docDescription, min, max, maxIsNull, named, allowedValues);
+        copy.ref = ref;
+        return copy;
+    }
+
+    /**
+     * A copy of this requirement carrying the given reference facet
+     * ({@code spec/metamodel-definitions.md}), with every other facet preserved. Used by the
+     * registry to lower a provider definition's {@code ref} onto an attr requirement.
+     *
+     * @param ref the reference facet (null clears it)
+     * @return a new ChildRequirement identical apart from the reference facet
+     */
+    public ChildRequirement withRef(com.metaobjects.validation.ReferenceFacet ref) {
+        ChildRequirement copy = new ChildRequirement(name, expectedType, expectedSubType, required,
+                parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
+                docDescription, min, max, maxIsNull, named, allowedValues);
+        copy.ref = ref;
+        return copy;
+    }
+
+    /**
+     * The reference facet of this attr requirement, or {@code null} when the attr is not a
+     * reference.
+     *
+     * @return the reference facet, or null
+     */
+    public com.metaobjects.validation.ReferenceFacet getRef() {
+        return ref;
     }
 
     /**

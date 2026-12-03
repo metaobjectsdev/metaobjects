@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.metaobjects.validation.ReferenceFacet;
+
 /**
  * FR-033 — the Java reader for the shared {@code spec/metamodel/*.json}
  * provider-definition files.
@@ -60,6 +62,12 @@ import java.util.Map;
  * per-subtype scoping — that is sub-step B2. The model it parses (incl. structural
  * children + cardinality) is the durable foundation B2 extends; B1 uses only the
  * description-resolution surface.</p>
+ *
+ * <p>An attr entry may carry the reference facet ({@code ref},
+ * {@code spec/metamodel-definitions.md}). The reader validates it against the format's rules
+ * (refusing a bad facet, or one on a structural child, with an {@link IllegalStateException})
+ * and carries it on {@link AttrEntry#ref()} / {@link ExtendsAttr#ref()}, from where the registry
+ * lowers it onto the attribute's requirement for the loader to enforce.</p>
  */
 public final class SpecMetamodelReader {
 
@@ -102,7 +110,9 @@ public final class SpecMetamodelReader {
                             /* The ports that act on a language-specific attr; null = every port. */
                             java.util.List<String> ports,
                             /* The ports that implement this cross-port attr so far; null = every port. */
-                            java.util.List<String> implementedIn) {
+                            java.util.List<String> implementedIn,
+                            /* The reference facet; null when the attr is not a reference. */
+                            ReferenceFacet ref) {
     }
 
     /**
@@ -145,7 +155,12 @@ public final class SpecMetamodelReader {
      * with the cross-port value-type / array-ness / required-ness needed to register
      * it on the matching subtype via the builder DSL.
      */
-    public record ExtendsAttr(String name, String valueType, boolean isArray, boolean required) {
+    public record ExtendsAttr(String name, String valueType, boolean isArray, boolean required,
+                              ReferenceFacet ref) {
+        /** An attr that is not a reference. */
+        public ExtendsAttr(String name, String valueType, boolean isArray, boolean required) {
+            this(name, valueType, isArray, required, null);
+        }
     }
 
     /**
@@ -198,6 +213,29 @@ public final class SpecMetamodelReader {
         return reader;
     }
 
+    /**
+     * Parse provider definition documents given as JSON text, in the format of
+     * {@code spec/metamodel/*.json} ({@code spec/metamodel-definitions.md}). For a provider whose
+     * definition is not one of the embedded core files, such as a test vocabulary; its
+     * {@code extends} directives apply through {@link
+     * com.metaobjects.registry.MetaDataRegistry#applyProviderExtends}.
+     *
+     * @throws IllegalStateException if a document is unparseable or carries an invalid reference facet
+     */
+    public static SpecMetamodelReader fromJson(String... definitions) {
+        SpecMetamodelReader reader = new SpecMetamodelReader();
+        for (String json : definitions) {
+            JsonObject root;
+            try {
+                root = JsonParser.parseString(json).getAsJsonObject();
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("failed parsing a provider definition: " + e.getMessage(), e);
+            }
+            reader.parse(root);
+        }
+        return reader;
+    }
+
     /** Load using the reader's own classloader (the common case). */
     public static SpecMetamodelReader load() {
         return loadFromClasspath(SpecMetamodelReader.class.getClassLoader());
@@ -213,7 +251,7 @@ public final class SpecMetamodelReader {
                 String subType = str(t, "subType");
                 if (WILDCARD.equals(type) && WILDCARD.equals(subType)) {
                     // The universal *.* entry: its attr children are the common attrs.
-                    for (AttrEntry a : parseAttrChildren(t)) {
+                    for (AttrEntry a : parseAttrChildren(t, providerName, key(type, subType))) {
                         commonAttrDocs.put(a.name(), a);
                     }
                     continue;
@@ -225,11 +263,11 @@ public final class SpecMetamodelReader {
                         nullable(t, "example"), nullable(t, "whenToUse"),
                         parseStringList(t, "implementedIn"), parseStringList(t, "ports")));
                 Map<String, AttrEntry> attrs = typeAttrDocs.computeIfAbsent(key, k -> new LinkedHashMap<>());
-                for (AttrEntry a : parseAttrChildren(t)) {
+                for (AttrEntry a : parseAttrChildren(t, providerName, key)) {
                     attrs.put(a.name(), a);
                 }
                 // FR-033 B2a — the type's OWN structural children + extendsBase flag.
-                typeStructChildren.put(key, parseStructChildren(t));
+                typeStructChildren.put(key, parseStructChildren(t, providerName, key));
                 typeExtendsBase.put(key, t.has("extendsBase")
                         && !t.get("extendsBase").isJsonNull()
                         && t.get("extendsBase").getAsBoolean());
@@ -258,18 +296,19 @@ public final class SpecMetamodelReader {
                 }
                 Map<String, AttrEntry> attrs = new LinkedHashMap<>();
                 List<ExtendsAttr> directiveAttrs = new ArrayList<>();
-                for (AttrEntry a : parseAttrChildren(e)) {
+                for (AttrEntry a : parseAttrChildren(e, providerName, type)) {
                     attrs.put(a.name(), a);
                     // min==1 ⇒ required (matches the cross-port golden's required flag).
                     boolean required = a.min() != null && a.min() == 1;
-                    directiveAttrs.add(new ExtendsAttr(a.name(), a.subType(), a.isArray(), required));
+                    directiveAttrs.add(new ExtendsAttr(a.name(), a.subType(), a.isArray(), required, a.ref()));
                 }
+                List<StructChild> structChildren = parseStructChildren(e, providerName, type);
                 extendsBlocks.add(new ExtendsBlock(type, subTypes, wildcard, attrs));
                 if (providerName != null) {
                     providerExtends
                             .computeIfAbsent(providerName, k -> new ArrayList<>())
                             .add(new ExtendsDirective(type, subTypes, wildcard, directiveAttrs,
-                                    parseStructChildren(e)));
+                                    structChildren));
                 }
             }
         }
@@ -287,7 +326,7 @@ public final class SpecMetamodelReader {
         return providerExtends.getOrDefault(providerName, List.of());
     }
 
-    private List<AttrEntry> parseAttrChildren(JsonObject owner) {
+    private List<AttrEntry> parseAttrChildren(JsonObject owner, String provider, String typeKey) {
         List<AttrEntry> out = new ArrayList<>();
         JsonArray children = owner.getAsJsonArray("children");
         if (children == null) {
@@ -307,7 +346,11 @@ public final class SpecMetamodelReader {
                     nullable(c, "description"), nullable(c, "rules"),
                     nullable(c, "example"), nullable(c, "whenToUse"),
                     parseAllowedValues(c), parseStringList(c, "ports"),
-                    parseStringList(c, "implementedIn")));
+                    parseStringList(c, "implementedIn"),
+                    c.has(REF_KEY)
+                            ? toReferenceFacet(c.get(REF_KEY), nullable(c, "subType"),
+                                    where(provider, "attr", str(c, "name"), typeKey))
+                            : null));
         }
         return out;
     }
@@ -316,7 +359,7 @@ public final class SpecMetamodelReader {
      * FR-033 B2a — parse a type's STRUCTURAL children (every {@code children}
      * entry whose {@code type != "attr"}), preserving the strict cardinality.
      */
-    private List<StructChild> parseStructChildren(JsonObject owner) {
+    private List<StructChild> parseStructChildren(JsonObject owner, String provider, String typeKey) {
         List<StructChild> out = new ArrayList<>();
         JsonArray children = owner.getAsJsonArray("children");
         if (children == null) {
@@ -327,6 +370,10 @@ public final class SpecMetamodelReader {
             String childType = str(c, "type");
             if (childType == null || "attr".equals(childType)) {
                 continue; // attr children are the attrs block (B1) — not structural
+            }
+            if (c.has(REF_KEY)) {
+                throw new IllegalStateException(where(provider, "child", str(c, "name"), typeKey)
+                        + " has an invalid reference facet: only an attr may be a reference.");
             }
             String childSubType = c.has("subType") && !c.get("subType").isJsonNull()
                     ? c.get("subType").getAsString() : WILDCARD;
@@ -340,6 +387,105 @@ public final class SpecMetamodelReader {
             out.add(new StructChild(childType, childSubType, childName, min, max, maxIsNull, named));
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------
+    // The reference facet
+    // ------------------------------------------------------------------
+
+    /** The child-entry key that carries the reference facet. */
+    private static final String REF_KEY = "ref";
+
+    /** The only attr value type a reference may have. */
+    private static final String STRING_VALUE_TYPE = "string";
+
+    /** A loader error code, as a facet names one. */
+    private static final java.util.regex.Pattern LOADER_CODE = java.util.regex.Pattern.compile("^ERR_[A-Z0-9_]+$");
+
+    /** The facet's keys, in the format's order. */
+    private static final List<String> FACET_KEYS = List.of(
+            "targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode");
+
+    private static final String SUB_TYPES_RULE =
+            "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";
+
+    private static String where(String provider, String kind, String name, String typeKey) {
+        return "provider definition (" + (provider != null ? provider : "?") + "): " + kind + " \""
+                + name + "\" on \"" + typeKey + "\"";
+    }
+
+    private static IllegalStateException invalidFacet(String where, String why) {
+        return new IllegalStateException(where + " has an invalid reference facet: " + why + ".");
+    }
+
+    /**
+     * Read an attr entry's reference facet, refusing a facet the format does not allow
+     * ({@code spec/metamodel-definitions.md}, "The reference facet"; the JSON schema states the
+     * same rules). Mirrors the TS {@code toReferenceFacet} and the C# {@code ToReferenceFacet}.
+     */
+    private static ReferenceFacet toReferenceFacet(JsonElement el, String valueType, String where) {
+        if (el == null || !el.isJsonObject()) throw invalidFacet(where, "ref must be an object");
+        JsonObject r = el.getAsJsonObject();
+        for (String key : r.keySet()) {
+            if (!FACET_KEYS.contains(key)) throw invalidFacet(where, "unknown key \"" + key + "\"");
+        }
+        if (!STRING_VALUE_TYPE.equals(valueType)) {
+            throw invalidFacet(where, "only a string attr may be a reference (this one is \"" + valueType + "\")");
+        }
+        JsonElement tt = r.get("targetType");
+        String targetType = isString(tt) ? tt.getAsString() : null;
+        if (targetType == null || targetType.isEmpty() || WILDCARD.equals(targetType)) {
+            throw invalidFacet(where, "targetType must name one type, never \"*\"");
+        }
+        List<String> targetSubTypes = null;
+        if (r.has("targetSubTypes")) {
+            JsonElement ts = r.get("targetSubTypes");
+            if (!ts.isJsonArray()) throw invalidFacet(where, SUB_TYPES_RULE);
+            targetSubTypes = new ArrayList<>();
+            for (JsonElement s : ts.getAsJsonArray()) {
+                String sub = isString(s) ? s.getAsString() : null;
+                if (sub == null || sub.isEmpty() || WILDCARD.equals(sub) || targetSubTypes.contains(sub)) {
+                    throw invalidFacet(where, SUB_TYPES_RULE);
+                }
+                targetSubTypes.add(sub);
+            }
+            if (targetSubTypes.isEmpty()) throw invalidFacet(where, SUB_TYPES_RULE);
+        }
+        Boolean fieldPath = optBool(r, "fieldPath", where);
+        Boolean sameSystem = optBool(r, "sameSystem", where);
+        if (Boolean.TRUE.equals(fieldPath) && Boolean.TRUE.equals(sameSystem)) {
+            throw invalidFacet(where, "fieldPath and sameSystem cannot both be true");
+        }
+        String errorCode = optCode(r, "errorCode", where);
+        String wrongSystemCode = optCode(r, "wrongSystemCode", where);
+        if (Boolean.TRUE.equals(sameSystem) != (wrongSystemCode != null)) {
+            throw invalidFacet(where, "wrongSystemCode is present exactly when sameSystem is true");
+        }
+        return new ReferenceFacet(targetType, targetSubTypes, Boolean.TRUE.equals(fieldPath),
+                Boolean.TRUE.equals(sameSystem), errorCode, wrongSystemCode);
+    }
+
+    private static boolean isString(JsonElement e) {
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString();
+    }
+
+    private static Boolean optBool(JsonObject r, String key, String where) {
+        if (!r.has(key)) return null;
+        JsonElement b = r.get(key);
+        if (b == null || !b.isJsonPrimitive() || !b.getAsJsonPrimitive().isBoolean()) {
+            throw invalidFacet(where, key + " must be a boolean");
+        }
+        return b.getAsBoolean();
+    }
+
+    private static String optCode(JsonObject r, String key, String where) {
+        if (!r.has(key)) return null;
+        JsonElement c = r.get(key);
+        String code = isString(c) ? c.getAsString() : null;
+        if (code == null || !LOADER_CODE.matcher(code).matches()) {
+            throw invalidFacet(where, key + " must be a loader code (ERR_ and upper case)");
+        }
+        return code;
     }
 
     // ------------------------------------------------------------------

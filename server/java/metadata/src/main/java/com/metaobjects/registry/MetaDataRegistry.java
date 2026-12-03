@@ -521,6 +521,10 @@ public class MetaDataRegistry {
             } else {
                 atb.asSingle();
             }
+            // The reference facet (spec/metamodel-definitions.md) rides the requirement.
+            if (a.ref() != null) {
+                builder.attrRef(a.name(), a.ref());
+            }
         }
         // ADR-0062: register() only checks names new to the slot's full requirement set, so
         // a name this slot inherits and the directive re-declares is checked here.
@@ -1055,6 +1059,10 @@ public class MetaDataRegistry {
                     if (attrDoc != null && attrDoc.allowedValues() != null) {
                         rebuilt = rebuilt.withAllowedValues(attrDoc.allowedValues());
                     }
+                    // The reference facet comes from the definition when it states one.
+                    if (attrDoc != null && attrDoc.ref() != null) {
+                        rebuilt = rebuilt.withRef(attrDoc.ref());
+                    }
                 }
                 String key = rebuilt.getName();
                 if (key == null || "*".equals(key)) {
@@ -1103,6 +1111,9 @@ public class MetaDataRegistry {
                     reader.commonAttrDoc(e.getKey());
             if (doc != null && doc.description() != null) {
                 commonAttributes.put(e.getKey(), e.getValue().withDescription(doc.description()));
+            }
+            if (doc != null && doc.ref() != null) {
+                commonAttributes.put(e.getKey(), commonAttributes.get(e.getKey()).withRef(doc.ref()));
             }
         }
 
@@ -1654,6 +1665,11 @@ public class MetaDataRegistry {
             // subtype) so the manifest emits it on every subtype the golden carries.
             if (doc.allowedValues() != null && !doc.allowedValues().equals(req.getAllowedValues())) {
                 rebuilt = rebuilt.withAllowedValues(doc.allowedValues());
+                reqChanged = true;
+            }
+            // The reference facet comes from the definition when it states one.
+            if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
+                rebuilt = rebuilt.withRef(doc.ref());
                 reqChanged = true;
             }
             if (reqChanged) {
