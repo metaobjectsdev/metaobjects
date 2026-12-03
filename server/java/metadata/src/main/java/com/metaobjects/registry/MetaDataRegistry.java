@@ -1148,6 +1148,10 @@ public class MetaDataRegistry {
         // @maxLength on field.boolean) now → ERR_UNKNOWN_ATTR. Types NOT declared in
         // the JSON keep their attrs untouched (no JSON-sourced strict set exists).
         applyStrictAttrScoping(reader);
+
+        // Pass 6 — the reference facets, the same step the core bootstrap runs, so an extension
+        // subtype inherits its ancestor's reference check whatever order Pass 2 re-inherited in.
+        applySpecReferences(reader);
     }
 
     /**
@@ -1631,7 +1635,15 @@ public class MetaDataRegistry {
      * Put the reference facet the spec definitions declare onto each attr requirement, direct
      * and inherited, of every registered type — and nothing else. The core bootstrap runs this
      * so a registry that never goes through {@link #applySpecDescriptions} (the SPI singleton,
-     * {@link #createWithCoreProviders()}) still enforces the core references.
+     * {@link #createWithCoreProviders()}) still enforces the core references, and
+     * {@link #applySpecDescriptions} runs it last so every path ends the same.
+     *
+     * <p>An extension subtype the spec does not declare inherits its parent's definition data,
+     * so an inherited requirement takes the facet of the nearest declared ancestor: a custom
+     * subtype inheriting {@code relationship.base} gets {@code @objectRef}'s
+     * {@code ERR_INVALID_RELATIONSHIP} check, as in the TypeScript reference. The lookup walks
+     * the parent chain rather than trusting the inherited copy, because a subtype an SPI provider
+     * registers during bootstrap took that copy before this pass applied the facet.</p>
      */
     private void applySpecReferences(com.metaobjects.registry.spec.SpecMetamodelReader reader) {
         for (Map.Entry<MetaDataTypeId, TypeDefinition> entry : new ArrayList<>(typeDefinitions.entrySet())) {
@@ -1642,13 +1654,11 @@ public class MetaDataRegistry {
             for (ChildRequirement req : def.getDirectChildRequirements()) {
                 ChildRequirement withRef = withSpecRef(req, id, reader);
                 directChanged |= withRef != req;
-                String key = "*".equals(req.getName())
-                        ? "*:" + req.getExpectedType() + ":" + req.getExpectedSubType() : req.getName();
-                directReqs.put(key, withRef);
+                directReqs.put(directKey(req), withRef);
             }
             Map<String, ChildRequirement> inherited = new LinkedHashMap<>();
             for (Map.Entry<String, ChildRequirement> e : def.getInheritedChildRequirements().entrySet()) {
-                inherited.put(e.getKey(), withSpecRef(e.getValue(), id, reader));
+                inherited.put(e.getKey(), withInheritedSpecRef(e.getValue(), id, def, reader));
             }
             TypeDefinition target = def;
             if (directChanged) {
@@ -1664,6 +1674,24 @@ public class MetaDataRegistry {
             }
             target.populateInheritedRequirements(inherited);
         }
+    }
+
+    /**
+     * As {@link #withSpecRef} for an inherited requirement: a type the spec declares is judged
+     * by its own definition only; an undeclared extension subtype takes the facet of its nearest
+     * declared ancestor.
+     */
+    private ChildRequirement withInheritedSpecRef(ChildRequirement req, MetaDataTypeId id, TypeDefinition def,
+                                                  com.metaobjects.registry.spec.SpecMetamodelReader reader) {
+        MetaDataTypeId owner = id;
+        TypeDefinition current = def;
+        java.util.Set<MetaDataTypeId> seen = new java.util.HashSet<>();
+        while (!reader.isDeclared(owner.type(), owner.subType()) && current != null && current.hasParent()
+                && seen.add(owner)) {
+            owner = new MetaDataTypeId(current.getParentType(), current.getParentSubType());
+            current = typeDefinitions.get(owner);
+        }
+        return withSpecRef(req, owner, reader);
     }
 
     private static ChildRequirement withSpecRef(ChildRequirement req, MetaDataTypeId id,

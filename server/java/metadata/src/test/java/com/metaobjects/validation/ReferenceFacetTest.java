@@ -38,9 +38,10 @@ import static org.junit.Assert.*;
  * resolves {@code System.child} and {@code pkg::System.child}, the lookup is kind-typed, and
  * the registry manifest writes the facet only when an attr has one.
  *
- * <p>No shipped definition file uses the facet yet, so these tests compose a test provider
- * with a small system vocabulary of its own: the types are registered in code, and the
- * reference attributes come from a provider definition read by the spec reader. Mirrors the
+ * <p>Most of these tests compose a test provider with a small system vocabulary of its own:
+ * the types are registered in code, and the reference attributes come from a provider
+ * definition read by the spec reader. The last group checks core's own four references, which
+ * the shipped definition files declare. Mirrors the
  * TS {@code test/reference-facet.test.ts} and the C# {@code ReferenceFacetTests} case for
  * case.</p>
  */
@@ -683,9 +684,128 @@ public class ReferenceFacetTest {
             errors.add(e);
         }
         errors.addAll(loader.getErrors());
-        List<String> found = errors.stream().map(e -> e.getCodeName().orElse("")).distinct().sorted().toList();
-        assertEquals(List.of("ERR_INVALID_REFERENCE", "ERR_INVALID_RELATIONSHIP", "ERR_UNRESOLVED_OBJECT_REF"),
-            found);
+        // One error per offending node, each with its own code: field.object and field.map share
+        // ERR_UNRESOLVED_OBJECT_REF, so a distinct-code check would pass with either facet missing.
+        Map<String, String> expected = Map.of(
+            "shipTo", "ERR_UNRESOLVED_OBJECT_REF",
+            "lines", "ERR_UNRESOLVED_OBJECT_REF",
+            "customerRef", "ERR_INVALID_REFERENCE",
+            "customer", "ERR_INVALID_RELATIONSHIP");
+        assertEquals(errors.stream().map(e -> e.getCodeName().orElse("") + ": " + e.getMessage()).toList().toString(),
+            expected.size(), errors.size());
+        for (Map.Entry<String, String> node : expected.entrySet()) {
+            List<MetaDataException> about = errors.stream()
+                .filter(e -> e.getMessage().contains("\"Order." + node.getKey() + "\""))
+                .toList();
+            assertEquals(node.getKey() + " in " + errors, 1, about.stream()
+                .filter(e -> e.getCodeName().orElse("").equals(node.getValue())).count());
+        }
+    }
+
+    // ---- An extension subtype inherits its core parent's reference check, on every path ----
+
+    /** A custom relationship subtype, as a downstream provider would register one. */
+    public static final class CustomRelationship extends com.metaobjects.relationship.MetaRelationship {
+        public CustomRelationship(String subType, String name) { super(subType, name); }
+        @Override public String getLifecycle() { return "independent"; }
+        @Override public boolean isOwning() { return false; }
+        @Override public boolean isReferencing() { return true; }
+    }
+
+    /** A custom field subtype inheriting field.object. */
+    public static final class CustomObjectField extends com.metaobjects.field.MetaField<Object> {
+        public CustomObjectField(String subType, String name) {
+            super(subType, name, com.metaobjects.DataTypes.OBJECT);
+        }
+    }
+
+    /** Registers relationship.custom (inherits relationship.base) and field.custom (inherits field.object). */
+    static final MetaDataTypeProvider INHERITING = new MetaDataTypeProvider() {
+        @Override public String getProviderId() { return "test-inheriting-core-references"; }
+        @Override public String[] getDependencies() { return new String[]{"relationship-types", "field-types"}; }
+        @Override public String getDescription() { return "Test-only: extension subtypes of core types."; }
+        @Override public void registerTypes(MetaDataRegistry registry) { registerInheriting(registry); }
+    };
+
+    private static void registerInheriting(MetaDataRegistry registry) {
+        registry.registerType(CustomRelationship.class, def -> def
+            .type("relationship").subType("custom").description("A test relationship.")
+            .inheritsFrom("relationship", "base"));
+        registry.registerType(CustomObjectField.class, def -> def
+            .type("field").subType("custom").description("A test object field.")
+            .inheritsFrom("field", "object"));
+    }
+
+    private static final String INHERITING_MODEL = """
+        metadata.root:
+          package: shop
+          children:
+            - object.entity:
+                name: Order
+                children:
+                  - field.long: { name: id }
+                  - field.custom: { name: shipTo, objectRef: Missing }
+                  - identity.primary: { name: pk, fields: [ id ] }
+                  - relationship.custom: { name: customer, objectRef: Missing, cardinality: one }
+            """;
+
+    private static List<String> loadWith(MetaDataRegistry registry) {
+        MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "inheritingCore");
+        loader.setTypeRegistry(registry);
+        loader.init();
+        List<MetaDataException> errors = new ArrayList<>();
+        try {
+            loader.load(List.of(new InMemoryStringSource(INHERITING_MODEL, "order.yaml",
+                MetaDataSource.MetaDataFormat.YAML)));
+        } catch (MetaDataException e) {
+            errors.add(e);
+        }
+        for (MetaDataException e : loader.getErrors()) if (!errors.contains(e)) errors.add(e);
+        return errors.stream().map(e -> e.getCodeName().orElse("") + ": " + e.getMessage()).sorted().toList();
+    }
+
+    private static void assertInheritedChecks(List<String> errors) {
+        assertEquals(errors.toString(), 2, errors.size());
+        assertTrue(errors.toString(), errors.get(0).startsWith("ERR_INVALID_RELATIONSHIP"));
+        assertTrue(errors.toString(), errors.get(1).startsWith("ERR_UNRESOLVED_OBJECT_REF"));
+    }
+
+    @Test
+    public void anExtensionSubtypeRegisteredDuringTheSpiBootstrapInheritsTheCoreReferences() {
+        // The getInstance() bootstrap: an SPI provider registers the extension subtypes while the
+        // providers load, before the reference facets are applied. getInstance() is the process
+        // singleton other tests read, so this runs the same bootstrap on a private registry whose
+        // service registry adds the test provider to the SPI set.
+        com.metaobjects.registry.ServiceRegistry spi = new com.metaobjects.registry.ServiceRegistry() {
+            private final com.metaobjects.registry.ServiceRegistry base =
+                com.metaobjects.registry.ServiceRegistryFactory.getDefault();
+            @Override @SuppressWarnings("unchecked") public <T> java.util.Collection<T> getServices(Class<T> c) {
+                List<T> all = new ArrayList<>(base.getServices(c));
+                if (c == MetaDataTypeProvider.class) all.add((T) INHERITING);
+                return all;
+            }
+            @Override public <T> void registerService(Class<T> c, T s) { base.registerService(c, s); }
+            @Override public <T> boolean unregisterService(Class<T> c, T s) { return base.unregisterService(c, s); }
+            @Override public String getDescription() { return "test SPI with an extension provider"; }
+            @Override public void close() { }
+        };
+        MetaDataRegistry registry = new MetaDataRegistry(spi);
+        registry.validateConsistency(); // runs the same lazy bootstrap getInstance() runs
+        assertTrue(registry.isRegistered("relationship", "custom"));
+        assertInheritedChecks(loadWith(registry));
+    }
+
+    @Test
+    public void anExtensionSubtypeRegisteredOnACoreRegistryInheritsTheCoreReferences() {
+        MetaDataRegistry registry = MetaDataRegistry.createWithCoreProviders();
+        registerInheriting(registry);
+        assertInheritedChecks(loadWith(registry));
+    }
+
+    @Test
+    public void anExtensionSubtypeComposedIntoALoaderRegistryInheritsTheCoreReferences() {
+        assertInheritedChecks(loadWith(RegistryManifest.composeLoaderRegistry(List.of(INHERITING))));
     }
 
     @Test
