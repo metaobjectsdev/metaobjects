@@ -385,8 +385,9 @@ export function storedTablesOf(root: MetaData): StoredTable[] {
 /**
  * The fields a table stores, in column order: the owner's effective fields (a flattened value
  * object contributes one column per member, and no column of its own), then, for a TPH
- * discriminator base, each concrete subtype's further fields. A derived field is never stored.
- * The one definition of "which column holds which field": {@link buildTable} builds its
+ * discriminator base, each concrete subtype's further fields, then the `overridesBase` entries
+ * of subtypes that redeclare a base column (never a column of their own). A derived field is
+ * never stored. The one definition of "which column holds which field": {@link buildTable} builds its
  * columns from it.
  */
 function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNamingStrategy): StoredField[] {
@@ -402,9 +403,10 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
   }
 
   // FR-017 TPH: if this is a discriminator base, fold each concrete subtype's
-  // OWN fields into the single table. A column the base already stores is not
-  // re-emitted; sibling subtypes that declare different field nodes on one column
-  // each get an entry (buildTable builds the column from the first).
+  // OWN fields into the single table. A column the base already stores gets no
+  // new column: a subtype that redeclares it gets an `overridesBase` entry, which
+  // buildTable skips. Sibling subtypes that declare different field nodes on one
+  // subtype column each get an entry (buildTable builds the column from the first).
   // ADR-0039: effective attr — @discriminator may be inherited (deep TPH base).
   if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
     const baseColumns = new Set(out.map((c) => c.column));
