@@ -11,7 +11,8 @@
 //! (an `axum` REST transport over that service), [`client`] (a
 //! typed HTTP client for the REST API the model implies), [`commands`] (command-line commands
 //! over that client) and the prompt tier ([`render_helper`], [`output_parser`],
-//! [`output_prompt`]). [`eject`] copies one into the project to own (ADR-0034), and [`plan`] is
+//! [`output_prompt`]), and [`shared_model`] (the FR-023 artifact a consumer's `meta deps sync`
+//! copies). [`eject`] copies one into the project to own (ADR-0034), and [`plan`] is
 //! the read model they share.
 
 // The shipped generators name the engine by its crate name, never `crate::`, so the one text
@@ -48,6 +49,7 @@ pub mod rules_names;
 pub mod service;
 pub mod service_routes;
 pub mod sha256;
+pub mod shared_model;
 pub mod writer;
 
 pub use agent_docs::AgentDocsGenerator;
@@ -73,6 +75,7 @@ pub use requirements_docs::RequirementsGenerator;
 pub use rules_names::RulesNamesGenerator;
 pub use service::ServiceGenerator;
 pub use service_routes::ServiceRoutesGenerator;
+pub use shared_model::SharedModelGenerator;
 
 /// The generators `cargo meta gen` runs when the project owns none, in the order they run.
 pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
@@ -88,6 +91,7 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(RenderHelperGenerator),
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
+        Box::new(SharedModelGenerator),
         Box::new(MetamodelDocsGenerator),
         Box::new(RequirementsGenerator),
         Box::new(AgentDocsGenerator),

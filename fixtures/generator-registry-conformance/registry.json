@@ -237,7 +237,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
-      "ports": ["typescript", "java", "kotlin", "csharp", "python"]
+      "ports": ["typescript", "java", "kotlin", "csharp", "python", "rust"]
     },
     "form": {
       "concept": "Per-entity React form component over the generated Zod schema.",

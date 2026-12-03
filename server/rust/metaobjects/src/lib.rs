@@ -30,6 +30,7 @@ pub mod rules_names;
 pub mod scope;
 pub mod serializer;
 pub mod sha256;
+pub mod shared_model;
 pub mod source;
 pub mod sources;
 pub mod timing;

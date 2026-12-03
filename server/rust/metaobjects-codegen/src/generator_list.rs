@@ -318,7 +318,7 @@ mod tests {
         let e = check(&s(&["entity", "nope"]), &available).unwrap_err();
         assert!(
             e.contains("\"nope\"")
-                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, metamodel-docs, requirements, agent-docs"),
+                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, shared-model, metamodel-docs, requirements, agent-docs"),
             "{e}"
         );
         let e = check(&s(&["client"]), &available).unwrap_err();

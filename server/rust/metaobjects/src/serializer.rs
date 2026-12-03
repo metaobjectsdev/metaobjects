@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::json::{safe_whole_i64, to_js_pretty};
+use crate::naming::package_of_resolution_key;
 use crate::node::{NodeId, Tree};
 use crate::parser::{
     ATTR_PREFIX, KEY_ABSTRACT, KEY_CHILDREN, KEY_EXTENDS, KEY_IS_ARRAY, KEY_NAME, KEY_PACKAGE,
@@ -48,6 +49,60 @@ pub fn canonical_serialize_effective(tree: &Tree, id: NodeId) -> String {
 /// The canonical form of the subtree at `id`, as a JSON value.
 pub fn to_canonical_value(tree: &Tree, id: NodeId, effective: bool) -> Value {
     wrap(tree, id, effective, None)
+}
+
+/// The FR-023 shared-model artifact form: one canonical-JSON `metadata.root` document with
+/// no root `package`, whose top-level nodes each carry their own explicit `package`, so the
+/// document re-loads to the same resolution keys in every port.
+///
+/// Each node is its own-mode canonical form ([`canonical_serialize`]: the declared layer,
+/// `extends` preserved, attribute keys alphabetized, the FR-016 physical-name rewrite
+/// applied). Top-level nodes are sorted by resolution key; each node's children keep their
+/// authored order. Body key order: name, package, then the canonical rest. Byte-identical
+/// to TypeScript's `serializeSharedDocument`. A node with no package is refused: a shared
+/// document carries only packaged nodes.
+pub fn serialize_shared_document(tree: &Tree, nodes: &[NodeId]) -> Result<String, String> {
+    let mut sorted: Vec<(String, NodeId)> = nodes
+        .iter()
+        .map(|&id| (tree.resolution_key(id), id))
+        .collect();
+    sorted.sort();
+    let mut children = Vec::with_capacity(sorted.len());
+    for (key, id) in sorted {
+        let pkg = package_of_resolution_key(&key);
+        if pkg.is_empty() {
+            return Err(format!(
+                "serializeSharedDocument: {key} has no package; a shared document carries only packaged nodes"
+            ));
+        }
+        let n = tree.node(id);
+        let mut body = body(tree, id, false, None);
+        // The node's own `package` (if it declared one) is replaced by the RESOLVED one: a
+        // node inheriting its file's root package declares none of its own.
+        let mut ordered = Map::new();
+        if let Some(name) = body.shift_remove(KEY_NAME) {
+            ordered.insert(KEY_NAME.into(), name);
+        }
+        body.shift_remove(KEY_PACKAGE);
+        ordered.insert(KEY_PACKAGE.into(), Value::String(pkg.to_string()));
+        ordered.extend(body);
+        let mut wrapped = Map::new();
+        wrapped.insert(
+            format!("{}.{}", n.type_name, n.sub_type),
+            Value::Object(ordered),
+        );
+        children.push(Value::Object(wrapped));
+    }
+    let mut root = Map::new();
+    root.insert(KEY_CHILDREN.into(), Value::Array(children));
+    let mut doc = Map::new();
+    doc.insert(
+        format!("{TYPE_METADATA}.{SUBTYPE_ROOT}"),
+        Value::Object(root),
+    );
+    let mut out = to_js_pretty(&Value::Object(doc));
+    out.push('\n');
+    Ok(out)
 }
 
 fn serialize(tree: &Tree, id: NodeId, effective: bool) -> String {
