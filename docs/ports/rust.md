@@ -612,7 +612,7 @@ too, followed through that crate's own path dependencies and the workspace it in
 `metaobjects` and `metaobjects-codegen` engine crates are left out, because the engine's own hash
 already covers their source; a path dependency on `metaobjects-render` is hashed like any other.
 
-An owned generator need not be a copy. Each shipped generator has a parts trait (`EntityParts`,
+An owned generator need not be a copy. Each code generator that writes crates has a parts trait (`EntityParts`,
 `ClientParts`, `CommandsParts`, `RenderHelperParts`, `OutputParserParts`, `OutputPromptParts`,
 `RulesNamesParts`, `ContractTypesParts`, `RepositoryParts`, `ServiceParts` and `ServiceRoutesParts`)
 with one default method per piece of its output (a crate's manifest, its `lib.rs`, one entity's file,

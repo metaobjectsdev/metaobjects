@@ -251,7 +251,7 @@ Amendment 8). A gate, not a corpus: it has no fixtures of its own, and reads
   and emits what the packaged generator emits (depth). TypeScript:
   `cli/test/eject-contract.test.ts`. C#: `EjectContractTests`. Java: `EjectContractTest` in
   `maven-plugin`. Kotlin: `EjectContractTest` in `codegen-kotlin`. Python:
-  `tests/conformance/test_eject_contract.py`. Rust holds its eleven generators to
+  `tests/conformance/test_eject_contract.py`. Rust holds its generators to
   the same assertions: census, completeness and the reference scan in
   `metaobjects-codegen/tests/generator_registry.rs`, and the ejected-alone build in
   `metaobjects-cli/tests/cli.rs`.
