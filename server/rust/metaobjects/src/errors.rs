@@ -45,6 +45,16 @@ pub const ERR_SOURCE_KIND_UNSUPPORTED: &str = "ERR_SOURCE_KIND_UNSUPPORTED";
 pub const ERR_COLLECTION_NOT_FOUND: &str = "ERR_COLLECTION_NOT_FOUND";
 pub const ERR_COLLECTION_NAME_COLLISION: &str = "ERR_COLLECTION_NAME_COLLISION";
 pub const ERR_UNKNOWN_LIBRARY: &str = "ERR_UNKNOWN_LIBRARY";
+/// A scope pattern (`scope`, `migrate.scope`, `requirements.inherit`) that does not parse.
+pub const ERR_SCOPE_PATTERN_INVALID: &str = "ERR_SCOPE_PATTERN_INVALID";
+/// The committed dependency snapshot and its lock disagree, or one of them is missing.
+pub const ERR_DEPENDENCY_SNAPSHOT_STALE: &str = "ERR_DEPENDENCY_SNAPSHOT_STALE";
+/// A dependency published against a different metamodel major.
+pub const ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE: &str = "ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE";
+/// Two dependencies export the same fully-qualified node.
+pub const ERR_DEPENDENCY_NODE_COLLISION: &str = "ERR_DEPENDENCY_NODE_COLLISION";
+/// A project declares a new top-level node into a package a dependency owns.
+pub const ERR_DEPENDENCY_PACKAGE_NOT_OWNED: &str = "ERR_DEPENDENCY_PACKAGE_NOT_OWNED";
 /// A `template.*` declared only in reference sources.
 pub const ERR_REFERENCE_SOURCE_TEMPLATE: &str = "ERR_REFERENCE_SOURCE_TEMPLATE";
 /// The reference facet's default code for a value that names no node
@@ -89,6 +99,11 @@ pub const ALL_CODES: &[&str] = &[
     ERR_COLLECTION_NOT_FOUND,
     ERR_COLLECTION_NAME_COLLISION,
     ERR_UNKNOWN_LIBRARY,
+    ERR_SCOPE_PATTERN_INVALID,
+    ERR_DEPENDENCY_SNAPSHOT_STALE,
+    ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE,
+    ERR_DEPENDENCY_NODE_COLLISION,
+    ERR_DEPENDENCY_PACKAGE_NOT_OWNED,
     ERR_REFERENCE_SOURCE_TEMPLATE,
     ERR_REF_UNRESOLVED,
     ERR_REF_WRONG_KIND,

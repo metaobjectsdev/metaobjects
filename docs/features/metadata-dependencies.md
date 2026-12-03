@@ -218,8 +218,8 @@ owned packages — with no resolution at all; it just reads
 
 ## Every dependency-aware port loads the committed snapshot, never the live path
 
-Once synced, TypeScript's, Python's and Java's collection resolvers (Kotlin loads through
-Java's; a Spring app's runtime loader reads the same snapshot off the classpath) load dependency artifacts from the committed
+Once synced, TypeScript's, Python's, Java's, C#'s and Rust's collection resolvers (Kotlin loads
+through Java's; a Spring app's runtime loader reads the same snapshot off the classpath) load dependency artifacts from the committed
 snapshot **first**, then your own project files, offline, with no transport
 involved. At load time it checks the snapshot against the lock and refuses
 (`ERR_DEPENDENCY_SNAPSHOT_STALE`) when they disagree — a missing lock for a declared
@@ -356,7 +356,8 @@ So `scope.include` narrows a Python project's *own* codegen output not at all �
 only ever widens which imported package is let back in. **Java and Kotlin follow Python**
 (`DependencySet.inScope`, read by `GeneratorUtil`'s selection points and `RestSurfaceGate`):
 the import-exclusion conjunct only, because those generators have never scoped the project's
-own objects either. Do not read the TypeScript formula above as describing every port.
+own objects either. **Rust follows Python too** (`Collection::in_scope`, read by `cargo meta`'s
+project load). Do not read the TypeScript formula above as describing every port.
 
 `migrate`, `verify --db`, and offline generate compose the schema-side twin, which
 also removes an excluded import from the *expected* schema before drift is computed
@@ -408,7 +409,8 @@ with its model: an overlay of one resolves, and `meta verify` can see it. By def
 stay the **publisher's** ledger, not yours. The requirement gate does not check, count,
 summarise or lint them, the `requirement-tests` generator writes no test for them, and the
 requirements pages (`requirementsFile()`'s `requirements.toon`, the agent docs' `agent/requirements.md`, an entity page's
-"Required by") do not list them.
+"Required by") do not list them. (Rust has no requirement gate or `requirement-tests`
+generator yet, and its pages do not apply the ledger: [Rust port](../ports/rust.md).)
 That is the same default as an imported entity's code generation, for the same reason:
 you did not declare them.
 
@@ -844,6 +846,8 @@ but **not** built yet — do not assume any of the following exists:
   ports' check resolves `path` only; any other dependency reports `unresolved` and names the Node
   `meta deps check`, because resolving it needs the consumer's installed packages or local package
   caches (a check that cannot check must not pass).
+- **A Rust check.** The Rust port loads committed snapshots, but `cargo meta verify --deps`
+  exits 2; run the Node `meta deps check`.
 
 ## Verified by
 
@@ -851,24 +855,14 @@ but **not** built yet — do not assume any of the following exists:
   cases. 36 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
   committed snapshot with nothing installed), the exhaustive `imported`/`inScope`/`inMigrateScope` sets,
   overlay/extends/reference behavior against a synced snapshot, and every load- and
-  resolution-time error above, run by TypeScript (the reference implementation),
-  Python and Java (Kotlin loads through the Java loader and Maven plugin, so it inherits the
-  corpus run and adds a codegen test that an imported entity emits nothing). 11 pin the upstream
-  check (`current`, `drifted`, `unresolved`), run by TypeScript, Java (Kotlin through the same
-  `metaobjects:verify` goal), Python (`metaobjects deps check`, `verify --deps`) and C#
-  (`dotnet meta verify --deps`).
+  resolution-time error above. 11 pin the upstream check (`current`, `drifted`, `unresolved`).
   Four artifacts under `fixtures/dependency-conformance/artifacts/` are
   pinned by sha256 in the README so the corpus itself can never silently drift.
-  Python's runner asserts all 36 resolution cases identically to TypeScript's, with no
-  exemptions — the two overlay cases that need a view child as incidental content
-  use `view.currency` (the one concrete `view.*` subtype registered cross-port,
-  per `fixtures/registry-conformance/expected-registry.json`), not `view.text`,
-  so they exercise the full imported/selected/governed assertions like every
-  other case. Seven resolution cases also pin the ledger (`expectLedger`, `expectCoverageMeasured`):
-  which requirements are the project's own and whether coverage is measured, asserted in
-  TypeScript, Python, Java and C# through each port's requirement gate and through its
-  `requirement-tests` identities walk, and in TypeScript through the rows the requirements
-  pages list (only the TypeScript runner checks those rows). `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
+  Seven resolution cases also pin the ledger (`expectLedger`, `expectCoverageMeasured`):
+  which requirements are the project's own and whether coverage is measured. Which ports run
+  which arm, and how each asserts the ledger:
+  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-47-cases--32-transport-cases).
+  `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
   themselves (32 cases: packages laid out under a temp `node_modules`, on a temp
   Python import path, as a jar in a temp local Maven repository and as a package in a temp NuGet
   cache, the directory each resolves to, the exact lock `sync` writes, and
