@@ -10,6 +10,36 @@ here.**
 
 ## [Unreleased]
 
+- **`meta verify --uuid-values` lists the stored uuids that 1.3.0's write check refuses.** It is
+  a read-only check to run before upgrading. With `--db <url>` (SQLite, libSQL or Postgres), or with
+  `--dialect d1 [--d1 <binding>] [--remote]`, it reads every place the model types `field.uuid`, in
+  every table the model stores rows in, `@unmanaged` tables and tables outside `migrate.scope`
+  included: keys, foreign keys, each element of an `isArray` list (a JSON `null` element counts as
+  not canonical), and inside a value object stored as JSON each `field.uuid` member, through nested
+  value objects, lists of value objects and the values of a `field.map` of value objects. A
+  flattened value object's members are read in their own columns, and a member that is itself an
+  object or a map is read inside its JSON column. Which column holds which field comes from the same
+  code `meta migrate` lays out its columns with, so a TPH subtype's flattened value object is read in
+  the one JSON column migrate gives it. TPH sibling subtypes that declare different fields on one
+  column are each read, in the rows whose discriminator names a subtype declaring that field, so a
+  `field.string` sibling's values are not reported; a subtype that redeclares a base field is read
+  the same way, its field in its own rows and the base's field in every other row. Each place is named by its column and JSON path
+  (`claims.meta $.memberId`); for each one holding values that are not canonical 8-4-4-4-12 uuids,
+  such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and it exits 1 when it
+  finds any. A native Postgres `uuid` or `uuid[]` column is reported as native: the database
+  already stores only canonical uuids, so there is nothing to scan.
+  Every place ends as scanned, native, missing (the table or column is not in this database) or
+  unreadable (the read failed, the column type cannot hold the value, the stored text is not JSON,
+  or a value object that holds a `field.uuid` contains itself), and the check passes only when
+  every place was read: any missing or unreadable place makes the run incomplete, names the place
+  and its reason, and exits 1.
+  It does not read a `field.map @valueType: uuid` or an object with no `@objectRef` (the write check
+  does not check either as a uuid), or views. The SQLite and D1 queries stay inside D1's limits
+  (a GLOB pattern of 50 bytes, one JSON path per run of member keys). The check never writes. A
+  `--db` file inside wrangler's local D1 state gets the same warning as the schema gate. With
+  `--uuid-values`, `--db` is used for this check only, not for the schema gate, and `--format json`
+  carries one row per place in `uuidValues[]`. It is in the Node CLI only, like the other checks that
+  read a live database. See `docs/features/migrations-and-drift.md`, "`meta verify --uuid-values`".
 - **C# and Rust render dotted names, a list's `length` and `0` as TypeScript does.** C# resolves a
   dotted name whole against each context, innermost outward, so a context holding only the first
   segment no longer hides an outer match (`render-shadowed-dotted-prefix`). The Rust
@@ -371,7 +401,9 @@ there is described in full here. This list is where to start.
   201 or 200. Check seed scripts, fixtures, imported rows and hand-inserted ids before you
   upgrade: a row already stored with such an id still reads, and `GET /<plural>/<id>` on SQLite
   still answers it, but no client can write that value again. Rewrite the ids to canonical
-  uuids, or declare the field `field.string` if it was never a uuid.
+  uuids, or declare the field `field.string` if it was never a uuid. Since 1.3.1,
+  `meta verify --uuid-values --db <url>` (or `--dialect d1`) lists those stored values for you,
+  with a count and samples per column, without writing anything.
 - **By hand for owned generators, every port: the code writer refuses text that starts with
   whitespace.** `line`, `open` and `close` (and TypeScript's and Kotlin's `reopen`) throw
   `ERR_WRITER_LEADING_WHITESPACE` when handed indented text, because the writer indents from the

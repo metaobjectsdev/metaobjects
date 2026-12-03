@@ -3974,7 +3974,7 @@ function physicalColumnsOf(field: MetaData): PhysicalColumn[] {
   if (field.subType === FIELD_SUBTYPE_OBJECT && field.attr(FIELD_ATTR_STORAGE) === STORAGE_FLATTENED) {
     const target = refTarget(field, FIELD_ATTR_OBJECT_REF);
     if (target === undefined || !isMetaObject(target)) return [];
-    // Every member, as migrate's flattenObjectField expands it.
+    // Every member, as migrate's storedTablesOf expands it.
     return target.fields().map((member) => ({
       column: resolveFlattenedColumnName(field, member),
       label: `${field.name}.${member.name}`,

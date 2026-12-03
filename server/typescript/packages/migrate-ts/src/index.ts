@@ -8,7 +8,7 @@
 // See docs/specs/2026-05-11-v0.2-sp4-migrate-ts-design.md.
 
 // Pipeline functions
-export { buildExpectedSchema, buildExpectedSchemaWithProvenance, foreignKeyIndexName, uncoveredForeignKeyColumns } from "./expected-schema.js";
+export { buildExpectedSchema, buildExpectedSchemaWithProvenance, foreignKeyIndexName, uncoveredForeignKeyColumns, storedTablesOf, type StoredField, type StoredTable } from "./expected-schema.js";
 export {
   findReferentialActionConflict,
   describeReferentialActionConflict,
@@ -131,7 +131,7 @@ export {
 export type { D1RebuildRefusal } from "./emit/d1-fk-refuse.js";
 
 // D1 introspection
-export { introspectD1, type D1Runner, type IntrospectD1Options } from "./introspect/d1.js";
+export { introspectD1, parseD1Rows, type D1Runner, type IntrospectD1Options } from "./introspect/d1.js";
 
 // Migration-history ledger + ordered transactional apply (postgres/sqlite)
 export {

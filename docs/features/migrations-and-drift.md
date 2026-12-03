@@ -796,6 +796,70 @@ ports reject `--db` (C#, Python, Rust and the Maven goal exit 2 or fail with a p
 TypeScript CLI); the live-DB-schema `metaobjects:verify` goal was removed along with the
 runtime auto-create validator.
 
+### `meta verify --uuid-values` — stored values the uuid write check refuses
+
+```bash
+meta verify --uuid-values --db <url>                  # SQLite, libSQL or Postgres
+meta verify --uuid-values --dialect d1 [--d1 DB] [--remote]
+```
+
+Since 1.3.0 the generated create and update models refuse a `field.uuid` value that is not the
+8-4-4-4-12 hex shape, on every dialect. SQLite and D1 store a uuid as text and accepted any
+string, so a database may already hold ids such as `"mbr1"`: those rows still read, but no
+client can write the value again. Run this check before upgrading. It never writes.
+
+It reads every place the model types `field.uuid`, in every table the model stores rows in.
+That includes `@unmanaged` tables, tables outside `migrate.scope` and tables from an imported
+package, because the write check applies to them and reading changes nothing. Which column holds
+which field comes from the same code `meta migrate` lays out its columns with. Inside a column the
+check follows the nesting the write check validates:
+
+- a `field.uuid` column (keys, foreign keys and every other uuid field);
+- each element of an `isArray` list of uuids. A JSON `null` element counts as not canonical, and so
+  does a stored value that is not a list, because the write check refuses both;
+- each `field.uuid` member of a value object stored as JSON (any `field.object` that is not
+  `@storage: flattened`), through nested value objects and lists of value objects;
+- each value of a `field.map` of value objects;
+- a flattened value object's members: a uuid member is its own column, and a member that is itself
+  an object or a map is read inside its JSON column. A flattened value object declared on a TPH
+  subtype is one JSON column, as migrate stores it;
+- a column that TPH sibling subtypes each declare with a different field: every field is followed,
+  and where only some siblings put a uuid at a place, only the rows whose discriminator names one of
+  those subtypes are read, so a sibling's `field.string` values are not reported. A subtype that
+  redeclares a field its base stores is handled the same way: the subtype's field is read in that
+  subtype's rows and the base's field in every other row, in either direction (a uuid replacing a
+  string, or a string replacing a uuid).
+
+Each place is reported with its column and JSON path, for example `claims.meta $.memberId`,
+`claims.history $[*].tagIds[*]` or `claims.by_region $.*.regionId`, with the count of values that
+are not canonical and up to five of them. An absent or `null` member is not counted. A container of
+the wrong type on the way down (a string where an object should be) holds no uuid and is not
+counted. Not read: a `field.string`, even one declared `@dbColumnType: uuid`, a
+`field.map @valueType: uuid` and a `field.object` with no `@objectRef` (the write check does not
+check any of them as a uuid), and views (their rows live in a table already read).
+
+Every place ends in one status:
+
+| Status | Meaning | Counts as read |
+|---|---|---|
+| scanned | every stored value was read | yes |
+| native | a Postgres `uuid` or `uuid[]` column: the database stores nothing else | yes |
+| missing | the table or the column is not in this database | no |
+| unreadable | the read failed, the column type cannot hold what the model says (a value object in a Postgres column that is not `json`/`jsonb`), the stored SQLite text is not JSON, or a value object that holds a `field.uuid` contains itself (one with no `field.uuid` inside is no place at all) | no |
+
+The check exits 1 when it finds a value that is not canonical. It passes only when every place was
+read: a missing or unreadable place makes the run incomplete, exits 1 and is listed with its reason
+(under `--format json`, in `errors[]`). A model whose tables live in more than one database is
+therefore incomplete against each one, and says which tables it did not find. A `--db` file inside
+wrangler's local D1 state (`.wrangler/state/**/d1/**`) is the local database, so the check warns and
+points to `--uuid-values --dialect d1 --remote` for the deployed one.
+
+Fix what it lists in one of two ways. Either rewrite each value to a canonical uuid, along with
+every foreign key that points at it, or declare the field `field.string` if it never held uuids.
+With `--uuid-values`, the `--db` connection is used for this check only. Run `meta verify --db <url>`
+separately for schema drift. Under `--format json` the findings are in `uuidValues[]`, one row per
+place, with its status and the reason for each place not read. Only the Node CLI has this check, as it has the other checks that read a live database.
+
 ## Generated-vs-runtime: Kotlin startup validator
 
 `KotlinSpringConfigGenerator` emits a `@Configuration` class that re-loads
