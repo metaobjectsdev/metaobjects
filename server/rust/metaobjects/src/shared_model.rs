@@ -127,7 +127,7 @@ pub struct SharedModelInput {
     /// loader's input; an id ending in `.yaml` or `.yml` loads as YAML).
     pub sources: Vec<(String, String)>,
     /// Scope patterns (the `acme::platform::**` grammar of `scope`) of the top-level nodes to
-    /// publish.
+    /// publish. Empty selects every node, as in the other ports.
     pub include: Vec<String>,
     /// Applied after `include`.
     pub exclude: Vec<String>,
@@ -279,14 +279,6 @@ pub fn build_shared_model(
     registry: &TypeRegistry,
 ) -> Result<SharedModel, SharedModelError> {
     let name = &input.name;
-    if input.include.is_empty() {
-        // An empty `include` would select everything under the scope grammar; a publisher
-        // names what it publishes.
-        return Err(refused(
-            Reason::InvalidInput,
-            format!("sharedModel(\"{name}\"): `include` is empty; name the nodes to publish"),
-        ));
-    }
     // Step 1: standalone, strict load with the run's registry.
     let loaded = Loader::new(registry)
         .strict(true)

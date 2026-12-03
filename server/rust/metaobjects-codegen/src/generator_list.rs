@@ -11,7 +11,8 @@
 //! An entry is a generator's name, or `{"name": "...", "options": {...}}` to construct it with
 //! options: they reach the generator through [`crate::Generator::configure`], and a generator
 //! refuses an option it does not take, so a misspelt one fails the run instead of being
-//! ignored. Of the shipped generators only `shared-model` and the docs generators take options.
+//! ignored. Of the shipped generators only `shared-model`, `metamodel-docs`, `agent-docs` and
+//! `docs-site` take options.
 //! The list carries no layer or set settings,
 //! because a layer is only a generator. A project with no such file runs every generator its host
 //! offers but the opt-in ones (the `service-routes` transport, which brings a web framework into
@@ -180,7 +181,7 @@ pub fn check(names: &[String], available: &[&str]) -> Result<(), String> {
 }
 
 /// The opt-in axum transport, the one opt-in generator `cargo meta init --transport` lists.
-const TRANSPORT: &str = "service-routes";
+pub(crate) const TRANSPORT: &str = "service-routes";
 
 /// Every shipped generator's name, in the order a run applies them.
 pub fn shipped_names() -> Vec<&'static str> {

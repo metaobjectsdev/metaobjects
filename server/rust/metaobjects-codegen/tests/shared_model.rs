@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use common::Scratch;
 use metaobjects::manifest::METAMODEL_VERSION;
-use metaobjects_codegen::shared_model::cargo_version;
+use metaobjects_codegen::shared_model::{CargoVersions, PackageVersion, cargo_versions};
 use metaobjects_codegen::{RunOptions, run, shipped_generators};
 
 const CORPUS: &str = "../../../fixtures/shared-model-conformance";
@@ -159,31 +159,174 @@ fn a_project_with_no_list_does_not_publish() {
 }
 
 #[test]
-fn the_package_version_wins_over_the_workspace_one() {
+fn a_manifest_reports_its_package_and_workspace_versions_apart() {
     let text = "[workspace.package]\nversion = \"2.0.0\"\n\n[package]\nname = \"x\"\nversion = \"1.4.0\"\n";
-    assert_eq!(cargo_version(text).as_deref(), Some("1.4.0"));
+    assert_eq!(
+        cargo_versions(text),
+        CargoVersions {
+            package: Some(PackageVersion::Static("1.4.0".into())),
+            workspace: Some("2.0.0".into()),
+        }
+    );
 }
 
 #[test]
-fn an_inherited_version_falls_back_to_the_workspace_table() {
-    let text = "[package]\nversion.workspace = true\n\n[workspace.package]\nversion = '0.3.1'\n";
-    assert_eq!(cargo_version(text).as_deref(), Some("0.3.1"));
+fn both_inheritance_forms_are_reported_as_inheriting() {
+    for line in [
+        "version.workspace = true",
+        "version = { workspace = true }",
+        "version . workspace=true # from the root",
+    ] {
+        let text =
+            format!("[package]\nname = \"m\"\n{line}\n\n[workspace.package]\nversion = '0.3.1'\n");
+        assert_eq!(
+            cargo_versions(&text),
+            CargoVersions {
+                package: Some(PackageVersion::Workspace),
+                workspace: Some("0.3.1".into()),
+            },
+            "{line}"
+        );
+    }
 }
 
 #[test]
 fn a_table_header_with_a_comment_or_inner_spaces_is_read() {
+    for header in ["[package] # main crate", "[ package ]"] {
+        let text = format!("{header}\nversion = \"1.4.0\"\n");
+        assert_eq!(
+            cargo_versions(&text).package,
+            Some(PackageVersion::Static("1.4.0".into())),
+            "{header}"
+        );
+    }
     for header in [
-        "[package] # main crate",
-        "[ package ]",
         "[workspace.package]# shared",
         "[ workspace.package ] # shared",
     ] {
         let text = format!("{header}\nversion = \"1.4.0\"\n");
-        assert_eq!(cargo_version(&text).as_deref(), Some("1.4.0"), "{header}");
+        assert_eq!(
+            cargo_versions(&text).workspace.as_deref(),
+            Some("1.4.0"),
+            "{header}"
+        );
     }
 }
 
 #[test]
 fn a_manifest_with_no_version_has_none() {
-    assert_eq!(cargo_version("[dependencies]\nversion = \"1\"\n"), None);
+    assert_eq!(
+        cargo_versions("[dependencies]\nversion = \"1\"\n"),
+        CargoVersions::default()
+    );
+}
+
+/// A workspace member at `member/` whose `Cargo.toml` inherits its version, under a root that
+/// is both a package (0.1.0) and the workspace (2.0.0), with a `package.json` of its own.
+fn workspace_member(tag: &str, inherit: &str) -> Scratch {
+    let root = Scratch::new(tag);
+    root.write(
+        "Cargo.toml",
+        "[package]\nname = \"root\"\nversion = \"0.1.0\"\n\n[workspace]\nmembers = [\"member\"]\n\n[workspace.package]\nversion = \"2.0.0\"\n",
+    );
+    root.write(
+        "member/Cargo.toml",
+        &format!("[package]\nname = \"member\"\n{inherit}\n"),
+    );
+    root.write("member/package.json", r#"{ "version": "9.9.9" }"#);
+    root.write(
+        "member/.metaobjects/config.json",
+        r#"{ "schema_version": 1 }"#,
+    );
+    root.write(
+        "member/metaobjects/meta.base.json",
+        &corpus("source/meta.base.json"),
+    );
+    root.write(
+        "member/metaobjects.config.json",
+        r#"{ "generators": [{ "name": "shared-model", "options": {
+            "name": "acme-common", "include": ["acme::common::**"] } }] }"#,
+    );
+    root
+}
+
+#[test]
+fn a_member_that_inherits_its_version_publishes_the_workspace_one() {
+    for (tag, inherit) in [
+        ("shared-model-ws-dotted", "version.workspace = true"),
+        ("shared-model-ws-inline", "version = { workspace = true }"),
+    ] {
+        let root = workspace_member(tag, inherit);
+        let mut opts = RunOptions::new(root.path().join("member"));
+        opts.out_dir = PathBuf::from("generated");
+        run(&opts, &shipped_generators()).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_str(&root.read("member/generated/metaobjects.pkg.json")).unwrap();
+        assert_eq!(manifest["version"], "2.0.0", "{inherit}");
+    }
+}
+
+const OWN_LAYER_BEFORE: &str = r#"{ "metadata.root": { "package": "acme::common", "children": [
+  { "object.value": { "name": "Address", "children": [
+    { "field.string": { "name": "city", "@maxLength": 40 } },
+    { "field.string": { "name": "town", "extends": "Address.city", "@maxLength": 40 } }
+  ] } }
+] } }
+"#;
+
+const OWN_LAYER_AFTER: &str = r#"{ "metadata.root": { "package": "acme::common", "children": [
+  { "object.value": { "name": "Address", "children": [
+    { "field.string": { "name": "city", "@maxLength": 40 } },
+    { "field.string": { "name": "town", "extends": "Address.city" } }
+  ] } }
+] } }
+"#;
+
+const OWN_LAYER_LIST: &str = r#"{ "generators": [{ "name": "shared-model", "options": {
+    "name": "acme-common", "include": ["acme::common::**"], "version": "1.0.0" } }] }"#;
+
+fn own_layer_project(tag: &str, meta: &str) -> Scratch {
+    Scratch::project(
+        tag,
+        &[
+            ("metaobjects/meta.common.json", meta),
+            ("metaobjects.config.json", OWN_LAYER_LIST),
+        ],
+    )
+}
+
+#[test]
+fn an_edit_to_only_the_own_layer_republishes() {
+    let p = own_layer_project("shared-model-own-layer", OWN_LAYER_BEFORE);
+    gen_into(&p).unwrap();
+    let before = p.read("generated/acme-common.metaobjects.json");
+    p.write("metaobjects/meta.common.json", OWN_LAYER_AFTER);
+    gen_into(&p).unwrap();
+
+    let fresh = own_layer_project("shared-model-own-layer-fresh", OWN_LAYER_AFTER);
+    gen_into(&fresh).unwrap();
+    let expected = fresh.read("generated/acme-common.metaobjects.json");
+    assert_ne!(before, expected);
+    assert_eq!(p.read("generated/acme-common.metaobjects.json"), expected);
+    assert_eq!(
+        p.read("generated/metaobjects.pkg.json"),
+        fresh.read("generated/metaobjects.pkg.json")
+    );
+}
+
+#[test]
+fn naming_an_opt_in_generator_with_no_list_points_at_the_scaffold_only_for_the_transport() {
+    let p = publisher("shared-model-flag-no-list", "{}");
+    std::fs::remove_file(p.path().join("metaobjects.config.json")).unwrap();
+    let flagged = |name: &str| {
+        let mut opts = RunOptions::new(p.path());
+        opts.out_dir = PathBuf::from("generated");
+        opts.generators = Some(vec![name.to_string()]);
+        format!("{:?}", run(&opts, &shipped_generators()).unwrap_err())
+    };
+    let shared = flagged("shared-model");
+    assert!(shared.contains("is opt-in"), "{shared}");
+    assert!(!shared.contains("init --transport"), "{shared}");
+    let transport = flagged("service-routes");
+    assert!(transport.contains("init --transport"), "{transport}");
 }

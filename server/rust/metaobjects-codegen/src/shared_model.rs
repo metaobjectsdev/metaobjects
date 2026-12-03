@@ -27,6 +27,8 @@
 //!   never one).
 //! - `version`: the published version. Default: the nearest `Cargo.toml` `[package]` (or
 //!   `[workspace.package]`) version, or `package.json` version, at or above the project root.
+//!   A `[package]` that inherits its version (`version.workspace = true`) publishes the nearest
+//!   `[workspace.package]` version.
 //!
 //! The files load on their own, as a consumer loads the artifact, so a file that extends a
 //! shipped library's node cannot be among them: name the files that stand alone in `files`. A
@@ -35,6 +37,8 @@
 
 use std::path::{Path, PathBuf};
 
+use metaobjects::collection::Collection;
+use metaobjects::node::{NodeId, Tree};
 use metaobjects::providers::default_registry;
 use metaobjects::shared_model::{SharedModelInput, build_shared_model, render_shared_model_files};
 use metaobjects_codegen::generator::{
@@ -161,71 +165,124 @@ impl Generator for SharedModelGenerator {
     }
 }
 
-/// A static `version = "..."` in the `[package]` (or `[workspace.package]`) table of a
-/// `Cargo.toml`, or `None` (no such table, or `version.workspace = true`). `[package]` wins.
-pub fn cargo_version(text: &str) -> Option<String> {
-    let mut in_table = false;
-    let mut found: Option<(u8, String)> = None;
-    let mut rank = 0u8;
+/// The version the `[package]` table of a `Cargo.toml` declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PackageVersion {
+    /// `version = "..."`.
+    Static(String),
+    /// `version.workspace = true` or `version = { workspace = true }`: the version is the
+    /// workspace's `[workspace.package]` one.
+    Workspace,
+}
+
+/// The versions one `Cargo.toml` declares: its `[package]` version and its
+/// `[workspace.package]` version, each `None` when absent.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CargoVersions {
+    pub package: Option<PackageVersion>,
+    pub workspace: Option<String>,
+}
+
+fn quoted(value: &str) -> Option<&str> {
+    value
+        .strip_prefix('"')
+        .and_then(|v| v.split('"').next())
+        .or_else(|| value.strip_prefix('\'').and_then(|v| v.split('\'').next()))
+}
+
+fn inherits_workspace(value: &str) -> bool {
+    value
+        .strip_prefix('{')
+        .and_then(|v| v.split('}').next())
+        .is_some_and(|inline| {
+            inline.split(',').any(|pair| {
+                pair.split_once('=')
+                    .is_some_and(|(k, v)| k.trim() == "workspace" && v.trim() == "true")
+            })
+        })
+}
+
+/// The `[package]` and `[workspace.package]` versions of a `Cargo.toml`'s text.
+pub fn cargo_versions(text: &str) -> CargoVersions {
+    let mut versions = CargoVersions::default();
+    let mut in_package = false;
+    let mut in_workspace = false;
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
             let header = line.split('#').next().unwrap_or(line).trim_end();
-            let table = header.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
-            rank = match table.map(str::trim) {
-                Some("package") => 2,
-                Some("workspace.package") => 1,
-                _ => 0,
-            };
-            in_table = rank > 0;
-            continue;
-        }
-        if !in_table {
+            let table = header
+                .strip_prefix('[')
+                .and_then(|h| h.strip_suffix(']'))
+                .map(str::trim);
+            in_package = table == Some("package");
+            in_workspace = table == Some("workspace.package");
             continue;
         }
         let Some(rest) = line.strip_prefix("version") else {
             continue;
         };
-        let Some(value) = rest.trim_start().strip_prefix('=') else {
+        let rest = rest.trim_start();
+        if let Some(dotted) = rest.strip_prefix('.') {
+            let inherits = dotted
+                .trim_start()
+                .strip_prefix("workspace")
+                .and_then(|v| v.trim_start().strip_prefix('='))
+                .is_some_and(|v| v.split('#').next().unwrap_or(v).trim() == "true");
+            if in_package && inherits {
+                versions.package = Some(PackageVersion::Workspace);
+            }
+            continue;
+        }
+        let Some(value) = rest.strip_prefix('=').map(str::trim) else {
             continue;
         };
-        let value = value.trim();
-        let quoted = value
-            .strip_prefix('"')
-            .and_then(|v| v.split('"').next())
-            .or_else(|| value.strip_prefix('\'').and_then(|v| v.split('\'').next()));
-        if let Some(v) = quoted
-            && found.as_ref().is_none_or(|(r, _)| *r < rank)
-        {
-            found = Some((rank, v.to_string()));
+        if in_package {
+            if let Some(v) = quoted(value) {
+                versions.package = Some(PackageVersion::Static(v.to_string()));
+            } else if inherits_workspace(value) {
+                versions.package = Some(PackageVersion::Workspace);
+            }
+        } else if in_workspace && let Some(v) = quoted(value) {
+            versions.workspace = Some(v.to_string());
         }
     }
-    found.map(|(_, v)| v)
+    versions
 }
 
-/// `(version, file it came from)` for the nearest `Cargo.toml` or `package.json` version
-/// walking up from `start`; `None` when there is none.
-fn nearest_version(start: &Path) -> Option<(String, PathBuf)> {
+/// The nearest version walking up from `start`: a `Cargo.toml` `[package]` version, then its
+/// `[workspace.package]` version, then a `package.json` version, per directory. A `[package]`
+/// that inherits its version takes the nearest `[workspace.package]` version at or above it
+/// and nothing else. `None` when there is none.
+fn nearest_version(start: &Path) -> Option<String> {
+    let mut inherits = false;
     for dir in start.ancestors() {
-        let cargo = dir.join(CARGO_MANIFEST);
-        if let Some(v) = std::fs::read_to_string(&cargo)
-            .ok()
-            .as_deref()
-            .and_then(cargo_version)
-        {
-            return Some((v, cargo));
+        let cargo = std::fs::read_to_string(dir.join(CARGO_MANIFEST))
+            .map(|t| cargo_versions(&t))
+            .unwrap_or_default();
+        if !inherits {
+            match cargo.package {
+                Some(PackageVersion::Static(v)) => return Some(v),
+                Some(PackageVersion::Workspace) => inherits = true,
+                None => {}
+            }
         }
-        let package = dir.join(PACKAGE_JSON);
-        if let Some(v) = std::fs::read_to_string(&package)
+        if cargo.workspace.is_some() {
+            return cargo.workspace;
+        }
+        if inherits {
+            continue;
+        }
+        let package = std::fs::read_to_string(dir.join(PACKAGE_JSON))
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|j| {
                 j.get(OPTION_VERSION)
                     .and_then(Value::as_str)
                     .map(str::to_string)
-            })
-        {
-            return Some((v, package));
+            });
+        if package.is_some() {
+            return package;
         }
     }
     None
@@ -264,10 +321,10 @@ impl Generator for ConfiguredSharedModel {
         self.version.is_some()
     }
 
-    /// The configured `files`, project-relative. The project's own files (the default) are
-    /// the model's inputs already.
-    fn extra_inputs(&self) -> Vec<String> {
-        self.files.clone().unwrap_or_default()
+    /// The files the artifact is serialized from, whose own layer the model's effective form
+    /// does not carry.
+    fn model_inputs(&self, _tree: &Tree, _root: NodeId, collection: &Collection) -> Vec<PathBuf> {
+        self.files(&collection.config_dir, &collection.own_files)
     }
 
     fn generate(&self, ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenError> {
@@ -307,7 +364,7 @@ impl Generator for ConfiguredSharedModel {
         // published says so before a missing version does.
         let version = match &self.version {
             Some(v) => v.clone(),
-            None => nearest_version(project_root).map(|(v, _)| v).ok_or_else(|| {
+            None => nearest_version(project_root).ok_or_else(|| {
                 fail(format!(
                     "{NAME}(\"{}\"): no version available; pass option \"{OPTION_VERSION}\", or run \
                      in a project with a {CARGO_MANIFEST} or {PACKAGE_JSON} version at or above the \

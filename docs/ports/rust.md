@@ -83,7 +83,7 @@ one, and no eject is needed:
 The file takes that one key: a layer is only a generator, so there are no layer settings. An entry is a
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
-naming the options it takes). Of the shipped generators only the docs generators and `shared-model` take options
+naming the options it takes). Of the shipped generators only `shared-model`, `metamodel-docs`, `agent-docs` and `docs-site` take options
 (`metamodel-docs` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer);
 `shared-model` the six in [its section](#shared-model-publishing-a-shared-model)), so
 any other option fails the run, also a run `--generators` narrows to other generators. A project with
@@ -528,12 +528,14 @@ nodes to publish) are required. `exclude` applies after `include`; `requirements
 the selected `requirement.*` nodes; `files` names which of the project's own metadata files may
 contribute, relative to the project root (default: all of them); `version` is the published version,
 by default the nearest `Cargo.toml` `[package]` (or `[workspace.package]`) or `package.json` version at
-or above the project root. `template.*` nodes are never published. The files load on their own, as a
+or above the project root; a `[package]` that inherits its version (`version.workspace = true` or
+`version = { workspace = true }`) publishes the nearest `[workspace.package]` version and nothing else. `template.*` nodes are never published. The files load on their own, as a
 consumer loads the artifact, and a selection that is empty, not closed over `extends`, reference
 attributes and requirement claims, or that needs vocabulary the core providers do not register is
 refused with the reason (`ERR_SHARED_MODEL`, naming each `referrer -> target` pair), and nothing is
-written. A run that infers its version is never skipped, because the manifest it reads can lie
-outside the project.
+written. The bytes of the files it reads are part of the skip key, since the artifact is serialized
+from what each file declares, not from the effective model. A run that infers its version is never
+skipped, because the manifest it reads can lie outside the project.
 
 The bytes are every port's: the selection, the closure check and both files come from
 `metaobjects::shared_model` (`build_shared_model`, `render_shared_model_files`), held to
