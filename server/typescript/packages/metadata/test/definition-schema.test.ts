@@ -62,15 +62,35 @@ describe("definition schema — the existing definition files", () => {
     });
   }
 
-  test("no existing definition file uses the reference facet yet", () => {
+  test("the core definition files declare exactly the four core references, each with its existing code", () => {
+    // spec/metamodel-definitions.md, "Existing references keep their codes": the four
+    // references core once declared in code live in the definition files, and no other
+    // core attribute is a reference yet.
+    const found: string[] = [];
     for (const file of definitionFiles) {
       const doc = JSON.parse(readFileSync(join(specDir, file), "utf-8")) as {
-        types?: { children?: object[] }[];
-        extends?: { children?: object[] }[];
+        types?: { type: string; subType: string; children?: { name?: string; ref?: unknown }[] }[];
+        extends?: { type: string; subType?: string; children?: { name?: string; ref?: unknown }[] }[];
       };
-      const children = [...(doc.types ?? []), ...(doc.extends ?? [])].flatMap((t) => t.children ?? []);
-      expect(children.filter((c) => "ref" in c)).toEqual([]);
+      for (const t of [...(doc.types ?? []), ...(doc.extends ?? [])]) {
+        for (const c of t.children ?? []) {
+          if (c.ref !== undefined) found.push(`${t.type}.${t.subType ?? "*"} @${c.name} ${JSON.stringify(c.ref)}`);
+        }
+      }
     }
+    const relationship = JSON.stringify({ targetType: "object", errorCode: "ERR_INVALID_RELATIONSHIP" });
+    const objectRef = JSON.stringify({ targetType: "object", errorCode: "ERR_UNRESOLVED_OBJECT_REF" });
+    expect(found.sort()).toEqual(
+      [
+        `field.map @objectRef ${objectRef}`,
+        `field.object @objectRef ${objectRef}`,
+        `identity.reference @references ${JSON.stringify({ targetType: "object", fieldPath: true, errorCode: "ERR_INVALID_REFERENCE" })}`,
+        `relationship.aggregation @objectRef ${relationship}`,
+        `relationship.association @objectRef ${relationship}`,
+        `relationship.base @objectRef ${relationship}`,
+        `relationship.composition @objectRef ${relationship}`,
+      ].sort(),
+    );
   });
 });
 

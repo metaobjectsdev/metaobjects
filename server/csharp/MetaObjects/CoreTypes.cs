@@ -557,42 +557,10 @@ public static class CoreTypes
                     RelationshipSchema.RelationshipAttrs.ToList()));
         }
 
-        // Declare the core cross-references ON their TypeDefinitions — the loader's
-        // registry-derived validation resolves them (a dangling target fails the load).
-        // Mirrors the TS/Java realization (config-on-the-type).
-        foreach (string subType in RELATIONSHIP_SUBTYPES)
-        {
-            var rdef = registry.Find(TYPE_RELATIONSHIP, subType);
-            if (rdef is not null)
-            {
-                rdef.References = [new MetaObjects.Validation.ReferenceDescriptor(
-                    RELATIONSHIP_ATTR_OBJECT_REF,
-                    new MetaObjects.Validation.ReferenceFacet(TYPE_OBJECT, ErrorCode: "ERR_INVALID_RELATIONSHIP"))];
-            }
-        }
-        var idRefDef = registry.Find(TYPE_IDENTITY, IDENTITY_SUBTYPE_REFERENCE);
-        if (idRefDef is not null)
-        {
-            idRefDef.References = [new MetaObjects.Validation.ReferenceDescriptor(
-                IDENTITY_REFERENCE_ATTR_REFERENCES,
-                new MetaObjects.Validation.ReferenceFacet(TYPE_OBJECT, FieldPath: true, ErrorCode: "ERR_INVALID_REFERENCE"))];
-        }
-
-        // ADR-0042 — a field.object / field.map @objectRef must resolve (a dangling target
-        // fails the load, closing the gap that surfaced downstream as a misleading runtime
-        // error; #191). The required-attr pass owns absence (ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF);
-        // this descriptor fires only when @objectRef is PRESENT but resolves to nothing →
-        // ERR_UNRESOLVED_OBJECT_REF. Mirrors the TS core-types.ts registration.
-        foreach (string subType in new[] { FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP })
-        {
-            var fdef = registry.Find(TYPE_FIELD, subType);
-            if (fdef is not null)
-            {
-                fdef.References = [new MetaObjects.Validation.ReferenceDescriptor(
-                    FIELD_ATTR_OBJECT_REF,
-                    new MetaObjects.Validation.ReferenceFacet(TYPE_OBJECT, ErrorCode: "ERR_UNRESOLVED_OBJECT_REF"))];
-            }
-        }
+        // The core cross-references (relationship.* @objectRef, identity.reference
+        // @references, field.object / field.map @objectRef) are reference facets in their
+        // spec/metamodel definition files, each naming its existing code
+        // (spec/metamodel-definitions.md, "Existing references keep their codes").
 
         // index — 1 subtype (lookup). Non-unique lookup indexes for query-performance.
         // Distinct from identity.secondary (which enforces uniqueness). A single

@@ -79,7 +79,7 @@ import {
 } from "./shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "./shared/structural.js";
 import { OBJECT_SUBTYPES, OBJECT_SUBTYPE_ENTITY } from "./core/object/object-constants.js";
-import { FIELD_SUBTYPES, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP, FIELD_ATTR_OBJECT_REF } from "./core/field/field-constants.js";
+import { FIELD_SUBTYPES } from "./core/field/field-constants.js";
 import { ATTR_SUBTYPES } from "./core/attr/attr-constants.js";
 import {
   VALIDATOR_SUBTYPES,
@@ -95,9 +95,8 @@ import {
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_SUBTYPE_SECONDARY,
   IDENTITY_SUBTYPE_REFERENCE,
-  IDENTITY_REFERENCE_ATTR_REFERENCES,
 } from "./core/identity/identity-constants.js";
-import { RELATIONSHIP_SUBTYPES, RELATIONSHIP_ATTR_OBJECT_REF } from "./core/relationship/relationship-constants.js";
+import { RELATIONSHIP_SUBTYPES } from "./core/relationship/relationship-constants.js";
 import { LAYOUT_SUBTYPES } from "./presentation/layout/layout-constants.js";
 import { SOURCE_SUBTYPES } from "./persistence/source/source-constants.js";
 import {
@@ -495,42 +494,10 @@ function registerCoreTypeDefs(registry: TypeRegistry): void {
     registry.register(indexDef);
   }
 
-  // Declare the core cross-references ON their TypeDefinitions, so the loader's
-  // registry-derived validation resolves them generically (a dangling target fails the
-  // load). Set on the concrete subtypes the parser produces. (Production moves these into
-  // the embedded spec/metamodel JSON once every port's spec reader carries the field.)
-  for (const subType of RELATIONSHIP_SUBTYPES) {
-    const def = registry.find(TYPE_RELATIONSHIP, subType);
-    if (def) {
-      def.references = [
-        { attr: RELATIONSHIP_ATTR_OBJECT_REF, targetType: TYPE_OBJECT, errorCode: "ERR_INVALID_RELATIONSHIP" },
-      ];
-    }
-  }
-  const idRefDef = registry.find(TYPE_IDENTITY, IDENTITY_SUBTYPE_REFERENCE);
-  if (idRefDef) {
-    idRefDef.references = [
-      {
-        attr: IDENTITY_REFERENCE_ATTR_REFERENCES,
-        targetType: TYPE_OBJECT,
-        fieldPath: true,
-        errorCode: "ERR_INVALID_REFERENCE",
-      },
-    ];
-  }
-  // ADR-0042 — a field.object / field.map @objectRef must resolve (a dangling
-  // target fails the load, closing the gap that surfaced downstream as a
-  // misleading ERR_VAR_NOT_ON_PAYLOAD; #191). The required-attr pass owns
-  // absence (ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF); this descriptor fires only
-  // when @objectRef is present but resolves to nothing → ERR_UNRESOLVED_OBJECT_REF.
-  for (const subType of [FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP]) {
-    const def = registry.find(TYPE_FIELD, subType);
-    if (def) {
-      def.references = [
-        { attr: FIELD_ATTR_OBJECT_REF, targetType: TYPE_OBJECT, errorCode: "ERR_UNRESOLVED_OBJECT_REF" },
-      ];
-    }
-  }
+  // The core cross-references (relationship.* @objectRef, identity.reference
+  // @references, field.object / field.map @objectRef) are declared as reference
+  // facets in their spec/metamodel definition files, each naming its existing code
+  // (spec/metamodel-definitions.md, "Existing references keep their codes").
 
   // Default subTypes for YAML authoring sugar: a bare `metadata:` / `object:`
   // key resolves to these. `metadata` has exactly one subtype (root) so the

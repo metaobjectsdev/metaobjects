@@ -289,15 +289,35 @@ public class ReferenceFacetTest {
         assertEquals(List.of("b", "a"), facet.targetSubTypes());
     }
 
+    /** The seven attributes that carry a facet in the core definitions. Only core's four
+     *  older references carry one (spec/metamodel-definitions.md, "Existing references keep
+     *  their codes"), each naming its existing code. */
+    private static final List<String> CORE_FACETS = List.of(
+        "field.map @objectRef object false ERR_UNRESOLVED_OBJECT_REF",
+        "field.object @objectRef object false ERR_UNRESOLVED_OBJECT_REF",
+        "identity.reference @references object true ERR_INVALID_REFERENCE",
+        "relationship.aggregation @objectRef object false ERR_INVALID_RELATIONSHIP",
+        "relationship.association @objectRef object false ERR_INVALID_RELATIONSHIP",
+        "relationship.base @objectRef object false ERR_INVALID_RELATIONSHIP",
+        "relationship.composition @objectRef object false ERR_INVALID_RELATIONSHIP");
+
     @Test
-    public void noShippedDefinitionFileUsesTheFacetYet() {
+    public void theCoreDefinitionsDeclareExactlyTheFourCoreReferences() {
         MetaDataRegistry registry = RegistryManifest.defaultLoaderRegistry();
+        List<String> found = new java.util.ArrayList<>();
         for (MetaDataTypeId id : registry.getRegisteredTypes()) {
             TypeDefinition def = registry.getTypeDefinition(id.type(), id.subType());
             for (ChildRequirement req : def.getChildRequirements()) {
-                assertNull(id + " @" + req.getName(), req.getRef());
+                ReferenceFacet f = req.getRef();
+                if (f == null) continue;
+                assertNull(f.targetSubTypes());
+                assertFalse(f.sameSystem());
+                found.add(id.type() + "." + id.subType() + " @" + req.getName() + " " + f.targetType()
+                    + " " + f.fieldPath() + " " + f.errorCode());
             }
         }
+        java.util.Collections.sort(found);
+        assertEquals(CORE_FACETS, found);
         for (CommonAttributeDef common : registry.getCommonAttributes()) {
             assertNull(common.name(), common.ref());
         }
@@ -711,7 +731,9 @@ public class ReferenceFacetTest {
     }
 
     @Test
-    public void aRegistryWithNoFacetWritesNoRefKey() {
-        assertFalse(RegistryManifest.emit(RegistryManifest.defaultLoaderRegistry()).contains("\"ref\""));
+    public void anAttributeWithNoFacetWritesNoRefKey() {
+        // One "ref" per facet in the core definitions, and none anywhere else.
+        String manifest = RegistryManifest.emit(RegistryManifest.defaultLoaderRegistry());
+        assertEquals(CORE_FACETS.size(), manifest.split("\"ref\"", -1).length - 1);
     }
 }

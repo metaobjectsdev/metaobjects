@@ -258,10 +258,32 @@ def test_the_reader_carries_a_facet_on_a_types_entry_attr() -> None:
     assert entry.ref.target_sub_types == ("b", "a")
 
 
-def test_no_shipped_definition_file_uses_the_facet_yet() -> None:
+# The seven attributes that carry a facet in the core definitions. Only core's four older
+# references carry one (spec/metamodel-definitions.md, "Existing references keep their codes"),
+# each naming its existing code.
+_CORE_FACETS = sorted(
+    [
+        ("field", "map", "objectRef", False, "ERR_UNRESOLVED_OBJECT_REF"),
+        ("field", "object", "objectRef", False, "ERR_UNRESOLVED_OBJECT_REF"),
+        ("identity", "reference", "references", True, "ERR_INVALID_REFERENCE"),
+        ("relationship", "aggregation", "objectRef", False, "ERR_INVALID_RELATIONSHIP"),
+        ("relationship", "association", "objectRef", False, "ERR_INVALID_RELATIONSHIP"),
+        ("relationship", "base", "objectRef", False, "ERR_INVALID_RELATIONSHIP"),
+        ("relationship", "composition", "objectRef", False, "ERR_INVALID_RELATIONSHIP"),
+    ]
+)
+
+
+def test_the_core_definitions_declare_exactly_the_four_core_references() -> None:
     registry = compose_registry(list(core_providers))
+    found = []
     for definition in registry._defs.values():  # noqa: SLF001 (no public iterator)
-        assert all(a.ref is None for a in definition.attrs), definition.key()
+        for a in definition.attrs:
+            if a.ref is not None:
+                assert a.ref.target_type == "object"
+                assert a.ref.target_sub_types is None and not a.ref.same_system
+                found.append((definition.type, definition.sub_type, a.name, a.ref.field_path, a.ref.error_code))
+    assert sorted(found) == _CORE_FACETS
     assert all(a.ref is None for a in registry.get_common_attrs())
 
 
@@ -664,5 +686,7 @@ def test_the_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_
     )
 
 
-def test_a_registry_with_no_facet_writes_no_ref_key() -> None:
-    assert '"ref"' not in emit_registry_manifest(compose_registry(list(core_providers)))
+def test_an_attribute_with_no_facet_writes_no_ref_key() -> None:
+    # One "ref" per facet in the core definitions, and none anywhere else.
+    manifest = emit_registry_manifest(compose_registry(list(core_providers)))
+    assert manifest.count('"ref"') == len(_CORE_FACETS)
