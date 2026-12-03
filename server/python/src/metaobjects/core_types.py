@@ -1031,6 +1031,7 @@ from .meta.persistence.view_expressions.view_expressions_provider import (  # no
 )
 from .meta.core.reporting.reporting_provider import reporting_provider  # noqa: E402
 from .meta.core.requirement.requirements_provider import requirements_provider  # noqa: E402
+from .meta.core.systems.systems_provider import systems_provider  # noqa: E402
 
 core_providers: list[Provider] = [
     core_provider,
@@ -1048,6 +1049,8 @@ core_providers: list[Provider] = [
     # Reporting (FR-044) and requirements are their own packs too, in the default bundle.
     reporting_provider,
     requirements_provider,
+    # Systems (ADR-0070): organization, system, app, build, resource, role -- appended last.
+    systems_provider,
 ]
 
 # #265 — the ids of the LIBRARY providers above, as a frozen set. Consulted by

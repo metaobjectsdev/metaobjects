@@ -68,8 +68,8 @@ public class ReferenceFacetTest {
               { "type": "app", "subType": "*", "name": "*", "min": 0, "max": null },
               { "type": "resource", "subType": "*", "name": "*", "min": 0, "max": null }
             ] },
-            { "type": "app", "subType": "service", "children": [
-              { "type": "attr", "subType": "string", "name": "runsAs", "min": 0, "max": 1, "description": "Test.",
+            { "type": "app", "subType": "web", "children": [
+              { "type": "attr", "subType": "string", "name": "actsAs", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM" } },
               { "type": "attr", "subType": "string", "name": "calls", "isArray": true, "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "app" } },
@@ -78,7 +78,7 @@ public class ReferenceFacetTest {
             ] },
             { "type": "grant", "subType": "rdb", "children": [
               { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
-                "ref": { "targetType": "resource", "targetSubTypes": ["rdb"], "sameSystem": true,
+                "ref": { "targetType": "resource", "targetSubTypes": ["pg"], "sameSystem": true,
                          "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
             ] },
             { "type": "deployment", "subType": "test", "children": [
@@ -100,12 +100,12 @@ public class ReferenceFacetTest {
         @Override public String[] getDependencies() { return new String[]{"core-types", "attribute-types"}; }
         @Override public String getDescription() { return "Test-only: a small system vocabulary with reference attrs."; }
         @Override public void registerTypes(MetaDataRegistry registry) {
-            type(registry, "system", "software", "app", "role", "resource");
-            type(registry, "app", "service");
-            type(registry, "role", "service", "grant", "resource");
+            type(registry, "system", "test", "app", "role", "resource");
+            type(registry, "app", "web");
+            type(registry, "role", "agent", "grant", "resource");
             type(registry, "grant", "rdb");
-            type(registry, "resource", "rdb");
-            type(registry, "resource", "queue");
+            type(registry, "resource", "pg");
+            type(registry, "resource", "mq");
             type(registry, "deployment", "test");
             registry.applyProviderExtends(SpecMetamodelReader.fromJson(DEFINITION), PROVIDER_ID, Map.of());
         }
@@ -120,8 +120,12 @@ public class ReferenceFacetTest {
     }
 
     private static MetaDataRegistry registry() {
-        return RegistryManifest.composeLoaderRegistry(List.of(PROVIDER));
+        return RegistryManifest.composeLoaderRegistry(List.of(PROVIDER), List.of(SYSTEMS_PROVIDER_ID));
     }
+
+    /** The shipped systems pack registers the same type names as the test vocabulary, so the
+     *  tests compose core without it; the shipped vocabulary is held by the conformance corpus. */
+    private static final String SYSTEMS_PROVIDER_ID = "systems-types";
 
     /** A load's root and every error it raised (the recorded ones plus the thrown one). */
     private record Result(MetaData root, List<MetaDataException> errors) {}
@@ -133,6 +137,7 @@ public class ReferenceFacetTest {
     private static Result load(String text, MetaDataSource.MetaDataFormat format) {
         LoaderOptions options = LoaderOptions.create(false, false, true).setProviders(List.of(PROVIDER));
         MetaDataLoader loader = new MetaDataLoader(options, MetaDataLoader.SUBTYPE_MANUAL, "referenceFacet");
+        loader.setTypeRegistry(registry());
         loader.init();
         List<MetaDataException> errors = new ArrayList<>();
         try {
@@ -166,25 +171,25 @@ public class ReferenceFacetTest {
             metadata.root:
               package: acme
               children:
-                - system.software:
+                - system.test:
                     name: Parcels
                     children:
-                      - resource.rdb: { name: db }
-                      - resource.queue: { name: jobs }
-                      - role.service:
+                      - resource.pg: { name: db }
+                      - resource.mq: { name: jobs }
+                      - role.agent:
                           name: api
                           children:
                             - grant.rdb: { name: g1, resource: db }
-                      - app.service:
+                      - app.web:
                           name: api
-                          runsAs: api
+                          actsAs: api
             """ + parcelsExtra + "\n" + """
-                - system.software:
+                - system.test:
                     name: Ledger
                     children:
-                      - resource.rdb: { name: books }
-                      - role.service: { name: clerk }
-                      - app.service: { name: web, runsAs: clerk }
+                      - resource.pg: { name: books }
+                      - role.agent: { name: clerk }
+                      - app.web: { name: web, actsAs: clerk }
             """ + outside + "\n";
     }
 
@@ -230,7 +235,7 @@ public class ReferenceFacetTest {
         ReferenceFacet ref = req.getRef();
         assertNotNull(ref);
         assertEquals("resource", ref.targetType());
-        assertEquals(List.of("rdb"), ref.targetSubTypes());
+        assertEquals(List.of("pg"), ref.targetSubTypes());
         assertTrue(ref.sameSystem());
         assertFalse(ref.fieldPath());
         assertNull(ref.errorCode());
@@ -302,15 +307,31 @@ public class ReferenceFacetTest {
         "relationship.base @objectRef object false ERR_INVALID_RELATIONSHIP",
         "relationship.composition @objectRef object false ERR_INVALID_RELATIONSHIP");
 
+    /** The systems vocabulary's four references (ADR-0070), each written on every subtype that
+     *  inherits it. They name a target subtype or a system boundary, which core's four do not. */
+    private static final List<String> SYSTEMS_FACETS = List.of(
+        "app.base @runsAs", "app.client @runsAs", "app.job @runsAs", "app.service @runsAs",
+        "role.base @memberOf", "role.group @memberOf", "role.service @memberOf",
+        "role.token @heldBy", "role.token @memberOf", "role.user @memberOf",
+        "system.base @owner", "system.software @owner");
+
+    private static final java.util.Set<String> SYSTEMS_TYPES =
+        java.util.Set.of("app", "build", "organization", "resource", "role", "system");
+
     @Test
     public void theCoreDefinitionsDeclareExactlyTheFourCoreReferences() {
         MetaDataRegistry registry = RegistryManifest.defaultLoaderRegistry();
         List<String> found = new java.util.ArrayList<>();
+        List<String> systems = new java.util.ArrayList<>();
         for (MetaDataTypeId id : registry.getRegisteredTypes()) {
             TypeDefinition def = registry.getTypeDefinition(id.type(), id.subType());
             for (ChildRequirement req : def.getChildRequirements()) {
                 ReferenceFacet f = req.getRef();
                 if (f == null) continue;
+                if (SYSTEMS_TYPES.contains(id.type())) {
+                    systems.add(id.type() + "." + id.subType() + " @" + req.getName());
+                    continue;
+                }
                 assertNull(f.targetSubTypes());
                 assertFalse(f.sameSystem());
                 found.add(id.type() + "." + id.subType() + " @" + req.getName() + " " + f.targetType()
@@ -319,6 +340,8 @@ public class ReferenceFacetTest {
         }
         java.util.Collections.sort(found);
         assertEquals(CORE_FACETS, found);
+        java.util.Collections.sort(systems);
+        assertEquals(SYSTEMS_FACETS, systems);
         for (CommonAttributeDef common : registry.getCommonAttributes()) {
             assertNull(common.name(), common.ref());
         }
@@ -335,12 +358,12 @@ public class ReferenceFacetTest {
 
     @Test
     public void aRoleAndAnAppBothNamedApiTheLookupIsKindTyped() {
-        Result r = load(model("          - app.service: { name: worker, runsAs: api, calls: [api, Parcels.api] }"));
+        Result r = load(model("          - app.web: { name: worker, actsAs: api, calls: [api, Parcels.api] }"));
         clean(r);
         MetaData worker = at(r.root(), "Parcels", "worker");
-        // runsAs targets a role: the role `api`, not the app `api`.
-        assertEquals("role", boundTo(worker, "runsAs").getType());
-        assertEquals("acme::Parcels.api", value(worker, "runsAs"));
+        // actsAs targets a role: the role `api`, not the app `api`.
+        assertEquals("role", boundTo(worker, "actsAs").getType());
+        assertEquals("acme::Parcels.api", value(worker, "actsAs"));
         // calls targets an app: both spellings bind the app `api`.
         assertEquals(List.of("acme::Parcels.api", "acme::Parcels.api"), value(worker, "calls"));
         for (Object t : (List<?>) worker.getMetaAttr("calls").getResolvedTarget()) {
@@ -350,7 +373,7 @@ public class ReferenceFacetTest {
 
     @Test
     public void unresolvedAValueNamingNoNode() {
-        Result r = load(model("          - app.service: { name: worker, calls: [nobody] }"));
+        Result r = load(model("          - app.web: { name: worker, calls: [nobody] }"));
         assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(r));
         assertEquals(ErrorCode.ERR_REF_UNRESOLVED, r.errors().get(0).getCode().orElseThrow());
         assertTrue(message(r, 0), message(r, 0).contains("@calls \"nobody\""));
@@ -358,43 +381,43 @@ public class ReferenceFacetTest {
 
     @Test
     public void wrongKindNormativeCaseA() {
-        Result r = load(model("          - app.service: { name: worker, runsAs: db }"));
+        Result r = load(model("          - app.web: { name: worker, actsAs: db }"));
         assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(r));
         assertEquals(ErrorCode.ERR_REF_WRONG_KIND, r.errors().get(0).getCode().orElseThrow());
-        assertTrue(message(r, 0), message(r, 0).contains("resource.rdb"));
+        assertTrue(message(r, 0), message(r, 0).contains("resource.pg"));
     }
 
     @Test
     public void unresolvedNormativeCaseB() {
         assertEquals(List.of("ERR_REF_UNRESOLVED"),
-            codes(load(model("          - app.service: { name: worker, runsAs: nobody }"))));
+            codes(load(model("          - app.web: { name: worker, actsAs: nobody }"))));
     }
 
     @Test
     public void wrongKindWhenTwoTopLevelNodesOfOtherTypesShareTheName() {
         String outside = """
-                - system.software: { name: Shared }
+                - system.test: { name: Shared }
                 - deployment.test: { name: Shared }
             """;
         assertEquals(List.of("ERR_REF_WRONG_KIND"),
-            codes(load(model("          - app.service: { name: worker, runsAs: Shared }", outside))));
+            codes(load(model("          - app.web: { name: worker, actsAs: Shared }", outside))));
     }
 
     @Test
     public void wrongSubtypeAGrantRdbNamingAResourceQueue() {
         Result r = load(model("""
-                      - role.service:
+                      - role.agent:
                           name: mover
                           children:
                             - grant.rdb: { name: g2, resource: jobs }
             """));
         assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(r));
-        assertTrue(message(r, 0), message(r, 0).contains("resource.queue"));
+        assertTrue(message(r, 0), message(r, 0).contains("resource.mq"));
         assertTrue(message(r, 0), message(r, 0).contains("system \"acme::Parcels\""));
     }
 
     private static final String CROSSES = """
-                  - role.service:
+                  - role.agent:
                       name: auditor
                       children:
                         - grant.rdb: { name: g3, resource: Ledger.books }
@@ -491,45 +514,45 @@ public class ReferenceFacetTest {
 
     @Test
     public void anInheritedReferenceIsLookedUpWhereItWasWritten() {
-        // Ledger has no role `api`: `web` inherits `runsAs: api` from Parcels' `base`.
+        // Ledger has no role `api`: `web` inherits `actsAs: api` from Parcels' `base`.
         Result r = load("""
             metadata.root:
               package: acme
               children:
-                - system.software:
+                - system.test:
                     name: Parcels
                     children:
-                      - role.service: { name: api }
-                      - app.service: { name: base, runsAs: api }
-                - system.software:
+                      - role.agent: { name: api }
+                      - app.web: { name: base, actsAs: api }
+                - system.test:
                     name: Ledger
                     children:
-                      - app.service: { name: web, extends: acme::Parcels.base }
+                      - app.web: { name: web, extends: acme::Parcels.base }
             """);
         clean(r);
-        assertSame(at(r.root(), "Parcels", "api"), boundTo(at(r.root(), "Ledger", "web"), "runsAs"));
+        assertSame(at(r.root(), "Parcels", "api"), boundTo(at(r.root(), "Ledger", "web"), "actsAs"));
     }
 
     @Test
     public void anInheritedSameSystemReferenceIsJudgedWhereItWasWritten() {
-        // Ledger has its own role `api`, but `web`'s `runsAs: api` was written in Parcels.
+        // Ledger has its own role `api`, but `web`'s `actsAs: api` was written in Parcels.
         Result r = load("""
             metadata.root:
               package: acme
               children:
-                - system.software:
+                - system.test:
                     name: Parcels
                     children:
-                      - role.service: { name: api }
-                      - app.service: { name: base, runsAs: api }
-                - system.software:
+                      - role.agent: { name: api }
+                      - app.web: { name: base, actsAs: api }
+                - system.test:
                     name: Ledger
                     children:
-                      - role.service: { name: api }
-                      - app.service: { name: web, extends: acme::Parcels.base }
+                      - role.agent: { name: api }
+                      - app.web: { name: web, extends: acme::Parcels.base }
             """);
         clean(r);
-        assertSame(at(r.root(), "Parcels", "role:api"), boundTo(at(r.root(), "Ledger", "web"), "runsAs"));
+        assertSame(at(r.root(), "Parcels", "role:api"), boundTo(at(r.root(), "Ledger", "web"), "actsAs"));
     }
 
     private static String inheriting(String extra) {
@@ -537,15 +560,15 @@ public class ReferenceFacetTest {
             metadata.root:
               package: acme
               children:
-                - system.software:
+                - system.test:
                     name: Parcels
                     children:
-                      - role.service: { name: clerk }
-                - system.software:
+                      - role.agent: { name: clerk }
+                - system.test:
                     name: Ledger
                     extends: Parcels
                     children:
-                      - app.service: { name: web, runsAs: clerk }
+                      - app.web: { name: web, actsAs: clerk }
             """ + extra + "\n";
     }
 
@@ -558,7 +581,7 @@ public class ReferenceFacetTest {
         // `web` reaches the inherited `clerk` through its own system, so sameSystem holds.
         Result r = load(inheriting(""));
         clean(r);
-        assertEquals("acme::Ledger.clerk", value(at(r.root(), "Ledger", "web"), "runsAs"));
+        assertEquals("acme::Ledger.clerk", value(at(r.root(), "Ledger", "web"), "actsAs"));
     }
 
     @Test
@@ -567,14 +590,14 @@ public class ReferenceFacetTest {
             metadata.root:
               package: acme
               children:
-                - system.software:
+                - system.test:
                     name: Parcels
                     children:
-                      - app.service: { name: api }
-                      - role.service:
+                      - app.web: { name: api }
+                      - role.agent:
                           name: api
                           children:
-                            - resource.rdb: { name: local }
+                            - resource.pg: { name: local }
                             - grant.rdb: { name: g1, resource: local }
             """,
             new String[]{"Parcels", "role:api", "g1"}, "resource", new String[]{"Parcels", "role:api", "local"});
@@ -588,13 +611,13 @@ public class ReferenceFacetTest {
               package: acme
               children:
                 - deployment.test: { name: Shared }
-                - system.software:
+                - system.test:
                     name: Shared
                     children:
-                      - role.service: { name: r }
-                      - app.service: { name: a, runsAs: r }
+                      - role.agent: { name: r }
+                      - app.web: { name: a, actsAs: r }
             """,
-            new String[]{"system:Shared", "a"}, "runsAs", new String[]{"system:Shared", "r"});
+            new String[]{"system:Shared", "a"}, "actsAs", new String[]{"system:Shared", "r"});
         assertEquals("r", written);
     }
 
@@ -603,12 +626,12 @@ public class ReferenceFacetTest {
         Object written = roundTrip("""
             metadata.root:
               children:
-                - app.service: { name: api }
-                - system.software:
+                - app.web: { name: api }
+                - system.test:
                     name: S
                     children:
-                      - app.service: { name: api }
-                      - app.service: { name: worker, calls: ["::api"] }
+                      - app.web: { name: api }
+                      - app.web: { name: worker, calls: ["::api"] }
             """,
             new String[]{"S", "worker"}, "calls", new String[]{"app:api"});
         assertEquals(List.of("::api"), written);
@@ -616,7 +639,7 @@ public class ReferenceFacetTest {
 
     @Test
     public void aFieldPathValueNamesATopLevelTargetNeverAContainerChild() {
-        Result r = load(model("          - app.service: { name: worker, reads: db.name }", "    - resource.rdb: { name: db }"));
+        Result r = load(model("          - app.web: { name: worker, reads: db.name }", "    - resource.pg: { name: db }"));
         clean(r);
         MetaData worker = at(r.root(), "Parcels", "worker");
         assertSame(at(r.root(), "db"), boundTo(worker, "reads"));
@@ -877,18 +900,18 @@ public class ReferenceFacetTest {
             new ArrayList<>(resource.keySet()));
         Gson gson = new Gson();
         assertEquals(
-            "{\"targetType\":\"resource\",\"targetSubTypes\":[\"rdb\"],\"sameSystem\":true,\"wrongSystemCode\":\"ERR_GRANT_CROSSES_SYSTEM\"}",
+            "{\"targetType\":\"resource\",\"targetSubTypes\":[\"pg\"],\"sameSystem\":true,\"wrongSystemCode\":\"ERR_GRANT_CROSSES_SYSTEM\"}",
             gson.toJson(resource.get("ref")));
         assertEquals("{\"targetType\":\"role\",\"errorCode\":\"ERR_TEST_ROLE\"}",
             gson.toJson(manifestAttr(manifest, "deployment", "test", "anyRole").get("ref")));
         assertEquals("{\"targetType\":\"resource\",\"fieldPath\":true}",
-            gson.toJson(manifestAttr(manifest, "app", "service", "reads").get("ref")));
+            gson.toJson(manifestAttr(manifest, "app", "web", "reads").get("ref")));
     }
 
     @Test
     public void anAttributeWithNoFacetWritesNoRefKey() {
-        // One "ref" per facet in the core definitions, and none anywhere else.
+        // One "ref" per facet in the core and systems definitions, and none anywhere else.
         String manifest = RegistryManifest.emit(RegistryManifest.defaultLoaderRegistry());
-        assertEquals(CORE_FACETS.size(), manifest.split("\"ref\"", -1).length - 1);
+        assertEquals(CORE_FACETS.size() + SYSTEMS_FACETS.size(), manifest.split("\"ref\"", -1).length - 1);
     }
 }

@@ -1,0 +1,48 @@
+{
+  "family": "build",
+  "sections": [
+    {
+      "typeSubType": "build.base",
+      "description": "Abstract build base: how an app's deployable is made, the same in every environment. A build is a child of an app. Not authored directly: a `build.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": false,
+      "hasExample": false,
+      "hasAttrs": false,
+      "attrs": [],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "build.image",
+      "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "An app whose image someone else builds: a product sold as images that the buyer deploys.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "repository",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "Where the publisher keeps the image, without a tag (`registry.example.com/team/app`)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    }
+  ]
+}

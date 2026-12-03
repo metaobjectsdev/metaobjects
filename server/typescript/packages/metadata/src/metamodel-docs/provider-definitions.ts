@@ -32,6 +32,7 @@ import { TRANSITION_DEFINITION } from "../core/transition/transition-definition.
 import { VIEW_EXPRESSIONS_DEFINITION } from "../persistence/view-expressions/view-expressions-definition.embedded.js";
 import { REPORTING_DEFINITION } from "../core/reporting/reporting-definition.embedded.js";
 import { REQUIREMENT_DEFINITION } from "../core/requirement/requirement-definition.embedded.js";
+import { SYSTEMS_DEFINITION } from "../core/systems/systems-definition.embedded.js";
 
 /**
  * Every embedded provider definition the core metamodel composes from. The
@@ -59,10 +60,11 @@ export const ALL_PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
   TEMPLATE_DEFINITION,
   PROMPT_DEFINITION,
   // The business-rules pack (metaobjects-rules), the view-expressions pack, the
-  // reporting pack and the requirements pack.
+  // reporting pack, the requirements pack and the systems vocabulary (ADR-0070).
   API_DEFINITION,
   TRANSITION_DEFINITION,
   VIEW_EXPRESSIONS_DEFINITION,
   REPORTING_DEFINITION,
   REQUIREMENT_DEFINITION,
+  SYSTEMS_DEFINITION,
 ];

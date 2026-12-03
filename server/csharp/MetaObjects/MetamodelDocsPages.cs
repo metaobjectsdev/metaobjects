@@ -38,7 +38,7 @@ public static class MetamodelDocsPages
     [
         "field", "object", "attr", "validator", "identity", "index", "relationship", "documentation",
         "origin", "source", "db", "view", "layout", "ui", "ui-web", "template", "prompt", "api",
-        "transition", "view-expressions", "reporting", "requirement",
+        "transition", "view-expressions", "reporting", "requirement", "systems",
     ];
 
     private const string ResourcePrefix = "MetaObjects.SpecMetamodel.";

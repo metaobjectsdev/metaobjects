@@ -77,6 +77,12 @@
         "metadata.root"
       ]
     },
+    "metaobjects-systems-core": {
+      "declaresTypes": true,
+      "projectsOnto": [
+        "metadata.root"
+      ]
+    },
     "metaobjects-ui": {
       "declaresTypes": false,
       "projectsOnto": [

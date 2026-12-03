@@ -74,12 +74,12 @@ public final class SpecMetamodelReader {
     /** Classpath directory the metadata jar embeds the spec files under. */
     public static final String EMBED_DIR = "spec/metamodel";
 
-    /** The 22 shared provider-definition file names (keep in lockstep with {@code spec/metamodel/}). */
+    /** The 23 shared provider-definition file names (keep in lockstep with {@code spec/metamodel/}). */
     public static final List<String> SPEC_FILES = List.of(
             "api.json", "attr.json", "db.json", "documentation.json", "field.json", "identity.json",
             "index.json", "layout.json", "object.json", "origin.json", "prompt.json",
             "relationship.json", "reporting.json", "requirement.json", "source.json",
-            "template.json", "transition.json", "ui.json", "ui-web.json", "validator.json", "view.json",
+            "systems.json", "template.json", "transition.json", "ui.json", "ui-web.json", "validator.json", "view.json",
             "view-expressions.json");
 
     /** Wildcard token used in the JSON for "any type / any subType". */

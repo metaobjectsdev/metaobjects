@@ -65,6 +65,7 @@ SPEC_FILES: tuple[str, ...] = (
     "reporting.json",
     "requirement.json",
     "source.json",
+    "systems.json",
     "template.json",
     "transition.json",
     "ui.json",
@@ -558,6 +559,41 @@ class ExtendsTarget:
     # Structural child rules the directive adds (a pack that owns a child type also
     # owns the rule admitting it on a type another provider owns).
     children: tuple[StructChild, ...] = ()
+
+
+@dataclass(frozen=True)
+class TypeTarget:
+    """One ``types[]`` entry of a provider file that registers NEW types (a pack whose
+    vocabulary is data, such as ``systems.json``): the ``(type, subType)``, whether it
+    folds ``<type>.base`` (``extendsBase``), and its attr and structural child entries
+    in document order."""
+
+    type: str
+    sub_type: str
+    extends_base: bool
+    attrs: tuple[AttrEntry, ...]
+    children: tuple[StructChild, ...]
+
+
+def load_provider_types(file_name: str) -> list[TypeTarget]:
+    """Parse ONE embedded provider file and return its ``types[]`` entries as
+    :class:`TypeTarget`s, in document order."""
+    pkg = resources.files(__package__)
+    provider = json.loads((pkg / file_name).read_text(encoding="utf-8"))
+    provider_id = provider.get("provider")
+    out: list[TypeTarget] = []
+    for t in provider.get("types") or []:
+        key_name = _type_key(t.get("type"), t.get("subType"))
+        out.append(
+            TypeTarget(
+                type=t["type"],
+                sub_type=t["subType"],
+                extends_base=bool(t.get("extendsBase")),
+                attrs=tuple(SpecMetamodelReader._parse_attr_children(t, provider_id, key_name)),
+                children=tuple(SpecMetamodelReader._parse_struct_children(t, provider_id, key_name)),
+            )
+        )
+    return out
 
 
 def load_provider_extends(file_name: str) -> list[ExtendsTarget]:

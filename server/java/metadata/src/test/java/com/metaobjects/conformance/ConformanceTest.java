@@ -156,6 +156,12 @@ public class ConformanceTest {
             java.util.Map.entry("metaobjects-requirements", List.of(
                 "requirement-types"
             )),
+            // The systems vocabulary (ADR-0070: organization / system / app / build / resource /
+            // role) is its own pack, last in the default bundle, left out of a fixture that does
+            // not name it.
+            java.util.Map.entry("metaobjects-systems-core", List.of(
+                "systems-types"
+            )),
             // ADR-0066 business-rules pack (api / operation / binding / transition) and the
             // rc.21 view-expressions pack (origin.function, @union / @grain on a projection):
             // their own providers, in the default bundle, left out of a fixture that does not
@@ -401,6 +407,9 @@ public class ConformanceTest {
             }
             if (!fix.requiredProviders.contains("metaobjects-view-expressions")) {
                 packsLeftOut.add("view-expressions-types");
+            }
+            if (!fix.requiredProviders.contains("metaobjects-systems-core")) {
+                packsLeftOut.add("systems-types");
             }
         }
         if (!packsLeftOut.isEmpty() && !handledByCompose) {

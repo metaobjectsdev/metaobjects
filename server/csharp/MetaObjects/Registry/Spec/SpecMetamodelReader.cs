@@ -1,6 +1,6 @@
 // FR-033 — the C# reader for the shared spec/metamodel/*.json provider files.
 //
-// The 22 JSON files (one per concern provider) are the cross-port single source of
+// The 23 JSON files (one per concern provider) are the cross-port single source of
 // truth for every type / attr / common-attr DESCRIPTION (+ optional rules/example/
 // whenToUse). They are byte-identical across the ports by design, so each port READS
 // them rather than hand-copying the prose — the exact duplication FR-033 kills.
@@ -126,12 +126,12 @@ public sealed record SpecExtendsDirective(
 /// </summary>
 public sealed class SpecMetamodelReader
 {
-    /// <summary>The 22 shared provider-definition file names (keep in lockstep with <c>spec/metamodel/</c>).</summary>
+    /// <summary>The 23 shared provider-definition file names (keep in lockstep with <c>spec/metamodel/</c>).</summary>
     public static readonly IReadOnlyList<string> SpecFiles = new[]
     {
         "api.json", "attr.json", "db.json", "documentation.json", "field.json", "identity.json",
         "index.json", "layout.json", "object.json", "origin.json", "prompt.json",
-        "relationship.json", "reporting.json", "requirement.json", "source.json", "template.json",
+        "relationship.json", "reporting.json", "requirement.json", "source.json", "systems.json", "template.json",
         "transition.json", "ui.json", "ui-web.json", "validator.json", "view-expressions.json", "view.json",
     };
 
@@ -177,14 +177,44 @@ public sealed class SpecMetamodelReader
     private readonly Dictionary<string, List<SpecExtendsDirective>> _providerExtends =
         new(StringComparer.Ordinal);
 
+    // provider name -> the (type, subType) pairs its `types` declare, in file order. A
+    // data-driven pack registers its own vocabulary from these.
+    private readonly Dictionary<string, List<(string Type, string SubType)>> _providerTypes =
+        new(StringComparer.Ordinal);
+    // (type.subType) -> the type's own attr entries, in declared order
+    private readonly Dictionary<string, List<SpecAttrEntry>> _typeAttrList = new(StringComparer.Ordinal);
+
     private SpecMetamodelReader() { }
+
+    /// <summary>The <c>(type, subType)</c> pairs the named provider's definition declares, in file order.</summary>
+    public IReadOnlyList<(string Type, string SubType)> ProviderTypes(string providerName) =>
+        _providerTypes.TryGetValue(providerName, out var l) ? l : [];
+
+    /// <summary>
+    /// The attrs a type registers: its own, then (for an <c>extendsBase</c> subtype) the
+    /// <c>&lt;type&gt;.base</c> attrs it does not redeclare, mirroring the TypeScript
+    /// <c>composeWithBase</c>.
+    /// </summary>
+    public IReadOnlyList<SpecAttrEntry> ComposedAttrs(string type, string subType)
+    {
+        var result = new List<SpecAttrEntry>(
+            _typeAttrList.TryGetValue(Key(type, subType), out var own) ? own : []);
+        bool extendsBase = _typeExtendsBase.TryGetValue(Key(type, subType), out bool eb) && eb;
+        if (extendsBase && subType != BaseSubType
+            && _typeAttrList.TryGetValue(Key(type, BaseSubType), out var baseAttrs))
+        {
+            var have = result.Select(a => a.Name).ToHashSet(StringComparer.Ordinal);
+            result.AddRange(baseAttrs.Where(a => have.Add(a.Name)));
+        }
+        return result;
+    }
 
     // ------------------------------------------------------------------
     // Loading
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Load + parse the 22 embedded <c>spec/metamodel/*.json</c> files off this
+    /// Load + parse the 23 embedded <c>spec/metamodel/*.json</c> files off this
     /// assembly's manifest resources (AOT-safe).
     /// </summary>
     /// <exception cref="InvalidOperationException">If a spec file is missing or unparseable.</exception>
@@ -270,14 +300,24 @@ public sealed class SpecMetamodelReader
                 }
                 string key = Key(type, subType);
                 _declaredKeys.Add(key);
+                if (providerName is not null)
+                {
+                    if (!_providerTypes.TryGetValue(providerName, out var pt))
+                    {
+                        _providerTypes[providerName] = pt = [];
+                    }
+                    pt.Add((type, subType));
+                }
                 _typeDocs[key] = new SpecDocFacet(
                     Str(t, "description"), Str(t, "rules"), Str(t, "example"), Str(t, "whenToUse"),
                     StrList(t, "implementedIn"), StrList(t, "ports"));
                 var attrs = new Dictionary<string, SpecAttrEntry>(StringComparer.Ordinal);
-                foreach (SpecAttrEntry a in ParseAttrChildren(t, providerName, key))
+                var attrList = ParseAttrChildren(t, providerName, key);
+                foreach (SpecAttrEntry a in attrList)
                 {
                     attrs[a.Name] = a;
                 }
+                _typeAttrList[key] = attrList;
                 _typeAttrDocs[key] = attrs;
                 _typeStructChildren[key] = ParseStructChildren(t, providerName, key);
                 _typeExtendsBase[key] = Bool(t, "extendsBase");

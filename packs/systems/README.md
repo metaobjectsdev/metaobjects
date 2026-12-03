@@ -10,16 +10,25 @@ documentation explorer can use this pack alone.
 
 ## Vocabulary
 
+Core registers the shared systems vocabulary from 1.4.0 ([ADR-0070](../../spec/decisions/ADR-0070-systems-estates-and-apis.md)):
+`system.base`, `app.service`, `.client`, `.job` (with `@runsAs`, `@public`, `@shell`, `@schedule`)
+and the resource kinds, `resource.queue` and `resource.volume` among them. This pack no longer
+registers those; it adds to them.
+
 | Node | What it is | Attributes |
 |---|---|---|
 | `system.internal` | A system this team builds and runs. Holds `app.*`, `resource.*` and `system.external` | (documentation only) |
 | `system.external` | A system someone else runs that an app calls. Inside a system, or at the document root when several share it | (documentation only) |
-| `app.service` | A long-running process that answers requests | `@needs`, `@calls`, `@settings` |
-| `app.client` | Code that runs on the user's device | the same, plus `@shell` |
-| `app.job` | Work that runs to completion | the same, plus `@schedule` (cron, UTC) |
-| `resource.database`, `.cache`, `.bucket`, `.keyvalue`, `.queue`, `.volume` | Something an app uses | `@engine`, `@version`, `@managedBy` (`platform` or `external`) |
+| core's `app.service`, `.client`, `.job` | An app | this pack adds `@needs`, `@calls`, `@settings` |
+| `resource.database`, `.cache`, `.bucket`, `.keyvalue` | A product resource an app uses | `@engine`, `@version`, `@managedBy` (`platform` or `external`) |
+| core's `resource.queue`, `.volume` | | this pack adds `@engine`, `@version`, `@managedBy` |
 
-`app.base`, `resource.base` and `system.base` are abstract anchors and fail to load if authored.
+The pack's own resource kinds map onto core's as follows, and move there in a later release:
+`database` is core's `rdb`, `bucket` is `objectStore`, `keyvalue` and `cache` are `keyValue` (a
+cache with `@volatile: true`), and `system.internal` and `system.external` are both core's
+`system.software`.
+
+`system.base` is core's abstract anchor and fails to load if authored.
 The full definition, with every attribute's description, is [`metamodel/systems.json`](metamodel/systems.json).
 
 ## References

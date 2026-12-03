@@ -65,6 +65,8 @@ const DEFAULT_PROVIDERS = [
 	"metaobjects-view-expressions",
 	"metaobjects-reporting",
 	"metaobjects-requirements",
+	// The systems vocabulary (ADR-0070) is in the default bundle from 1.4.0.
+	"metaobjects-systems-core",
 ];
 
 export interface Fixture {

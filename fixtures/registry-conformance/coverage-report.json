@@ -1,6 +1,6 @@
 {
-  "registeredSubTypeCount": 86,
-  "exercisedSubTypeCount": 78,
+  "registeredSubTypeCount": 106,
+  "exercisedSubTypeCount": 98,
   "untestedSubTypes": [
     "attr.boolean",
     "attr.class",
@@ -12,6 +12,12 @@
     "attr.long"
   ],
   "untestedAttrsByExercisedSubType": [
+    {
+      "key": "app.client",
+      "untestedAttrs": [
+        "runsAs"
+      ]
+    },
     {
       "key": "field.boolean",
       "untestedAttrs": [
@@ -279,7 +285,6 @@
         "formExclude",
         "instruction",
         "mutability",
-        "sortable",
         "sortableDefaultOrder",
         "xmlText"
       ]
@@ -326,6 +331,67 @@
       "untestedAttrs": [
         "sourceRefField",
         "symmetric"
+      ]
+    },
+    {
+      "key": "resource.document",
+      "untestedAttrs": [
+        "residency"
+      ]
+    },
+    {
+      "key": "resource.keyValue",
+      "untestedAttrs": [
+        "residency"
+      ]
+    },
+    {
+      "key": "resource.objectStore",
+      "untestedAttrs": [
+        "residency"
+      ]
+    },
+    {
+      "key": "resource.queue",
+      "untestedAttrs": [
+        "residency"
+      ]
+    },
+    {
+      "key": "resource.stream",
+      "untestedAttrs": [
+        "residency"
+      ]
+    },
+    {
+      "key": "resource.volume",
+      "untestedAttrs": [
+        "residency"
+      ]
+    },
+    {
+      "key": "role.group",
+      "untestedAttrs": [
+        "credential",
+        "memberOf"
+      ]
+    },
+    {
+      "key": "role.service",
+      "untestedAttrs": [
+        "credential"
+      ]
+    },
+    {
+      "key": "role.token",
+      "untestedAttrs": [
+        "memberOf"
+      ]
+    },
+    {
+      "key": "role.user",
+      "untestedAttrs": [
+        "credential"
       ]
     },
     {

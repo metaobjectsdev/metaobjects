@@ -3,14 +3,20 @@
 // `System.child` and `pkg::System.child`, the lookup is kind-typed, and the registry
 // manifest writes the facet only when an attr has one.
 //
-// No shipped definition file uses the facet yet, so these tests compose a test provider
-// with a small system vocabulary of their own.
+// These tests compose a test provider with a small system vocabulary of their own, on
+// core without the systems provider (which registers the same type names), so each case
+// can use exactly the facet it needs. The shipped systems vocabulary is held by the
+// conformance corpus.
 
 import { describe, it, expect } from "bun:test";
 import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
 import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
 import { composeRegistry, type MetaDataTypeProvider } from "../src/provider.js";
 import { coreProviders } from "../src/core-types.js";
+import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
+
+/** Core without the systems provider, whose type names the test vocabulary reuses. */
+const baseProviders = coreProviders.filter((p) => p.id !== SYSTEMS_CORE_PROVIDER_ID);
 import {
   applyProviderDefinition,
   defineProviderFromData,
@@ -119,7 +125,7 @@ const testProvider: MetaDataTypeProvider = {
 };
 
 async function load(text: string, format: "yaml" | "json" = "yaml") {
-  const registry = composeRegistry([...coreProviders, testProvider]);
+  const registry = composeRegistry([...baseProviders, testProvider]);
   const loader = new MetaDataLoader({ registry, strict: true });
   const { root, errors } = await loader.load([
     new InMemoryStringSource(text, { id: `systems.${format}`, format }),
@@ -532,7 +538,7 @@ metadata.root:
 
 describe("reference facet — the registry manifest", () => {
   it("writes `ref` only on an attribute that has one, in the fixed key order", () => {
-    const registry = composeRegistry([...coreProviders, testProvider]);
+    const registry = composeRegistry([...baseProviders, testProvider]);
     const manifest = buildRegistryManifest(registry);
     const grant = manifest.types.find((t) => t.type === "grant" && t.subType === "rdb")!;
     const resource = grant.attrs.find((a) => a.name === "resource")!;
@@ -557,8 +563,13 @@ describe("reference facet — the registry manifest", () => {
     const withRef = manifest.types.flatMap((t) =>
       t.attrs.filter((a) => a.ref !== undefined).map((a) => `${t.type}.${t.subType} @${a.name}`),
     );
-    // Only the four core references (spec/metamodel-definitions.md) carry a facet.
+    // The four core references (spec/metamodel-definitions.md) and the systems
+    // vocabulary's four (ADR-0070), each written on every subtype that inherits it.
     expect(withRef.sort()).toEqual([
+      "app.base @runsAs",
+      "app.client @runsAs",
+      "app.job @runsAs",
+      "app.service @runsAs",
       "field.map @objectRef",
       "field.object @objectRef",
       "identity.reference @references",
@@ -566,6 +577,14 @@ describe("reference facet — the registry manifest", () => {
       "relationship.association @objectRef",
       "relationship.base @objectRef",
       "relationship.composition @objectRef",
+      "role.base @memberOf",
+      "role.group @memberOf",
+      "role.service @memberOf",
+      "role.token @heldBy",
+      "role.token @memberOf",
+      "role.user @memberOf",
+      "system.base @owner",
+      "system.software @owner",
     ]);
     const plain = manifest.types.find((t) => t.type === "relationship" && t.subType === "association")!;
     expect(Object.keys(plain.attrs.find((a) => a.name === "cardinality")!)).not.toContain("ref");

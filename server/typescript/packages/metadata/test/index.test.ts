@@ -143,6 +143,8 @@ describe("Public API surface — @metaobjectsdev/metadata index", () => {
       if (t === "api" || t === "operation" || t === "binding" || t === "transition") continue;
       // The reporting and requirements packs own these; core alone has none.
       if (t === "dimension" || t === "measure" || t === "segment" || t === "requirement") continue;
+      // The systems provider (metaobjects-systems-core) owns these; core alone has none.
+      if (t === "organization" || t === "system" || t === "app" || t === "build" || t === "resource" || t === "role") continue;
       const subs = registry.allSubTypesOf(t);
       expect(subs.length).toBeGreaterThan(0);
     }
@@ -317,7 +319,7 @@ describe("Public API surface — @metaobjectsdev/metadata index", () => {
   });
 
   test("BASE_TYPES array is exported and correct length", () => {
-    expect(BASE_TYPES).toHaveLength(21);
+    expect(BASE_TYPES).toHaveLength(27);
     expect(BASE_TYPES).toContain(TYPE_OBJECT);
     expect(BASE_TYPES).toContain(TYPE_FIELD);
     expect(BASE_TYPES).toContain(TYPE_LAYOUT);

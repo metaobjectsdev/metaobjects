@@ -36,11 +36,17 @@ export const TYPE_BINDING = "binding";
 /** ADR-0066 — an allowed move between two members of a `field.enum` (`transition.action`). */
 export const TYPE_TRANSITION = "transition";
 /**
- * ADR-0070 — the `system` type. Not a registered base type yet (core registers it in
- * 1.4.0, so it is not in BASE_TYPES): the reference facet's `sameSystem` check reads it
- * to find a node's system, its nearest ancestor of this type.
+ * ADR-0070 — the systems vocabulary (provider `metaobjects-systems-core`, 1.4.0):
+ * `organization.*`, `system.software`, `app.*`, `build.image`, `resource.*` and
+ * `role.*`. The reference facet's `sameSystem` check reads `system` to find a node's
+ * system, its nearest ancestor of that type.
  */
+export const TYPE_ORGANIZATION = "organization";
 export const TYPE_SYSTEM = "system";
+export const TYPE_APP = "app";
+export const TYPE_BUILD = "build";
+export const TYPE_RESOURCE = "resource";
+export const TYPE_ROLE = "role";
 
 export const BASE_TYPES = [
   TYPE_METADATA,
@@ -64,6 +70,12 @@ export const BASE_TYPES = [
   TYPE_OPERATION,
   TYPE_BINDING,
   TYPE_TRANSITION,
+  TYPE_ORGANIZATION,
+  TYPE_SYSTEM,
+  TYPE_APP,
+  TYPE_BUILD,
+  TYPE_RESOURCE,
+  TYPE_ROLE,
 ] as const;
 export type BaseType = (typeof BASE_TYPES)[number];
 

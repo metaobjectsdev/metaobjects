@@ -56,11 +56,16 @@ public static class BaseTypes
     /// <summary>ADR-0066 — an allowed move between two members of a <c>field.enum</c> (<c>transition.action</c>).</summary>
     public const string TYPE_TRANSITION   = "transition";
     /// <summary>
-    /// ADR-0070 — the <c>system</c> type. Not a registered base type yet (core registers it in
-    /// 1.4.0, so it is not in <see cref="BASE_TYPES"/>): the reference facet's <c>sameSystem</c>
-    /// check reads it to find a node's system, its nearest ancestor of this type.
+    /// ADR-0070 — the systems vocabulary (<c>metaobjects-systems-core</c>): organization, system,
+    /// app, build, resource and role. The reference facet's <c>sameSystem</c> check reads
+    /// <see cref="TYPE_SYSTEM"/> to find a node's system, its nearest ancestor of this type.
     /// </summary>
+    public const string TYPE_ORGANIZATION = "organization";
     public const string TYPE_SYSTEM = "system";
+    public const string TYPE_APP = "app";
+    public const string TYPE_BUILD = "build";
+    public const string TYPE_RESOURCE = "resource";
+    public const string TYPE_ROLE = "role";
 
     public static readonly string[] BASE_TYPES =
     [
@@ -85,6 +90,12 @@ public static class BaseTypes
         TYPE_OPERATION,
         TYPE_BINDING,
         TYPE_TRANSITION,
+        TYPE_ORGANIZATION,
+        TYPE_SYSTEM,
+        TYPE_APP,
+        TYPE_BUILD,
+        TYPE_RESOURCE,
+        TYPE_ROLE,
     ];
 
     // -----------------------------------------------------------------------

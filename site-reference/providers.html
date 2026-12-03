@@ -192,6 +192,25 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>transition.action</code>: <code>@condition</code>, <code>@from</code>, <code>@to</code></li>
 <li><code>transition.base</code>: <code>@permission</code>, <code>@public</code></li>
 </ul>
+<h2>metaobjects-systems-core</h2>
+<p>Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.</p>
+<p><strong>Owns (registers):</strong> <code>app.base</code>, <code>app.client</code>, <code>app.job</code>, <code>app.service</code>, <code>build.base</code>, <code>build.image</code>, <code>organization.base</code>, <code>organization.company</code>, <code>organization.unit</code>, <code>resource.base</code>, <code>resource.document</code>, <code>resource.keyValue</code>, <code>resource.objectStore</code>, <code>resource.queue</code>, <code>resource.rdb</code>, <code>resource.search</code>, <code>resource.stream</code>, <code>resource.volume</code>, <code>role.base</code>, <code>role.group</code>, <code>role.service</code>, <code>role.token</code>, <code>role.user</code>, <code>system.base</code>, <code>system.software</code></p>
+<p><strong>Contributes attributes:</strong></p>
+<ul>
+<li><code>app.base</code>: <code>@runsAs</code></li>
+<li><code>app.client</code>: <code>@shell</code></li>
+<li><code>app.job</code>: <code>@schedule</code></li>
+<li><code>app.service</code>: <code>@public</code></li>
+<li><code>build.image</code>: <code>@repository</code></li>
+<li><code>resource.base</code>: <code>@residency</code></li>
+<li><code>resource.keyValue</code>: <code>@volatile</code></li>
+<li><code>resource.objectStore</code>: <code>@publicRead</code></li>
+<li><code>resource.queue</code>: <code>@deadLetter</code>, <code>@ordered</code></li>
+<li><code>resource.rdb</code>: <code>@schemas</code></li>
+<li><code>role.base</code>: <code>@credential</code>, <code>@memberOf</code></li>
+<li><code>role.token</code>: <code>@heldBy</code></li>
+<li><code>system.base</code>: <code>@owner</code></li>
+</ul>
 <h2>metaobjects-ui</h2>
 <p>UI/query-surface domain — @filterable / @sortable / @sortableDefaultOrder field markers driving generated CRUD filter + sort allowlists (Project D).</p>
 <p><strong>Contributes attributes:</strong></p>

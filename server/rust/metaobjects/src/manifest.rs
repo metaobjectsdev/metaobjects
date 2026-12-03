@@ -9,7 +9,7 @@ use crate::registry::{
 };
 
 /// The metamodel version this build implements.
-pub const METAMODEL_VERSION: &str = "1.3";
+pub const METAMODEL_VERSION: &str = "1.4";
 
 /// Per-type attrs that are structural keywords or common-attr duplicates, so they
 /// stay out of the manifest's per-type rows.

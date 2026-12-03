@@ -33,6 +33,10 @@ from metaobjects.spec_metamodel import SpecMetamodelReader, _extends_targets
 
 PROVIDER_ID = "test-reference-facet"
 
+#: Core without the systems provider, whose type names the test vocabulary reuses. The
+#: shipped systems vocabulary is held by the conformance corpus and the test at the end.
+_BASE_PROVIDERS = [p for p in core_providers if p.id != "metaobjects-systems-core"]
+
 #: The reference attributes, as a provider definition: an ``extends`` entry per type.
 DEFINITION = """
 {
@@ -93,6 +97,10 @@ def _test_provider() -> Provider:
     type_("deployment", "test")
 
     def hook(registry: TypeRegistry) -> None:
+        # The shared spec declares these two types, so its strict graph replaces the child
+        # rules they were registered with; a rule added with ``extend`` survives it.
+        registry.extend("system", "software", child_rules=[_any(c) for c in ("app", "role", "resource")])
+        registry.extend("role", "service", child_rules=[_any(c) for c in ("grant", "resource")])
         registry.extend(
             TYPE_METADATA, SUBTYPE_ROOT,
             child_rules=[_any(t) for t in ("system", "deployment", "app", "resource")],
@@ -104,12 +112,12 @@ def _test_provider() -> Provider:
 
 
 def _registry() -> TypeRegistry:
-    return compose_registry([*core_providers, _test_provider()])
+    return compose_registry([*_BASE_PROVIDERS, _test_provider()])
 
 
 def _load(text: str, fmt: MetaDataFormat = MetaDataFormat.YAML) -> LoadResult:
     source_id = "systems.yaml" if fmt == MetaDataFormat.YAML else "systems.json"
-    loader = MetaDataLoader(providers=[*core_providers, _test_provider()], strict=True)
+    loader = MetaDataLoader(providers=[*_BASE_PROVIDERS, _test_provider()], strict=True)
     return loader.load([InMemoryStringSource(text, id=source_id, format=fmt)])
 
 
@@ -275,7 +283,7 @@ _CORE_FACETS = sorted(
 
 
 def test_the_core_definitions_declare_exactly_the_four_core_references() -> None:
-    registry = compose_registry(list(core_providers))
+    registry = compose_registry(list(_BASE_PROVIDERS))
     found = []
     for definition in registry._defs.values():  # noqa: SLF001 (no public iterator)
         for a in definition.attrs:
@@ -372,7 +380,12 @@ def test_a_provider_code_is_named_in_the_error_repr() -> None:
     assert MetaError("y", ErrorCode.ERR_REF_UNRESOLVED).code_name == "ERR_REF_UNRESOLVED"
 
 
-def test_a_shared_model_refusal_keeps_the_provider_code(tmp_path: Path) -> None:
+def test_a_shared_model_refusal_keeps_the_provider_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # build_shared_model composes the default bundle under the test provider; take the
+    # systems pack out, since the test vocabulary reuses its type names.
+    monkeypatch.setattr("metaobjects.shared_model.core_providers", _BASE_PROVIDERS)
     file = tmp_path / "systems.yaml"
     file.write_text(_model(_CROSSES), encoding="utf-8")
     with pytest.raises(ValueError) as exc:
@@ -383,7 +396,7 @@ def test_a_shared_model_refusal_keeps_the_provider_code(tmp_path: Path) -> None:
 def test_fmt_refuses_an_unloadable_project_naming_the_provider_code(tmp_path: Path) -> None:
     file = tmp_path / "systems.yaml"
     file.write_text(_model(_CROSSES), encoding="utf-8")
-    providers = [*core_providers, _test_provider()]
+    providers = [*_BASE_PROVIDERS, _test_provider()]
     result = fmt_run(
         [file], [file], {}, compose_registry(providers), [], check=True, providers=list(providers)
     )
@@ -688,5 +701,24 @@ def test_the_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_
 
 def test_an_attribute_with_no_facet_writes_no_ref_key() -> None:
     # One "ref" per facet in the core definitions, and none anywhere else.
-    manifest = emit_registry_manifest(compose_registry(list(core_providers)))
+    manifest = emit_registry_manifest(compose_registry(list(_BASE_PROVIDERS)))
     assert manifest.count('"ref"') == len(_CORE_FACETS)
+
+
+def test_the_shipped_systems_definition_declares_the_four_systems_references() -> None:
+    registry = compose_registry(list(core_providers))
+    found = sorted(
+        {
+            (d.type, a.name, a.ref.target_type)
+            for d in registry._defs.values()  # noqa: SLF001 (no public iterator)
+            if d.type in {"organization", "system", "app", "build", "resource", "role"}
+            for a in d.attrs
+            if a.ref is not None
+        }
+    )
+    assert found == [
+        ("app", "runsAs", "role"),
+        ("role", "heldBy", "organization"),
+        ("role", "memberOf", "role"),
+        ("system", "owner", "organization"),
+    ]

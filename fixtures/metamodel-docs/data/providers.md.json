@@ -499,6 +499,69 @@
       ]
     },
     {
+      "id": "metaobjects-systems-core",
+      "hasDescription": true,
+      "description": "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.",
+      "hasOwns": true,
+      "owns": "`app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `system.base`, `system.software`",
+      "hasUniversal": false,
+      "hasContributes": true,
+      "contributes": [
+        {
+          "typeSubType": "app.base",
+          "attrs": "`@runsAs`"
+        },
+        {
+          "typeSubType": "app.client",
+          "attrs": "`@shell`"
+        },
+        {
+          "typeSubType": "app.job",
+          "attrs": "`@schedule`"
+        },
+        {
+          "typeSubType": "app.service",
+          "attrs": "`@public`"
+        },
+        {
+          "typeSubType": "build.image",
+          "attrs": "`@repository`"
+        },
+        {
+          "typeSubType": "resource.base",
+          "attrs": "`@residency`"
+        },
+        {
+          "typeSubType": "resource.keyValue",
+          "attrs": "`@volatile`"
+        },
+        {
+          "typeSubType": "resource.objectStore",
+          "attrs": "`@publicRead`"
+        },
+        {
+          "typeSubType": "resource.queue",
+          "attrs": "`@deadLetter`, `@ordered`"
+        },
+        {
+          "typeSubType": "resource.rdb",
+          "attrs": "`@schemas`"
+        },
+        {
+          "typeSubType": "role.base",
+          "attrs": "`@credential`, `@memberOf`"
+        },
+        {
+          "typeSubType": "role.token",
+          "attrs": "`@heldBy`"
+        },
+        {
+          "typeSubType": "system.base",
+          "attrs": "`@owner`"
+        }
+      ]
+    },
+    {
       "id": "metaobjects-ui",
       "hasDescription": true,
       "description": "UI/query-surface domain — @filterable / @sortable / @sortableDefaultOrder field markers driving generated CRUD filter + sort allowlists (Project D).",

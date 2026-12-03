@@ -4,12 +4,12 @@
     "pypi": "1.3.1",
     "nuget": "1.3.1",
     "maven": "8.3.1",
-    "metamodel": "1.3"
+    "metamodel": "1.4"
   },
   "counts": {
-    "fixtures": 589,
+    "fixtures": 592,
     "corpora": 49,
-    "baseTypes": 21
+    "baseTypes": 27
   },
   "snippets": {
     "showcase-model": {

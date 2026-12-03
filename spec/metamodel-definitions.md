@@ -193,8 +193,12 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 ## Status
 
-The format and the schema are specified here. The four core references above use `ref`; no
-other definition file does yet.
+The format and the schema are specified here. The four core references above use `ref`, and so
+does the systems vocabulary (`spec/metamodel/systems.json`, provider `metaobjects-systems-core`,
+ADR-0070): `system.* @owner` and `role.token @heldBy` name an `organization`, `app.* @runsAs` a
+`role.service`, and `role.* @memberOf` a `role.group`, all with the default codes. `@heldBy` takes
+one target type today, so a token held by a system raises `ERR_REF_WRONG_KIND` until the facet
+accepts a list of target types.
 
 Ports whose spec reader reads and enforces `ref`: TypeScript, C#, Java, Kotlin, Python, Rust.
 Each reads the four core references from the definition files (in Rust, from its vendored copy in
@@ -203,5 +207,6 @@ Each reads the four core references from the definition files (in Rust, from its
 The two default codes are in `fixtures/conformance/ERROR-CODES.json` and its
 vendored Rust copy, and in the TypeScript, Python, Java (Kotlin shares it) and C# error-code
 catalogs. Rust lists only the codes it raises, so its reader change adds them there. The two
-worked cases become conformance fixtures in the change that first registers new vocabulary using
-the facet (the four core references above are not new vocabulary).
+worked cases are the conformance fixtures `error-ref-wrong-kind-runsas` and
+`error-ref-unresolved-runsas`, added with the systems vocabulary, the first new vocabulary to use
+the facet.

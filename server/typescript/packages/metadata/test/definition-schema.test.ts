@@ -51,8 +51,8 @@ function withAttr(attr: Record<string, unknown>): unknown {
 }
 
 describe("definition schema — the existing definition files", () => {
-  test("spec/metamodel holds the 22 core definition files", () => {
-    expect(definitionFiles.length).toBe(22);
+  test("spec/metamodel holds the 23 core definition files", () => {
+    expect(definitionFiles.length).toBe(23);
   });
 
   for (const file of definitionFiles) {
@@ -62,10 +62,10 @@ describe("definition schema — the existing definition files", () => {
     });
   }
 
-  test("the core definition files declare exactly the four core references, each with its existing code", () => {
+  test("the core definition files declare exactly the four core references with their existing codes, and the systems vocabulary's four", () => {
     // spec/metamodel-definitions.md, "Existing references keep their codes": the four
-    // references core once declared in code live in the definition files, and no other
-    // core attribute is a reference yet.
+    // references core once declared in code live in the definition files. The systems
+    // vocabulary (ADR-0070) adds four new references, which take the default codes.
     const found: string[] = [];
     for (const file of definitionFiles) {
       const doc = JSON.parse(readFileSync(join(specDir, file), "utf-8")) as {
@@ -89,6 +89,10 @@ describe("definition schema — the existing definition files", () => {
         `relationship.association @objectRef ${relationship}`,
         `relationship.base @objectRef ${relationship}`,
         `relationship.composition @objectRef ${relationship}`,
+        `app.base @runsAs ${JSON.stringify({ targetType: "role", targetSubTypes: ["service"] })}`,
+        `role.base @memberOf ${JSON.stringify({ targetType: "role", targetSubTypes: ["group"] })}`,
+        `role.token @heldBy ${JSON.stringify({ targetType: "organization" })}`,
+        `system.base @owner ${JSON.stringify({ targetType: "organization" })}`,
       ].sort(),
     );
   });

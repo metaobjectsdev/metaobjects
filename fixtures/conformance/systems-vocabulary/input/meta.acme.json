@@ -1,0 +1,23 @@
+{
+  "metadata.root": {
+    "package": "acme::common",
+    "children": [
+      {
+        "organization.company": {
+          "name": "Acme",
+          "children": [
+            {
+              "organization.unit": {
+                "name": "Platform",
+                "children": [
+                  { "organization.unit": { "name": "Parcels" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      { "organization.company": { "name": "Tidewell" } }
+    ]
+  }
+}

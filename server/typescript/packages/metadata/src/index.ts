@@ -286,6 +286,9 @@ export {
   VIEW_EXPRESSIONS_PROVIDER_ID,
 } from "./persistence/view-expressions/view-expressions-provider.js";
 export { reportingProvider, REPORTING_PROVIDER_ID } from "./core/reporting/reporting-provider.js";
+export { systemsCoreProvider, SYSTEMS_CORE_PROVIDER_ID } from "./core/systems/systems-provider.js";
+export { MetaSystemsNode } from "./core/systems/meta-system-node.js";
+export * from "./core/systems/systems-constants.js";
 export { requirementsProvider, REQUIREMENTS_PROVIDER_ID } from "./core/requirement/requirements-provider.js";
 
 // FR-033 — the constraint engine: additive merge + the contradiction validator.

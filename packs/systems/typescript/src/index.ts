@@ -20,6 +20,7 @@ import {
   ERR_SYSTEMS_UNRESOLVED_REF,
   SYSTEMS_PROVIDER_ID,
   SYSTEM_SUBTYPE_EXTERNAL,
+  SYSTEM_SUBTYPE_INTERNAL,
   TYPE_APP,
   TYPE_RESOURCE,
   TYPE_SYSTEM,
@@ -34,12 +35,23 @@ export class MetaSystemNode extends MetaData {}
 
 export const SYSTEMS_DEFINITION = definition as ProviderDefinition;
 
-const validateApp: NodeValidator = (node, ctx) => {
-  checkRefs(node, APP_ATTR_NEEDS, [TYPE_RESOURCE], ERR_SYSTEMS_UNRESOLVED_REF, ctx);
-  checkRefs(node, APP_ATTR_CALLS, [TYPE_APP, `${TYPE_SYSTEM}.${SYSTEM_SUBTYPE_EXTERNAL}`], ERR_SYSTEMS_UNRESOLVED_REF, ctx);
+/**
+ * An app's @needs and @calls name real nodes. Core owns `app.*` since 1.4.0 (ADR-0070), so
+ * the pack cannot hang a validator on it; it checks the apps of its own `system.internal`
+ * instead. An app of core's `system.software` is not checked here: @needs and @calls are
+ * this pack's, and retire with it.
+ */
+const validateInternalSystem: NodeValidator = (node, ctx) => {
+  for (const app of node.children().filter((c) => c.type === TYPE_APP)) {
+    checkRefs(app, APP_ATTR_NEEDS, [TYPE_RESOURCE], ERR_SYSTEMS_UNRESOLVED_REF, ctx);
+    checkRefs(app, APP_ATTR_CALLS, [TYPE_APP, `${TYPE_SYSTEM}.${SYSTEM_SUBTYPE_EXTERNAL}`], ERR_SYSTEMS_UNRESOLVED_REF, ctx);
+  }
 };
 
-/** A factory for every type a definition declares, and a validator for each of `validated`'s types. */
+/**
+ * A factory for every type a definition declares, and a validator for each of `validated`'s
+ * entries, keyed by a type (every subtype of it) or by one `type.subType`.
+ */
 export function packTypeMaps(
   data: ProviderDefinition,
   validated: Readonly<Record<string, NodeValidator>>,
@@ -49,7 +61,7 @@ export function packTypeMaps(
   for (const def of data.types ?? []) {
     const key = `${def.type}.${def.subType}`;
     factories[key] = (typeId: TypeId, name: string) => new MetaSystemNode(typeId, name);
-    const validate = validated[def.type];
+    const validate = validated[key] ?? validated[def.type];
     if (validate !== undefined) validators[key] = validate;
   }
   return { factories, validators };
@@ -57,10 +69,13 @@ export function packTypeMaps(
 
 export const provider: MetaDataTypeProvider = {
   id: SYSTEMS_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types"],
-  description: "Systems: system.internal / system.external, app.service / app.client / app.job and resource.*.",
+  dependencies: ["metaobjects-core-types", "metaobjects-systems-core"],
+  description:
+    "Systems: system.internal / system.external, the product resources (database, cache, bucket, keyvalue), and @needs / @calls / @settings on core's apps.",
   registerTypes(registry: TypeRegistry): void {
-    const { factories, validators } = packTypeMaps(SYSTEMS_DEFINITION, { [TYPE_APP]: validateApp });
+    const { factories, validators } = packTypeMaps(SYSTEMS_DEFINITION, {
+      [`${TYPE_SYSTEM}.${SYSTEM_SUBTYPE_INTERNAL}`]: validateInternalSystem,
+    });
     applyProviderDefinition(registry, SYSTEMS_DEFINITION, factories, validators);
   },
 };
