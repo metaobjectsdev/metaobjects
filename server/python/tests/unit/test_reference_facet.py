@@ -17,6 +17,7 @@ import pytest
 
 from metaobjects.core_types import core_providers
 from metaobjects.errors import ErrorCode, MetaError
+from metaobjects.fmt import run as fmt_run
 from metaobjects.loader.meta_data_loader import LoadResult, MetaDataLoader
 from metaobjects.loader.sources.meta_data_source import InMemoryStringSource, MetaDataFormat
 from metaobjects.meta.meta_data import MetaData
@@ -355,6 +356,17 @@ def test_a_shared_model_refusal_keeps_the_provider_code(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as exc:
         build_shared_model("acme", [file], ["acme::*"], providers=[_test_provider()])
     assert "): ERR_GRANT_CROSSES_SYSTEM: " in str(exc.value)
+
+
+def test_fmt_refuses_an_unloadable_project_naming_the_provider_code(tmp_path: Path) -> None:
+    file = tmp_path / "systems.yaml"
+    file.write_text(_model(_CROSSES), encoding="utf-8")
+    providers = [*core_providers, _test_provider()]
+    result = fmt_run(
+        [file], [file], {}, compose_registry(providers), [], check=True, providers=list(providers)
+    )
+    assert result.fatal is not None
+    assert "  ERR_GRANT_CROSSES_SYSTEM: " in result.fatal
 
 
 def test_a_facet_error_code_replaces_both_default_codes() -> None:

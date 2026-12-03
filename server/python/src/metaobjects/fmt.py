@@ -152,7 +152,7 @@ def run(
 
     baseline = MetaDataLoader(providers=providers, strict=False).load(build_sources())
     if baseline.errors:
-        detail = "\n".join(f"  {e.code}: {e.message}" for e in baseline.errors)
+        detail = "\n".join(f"  {e.code_name}: {e.message}" for e in baseline.errors)
         return RunResult(
             fatal=(
                 "this project's metadata does not currently load cleanly — fix the "
