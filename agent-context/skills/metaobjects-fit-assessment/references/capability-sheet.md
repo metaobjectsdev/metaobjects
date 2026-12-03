@@ -47,7 +47,7 @@ building block. Every generator is a reference helper an adopter selects, ejects
   writer of the lock and snapshot, so a Java, Kotlin, C# or Python consumer needs Node to sync.
   Dependencies come from a `path`, an npm or Python package, a Maven artifact (a JAR in the local
   repository) or a NuGet package; only Node resolves the package transports in `check`. Python
-  cannot publish, and a JVM classpath read with no committed snapshot is not built. Plain vendoring (`docs/features/metadata-sources.md`, "Vendoring") still works and
+  A JVM classpath read with no committed snapshot is not built. Plain vendoring (`docs/features/metadata-sources.md`, "Vendoring") still works and
   carries no upstream hash check. Source: `docs/features/metadata-dependencies.md`, "Phase 2".
 - **Libraries** (`docs/features/libraries.md`): `iam` (preview) and `ai` (stable) ship as
   declared designs; the core layer is sourceless and adds no tables. Mention one only when the
