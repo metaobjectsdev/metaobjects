@@ -95,6 +95,7 @@ import {
   snapshotPath,
   type SchemaSnapshot,
   introspectD1,
+  parseD1Rows,
   findWranglerConfig,
   parseWranglerConfig,
   resolveD1Binding,
@@ -155,6 +156,10 @@ import {
 } from "@metaobjectsdev/render";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
+import {
+  scanUuidColumns, uuidColumnsOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumn, type UuidColumnResult,
+} from "../lib/uuid-values-check.js";
+import { sql } from "kysely";
 
 const DEFAULT_PROMPTS_DIR = "prompts";
 
@@ -261,7 +266,8 @@ export async function verifyCommand(
       "meta verify — running --codegen --templates (default). Explicit subverbs: " +
         "--templates (prompt drift), --db/--dialect d1 (schema drift), " +
         "--codegen (drift of everything `generators` declares, documentation included), --deps (dependency drift), " +
-        "--replay/--replay-snapshot (the committed migration chain replays from empty).",
+        "--replay/--replay-snapshot (the committed migration chain replays from empty), " +
+        "--uuid-values with --db/--dialect d1 (stored field.uuid values the 1.3 write check refuses).",
     );
   }
 
@@ -491,7 +497,7 @@ export async function verifyCommand(
   // internally (it is selected by --db or --dialect d1, not by a subverb flag);
   // naming it here lets the structured payload report "ran" from the SAME
   // expression rather than a second guess at it.
-  const ranSchemaGate = (flags.db !== undefined || flags.dialect === "d1") && !flags.skipSchema;
+  const ranSchemaGate = (flags.db !== undefined || flags.dialect === "d1") && !flags.skipSchema && !flags.uuidValues;
 
   // Exit-code composition: the overall result is the MAX across every selected
   // subverb so ANY kind of drift fails CI. Each gate only runs when its mode is
@@ -503,9 +509,14 @@ export async function verifyCommand(
   // The schema gate's findings, for the structured payload: what differs, not only that
   // something does. Left undefined when the gate did not compare anything.
   let schemaDrift: SchemaDriftSection | undefined;
+  // Set when the uuid-values scan could not reach or read the database: a failure, not a finding.
+  let uuidValuesRunError: string | undefined;
   const schemaExit = await runSchemaVerify();
   const codegenExit = runCodegen ? await runCodegenVerify() : 0;
   const depsExit = runDeps ? await runDepsVerify() : 0;
+  // The pre-upgrade uuid scan: what it found, for the structured payload.
+  let uuidValueResults: UuidColumnResult[] | undefined;
+  const uuidValuesExit = flags.uuidValues ? await runUuidValuesVerify() : 0;
   // Requirements have no subverb: `requirement.*` nodes are metadata, so they
   // are checked on every `meta verify`. Opt-in by DECLARATION — a model with no
   // requirement nodes is silent, not in drift.
@@ -553,6 +564,7 @@ export async function verifyCommand(
     requirementExit,
     rulesExit,
     replayExit,
+    uuidValuesExit,
   );
 
   const gates: VerifyGateRow[] = [
@@ -569,6 +581,9 @@ export async function verifyCommand(
     // with nothing to check would change every existing project's payload.
     ...(rulesSummary !== undefined ? [{ gate: "rules", ran: true, ok: rulesExit === 0 }] : []),
     { gate: "replay", ran: flags.replay || flags.replaySnapshot, ok: replayExit === 0 },
+    // Listed only when selected, like `rules`: a row for an opt-in pre-upgrade scan would
+    // change every existing project's payload.
+    ...(flags.uuidValues ? [{ gate: "uuid-values", ran: true, ok: uuidValuesExit === 0 }] : []),
   ];
 
   // Naming a gate runs ONLY the gates named (ADR-0021 D2), so `verify --codegen --db <url>`
@@ -577,7 +592,7 @@ export async function verifyCommand(
   // too, at the END where the verdict is read: its opening note scrolls past, and on a model
   // with no templates the only other line was "nothing to check" over a green exit — easy to
   // wire into CI believing it guards everything. Never changes the exit code.
-  const note = notRunNote(gates, { bare: !flags.anyExplicit });
+  const note = notRunNote(gates, { bare: !flags.anyExplicit, uuidValues: flags.uuidValues });
   if (note !== undefined) say(note);
 
   if (structured) {
@@ -596,7 +611,11 @@ export async function verifyCommand(
         ...(rulesSection !== undefined ? { rules: rulesSection } : {}),
         ...(rulesSummary !== undefined ? { rulesCounts: rulesSummary } : {}),
         ...(schemaDrift !== undefined ? { schemaDrift } : {}),
-        errors: schemaRunError !== undefined ? [{ gate: "schema", error: schemaRunError }] : [],
+        ...(uuidValueResults !== undefined ? { uuidValues: uuidValueResults } : {}),
+        errors: [
+          ...(schemaRunError !== undefined ? [{ gate: "schema", error: schemaRunError }] : []),
+          ...(uuidValuesRunError !== undefined ? [{ gate: "uuid-values", error: uuidValuesRunError }] : []),
+        ],
       }),
       fmt,
     );
@@ -1422,7 +1441,7 @@ export async function verifyCommand(
   // returning 0 — the DB-free default behavior is unchanged.
   async function runSchemaVerify(): Promise<number> {
     const usingD1 = flags.dialect === "d1";
-    if ((flags.db === undefined && !usingD1) || flags.skipSchema) return 0;
+    if (!ranSchemaGate) return 0;
 
     // A `migrate.scope` matching nothing it could govern is refused, not tolerated —
     // it would make this gate compare zero objects and report "in sync" (see
@@ -1599,6 +1618,47 @@ export async function verifyCommand(
   // computeDriftFromActual and the SAME reportSchemaDrift the sqlite/postgres
   // path uses — no forked reporting/exit-code logic.
   async function runD1SchemaVerify(ledgerDrift: string[]): Promise<number> {
+    const d1 = await openD1();
+    if (typeof d1 === "number") return d1;
+    const { binding, remote, runner: d1Runner, wranglerConfigPath, displayUrl } = d1;
+
+    let actual;
+    try {
+      actual = await introspectD1({ runner: d1Runner, binding: binding.binding, remote, configPath: wranglerConfigPath });
+    } catch (err) {
+      log.error(`verify: failed to introspect D1 binding '${binding.binding}': ${describeError(err)}`);
+      return 1;
+    }
+
+    const allow = tokensToAllowOptions(flags.allow);
+    const expectedViews = buildProjectionViews(root, { dialect: "d1" });
+    let driftResult;
+    try {
+      driftResult = await computeDriftFromActual(actual, "d1", root, {
+        ...schema,
+        allow,
+        views: expectedViews,
+        ...(schemaScope !== undefined ? { inScope: schemaScope } : {}),
+        // Same option bag on the D1 path, for the same reason.
+        ...importedOption(collection),
+      });
+    } catch (err) {
+      log.error(`verify: ${describeError(err)}`);
+      return 1;
+    }
+
+    return reportSchemaDrift(driftResult, ledgerDrift, displayUrl);
+  }
+
+  /**
+   * The D1 database `--dialect d1 [--d1 <binding>] [--remote]` names, reached through the same
+   * wrangler runner `meta migrate` uses — or the exit code when it cannot be resolved (reported).
+   * Shared by the schema gate and the uuid-values scan.
+   */
+  async function openD1(): Promise<
+    | { binding: D1Binding; remote: boolean; runner: D1Runner; wranglerConfigPath: string | undefined; displayUrl: string }
+    | number
+  > {
     const d1Config = await resolveD1Config({ d1Binding: flags.d1, remote: flags.remote }, projectRoot);
 
     const wranglerConfigPath = d1Config.wranglerConfigPath
@@ -1635,34 +1695,71 @@ export async function verifyCommand(
       const { stdout } = await activeWranglerRunner(wranglerArgs, projectRoot);
       return stdout;
     };
+    const displayUrl = `d1:${binding.binding}${remote ? " (--remote)" : " (local)"}`;
+    return { binding, remote, runner: d1Runner, wranglerConfigPath, displayUrl };
+  }
 
-    let actual;
-    try {
-      actual = await introspectD1({ runner: d1Runner, binding: binding.binding, remote, configPath: wranglerConfigPath });
-    } catch (err) {
-      log.error(`verify: failed to introspect D1 binding '${binding.binding}': ${describeError(err)}`);
-      return 1;
+  // -- uuid values (pre-upgrade data check) ------------------------------------
+  // Reads every `field.uuid` column of the --db / --dialect d1 database and reports the
+  // stored values the 1.3 write check refuses. Read-only; see lib/uuid-values-check.ts.
+  async function runUuidValuesVerify(): Promise<number> {
+    if (flags.dialect === "d1" && flags.db !== undefined) {
+      log.error(`verify: --db is not used for dialect 'd1' — wrangler.toml owns the connection; pass --d1 <binding> instead`);
+      return 2;
     }
-
-    const allow = tokensToAllowOptions(flags.allow);
-    const expectedViews = buildProjectionViews(root, { dialect: "d1" });
-    let driftResult;
+    let columns: UuidColumn[];
     try {
-      driftResult = await computeDriftFromActual(actual, "d1", root, {
-        ...schema,
-        allow,
-        views: expectedViews,
-        ...(schemaScope !== undefined ? { inScope: schemaScope } : {}),
-        // Same option bag on the D1 path, for the same reason.
-        ...importedOption(collection),
-      });
+      columns = uuidColumnsOf(root, schema, schemaScope);
     } catch (err) {
+      if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
       log.error(`verify: ${describeError(err)}`);
       return 1;
     }
 
-    const displayUrl = `d1:${binding.binding}${remote ? " (--remote)" : " (local)"}`;
-    return reportSchemaDrift(driftResult, ledgerDrift, displayUrl);
+    let report: { lines: string[]; failed: boolean };
+    if (flags.dialect === "d1") {
+      const d1 = await openD1();
+      if (typeof d1 === "number") return d1;
+      try {
+        uuidValueResults = await scanUuidColumns(columns, "sqlite", async (q) => parseD1Rows(await d1.runner(q)));
+      } catch (err) {
+        uuidValuesRunError = `failed to read ${d1.displayUrl}: ${describeError(err)}`;
+        log.error(`verify: ${uuidValuesRunError}`);
+        return 1;
+      }
+      report = uuidValuesReport(uuidValueResults, d1.displayUrl);
+    } else {
+      let kysely;
+      try {
+        kysely = await buildKyselyFromUrl(flags.db as string, flags.dialect as Dialect | undefined);
+      } catch (err) {
+        uuidValuesRunError = describeError(err);
+        log.error(`verify: ${uuidValuesRunError}`);
+        return 1;
+      }
+      try {
+        const db = kysely.db;
+        const query = async (q: string): Promise<Record<string, unknown>[]> =>
+          (await sql.raw<Record<string, unknown>>(q).execute(db)).rows;
+        uuidValueResults = await scanUuidColumns(columns, kysely.dialect === "postgres" ? "postgres" : "sqlite", query);
+        report = uuidValuesReport(uuidValueResults, kysely.displayUrl);
+      } catch (err) {
+        uuidValuesRunError = `failed to read ${kysely.displayUrl}: ${describeError(err)}`;
+        log.error(`verify: ${uuidValuesRunError}`);
+        return 1;
+      } finally {
+        try {
+          await kysely.close();
+        } catch (err) {
+          log.warn(`verify: failed to close DB cleanly: ${describeError(err)}`);
+        }
+      }
+    }
+    for (const line of report.lines) {
+      if (report.failed) log.error(line);
+      else say(line);
+    }
+    return report.failed ? 1 : 0;
   }
 
   // Shared drift-reporting + exit-code logic for BOTH schema-drift paths (sqlite/
@@ -2301,12 +2398,16 @@ const GATE_SELECTOR: Record<string, string> = {
  */
 export function notRunNote(
   gates: readonly VerifyGateRow[],
-  opts: { bare?: boolean } = {},
+  opts: { bare?: boolean; uuidValues?: boolean } = {},
 ): string | undefined {
   const skipped = gates.filter((g) => !g.ran);
   if (skipped.length === 0) return undefined;
   const named = skipped.map((g) => {
-    const flag = GATE_SELECTOR[g.gate];
+    // Under --uuid-values the --db connection serves that scan alone, so naming --db as the
+    // schema gate's selector would tell the reader to pass a flag they already passed.
+    const flag = opts.uuidValues === true && g.gate === "schema"
+      ? "a separate 'meta verify --db <url>' run"
+      : GATE_SELECTOR[g.gate];
     return flag !== undefined ? `${g.gate} (${flag})` : g.gate;
   });
   const tail = opts.bare === true
@@ -2368,6 +2469,8 @@ function buildVerifyPayload(input: {
   rulesCounts?: RulesSummary;
   /** What the schema gate found, when it compared anything. */
   schemaDrift?: SchemaDriftSection;
+  /** What the uuid-values scan found, one row per field.uuid column, when it ran. */
+  uuidValues?: readonly UuidColumnResult[];
   /** Gates that could not run at all (an unreachable database) — failures, not drift. */
   errors?: readonly { gate: string; error: string }[];
 }): Record<string, unknown> {
@@ -2417,7 +2520,12 @@ function buildVerifyPayload(input: {
       `the schema gate's differences are in schemaDrift — changes[] (metadata vs database, one row per change) and findings[] (migration ledger and committed snapshot)`,
     );
   }
-  if (drifted.some((g) => g.gate !== "schema")) {
+  if (drifted.some((g) => g.gate === "uuid-values") && input.uuidValues !== undefined) {
+    help.push(
+      `the uuid-values scan's findings are in uuidValues[] — one row per field.uuid column, with the count of stored values that are not canonical uuids and up to ${UUID_SAMPLE_LIMIT} of them; rewrite them to canonical uuids or declare the field field.string`,
+    );
+  }
+  if (drifted.some((g) => g.gate !== "schema" && g.gate !== "uuid-values")) {
     help.push(
       `the failing gate's drift DETAIL is printed as text on stderr — this payload carries the verdict only`,
     );
@@ -2480,6 +2588,7 @@ function buildVerifyPayload(input: {
     ...(input.requirementCounts !== undefined ? { requirementCounts: input.requirementCounts } : {}),
     ...(input.requirementLedger !== undefined ? { requirementLedger: input.requirementLedger } : {}),
     ...(input.schemaDrift !== undefined ? { schemaDrift: input.schemaDrift } : {}),
+    ...(input.uuidValues !== undefined ? { uuidValues: input.uuidValues } : {}),
     // The honest boundary. Everything named here is REACHABLE — it is printed as
     // text on stderr — but it is not in this document, and a reader must not have
     // to discover that by its absence.

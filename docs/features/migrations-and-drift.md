@@ -796,6 +796,30 @@ ports reject `--db` (C#, Python, Rust and the Maven goal exit 2 or fail with a p
 TypeScript CLI); the live-DB-schema `metaobjects:verify` goal was removed along with the
 runtime auto-create validator.
 
+### `meta verify --uuid-values` — stored values the uuid write check refuses
+
+```bash
+meta verify --uuid-values --db <url>                  # SQLite, libSQL or Postgres
+meta verify --uuid-values --dialect d1 [--d1 DB] [--remote]
+```
+
+Since 1.3.0 the generated create and update models refuse a `field.uuid` value that is not the
+8-4-4-4-12 hex shape, on every dialect. SQLite and D1 store a uuid as text and accepted any
+string, so a database may already hold ids such as `"mbr1"`: those rows still read, but no
+client can write the value again. Run this check before upgrading. It reads every `field.uuid`
+column (keys, foreign keys and `isArray` lists, each element checked) of the tables `meta migrate`
+governs, and lists each column holding values that are not canonical, with the count and up to
+five of them. It exits 1 when it finds any and never writes. A native Postgres `uuid` (or `uuid[]`)
+column is reported as guaranteed and not read, because the database cannot store anything else.
+A `field.string` is not read, even one declared `@dbColumnType: uuid`, because no write check
+applies to it.
+
+Fix what it lists in one of two ways. Either rewrite each value to a canonical uuid, along with
+every foreign key that points at it, or declare the field `field.string` if it never held uuids.
+With `--uuid-values`, the `--db` connection is used for this check only. Run `meta verify --db <url>`
+separately for schema drift. Under `--format json` the findings are in `uuidValues[]`, one row per
+column. Only the Node CLI has this check, as it has the other checks that read a live database.
+
 ## Generated-vs-runtime: Kotlin startup validator
 
 `KotlinSpringConfigGenerator` emits a `@Configuration` class that re-loads

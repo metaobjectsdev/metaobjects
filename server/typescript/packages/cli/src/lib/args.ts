@@ -491,7 +491,15 @@ export interface VerifyFlags {
    * gate.
    */
   deps: boolean;
-  /** Whether ANY explicit subverb flag (--templates/--db/--codegen/--docs/--deps/--replay*) was passed. */
+  /**
+   * Read the values already stored in every `field.uuid` column of the `--db` (or
+   * `--dialect d1`) database and report those that are not canonical 8-4-4-4-12 uuids —
+   * the values the 1.3 write check refuses. Read-only. When it is passed the connection
+   * serves this check alone: the schema gate is not also selected by `--db`, because a
+   * pre-upgrade scan must not fail on schema drift the upgrade itself is about to settle.
+   */
+  uuidValues: boolean;
+  /** Whether ANY explicit subverb flag (--templates/--db/--codegen/--docs/--deps/--replay, --replay-snapshot, --uuid-values) was passed. */
   anyExplicit: boolean;
   /** Suppress the advisory anti-pattern (verify-as-teacher) pass. */
   noAntipatterns: boolean;
@@ -591,6 +599,7 @@ export const VERIFY_OPTIONS = {
   // where the check went instead of an unknown-flag error.
   docs: { type: "boolean", default: false },
   deps: { type: "boolean", default: false },
+  "uuid-values": { type: "boolean", default: false },
   replay: { type: "boolean", default: false },
   "replay-snapshot": { type: "boolean", default: false },
   "no-antipatterns": { type: "boolean", default: false },
@@ -667,6 +676,12 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
   const deps = !!values.deps;
   const replay = !!values.replay;
   const replaySnapshot = !!values["replay-snapshot"];
+  const uuidValues = !!values["uuid-values"];
+  if (uuidValues && values.db === undefined && dialect !== "d1") {
+    throw new Error(
+      "--uuid-values reads a database: pass --db <url>, or --dialect d1 [--d1 <binding>] [--remote]. Run: meta verify --uuid-values --db <url>",
+    );
+  }
   // --db is itself an explicit subverb selector: passing a connection URL means
   // "run the schema-drift mode". So is `--dialect d1` (D1 has no --db connection
   // URL — see the `d1` field doc above). The replay flags are subverbs too, and
@@ -691,6 +706,7 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     full: !!values.full,
     docs,
     deps,
+    uuidValues,
     replay,
     replaySnapshot,
     anyExplicit,

@@ -131,7 +131,7 @@ export {
 export type { D1RebuildRefusal } from "./emit/d1-fk-refuse.js";
 
 // D1 introspection
-export { introspectD1, type D1Runner, type IntrospectD1Options } from "./introspect/d1.js";
+export { introspectD1, parseD1Rows, type D1Runner, type IntrospectD1Options } from "./introspect/d1.js";
 
 // Migration-history ledger + ordered transactional apply (postgres/sqlite)
 export {
