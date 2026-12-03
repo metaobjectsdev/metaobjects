@@ -549,14 +549,17 @@ public sealed class ReferenceFacetTests
             metadata.root:
               children:
                 - object.value: { name: Address, package: common, children: [ { field.string: { name: id } } ] }
-                - object.value:
+                - object.entity:
                     name: Order
                     package: acme::shop
                     children:
+                      - field.long: { name: id }
                       - field.string: { name: addressId }
+                      - identity.primary: { name: pk, fields: [id] }
                       - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
             """);
-        Assert.Contains(r.Errors, e => e.Message.Contains("An object named \"Address\" exists in: common::Address."));
+        Assert.Equal(["ERR_INVALID_REFERENCE"], Codes(r));
+        Assert.Contains("An object named \"Address\" exists in: common::Address.", r.Errors[0].Message);
     }
 
     [Fact]
@@ -571,14 +574,19 @@ public sealed class ReferenceFacetTests
                     children:
                       - field.long: { name: id }
                       - identity.primary: { name: pk, fields: [id] }
-                - object.value:
+                - object.entity:
                     name: Order
                     package: acme::shop
                     children:
+                      - field.long: { name: id }
                       - field.long: { name: addressId }
+                      - identity.primary: { name: pk, fields: [id] }
                       - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
             """);
-        Assert.DoesNotContain(r.Errors, e => e.Code == ErrorCode.ERR_INVALID_REFERENCE);
+        Clean(r);
+        var reference = At(r.Root, "Order", "address");
+        Assert.Same(At(r.Root, "Address"), NamingRefs.RefTarget(reference, "references"));
+        Assert.Equal("acme::Address.id", reference.Attr("references"));
     }
 
     // ------------------------------------------------------------------
