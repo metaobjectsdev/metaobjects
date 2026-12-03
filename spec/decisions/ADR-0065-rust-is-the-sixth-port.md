@@ -151,7 +151,8 @@ so they are not re-derived.
    bare `verify` runs it. *(Gates superseded by Amendment 6: the port now ships `verify --templates`
    too, and a bare `verify` runs the codegen, template and rules gates.)* `--db`, `--templates` and
    `--deps` exit 2 and say where that check lives. *(The `--templates` refusal is superseded by
-   Amendment 6; `--db` and `--deps` still exit 2.)*
+   Amendment 6; `--db` and `--deps` still exit 2. The `--deps` half is superseded by
+   Amendment 9.)*
    This corrects Decision 6, which listed `fmt`: the command today is `init`, `gen`, `verify
    --codegen` and `eject`. `fmt` and the template gate come with the phases that need them.
    *(The template gate has arrived — Amendment 6; there is still no `fmt`.)*
@@ -339,7 +340,8 @@ without a template *generator*: `cargo meta
 verify --templates` checks every `template.*` body (Mustache, under `prompts/` or `--prompts <dir>`)
 against its payload value object and checks each prompt's `@responseRef` reply, through the new
 `verify` module of `metaobjects-render`. A bare `verify` runs the codegen, template and rules gates;
-`--codegen` or `--templates` alone runs that one gate. `--db` and `--deps` still exit 2, and there is
+`--codegen` or `--templates` alone runs that one gate. `--db` and `--deps` still exit 2 (the
+`--deps` half is superseded by Amendment 9), and there is
 still no `fmt`, no `migrate`, no `verify --db` (ADR-0015) and no template generator. A Jinja body is
 refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`), as ruling 6 already stated. The port runs
 `fixtures/verify-conformance/` (all 45 cases), `fixtures/response-verify-conformance/` (all 7) and
@@ -408,3 +410,11 @@ difference:
 
 Decision 2's layout is otherwise unchanged. The `render-shadowed-dotted-prefix`, `render-list-length`
 and `render-zero-falsiness` fixtures run in Rust without a ledger entry (`docs/CONFORMANCE.md`).
+
+## Amendment 9: the dependency check shipped (2026-12-03)
+
+The 1.4.0 wave-0 Rust dependency-check change supersedes the `--deps` refusal of Ruling 4 and
+Amendment 6. `cargo meta verify --deps` now runs the FR-023 dependency check, over the `path`
+transport only, as the Python, C#, Java and Kotlin checks do. It exits 1 when a dependency is
+drifted or unresolved (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), and 2 only when the config or the lock
+cannot be read. The check is opt-in and never part of a bare `verify`. `--db` still exits 2.
