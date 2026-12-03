@@ -1,0 +1,136 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.entity": {
+          "name": "Program",
+          "package": "acme",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "programs"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "title"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "relationship.composition": {
+                "name": "weeks",
+                "@cardinality": "many",
+                "@objectRef": "acme::Week"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Week",
+          "package": "acme",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "weeks"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.long": {
+                "name": "programId"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "program",
+                "@fields": [
+                  "programId"
+                ],
+                "@references": "acme::Program.id"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "ProgramSummary",
+          "package": "acme::shop",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_program_summary"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "acme::Program.id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "extends": "acme::Program.pk"
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "@from": "acme::Program.title"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.long": {
+                "name": "weekCount",
+                "children": [
+                  {
+                    "origin.aggregate": {
+                      "@agg": "count",
+                      "@of": "acme::Week.id",
+                      "@via": "acme::Program.weeks"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

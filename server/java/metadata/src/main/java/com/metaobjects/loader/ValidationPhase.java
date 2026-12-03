@@ -267,7 +267,7 @@ public final class ValidationPhase {
                 collected.add(MetaDataException.ofCodeName(e.message(), e.code(), e.source()));
             }
         }
-        pass(collected, () -> validateOrigins(root));
+        validateOrigins(root, collected);
         // FR-024 B6 — derived-field providability (entity origin fields need a read source).
         pass(collected, () -> validateDerivedFieldProvidability(root));
         pass(collected, () -> validateObjectFieldStorage(root));
@@ -3313,13 +3313,14 @@ public final class ValidationPhase {
      * @param root the root node to walk
      * @throws MetaDataException on the first error found (eager-throw)
      */
-    static void validateOrigins(MetaRoot root) {
+    static void validateOrigins(MetaRoot root, java.util.List<MetaDataException> collected) {
         for (MetaData rootChild : root.getChildren(MetaData.class, false)) {
-            walkOriginsOnObject(root, rootChild);
+            walkOriginsOnObject(root, rootChild, collected);
         }
     }
 
-    private static void walkOriginsOnObject(MetaRoot root, MetaData node) {
+    private static void walkOriginsOnObject(MetaRoot root, MetaData node,
+                                            java.util.List<MetaDataException> collected) {
         if (!(node instanceof MetaObject)) return; // only objects carry origins (via their fields)
         MetaObject obj = (MetaObject) node;
         for (MetaData child : obj.getChildren(MetaData.class, false)) {
@@ -3327,11 +3328,12 @@ public final class ValidationPhase {
                 MetaField<?> field = (MetaField<?>) child;
                 for (MetaData originChild : field.getChildren(MetaData.class, false)) {
                     if (originChild instanceof MetaOrigin) {
-                        validateOriginNode(root, obj, field, (MetaOrigin) originChild);
+                        // One finding per origin, so a broken origin does not hide the next one.
+                        pass(collected, () -> validateOriginNode(root, obj, field, (MetaOrigin) originChild));
                     }
                 }
             } else if (child instanceof MetaObject) {
-                walkOriginsOnObject(root, child); // nested object (composition)
+                walkOriginsOnObject(root, child, collected); // nested object (composition)
             }
             // identity/source/attr/etc. children are skipped — they don't carry origins
         }
@@ -4489,7 +4491,7 @@ public final class ValidationPhase {
         String via = origin.hasMetaAttr(MetaOrigin.ATTR_VIA, false)
             ? origin.getMetaAttr(MetaOrigin.ATTR_VIA, false).getValueAsString() : null;
         if (via == null) return null;
-        String[] parts = via.split("\\.");
+        String[] parts = splitViaPath(via);
         MetaObject current = resolveRootObject(root, parts[0], referrerPkg);
         for (int i = 1; i < parts.length && current != null; i++) {
             MetaRelationship rel = findRelationship(current, parts[i]);
@@ -5203,6 +5205,35 @@ public final class ValidationPhase {
         OriginTarget(MetaObject entity, MetaField<?> field) { this.entity = entity; this.field = field; }
     }
 
+    /** Split a {@code @via} path into its owner and hops; the owner ends at the first '.' after
+     *  the last "::" (ADR-0059 section 2), so {@code ..::Entity.rel} keeps {@code ..::Entity}. */
+    private static String[] splitViaPath(String via) {
+        References.Split s = References.splitChildTail(via);
+        if (s.tail().isEmpty()) return new String[] { s.owner() };
+        // Limit -1 keeps a trailing empty hop, so "Entity.rel." is refused as in the other ports.
+        String[] hops = s.tail().substring(1).split("\\.", -1);
+        String[] out = new String[hops.length + 1];
+        out[0] = s.owner();
+        System.arraycopy(hops, 0, out, 1, hops.length);
+        return out;
+    }
+
+    /** ADR-0059 section 2: an owner with more "..::" than the referrer's package has segments
+     *  is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. */
+    private static void rejectOverDrop(String owner, String referrerPkg, String where,
+                                       com.metaobjects.source.ErrorSource envelope,
+                                       String referrer, String authored) {
+        try {
+            References.ownerCandidateKeys(owner, referrerPkg);
+        } catch (References.OverDropException e) {
+            throw new MetaDataException(
+                where + ": \"" + owner + "\" climbs above the root package - each \"..::\" drops one segment of the package \""
+                    + referrerPkg + "\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                ResolvedSource.from(envelope, referrer, authored));
+        }
+    }
+
     private static OriginTarget validateFromOrOfPath(String pathAttr, MetaRoot root,
                                              MetaObject projection, String fieldName,
                                              String label,
@@ -5213,8 +5244,12 @@ public final class ValidationPhase {
         // root-level objects, so the bare entity name is used.
         String projectionName = projection.getName();
         String referrer = projection.getShortName() + "::" + fieldName;
-        int dotIdx = pathAttr.indexOf('.');
-        if (dotIdx < 1 || dotIdx == pathAttr.length() - 1) {
+        // ADR-0059 section 2: the owner ends at the first '.' after the last "::", so a
+        // parent-relative "..::Entity.field" keeps its owner whole.
+        References.Split pathSplit = References.splitChildTail(pathAttr);
+        String entityName = pathSplit.owner();
+        String targetFieldName = pathSplit.tail().isEmpty() ? "" : pathSplit.tail().substring(1);
+        if (entityName.isEmpty() || targetFieldName.isEmpty()) {
             // Malformed shape (not "Entity.field") — not a reference resolution
             // failure per se, but emit format=resolved with target=the bad string
             // so consumers see the same envelope shape across all FR5d sites.
@@ -5226,11 +5261,11 @@ public final class ValidationPhase {
                 ErrorCode.ERR_INVALID_ORIGIN,
                 ResolvedSource.from(envelope, referrer, pathAttr));
         }
-        String entityName = pathAttr.substring(0, dotIdx);
-        String targetFieldName = pathAttr.substring(dotIdx + 1);
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
+        rejectOverDrop(entityName, referrerPkg, label + " \"" + pathAttr + "\" on "
+            + projectionName + "." + fieldName, envelope, referrer, pathAttr);
         MetaObject sourceObj = resolveRootObject(root, entityName, referrerPkg);
         if (sourceObj == null) {
             // FR5d — entity half of the ref didn't resolve. target = full ref.
@@ -5297,7 +5332,7 @@ public final class ValidationPhase {
         String projectionName = projection.getName();
         String referrer = projection.getShortName() + "::" + fieldName;
         java.util.List<MetaData> hops = new java.util.ArrayList<>();
-        String[] segments = viaAttr.split("\\.");
+        String[] segments = splitViaPath(viaAttr);
         if (segments.length < 2) {
             throw new MetaDataException(
                 ErrorMessageConstants.ERR_INVALID_ORIGIN
@@ -5310,6 +5345,8 @@ public final class ValidationPhase {
         // ADR-0042 — a bare @via HEAD resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
         String entityName = segments[0];
+        rejectOverDrop(entityName, referrerPkg, "origin.@via \"" + viaAttr + "\" on "
+            + projectionName + "." + fieldName, envelope, referrer, viaAttr);
         MetaObject currentObj = resolveRootObject(root, entityName, referrerPkg);
         if (currentObj == null) {
             throw new MetaDataException(
