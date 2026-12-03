@@ -762,14 +762,14 @@ every port reads. What it added is each port *loading* the snapshot, *checking* 
 Kotlin and C#) *publishing* one. A port that does not read the lock still fails loudly on a model
 that references a node a dependency would supply (`ERR_UNRESOLVED_OBJECT_REF`), never silently.
 
-| | TypeScript | Python | Java | Kotlin | C# |
-|---|---|---|---|---|---|
-| **Consume** (load the snapshot, scope, extend, overlay) | ✓ | ✓ | ✓ every rung of the Maven plugin's source ladder | ✓ through Java's loader and plugin | ✓ every rung of `dotnet meta`'s source ladder |
-| **Runtime load** | Node reads it | n/a (build-time) | ✓ Spring loads `.metaobjects/deps.lock.json` and `deps/**` from the classpath | ✓ same | n/a (build-time) |
-| **Check** | `meta deps check`, `meta verify --deps` | `metaobjects deps check`, `verify --deps` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | same goal | `dotnet meta verify --deps` |
-| **Publish** (`shared-model`, ejectable) | `sharedModelFile()` | ✓ via `metaobjects gen` | ✓ `SharedModelGenerator` via `metaobjects:generate` | ✓ `KotlinSharedModelGenerator` | ✓ `SharedModelGenerator` via `dotnet meta gen` |
-| **Transports `sync` reads** | `path`, `npm`, `python`, `maven`, `nuget` (Node `meta deps sync` is the only writer, for every port) | | | | |
-| **Transports `check` resolves** | all five | `path` | `path` | `path` | `path` |
+| | TypeScript | Python | Java | Kotlin | C# | Rust |
+|---|---|---|---|---|---|---|
+| **Consume** (load the snapshot, scope, extend, overlay) | ✓ | ✓ | ✓ every rung of the Maven plugin's source ladder | ✓ through Java's loader and plugin | ✓ every rung of `dotnet meta`'s source ladder | ✓ through `cargo meta`'s project load |
+| **Runtime load** | Node reads it | n/a (build-time) | ✓ Spring loads `.metaobjects/deps.lock.json` and `deps/**` from the classpath | ✓ same | n/a (build-time) | n/a (build-time) |
+| **Check** | `meta deps check`, `meta verify --deps` | `metaobjects deps check`, `verify --deps` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | same goal | `dotnet meta verify --deps` | `cargo meta verify --deps` |
+| **Publish** (`shared-model`, ejectable) | `sharedModelFile()` | ✓ via `metaobjects gen` | ✓ `SharedModelGenerator` via `metaobjects:generate` | ✓ `KotlinSharedModelGenerator` | ✓ `SharedModelGenerator` via `dotnet meta gen` | ✓ `shared-model` via `cargo meta gen` |
+| **Transports `sync` reads** | `path`, `npm`, `python`, `maven`, `nuget` (Node `meta deps sync` is the only writer, for every port) | | | | | |
+| **Transports `check` resolves** | all five | `path` | `path` | `path` | `path` | `path` |
 
 Publishers in every port write the same artifact and manifest bytes as `sharedModelFile()`,
 gated by `fixtures/shared-model-conformance/`. See the port pages: [Java](../ports/java.md#consuming-a-shared-model-dependencies),
