@@ -106,6 +106,10 @@ The Stryker mutation gate (`bun run conformance:mutation` in
 `server/typescript/packages/metadata`, via `scripts/run-stryker.sh`) builds its sandbox under
 `$DEV_SCRATCH` when that is set, else the system temp directory, and removes it on exit. Point
 `DEV_SCRATCH` at a RAM-backed directory to keep that scratch off disk.
+`scripts/ci-local.sh` gives each run its own `mo-ci-scratch.<pid>.*` directory under `$DEV_SCRATCH`
+and deletes it at the end. A process that exits without running its exit handler (a `bun test`
+process, or one killed by a signal) leaves its per-process scratch behind; the next run of the same
+user removes it once the process is gone and the directory is 15 minutes old.
 
 In `server/typescript/packages/codegen-ts`, a new test that needs a temp directory uses `makeScratchDir`
 and `removeTree` (`src/scratch-dir.ts`), not `mkdtempSync` and `rmSync(..., { recursive: true })`:
