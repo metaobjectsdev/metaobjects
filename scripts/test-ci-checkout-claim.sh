@@ -39,6 +39,9 @@ attempt() {
 
 check claimed "$(attempt)" "a free checkout is claimed"
 check "$$ $(ci_proc_start $$)" "$(cat "$claim")" "the claim names this run's pid and start time"
+rm -f "$claim"
+exported="$(cd "$tmp/repo" && MO_CI_CLAIM_HOLDER="" && claim_checkout 2>/dev/null && bash -c 'echo "$MO_CI_CLAIM_HOLDER"')"
+check "$(cat "$claim")" "$exported" "a claiming run exports its claim to the runs it starts"
 check 0 "$(find "$(dirname "$claim")" -name 'mo-ci-local.claim.*' | wc -l | tr -d ' ')" \
   "no staging file is left beside the claim"
 
@@ -46,6 +49,16 @@ sleep 300 & sleeper=$!
 printf '%s %s\n' "$sleeper" "$(ci_proc_start "$sleeper")" > "$claim"
 check refused "$(attempt)" "a claim held by a live run is refused"
 check "$sleeper" "$(cut -d' ' -f1 "$claim")" "a refusal leaves the live claim in place"
+# nested — a run started by the claimant inherits MO_CI_CLAIM_HOLDER (the reaper-kill test
+# starts ci-local from inside a full run); it runs without taking or releasing the claim.
+nested() {
+  ( cd "$tmp/repo" && CI_CLAIM="" && MO_CI_CLAIM_HOLDER="$1" && claim_checkout 2>/dev/null \
+      && [ -z "$CI_CLAIM" ] && echo nested ) || echo refused
+}
+check nested "$(nested "$(cat "$claim")")" "a run started by the live claimant runs inside its claim"
+check "$sleeper" "$(cut -d' ' -f1 "$claim")" "a nested run leaves the claimant's claim in place"
+check refused "$(nested "$sleeper Thu Jan  1 00:00:00 1970")" \
+  "a run carrying some other claim is still refused"
 
 printf '%s %s\n' "$sleeper" "Thu Jan  1 00:00:00 1970" > "$claim"
 check claimed "$(attempt)" "a claim whose pid now belongs to a later process is replaced"

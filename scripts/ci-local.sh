@@ -1812,6 +1812,12 @@ fi
 # half-written claim. A claim whose process is gone, or whose pid now belongs to a process
 # that started at another time, is left over from a run that was killed, and is replaced.
 # MO_CI_LIST_ONLY runs nothing and claims nothing. ci_cleanup releases the claim.
+#
+# A run started BY the claiming run is not a second run: the integration suite's
+# reaper-kill test starts `ci-local.sh --integration-only --only python` to kill it, and
+# refusing it there fails that test on every full run. The claimant exports its claim as
+# MO_CI_CLAIM_HOLDER; a run that inherited exactly the live claim runs inside it, neither
+# taking nor releasing it. A run started anywhere else does not carry the variable.
 ci_proc_start() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
 CI_CLAIM=""
 claim_checkout() {
@@ -1819,9 +1825,14 @@ claim_checkout() {
   gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
   file="$gitdir/mo-ci-local.claim"
   mine="$file.$$"   # beside the claim: a hard link cannot cross filesystems
+  holder="$(cat "$file" 2>/dev/null)"
+  if [ -n "${MO_CI_CLAIM_HOLDER:-}" ] && [ "$holder" = "$MO_CI_CLAIM_HOLDER" ]; then return 0; fi
   printf '%s %s\n' "$$" "$(ci_proc_start "$$")" > "$mine" || return 0
   for _try in 1 2; do
-    if ln "$mine" "$file" 2>/dev/null; then rm -f "$mine"; CI_CLAIM="$file"; return 0; fi
+    if ln "$mine" "$file" 2>/dev/null; then
+      rm -f "$mine"; CI_CLAIM="$file"; MO_CI_CLAIM_HOLDER="$(cat "$file")"; export MO_CI_CLAIM_HOLDER
+      return 0
+    fi
     holder="$(cat "$file" 2>/dev/null)"
     hpid="${holder%% *}"; hstart="${holder#* }"
     if [ -n "$hpid" ] && [ -n "$hstart" ] && [ "$(ci_proc_start "$hpid")" = "$hstart" ]; then
