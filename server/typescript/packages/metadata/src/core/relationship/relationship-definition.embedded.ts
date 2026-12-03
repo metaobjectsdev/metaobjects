@@ -29,7 +29,11 @@ export const RELATIONSHIP_DEFINITION: ProviderDefinition = {
           "name": "objectRef",
           "min": 0,
           "max": 1,
-          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
+          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car').",
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          }
         },
         {
           "type": "attr",
@@ -106,7 +110,11 @@ export const RELATIONSHIP_DEFINITION: ProviderDefinition = {
           "name": "objectRef",
           "min": 0,
           "max": 1,
-          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
+          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car').",
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          }
         },
         {
           "type": "attr",
@@ -183,7 +191,11 @@ export const RELATIONSHIP_DEFINITION: ProviderDefinition = {
           "name": "objectRef",
           "min": 0,
           "max": 1,
-          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
+          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car').",
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          }
         },
         {
           "type": "attr",
@@ -260,7 +272,11 @@ export const RELATIONSHIP_DEFINITION: ProviderDefinition = {
           "name": "objectRef",
           "min": 0,
           "max": 1,
-          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
+          "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car').",
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          }
         },
         {
           "type": "attr",

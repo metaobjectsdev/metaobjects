@@ -68,12 +68,13 @@ Rules on where the facet may appear:
   provider's to document; the two default codes and every code core uses are in
   `fixtures/conformance/ERROR-CODES.json`.
 
-**Existing references keep their codes.** Core declares four references in TypeScript code
-today (`core-types.ts`: `relationship.* @objectRef` raises `ERR_INVALID_RELATIONSHIP`,
-`identity.reference @references` raises `ERR_INVALID_REFERENCE`, and `field.object` and
-`field.map @objectRef` raise `ERR_UNRESOLVED_OBJECT_REF`). When they move into the definition
-files, each one names its code in `errorCode`, so no fixture or adopter sees a different code.
-The two default codes apply to references that are new with the facet.
+**Existing references keep their codes.** Core's four older references are declared with the
+facet in the definition files: `relationship.* @objectRef` raises `ERR_INVALID_RELATIONSHIP`
+(`relationship.json`), `identity.reference @references` raises `ERR_INVALID_REFERENCE`
+(`identity.json`, with `fieldPath`), and `field.object` and `field.map @objectRef` raise
+`ERR_UNRESOLVED_OBJECT_REF` (`field.json`). They were declared in each port's code before 1.4.0;
+each names its old code in `errorCode`, so no fixture or adopter sees a different code. The two
+default codes apply to references that are new with the facet.
 
 **The manifest.** The registry manifest (`fixtures/registry-conformance/`) writes `ref` on an
 attribute only when the attribute has one, after `ports` and before `description`. Its keys come
@@ -192,15 +193,15 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 ## Status
 
-The format and the schema are specified here. No definition file uses `ref` yet.
+The format and the schema are specified here. The four core references above use `ref`; no
+other definition file does yet.
 
 Ports whose spec reader reads and enforces `ref`: TypeScript, C#, Java, Kotlin, Python, Rust.
+Each reads the four core references from the definition files (in Rust, from its vendored copy in
+`data/metamodel/`) and declares none of them in code.
 
-A port joins that line in its own change, while no definition file uses the facet, so no
-registry output changes. A port on the line writes the facet in its registry manifest as
-described above. The two default codes are in `fixtures/conformance/ERROR-CODES.json` and its
+The two default codes are in `fixtures/conformance/ERROR-CODES.json` and its
 vendored Rust copy, and in the TypeScript, Python, Java (Kotlin shares it) and C# error-code
 catalogs. Rust lists only the codes it raises, so its reader change adds them there. The two
-worked cases become conformance fixtures, and the four existing core references move from code
-into the definition files keeping their codes, in the change that first registers vocabulary
-using the facet.
+worked cases become conformance fixtures in the change that first registers new vocabulary using
+the facet (the four core references above are not new vocabulary).

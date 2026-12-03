@@ -79,7 +79,12 @@ export const IDENTITY_DEFINITION: ProviderDefinition = {
           "name": "references",
           "min": 1,
           "max": 1,
-          "description": "Target of the reference. Bare entity name (e.g. 'Program') resolves to that entity's primary identity. Dotted forms ('Program.id' or 'Program.fieldA,fieldB') target an explicit field set on the entity."
+          "description": "Target of the reference. Bare entity name (e.g. 'Program') resolves to that entity's primary identity. Dotted forms ('Program.id' or 'Program.fieldA,fieldB') target an explicit field set on the entity.",
+          "ref": {
+            "targetType": "object",
+            "fieldPath": true,
+            "errorCode": "ERR_INVALID_REFERENCE"
+          }
         },
         {
           "type": "attr",

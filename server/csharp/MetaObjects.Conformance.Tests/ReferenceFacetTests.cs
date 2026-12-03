@@ -202,12 +202,37 @@ public sealed class ReferenceFacetTests
         Assert.Equal(["b", "a"], facet!.TargetSubTypes!);
     }
 
+    // The seven attributes that carry a facet in the core definitions. Only core's four older
+    // references carry one (spec/metamodel-definitions.md, "Existing references keep their
+    // codes"), each naming its existing code.
+    private static readonly string[] CoreFacets =
+    [
+        "field.map @objectRef object False ERR_UNRESOLVED_OBJECT_REF",
+        "field.object @objectRef object False ERR_UNRESOLVED_OBJECT_REF",
+        "identity.reference @references object True ERR_INVALID_REFERENCE",
+        "relationship.aggregation @objectRef object False ERR_INVALID_RELATIONSHIP",
+        "relationship.association @objectRef object False ERR_INVALID_RELATIONSHIP",
+        "relationship.base @objectRef object False ERR_INVALID_RELATIONSHIP",
+        "relationship.composition @objectRef object False ERR_INVALID_RELATIONSHIP",
+    ];
+
     [Fact]
-    public void No_shipped_definition_file_uses_the_facet_yet()
+    public void The_core_definitions_declare_exactly_the_four_core_references()
     {
         var registry = Provider.ComposeRegistry(CoreTypes.LibraryProviders);
+        var found = new List<string>();
         foreach (var id in registry.AllTypes())
-            Assert.All(registry.AttrsOf(id.Type, id.SubType), a => Assert.Null(a.Ref));
+        {
+            foreach (var a in registry.AttrsOf(id.Type, id.SubType))
+            {
+                if (a.Ref is not { } f) continue;
+                Assert.Null(f.TargetSubTypes);
+                Assert.False(f.SameSystem);
+                found.Add($"{id.Type}.{id.SubType} @{a.Name} {f.TargetType} {f.FieldPath} {f.ErrorCode}");
+            }
+        }
+        found.Sort(StringComparer.Ordinal);
+        Assert.Equal(CoreFacets, found);
         Assert.All(registry.GetCommonAttrs(), a => Assert.Null(a.Ref));
     }
 
@@ -668,8 +693,10 @@ public sealed class ReferenceFacetTests
     }
 
     [Fact]
-    public void A_registry_with_no_facet_writes_no_ref_key()
+    public void An_attribute_with_no_facet_writes_no_ref_key()
     {
-        Assert.DoesNotContain("\"ref\"", RegistryManifest.Emit(Provider.ComposeRegistry(CoreTypes.LibraryProviders)));
+        // One "ref" per facet in the core definitions, and none anywhere else.
+        var manifest = RegistryManifest.Emit(Provider.ComposeRegistry(CoreTypes.LibraryProviders));
+        Assert.Equal(CoreFacets.Length, manifest.Split("\"ref\"").Length - 1);
     }
 }
