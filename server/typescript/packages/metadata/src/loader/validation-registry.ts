@@ -8,7 +8,7 @@
 
 import type { MetaData } from "../shared/meta-data.js";
 import { ParseError } from "../errors.js";
-import { didYouMeanHint, referrerPackageFor } from "../naming-refs.js";
+import { declaringNodeFor, didYouMeanHint, effectivePackageOf, topLevelNodeOf } from "../naming-refs.js";
 import { TYPE_OBJECT, TYPE_SYSTEM } from "../shared/base-types.js";
 import type { TypeDefinition, TypeRegistry } from "../registry.js";
 import {
@@ -63,9 +63,10 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         : Array.isArray(raw)
           ? raw.filter((v): v is string => typeof v === "string")
           : [];
-    // ADR-0059 R3: an inherited reference resolves in the package of the
-    // top-level node that physically declares it, not the inheritor's.
-    const refPkg = referrerPackageFor(node, desc.attr);
+    // ADR-0059 R3 and rule 5: an inherited reference is looked up from the node that
+    // physically declares it, in that node's package, not from the inheritor.
+    const declarer = declaringNodeFor(node, desc.attr);
+    const refPkg = effectivePackageOf(topLevelNodeOf(declarer));
     // Qualify the node name with its owning entity (e.g. "Order.items") so the error is
     // locatable from the message alone, not just the source envelope.
     const qname = node.parent?.name ? `${node.parent.name}.${node.name}` : node.name;
@@ -78,7 +79,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         : desc.targetSubTypes.map((s) => `${desc.targetType}.${s}`).join(" or ");
     for (const value of values) {
       if (value === "") continue; // absence is the required-attr pass's job
-      const found = ctx.symbols.lookup(node, value, desc, refPkg);
+      const found = ctx.symbols.lookup(declarer, value, desc, refPkg);
       if (found.overDrop === true) {
         ctx.error(
           "ERR_BAD_ATTR_VALUE",
@@ -87,8 +88,8 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         );
         continue;
       }
-      const target = found.target;
-      if (target === undefined) {
+      const path = found.path;
+      if (path === undefined) {
         if (found.wrongKind !== undefined) {
           const w = found.wrongKind;
           ctx.error(
@@ -109,6 +110,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         );
         continue;
       }
+      const target = path[path.length - 1]!;
       if (desc.targetSubTypes !== undefined && !desc.targetSubTypes.includes(target.subType)) {
         // The typed lookup already guarantees target.type === desc.targetType; only the
         // subType can still mismatch.
@@ -120,8 +122,8 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         continue;
       }
       if (desc.sameSystem === true) {
-        const mine = systemOf(node);
-        const theirs = systemOf(target);
+        const mine = systemOf(declarer);
+        const theirs = path.findLast((n) => n.type === TYPE_SYSTEM);
         if (mine === undefined || mine !== theirs) {
           const where = theirs === undefined ? "no system" : `system "${theirs.resolutionKey()}"`;
           const from = mine === undefined ? "a node outside any system" : `system "${mine.resolutionKey()}"`;
@@ -129,7 +131,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
             desc.wrongSystemCode ?? REF_WRONG_KIND_CODE,
             node,
             `${label(value)} resolves to ${target.type}.${target.subType} "${target.name}" in ${where}, ` +
-              `but it must be in the same system as the declaring node, which is in ${from}.`,
+              `but it must be in the same system as the node that declares it, which is in ${from}.`,
           );
         }
       }

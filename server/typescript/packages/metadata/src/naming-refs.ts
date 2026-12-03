@@ -329,6 +329,12 @@ export function topLevelNodeOf(node: MetaData): MetaData {
  * so an inherited reference means what it meant where it was written.
  */
 export function referrerPackageFor(node: MetaData, attrName: string): string {
+  return effectivePackageOf(topLevelNodeOf(declaringNodeFor(node, attrName)));
+}
+
+/** The node that physically declares `attrName` for `node`: `node` itself, or the
+ *  ancestor along its `extends` chain that wrote it (`node` when none does). */
+export function declaringNodeFor(node: MetaData, attrName: string): MetaData {
   let declarer: MetaData | undefined = node;
   const seen = new Set<MetaData>();
   // ADR-0039: own — locating the layer that physically declares the attr.
@@ -336,7 +342,7 @@ export function referrerPackageFor(node: MetaData, attrName: string): string {
     seen.add(declarer);
     declarer = declarer.superResolved;
   }
-  return effectivePackageOf(topLevelNodeOf(declarer ?? node));
+  return declarer ?? node;
 }
 
 /**

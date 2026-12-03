@@ -88,46 +88,59 @@ export class SymbolTableImpl implements SymbolTable {
       if (e instanceof RefOverDropError) return { overDrop: true };
       throw e;
     }
-    const target = this.find(referrer, ref, facet.targetType, referrerPkg);
-    if (target !== undefined) return { target };
+    // A `fieldPath` target is top-level: the referrer's containers are not searched.
+    const from = facet.fieldPath === true ? undefined : referrer;
+    const path = this.find(from, ref, facet.targetType, referrerPkg);
+    if (path !== undefined) return { path };
     // Rule 6: the untyped lookup, along the same order, only picks the error code.
-    const wrongKind = this.find(referrer, ref, undefined, referrerPkg);
-    return wrongKind !== undefined ? { wrongKind } : {};
+    const wrongKind = this.find(from, ref, undefined, referrerPkg);
+    return wrongKind !== undefined ? { wrongKind: wrongKind[wrongKind.length - 1]! } : {};
   }
 
-  /** The node `ref` names whose final segment is of `type` (any type when undefined). */
+  /** The path, top-level owner first, to the node `ref` names whose final segment is
+   *  of `type` (any type when undefined). With no `referrer`, no container is searched. */
   private find(
-    referrer: MetaData,
+    referrer: MetaData | undefined,
     ref: string,
     type: string | undefined,
     referrerPkg: string,
-  ): MetaData | undefined {
+  ): readonly MetaData[] | undefined {
     const { owner, tail } = splitChildTail(ref);
     if (tail === "") {
       // Rule 4: a bare value is looked for among the children of each container of
       // the referrer, nearest first, up to and including its top-level node.
-      if (!owner.includes(PACKAGE_SEPARATOR)) {
+      if (referrer !== undefined && !owner.includes(PACKAGE_SEPARATOR)) {
         for (let c = referrer.parent; c !== undefined && c !== this.root; c = c.parent) {
           const hit = this.childNamed(c, owner, type);
-          if (hit !== undefined) return hit;
+          if (hit !== undefined) return [...this.containersTo(c), hit];
         }
       }
-      return type !== undefined ? this.resolve(type, owner, referrerPkg) : this.topLevelNamed(owner, referrerPkg)[0];
+      const top = type !== undefined ? this.resolve(type, owner, referrerPkg) : this.topLevelNamed(owner, referrerPkg)[0];
+      return top !== undefined ? [top] : undefined;
     }
     // Rule 3: `Owner.child[.grand]` — the owner by its form, then each segment by name.
-    const path = tail.slice(CHILD_REF_SEPARATOR.length).split(CHILD_REF_SEPARATOR);
-    if (path.some((p) => p === "")) return undefined;
+    const segments = tail.slice(CHILD_REF_SEPARATOR.length).split(CHILD_REF_SEPARATOR);
+    if (segments.some((p) => p === "")) return undefined;
     const owners = this.topLevelNamed(owner, referrerPkg);
-    let current = owners.length === 1 ? owners[0] : undefined;
+    if (owners.length !== 1) return undefined;
+    const path: MetaData[] = [owners[0]!];
     // Rule 2: an intermediate segment matches a child by name, of any type; two
     // children sharing the name make the step ambiguous.
-    for (let i = 0; current !== undefined && i < path.length - 1; i++) {
-      const named = this.childIndex(current).get(path[i]!) ?? [];
-      current = named.length === 1 ? named[0] : undefined;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const named = this.childIndex(path[path.length - 1]!).get(segments[i]!) ?? [];
+      if (named.length !== 1) return undefined;
+      path.push(named[0]!);
     }
-    if (current === undefined) return undefined;
     // Rule 1: the final segment is typed.
-    return this.childNamed(current, path[path.length - 1]!, type);
+    const last = this.childNamed(path[path.length - 1]!, segments[segments.length - 1]!, type);
+    return last !== undefined ? [...path, last] : undefined;
+  }
+
+  /** The physical containers from the top-level node down to `container`, inclusive. */
+  private containersTo(container: MetaData): MetaData[] {
+    const out: MetaData[] = [];
+    for (let c: MetaData | undefined = container; c !== undefined && c !== this.root; c = c.parent) out.unshift(c);
+    return out;
   }
 
   /** The top-level nodes of any type under the first key, by ADR-0059 R2 form, that has any. */

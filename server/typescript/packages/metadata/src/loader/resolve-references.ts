@@ -81,8 +81,9 @@ function referrerPackage(root: MetaData, node: MetaData, attr: string, declPkg: 
 type ResolveValue = (value: string) => Resolved | undefined;
 
 /** A facet reference (spec/metamodel-definitions.md, rule 7): the target the typed
- *  lookup finds, spelled as its top-level owner's canonical name plus the child path. A
- *  `fieldPath` value keeps its field segment. */
+ *  lookup finds, spelled as the top-level owner it was reached through plus the child
+ *  names walked. A `fieldPath` value keeps its field segment. A spelling that would not
+ *  look up the same target again keeps the value as written. */
 function facetResolver(
   symbols: SymbolTableImpl,
   node: MetaData,
@@ -90,15 +91,19 @@ function facetResolver(
   declPkg: string,
 ): ResolveValue {
   return (value) => {
-    const target = symbols.lookup(node, value, facet, declPkg).target;
-    if (target === undefined) return undefined;
-    const owner = topLevelNodeOf(target);
-    let tail = "";
-    for (let n: MetaData = target; n !== owner && n.parent !== undefined; n = n.parent) {
-      tail = `${CHILD_REF_SEPARATOR}${n.name}${tail}`;
-    }
-    if (facet.fieldPath === true) tail = splitChildTail(value).tail;
-    return { target, canonical: spellRef(owner, declPkg, tail) };
+    const path = symbols.lookup(node, value, facet, declPkg).path;
+    if (path === undefined) return undefined;
+    const target = path[path.length - 1]!;
+    const tail =
+      facet.fieldPath === true
+        ? splitChildTail(value).tail
+        : path
+            .slice(1)
+            .map((n) => `${CHILD_REF_SEPARATOR}${n.name}`)
+            .join("");
+    const canonical = spellRef(path[0]!, declPkg, tail);
+    const again = symbols.lookup(node, canonical, facet, declPkg).path;
+    return { target, canonical: again?.[again.length - 1] === target ? canonical : value };
   };
 }
 
@@ -178,14 +183,12 @@ export function resolveReferences(root: MetaData, registry?: TypeRegistry): void
       // ADR-0039: own — this pass rewrites the declared-here layer; an inherited
       // attribute is resolved once, on the node that declares it.
       for (const attr of node.ownMetaAttrs()) {
-        if (isRefBearingAttr(node, attr.name)) {
-          resolveAttr(root, node, attr, declPkg);
-          continue;
-        }
         const facet = facetOf(node, attr.name);
         if (facet !== undefined) {
           symbols ??= SymbolTableImpl.build(root);
           bindAttr(node, attr, facetResolver(symbols, node, facet, declPkg));
+        } else if (isRefBearingAttr(node, attr.name)) {
+          resolveAttr(root, node, attr, declPkg);
         }
       }
     }

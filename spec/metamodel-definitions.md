@@ -100,7 +100,10 @@ containers**.
 2. **Intermediate segments match by name.** Each segment before the last matches a child by
    name, of any type. If two children of one parent share that name (an app and a role both
    named `api`), the step is ambiguous and the reference does not resolve. Nothing today
-   addresses a node through a child that shares its name with a sibling.
+   addresses a node through a child that shares its name with a sibling. A child a node
+   inherits through `extends` is a child of that node for this walk: `Ledger.clerk` reaches
+   the `clerk` that `Ledger` inherits from `Parcels`, and for `sameSystem` that target is in
+   `Ledger`, the system the path went through.
 
 3. **Qualified and dotted values.** A value with `::` or a dot resolves exactly as ADR-0059 §2
    says, with the final segment typed as in rule 1: `pkg::Parcels.db`, `Parcels.db`,
@@ -114,7 +117,8 @@ containers**.
    as a top-level node under ADR-0042 (the referrer's package, else root). So a `grant.rdb`
    under `role.service api` under `system.software Parcels` reads `resource: db` as
    `Parcels.db`. An `object` is always top-level and no container ever holds one, so the four
-   existing `object` references resolve exactly as they do today.
+   existing `object` references resolve exactly as they do today. A `fieldPath` value names a
+   top-level target, so its lookup skips the containers.
 
 5. **Which package the referrer is in** is ADR-0059 §3's: the package of the top-level node
    that physically declares the attribute. A reference inherited through `extends` means what
@@ -130,8 +134,13 @@ containers**.
 7. **Canonical spelling.** The resolver records the target and rewrites the value to its
    canonical spelling (ADR-0059 §5-§6). A target found inside a container is written as its
    top-level owner's canonical name plus the child path: `runsAs: api` under the system
-   `quillhaven::parcels::Parcels` is written `quillhaven::parcels::Parcels.api`. A `fieldPath`
-   value keeps its field segment.
+   `quillhaven::parcels::Parcels` is written `quillhaven::parcels::Parcels.api`. The path is
+   the one the lookup walked, not the target's physical parents, so `Ledger.clerk` for an
+   inherited `clerk` stays `pkg::Ledger.clerk`. A `fieldPath` value keeps its field segment.
+   The canonical value must look up the same target from the same node. When it would not
+   (an intermediate segment shared by two children, a top-level key shared by nodes of two
+   types, an unnamed container, or a root-level `::db` that would become a bare `db` a
+   container child shadows), the value is kept exactly as written.
 
 ## What the loader checks, in order
 

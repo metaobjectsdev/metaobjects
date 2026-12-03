@@ -22,6 +22,7 @@ import { TypeId, type TypeRegistry } from "../src/registry.js";
 import { MetaData } from "../src/shared/meta-data.js";
 import { buildRegistryManifest, emitRegistryManifest } from "../src/registry-manifest.js";
 import { refTarget } from "../src/naming-refs.js";
+import { canonicalSerialize } from "../src/serializer-json.js";
 import type { ReferenceFacet } from "../src/validation-types.js";
 
 class SystemTestNode extends MetaData {}
@@ -55,13 +56,14 @@ const DEFINITION: ProviderDefinition = {
       children: [
         attr("runsAs", { ref: { targetType: "role", sameSystem: true, wrongSystemCode: "ERR_RUNSAS_OTHER_SYSTEM" } }),
         attr("calls", { isArray: true, max: 1, ref: { targetType: "app" } }),
+        attr("reads", { ref: { targetType: "resource", fieldPath: true } }),
       ],
     },
     {
       type: "role",
       subType: "service",
       description: "A test role.",
-      children: [any("grant")],
+      children: [any("grant"), any("resource")],
     },
     {
       type: "grant",
@@ -88,6 +90,7 @@ const DEFINITION: ProviderDefinition = {
         attr("app", { ref: { targetType: "app" } }),
         attr("anyRole", { ref: { targetType: "role", errorCode: "ERR_TEST_ROLE" } }),
         attr("pinnedRole", { ref: { targetType: "role", sameSystem: true, wrongSystemCode: "ERR_TEST_OUTSIDE" } }),
+        attr("via", { ref: { targetType: "role" } }),
       ],
     },
   ],
@@ -95,7 +98,7 @@ const DEFINITION: ProviderDefinition = {
     {
       type: "metadata",
       subType: "root",
-      children: [any("system"), any("deployment")],
+      children: [any("system"), any("deployment"), any("app"), any("resource")],
     },
   ],
 };
@@ -115,11 +118,11 @@ const testProvider: MetaDataTypeProvider = {
   },
 };
 
-async function load(yaml: string) {
+async function load(text: string, format: "yaml" | "json" = "yaml") {
   const registry = composeRegistry([...coreProviders, testProvider]);
   const loader = new MetaDataLoader({ registry, strict: true });
   const { root, errors } = await loader.load([
-    new InMemoryStringSource(yaml, { id: "systems.yaml", format: "yaml" }),
+    new InMemoryStringSource(text, { id: `systems.${format}`, format }),
   ]);
   return {
     root,
@@ -310,6 +313,161 @@ describe("reference facet — the loader", () => {
     const outside = `    - deployment.test: { name: d1, app: Parcels.api.g1 }`;
     const { errors } = await load(MODEL("", outside));
     expect(codes(errors)).toEqual(["ERR_REF_UNRESOLVED"]);
+  });
+});
+
+/** A node by its path from the root; a step is `name` or `type:name`. */
+const at = (root: MetaData, ...steps: string[]): MetaData =>
+  steps.reduce<MetaData>((n, step) => {
+    const [type, name] = step.includes(":") ? step.split(":") : [undefined, step];
+    return n.ownChildren().find((c) => c.name === name && (type === undefined || c.type === type))!;
+  }, root);
+
+/** The node the loader bound `attrName` on `node` to (the first, for a list). */
+const boundTo = (node: MetaData, attrName: string): unknown => {
+  const t = node.ownMetaAttr(attrName)?.resolvedTarget;
+  return Array.isArray(t) ? t[0] : t;
+};
+
+/** Load, serialize canonically, reload: the reloaded model loads clean and `attrName` on
+ *  the node at `referrer` names the node at `target` in both trees. Returns the value written. */
+async function roundTrip(yaml: string, referrer: string[], attrName: string, target: string[]): Promise<unknown> {
+  const first = await load(yaml);
+  expect(first.errors).toEqual([]);
+  expect(boundTo(at(first.root, ...referrer), attrName)).toBe(at(first.root, ...target));
+  const second = await load(canonicalSerialize(first.root), "json");
+  expect(second.errors).toEqual([]);
+  expect(boundTo(at(second.root, ...referrer), attrName)).toBe(at(second.root, ...target));
+  return at(second.root, ...referrer).attr(attrName);
+}
+
+describe("reference facet — inheritance and canonical spelling", () => {
+  it("an inherited reference is looked up where it was written, not from the inheritor", async () => {
+    // Ledger has no role `api`: `web` inherits `runsAs: api` from Parcels' `base`.
+    const { root, errors } = await load(`
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Parcels
+        children:
+          - role.service: { name: api }
+          - app.service: { name: base, runsAs: api }
+    - system.software:
+        name: Ledger
+        children:
+          - app.service: { name: web, extends: acme::Parcels.base }
+`);
+    expect(errors).toEqual([]);
+    expect(refTarget(at(root, "Ledger", "web"), "runsAs")).toBe(at(root, "Parcels", "api"));
+  });
+
+  const INHERITING = (extra: string) => `
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Parcels
+        children:
+          - role.service: { name: clerk }
+    - system.software:
+        name: Ledger
+        extends: Parcels
+        children:
+          - app.service: { name: web, runsAs: clerk }
+${extra}
+`;
+
+  it("an inherited child keeps the path it was addressed by, and is in that system", async () => {
+    const written = await roundTrip(
+      INHERITING(`    - deployment.test: { name: d1, anyRole: Ledger.clerk }`),
+      ["d1"],
+      "anyRole",
+      ["Parcels", "clerk"],
+    );
+    expect(written).toBe("acme::Ledger.clerk");
+    const { root } = await load(INHERITING(""));
+    expect(at(root, "Ledger", "web").attr("runsAs")).toBe("acme::Ledger.clerk");
+  });
+
+  it("a path through a shared intermediate name keeps the value as written", async () => {
+    const written = await roundTrip(
+      `
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Parcels
+        children:
+          - app.service: { name: api }
+          - role.service:
+              name: api
+              children:
+                - resource.rdb: { name: local }
+                - grant.rdb: { name: g1, resource: local }
+`,
+      ["Parcels", "role:api", "g1"],
+      "resource",
+      ["Parcels", "role:api", "local"],
+    );
+    expect(written).toBe("local");
+  });
+
+  it("a top-level key shared by two types keeps the value as written", async () => {
+    const written = await roundTrip(
+      `
+metadata.root:
+  package: acme
+  children:
+    - deployment.test: { name: Shared }
+    - system.software:
+        name: Shared
+        children:
+          - role.service: { name: r }
+          - app.service: { name: a, runsAs: r }
+`,
+      ["system:Shared", "a"],
+      "runsAs",
+      ["system:Shared", "r"],
+    );
+    expect(written).toBe("r");
+  });
+
+  it("a root-absolute value a container child would shadow keeps its `::`", async () => {
+    const written = await roundTrip(
+      `
+metadata.root:
+  children:
+    - app.service: { name: api }
+    - system.software:
+        name: S
+        children:
+          - app.service: { name: api }
+          - app.service: { name: worker, calls: ["::api"] }
+`,
+      ["S", "worker"],
+      "calls",
+      ["app:api"],
+    );
+    expect(written).toEqual(["::api"]);
+  });
+
+  it("a fieldPath value names a top-level target, never a container child", async () => {
+    const { root, errors } = await load(
+      MODEL(`          - app.service: { name: worker, reads: db.name }`, `    - resource.rdb: { name: db }`),
+    );
+    expect(errors).toEqual([]);
+    const worker = at(root, "Parcels", "worker");
+    expect(refTarget(worker, "reads")).toBe(at(root, "db"));
+    expect(worker.attr("reads")).toBe("acme::db.name");
+  });
+
+  it("a facet attribute named like a core reference is bound by its facet", async () => {
+    const { root, errors } = await load(MODEL("", `    - deployment.test: { name: d1, via: Parcels.api }`));
+    expect(errors).toEqual([]);
+    const d1 = at(root, "d1");
+    expect(refTarget(d1, "via")?.type).toBe("role");
+    expect(d1.attr("via")).toBe("acme::Parcels.api");
   });
 });
 

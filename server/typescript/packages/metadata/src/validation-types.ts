@@ -50,11 +50,15 @@ export interface ReferenceDescriptor extends ReferenceFacet {
   readonly attr: string;
 }
 
-/** What one reference value names: the target, or the wrong-kind node the untyped
- *  lookup found instead, or neither. `overDrop` marks a `..::` that climbs above the
- *  root package. */
+/** What one reference value names: the path to the target, or the wrong-kind node the
+ *  untyped lookup found instead, or neither. `overDrop` marks a `..::` that climbs
+ *  above the root package. */
 export interface ReferenceMatch {
-  readonly target?: MetaData;
+  /** The nodes the lookup walked, from the top-level owner to the target (the last
+   *  entry). A child inherited through `extends` is reached through the node it was
+   *  looked up in, so the path is the address the value used, not the target's
+   *  physical parents. */
+  readonly path?: readonly MetaData[];
   readonly wrongKind?: MetaData;
   readonly overDrop?: boolean;
 }
