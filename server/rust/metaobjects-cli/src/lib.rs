@@ -18,7 +18,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use metaobjects::collection::discover_collection_root;
+use metaobjects::config::load_config;
+use metaobjects::dependencies::read_lock;
+use metaobjects::dependency_check::{
+    CheckStatus, check_dependencies, format_check_line, summary_line,
+};
+use metaobjects::naming::NamingRegistry;
 use metaobjects::rules_check::Severity;
+use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::{LoadTimings, ms, render_table};
 use metaobjects_codegen::eject::{self, CopyState, EjectError, EngineSource};
 use metaobjects_codegen::engine::{
@@ -40,7 +47,7 @@ cargo meta: MetaObjects for Rust
 USAGE:
     cargo meta init   [--project <dir>] [--transport]
     cargo meta gen    [OPTIONS] [ENTITY...]
-    cargo meta verify [--codegen] [--templates] [--full] [OPTIONS]
+    cargo meta verify [--codegen] [--templates] [--deps] [--full] [OPTIONS]
     cargo meta eject  <generator>... [--force] [--engine <source>]
     cargo meta eject  --undo [<generator>...] [--force]
     cargo meta eject  --list
@@ -57,7 +64,8 @@ COMMANDS:
                to overwrite or delete a generated file that was edited by hand.
     verify     Check that the generated crates are what `gen` would write, in memory and
                without writing anything, that every template body matches the payload it
-               renders over, and the business rules. Exits 1 on drift.
+               renders over, and the business rules. Exits 1 on drift. --deps checks
+               the declared dependencies against the lock.
     eject      Copy a shipped generator into codegen/generators/ to own and change.
                --undo takes back copies that are still identical to the shipped generator.
                The owned crate builds against this release of the engine from crates.io;
@@ -92,7 +100,14 @@ OPTIONS (verify):
     --templates          The template gate only: each template.* body against its payload
                          value object (unknown variables, unresolved partials, missing
                          required tags and slots) and each prompt's reply (@responseRef).
-                         A bare `verify` runs every gate; naming one or both runs only those.
+    --deps               The dependency check (FR-023): each declared dependency's
+                         publisher artifact (metaobjects.pkg.json and the artifact beside it)
+                         hashed and compared with .metaobjects/deps.lock.json. Exits 1 when
+                         one drifted or cannot be compared, 2 when the config or lock cannot
+                         be read. Only the `path` transport is resolved here; `meta deps
+                         check` (Node) resolves the package transports.
+                         A bare `verify` runs every gate but --deps; naming gates runs only
+                         those.
     --prompts <dir>      Where template bodies live, relative to the project root.
                          Default: prompts
     --full               Render and compare even when a local run could answer from the
@@ -614,18 +629,17 @@ fn cmd_verify(
             "`{TOOL} verify --db` does not exist: checking a schema against a live database is the reference migration helper's (`meta migrate`, `meta verify --db`), one option; a native tool is equally good (ADR-0015 Amendment 2)."
         )));
     }
-    if s.has("--deps") {
-        return Err(Usage(format!(
-            "`{TOOL} verify --deps` does not exist: the Rust loader resolves committed dependency snapshots, but the sync and the upstream drift check run only in the Node `meta` command (`meta deps sync`, `meta deps check`)."
-        )));
-    }
     let mut options = run_options(&s, cwd, generators)?;
     options.force = s.has("--full") || ci_forces_render(std::env::var_os("CI"));
-    // Naming a gate runs only the named ones; a bare `verify` runs them all.
-    let named = s.has("--codegen") || s.has("--templates");
+    // Naming a gate runs only the named ones; a bare `verify` runs them all but the
+    // dependency check, which is opt-in (it reads the publishers' directories).
+    let named = s.has("--codegen") || s.has("--templates") || s.has("--deps");
     let mut code = 0;
+    if s.has("--deps") {
+        code = verify_deps(&project_root(&s, cwd), out, err);
+    }
     if s.has("--codegen") || !named {
-        code = verify_codegen(&s, &options, generators, out, err);
+        code = code.max(verify_codegen(&s, &options, generators, out, err));
     }
     if s.has("--templates") || !named {
         let prompts = s.value("--prompts").map(PathBuf::from);
@@ -638,6 +652,61 @@ fn cmd_verify(
         ));
     }
     Ok(code)
+}
+
+/// The dependency check (FR-023): each declared dependency's publisher artifact against
+/// the lock. 0 when every one is current, 1 when any drifted or could not be compared
+/// (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), 2 when the config or the lock cannot be read.
+fn verify_deps(root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    const COMMAND: &str = "verify --deps";
+    let meta_root = root.join(DEFAULT_METAOBJECTS_DIR);
+    let specs = if meta_root.join(CONFIG_FILE).is_file() {
+        match load_config(&meta_root, &NamingRegistry::builtin()) {
+            Ok(loaded) => loaded.config.dependencies,
+            Err(e) => {
+                let _ = writeln!(err, "{COMMAND}: {e}");
+                return 2;
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    if specs.is_empty() {
+        let _ = writeln!(
+            out,
+            "{COMMAND}: no dependencies declared — nothing to check."
+        );
+        return 0;
+    }
+    let lock = match read_lock(root) {
+        Ok(lock) => lock,
+        Err(e) => {
+            let _ = writeln!(err, "{COMMAND}: {e}");
+            return 2;
+        }
+    };
+    let results = check_dependencies(root, &specs, lock.as_ref());
+    let failing = results
+        .iter()
+        .filter(|r| r.status != CheckStatus::Current)
+        .count();
+    for r in &results {
+        let line = format_check_line(r);
+        if r.status == CheckStatus::Current {
+            let _ = writeln!(out, "{line}");
+        } else {
+            let _ = writeln!(err, "{line}");
+        }
+    }
+    if failing > 0 {
+        let _ = writeln!(err, "{}", summary_line(COMMAND, failing, results.len()));
+        return 1;
+    }
+    let _ = writeln!(
+        out,
+        "{COMMAND}: every dependency's installed artifact matches the lock."
+    );
+    0
 }
 
 /// The template gate: load the project and check every template body and reply.
@@ -1131,11 +1200,84 @@ mod tests {
     }
 
     #[test]
-    fn the_gates_this_port_does_not_ship_say_where_they_live() {
+    fn the_gate_this_port_does_not_ship_says_where_it_lives() {
         let (code, _, err) = run_cli(&["meta", "verify", "--db"]);
         assert_eq!(code, 2);
         assert!(err.contains("meta verify --db"), "{err}");
-        assert_eq!(run_cli(&["meta", "verify", "--deps"]).0, 2);
+    }
+
+    /// `verify --deps` over a project with one `path` dependency: 0 when current, 1 when
+    /// the publisher's artifact moved, 2 when the lock is unreadable, 0 with none declared.
+    #[test]
+    fn verify_deps_reports_drift_and_exits_by_it() {
+        let base = std::env::var_os("DEV_SCRATCH")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(format!("mo-cli-verify-deps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let write = |rel: &str, text: &str| {
+            let p = base.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let artifact = r#"{"metadata.root":{"package":"acme::common","children":[]}}"#;
+        let integrity = metaobjects::dependencies::sha256_integrity(artifact.as_bytes());
+        write("acme/metaobjects/acme.metaobjects.json", artifact);
+        write(
+            "acme/metaobjects/metaobjects.pkg.json",
+            &format!(
+                r#"{{"schema_version":1,"name":"acme","version":"1.0.0","metamodelVersion":"1.0","artifact":"acme.metaobjects.json","integrity":"{integrity}","packages":["acme::common"],"nodes":[]}}"#
+            ),
+        );
+        write(
+            "app/.metaobjects/config.json",
+            r#"{"schema_version":1,"dependencies":[{"name":"acme","path":"../acme/metaobjects"}]}"#,
+        );
+        let lock = format!(
+            r#"{{"schema_version":1,"dependencies":{{"acme":{{"version":"1.0.0","metamodelVersion":"1.0","resolvedFrom":{{"path":"../acme/metaobjects"}},"artifact":"acme.metaobjects.json","integrity":"{integrity}","packages":["acme::common"],"nodes":[]}}}}}}"#
+        );
+        write("app/.metaobjects/deps.lock.json", &lock);
+        let project = base.join("app");
+        let verify = || {
+            run_cli(&[
+                "meta",
+                "verify",
+                "--deps",
+                "--project",
+                project.to_str().unwrap(),
+            ])
+        };
+
+        let (code, out, err) = verify();
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("acme: current"), "{out}");
+
+        // The publisher re-published: the manifest still describes its artifact, but the
+        // lock records the old bytes.
+        let moved = r#"{"metadata.root":{"package":"acme::common","children":[ ]}}"#;
+        let moved_integrity = metaobjects::dependencies::sha256_integrity(moved.as_bytes());
+        write("acme/metaobjects/acme.metaobjects.json", moved);
+        write(
+            "acme/metaobjects/metaobjects.pkg.json",
+            &format!(
+                r#"{{"schema_version":1,"name":"acme","version":"1.1.0","metamodelVersion":"1.0","artifact":"acme.metaobjects.json","integrity":"{moved_integrity}","packages":["acme::common"],"nodes":[]}}"#
+            ),
+        );
+        let (code, _, err) = verify();
+        assert_eq!(code, 1, "{err}");
+        assert!(err.contains("acme: drifted"), "{err}");
+        assert!(err.contains("ERR_DEPENDENCY_UPSTREAM_DRIFT"), "{err}");
+
+        write("app/.metaobjects/deps.lock.json", "not json");
+        let (code, _, err) = verify();
+        assert_eq!(code, 2, "{err}");
+        assert!(err.contains("ERR_DEPENDENCY_SNAPSHOT_STALE"), "{err}");
+
+        write("app/.metaobjects/config.json", r#"{"schema_version":1}"#);
+        let (code, out, _) = verify();
+        assert_eq!(code, 0);
+        assert!(out.contains("no dependencies declared"), "{out}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

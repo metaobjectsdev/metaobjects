@@ -9,6 +9,7 @@
 pub mod collection;
 pub mod config;
 pub mod dependencies;
+pub mod dependency_check;
 pub mod docs_view;
 pub mod errors;
 pub mod json;
