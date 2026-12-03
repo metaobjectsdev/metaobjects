@@ -66,7 +66,7 @@ const OPTIONS: &[&str] = &[
 const CARGO_MANIFEST: &str = "Cargo.toml";
 const PACKAGE_JSON: &str = "package.json";
 
-/// The shared-model generator, before a project configures it: it publishes nothing.
+/// The shared-model generator, before a project configures it: running it is an error.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SharedModelGenerator;
 
@@ -154,8 +154,10 @@ impl Generator for SharedModelGenerator {
     }
 
     fn generate(&self, _ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenError> {
-        // Built with no options: nothing to publish.
-        Ok(Vec::new())
+        Err(fail(format!(
+            "the generator {NAME} needs the options \"{OPTION_NAME}\" and \"{OPTION_INCLUDE}\" \
+             on its entry in the project's generator list"
+        )))
     }
 }
 
@@ -168,9 +170,11 @@ pub fn cargo_version(text: &str) -> Option<String> {
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            rank = match line {
-                "[package]" => 2,
-                "[workspace.package]" => 1,
+            let header = line.split('#').next().unwrap_or(line).trim_end();
+            let table = header.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
+            rank = match table.map(str::trim) {
+                Some("package") => 2,
+                Some("workspace.package") => 1,
                 _ => 0,
             };
             in_table = rank > 0;

@@ -131,8 +131,28 @@ fn an_unknown_or_missing_option_is_refused_by_name() {
 }
 
 #[test]
+fn an_entry_without_options_fails_the_run_naming_the_required_ones() {
+    for (tag, list) in [
+        ("shared-model-bare", r#"{ "generators": ["shared-model"] }"#),
+        (
+            "shared-model-empty",
+            r#"{ "generators": [{ "name": "shared-model", "options": {} }] }"#,
+        ),
+    ] {
+        let p = publisher(tag, list);
+        let err = gen_into(&p).unwrap_err().replace('\\', "");
+        assert!(err.contains("ERR_SHARED_MODEL"), "{err}");
+        assert!(err.contains("\"name\" and \"include\""), "{err}");
+        assert!(!p.exists("generated/metaobjects.pkg.json"));
+    }
+}
+
+#[test]
 fn a_project_with_no_list_does_not_publish() {
-    let p = publisher("shared-model-opt-in", r#"{ "generators": ["entity"] }"#);
+    let p = publisher(
+        "shared-model-opt-in",
+        r#"{ "generators": ["shared-model"] }"#,
+    );
     std::fs::remove_file(p.path().join("metaobjects.config.json")).unwrap();
     gen_into(&p).unwrap();
     assert!(!p.exists("generated/metaobjects.pkg.json"));
@@ -148,6 +168,19 @@ fn the_package_version_wins_over_the_workspace_one() {
 fn an_inherited_version_falls_back_to_the_workspace_table() {
     let text = "[package]\nversion.workspace = true\n\n[workspace.package]\nversion = '0.3.1'\n";
     assert_eq!(cargo_version(text).as_deref(), Some("0.3.1"));
+}
+
+#[test]
+fn a_table_header_with_a_comment_or_inner_spaces_is_read() {
+    for header in [
+        "[package] # main crate",
+        "[ package ]",
+        "[workspace.package]# shared",
+        "[ workspace.package ] # shared",
+    ] {
+        let text = format!("{header}\nversion = \"1.4.0\"\n");
+        assert_eq!(cargo_version(&text).as_deref(), Some("1.4.0"), "{header}");
+    }
 }
 
 #[test]

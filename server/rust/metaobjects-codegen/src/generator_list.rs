@@ -195,6 +195,7 @@ fn example() -> String {
         "{{ \"{KEY}\": [{}] }}",
         shipped_names()
             .iter()
+            .filter(|n| runs_unlisted(n))
             .map(|n| format!("\"{n}\""))
             .collect::<Vec<_>>()
             .join(", ")
