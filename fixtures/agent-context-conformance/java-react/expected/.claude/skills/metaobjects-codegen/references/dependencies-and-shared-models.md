@@ -44,7 +44,10 @@ as package data), run `meta gen`, then release the package as usual; consumers
 declare an `npm`, `python`, `maven` or `nuget` dependency on it. With no `version` option the
 manifest takes the nearest `package.json` version, else a `pyproject.toml`
 `[project]` version — pass `version` when neither is the package consumers install.
-TypeScript, Java, Kotlin and C# can *publish* with byte-identical output: the Java and Kotlin
+TypeScript, Python, Java, Kotlin, C# and Rust can *publish* with byte-identical output. Python
+runs its `shared-model` generator through `metaobjects gen`. Rust runs its opt-in `shared-model`
+generator through `cargo meta gen` (options `name`, `include`, `exclude`, `requirements`, `files`,
+`version`; eject with `cargo meta eject shared-model`). The Java and Kotlin
 `shared-model` generator runs through `mvn metaobjects:generate` (`SharedModelGenerator` /
 `KotlinSharedModelGenerator`, args `name`, `include`, `exclude`, `files`, `version`; the version
 defaults to the module `<version>`); the C# one is `new SharedModelGenerator { ModelName, Include,
@@ -54,6 +57,6 @@ meta eject shared-model`. A JVM publisher ships the pair as the JAR's `metaobjec
 C# publisher as the NuGet package's `metaobjects/` content; consumers declare
 `{ "name": "x", "maven": "com.acme:model", "version": "1.0.0" }` or
 `{ "name": "x", "nuget": "Acme.Model", "version": "1.0.0" }` (also `npm`/`python`/`path`).
-TypeScript, Python, Java, Kotlin and C# *consume*; Python cannot publish. Node `meta deps sync`
+TypeScript, Python, Java, Kotlin, C# and Rust *consume*. Node `meta deps sync`
 remains the only writer of the lock and snapshot in every port.
 Full detail: `docs/features/metadata-dependencies.md`.
