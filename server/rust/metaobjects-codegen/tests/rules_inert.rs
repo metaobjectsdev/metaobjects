@@ -94,7 +94,10 @@ fn emit(variant: &str, pick: Pick) -> BTreeMap<String, String> {
         generated_files: None,
     };
     let mut files = BTreeMap::new();
-    for g in shipped_generators() {
+    for g in shipped_generators()
+        .into_iter()
+        .filter(|g| g.name() != "shared-model")
+    {
         if pick_of(g.name()) != pick {
             continue;
         }

@@ -507,7 +507,7 @@ publisher reachable.
 
 ## Publishing a dependency: `sharedModelFile()`
 
-A publisher wires the `shared-model` generator (TypeScript, Java, Kotlin, C# and Python) to select a subset of its own metadata by the same include/exclude scope-pattern
+A publisher wires the `shared-model` generator (TypeScript, Java, Kotlin, C#, Python and Rust) to select a subset of its own metadata by the same include/exclude scope-pattern
 grammar `scope` already uses, and emit it as one canonical-JSON artifact plus a
 manifest:
 
@@ -695,14 +695,14 @@ Then `meta deps sync` as for any other installed package. Nothing about the regi
 reaches `.metaobjects/`: the lock records the transport (`npm`/`python` + `dir`), never a
 URL.
 
-**TypeScript, Python, Java, Kotlin and C# publish and consume.**
-TypeScript, Python, Java, Kotlin and C# can *consume* a dependency (load its snapshot, extend
+**TypeScript, Python, Java, Kotlin, C# and Rust publish and consume.**
+TypeScript, Python, Java, Kotlin, C# and Rust can *consume* a dependency (load its snapshot, extend
 it, overlay it). Java reads it at every rung of the Maven plugin's source ladder
 (`<sourceDir>`/`<sources>`, the neutral config, the default directory), and Kotlin inherits that
 through the same plugin and loader, so a Spring or Kotlin build consumes a shared model with no
-extra configuration. Java, Kotlin, C# and Python can also *publish*: each ships a `shared-model`
+extra configuration. Java, Kotlin, C#, Python and Rust can also *publish*: each ships a `shared-model`
 generator (Java and Kotlin through the Maven plugin's `metaobjects:generate`, C# through
-`dotnet meta gen`, Python through `metaobjects gen`; all four ejectable) that writes the artifact
+`dotnet meta gen`, Python through `metaobjects gen`, Rust through `cargo meta gen`; all five ejectable) that writes the artifact
 and manifest, byte-identical to the TypeScript one and gated by `fixtures/shared-model-conformance/`.
 The Node `meta deps sync` stays the only writer of the lock and the snapshot, in every port.
 
@@ -762,18 +762,19 @@ every port reads. What it added is each port *loading* the snapshot, *checking* 
 Kotlin and C#) *publishing* one. A port that does not read the lock still fails loudly on a model
 that references a node a dependency would supply (`ERR_UNRESOLVED_OBJECT_REF`), never silently.
 
-| | TypeScript | Python | Java | Kotlin | C# |
-|---|---|---|---|---|---|
-| **Consume** (load the snapshot, scope, extend, overlay) | ✓ | ✓ | ✓ every rung of the Maven plugin's source ladder | ✓ through Java's loader and plugin | ✓ every rung of `dotnet meta`'s source ladder |
-| **Runtime load** | Node reads it | n/a (build-time) | ✓ Spring loads `.metaobjects/deps.lock.json` and `deps/**` from the classpath | ✓ same | n/a (build-time) |
-| **Check** | `meta deps check`, `meta verify --deps` | `metaobjects deps check`, `verify --deps` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | same goal | `dotnet meta verify --deps` |
-| **Publish** (`shared-model`, ejectable) | `sharedModelFile()` | no | ✓ `SharedModelGenerator` via `metaobjects:generate` | ✓ `KotlinSharedModelGenerator` | ✓ `SharedModelGenerator` via `dotnet meta gen` |
-| **Transports `sync` reads** | `path`, `npm`, `python`, `maven`, `nuget` (Node `meta deps sync` is the only writer, for every port) | | | | |
-| **Transports `check` resolves** | all five | `path` | `path` | `path` | `path` |
+| | TypeScript | Python | Java | Kotlin | C# | Rust |
+|---|---|---|---|---|---|---|
+| **Consume** (load the snapshot, scope, extend, overlay) | ✓ | ✓ | ✓ every rung of the Maven plugin's source ladder | ✓ through Java's loader and plugin | ✓ every rung of `dotnet meta`'s source ladder | ✓ through `cargo meta`'s project load |
+| **Runtime load** | Node reads it | n/a (build-time) | ✓ Spring loads `.metaobjects/deps.lock.json` and `deps/**` from the classpath | ✓ same | n/a (build-time) | n/a (build-time) |
+| **Check** | `meta deps check`, `meta verify --deps` | `metaobjects deps check`, `verify --deps` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | same goal | `dotnet meta verify --deps` | `cargo meta verify --deps` |
+| **Publish** (`shared-model`, ejectable) | `sharedModelFile()` | ✓ via `metaobjects gen` | ✓ `SharedModelGenerator` via `metaobjects:generate` | ✓ `KotlinSharedModelGenerator` | ✓ `SharedModelGenerator` via `dotnet meta gen` | ✓ `shared-model` via `cargo meta gen` |
+| **Transports `sync` reads** | `path`, `npm`, `python`, `maven`, `nuget` (Node `meta deps sync` is the only writer, for every port) | | | | | |
+| **Transports `check` resolves** | all five | `path` | `path` | `path` | `path` | `path` |
 
-Publishers in all three ports write the same artifact and manifest bytes as `sharedModelFile()`,
+Publishers in every port write the same artifact and manifest bytes as `sharedModelFile()`,
 gated by `fixtures/shared-model-conformance/`. See the port pages: [Java](../ports/java.md#consuming-a-shared-model-dependencies),
-[Kotlin](../ports/kotlin.md), [C#](../ports/csharp.md#publishing-a-shared-model-shared-model).
+[Kotlin](../ports/kotlin.md), [C#](../ports/csharp.md#publishing-a-shared-model-shared-model),
+[Rust](../ports/rust.md#shared-model-publishing-a-shared-model).
 
 Two rulings shape it:
 

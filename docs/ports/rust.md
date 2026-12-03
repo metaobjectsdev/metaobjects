@@ -37,7 +37,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Report shapes | `metaobjects::report_shape::report_shape` derives an `object.report`'s fields (FR-044 Table B, with Table C's `required`): each dimension and measure, its subtype, and the `@of` field it takes its type from. It byte-matches `fixtures/persistence-conformance/report-shapes.json`, as every port does. |
 | Docs view | `metaobjects::docs_view::build` builds the port-neutral docs view (`docs/features/docs-view.md`) from the loaded model, with the requirement ledger, the generated files and the routes when it is given them. It byte-matches `fixtures/explorer-conformance/`, as every port does. |
 | Metadata routes | `metaobjects::meta_endpoint` holds the bodies of `GET /_meta` (`meta_json`) and `GET /_meta/docs` (`docs`, with its ETag and the `If-None-Match` check), framework-free, for the host to mount ([Metadata API](../features/metadata-api.md#rust--axum)). |
-| Code generation (`cargo meta`) | The run engine, fifteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
+| Code generation (`cargo meta`) | The run engine, sixteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
 
 ## The command: `cargo meta`
 
@@ -71,7 +71,8 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 The generators a project runs are the list in `metaobjects.config.json` at the project root, the way the
 other ports choose theirs (`metaobjects.config.ts`, `codegen/Generators.cs`, the pom,
 `metaobjects.config.yaml`). `cargo meta init` writes every shipped generator but the opt-in
-ones: the transport, `service-routes`, which `cargo meta init --transport` adds, and the four docs
+ones: the transport, `service-routes`, which `cargo meta init --transport` adds, the
+[`shared-model`](#shared-model-publishing-a-shared-model) publisher, and the four docs
 generators, `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, which you add by name. Delete a line to stop running
 one, and no eject is needed:
 
@@ -82,10 +83,11 @@ one, and no eject is needed:
 The file takes that one key: a layer is only a generator, so there are no layer settings. An entry is a
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
-naming the options it takes). Of the shipped generators only the docs generators take options
-(`metamodel-docs` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer)), so
+naming the options it takes). Of the shipped generators only `shared-model`, `metamodel-docs`, `agent-docs` and `docs-site` take options
+(`metamodel-docs` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer);
+`shared-model` the six in [its section](#shared-model-publishing-a-shared-model)), so
 any other option fails the run, also a run `--generators` narrows to other generators. A project with
-no such file runs every generator but `service-routes` and the four docs generators, which run
+no such file runs every generator but `service-routes`, `shared-model` and the four docs generators, which run
 only when they are listed: an HTTP server is a choice the project makes, not a default, and so are
 the metamodel reference pages and the model explorer. A generator that leaves the list has its files removed
 on the next `gen` (a file somebody edited is refused by name instead), and the run fails, naming the
@@ -508,6 +510,38 @@ pages list every requirement the view carries, an imported package's included, w
 list only those the ledger counts. The always-on agent file comes from
 `cargo meta agent-docs` (no Node), which names these pages once a `gen` has written them.
 
+### `shared-model`: publishing a shared model
+
+`shared-model` (FR-023) publishes a slice of your model so another repository can depend on it. It
+writes two files at the root of the output directory: `<name>.metaobjects.json`, one canonical-JSON
+`metadata.root` document holding the selected top-level nodes, and `metaobjects.pkg.json`, the
+manifest a consumer's `meta deps sync` reads (name, version, `metamodelVersion`, the artifact's file
+name and sha256, and the sorted packages and nodes). It is opt-in, and runs from its entry with
+options:
+
+```json
+{ "generators": [{ "name": "shared-model", "options": { "name": "acme-common", "include": ["acme::common::**"], "exclude": ["acme::common::Secret"] } }] }
+```
+
+`name` (the dependency key a consumer syncs under) and `include` (scope patterns of the top-level
+nodes to publish) are required. `exclude` applies after `include`; `requirements: true` also publishes
+the selected `requirement.*` nodes; `files` names which of the project's own metadata files may
+contribute, relative to the project root (default: all of them); `version` is the published version,
+by default the nearest `Cargo.toml` `[package]` (or `[workspace.package]`) or `package.json` version at
+or above the project root; a `[package]` that inherits its version (`version.workspace = true` or
+`version = { workspace = true }`) publishes the nearest `[workspace.package]` version and nothing else. `template.*` nodes are never published. The files load on their own, as a
+consumer loads the artifact, and a selection that is empty, not closed over `extends`, reference
+attributes and requirement claims, or that needs vocabulary the core providers do not register is
+refused with the reason (`ERR_SHARED_MODEL`, naming each `referrer -> target` pair), and nothing is
+written. The bytes of the files it reads are part of the skip key, since the artifact is serialized
+from what each file declares, not from the effective model. A run that infers its version is never
+skipped, because the manifest it reads can lie outside the project.
+
+The bytes are every port's: the selection, the closure check and both files come from
+`metaobjects::shared_model` (`build_shared_model`, `render_shared_model_files`), held to
+`fixtures/shared-model-conformance/`. `cargo meta eject shared-model` copies the generator, which
+decides only which files contribute and where the version comes from; the engine stays in the crate.
+
 ### `docs-site`: the model explorer
 
 The model explorer ([Explorer site](../features/explorer-site.md)), written with no Node: the
@@ -578,7 +612,7 @@ too, followed through that crate's own path dependencies and the workspace it in
 `metaobjects` and `metaobjects-codegen` engine crates are left out, because the engine's own hash
 already covers their source; a path dependency on `metaobjects-render` is hashed like any other.
 
-An owned generator need not be a copy. Each shipped generator has a parts trait (`EntityParts`,
+An owned generator need not be a copy. Each code generator that writes crates has a parts trait (`EntityParts`,
 `ClientParts`, `CommandsParts`, `RenderHelperParts`, `OutputParserParts`, `OutputPromptParts`,
 `RulesNamesParts`, `ContractTypesParts`, `RepositoryParts`, `ServiceParts` and `ServiceRoutesParts`)
 with one default method per piece of its output (a crate's manifest, its `lib.rs`, one entity's file,
@@ -623,6 +657,7 @@ outright.
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |
 | `dependency-conformance` | the resolution arm, all 36 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package, and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The 7 ledger cases are asserted through `dependencies::requirement_ledger`, since the port has no requirement gate yet. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
 | `scope-conformance` | all 10 cases, through `metaobjects::scope`, the matcher `migrate.scope` is read with |
+| `shared-model-conformance` | all 15 cases (9 publish, 6 refusal), through `metaobjects::shared_model`, the engine the `shared-model` generator calls (`metaobjects/tests/shared_model_conformance.rs`) |
 | `naming-conformance` | all of it |
 | `codegen-skip-conformance` | every case the port can meet, on both columns (what `gen` must do and what a local `verify --codegen` may do), including an edited owned generator and a forced CI verify ([ADR-0064](../../spec/decisions/ADR-0064-skip-codegen-when-nothing-changed.md)). The one it cannot meet, about the three-way merge, is named with its reason in the runner; the template cases (a body edited, a body added) run. |
 | `rules-check-conformance` | all 16 cases: the diagnostics (severity, code, node address, message text) and the summary of the `verify` business-rules gate, under each case's `rules` and `verify` settings |
