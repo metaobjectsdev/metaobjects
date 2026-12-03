@@ -267,7 +267,7 @@ public final class ValidationPhase {
                 collected.add(MetaDataException.ofCodeName(e.message(), e.code(), e.source()));
             }
         }
-        pass(collected, () -> validateOrigins(root));
+        validateOrigins(root, collected);
         // FR-024 B6 — derived-field providability (entity origin fields need a read source).
         pass(collected, () -> validateDerivedFieldProvidability(root));
         pass(collected, () -> validateObjectFieldStorage(root));
@@ -3313,13 +3313,14 @@ public final class ValidationPhase {
      * @param root the root node to walk
      * @throws MetaDataException on the first error found (eager-throw)
      */
-    static void validateOrigins(MetaRoot root) {
+    static void validateOrigins(MetaRoot root, java.util.List<MetaDataException> collected) {
         for (MetaData rootChild : root.getChildren(MetaData.class, false)) {
-            walkOriginsOnObject(root, rootChild);
+            walkOriginsOnObject(root, rootChild, collected);
         }
     }
 
-    private static void walkOriginsOnObject(MetaRoot root, MetaData node) {
+    private static void walkOriginsOnObject(MetaRoot root, MetaData node,
+                                            java.util.List<MetaDataException> collected) {
         if (!(node instanceof MetaObject)) return; // only objects carry origins (via their fields)
         MetaObject obj = (MetaObject) node;
         for (MetaData child : obj.getChildren(MetaData.class, false)) {
@@ -3327,11 +3328,12 @@ public final class ValidationPhase {
                 MetaField<?> field = (MetaField<?>) child;
                 for (MetaData originChild : field.getChildren(MetaData.class, false)) {
                     if (originChild instanceof MetaOrigin) {
-                        validateOriginNode(root, obj, field, (MetaOrigin) originChild);
+                        // One finding per origin, so a broken origin does not hide the next one.
+                        pass(collected, () -> validateOriginNode(root, obj, field, (MetaOrigin) originChild));
                     }
                 }
             } else if (child instanceof MetaObject) {
-                walkOriginsOnObject(root, child); // nested object (composition)
+                walkOriginsOnObject(root, child, collected); // nested object (composition)
             }
             // identity/source/attr/etc. children are skipped — they don't carry origins
         }
@@ -5208,7 +5210,8 @@ public final class ValidationPhase {
     private static String[] splitViaPath(String via) {
         References.Split s = References.splitChildTail(via);
         if (s.tail().isEmpty()) return new String[] { s.owner() };
-        String[] hops = s.tail().substring(1).split("\\.");
+        // Limit -1 keeps a trailing empty hop, so "Entity.rel." is refused as in the other ports.
+        String[] hops = s.tail().substring(1).split("\\.", -1);
         String[] out = new String[hops.length + 1];
         out[0] = s.owner();
         System.arraycopy(hops, 0, out, 1, hops.length);

@@ -8,4 +8,6 @@
   `error-origin-parent-relative-wrong-kind` keep the existing `ERR_INVALID_ORIGIN` refusals. A
   `..::` origin path that climbs above the root package is `ERR_BAD_ATTR_VALUE`, the code every
   other reference uses for that case (`error-origin-parent-relative-over-drop`). No registry,
-  manifest or generated output changes.
+  manifest or generated output changes. Java (and so Kotlin) now refuses a trailing-dot `@via`
+  (such as `acme::Week.days.`) with `ERR_INVALID_ORIGIN`, like the other ports, and reports one
+  error per broken origin instead of only the first (`error-origin-via-trailing-dot`).
