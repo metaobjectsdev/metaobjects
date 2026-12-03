@@ -413,8 +413,8 @@ and `render-zero-falsiness` fixtures run in Rust without a ledger entry (`docs/C
 
 ## Amendment 9: the dependency check shipped (2026-12-03)
 
-The 1.4.0 wave-0 Rust dependency check (Wave 0 row R1b) supersedes the `--deps` refusal of Ruling 4 and
-Amendment 6. `cargo meta verify --deps` now runs the FR-023 dependency check, over the `path`
+The 1.4.0 wave-0 Rust dependency check (Wave 0 row R1b) supersedes the `--deps` refusal of Ruling 4
+and Amendment 6. `cargo meta verify --deps` now runs the FR-023 dependency check, over the `path`
 transport only, as the Python, C#, Java and Kotlin checks do. It exits 1 when a dependency is
 drifted or unresolved (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), and 2 only when the config or the lock
 cannot be read or the directory it is pointed at is not a project (a check that found nothing to

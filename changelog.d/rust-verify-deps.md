@@ -7,7 +7,7 @@
   `drifted` or `unresolved` dependency exits 1 with `ERR_DEPENDENCY_UPSTREAM_DRIFT`; an unreadable
   config or lock, or a `--project` that is not a project, exits 2. It is opt-in, never part of a
   bare `verify`, and resolves the `path` transport only, reporting any other dependency
-  `unresolved` and naming the Node `meta deps check`. Before, `--deps` exited 2. Rust now runs the check arm of
-  `fixtures/dependency-conformance/` (all 11 cases), through the new
-  `metaobjects::dependency_check` module; `metaobjects::dependencies` gains `validate_manifest`
-  and `MANIFEST_FILE`.
+  `unresolved` and naming the Node `meta deps check`. Before, `--deps` exited 2.
+  Rust now runs the check arm of `fixtures/dependency-conformance/` (all 11 cases), through the new
+  `metaobjects::dependency_check` module; `metaobjects::dependencies` gains `validate_manifest` and
+  `MANIFEST_FILE`.
