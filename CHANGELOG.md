@@ -25,7 +25,8 @@ here.**
   `field.string` sibling's values are not reported. Each place is named by its column and JSON path
   (`claims.meta $.memberId`); for each one holding values that are not canonical 8-4-4-4-12 uuids,
   such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and it exits 1 when it
-  finds any. A native Postgres `uuid` or `uuid[]` column is reported as guaranteed and not read.
+  finds any. A native Postgres `uuid` or `uuid[]` column is reported as native: the database
+  already stores only canonical uuids, so there is nothing to scan.
   Every place ends as scanned, native, missing (the table or column is not in this database) or
   unreadable (the read failed, the column type cannot hold the value, the stored text is not JSON,
   or a value object that holds a `field.uuid` contains itself), and the check passes only when
