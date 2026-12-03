@@ -372,6 +372,33 @@ public sealed class ReferenceFacetTests
         Assert.Contains("climbs above the root package", r.Errors[0].Message);
     }
 
+    [Fact]
+    public void A_parent_relative_dotted_value_resolves_its_owner()
+    {
+        // ADR-0059 §2: `..::Parcels.api` from `acme::sub` names `acme::Parcels`, then its app `api`.
+        var r = Load(Model("", "    - deployment.test: { name: d1, package: \"acme::sub\", app: \"..::Parcels.api\" }"));
+        Clean(r);
+        var d1 = At(r.Root, "d1");
+        Assert.Same(At(r.Root, "Parcels", "app:api"), BoundTo(d1, "app"));
+        Assert.Equal("acme::Parcels.api", d1.Attr("app"));
+    }
+
+    [Fact]
+    public void A_parent_relative_dotted_value_naming_another_type_is_the_wrong_kind()
+    {
+        var r = Load(Model("", "    - deployment.test: { name: d1, package: \"acme::sub\", app: \"..::Parcels.db\" }"));
+        Assert.Equal(["ERR_REF_WRONG_KIND"], Codes(r));
+        Assert.Contains("resource.rdb", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void A_parent_relative_dotted_value_naming_no_node_is_unresolved()
+    {
+        var r = Load(Model("", "    - deployment.test: { name: d1, package: \"acme::sub\", app: \"..::Parcels.nobody\" }"));
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(r));
+        Assert.Contains("@app \"..::Parcels.nobody\"", r.Errors[0].Message);
+    }
+
     // ------------------------------------------------------------------
     // Inheritance and canonical spelling
     // ------------------------------------------------------------------
