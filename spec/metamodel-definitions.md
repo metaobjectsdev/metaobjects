@@ -164,9 +164,8 @@ Two worked cases. They are normative:
 | a | `runsAs: db` on an app under `system.software Parcels`. `Parcels` has a `resource.rdb db` and no `role db`. | `ERR_REF_WRONG_KIND` |
 | b | `runsAs: nobody`. No node named `nobody` exists in the referrer's containers or at the top level. | `ERR_REF_UNRESOLVED` |
 
-These two cases become conformance fixtures in the change that first registers vocabulary using
-the facet. No fixture exists before then, because the `system` and `role` vocabulary is not
-registered.
+These two cases are the conformance fixtures `error-ref-wrong-kind-runsas` (a) and
+`error-ref-unresolved-runsas` (b).
 
 A value raises at most one error, the first that fails. Each step's message names the attribute,
 the value as written and, for steps 2 and 3, what was found (its type, subtype and system).
@@ -178,8 +177,8 @@ lookup path names: `Ledger.clerk`, where `Ledger` inherits `clerk` from `Parcels
 `Ledger`, not in `Parcels`.
 For `sameSystem`, the declaring node's system and the target's system must be the same node.
 A declaring node with no system fails step 3, because a reference that must stay inside a system
-cannot be declared outside one. The `system` type is registered by core in 1.4.0 (ADR-0070); a
-facet that sets `sameSystem` before then can never pass and no definition file sets it.
+cannot be declared outside one. Core registers the `system` type from 1.4.0 (ADR-0070). No
+shipped definition file sets `sameSystem` yet.
 
 ## What the facet does not do
 
