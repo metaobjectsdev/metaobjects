@@ -8,4 +8,5 @@
   (`targetType`, `targetSubTypes`, `fieldPath`, `sameSystem`, `errorCode`, `wrongSystemCode`)
   and the kind-typed `Parent.child` lookup, and `spec/metamodel-definition.schema.json` is the
   format's JSON Schema, which every core definition file validates against unchanged.
-  Specification only: no port reads the facet yet, and `metamodelVersion` does not move.
+  The TypeScript spec reader reads and enforces the facet (see the reader entry below); the other
+  ports do not read it yet. No definition file uses it, and `metamodelVersion` does not move.
