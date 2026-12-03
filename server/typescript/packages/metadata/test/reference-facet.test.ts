@@ -266,6 +266,7 @@ describe("reference facet — the loader", () => {
     );
     expect(codes(errors)).toEqual(["ERR_REF_WRONG_KIND"]);
     expect(errors[0]!.message).toContain("resource.queue");
+    expect(errors[0]!.message).toContain(`system "acme::Parcels"`);
   });
 
   it("crosses system: a grant on another system's resource raises the facet's wrongSystemCode", async () => {
