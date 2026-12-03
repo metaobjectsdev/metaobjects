@@ -47,7 +47,8 @@ manifest takes the nearest `package.json` version, else a `pyproject.toml`
 TypeScript, Python, Java, Kotlin, C# and Rust can *publish* with byte-identical output. Python
 runs its `shared-model` generator through `metaobjects gen`. Rust runs its opt-in `shared-model`
 generator through `cargo meta gen` (options `name`, `include`, `exclude`, `requirements`, `files`,
-`version`; eject with `cargo meta eject shared-model`). The Java and Kotlin
+`version`; the version defaults to the nearest `Cargo.toml` `[package]` or `[workspace.package]`
+version, else `package.json`; eject with `cargo meta eject shared-model`). The Java and Kotlin
 `shared-model` generator runs through `mvn metaobjects:generate` (`SharedModelGenerator` /
 `KotlinSharedModelGenerator`, args `name`, `include`, `exclude`, `files`, `version`; the version
 defaults to the module `<version>`); the C# one is `new SharedModelGenerator { ModelName, Include,
