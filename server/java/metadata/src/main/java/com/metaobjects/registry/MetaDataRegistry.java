@@ -1628,6 +1628,59 @@ public class MetaDataRegistry {
     }
 
     /**
+     * Put the reference facet the spec definitions declare onto each attr requirement, direct
+     * and inherited, of every registered type — and nothing else. The core bootstrap runs this
+     * so a registry that never goes through {@link #applySpecDescriptions} (the SPI singleton,
+     * {@link #createWithCoreProviders()}) still enforces the core references.
+     */
+    private void applySpecReferences(com.metaobjects.registry.spec.SpecMetamodelReader reader) {
+        for (Map.Entry<MetaDataTypeId, TypeDefinition> entry : new ArrayList<>(typeDefinitions.entrySet())) {
+            MetaDataTypeId id = entry.getKey();
+            TypeDefinition def = entry.getValue();
+            boolean directChanged = false;
+            Map<String, ChildRequirement> directReqs = new LinkedHashMap<>();
+            for (ChildRequirement req : def.getDirectChildRequirements()) {
+                ChildRequirement withRef = withSpecRef(req, id, reader);
+                directChanged |= withRef != req;
+                String key = "*".equals(req.getName())
+                        ? "*:" + req.getExpectedType() + ":" + req.getExpectedSubType() : req.getName();
+                directReqs.put(key, withRef);
+            }
+            Map<String, ChildRequirement> inherited = new LinkedHashMap<>();
+            for (Map.Entry<String, ChildRequirement> e : def.getInheritedChildRequirements().entrySet()) {
+                inherited.put(e.getKey(), withSpecRef(e.getValue(), id, reader));
+            }
+            TypeDefinition target = def;
+            if (directChanged) {
+                target = new TypeDefinition(
+                        def.getImplementationClass(), id.type(), id.subType(), def.getDescription(),
+                        directReqs, def.getParentType(), def.getParentSubType(),
+                        def.getRules(), def.getExample(), def.getWhenToUse(), def.getParents());
+                target.setMaxOccurs(def.getMaxOccurs());
+                target.setDefaultName(def.getDefaultName());
+                target.setReferences(def.getReferences());
+                target.setValidator(def.getValidator());
+                typeDefinitions.put(id, target);
+            }
+            target.populateInheritedRequirements(inherited);
+        }
+    }
+
+    private static ChildRequirement withSpecRef(ChildRequirement req, MetaDataTypeId id,
+                                                com.metaobjects.registry.spec.SpecMetamodelReader reader) {
+        if (!MetaAttribute.TYPE_ATTR.equals(req.getExpectedType())
+                || req.getName() == null || "*".equals(req.getName())) {
+            return req;
+        }
+        com.metaobjects.registry.spec.SpecMetamodelReader.AttrEntry doc =
+                reader.attrDoc(id.type(), id.subType(), req.getName());
+        if (doc == null || doc.ref() == null || doc.ref().equals(req.getRef())) {
+            return req;
+        }
+        return req.withRef(doc.ref());
+    }
+
+    /**
      * FR-033 (sub-step B1) — re-describe a definition's INHERITED attr requirements
      * against the definition's OWN {@code (type, subType)}, so a JSON description that
      * the spec scopes to a concrete subtype lands on the inherited copy where the
@@ -1918,6 +1971,7 @@ public class MetaDataRegistry {
             synchronized (this) {
                 if (!initialized) {
                     loadServiceProviders();
+                    applySpecReferences(com.metaobjects.registry.spec.SpecMetamodelReader.load());
                     initialized = true;
                 }
             }

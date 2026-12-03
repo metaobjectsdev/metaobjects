@@ -654,6 +654,41 @@ public class ReferenceFacetTest {
     }
 
     @Test
+    public void anIsolatedCoreRegistryStillEnforcesTheCoreReferences() {
+        // createWithCoreProviders() never runs applySpecDescriptions; the four core references
+        // must reach it anyway (spec/metamodel-definitions.md, "Existing references keep their codes").
+        String text = """
+            metadata.root:
+              package: shop
+              children:
+                - object.entity:
+                    name: Order
+                    children:
+                      - field.long: { name: id }
+                      - field.long: { name: customerId }
+                      - field.object: { name: shipTo, objectRef: Missing }
+                      - field.map: { name: lines, objectRef: Missing }
+                      - identity.primary: { name: pk, fields: [ id ] }
+                      - identity.reference: { name: customerRef, fields: [ customerId ], references: Missing }
+                      - relationship.association: { name: customer, objectRef: Missing, cardinality: one }
+            """;
+        MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "isolatedCore");
+        loader.setTypeRegistry(MetaDataRegistry.createWithCoreProviders());
+        loader.init();
+        List<MetaDataException> errors = new ArrayList<>();
+        try {
+            loader.load(List.of(new InMemoryStringSource(text, "order.yaml", MetaDataSource.MetaDataFormat.YAML)));
+        } catch (MetaDataException e) {
+            errors.add(e);
+        }
+        errors.addAll(loader.getErrors());
+        List<String> found = errors.stream().map(e -> e.getCodeName().orElse("")).distinct().sorted().toList();
+        assertEquals(List.of("ERR_INVALID_REFERENCE", "ERR_INVALID_RELATIONSHIP", "ERR_UNRESOLVED_OBJECT_REF"),
+            found);
+    }
+
+    @Test
     public void aParentRelativeReferencesValueStillSuggestsTheObjectInAnotherPackage() {
         // ADR-0059 §2: `..::Address.id` from `acme::shop` names `acme::Address`; only `common::Address` exists.
         Result r = load("""
