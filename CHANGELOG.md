@@ -12,19 +12,29 @@ here.**
 
 - **`meta verify --uuid-values` lists the stored uuids that 1.3.0's write check refuses.** It is
   a read-only check to run before upgrading. With `--db <url>` (SQLite, libSQL or Postgres), or with
-  `--dialect d1 [--d1 <binding>] [--remote]`, it reads every `field.uuid` column (keys, foreign keys
-  and each element of an `isArray` list, where a JSON `null` element counts as not canonical) in the
-  tables `meta migrate` governs. It also reads each `field.uuid` member of a value object stored as
-  JSON, including nested value objects and lists of value objects, and names the member by its path
-  (`claims.meta $.memberId`). For each column or member holding values that are not canonical
-  8-4-4-4-12 uuids, such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and
-  it exits 1 when it finds any. A native Postgres `uuid` column is reported as guaranteed and is not
-  read. A database that holds none of the columns fails the check as a probable wrong database, and
-  a column missing from the database is named and counted as not scanned. The check never writes.
-  A `--db` file inside wrangler's local D1 state gets the same warning as the schema gate. With `--uuid-values`,
-  `--db` is used for this check only, not for the schema gate, and `--format json` carries the
-  findings in `uuidValues[]`. It is in the Node CLI only, like the other checks that read a live
-  database. See `docs/features/migrations-and-drift.md`, "`meta verify --uuid-values`".
+  `--dialect d1 [--d1 <binding>] [--remote]`, it reads every place the model types `field.uuid`, in
+  every table the model stores rows in, `@unmanaged` tables and tables outside `migrate.scope`
+  included: keys, foreign keys, each element of an `isArray` list (a JSON `null` element counts as
+  not canonical), and inside a value object stored as JSON each `field.uuid` member, through nested
+  value objects, lists of value objects and the values of a `field.map` of value objects. A
+  flattened value object's members are read in their own columns, and a member that is itself an
+  object or a map is read inside its JSON column. Which column holds which field comes from the same
+  code `meta migrate` lays out its columns with, so a TPH subtype's flattened value object is read in
+  the one JSON column migrate gives it. Each place is named by its column and JSON path
+  (`claims.meta $.memberId`); for each one holding values that are not canonical 8-4-4-4-12 uuids,
+  such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and it exits 1 when it
+  finds any. A native Postgres `uuid` or `uuid[]` column is reported as guaranteed and not read.
+  Every place ends as scanned, native, missing (the table or column is not in this database) or
+  unreadable (the read failed, the column type cannot hold the value, the stored text is not JSON,
+  or a value object contains itself), and the check passes only when every place was read: any
+  missing or unreadable place makes the run incomplete, names the place and its reason, and exits 1.
+  It does not read a `field.map @valueType: uuid` or an object with no `@objectRef` (the write check
+  does not check either as a uuid), or views. The SQLite and D1 queries stay inside D1's limits
+  (a GLOB pattern of 50 bytes, one JSON path per run of member keys). The check never writes. A
+  `--db` file inside wrangler's local D1 state gets the same warning as the schema gate. With
+  `--uuid-values`, `--db` is used for this check only, not for the schema gate, and `--format json`
+  carries one row per place in `uuidValues[]`. It is in the Node CLI only, like the other checks that
+  read a live database. See `docs/features/migrations-and-drift.md`, "`meta verify --uuid-values`".
 - **C# and Rust render dotted names, a list's `length` and `0` as TypeScript does.** C# resolves a
   dotted name whole against each context, innermost outward, so a context holding only the first
   segment no longer hides an outer match (`render-shadowed-dotted-prefix`). The Rust

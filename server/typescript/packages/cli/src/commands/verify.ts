@@ -157,7 +157,7 @@ import {
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
 import {
-  scanUuidColumns, uuidColumnsOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumn, type UuidColumnResult, type UuidScanDialect,
+  scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
 
@@ -1700,31 +1700,29 @@ export async function verifyCommand(
   }
 
   // -- uuid values (pre-upgrade data check) ------------------------------------
-  // Reads every `field.uuid` column of the --db / --dialect d1 database and reports the
-  // stored values the 1.3 write check refuses. Read-only; see lib/uuid-values-check.ts.
+  // Reads every place the model types `field.uuid` in the --db / --dialect d1 database and
+  // reports the stored values the 1.3 write check refuses. Read-only; see lib/uuid-values-check.ts.
   async function runUuidValuesVerify(): Promise<number> {
     if (flags.dialect === "d1" && flags.db !== undefined) {
       log.error(`verify: --db is not used for dialect 'd1' — wrangler.toml owns the connection; pass --d1 <binding> instead`);
       return 2;
     }
-    let columns: UuidColumn[];
-    let scanDialect: UuidScanDialect;
-    try {
-      scanDialect = flags.dialect !== "d1" && (flags.dialect ?? inferDialect(flags.db as string)) === "postgres" ? "postgres" : "sqlite";
-      columns = uuidColumnsOf(root, schema, scanDialect, schemaScope);
-    } catch (err) {
-      if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
-      if (isInvalidCheckNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
-      log.error(`verify: ${describeError(err)}`);
-      return 1;
-    }
+    const scanDialect: UuidScanDialect =
+      flags.dialect !== "d1" && (flags.dialect ?? inferDialect(flags.db as string)) === "postgres" ? "postgres" : "sqlite";
+    // Every table the model stores rows in: the write check applies to `@unmanaged` tables and
+    // tables outside migrate.scope too, and reading them changes nothing.
+    const places = uuidPlacesOf(root);
 
     let report: ReturnType<typeof uuidValuesReport>;
     if (flags.dialect === "d1") {
       const d1 = await openD1();
       if (typeof d1 === "number") return d1;
+      const query = async (q: string): Promise<Record<string, unknown>[]> => parseD1Rows(await d1.runner(q));
       try {
-        uuidValueResults = await scanUuidColumns(columns, scanDialect, async (q) => parseD1Rows(await d1.runner(q)));
+        // A database that cannot be reached at all is a run error; anything later is recorded
+        // on the place it belongs to.
+        await query("SELECT 1 AS ok");
+        uuidValueResults = await scanUuidPlaces(places, scanDialect, query);
       } catch (err) {
         uuidValuesRunError = `failed to read ${d1.displayUrl}: ${describeError(err)}`;
         log.error(`verify: ${uuidValuesRunError}`);
@@ -1753,7 +1751,8 @@ export async function verifyCommand(
         const db = kysely.db;
         const query = async (q: string): Promise<Record<string, unknown>[]> =>
           (await sql.raw<Record<string, unknown>>(q).execute(db)).rows;
-        uuidValueResults = await scanUuidColumns(columns, scanDialect, query);
+        await query("SELECT 1 AS ok");
+        uuidValueResults = await scanUuidPlaces(places, scanDialect, query);
         report = uuidValuesReport(uuidValueResults, kysely.displayUrl);
       } catch (err) {
         uuidValuesRunError = `failed to read ${kysely.displayUrl}: ${describeError(err)}`;
@@ -2482,7 +2481,7 @@ function buildVerifyPayload(input: {
   rulesCounts?: RulesSummary;
   /** What the schema gate found, when it compared anything. */
   schemaDrift?: SchemaDriftSection;
-  /** What the uuid-values scan found, one row per field.uuid column, when it ran. */
+  /** What the uuid-values scan found, one row per field.uuid place, when it ran. */
   uuidValues?: readonly UuidColumnResult[];
   /** Gates that could not run at all (an unreachable database) — failures, not drift. */
   errors?: readonly { gate: string; error: string }[];
@@ -2535,7 +2534,7 @@ function buildVerifyPayload(input: {
   }
   if (drifted.some((g) => g.gate === "uuid-values") && input.uuidValues !== undefined) {
     help.push(
-      `the uuid-values scan's findings are in uuidValues[] — one row per field.uuid column, with the count of stored values that are not canonical uuids and up to ${UUID_SAMPLE_LIMIT} of them; rewrite them to canonical uuids or declare the field field.string`,
+      `the uuid-values scan's findings are in uuidValues[] — one row per field.uuid place, with its status, a reason for each place not read, the count of stored values that are not canonical uuids and up to ${UUID_SAMPLE_LIMIT} of them; rewrite them to canonical uuids or declare the field field.string`,
     );
   }
   if (drifted.some((g) => g.gate !== "schema" && g.gate !== "uuid-values")) {

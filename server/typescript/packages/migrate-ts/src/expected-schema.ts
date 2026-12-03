@@ -230,41 +230,20 @@ export interface ExpectedSchemaWithProvenance {
   foreignKeyIndexes?: ReadonlyMap<string, readonly IndexDescriptor[]>;
 }
 
-/**
- * The expected schema as every existing caller wants it. Thin wrapper over
- * {@link buildExpectedSchemaWithProvenance}; byte-identical output.
- */
-export function buildExpectedSchema(
-  root: MetaData,
-  opts?: BuildExpectedSchemaOptions,
-): SchemaSnapshot {
-  const built = buildExpectedSchemaWithProvenance(root, opts);
-  // No scope here: every FK whose target is not a unique key is refused.
-  if (built.fkTargetViolations !== undefined && built.fkTargetsUnenforced === undefined) {
-    throw new FkTargetNotUniqueError(built.fkTargetViolations);
-  }
-  return built.snapshot;
-}
+/** An object that owns a table: the entity and its resolved table name. */
+interface TableOwner { entity: MetaObject; tableName: string }
 
 /**
- * The expected schema PLUS the declaring FQN of every table and view in it.
- *
- * Provenance is threaded out of the passes that already hold the declaring node —
- * Pass 2 has each table's entity, Pass 4 each view's input — so there is exactly
- * one walk and one set of skip rules. Callers that filter by scope
- * (`scopeExpectedSchema`) consume it; callers that don't use the wrapper above.
+ * Pass 1 of the schema build: which objects own a table, and the table every object's rows
+ * live in. `entities` are the tables this build emits; `fkTargetOnly` are `@unmanaged` tables
+ * (no descriptor, still a table in the database); `byKey` maps every object that has rows —
+ * a table owner, or a TPH member folded into its base — to that table's name.
  */
-export function buildExpectedSchemaWithProvenance(
-  root: MetaData,
-  opts?: BuildExpectedSchemaOptions,
-): ExpectedSchemaWithProvenance {
-  // D1 is SQLite at the SQL level; normalize it so downstream dialect checks
-  // don't need to handle "d1" separately.
-  const dialect = opts?.dialect === "d1" ? "sqlite" : opts?.dialect;
-  // ADR-0058: the project's one column rule, carried by the loaded root — the value codegen
-  // and every runtime read, so the schema and the code that addresses it cannot disagree.
-  const strategy: ColumnNamingStrategy = physicalNamingOf(root).columns;
-
+function collectTableOwners(root: MetaData): {
+  entities: TableOwner[];
+  fkTargetOnly: TableOwner[];
+  byKey: Map<string, string>;
+} {
   // Pass 1: collect entities + their resolved table names.
   // Skip:
   //   - abstract objects (e.g., BaseEntity)
@@ -272,13 +251,13 @@ export function buildExpectedSchemaWithProvenance(
   //   - any object with no declared/inherited WRITABLE source (#248 — covers
   //     value objects, projections, sourceless entities, and any sourceless
   //     custom subtype uniformly; see the rule comment below)
-  const entities: { entity: MetaObject; tableName: string }[] = [];
+  const entities: TableOwner[] = [];
   // #208 §7 — entities whose physical name must still resolve for FK TARGETING even
   // though we emit NO TableDescriptor for them: an @unmanaged table (Flyway/hand-
   // migration owns its DDL). An FK from a managed table INTO a Flyway-owned table is
   // legal and needs the target's physical name; only the table's own create/alter/drop
   // is suppressed (migration ORDERING vs the external tool is a documented adopter caveat).
-  const fkTargetOnly: { entity: MetaObject; tableName: string }[] = [];
+  const fkTargetOnly: TableOwner[] = [];
   // FR-017 TPH: everything beneath a discriminator base — a concrete subtype, or an
   // abstract level in between — has no table of its own, but is still an FK TARGET: its
   // rows are in the base's table. Registered once the bases are known (below); skipping
@@ -335,6 +314,157 @@ export function buildExpectedSchemaWithProvenance(
   for (const e of [...tableOwners, ...subtypeTargets]) {
     byKey.set(e.entity.resolutionKey(), e.tableName);
   }
+  return { entities, fkTargetOnly, byKey };
+}
+
+/** One stored field of a table: the column that holds it and the field that declares it. */
+export interface StoredField {
+  column: string;
+  field: MetaField;
+  /** The `Object.field` (or `Object.field.member`) path that names it in the model. */
+  label: string;
+  /** Set for a member of a `@storage: flattened` value object: the field that holds the object. */
+  flattenedIn?: MetaField;
+  /** Set for a column a TPH subtype adds to its base's table: the subtype. */
+  subtype?: MetaObject;
+}
+
+/** A table that stores an object's rows, whether or not `meta migrate` owns its DDL. */
+export interface StoredTable {
+  schema?: string;
+  table: string;
+  /** Resolution key of the object that owns the table. */
+  owner: string;
+  /** The table's source is `@unmanaged`: `meta migrate` neither creates nor alters it. */
+  unmanaged: boolean;
+  fields: StoredField[];
+}
+
+/**
+ * Every table the model stores rows in, with the field behind each column. This is the layout
+ * {@link buildExpectedSchema} turns into DDL, minus everything DDL needs and a reader does not:
+ * it takes no dialect, builds no index, check or foreign key, refuses nothing, and it includes
+ * `@unmanaged` tables. A tool that reads stored values (not one that owns the schema) starts here.
+ */
+export function storedTablesOf(root: MetaData): StoredTable[] {
+  const strategy: ColumnNamingStrategy = physicalNamingOf(root).columns;
+  const { entities, fkTargetOnly } = collectTableOwners(root);
+  const one = ({ entity, tableName }: TableOwner, unmanaged: boolean): StoredTable => {
+    const schema = resolveTableSchema(entity);
+    return {
+      ...(schema !== undefined ? { schema } : {}),
+      table: tableName,
+      owner: entity.resolutionKey(),
+      unmanaged,
+      fields: storedFieldsOf(entity, root as MetaRoot, strategy),
+    };
+  };
+  return [...entities.map((e) => one(e, false)), ...fkTargetOnly.map((e) => one(e, true))];
+}
+
+/**
+ * The fields a table stores, in column order: the owner's effective fields (a flattened value
+ * object contributes one column per member, and no column of its own), then, for a TPH
+ * discriminator base, each concrete subtype's further fields. A derived field is never stored.
+ * The one definition of "which column holds which field": {@link buildTable} builds its
+ * columns from it.
+ */
+function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNamingStrategy): StoredField[] {
+  const out: StoredField[] = [];
+  for (const field of entity.fields()) {
+    // #213 — a derived (origin-bearing) field is read-only and lives only on the
+    // read (view) side (FR-024 §7 / ADR-0028); it is NOT a physical column on the
+    // entity's write table. Excluding it here stops the leak that put a joined
+    // passthrough onto the write table (and collided with a hand-written
+    // `SELECT o.*, extra` view's alias).
+    if (field.isDerived()) continue;
+    const label = `${entity.name}.${field.name}`;
+    if (
+      field.subType === FIELD_SUBTYPE_OBJECT &&
+      // ADR-0039: resolving — @storage may be inherited via extends.
+      field.attr(FIELD_ATTR_STORAGE) === STORAGE_FLATTENED
+    ) {
+      // Flattened storage: expand nested value-object fields as prefixed columns.
+      // The parent field.object itself does NOT produce its own column.
+      // ADR-0039: resolving — @objectRef may be inherited via extends.
+      const targetObject = refTarget(field, FIELD_ATTR_OBJECT_REF);
+      if (targetObject === undefined || !isMetaObject(targetObject)) continue;
+      for (const nested of targetObject.fields()) {
+        out.push({
+          column: resolveFlattenedColumnName(field, nested, strategy),
+          field: nested,
+          label: `${label}.${nested.name}`,
+          flattenedIn: field,
+        });
+      }
+    } else {
+      out.push({ column: resolveColumnName(field, strategy), field, label });
+    }
+  }
+
+  // FR-017 TPH: if this is a discriminator base, fold each concrete subtype's
+  // OWN fields into the single table. Dedupe by column name so an
+  // inherited/overridden base column is not re-emitted.
+  // ADR-0039: effective attr — @discriminator may be inherited (deep TPH base).
+  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
+    const existing = new Set(out.map((c) => c.column));
+    const baseFieldNames = new Set(entity.fields().map((f) => f.name));
+    for (const sub of tphConcreteSubtypes(entity, root)) {
+      // ADR-0039: effective fields — a field declared on an ABSTRACT intermediate level
+      // (Party → abstract Organization → Carrier) is a column of this table too, and
+      // only the resolving view reaches it. Reading the subtype's own children dropped
+      // it, while codegen's `collectTphSubtypeFields` folds it: a Drizzle column with no
+      // DDL behind it. Base fields are already emitted above, so they are skipped.
+      for (const field of sub.fields()) {
+        if (baseFieldNames.has(field.name)) continue;
+        // #213 — a TPH subtype's derived field is read-only too; never a column.
+        if (field.isDerived()) continue;
+        const column = resolveColumnName(field, strategy);
+        if (existing.has(column)) continue;
+        out.push({ column, field, label: `${sub.name}.${field.name}`, subtype: sub });
+        existing.add(column);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The expected schema as every existing caller wants it. Thin wrapper over
+ * {@link buildExpectedSchemaWithProvenance}; byte-identical output.
+ */
+export function buildExpectedSchema(
+  root: MetaData,
+  opts?: BuildExpectedSchemaOptions,
+): SchemaSnapshot {
+  const built = buildExpectedSchemaWithProvenance(root, opts);
+  // No scope here: every FK whose target is not a unique key is refused.
+  if (built.fkTargetViolations !== undefined && built.fkTargetsUnenforced === undefined) {
+    throw new FkTargetNotUniqueError(built.fkTargetViolations);
+  }
+  return built.snapshot;
+}
+
+/**
+ * The expected schema PLUS the declaring FQN of every table and view in it.
+ *
+ * Provenance is threaded out of the passes that already hold the declaring node —
+ * Pass 2 has each table's entity, Pass 4 each view's input — so there is exactly
+ * one walk and one set of skip rules. Callers that filter by scope
+ * (`scopeExpectedSchema`) consume it; callers that don't use the wrapper above.
+ */
+export function buildExpectedSchemaWithProvenance(
+  root: MetaData,
+  opts?: BuildExpectedSchemaOptions,
+): ExpectedSchemaWithProvenance {
+  // D1 is SQLite at the SQL level; normalize it so downstream dialect checks
+  // don't need to handle "d1" separately.
+  const dialect = opts?.dialect === "d1" ? "sqlite" : opts?.dialect;
+  // ADR-0058: the project's one column rule, carried by the loaded root — the value codegen
+  // and every runtime read, so the schema and the code that addresses it cannot disagree.
+  const strategy: ColumnNamingStrategy = physicalNamingOf(root).columns;
+
+  const { entities, byKey } = collectTableOwners(root);
   const resolveTargetTable = (target: MetaObject): string | undefined => byKey.get(target.resolutionKey());
 
   // Provenance: qualified physical name → declaring object's FQN. Recorded as the
@@ -666,66 +796,32 @@ function buildTable(
   });
 
   const columns: ColumnDescriptor[] = [];
-  for (const field of entity.fields()) {
-    // #213 — a derived (origin-bearing) field is read-only and lives only on the
-    // read (view) side (FR-024 §7 / ADR-0028); it is NOT a physical column on the
-    // entity's write table. Excluding it here stops the leak that put a joined
-    // passthrough onto the write table (and collided with a hand-written
-    // `SELECT o.*, extra` view's alias).
-    if (field.isDerived()) continue;
-    const isPk = pkJsNames.includes(field.name);
-    if (
-      field.subType === FIELD_SUBTYPE_OBJECT &&
-      // ADR-0039: resolving — @storage may be inherited via extends.
-      field.attr(FIELD_ATTR_STORAGE) === STORAGE_FLATTENED
-    ) {
-      // Flattened storage: expand nested value-object fields as prefixed columns.
-      // The parent field.object itself does NOT produce its own column.
-      columns.push(...flattenObjectField(field, strategy));
+  for (const stored of storedFieldsOf(entity, root, strategy)) {
+    const { field } = stored;
+    if (stored.subtype !== undefined) {
+      const col = buildColumn(field, false, undefined, strategy);
+      // Subtype-only columns are always nullable in TPH: a row of any OTHER
+      // subtype stores NULL here. A DB DEFAULT defeats exactly that — a sibling
+      // subtype's INSERT omits the column and silently takes the default instead
+      // of NULL — so the default is dropped for the same reason the NOT NULL is.
+      // This mirrors codegen's `forceNullable` (drizzle-schema.ts), which already
+      // suppresses both; without it migrate puts a DEFAULT in the database that
+      // the app's Drizzle schema does not know about, and `verify --db` cannot
+      // see the disagreement because it shares this expected schema.
+      col.nullable = true;
+      // `delete`, not `= undefined`: the descriptor's `default` is an OPTIONAL
+      // property and this package compiles with exactOptionalPropertyTypes, under
+      // which assigning undefined is a type error (TS2412). `bun test` transpiles
+      // per-file without typechecking, so that mistake passes the whole suite.
+      delete col.default;
+      columns.push(col);
+    } else if (stored.flattenedIn !== undefined) {
+      columns.push({ ...buildColumn(field, /* isPk */ false, /* pkGeneration */ undefined, strategy), name: stored.column });
     } else {
+      const isPk = pkJsNames.includes(field.name);
       const col = buildColumn(field, isPk, isPk ? pkGeneration : undefined, strategy);
       if (isPk && pkGeneration === "increment" && pkIdentity !== undefined) applyDeclaredSequence(col, pkIdentity);
       columns.push(col);
-    }
-  }
-
-  // FR-017 TPH: if this is a discriminator base, fold each concrete subtype's
-  // OWN fields into the single table as NULLABLE columns (a row of any other
-  // subtype stores NULL there), even when the field is @required. Dedupe by
-  // column name so an inherited/overridden base column is not re-emitted.
-  // ADR-0039: effective attr — @discriminator may be inherited (deep TPH base).
-  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
-    const existing = new Set(columns.map((c) => c.name));
-    const baseFieldNames = new Set(entity.fields().map((f) => f.name));
-    for (const sub of tphConcreteSubtypes(entity, root)) {
-      // ADR-0039: effective fields — a field declared on an ABSTRACT intermediate level
-      // (Party → abstract Organization → Carrier) is a column of this table too, and
-      // only the resolving view reaches it. Reading the subtype's own children dropped
-      // it, while codegen's `collectTphSubtypeFields` folds it: a Drizzle column with no
-      // DDL behind it. Base fields are already emitted above, so they are skipped.
-      for (const field of sub.fields()) {
-        if (baseFieldNames.has(field.name)) continue;
-        // #213 — a TPH subtype's derived field is read-only too; never a column.
-        if (field.isDerived()) continue;
-        const col = buildColumn(field, false, undefined, strategy);
-        if (existing.has(col.name)) continue;
-        // Subtype-only columns are always nullable in TPH: a row of any OTHER
-        // subtype stores NULL here. A DB DEFAULT defeats exactly that — a sibling
-        // subtype's INSERT omits the column and silently takes the default instead
-        // of NULL — so the default is dropped for the same reason the NOT NULL is.
-        // This mirrors codegen's `forceNullable` (drizzle-schema.ts), which already
-        // suppresses both; without it migrate puts a DEFAULT in the database that
-        // the app's Drizzle schema does not know about, and `verify --db` cannot
-        // see the disagreement because it shares this expected schema.
-        col.nullable = true;
-        // `delete`, not `= undefined`: the descriptor's `default` is an OPTIONAL
-        // property and this package compiles with exactOptionalPropertyTypes, under
-        // which assigning undefined is a type error (TS2412). `bun test` transpiles
-        // per-file without typechecking, so that mistake passes the whole suite.
-        delete col.default;
-        columns.push(col);
-        existing.add(col.name);
-      }
     }
   }
 
@@ -1693,27 +1789,6 @@ export function uncoveredForeignKeyColumns(t: Pick<TableDescriptor, "primaryKey"
   return candidates.filter((c) => !candidates.some((o) => o.length > c.length && leadsWith(o, c)));
 }
 
-
-/**
- * Expand a `field.object @storage "flattened"` into one ColumnDescriptor per
- * nested field of the referenced value-object, each named by core naming's
- * `resolveFlattenedColumnName` (the field's `@flattenedColumnPrefix`, else its resolved
- * column and `_`, then the member's own column), so every port spells these
- * columns the way this migration creates them.
- *
- * EF OwnsOne pattern: no JSON column for the parent itself.
- */
-function flattenObjectField(
-  field: MetaData, strategy: ColumnNamingStrategy,
-): ColumnDescriptor[] {
-  // ADR-0039: resolving — @objectRef may be inherited via extends.
-  const targetObject = refTarget(field, FIELD_ATTR_OBJECT_REF);
-  if (targetObject === undefined || !isMetaObject(targetObject)) return [];
-  return targetObject.fields().map((nested) => ({
-    ...buildColumn(nested, /* isPk */ false, /* pkGeneration */ undefined, strategy),
-    name: resolveFlattenedColumnName(field, nested, strategy),
-  }));
-}
 
 /**
  * `@default: "now"`: the current time. Not a literal, because Postgres converts the literal

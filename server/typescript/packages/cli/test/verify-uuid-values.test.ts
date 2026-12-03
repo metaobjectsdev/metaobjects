@@ -8,12 +8,16 @@
  */
 import { describe, test, expect, afterAll } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import pg from "pg";
+import { runGen } from "@metaobjectsdev/codegen-ts";
+import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { verifyCommand } from "../src/commands/verify.js";
-import { uuidColumnsOf, uuidValuesReport } from "../src/lib/uuid-values-check.js";
+import { defineConfig } from "../src/index.js";
+import { scanUuidPlaces, uuidPlacesOf, uuidValuesReport, uuidVerdict, type UuidPlace } from "../src/lib/uuid-values-check.js";
 import { parseVerifyArgs } from "../src/lib/args.js";
 import { loadMemory } from "@metaobjectsdev/sdk";
 
@@ -23,7 +27,6 @@ afterAll(async () => { for (const d of dirs) await rm(d, { recursive: true, forc
 const CANONICAL_A = "3f2b8c1e-9d4a-4b7e-8c21-5a6f0e9d1b23";
 const CANONICAL_B = "00000000-0000-0000-0000-000000000001";
 
-/** Member (uuid key), Claim (uuid key, uuid FK, uuid list, a string column the scan must ignore). */
 /** Claim keeps a value object `meta` and a list of them, `history`, in JSON columns. */
 const VO_MODEL = { "metadata.root": { package: "acme", children: [
   { "object.value": { name: "Owner", children: [
@@ -44,18 +47,7 @@ const VO_MODEL = { "metadata.root": { package: "acme", children: [
   ] } },
 ] } };
 
-/** Two comparison CHECKs that share the default name `windows_a_cmp_chk`. */
-const SAME_NAMED_CHECKS_MODEL = { "metadata.root": { package: "acme", children: [
-  { "object.entity": { name: "Window", children: [
-    { "source.rdb": { "@table": "windows" } },
-    { "field.uuid": { name: "id" } },
-    { "field.int": { name: "a" } }, { "field.int": { name: "b" } }, { "field.int": { name: "c" } },
-    { "identity.primary": { name: "pk", "@fields": ["id"] } },
-    { "validator.comparison": { name: "ab", "@left": "a", "@op": "lt", "@right": "b" } },
-    { "validator.comparison": { name: "ac", "@left": "a", "@op": "lt", "@right": "c" } },
-  ] } },
-] } };
-
+/** Member (uuid key), Claim (uuid key, uuid FK, uuid list, a string column the scan must ignore). */
 const MODEL = { "metadata.root": { package: "acme", children: [
   { "object.entity": { name: "Member", children: [
     { "source.rdb": { "@table": "members" } },
@@ -74,13 +66,13 @@ const MODEL = { "metadata.root": { package: "acme", children: [
   ] } },
 ] } };
 
-async function project(model: unknown = MODEL): Promise<string> {
+async function project(model: unknown = MODEL, config: unknown = { schema_version: 1 }): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "verify-uuid-values-"));
   dirs.push(root);
   await mkdir(join(root, "metaobjects"), { recursive: true });
   await writeFile(join(root, "metaobjects", "meta.acme.json"), JSON.stringify(model), "utf8");
   await mkdir(join(root, ".metaobjects"), { recursive: true });
-  await writeFile(join(root, ".metaobjects", "config.json"), JSON.stringify({ schema_version: 1 }), "utf8");
+  await writeFile(join(root, ".metaobjects", "config.json"), JSON.stringify(config), "utf8");
   return root;
 }
 
@@ -113,15 +105,77 @@ async function capture(fn: () => Promise<number>): Promise<{ code: number; out: 
   }
 }
 
-describe("meta verify --uuid-values — which columns it reads", () => {
+/**
+ * Every place a uuid can sit: map values, flattened members (scalar, object, map), a flattened
+ * value object on a TPH subtype (stored as one JSON column), a map of uuids (no check), an
+ * `@unmanaged` table.
+ */
+const KITCHEN = { "metadata.root": { package: "acme", children: [
+  { "object.value": { name: "Geo", children: [{ "field.uuid": { name: "regionId" } }, { "field.string": { name: "label" } }] } },
+  { "object.value": { name: "Tag", children: [{ "field.uuid": { name: "tagId" } }, { "field.uuid": { name: "aliasIds", isArray: true } }] } },
+  { "object.value": { name: "Address", children: [
+    { "field.uuid": { name: "placeId" } },
+    { "field.uuid": { name: "altIds", isArray: true } },
+    { "field.object": { name: "geo", "@objectRef": "Geo" } },
+    { "field.map": { name: "tags", "@objectRef": "Tag" } },
+  ] } },
+  { "object.value": { name: "ClaimMeta", children: [
+    { "field.uuid": { name: "memberId" } },
+    { "field.uuid": { name: "tagIds", isArray: true } },
+    { "field.string": { name: "note" } },
+    { "field.object": { name: "geo", "@objectRef": "Geo" } },
+    { "field.object": { name: "stops", "@objectRef": "Geo", isArray: true } },
+    { "field.map": { name: "byKey", "@objectRef": "Tag" } },
+  ] } },
+  { "object.entity": { name: "Member", children: [
+    { "source.rdb": { "@table": "members" } },
+    { "field.uuid": { name: "id" } },
+    { "field.string": { name: "name" } },
+    { "identity.primary": { name: "pk", "@fields": ["id"] } },
+  ] } },
+  { "object.entity": { name: "Claim", children: [
+    { "source.rdb": { "@table": "claims" } },
+    { "field.uuid": { name: "id" } },
+    { "field.uuid": { name: "memberId" } },
+    { "field.uuid": { name: "witnessIds", isArray: true } },
+    { "field.string": { name: "legacyRef", "@dbColumnType": "uuid" } },
+    { "field.object": { name: "meta", "@objectRef": "ClaimMeta" } },
+    { "field.object": { name: "history", "@objectRef": "ClaimMeta", "@storage": "jsonb", isArray: true } },
+    { "field.map": { name: "byRegion", "@objectRef": "Geo" } },
+    { "field.map": { name: "plainMap", "@valueType": "uuid" } },
+    { "field.object": { name: "home", "@objectRef": "Address", "@storage": "flattened" } },
+    { "identity.primary": { name: "pk", "@fields": ["id"] } },
+    { "identity.reference": { name: "ref_member", "@fields": ["memberId"], "@references": "Member" } },
+  ] } },
+  { "object.entity": { name: "Party", "@discriminator": "kind", children: [
+    { "source.rdb": { "@table": "parties" } },
+    { "field.uuid": { name: "id" } },
+    { "field.string": { name: "kind" } },
+    { "identity.primary": { name: "pk", "@fields": ["id"] } },
+  ] } },
+  { "object.entity": { name: "Person", extends: "Party", "@discriminatorValue": "person", children: [
+    { "field.uuid": { name: "householdId" } },
+    { "field.object": { name: "work", "@objectRef": "Address", "@storage": "flattened" } },
+  ] } },
+  { "object.entity": { name: "Legacy", children: [
+    { "source.rdb": { "@table": "legacy_things", "@unmanaged": true } },
+    { "field.uuid": { name: "id" } },
+    { "field.uuid": { name: "ownerId" } },
+    { "identity.primary": { name: "pk", "@fields": ["id"] } },
+  ] } },
+] } };
+
+/** A place as `table.column $path Label`, for comparing enumerations. */
+const placeKey = (p: UuidPlace): string =>
+  `${p.table}.${p.column}${p.steps.length > 0 ? ` $${p.steps.map((s) => (s.kind === "member" ? `.${s.key}` : s.kind === "elements" ? "[*]" : ".*")).join("")}` : ""} ${p.label}${p.unmanaged ? " @unmanaged" : ""}`;
+
+describe("meta verify --uuid-values — which places it reads", () => {
   test("every field.uuid column: keys, foreign keys and lists; never a field.string, even one stored as uuid", async () => {
-    const root = await project();
-    const loaded = await loadMemory(root);
-    const cols = uuidColumnsOf(loaded, {}, "sqlite");
-    expect(cols.map((c) => `${c.table}.${c.column}${c.isArray ? "[]" : ""} ${c.fields.join(",")}`)).toEqual([
+    const loaded = await loadMemory(await project());
+    expect(uuidPlacesOf(loaded).map(placeKey).sort()).toEqual([
       "claims.id Claim.id",
       "claims.member_id Claim.memberId",
-      "claims.witness_ids[] Claim.witnessIds",
+      "claims.witness_ids $[*] Claim.witnessIds",
       "members.id Member.id",
     ]);
   });
@@ -140,45 +194,132 @@ describe("meta verify --uuid-values — which columns it reads", () => {
         { "field.uuid": { name: "householdId" } },
       ] } },
     ] } });
-    const loaded = await loadMemory(root);
-    const cols = uuidColumnsOf(loaded, {}, "sqlite");
-    expect(cols.map((c) => `${c.table}.${c.column} ${c.fields.join(",")}`)).toEqual([
+    expect(uuidPlacesOf(await loadMemory(root)).map(placeKey).sort()).toEqual([
       "parties.household_id Person.householdId",
-      "parties.id Party.id,Person.id",
+      "parties.id Party.id",
     ]);
   });
 
   test("a field.uuid member of a value object stored as JSON is read inside its column, nested and in lists", async () => {
-    const root = await project(VO_MODEL);
-    const loaded = await loadMemory(root);
-    const cols = uuidColumnsOf(loaded, {}, "sqlite");
-    expect(cols.map((c) => `${c.table}.${c.column} ${c.members.length > 0 ? `${c.isArray ? "[*]" : ""}${c.members.map((m) => `.${m.key}${m.isArray ? "[*]" : ""}`).join("")} ` : ""}${c.fields.join(",")}`)).toEqual([
-      "claims.history [*].memberId Claim.history.memberId",
-      "claims.history [*].owner.ownerId Claim.history.owner.ownerId",
-      "claims.history [*].tagIds[*] Claim.history.tagIds",
+    const loaded = await loadMemory(await project(VO_MODEL));
+    expect(uuidPlacesOf(loaded).map(placeKey).sort()).toEqual([
+      "claims.history $[*].memberId Claim.history.memberId",
+      "claims.history $[*].owner.ownerId Claim.history.owner.ownerId",
+      "claims.history $[*].tagIds[*] Claim.history.tagIds",
       "claims.id Claim.id",
-      "claims.meta .memberId Claim.meta.memberId",
-      "claims.meta .owner.ownerId Claim.meta.owner.ownerId",
-      "claims.meta .tagIds[*] Claim.meta.tagIds",
+      "claims.meta $.memberId Claim.meta.memberId",
+      "claims.meta $.owner.ownerId Claim.meta.owner.ownerId",
+      "claims.meta $.tagIds[*] Claim.meta.tagIds",
     ]);
   });
 
-  test("the schema is built for the dialect it reads: a model Postgres refuses still scans on SQLite", async () => {
-    // Two CHECKs under one default name: SQLite and D1 keep both, Postgres refuses the model.
-    const root = await project(SAME_NAMED_CHECKS_MODEL);
-    const loaded = await loadMemory(root);
-    expect(() => uuidColumnsOf(loaded, {}, "postgres")).toThrow(/Postgres requires/);
-    expect(uuidColumnsOf(loaded, {}, "sqlite").map((c) => `${c.table}.${c.column}`)).toEqual(["windows.id"]);
+  test("map values, flattened members that hold JSON, a TPH subtype's flattened value object, and an @unmanaged table", async () => {
+    const places = uuidPlacesOf(await loadMemory(await project(KITCHEN))).map(placeKey);
+    expect(places).toEqual(expect.arrayContaining([
+      // field.map of value objects: each value's members.
+      "claims.by_region $.*.regionId Claim.byRegion.regionId",
+      // A flattened value object: a uuid member is its own column, an object or map member a JSON column.
+      "claims.home_place_id Claim.home.placeId",
+      "claims.home_alt_ids $[*] Claim.home.altIds",
+      "claims.home_geo $.regionId Claim.home.geo.regionId",
+      "claims.home_tags $.*.tagId Claim.home.tags.tagId",
+      "claims.home_tags $.*.aliasIds[*] Claim.home.tags.aliasIds",
+      // migrate stores a TPH subtype's flattened value object as ONE JSON column.
+      "parties.work $.placeId Person.work.placeId",
+      "parties.work $.geo.regionId Person.work.geo.regionId",
+      "parties.work $.tags.*.tagId Person.work.tags.tagId",
+      // An @unmanaged table holds rows the write check applies to.
+      "legacy_things.id Legacy.id @unmanaged",
+      "legacy_things.owner_id Legacy.ownerId @unmanaged",
+    ]));
+    // A map of uuids is a plain string map in the write schema: not checked, so not read.
+    expect(places.some((p) => p.includes("plain_map"))).toBe(false);
+  });
 
-    const file = join(root, "windows.db");
+  test("the places equal the positions the generated insert schemas check for the uuid shape", async () => {
+    // Oracle: the real entity module the reference generator writes, imported and walked as live
+    // Zod schemas. A nesting the write schema checks and the scan does not read fails here.
+    const loaded = await loadMemory(await project(KITCHEN));
+    const dir = await mkdtemp(join(import.meta.dir, "tmp-uuid-write-schema-"));
+    dirs.push(dir);
+    await runGen({
+      config: defineConfig({ outDir: join(dir, "out"), outputLayout: "flat", extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [entityFile()] }),
+      metadata: loaded,
+      projectRoot: dir,
+      sourceFiles: [],
+    });
+    const mods: Record<string, unknown> = {};
+    for (const f of (await readdir(join(dir, "out"), { recursive: true })).filter((x) => x.endsWith(".ts"))) {
+      Object.assign(mods, await import(pathToFileURL(join(dir, "out", f)).href));
+    }
+    type Schema = { _def?: Record<string, unknown>; def?: Record<string, unknown>; safeParse(v: unknown): { success: boolean } };
+    const checksUuid = (s: Schema): boolean =>
+      s.safeParse(CANONICAL_B).success && s.safeParse(CANONICAL_A.toUpperCase()).success && !s.safeParse("mbr1").success;
+    const checked = new Set<string>();
+    const visit = (s: Schema | undefined, path: string): void => {
+      const def = (s?._def ?? s?.def) as Record<string, unknown> | undefined;
+      if (s === undefined || def === undefined) return;
+      const t = String(def.typeName ?? def.type ?? "").toLowerCase().replace(/^zod/, "");
+      if (t === "object") {
+        const shape = (typeof def.shape === "function" ? (def.shape as () => unknown)() : def.shape) as Record<string, Schema>;
+        for (const [k, v] of Object.entries(shape)) visit(v, `${path}.${k}`);
+      } else if (t === "array") visit((def.element ?? def.type) as Schema, `${path}[*]`);
+      else if (t === "record") visit(def.valueType as Schema, `${path}.*`);
+      else if (["optional", "nullable", "default", "readonly", "nonoptional"].includes(t)) visit(def.innerType as Schema, path);
+      else if (["effects", "pipe", "pipeline"].includes(t)) visit((def.schema ?? def.in) as Schema, path);
+      else if (t === "string" && checksUuid(s)) checked.add(path);
+    };
+    for (const e of ["Member", "Claim", "Party", "Person", "Legacy"]) {
+      const schema = mods[`${e}InsertSchema`] as Schema | undefined;
+      expect(schema).toBeDefined();
+      visit(schema, e);
+    }
+    // A subtype's schema repeats its base's fields, which are the base's places.
+    const written = [...checked].filter((p) => !(p.startsWith("Person.") && checked.has(`Party.${p.slice("Person.".length)}`)));
+    // The same notation for a place: a flattened member is a row key (home.placeId is homePlaceId).
+    const scanned = uuidPlacesOf(loaded).map((p) => {
+      const names = p.label.split(".");
+      const flat = names.length - 2 - p.steps.filter((s) => s.kind === "member").length;
+      let out = `${names[0]}.${names.slice(1, 2 + flat).map((n, k) => (k === 0 ? n : `${n[0]!.toUpperCase()}${n.slice(1)}`)).join("")}`;
+      let i = 2 + flat;
+      for (const s of p.steps) out += s.kind === "member" ? `.${names[i++]}` : s.kind === "elements" ? "[*]" : ".*";
+      return out;
+    });
+    expect(written.length).toBeGreaterThan(20);
+    expect(scanned.sort()).toEqual(written.sort());
+  });
+
+  test("a value object that contains itself is one place marked as not read past that depth", async () => {
+    const root = await project({ "metadata.root": { package: "acme", children: [
+      { "object.value": { name: "Node", children: [
+        { "field.uuid": { name: "nodeId" } },
+        { "field.object": { name: "kids", "@objectRef": "Node", isArray: true } },
+      ] } },
+      { "object.entity": { name: "Tree", children: [
+        { "source.rdb": { "@table": "trees" } },
+        { "field.uuid": { name: "id" } },
+        { "field.object": { name: "top", "@objectRef": "Node" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      ] } },
+    ] } });
+    const places = uuidPlacesOf(await loadMemory(root));
+    expect(places.map(placeKey).sort()).toEqual([
+      "trees.id Tree.id",
+      "trees.top $.kids[*] Tree.top.kids",
+      "trees.top $.nodeId Tree.top.nodeId",
+    ]);
+    expect(places.find((p) => p.label === "Tree.top.kids")?.truncated).toContain("contains itself");
+
+    const file = join(root, "trees.db");
     const db = new Database(file);
-    db.run("CREATE TABLE windows (id TEXT PRIMARY KEY, a INTEGER, b INTEGER, c INTEGER)");
-    db.run("INSERT INTO windows VALUES ('win1', 1, 2, 3)");
+    db.run("CREATE TABLE trees (id TEXT PRIMARY KEY, top TEXT)");
+    db.run("INSERT INTO trees VALUES (?, ?)", [CANONICAL_A, JSON.stringify({ nodeId: CANONICAL_B, kids: [{ nodeId: "deep-bad" }] })]);
     db.close();
     const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
     expect(code).toBe(1);
-    expect(out).toContain(`windows.id (Window.id): 1 value(s) not a canonical uuid, e.g. "win1"`);
-    expect(out).not.toContain("Postgres requires");
+    expect(out).toContain("trees.top $.kids[*] (Tree.top.kids): NOT READ — value object Node contains itself");
+    expect(out).toContain("incomplete");
+    expect(out).not.toContain("every stored field.uuid value is canonical");
   });
 
   test("--uuid-values without a database is refused at parse time", () => {
@@ -186,13 +327,34 @@ describe("meta verify --uuid-values — which columns it reads", () => {
     expect(parseVerifyArgs(["--uuid-values", "--dialect", "d1"]).uuidValues).toBe(true);
   });
 
-  test("the report: nothing to scan, all canonical, and findings", () => {
+  test("the verdict: nothing declared, clear, found, and incomplete when any place was not read", () => {
+    const row = { table: "t", column: "id", fields: ["T.id"], unmanaged: false, nonCanonical: 0, samples: [] as string[] };
     expect(uuidValuesReport([], "file:x").failed).toBe(false);
-    const clean = uuidValuesReport([{ table: "t", column: "id", fields: ["T.id"], status: "scanned", nonCanonical: 0, samples: [] }], "file:x");
+    expect(uuidValuesReport([], "file:x").lines.join("\n")).toContain("declares no stored field.uuid");
+
+    const clean = uuidValuesReport([{ ...row, status: "scanned" }, { ...row, column: "n", status: "native" }], "file:x");
     expect(clean.failed).toBe(false);
-    const bad = uuidValuesReport([{ table: "t", column: "id", fields: ["T.id"], status: "scanned", nonCanonical: 2, samples: ["a", "b"] }], "file:x");
+    expect(clean.lines.join("\n")).toContain("every stored field.uuid value is canonical");
+
+    const bad = uuidValuesReport([{ ...row, status: "scanned", nonCanonical: 2, samples: ["a", "b"] }], "file:x");
     expect(bad.failed).toBe(true);
+    expect(bad.error).toBeUndefined();
     expect(bad.lines.join("\n")).toContain(`t.id (T.id): 2 value(s) not a canonical uuid, e.g. "a", "b"`);
+
+    const missing = [{ ...row, status: "scanned" as const }, { ...row, table: "u", status: "missing" as const, reason: "table not in this database" }];
+    expect(uuidVerdict(missing)).toBe("incomplete");
+    const incomplete = uuidValuesReport(missing, "file:x");
+    expect(incomplete.failed).toBe(true);
+    expect(incomplete.error).toContain("1 of 2 field.uuid place(s)");
+    expect(incomplete.lines.join("\n")).toContain("u.id (T.id): NOT READ — table not in this database");
+    expect(incomplete.lines.join("\n")).not.toContain("every stored field.uuid value is canonical");
+
+    // Findings and an unread place: both are named.
+    const both = uuidValuesReport([{ ...row, status: "scanned", nonCanonical: 1, samples: ["a"] }, { ...row, table: "u", status: "unreadable", reason: "boom" }], "file:x");
+    expect(uuidVerdict([{ ...row, status: "scanned", nonCanonical: 1, samples: ["a"] }, { ...row, table: "u", status: "unreadable", reason: "boom" }])).toBe("found");
+    expect(both.failed).toBe(true);
+    expect(both.lines.join("\n")).toContain("u.id (T.id): NOT READ — boom");
+    expect(both.lines.at(-1)).toContain("1 place(s) were not read (listed above): u.id");
   });
 });
 
@@ -212,9 +374,9 @@ describe("meta verify --uuid-values — SQLite", () => {
     expect(out).toContain(`claims.member_id (Claim.memberId): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
     expect(out).toContain(`claims.id (Claim.id): 1 value(s) not a canonical uuid, e.g. "clm2"`);
     // One bad element of a well-formed list, and one stored value that is not a JSON list at all.
-    expect(out).toContain(`claims.witness_ids (Claim.witnessIds): 2 value(s) not a canonical uuid, e.g. "not json", "w-1"`);
+    expect(out).toContain(`claims.witness_ids $[*] (Claim.witnessIds): 2 value(s) not a canonical uuid, e.g. "not json", "w-1"`);
     expect(out).not.toContain("legacy_ref");
-    expect(out).toContain("5 stored value(s) in 4 column(s) are not canonical");
+    expect(out).toContain("5 stored value(s) in 4 place(s) are not canonical");
     // `--db` served the scan alone: the hand-made tables differ from the expected schema,
     // and the schema gate was not run to say so.
     expect(out).not.toContain("schema drift");
@@ -251,32 +413,135 @@ describe("meta verify --uuid-values — SQLite", () => {
     expect(payload.help.some((h) => h.includes("uuidValues[]"))).toBe(true);
   });
 
-  test("a column missing from the database is named, not read, and does not fail the scan", async () => {
+  test("a table missing from the database is named, not read, and makes the run incomplete: exit 1", async () => {
     const root = await project();
     const file = join(root, "partial.db");
     const db = new Database(file);
     db.run("CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT)");
     db.close();
     const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
-    expect(code).toBe(0);
-    expect(out).toContain("claims.member_id (Claim.memberId): column not in the database");
-    // The verdict does not claim every stored value: three columns were never read.
-    expect(out).toContain("in the 1 column(s) present is canonical");
-    expect(out).toContain("3 column(s) not in the database were not scanned");
+    expect(code).toBe(1);
+    expect(out).toContain("members.id (Member.id): every stored value is a canonical uuid");
+    expect(out).toContain("claims.member_id (Claim.memberId): NOT READ — table not in this database");
+    expect(out).toContain("incomplete — 3 of 4 field.uuid place(s)");
+    expect(out).not.toContain("every stored field.uuid value is canonical");
   });
 
-  test("a database holding none of the columns fails as a wrong database, not a pass", async () => {
+  test("a column missing from a table that exists is named as such", async () => {
+    const root = await project();
+    const file = join(root, "nocol.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT)");
+    db.run("CREATE TABLE claims (id TEXT PRIMARY KEY, member_id TEXT, legacy_ref TEXT)");
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(1);
+    expect(out).toContain("claims.witness_ids $[*] (Claim.witnessIds): NOT READ — column not in this database");
+    expect(out).toContain("incomplete — 1 of 4 field.uuid place(s)");
+  });
+
+  test("a database holding none of the tables is incomplete, not a pass", async () => {
     const root = await project();
     const file = join(root, "app.dbb");
     const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
     expect(code).toBe(1);
-    expect(out).toContain(`no field.uuid column found in file:${file} — wrong database?`);
+    expect(out).toContain(`incomplete — 4 of 4 field.uuid place(s) in file:${file} were not read`);
     expect(out).not.toContain("every stored field.uuid value");
 
     const json = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root, undefined, "json"));
     expect(json.code).toBe(1);
-    const payload = JSON.parse(json.stdout) as { errors: { gate: string; error: string }[] };
-    expect(payload.errors).toContainEqual(expect.objectContaining({ gate: "uuid-values", error: expect.stringContaining("wrong database?") }));
+    const payload = JSON.parse(json.stdout) as { verify: { gate: string; ok: boolean }[]; errors: { gate: string; error: string }[] };
+    expect(payload.verify).toContainEqual(expect.objectContaining({ gate: "uuid-values", ok: false }));
+    expect(payload.errors).toContainEqual(expect.objectContaining({ gate: "uuid-values", error: expect.stringContaining("were not read") }));
+  });
+
+  test("one place's failing query is recorded on that place; the others are still read", async () => {
+    const root = await project();
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE members (id TEXT PRIMARY KEY, name TEXT)");
+    db.run("CREATE TABLE claims (id TEXT PRIMARY KEY, member_id TEXT, witness_ids TEXT, legacy_ref TEXT)");
+    db.run("INSERT INTO members VALUES ('mbr1', 'x')");
+    const results = await scanUuidPlaces(uuidPlacesOf(await loadMemory(root)), "sqlite", async (q) => {
+      if (q.includes(`"member_id"`) && !q.includes("pragma_table_info")) throw new Error("simulated transport failure");
+      return db.query(q).all() as Record<string, unknown>[];
+    });
+    db.close();
+    expect(results.find((r) => r.column === "member_id")).toMatchObject({ status: "unreadable", reason: "simulated transport failure" });
+    expect(results.find((r) => r.table === "members")).toMatchObject({ status: "scanned", nonCanonical: 1, samples: ["mbr1"] });
+    expect(results.find((r) => r.table === "claims" && r.column === "id")).toMatchObject({ status: "scanned", nonCanonical: 0 });
+    expect(uuidVerdict(results)).toBe("found");
+  });
+
+  test("text that is not JSON in a value-object column is unreadable, never clear", async () => {
+    const root = await project(VO_MODEL);
+    const file = join(root, "notjson.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE claims (id TEXT PRIMARY KEY, meta TEXT, history TEXT)");
+    db.run("INSERT INTO claims VALUES (?, ?, NULL)", [CANONICAL_A, "memberId=mbr1"]);
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(1);
+    expect(out).toContain(`claims.meta (Claim.meta): NOT READ — stored text is not JSON: the uuids inside could not be read; 1 value(s), e.g. "memberId=mbr1"`);
+    expect(out).toContain("incomplete");
+  });
+
+  test("an @unmanaged table and a table outside migrate.scope are read like any other", async () => {
+    const model = { "metadata.root": { package: "acme", children: [
+      { "object.entity": { name: "Member", children: [
+        { "source.rdb": { "@table": "members" } },
+        { "field.uuid": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      ] } },
+      { "object.entity": { name: "Legacy", children: [
+        { "source.rdb": { "@table": "legacy_things", "@unmanaged": true } },
+        { "field.uuid": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      ] } },
+    ] } };
+    // migrate.scope matches nothing: meta migrate governs no table here, and the scan reads both.
+    const root = await project(model, { schema_version: 1, migrate: { scope: ["other::**"] } });
+    const file = join(root, "scoped.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE members (id TEXT PRIMARY KEY)");
+    db.run("CREATE TABLE legacy_things (id TEXT PRIMARY KEY)");
+    db.run("INSERT INTO members VALUES ('mbr1')");
+    db.run("INSERT INTO legacy_things VALUES ('leg1')");
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(1);
+    expect(out).toContain(`members.id (Member.id): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
+    expect(out).toContain(`legacy_things.id (Legacy.id, @unmanaged): 1 value(s) not a canonical uuid, e.g. "leg1"`);
+  });
+
+  test("map values, flattened members holding JSON and a TPH subtype's flattened value object are read", async () => {
+    const root = await project(KITCHEN);
+    const file = join(root, "kitchen.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE claims (id TEXT, member_id TEXT, witness_ids TEXT, meta TEXT, history TEXT, by_region TEXT, home_place_id TEXT, home_alt_ids TEXT, home_geo TEXT, home_tags TEXT)");
+    db.run("CREATE TABLE parties (id TEXT, kind TEXT, household_id TEXT, work TEXT)");
+    db.run("INSERT INTO claims (id, by_region, home_geo, home_tags) VALUES (?, ?, ?, ?)", [
+      CANONICAL_A,
+      JSON.stringify({ east: { regionId: "reg1" }, west: { regionId: CANONICAL_B } }),
+      JSON.stringify({ regionId: "geo1" }),
+      JSON.stringify({ a: { tagId: "tag1", aliasIds: [CANONICAL_A, "alias1"] } }),
+    ]);
+    db.run("INSERT INTO parties (id, kind, work) VALUES (?, 'person', ?)", [
+      CANONICAL_B,
+      JSON.stringify({ placeId: "plc1", geo: { regionId: CANONICAL_A }, tags: { x: { tagId: "wtag1" } } }),
+    ]);
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(1);
+    expect(out).toContain(`claims.by_region $.*.regionId (Claim.byRegion.regionId): 1 value(s) not a canonical uuid, e.g. "reg1"`);
+    expect(out).toContain(`claims.home_geo $.regionId (Claim.home.geo.regionId): 1 value(s) not a canonical uuid, e.g. "geo1"`);
+    expect(out).toContain(`claims.home_tags $.*.tagId (Claim.home.tags.tagId): 1 value(s) not a canonical uuid, e.g. "tag1"`);
+    expect(out).toContain(`claims.home_tags $.*.aliasIds[*] (Claim.home.tags.aliasIds): 1 value(s) not a canonical uuid, e.g. "alias1"`);
+    expect(out).toContain(`parties.work $.placeId (Person.work.placeId): 1 value(s) not a canonical uuid, e.g. "plc1"`);
+    expect(out).toContain(`parties.work $.tags.*.tagId (Person.work.tags.tagId): 1 value(s) not a canonical uuid, e.g. "wtag1"`);
+    expect(out).toContain("parties.work $.geo.regionId (Person.work.geo.regionId): every stored value is a canonical uuid");
+    // members and legacy_things are not in this database: named, never silently skipped.
+    expect(out).toContain("members.id (Member.id): NOT READ — table not in this database");
+    expect(out).toContain("legacy_things.id (Legacy.id, @unmanaged): NOT READ — table not in this database");
   });
 
   test("a JSON null element of a uuid list is counted: the write check refuses it", async () => {
@@ -285,7 +550,7 @@ describe("meta verify --uuid-values — SQLite", () => {
     sqliteDb(file, [CANONICAL_A], [[CANONICAL_B, CANONICAL_A, JSON.stringify([CANONICAL_A, null]), null]]);
     const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
     expect(code).toBe(1);
-    expect(out).toContain(`claims.witness_ids (Claim.witnessIds): 1 value(s) not a canonical uuid, e.g. "null"`);
+    expect(out).toContain(`claims.witness_ids $[*] (Claim.witnessIds): 1 value(s) not a canonical uuid, e.g. "null"`);
   });
 
   test("a file inside wrangler's local D1 state warns that it is the LOCAL database", async () => {
@@ -324,7 +589,7 @@ describe("meta verify --uuid-values — SQLite", () => {
     expect(out).toContain(`claims.history $[*].tagIds[*] (Claim.history.tagIds): 1 value(s) not a canonical uuid, e.g. "not-a-list"`);
     expect(out).toContain(`claims.history $[*].owner.ownerId (Claim.history.owner.ownerId): 1 value(s) not a canonical uuid, e.g. "7"`);
     expect(out).toContain("claims.id (Claim.id): every stored value is a canonical uuid");
-    expect(out).toContain("7 stored value(s) in 6 column(s) are not canonical");
+    expect(out).toContain("7 stored value(s) in 6 place(s) are not canonical");
   });
 });
 
@@ -345,7 +610,8 @@ describe("meta verify --uuid-values — D1", () => {
       const q = args[args.indexOf("--command") + 1] ?? "";
       seen.push(q);
       const results =
-        q.includes("pragma_table_info") ? [{ ok: 1 }]
+        q.includes("pragma_table_info") ? [{ column_name: "id" }, { column_name: "member_id" }, { column_name: "witness_ids" }]
+        : q === "SELECT 1 AS ok" ? [{ ok: 1 }]
         : q.startsWith("SELECT COUNT(*)") ? [{ n: q.includes(`"members"`) ? 2 : 0 }]
         : q.startsWith("SELECT DISTINCT") ? [{ v: "mbr1" }, { v: "mbr2" }]
         : [];
@@ -399,7 +665,7 @@ describe("meta verify --uuid-values — Postgres (env-gated: MIGRATE_TS_PG_URL)"
       const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", url], root));
       expect(code).toBe(1);
       expect(out).toContain("members.id (Member.id): native uuid column");
-      expect(out).toContain("claims.witness_ids (Claim.witnessIds): native uuid column");
+      expect(out).toContain("claims.witness_ids $[*] (Claim.witnessIds): native uuid column");
       expect(out).toContain(`claims.member_id (Claim.memberId): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
     });
   });
@@ -414,10 +680,34 @@ describe("meta verify --uuid-values — Postgres (env-gated: MIGRATE_TS_PG_URL)"
       const root = await project();
       const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", url], root));
       expect(code).toBe(1);
-      const line = out.split("\n").find((l) => l.includes("claims.witness_ids (Claim.witnessIds)")) ?? "";
+      const line = out.split("\n").find((l) => l.includes("claims.witness_ids $[*] (Claim.witnessIds)")) ?? "";
       expect(line).toContain("3 value(s) not a canonical uuid");
       // The sample order follows the database's collation.
       for (const sample of [`"null"`, `"w-1"`, `"\\"solo\\""`]) expect(line).toContain(sample);
+    });
+  });
+
+  test("a value object in a column that is not json is unreadable; a table in another schema is read", async () => {
+    await withPgDatabase([
+      "CREATE SCHEMA crm",
+      "CREATE TABLE claims (id uuid PRIMARY KEY, meta text, history jsonb)",
+      `INSERT INTO claims VALUES ('${CANONICAL_A}', '{"memberId":"mbr1"}', NULL)`,
+      "CREATE TABLE crm.members (id text PRIMARY KEY)",
+      "INSERT INTO crm.members VALUES ('mbr2')",
+    ], async (url) => {
+      const root = await project({ "metadata.root": { package: "acme", children: [
+        ...VO_MODEL["metadata.root"].children,
+        { "object.entity": { name: "Member", children: [
+          { "source.rdb": { "@table": "members", "@schema": "crm" } },
+          { "field.uuid": { name: "id" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"] } },
+        ] } },
+      ] } });
+      const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", url], root));
+      expect(code).toBe(1);
+      expect(out).toContain("claims.meta $.memberId (Claim.meta.memberId): NOT READ — column type text is not json or jsonb");
+      expect(out).toContain(`members.id (Member.id): 1 value(s) not a canonical uuid, e.g. "mbr2"`);
+      expect(out).toContain("3 place(s) were not read (listed above): claims.meta $.memberId");
     });
   });
 

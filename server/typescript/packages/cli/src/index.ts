@@ -128,11 +128,12 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         temp-object probe on the target. Also SHADOW_DATABASE_URL or
                         migrate.shadowDatabaseUrl in .metaobjects/config.json.
   --uuid-values         Pre-upgrade data check, read-only: with --db <url> (or --dialect d1),
-                        read every field.uuid column and list each one whose stored values
-                        are not canonical 8-4-4-4-12 uuids, with a count and samples. Since
-                        1.3.0 a create or update carrying such a value is refused. Exits 1
-                        when any is found. A native Postgres uuid column is not read (the
-                        type already guarantees it). With this flag --db serves the scan
+                        read every place the model types field.uuid (in every table, value
+                        objects stored as JSON included) and list each one whose stored
+                        values are not canonical 8-4-4-4-12 uuids, with a count and samples.
+                        Since 1.3.0 a create or update carrying such a value is refused.
+                        Exits 1 when any is found, or when a place could not be read. A
+                        native Postgres uuid column is not read (the type guarantees it). With this flag --db serves the scan
                         only; run 'meta verify --db <url>' for schema drift.
   --prompts <dir>       Directory of provider-resolved template text (default: prompts)
   --dialect sqlite|postgres|d1   Optional override (auto-detected from --db URL scheme)
@@ -394,11 +395,12 @@ FLAGS:
                         project adopted with 'migrate baseline --from-db' (its chain
                         does not build the schema); use --replay there.
   --uuid-values         Pre-upgrade data check, read-only: with --db <url> (or --dialect d1),
-                        read every field.uuid column and list each one whose stored values
-                        are not canonical 8-4-4-4-12 uuids, with a count and samples. Since
-                        1.3.0 a create or update carrying such a value is refused. Exits 1
-                        when any is found. A native Postgres uuid column is not read (the
-                        type already guarantees it). With this flag --db serves the scan
+                        read every place the model types field.uuid (in every table, value
+                        objects stored as JSON included) and list each one whose stored
+                        values are not canonical 8-4-4-4-12 uuids, with a count and samples.
+                        Since 1.3.0 a create or update carrying such a value is refused.
+                        Exits 1 when any is found, or when a place could not be read. A
+                        native Postgres uuid column is not read (the type guarantees it). With this flag --db serves the scan
                         only; run 'meta verify --db <url>' for schema drift.
   --prompts <dir>       Directory of provider-resolved template text (default: prompts)
   --dialect sqlite|postgres|d1   Optional override (auto-detected from --db URL scheme)
