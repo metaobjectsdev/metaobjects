@@ -3,7 +3,7 @@ import { join, relative, resolve, isAbsolute, dirname, sep } from "node:path";
 import { warnMissingPromptGenerators } from "./prompt-generator-gate.js";
 import { runEmitsEntityModule, runEmitsHonoRoutes, runEmitsQueries, runEmitsRestRoutes, runEmitsUiTier, runRoutesExpose } from "./ui-tier-gate.js";
 import { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
-import { removeTree, removeTreeAtExit, scratchRoot } from "./scratch-dir.js";
+import { removeTree, removeTreeAtExit, scratchRoot, sweepDeadProcessDirs } from "./scratch-dir.js";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
@@ -387,6 +387,10 @@ export function shouldNoteNamesArtifactAbsent(
  *  generator needed a db module path; the runner then fails naming that generator. */
 const DB_IMPORT_UNSET = "__METAOBJECTS_DB_IMPORT_UNSET__";
 
+/** Scratch-root directory names a run owns, each followed by the owning process's PID. */
+const GEN_STATE_PREFIX = "meta-gen-state-";
+const UNTRACKED_PREFIX = "meta-gen-untracked-";
+
 export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const warnings: string[] = [];
   const strategy = opts.mergeStrategy ?? "overwrite";
@@ -411,9 +415,14 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         : resolve(projectRoot ?? process.cwd(), opts.genStateDir))
     : (projectRoot !== undefined
         ? join(projectRoot, ".metaobjects", ".gen-state")
-        : join(scratchRoot(), `meta-gen-state-${process.pid}`));
-  // A run with no project keeps its state for this process's later runs only.
-  if (opts.genStateDir === undefined && projectRoot === undefined) removeTreeAtExit(genStateDir);
+        : join(scratchRoot(), `${GEN_STATE_PREFIX}${process.pid}`));
+  // A run with no project keeps its state for this process's later runs only. The exit handler
+  // never fires in a `bun test` process or one killed by a signal, so the first such run in a
+  // process also removes what dead processes left behind.
+  if (opts.genStateDir === undefined && projectRoot === undefined) {
+    removeTreeAtExit(genStateDir);
+    sweepDeadProcessDirs(GEN_STATE_PREFIX);
+  }
   // A file written OUTSIDE the project has no place in the project's gen-state: its
   // manifest key would be `../..`-relative, committed into the hash manifest, and its snapshot
   // body — stored at `<gen-state>/<key>` — would walk out of `.gen-state/` and land a second
@@ -422,7 +431,9 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   // Unique to THIS run, not just this process: a second runGen in one process (an embedder,
   // a watch loop, a test) would otherwise find the first run's snapshot and three-way merge,
   // which is exactly the record-keeping an untracked file does not have.
-  const untrackedGenStateDir = join(scratchRoot(), `meta-gen-untracked-${process.pid}-${randomUUID()}`);
+  // Removed when the run ends; a run killed mid-way leaves it for the sweep.
+  sweepDeadProcessDirs(UNTRACKED_PREFIX);
+  const untrackedGenStateDir = join(scratchRoot(), `${UNTRACKED_PREFIX}${process.pid}-${randomUUID()}`);
   const untrackedOutDirs = opts.untrackedOutDirs ?? [];
   const outsideProject = (fullPath: string): boolean => {
     if (projectRoot === undefined) return false;
