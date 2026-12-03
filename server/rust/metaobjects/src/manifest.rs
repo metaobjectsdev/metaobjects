@@ -4,7 +4,9 @@
 use serde_json::{Map, Value, json};
 
 use crate::json::{js_display, to_js_pretty};
-use crate::registry::{AttrSchema, ChildRule, ChildSubType, TypeDefinition, TypeRegistry};
+use crate::registry::{
+    AttrSchema, ChildRule, ChildSubType, ReferenceFacet, TypeDefinition, TypeRegistry,
+};
 
 /// The metamodel version this build implements.
 pub const METAMODEL_VERSION: &str = "1.3";
@@ -53,6 +55,10 @@ fn manifest_attr(attr: &AttrSchema) -> Value {
     if let Some(list) = attr.ports.as_ref().filter(|v| !v.is_empty()) {
         m.insert("ports".into(), sorted(list));
     }
+    // The reference facet (spec/metamodel-definitions.md), only when the attr has one.
+    if let Some(r) = &attr.reference {
+        m.insert("ref".into(), manifest_ref(r));
+    }
     m.insert("description".into(), json!(attr.description));
     for (key, val) in [
         ("rules", &attr.rules),
@@ -62,6 +68,30 @@ fn manifest_attr(attr: &AttrSchema) -> Value {
         if let Some(v) = val {
             m.insert(key.into(), json!(v));
         }
+    }
+    Value::Object(m)
+}
+
+/// An attr's reference facet, keys in the format's order: `targetType`, `targetSubTypes`
+/// (sorted), `fieldPath` and `sameSystem` (each only when true), `errorCode` and
+/// `wrongSystemCode` (each only when present).
+fn manifest_ref(r: &ReferenceFacet) -> Value {
+    let mut m = Map::new();
+    m.insert("targetType".into(), json!(r.target_type));
+    if let Some(list) = &r.target_sub_types {
+        m.insert("targetSubTypes".into(), sorted(list));
+    }
+    if r.field_path {
+        m.insert("fieldPath".into(), json!(true));
+    }
+    if r.same_system {
+        m.insert("sameSystem".into(), json!(true));
+    }
+    if let Some(c) = &r.error_code {
+        m.insert("errorCode".into(), json!(c));
+    }
+    if let Some(c) = &r.wrong_system_code {
+        m.insert("wrongSystemCode".into(), json!(c));
     }
     Value::Object(m)
 }

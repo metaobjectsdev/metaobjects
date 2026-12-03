@@ -618,7 +618,7 @@ outright.
 |---|---|
 | `registry-conformance` | byte-identical manifest |
 | `conformance` (the metamodel corpus) | **584 of 584**, and the ledger is empty |
-| `yaml-conformance` | 18 of 19. The one on the ledger, `yaml-ref-root-escape`, waits for the root-level `::` reference rules of [ADR-0059](../../spec/decisions/ADR-0059-references-resolve-once-after-the-tree.md), which are reference resolution, not a validation pass. |
+| `yaml-conformance` | all 19, and the ledger is empty |
 | `source-resolution-conformance` | all 30 cases |
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |
 | `naming-conformance` | all of it |
