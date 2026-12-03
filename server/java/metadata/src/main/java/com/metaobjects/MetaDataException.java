@@ -71,6 +71,13 @@ public class MetaDataException extends RuntimeException {
     private final ErrorSource envelope;
 
     /**
+     * A provider's own error code, as it spelled it, when the code is not one of
+     * {@link ErrorCode}'s (a reference facet's {@code errorCode}, for instance); {@code code} is
+     * then {@link ErrorCode#ERR_UNKNOWN}. {@code null} otherwise.
+     */
+    private final String providerCode;
+
+    /**
      * Creates a MetaDataException with a simple message.
      * Backward compatible constructor.
      *
@@ -166,6 +173,7 @@ public class MetaDataException extends RuntimeException {
         super(buildEnhancedMessage(message, source, operation, additionalContext), cause);
 
         this.code = code;
+        this.providerCode = null;
         this.envelope = envelope;
         this.metaDataPath = source != null ? MetaDataPath.buildPath(source) : null;
         this.operation = operation;
@@ -193,6 +201,39 @@ public class MetaDataException extends RuntimeException {
      */
     public MetaDataException(String message, ErrorCode code, ErrorSource envelope) {
         this(message, null, null, null, Collections.emptyMap(), code, envelope);
+    }
+
+    /**
+     * A loader finding raised under a code that may be a provider's own: an {@link ErrorCode}
+     * member sets {@link #getCode()}; any other code is kept as {@link #getProviderCode()}, with
+     * {@link #getCode()} {@link ErrorCode#ERR_UNKNOWN}.
+     *
+     * @param message  the error message
+     * @param codeName the code as raised
+     * @param envelope the loader error envelope provenance; {@code null} permitted
+     */
+    public static MetaDataException ofCodeName(String message, String codeName, ErrorSource envelope) {
+        return new MetaDataException(message, codeName, envelope, true);
+    }
+
+    private MetaDataException(String message, String codeName, ErrorSource envelope, boolean byName) {
+        super(buildEnhancedMessage(message, null, null, Collections.emptyMap()), null);
+        ErrorCode known = null;
+        if (codeName != null) {
+            try {
+                known = ErrorCode.valueOf(codeName);
+            } catch (IllegalArgumentException ex) {
+                known = null;
+            }
+        }
+        this.code = known != null ? known : ErrorCode.ERR_UNKNOWN;
+        this.providerCode = known == null ? codeName : null;
+        this.envelope = envelope;
+        this.metaDataPath = null;
+        this.operation = null;
+        this.context = new LinkedHashMap<>();
+        this.timestamp = System.currentTimeMillis();
+        this.threadName = Thread.currentThread().getName();
     }
 
     /**
@@ -245,6 +286,26 @@ public class MetaDataException extends RuntimeException {
      */
     public Optional<ErrorCode> getCode() {
         return Optional.ofNullable(code);
+    }
+
+    /**
+     * A provider's own error code that is not an {@link ErrorCode} member, as the provider
+     * spelled it (a reference facet's {@code errorCode}, for instance), or empty.
+     *
+     * @return Optional containing the provider's code, or empty
+     */
+    public Optional<String> getProviderCode() {
+        return Optional.ofNullable(providerCode);
+    }
+
+    /**
+     * The code as raised: {@link #getProviderCode()} when set, else {@link #getCode()}'s name,
+     * else empty.
+     *
+     * @return Optional containing the code's name, or empty
+     */
+    public Optional<String> getCodeName() {
+        return providerCode != null ? Optional.of(providerCode) : getCode().map(Enum::name);
     }
 
     /**

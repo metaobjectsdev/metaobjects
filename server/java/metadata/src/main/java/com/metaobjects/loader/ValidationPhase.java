@@ -263,7 +263,8 @@ public final class ValidationPhase {
         if (loader != null && loader.getTypeRegistry() != null) {
             for (com.metaobjects.validation.ValidationError e :
                     com.metaobjects.loader.validation.RegisteredValidation.run(root, loader.getTypeRegistry())) {
-                collected.add(new MetaDataException(e.message(), toErrorCode(e.code()), e.source()));
+                // A provider's own code (a reference facet's errorCode) is kept as it was raised.
+                collected.add(MetaDataException.ofCodeName(e.message(), e.code(), e.source()));
             }
         }
         pass(collected, () -> validateOrigins(root));
@@ -344,7 +345,7 @@ public final class ValidationPhase {
         // ADR-0059 R5 — after the last validation pass, resolve every reference once: record the
         // bound target and rewrite the value to its canonical spelling. The passes above resolved
         // the AUTHORED strings, so their codes and order are unchanged.
-        References.resolveReferences(root);
+        References.resolveReferences(root, loader != null ? loader.getTypeRegistry() : null);
     }
 
     /** Run one validation pass, catching its finding (if any) into {@code collected} so the
@@ -369,7 +370,7 @@ public final class ValidationPhase {
         java.util.Map<String, MetaDataException> byKey = new java.util.LinkedHashMap<>();
         for (int i = 0; i < in.size(); i++) {
             MetaDataException e = in.get(i);
-            String code = e.getCode().map(Enum::name).orElse("");
+            String code = e.getCodeName().orElse("");
             String env = e.getEnvelope().map(Object::toString).orElse("");
             // No code AND no envelope → nothing to dedupe on; tag with the index so distinct
             // such findings are not collapsed into one.
@@ -380,17 +381,6 @@ public final class ValidationPhase {
             byKey.putIfAbsent(key, e);
         }
         return new java.util.ArrayList<>(byKey.values());
-    }
-
-    /** Map a (possibly downstream) error-code STRING to the {@link ErrorCode} enum, falling back
-     *  to {@link ErrorCode#ERR_UNKNOWN} for a code not in the enum — so a downstream provider's
-     *  custom code never throws out of the validation walk (the message carries the raw code). */
-    private static ErrorCode toErrorCode(String code) {
-        try {
-            return ErrorCode.valueOf(code);
-        } catch (IllegalArgumentException | NullPointerException ex) {
-            return ErrorCode.ERR_UNKNOWN;
-        }
     }
 
     /**
@@ -2406,8 +2396,8 @@ public final class ValidationPhase {
     // =========================================================================
 
     // NOTE: identity.reference @references resolution moved to the validation registry
-    // (RegisteredValidation.defaultRegistry → a declarative reference descriptor with
-    // dottedFieldPath). See the registry run in run(...).
+    // (RegisteredValidation: a declarative reference descriptor whose facet sets
+    // fieldPath). See the registry run in run(...).
 
     // =========================================================================
     // field.object + @storage validation
