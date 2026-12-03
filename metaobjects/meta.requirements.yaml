@@ -1270,6 +1270,195 @@ metadata.root:
                             definition changes.
 
                 - requirement.functional:
+                    name: systemsAndRoles
+                    title: Systems, resources and roles
+                    level: 3
+                    status: live
+                    statement: >-
+                      What software exists, who owns it, what it runs as and what it
+                      stores is declared once, so that a reference between them is
+                      checked rather than trusted.
+                    counterexample: >-
+                      An inventory of services kept in a spreadsheet beside the code,
+                      true on the day it was written.
+                    description: >-
+                      Covers organizations, systems, apps, builds, resources and roles,
+                      and the references between them. Where each app is deployed and
+                      what it may do to a resource are separate concerns.
+                    children:
+                      - requirement.functional:
+                          name: organizationCompany
+                          title: Company
+                          level: 4
+                          status: live
+                          statement: >-
+                            A company is the top of an ownership tree, so a system names who answers for it.
+                          counterexample: >-
+                            A system whose owner is a free-text team name nobody can check.
+                      - requirement.functional:
+                          name: organizationUnit
+                          title: Organizational unit
+                          level: 4
+                          status: live
+                          statement: >-
+                            A unit nests inside a company or another unit, and a reference to it names the whole path.
+                          counterexample: >-
+                            An owner that still resolves after the team it named was folded into another.
+                      - requirement.functional:
+                          name: systemSoftware
+                          title: Software system
+                          level: 4
+                          status: live
+                          statement: >-
+                            A software system holds the apps, resources and roles that make it up, and names the organization that owns it.
+                          counterexample: >-
+                            An owner that names a resource, accepted because the name happened to exist.
+                      - requirement.functional:
+                          name: appService
+                          title: Service
+                          level: 4
+                          status: live
+                          statement: >-
+                            A service is a long-running process that answers requests, and says whether it is public.
+                          counterexample: >-
+                            A public endpoint nobody can find in the model because only its deploy file says so.
+                      - requirement.functional:
+                          name: appClient
+                          title: Client
+                          level: 4
+                          status: live
+                          statement: >-
+                            A client is code that runs on the user's device, and names the shell that presents it.
+                          counterexample: >-
+                            A client app modelled as a service, so every rule meant for a server is applied to a browser bundle.
+                      - requirement.functional:
+                          name: appJob
+                          title: Job
+                          level: 4
+                          status: live
+                          statement: >-
+                            A job is work that runs to completion, on a cron schedule read in UTC.
+                          counterexample: >-
+                            A nightly job that runs at two different hours in two regions.
+                      - requirement.functional:
+                          name: buildImage
+                          title: Image build
+                          level: 4
+                          status: live
+                          statement: >-
+                            An image build names the repository an app's image is pulled from, which is all a platform needs to run an image built elsewhere.
+                          counterexample: >-
+                            An app with no recorded build, deployed from whichever image tag someone last pushed.
+                      - requirement.functional:
+                          name: resourceRdb
+                          title: Relational database
+                          level: 4
+                          status: live
+                          statement: >-
+                            A relational database is a resource with named schemas, which may be confined to its residency.
+                          counterexample: >-
+                            A database confined by policy, copied out because nothing in the model said so.
+                      - requirement.functional:
+                          name: resourceKeyValue
+                          title: Key-value store
+                          level: 4
+                          status: live
+                          statement: >-
+                            A key-value store is a resource that says whether its contents can be lost without losing data.
+                          counterexample: >-
+                            A cache treated as the source of record because the model did not say it was volatile.
+                      - requirement.functional:
+                          name: resourceObjectStore
+                          title: Object store
+                          level: 4
+                          status: live
+                          statement: >-
+                            An object store holds files by key and says whether anyone may read them without credentials.
+                          counterexample: >-
+                            A bucket made public by a console click, with nothing in the model to catch it.
+                      - requirement.functional:
+                          name: resourceDocument
+                          title: Document store
+                          level: 4
+                          status: live
+                          statement: >-
+                            A document store is a resource holding documents by key, distinct from a relational database.
+                          counterexample: >-
+                            A document store modelled as a relational database, so a migration tool proposes tables for it.
+                      - requirement.functional:
+                          name: resourceSearch
+                          title: Search index
+                          level: 4
+                          status: live
+                          statement: >-
+                            A search index is a resource derived from other data, so it can be rebuilt rather than restored.
+                          counterexample: >-
+                            A search index backed up and restored as though it were the source of its data.
+                      - requirement.functional:
+                          name: resourceQueue
+                          title: Queue
+                          level: 4
+                          status: live
+                          statement: >-
+                            A queue is a resource that says whether it keeps order and whether undelivered messages go to a dead-letter queue.
+                          counterexample: >-
+                            Messages lost after their last retry because nothing declared where they go.
+                      - requirement.functional:
+                          name: resourceStream
+                          title: Stream
+                          level: 4
+                          status: live
+                          statement: >-
+                            A stream is a resource whose records are read in order by more than one consumer.
+                          counterexample: >-
+                            A stream modelled as a queue, so a second consumer silently takes messages from the first.
+                      - requirement.functional:
+                          name: resourceVolume
+                          title: Volume
+                          level: 4
+                          status: live
+                          statement: >-
+                            A volume is a resource of disk mounted into an app's process.
+                          counterexample: >-
+                            A process writing files it expects to keep onto a filesystem that is discarded on restart.
+                      - requirement.functional:
+                          name: roleService
+                          title: Service role
+                          level: 4
+                          status: live
+                          statement: >-
+                            A service role is the identity an app runs as, and an app's runsAs must name one.
+                          counterexample: >-
+                            An app whose runsAs names a database, accepted because a node of that name existed.
+                      - requirement.functional:
+                          name: roleUser
+                          title: User role
+                          level: 4
+                          status: live
+                          statement: >-
+                            A user role is a person's identity, which may belong to groups.
+                          counterexample: >-
+                            A person granted access under a service identity, so the audit trail names a process.
+                      - requirement.functional:
+                          name: roleGroup
+                          title: Group role
+                          level: 4
+                          status: live
+                          statement: >-
+                            A group role collects other roles, and memberOf may name only a group.
+                          counterexample: >-
+                            A role listed as a member of another person's role, granting that person's access.
+                      - requirement.functional:
+                          name: roleToken
+                          title: Token role
+                          level: 4
+                          status: live
+                          statement: >-
+                            A token role is a credential held by an organization, recorded by where the secret lives rather than by its value.
+                          counterexample: >-
+                            A shared API token whose holder is unknown when it has to be rotated.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3

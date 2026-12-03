@@ -10,16 +10,25 @@ documentation explorer can use this pack alone.
 
 ## Vocabulary
 
+Core registers the shared systems vocabulary from 1.4.0 ([ADR-0070](../../spec/decisions/ADR-0070-systems-estates-and-apis.md)):
+`system.base`, `app.service`, `.client`, `.job` (with `@runsAs`, `@public`, `@shell`, `@schedule`)
+and the resource kinds, `resource.queue` and `resource.volume` among them. This pack no longer
+registers those; it adds to them.
+
 | Node | What it is | Attributes |
 |---|---|---|
 | `system.internal` | A system this team builds and runs. Holds `app.*`, `resource.*` and `system.external` | (documentation only) |
 | `system.external` | A system someone else runs that an app calls. Inside a system, or at the document root when several share it | (documentation only) |
-| `app.service` | A long-running process that answers requests | `@needs`, `@calls`, `@settings` |
-| `app.client` | Code that runs on the user's device | the same, plus `@shell` |
-| `app.job` | Work that runs to completion | the same, plus `@schedule` (cron, UTC) |
-| `resource.database`, `.cache`, `.bucket`, `.keyvalue`, `.queue`, `.volume` | Something an app uses | `@engine`, `@version`, `@managedBy` (`platform` or `external`) |
+| core's `app.service`, `.client`, `.job` | An app | this pack adds `@needs`, `@calls`, `@settings` |
+| `resource.database`, `.cache`, `.bucket`, `.keyvalue` | A product resource an app uses | `@engine`, `@version`, `@managedBy` (`platform` or `external`) |
+| core's `resource.queue`, `.volume` | A queue or a disk an app uses | this pack adds `@engine`, `@version`, `@managedBy` |
 
-`app.base`, `resource.base` and `system.base` are abstract anchors and fail to load if authored.
+The pack's own resource kinds map onto core's as follows, and move there in a later release:
+`database` is core's `rdb`, `bucket` is `objectStore`, `keyvalue` and `cache` are `keyValue` (a
+cache with `@volatile: true`), and `system.internal` and `system.external` are both core's
+`system.software`.
+
+`system.base` is core's abstract anchor and fails to load if authored.
 The full definition, with every attribute's description, is [`metamodel/systems.json`](metamodel/systems.json).
 
 ## References
@@ -32,8 +41,10 @@ referrer's package. The systems packs apply this rule in their own validators, n
 loader's [reference facet](../../spec/metamodel-definitions.md#the-reference-facet).
 
 - `@needs` must name `resource.*` nodes, and `@calls` must name `app.*` or `system.external` nodes.
-  A name that resolves to nothing, or to the wrong kind of node, fails the load with
-  `ERR_SYSTEMS_UNRESOLVED_REF`. A rename therefore breaks the build rather than going stale.
+  They are checked only for apps under `system.internal`: there a name that resolves to nothing,
+  or to the wrong kind of node, fails the load with `ERR_SYSTEMS_UNRESOLVED_REF`, so a rename
+  breaks the build rather than going stale. Under core's `system.software` they are carried but
+  not checked until D2 replaces this pack.
 - `@settings` (an `object.settings` of the config pack) and `@shell` (a UI pack's `nav.shell`) are
   recorded by name only. This pack requires neither pack, so it does not resolve them.
 

@@ -4,7 +4,7 @@
 // Accessors are the resolving ones (ADR-0039): a build or process an app inherits through
 // `extends` counts.
 
-import type { MetaData } from "@metaobjectsdev/metadata";
+import { BUILD_ATTR_REPOSITORY, type MetaData } from "@metaobjectsdev/metadata";
 import { refList } from "@metaobjectsdev/pack-systems";
 import {
   BUILD_ATTR_COMMAND,
@@ -24,7 +24,7 @@ import {
 } from "./constants.js";
 
 export interface Build {
-  /** The build subtype: dockerfile, command or static. */
+  /** The build subtype: dockerfile, command, static or core's image. */
   readonly kind: string;
   readonly watchInclude: readonly string[];
   readonly watchExclude: readonly string[];
@@ -32,6 +32,8 @@ export interface Build {
   readonly context?: string;
   readonly command?: string;
   readonly directory?: string;
+  /** build.image: where the publisher keeps the image. */
+  readonly repository?: string;
 }
 
 export interface Process {
@@ -76,6 +78,7 @@ export function readBuild(app: MetaData): Build | undefined {
     context: text(b.attr(BUILD_ATTR_CONTEXT)),
     command: text(b.attr(BUILD_ATTR_COMMAND)),
     directory: text(b.attr(BUILD_ATTR_DIRECTORY)),
+    repository: text(b.attr(BUILD_ATTR_REPOSITORY)),
   });
 }
 

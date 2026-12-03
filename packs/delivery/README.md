@@ -21,7 +21,8 @@ in one environment on one platform, and holds only what differs there.
 | `value.literal` | under a deployment | A setting's fixed value there | `@setting`, `@literal` |
 | `value.ref` | under a deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
 
-`deployment.base` is the abstract anchor platform packs specialise (`extendsBase: true`); this pack
+The `build.*` subtypes extend core's `build.base` (metamodel 1.4); core also registers
+`build.image`, an image built elsewhere. `deployment.base` is the abstract anchor platform packs specialise (`extendsBase: true`); this pack
 registers no concrete deployment, and an authored `deployment.base` fails to load
 (`ERR_ABSTRACT_SUBTYPE_AUTHORED`). A secret needs no value node: the setting is marked secret in
 the config pack and the deployment names its vault in `@secrets`. The full definition is

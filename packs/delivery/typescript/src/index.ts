@@ -31,7 +31,6 @@ import {
   ERR_DELIVERY_UNRESOLVED_REF,
   ERR_DELIVERY_UNSUPPORTED_OUTPUT,
   PORT_OUTPUTS,
-  TYPE_BUILD,
   TYPE_DEPLOYMENT,
   TYPE_ENVIRONMENT,
   TYPE_VALUE,
@@ -101,29 +100,6 @@ const refuseAbstractDeployment: NodeValidator = (node, ctx) => {
   );
 };
 
-// An app has at most one build. The registry enforces a child rule's upper bound only per
-// subtype (`maxOccurs`), and a dockerfile beside a build command is two subtypes, so the
-// bound across build.* is checked here. The bound is on the app's effective builds: one it
-// declares beside one it inherits through `extends` is two. The error lands on the declared
-// build that makes the second: the later of two declared here, or one declared beside an
-// inherited build.
-const validateBuild: NodeValidator = (node, ctx) => {
-  const app = node.parent;
-  if (app === undefined) return;
-  // ADR-0039: resolving, so a build inherited through `extends` counts.
-  const others = app.children().filter((c) => c.type === TYPE_BUILD && c !== node);
-  // ADR-0039: own: the builds this app declares, to find the first of them.
-  const declared = app.ownChildren().filter((c) => c.type === TYPE_BUILD);
-  const inherited = others.some((c) => !declared.includes(c));
-  if (inherited || declared[0] !== node) {
-    ctx.error(
-      "ERR_TOO_MANY_OCCURRENCES",
-      node,
-      `${node.type}.${node.subType} "${node.name}" is a second build of ${app.type}.${app.subType} "${app.name}": an app has at most one build.`,
-    );
-  }
-};
-
 // A deployment sets each setting once. An estate overlay that overrides a value must reuse
 // the value node's name so the overlay merges into it; a second, differently named value
 // for the same @setting would sit beside the first, so it is an error. It lands on the later.
@@ -172,7 +148,6 @@ export const provider: MetaDataTypeProvider = {
     "Delivery: environment.*, build.*, runtime.process, deployment.base (a platform pack adds the concrete subtype) and value.literal / value.ref.",
   registerTypes(registry: TypeRegistry): void {
     const { factories, validators } = packTypeMaps(DELIVERY_DEFINITION, {
-      [TYPE_BUILD]: validateBuild,
       [TYPE_VALUE]: validateValue,
       [TYPE_DEPLOYMENT]: refuseAbstractDeployment,
     });

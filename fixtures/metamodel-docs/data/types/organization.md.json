@@ -1,0 +1,60 @@
+{
+  "family": "organization",
+  "sections": [
+    {
+      "typeSubType": "organization.base",
+      "description": "Abstract organization base: the shared root of organization.company and organization.unit (ADR-0070, call 2). Not authored directly: an `organization.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": false,
+      "hasExample": false,
+      "hasAttrs": false,
+      "attrs": [],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "organization.company",
+      "description": "A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "Lives at the document root. Its units are its children, addressed `Company.unit` (`pkg::Company.unit` from another package).",
+      "hasWhenToUse": true,
+      "whenToUse": "Every party that owns a system or holds a token. A party that publishes no metadata is written down by whoever depends on it, under the party's own package name.",
+      "hasExample": false,
+      "hasAttrs": false,
+      "attrs": [],
+      "hasChildren": true,
+      "children": [
+        "`organization.unit` — 0..*"
+      ],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "organization.unit",
+      "description": "A team or division inside a company. Units nest: a unit is a child of a company or of another unit.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "When a system's owner is a team rather than the whole company.",
+      "hasExample": false,
+      "hasAttrs": false,
+      "attrs": [],
+      "hasChildren": true,
+      "children": [
+        "`organization.unit` — 0..*"
+      ],
+      "hasParents": false
+    }
+  ]
+}

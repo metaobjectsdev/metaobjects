@@ -2329,9 +2329,42 @@ public static partial class ValidationPasses
                     Envelope: child.Source));
             }
         }
+        CheckChildRuleMax(node, registry, errors);
         foreach (var child in node.OwnChildren())
         {
             WalkMaxOccurs(child, registry, errors);
+        }
+    }
+
+    // A child rule's Max (an app has at most one build.*, of any kind) bounds the
+    // parent's EFFECTIVE children, so a child inherited through extends counts:
+    // inherited children are taken first, and each declared child past the bound
+    // is reported.
+    private static void CheckChildRuleMax(MetaData node, TypeRegistry registry, List<MetaError> errors)
+    {
+        TypeDefinition? def = registry.Find(node.Type, node.SubType);
+        if (def is null) return;
+        foreach (ChildRule rule in def.ChildRules)
+        {
+            if (rule.Max is not int max || rule.ChildType == MetaObjects.Shared.BaseTypes.TYPE_ATTR) continue;
+            // ADR-0039: resolving, so a child inherited through extends counts against the bound.
+            var matching = node.Children()
+                .Where(c => ChildRuleHelper.ChildRuleMatches(rule, c.Type, c.SubType, c.Name))
+                .ToList();
+            if (matching.Count <= max) continue;
+            // ADR-0039: own — the declared children are the ones this node can be blamed for.
+            var own = new HashSet<MetaData>(node.OwnChildren(), ReferenceEqualityComparer.Instance);
+            var ordered = matching.Where(c => !own.Contains(c)).Concat(matching.Where(own.Contains)).ToList();
+            string owner = node.Name != "" ? $" '{node.Name}'" : "";
+            foreach (MetaData extra in ordered.Skip(max))
+            {
+                if (!own.Contains(extra)) continue;
+                errors.Add(new MetaError(
+                    $"{extra.Type}.{extra.SubType} '{extra.Name}' is one too many under " +
+                    $"{node.Type}.{node.SubType}{owner}: at most {max} {rule.ChildType}.{rule.ChildSubType} is allowed",
+                    ErrorCode.ERR_TOO_MANY_OCCURRENCES,
+                    Envelope: extra.Source));
+            }
         }
     }
 

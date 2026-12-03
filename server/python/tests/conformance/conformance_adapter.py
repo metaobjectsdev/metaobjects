@@ -13,6 +13,7 @@ from metaobjects.documentation import doc_provider
 from metaobjects.meta.core.reporting.reporting_provider import reporting_provider
 from metaobjects.meta.core.requirement.requirements_provider import requirements_provider
 from metaobjects.meta.core.rules.rules_provider import rules_provider
+from metaobjects.meta.core.systems.systems_provider import systems_provider
 from metaobjects.meta.persistence.db.db_provider import db_provider
 from metaobjects.meta.persistence.view_expressions.view_expressions_provider import (
     view_expressions_provider,
@@ -142,6 +143,7 @@ _PROVIDER_MAP: dict[str, Provider] = {
     # Reporting (dimension / measure / segment / object.report) and requirements.
     reporting_provider.id: reporting_provider,      # "metaobjects-reporting"
     requirements_provider.id: requirements_provider,  # "metaobjects-requirements"
+    systems_provider.id: systems_provider,          # "metaobjects-systems-core"
     # Back-compat alias: pre-rename fixtures (and other ports' fixtures) still name the
     # provider "metaobjects-template"; map it to the renamed prompt provider — the same
     # alias the TS adapter keeps (adapter.ts: "metaobjects-template": promptProvider).

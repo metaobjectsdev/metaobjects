@@ -37,6 +37,7 @@ const DEFAULT_PROVIDERS: &[&str] = &[
     "metaobjects-ui-web",
     "metaobjects-reporting",
     "metaobjects-requirements",
+    "metaobjects-systems-core",
 ];
 
 fn corpus() -> PathBuf {

@@ -1,5 +1,5 @@
 {
-  "metamodelVersion": "1.3",
+  "metamodelVersion": "1.4",
   "types": [
     {
       "type": "api",
@@ -22,6 +22,146 @@
           "childName": "*",
           "min": 0,
           "max": null
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "base",
+      "description": "Abstract app base: the attributes every app.* shares. Not authored directly: an `app.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ]
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "client",
+      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.",
+      "whenToUse": "A front end built and shipped as files, whatever serves them.",
+      "attrs": [
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ]
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "shell",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The UI frame (a nav.shell of a UI pack) this client presents, by name. Recorded by name only: no UI pack is required, so the name is not resolved here."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "job",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.",
+      "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
+      "attrs": [
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ]
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "schedule",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "service",
+      "description": "A long-running process that answers requests: a web server, an API, a socket server.",
+      "whenToUse": "Anything that listens on a port and stays up.",
+      "attrs": [
+        {
+          "name": "public",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "The service is meant to be reached from outside every system: from browsers or from parties holding no role in the model. Absent means it is reached only by the apps and roles the model names."
+        },
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ]
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
         }
       ]
     },
@@ -135,6 +275,29 @@
           "isArray": false,
           "required": false,
           "description": "A path template. Its `{name}` placeholders must be exactly the target's primary key fields when the operation is keyed, and there must be none when it is not; two declared bindings of one API may not share the method and path (ERR_BINDING_PATH_MISMATCH)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "build",
+      "subType": "base",
+      "description": "Abstract build base: how an app's deployable is made, the same in every environment. A build is a child of an app. Not authored directly: a `build.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [],
+      "children": []
+    },
+    {
+      "type": "build",
+      "subType": "image",
+      "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.",
+      "whenToUse": "An app whose image someone else builds: a product sold as images that the buyer deploys.",
+      "attrs": [
+        {
+          "name": "repository",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "Where the publisher keeps the image, without a tag (`registry.example.com/team/app`)."
         }
       ],
       "children": []
@@ -3451,8 +3614,22 @@
           "childName": "*"
         },
         {
+          "childType": "organization",
+          "childSubType": "company",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "requirement",
           "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "system",
+          "childSubType": "software",
           "childName": "*",
           "min": 0,
           "max": null
@@ -4204,6 +4381,46 @@
       ]
     },
     {
+      "type": "organization",
+      "subType": "base",
+      "description": "Abstract organization base: the shared root of organization.company and organization.unit (ADR-0070, call 2). Not authored directly: an `organization.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [],
+      "children": []
+    },
+    {
+      "type": "organization",
+      "subType": "company",
+      "description": "A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.",
+      "rules": "Lives at the document root. Its units are its children, addressed `Company.unit` (`pkg::Company.unit` from another package).",
+      "whenToUse": "Every party that owns a system or holds a token. A party that publishes no metadata is written down by whoever depends on it, under the party's own package name.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "organization",
+          "childSubType": "unit",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "organization",
+      "subType": "unit",
+      "description": "A team or division inside a company. Units nest: a unit is a child of a company or of another unit.",
+      "whenToUse": "When a system's owner is a team rather than the whole company.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "organization",
+          "childSubType": "unit",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
       "type": "origin",
       "subType": "aggregate",
       "description": "A value reduced from the related row-set reached along a relationship path (@via) from the base entity: count/sum/avg/min/max over a column (@of); any/all predicate quantifiers over a @filter; or collect (an array rollup — of the @of column, or of the carrying field.object's declared @objectRef value object when @of is omitted).",
@@ -4885,6 +5102,374 @@
       ]
     },
     {
+      "type": "resource",
+      "subType": "base",
+      "description": "Abstract resource base: the attributes every resource.* shares. A resource holds state or carries messages for the system's apps, and somebody has to run it. Its kind says what it is for an app, never which product supplies it: the product is a setting. Not authored directly: a `resource.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "document",
+      "description": "A document store: records kept and fetched as whole documents.",
+      "whenToUse": "Records whose shape is a document rather than a row.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "keyValue",
+      "description": "A store of values fetched by key.",
+      "whenToUse": "A key-value store that is the source of its data, or a cache (@volatile).",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        },
+        {
+          "name": "volatile",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "The contents may be lost at any moment without losing data: a cache. Absent means the store is durable."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "objectStore",
+      "description": "Files and blobs addressed by key.",
+      "whenToUse": "Uploaded images, exports, static assets kept outside the app.",
+      "attrs": [
+        {
+          "name": "publicRead",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Anyone may read the objects without a credential. Absent means every read needs a grant."
+        },
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "queue",
+      "description": "A message queue: each message is handed to one consumer and gone once it is handled.",
+      "whenToUse": "Work handed from one app to another to run later.",
+      "attrs": [
+        {
+          "name": "deadLetter",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "A message that keeps failing is set aside rather than dropped. How many attempts come first is a setting."
+        },
+        {
+          "name": "ordered",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Messages with the same key are delivered in the order they were sent. Absent means no order is promised."
+        },
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "rdb",
+      "description": "A relational database: tables queried with SQL, the store of record.",
+      "whenToUse": "Any store an app queries with SQL, whatever the product.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        },
+        {
+          "name": "schemas",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "The schema names the database holds. Optional and usually absent: the set can be computed from the entities' source.rdb @schema. Declaring it closes the list."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "search",
+      "description": "A search index: documents found by text and filters.",
+      "whenToUse": "Full-text search over records kept elsewhere.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "stream",
+      "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
+      "whenToUse": "Events several consumers read independently, or read again.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "volume",
+      "description": "A disk attached to an app that survives a restart.",
+      "whenToUse": "A file system path an app writes to and must keep.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "role",
+      "subType": "base",
+      "description": "Abstract role base: an identity that can act in its system. Not authored directly: a `role.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "role",
+      "subType": "group",
+      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.",
+      "whenToUse": "Several roles that share the same access.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "role",
+      "subType": "service",
+      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).",
+      "whenToUse": "Every identity an app or job of the system acts as.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "role",
+      "subType": "token",
+      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.",
+      "whenToUse": "Access handed to something that is not one of the system's apps.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "heldBy",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "organization"
+          },
+          "description": "Who was handed the token: an organization node, by name (`tidewell::Tidewell`). Optional. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. ADR-0070 call 9 also admits a system here; that waits on the reference facet accepting more than one target type."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "role",
+      "subType": "user",
+      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it.",
+      "whenToUse": "A person who signs in to a resource directly.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
       "type": "segment",
       "subType": "filter",
       "description": "A named, reusable row filter on the declaring entity (FR-044). Measures and reports reference it by name; exporters emit it as a named segment.",
@@ -5004,6 +5589,66 @@
         }
       ],
       "children": []
+    },
+    {
+      "type": "system",
+      "subType": "base",
+      "description": "Abstract system base: the attributes every system.* shares (ADR-0070, call 1). Not authored directly: a `system.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "owner",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "organization"
+          },
+          "description": "The organization, or a unit of one, that owns the system: an organization node, by name (`Quillhaven`, `quillhaven::Quillhaven.ParcelOps`). Optional. Whether this model deploys the system is never declared: it is derived from the deployment nodes in the model's own sources."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "system",
+      "subType": "software",
+      "description": "A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package.",
+      "rules": "Lives at the document root. Names are unique per type within the system, so an app and a role may share a name: every reference names the type it wants.",
+      "whenToUse": "Every product or service, including one somebody else runs that an app calls: write it down under its owner's package name.",
+      "attrs": [
+        {
+          "name": "owner",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "organization"
+          },
+          "description": "The organization, or a unit of one, that owns the system: an organization node, by name (`Quillhaven`, `quillhaven::Quillhaven.ParcelOps`). Optional. Whether this model deploys the system is never declared: it is derived from the deployment nodes in the model's own sources."
+        }
+      ],
+      "children": [
+        {
+          "childType": "app",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "resource",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "role",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "template",

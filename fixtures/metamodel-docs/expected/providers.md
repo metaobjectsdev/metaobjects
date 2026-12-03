@@ -171,6 +171,28 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 - `transition.action`: `@condition`, `@from`, `@to`
 - `transition.base`: `@permission`, `@public`
 
+## metaobjects-systems-core
+
+Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.
+
+**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `system.base`, `system.software`
+
+**Contributes attributes:**
+
+- `app.base`: `@runsAs`
+- `app.client`: `@shell`
+- `app.job`: `@schedule`
+- `app.service`: `@public`
+- `build.image`: `@repository`
+- `resource.base`: `@residency`
+- `resource.keyValue`: `@volatile`
+- `resource.objectStore`: `@publicRead`
+- `resource.queue`: `@deadLetter`, `@ordered`
+- `resource.rdb`: `@schemas`
+- `role.base`: `@credential`, `@memberOf`
+- `role.token`: `@heldBy`
+- `system.base`: `@owner`
+
 ## metaobjects-ui
 
 UI/query-surface domain — @filterable / @sortable / @sortableDefaultOrder field markers driving generated CRUD filter + sort allowlists (Project D).

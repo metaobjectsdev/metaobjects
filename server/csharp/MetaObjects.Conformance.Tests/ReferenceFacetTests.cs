@@ -63,31 +63,79 @@ public sealed class ReferenceFacetTests
 
         public void RegisterTypes(TypeRegistry registry)
         {
-            Type("system", "software", "app", "role", "resource");
+            Type("system", "software");
             Type("app", "service");
-            Type("role", "service", "grant", "resource");
+            Type("role", "service");
             Type("grant", "rdb");
             Type("resource", "rdb");
             Type("resource", "queue");
             Type("deployment", "test");
+            // The children go on as extensions: the strict pass rebuilds a type the shipped
+            // definitions declare from those definitions, and an extension survives it.
+            registry.Extend("system", "software", childRules: new[] { "app", "role", "resource" }.Select(Any).ToList());
+            registry.Extend("role", "service", childRules: new[] { "grant", "resource" }.Select(Any).ToList());
             registry.Extend(TYPE_METADATA, "root", childRules:
                 new[] { "system", "deployment", "app", "resource" }.Select(Any).ToList());
             registry.ApplyProviderExtends(SpecMetamodelReader.FromJson(Definition), ProviderId);
 
-            void Type(string type, string subType, params string[] children) =>
+            // The systems pack registers some of these names itself (a shared-model build
+            // composes this provider on top of the default bundle), so skip a registered one.
+            void Type(string type, string subType)
+            {
+                if (registry.Find(type, subType) is not null) return;
                 registry.Register(new TypeDefinition(
                     typeId: new TypeId(type, subType),
                     description: $"A test {type}.",
-                    childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD), .. children.Select(Any)],
+                    childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)],
                     factory: (typeId, name) => new SystemTestNode(typeId, name),
                     attributes: []));
+            }
         }
 
         private static ChildRule Any(string type) => new(type, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD);
     }
 
+    /// <summary>
+    /// Only `grant.rdb`, on top of the shipped systems vocabulary: a shared-model build composes
+    /// its provider over the default bundle, which already registers the system types.
+    /// </summary>
+    private const string GrantDefinition = """
+        {
+          "provider": "test-reference-facet-grant",
+          "extends": [
+            { "type": "grant", "subType": "rdb", "children": [
+              { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "resource", "targetSubTypes": ["rdb"], "sameSystem": true,
+                         "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
+            ] }
+          ]
+        }
+        """;
+
+    private sealed class GrantProvider : IMetaDataTypeProvider
+    {
+        public string Id => "test-reference-facet-grant";
+        public IReadOnlyList<string> Dependencies => ["metaobjects-core-types", MetaObjects.Core.Systems.SystemsMetaDataProvider.ProviderId];
+
+        public void RegisterTypes(TypeRegistry registry)
+        {
+            registry.Register(new TypeDefinition(
+                typeId: new TypeId("grant", "rdb"),
+                description: "A test grant.",
+                childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)],
+                factory: (typeId, name) => new SystemTestNode(typeId, name),
+                attributes: []));
+            registry.Extend("role", "service", childRules: [new ChildRule("grant", CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)]);
+            registry.ApplyProviderExtends(SpecMetamodelReader.FromJson(GrantDefinition), "test-reference-facet-grant");
+        }
+    }
+
     private static TypeRegistry Registry() =>
-        Provider.ComposeRegistry([.. CoreTypes.LibraryProviders, new TestProvider()]);
+        Provider.ComposeRegistry([.. BaseProviders, new TestProvider()]);
+
+    /// <summary>Core without the systems provider, whose type names the test vocabulary reuses.</summary>
+    private static readonly IReadOnlyList<IMetaDataTypeProvider> BaseProviders =
+        CoreTypes.LibraryProviders.Where(p => p.Id != MetaObjects.Core.Systems.SystemsMetaDataProvider.ProviderId).ToList();
 
     private static LoadResult Load(string text, MetaDataFormat format = MetaDataFormat.Yaml) =>
         new MetaDataLoader(Registry(), strict: true)
@@ -202,9 +250,26 @@ public sealed class ReferenceFacetTests
         Assert.Equal(["b", "a"], facet!.TargetSubTypes!);
     }
 
-    // The seven attributes that carry a facet in the core definitions. Only core's four older
-    // references carry one (spec/metamodel-definitions.md, "Existing references keep their
-    // codes"), each naming its existing code.
+    // The attributes that carry a facet in the shipped definitions: core's four older
+    // references (spec/metamodel-definitions.md, "Existing references keep their codes"),
+    // each naming its existing code, and the systems vocabulary's four (ADR-0070), each
+    // written on every subtype that inherits it. Checked on the bundled registry below.
+    private static readonly string[] SystemsFacets =
+    [
+        "app.base @runsAs role False ",
+        "app.client @runsAs role False ",
+        "app.job @runsAs role False ",
+        "app.service @runsAs role False ",
+        "role.base @memberOf role False ",
+        "role.group @memberOf role False ",
+        "role.service @memberOf role False ",
+        "role.token @heldBy organization False ",
+        "role.token @memberOf role False ",
+        "role.user @memberOf role False ",
+        "system.base @owner organization False ",
+        "system.software @owner organization False ",
+    ];
+
     private static readonly string[] CoreFacets =
     [
         "field.map @objectRef object False ERR_UNRESOLVED_OBJECT_REF",
@@ -226,13 +291,20 @@ public sealed class ReferenceFacetTests
             foreach (var a in registry.AttrsOf(id.Type, id.SubType))
             {
                 if (a.Ref is not { } f) continue;
+                if (id.Type is "app" or "role" or "system")
+                {
+                    // The systems vocabulary: no sameSystem, no custom codes.
+                    Assert.False(f.SameSystem);
+                    found.Add($"{id.Type}.{id.SubType} @{a.Name} {f.TargetType} {f.FieldPath} {f.ErrorCode}");
+                    continue;
+                }
                 Assert.Null(f.TargetSubTypes);
                 Assert.False(f.SameSystem);
                 found.Add($"{id.Type}.{id.SubType} @{a.Name} {f.TargetType} {f.FieldPath} {f.ErrorCode}");
             }
         }
         found.Sort(StringComparer.Ordinal);
-        Assert.Equal(CoreFacets, found);
+        Assert.Equal(CoreFacets.Concat(SystemsFacets).Order(StringComparer.Ordinal).ToList(), found);
         Assert.All(registry.GetCommonAttrs(), a => Assert.Null(a.Ref));
     }
 
@@ -339,7 +411,7 @@ public sealed class ReferenceFacetTests
         try
         {
             var ex = Assert.Throws<MetaModelException>(() => MetaObjects.Config.SharedModel.Build(
-                new MetaObjects.Config.SharedModelInput("acme", [file], Providers: [new TestProvider()])));
+                new MetaObjects.Config.SharedModelInput("acme", [file], Providers: [new GrantProvider()])));
             Assert.StartsWith("ERR_GRANT_CROSSES_SYSTEM: ", ex.Message);
         }
         finally
@@ -695,8 +767,8 @@ public sealed class ReferenceFacetTests
     [Fact]
     public void An_attribute_with_no_facet_writes_no_ref_key()
     {
-        // One "ref" per facet in the core definitions, and none anywhere else.
+        // One "ref" per facet in the shipped definitions (core's and the systems vocabulary's), and none anywhere else.
         var manifest = RegistryManifest.Emit(Provider.ComposeRegistry(CoreTypes.LibraryProviders));
-        Assert.Equal(CoreFacets.Length, manifest.Split("\"ref\"").Length - 1);
+        Assert.Equal(CoreFacets.Length + SystemsFacets.Length, manifest.Split("\"ref\"").Length - 1);
     }
 }

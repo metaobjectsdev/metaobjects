@@ -651,7 +651,7 @@ outright.
 | Corpus | Rust today |
 |---|---|
 | `registry-conformance` | byte-identical manifest |
-| `conformance` (the metamodel corpus) | **589 of 589**, and the ledger is empty |
+| `conformance` (the metamodel corpus) | **596 of 596**, and the ledger is empty |
 | `yaml-conformance` | all 19, and the ledger is empty |
 | `source-resolution-conformance` | all 30 cases |
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |

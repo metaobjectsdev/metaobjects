@@ -9,6 +9,7 @@ import { uiWebProvider } from "./presentation/ui-web/ui-web-provider.js";
 import { rulesProvider } from "./core/rules/rules-provider.js";
 import { viewExpressionsProvider } from "./persistence/view-expressions/view-expressions-provider.js";
 import { reportingProvider } from "./core/reporting/reporting-provider.js";
+import { systemsCoreProvider } from "./core/systems/systems-provider.js";
 import { requirementsProvider } from "./core/requirement/requirements-provider.js";
 import { type DataType } from "./data-type.js";
 import type { MetaData } from "./shared/meta-data.js";
@@ -523,8 +524,8 @@ export const coreTypesProvider: MetaDataTypeProvider = {
 
 /** The default provider bundle — core metamodel types, the five concern
  *  providers (DB-domain attrs, documentation common-attrs, prompt/AI, the
- *  UI/query-surface markers, and the TS-web presentation view attrs), and the four
- *  vocabulary packs (business rules, view expressions, reporting, requirements), each
+ *  UI/query-surface markers, and the TS-web presentation view attrs), and the five
+ *  vocabulary packs (business rules, view expressions, reporting, requirements, systems), each
  *  of which an embedder may leave out.
  *  FR-033 S1-field-A re-homed the field's filter/sort/teaching/extract/storage
  *  attrs out of core into db/ui/prompt; the composed set is unchanged. uiWebProvider
@@ -542,6 +543,7 @@ export const coreProviders: readonly MetaDataTypeProvider[] = [
   viewExpressionsProvider,
   reportingProvider,
   requirementsProvider,
+  systemsCoreProvider,
 ];
 
 /**

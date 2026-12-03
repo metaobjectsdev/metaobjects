@@ -11,6 +11,26 @@
       "page": "types/api.md#apioperational"
     },
     {
+      "typeSubType": "app.base",
+      "description": "Abstract app base: the attributes every app.* shares. Not authored directly: an `app.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/app.md#appbase"
+    },
+    {
+      "typeSubType": "app.client",
+      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.",
+      "page": "types/app.md#appclient"
+    },
+    {
+      "typeSubType": "app.job",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.",
+      "page": "types/app.md#appjob"
+    },
+    {
+      "typeSubType": "app.service",
+      "description": "A long-running process that answers requests: a web server, an API, a socket server.",
+      "page": "types/app.md#appservice"
+    },
+    {
       "typeSubType": "attr.base",
       "description": "Abstract base attribute — the polymorphic/unconstrained value-type marker. Stores its value type-preserved (never stringified), accepting any type; used for an untyped attr (e.g. a field's @default, whose value-type follows the owning field's subtype). Not authored directly: a `attr.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED) — this subtype is a registry anchor concrete subtypes inherit from, never a node in a document.",
       "page": "types/attr.md#attrbase"
@@ -74,6 +94,16 @@
       "typeSubType": "binding.rest",
       "description": "The HTTP method and path of an operation, declared only to override the derived ones. A query is `GET`, a command `POST`; the path is `/<collection>/{id}/<operation-kebab>` for an operation with a target key and `/<collection>/<operation-kebab>` without one. Most models never write it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "page": "types/binding.md#bindingrest"
+    },
+    {
+      "typeSubType": "build.base",
+      "description": "Abstract build base: how an app's deployable is made, the same in every environment. A build is a child of an app. Not authored directly: a `build.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/build.md#buildbase"
+    },
+    {
+      "typeSubType": "build.image",
+      "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.",
+      "page": "types/build.md#buildimage"
     },
     {
       "typeSubType": "dimension.attribute",
@@ -271,6 +301,21 @@
       "page": "types/operation.md#operationquery"
     },
     {
+      "typeSubType": "organization.base",
+      "description": "Abstract organization base: the shared root of organization.company and organization.unit (ADR-0070, call 2). Not authored directly: an `organization.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/organization.md#organizationbase"
+    },
+    {
+      "typeSubType": "organization.company",
+      "description": "A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.",
+      "page": "types/organization.md#organizationcompany"
+    },
+    {
+      "typeSubType": "organization.unit",
+      "description": "A team or division inside a company. Units nest: a unit is a child of a company or of another unit.",
+      "page": "types/organization.md#organizationunit"
+    },
+    {
       "typeSubType": "origin.aggregate",
       "description": "A value reduced from the related row-set reached along a relationship path (@via) from the base entity: count/sum/avg/min/max over a column (@of); any/all predicate quantifiers over a @filter; or collect (an array rollup — of the @of column, or of the carrying field.object's declared @objectRef value object when @of is omitted).",
       "page": "types/origin.md#originaggregate"
@@ -331,6 +376,76 @@
       "page": "types/requirement.md#requirementfunctional"
     },
     {
+      "typeSubType": "resource.base",
+      "description": "Abstract resource base: the attributes every resource.* shares. A resource holds state or carries messages for the system's apps, and somebody has to run it. Its kind says what it is for an app, never which product supplies it: the product is a setting. Not authored directly: a `resource.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/resource.md#resourcebase"
+    },
+    {
+      "typeSubType": "resource.document",
+      "description": "A document store: records kept and fetched as whole documents.",
+      "page": "types/resource.md#resourcedocument"
+    },
+    {
+      "typeSubType": "resource.keyValue",
+      "description": "A store of values fetched by key.",
+      "page": "types/resource.md#resourcekeyvalue"
+    },
+    {
+      "typeSubType": "resource.objectStore",
+      "description": "Files and blobs addressed by key.",
+      "page": "types/resource.md#resourceobjectstore"
+    },
+    {
+      "typeSubType": "resource.queue",
+      "description": "A message queue: each message is handed to one consumer and gone once it is handled.",
+      "page": "types/resource.md#resourcequeue"
+    },
+    {
+      "typeSubType": "resource.rdb",
+      "description": "A relational database: tables queried with SQL, the store of record.",
+      "page": "types/resource.md#resourcerdb"
+    },
+    {
+      "typeSubType": "resource.search",
+      "description": "A search index: documents found by text and filters.",
+      "page": "types/resource.md#resourcesearch"
+    },
+    {
+      "typeSubType": "resource.stream",
+      "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
+      "page": "types/resource.md#resourcestream"
+    },
+    {
+      "typeSubType": "resource.volume",
+      "description": "A disk attached to an app that survives a restart.",
+      "page": "types/resource.md#resourcevolume"
+    },
+    {
+      "typeSubType": "role.base",
+      "description": "Abstract role base: an identity that can act in its system. Not authored directly: a `role.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/role.md#rolebase"
+    },
+    {
+      "typeSubType": "role.group",
+      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.",
+      "page": "types/role.md#rolegroup"
+    },
+    {
+      "typeSubType": "role.service",
+      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).",
+      "page": "types/role.md#roleservice"
+    },
+    {
+      "typeSubType": "role.token",
+      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.",
+      "page": "types/role.md#roletoken"
+    },
+    {
+      "typeSubType": "role.user",
+      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it.",
+      "page": "types/role.md#roleuser"
+    },
+    {
       "typeSubType": "segment.filter",
       "description": "A named, reusable row filter on the declaring entity (FR-044). Measures and reports reference it by name; exporters emit it as a named segment.",
       "page": "types/segment.md#segmentfilter"
@@ -344,6 +459,16 @@
       "typeSubType": "source.rdb",
       "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.",
       "page": "types/source.md#sourcerdb"
+    },
+    {
+      "typeSubType": "system.base",
+      "description": "Abstract system base: the attributes every system.* shares (ADR-0070, call 1). Not authored directly: a `system.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/system.md#systembase"
+    },
+    {
+      "typeSubType": "system.software",
+      "description": "A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package.",
+      "page": "types/system.md#systemsoftware"
     },
     {
       "typeSubType": "template.base",

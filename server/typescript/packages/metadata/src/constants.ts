@@ -38,6 +38,7 @@
 export * from "./shared/base-types.js";
 export * from "./shared/structural.js";
 export * from "./core/api/api-constants.js";
+export * from "./core/systems/systems-constants.js";
 export * from "./core/attr/attr-constants.js";
 export * from "./core/documentation/doc-constants.js";
 export * from "./core/field/field-constants.js";

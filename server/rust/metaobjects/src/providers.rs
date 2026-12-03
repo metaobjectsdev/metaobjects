@@ -30,6 +30,7 @@ pub const DB_ID: &str = "metaobjects-db";
 pub const DOCUMENTATION_ID: &str = "metaobjects-documentation";
 pub const REPORTING_ID: &str = "metaobjects-reporting";
 pub const REQUIREMENTS_ID: &str = "metaobjects-requirements";
+pub const SYSTEMS_CORE_ID: &str = "metaobjects-systems-core";
 pub const RULES_ID: &str = "metaobjects-rules";
 pub const VIEW_EXPRESSIONS_ID: &str = "metaobjects-view-expressions";
 pub const PROMPT_ID: &str = "metaobjects-prompt";
@@ -100,6 +101,7 @@ const CORE_FAMILIES: &[(&str, &str)] = &[
 const RULES_FAMILIES: &[(&str, &str)] = &[spec!("api"), spec!("transition")];
 const REPORTING_SPEC: (&str, &str) = spec!("reporting");
 const REQUIREMENT_SPEC: (&str, &str) = spec!("requirement");
+const SYSTEMS_SPEC: (&str, &str) = spec!("systems");
 const VIEW_EXPRESSIONS_SPEC: (&str, &str) = spec!("view-expressions");
 const DB_SPEC: (&str, &str) = spec!("db");
 const DOCUMENTATION_SPEC: (&str, &str) = spec!("documentation");
@@ -133,6 +135,7 @@ pub const DEFINITION_SOURCES: &[(&str, &str)] = &[
     spec!("view-expressions"),
     spec!("reporting"),
     spec!("requirement"),
+    spec!("systems"),
 ];
 
 /// One child entry of a provider definition: an attr, or a structural child rule.
@@ -302,6 +305,7 @@ struct Definitions {
     view_expressions: ProviderDefinition,
     reporting: ProviderDefinition,
     requirements: ProviderDefinition,
+    systems: ProviderDefinition,
     db: ProviderDefinition,
     documentation: ProviderDefinition,
     prompt: ProviderDefinition,
@@ -319,6 +323,7 @@ fn definitions() -> &'static Definitions {
             view_expressions: p(VIEW_EXPRESSIONS_SPEC),
             reporting: p(REPORTING_SPEC),
             requirements: p(REQUIREMENT_SPEC),
+            systems: p(SYSTEMS_SPEC),
             db: p(DB_SPEC),
             documentation: p(DOCUMENTATION_SPEC),
             prompt: p(PROMPT_SPEC),
@@ -773,6 +778,16 @@ pub fn requirements_provider() -> Provider {
     )
 }
 
+/// The systems pack (ADR-0070): organization, system, app, build, resource and role.
+pub fn systems_core_provider() -> Provider {
+    Provider::new(
+        SYSTEMS_CORE_ID,
+        &[CORE_TYPES_ID],
+        "Systems: organization, system, app, build, resource and role, declared at the document root with reference-checked owner, runsAs, memberOf and heldBy.",
+        |r| apply_definition(r, &definitions().systems),
+    )
+}
+
 /// View expressions: `origin.function` and the projection `@union`/`@grain` attrs.
 pub fn view_expressions_provider() -> Provider {
     Provider::new(
@@ -841,6 +856,7 @@ pub fn core_providers() -> Vec<Provider> {
         ui_web_provider(),
         reporting_provider(),
         requirements_provider(),
+        systems_core_provider(),
     ]
 }
 

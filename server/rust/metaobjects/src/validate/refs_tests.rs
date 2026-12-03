@@ -82,8 +82,19 @@ fn register_test_types(r: &mut TypeRegistry) -> Result<(), MetaError> {
     apply_provider_definition(r, &definition())
 }
 
-fn registry() -> TypeRegistry {
+/// The built-in providers without the systems pack, which declares reference facets of its own.
+fn core_only_registry() -> TypeRegistry {
     let mut providers = core_providers();
+    providers.retain(|p| p.id != crate::providers::SYSTEMS_CORE_ID);
+    let mut r = compose_registry(&providers).expect("the core registry composes");
+    r.seal();
+    r
+}
+
+fn registry() -> TypeRegistry {
+    // The bundled systems provider registers these same types; this test stands in its own.
+    let mut providers = core_providers();
+    providers.retain(|p| p.id != crate::providers::SYSTEMS_CORE_ID);
     providers.push(Provider::new(
         PROVIDER_ID,
         &[crate::providers::CORE_TYPES_ID],
@@ -365,7 +376,7 @@ fn core_facets() -> Vec<String> {
 
 #[test]
 fn the_core_definitions_declare_exactly_the_four_core_references() {
-    let r = crate::providers::default_registry().unwrap();
+    let r = core_only_registry();
     let mut found = Vec::new();
     for def in r.all() {
         for a in &def.attributes {
@@ -948,7 +959,7 @@ fn the_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_key_or
 
 #[test]
 fn an_attribute_with_no_facet_writes_no_ref_key() {
-    let manifest = emit_manifest(&crate::providers::default_registry().unwrap());
+    let manifest = emit_manifest(&core_only_registry());
     // One `"ref"` per facet in the core definitions, and none anywhere else.
     assert_eq!(manifest.matches("\"ref\"").count(), core_facets().len());
 }

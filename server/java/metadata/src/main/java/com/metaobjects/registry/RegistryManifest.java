@@ -306,7 +306,8 @@ public final class RegistryManifest {
                 // view.textarea @rows and the view.image attrs (ui-web.json).
                 new com.metaobjects.presentation.ui.UiWebTypesMetaDataProvider(),
                 new com.metaobjects.template.PromptTypesMetaDataProvider(),
-                new com.metaobjects.object.CoreObjectsMetaDataProvider());
+                new com.metaobjects.object.CoreObjectsMetaDataProvider(),
+                new com.metaobjects.systems.SystemsTypesMetaDataProvider());
     }
 
     /**
@@ -328,7 +329,7 @@ public final class RegistryManifest {
      * the 1.0 cut will flip it to {@code "1.0"}. Mirrors the TS reference's
      * {@code METAMODEL_VERSION} constant.
      */
-    public static final String METAMODEL_VERSION = "1.3";
+    public static final String METAMODEL_VERSION = "1.4";
 
     // ------------------------------------------------------------------
     // SP-G Phase1 Units2-3 — manifest emitter exclusions (documented, uniform
