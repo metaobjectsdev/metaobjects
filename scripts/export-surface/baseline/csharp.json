@@ -1,6 +1,6 @@
 {
- "release": "1.3.0",
- "source": "the NuGet packages published as 1.3.0, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.1",
+ "source": "the NuGet packages published as 1.3.1, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "MetaObjects.AgentContext.AgentContextScaffold": [
    "AgentContextStaleness",
