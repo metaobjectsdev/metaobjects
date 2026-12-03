@@ -17,7 +17,9 @@ here.**
   `System.child` and `pkg::System.child`, a bare value is looked for in the referrer's own
   containers first, and a value that names nothing (`ERR_REF_UNRESOLVED`), the wrong kind of node
   (`ERR_REF_WRONG_KIND`) or a node of another system (the facet's own code) is refused. The
-  registry manifest writes `ref` only on an attribute that has one. No definition file uses the
+  registry manifest writes `ref` only on an attribute that has one. The two default codes are in
+  `fixtures/conformance/ERROR-CODES.json` and in the TypeScript, Python, Java and C# error-code
+  catalogs. No definition file uses the
   facet yet, so no registry, manifest or generated output changes. A provider that sets
   `TypeDefinition.references` in code: the descriptor's `targetSubType` is now `targetSubTypes`
   (a list), `dottedFieldPath` is now `fieldPath`, and `errorCode` is optional.

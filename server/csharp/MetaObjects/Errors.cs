@@ -137,6 +137,10 @@ public enum ErrorCode
     // longer binds elsewhere. (ERR_AMBIGUOUS_REF is RETIRED: with bare = package-local,
     // cross-package ambiguity is unreachable.)
     ERR_UNRESOLVED_OBJECT_REF,
+    // spec/metamodel-definitions.md — the reference facet's default codes: the value
+    // resolves to nothing, or to a node of the wrong type or subtype.
+    ERR_REF_UNRESOLVED,
+    ERR_REF_WRONG_KIND,
     ERR_BAD_ATTR_FILTER,
     ERR_STORAGE_WITHOUT_OBJECT_REF,
     // ADR-0013: a field.object REQUIRES @objectRef (open/untyped JSON uses the

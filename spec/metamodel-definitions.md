@@ -66,7 +66,7 @@ Rules on where the facet may appear:
   attribute a reference only by owning that attribute (ADR-0062).
 - Error codes are loader codes (`ERR_` and upper case). A code a provider names is the
   provider's to document; the two default codes and every code core uses are in
-  `fixtures/conformance/ERROR-CODES.json` once a conformance fixture raises them.
+  `fixtures/conformance/ERROR-CODES.json`.
 
 **Existing references keep their codes.** Core declares four references in TypeScript code
 today (`core-types.ts`: `relationship.* @objectRef` raises `ERR_INVALID_RELATIONSHIP`,
@@ -171,6 +171,10 @@ A value raises at most one error, the first that fails. Each step's message name
 the value as written and, for steps 2 and 3, what was found (its type, subtype and system).
 
 **The system of a node** is its nearest ancestor, or the node itself, whose type is `system`.
+For a reference target, the ancestors are the nodes the lookup path went through, not the
+target's physical parents. A target reached through an inherited child belongs to the system the
+lookup path names: `Ledger.clerk`, where `Ledger` inherits `clerk` from `Parcels`, is in
+`Ledger`, not in `Parcels`.
 For `sameSystem`, the declaring node's system and the target's system must be the same node.
 A declaring node with no system fails step 3, because a reference that must stay inside a system
 cannot be declared outside one. The `system` type is registered by core in 1.4.0 (ADR-0070); a
@@ -188,11 +192,15 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 ## Status
 
-The format and the schema are specified here. No definition file uses `ref` yet. The
-TypeScript spec reader reads it and its loader enforces it (`provider-data.ts`,
-`loader/symbol-table.ts`, `loader/validation-registry.ts`); its registry manifest writes the
-facet as described above. The other ports learn to read and enforce the facet in their own
-changes, while no definition file uses it, so no registry output changes. The two default codes
-join `fixtures/conformance/ERROR-CODES.json` in the change that adds the two worked cases as
-fixtures, since every port's catalog test reads that one file. The four existing core references
-then move from code into the definition files, keeping their codes.
+The format and the schema are specified here. No definition file uses `ref` yet.
+
+Ports whose spec reader reads and enforces `ref`: TypeScript.
+
+A port joins that line in its own change, while no definition file uses the facet, so no
+registry output changes. A port on the line writes the facet in its registry manifest as
+described above. The two default codes are in `fixtures/conformance/ERROR-CODES.json` and its
+vendored Rust copy, and in the TypeScript, Python, Java (Kotlin shares it) and C# error-code
+catalogs. Rust lists only the codes it raises, so its reader change adds them there. The two
+worked cases become conformance fixtures, and the four existing core references move from code
+into the definition files keeping their codes, in the change that first registers vocabulary
+using the facet.
