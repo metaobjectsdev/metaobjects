@@ -695,8 +695,8 @@ Then `meta deps sync` as for any other installed package. Nothing about the regi
 reaches `.metaobjects/`: the lock records the transport (`npm`/`python` + `dir`), never a
 URL.
 
-**TypeScript, Python, Java, Kotlin and C# publish and consume.**
-TypeScript, Python, Java, Kotlin and C# can *consume* a dependency (load its snapshot, extend
+**TypeScript, Python, Java, Kotlin, C# and Rust publish and consume.**
+TypeScript, Python, Java, Kotlin, C# and Rust can *consume* a dependency (load its snapshot, extend
 it, overlay it). Java reads it at every rung of the Maven plugin's source ladder
 (`<sourceDir>`/`<sources>`, the neutral config, the default directory), and Kotlin inherits that
 through the same plugin and loader, so a Spring or Kotlin build consumes a shared model with no

@@ -11,10 +11,12 @@
 //! An entry is a generator's name, or `{"name": "...", "options": {...}}` to construct it with
 //! options: they reach the generator through [`crate::Generator::configure`], and a generator
 //! refuses an option it does not take, so a misspelt one fails the run instead of being
-//! ignored. Of the shipped generators only `metamodel-docs` takes one (`subDir`). The list carries no layer or set settings,
+//! ignored. Of the shipped generators only `shared-model` and the docs generators take options.
+//! The list carries no layer or set settings,
 //! because a layer is only a generator. A project with no such file runs every generator its host
 //! offers but the opt-in ones (the `service-routes` transport, which brings a web framework into
-//! the build, and the docs generators `metamodel-docs`, `requirements` and `agent-docs`, which write pages no project asked for), which is
+//! the build, the `shared-model` publisher, and the docs generators `metamodel-docs`,
+//! `requirements`, `agent-docs` and `docs-site`, which write pages no project asked for), which is
 //! what a project did before the file existed. A list may leave a generator
 //! out; generated files of a generator that left the list are swept like those of any
 //! generator that stops emitting them (an edited one is refused by name).
