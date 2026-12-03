@@ -21,7 +21,7 @@ registers those; it adds to them.
 | `system.external` | A system someone else runs that an app calls. Inside a system, or at the document root when several share it | (documentation only) |
 | core's `app.service`, `.client`, `.job` | An app | this pack adds `@needs`, `@calls`, `@settings` |
 | `resource.database`, `.cache`, `.bucket`, `.keyvalue` | A product resource an app uses | `@engine`, `@version`, `@managedBy` (`platform` or `external`) |
-| core's `resource.queue`, `.volume` | | this pack adds `@engine`, `@version`, `@managedBy` |
+| core's `resource.queue`, `.volume` | A queue or a disk an app uses | this pack adds `@engine`, `@version`, `@managedBy` |
 
 The pack's own resource kinds map onto core's as follows, and move there in a later release:
 `database` is core's `rdb`, `bucket` is `objectStore`, `keyvalue` and `cache` are `keyValue` (a
