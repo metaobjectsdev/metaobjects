@@ -55,7 +55,7 @@ const SEQUENCE_INT_MAX: f64 = 2_147_483_647.0;
 
 /// Every node under `root` (the root included), each once where it is declared,
 /// parents before children: the shape of the reference's structural walks.
-pub(super) fn preorder(tree: &Tree, root: NodeId) -> Vec<NodeId> {
+pub(crate) fn preorder(tree: &Tree, root: NodeId) -> Vec<NodeId> {
     let mut out = Vec::with_capacity(tree.len());
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {

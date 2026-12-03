@@ -14,6 +14,7 @@ use crate::errors::{
     ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, ERR_UNRESOLVED_SUPER, MetaError,
 };
 use crate::json::{js_display, safe_whole_i64};
+use crate::loader::root_child_key;
 use crate::node::{Attr, Node, NodeId, PACKAGE_SEP, Tree};
 use crate::registry::{SUBTYPE_BASE, TypeRegistry};
 use crate::source::{ErrorSource, JsonPath, YamlPosition};
@@ -552,17 +553,26 @@ fn structural_bool(
 /// Add `child` under `parent`, or fold it into a same-type, same-name sibling the
 /// same document already declared (every port merges those during the parse).
 /// Unnamed nodes are always distinct, and overlays stay as written for the
-/// loader's deferred pass (ADR-0055).
+/// loader's deferred pass (ADR-0055). At the root the match is package-qualified, as
+/// in the loader's merge: a root-level `Apple` and `acme::Apple` are two nodes.
 fn add_or_merge_child(tree: &mut Tree, parent: NodeId, child: NodeId) {
     let c = tree.node(child);
     if c.name.is_empty() || c.is_overlay {
         tree.add_child(parent, child);
         return;
     }
+    let key = tree
+        .node(parent)
+        .parent
+        .is_none()
+        .then(|| root_child_key(tree, child));
     // ADR-0039: own — the merge works on the authored layer, before super resolution.
     let existing = tree.own_children(parent).iter().copied().find(|&s| {
         let n = tree.node(s);
-        !n.is_overlay && n.type_name == c.type_name && n.name == c.name
+        !n.is_overlay
+            && n.type_name == c.type_name
+            && n.name == c.name
+            && key.as_ref().is_none_or(|k| root_child_key(tree, s) == *k)
     });
     let Some(existing) = existing else {
         tree.add_child(parent, child);
