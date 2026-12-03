@@ -536,7 +536,7 @@ def _load_root(
         # `listMetadataFiles`: "cannot read metadata directory ...").
         return None, [f"cannot read metadata directory {metadata_dir}: {e}"]
     if result.errors:
-        msgs = [f"{e.code}: {e.message}" for e in result.errors]
+        msgs = [f"{e.code_name}: {e.message}" for e in result.errors]
         return None, msgs
     try:
         # FR-043 §3.4 / §3.5 — same misuse guard the `Collection` load path runs
@@ -646,7 +646,7 @@ def _load_root_from_collection(
     except ParseError as exc:
         return None, [f"{exc.code}: {exc}"]
     if result.errors:
-        msgs = [f"{e.code}: {e.message}" for e in result.errors]
+        msgs = [f"{e.code_name}: {e.message}" for e in result.errors]
         return None, msgs
     if unknown_attr_out is not None and not strict:
         # See `_load_root`: what a strict load (`verify`) would reject, for `gen` to warn.
@@ -679,7 +679,7 @@ def _format_unknown_attr(err: MetaError) -> str:
     where = " ".join(
         p for p in (", ".join(files) if files else None, f"at {json_path}" if json_path else None) if p
     )
-    head = f"{err.code.value if hasattr(err.code, 'value') else err.code}: {err.message}"
+    head = f"{err.code_name}: {err.message}"
     return f"{head}\n  in {where}" if where else head
 
 

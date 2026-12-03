@@ -219,7 +219,7 @@ def build_shared_model(
     loaded = loader.load([UriSource(Path(f).resolve().as_uri()) for f in files])
     if loaded.errors:
         first = loaded.errors[0]
-        raise ValueError(f"sharedModel({name!r}): {first.code}: {first.message}")
+        raise ValueError(f"sharedModel({name!r}): {first.code_name}: {first.message}")
     root = loaded.root
 
     # Step 2 — select top-level nodes. ADR-0039 sanctioned own: the root never extends, so its

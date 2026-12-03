@@ -188,7 +188,7 @@ class MetaDataLoader:
         if roots:
             # ADR-0059 R5 -- after the last validation pass, before freeze: resolve every
             # reference once, record its target and rewrite it to its canonical spelling.
-            resolve_references(result.root)
+            resolve_references(result.root, self._registry)
         result.root.freeze()
         return result
 

@@ -289,7 +289,7 @@ def load_fixture(
     if compose_code is not None:
         return [compose_code], [], ""
     assert result is not None
-    codes = [e.code.name for e in result.errors]
+    codes = [e.code_name for e in result.errors]
     canonical = canonical_serialize(result.root)
     return codes, list(result.warnings), canonical
 
@@ -324,7 +324,7 @@ def load_fixture_with_envelopes(
         compose_env = ErrorEnvelopeRecord(compose_code, "code", (), None)
         return [compose_code], [compose_env], [], [], ""
     assert result is not None
-    codes = [e.code.name for e in result.errors]
+    codes = [e.code_name for e in result.errors]
     envelopes = [
         dataclasses.replace(_build_envelope(e, input_dir), message=str(e.message))
         for e in result.errors

@@ -13,7 +13,7 @@ reported it. Mirrors TS ``loader/resolve-references.ts``.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ..meta.core.attr.meta_attr import MetaAttr
 from ..meta.core.object.object_constants import (
@@ -24,6 +24,7 @@ from ..meta.core.object.object_constants import (
 from ..meta.core.reporting.reporting_constants import REPORTING_ATTR_OF, REPORTING_ATTR_VIA
 from ..meta.meta_data import MetaData
 from ..naming_refs import (
+    CHILD_REF_SEP,
     is_ref_bearing_attr,
     RefOverDropError,
     effective_package_of,
@@ -35,7 +36,15 @@ from ..naming_refs import (
     top_level_node_of,
 )
 from ..shared.base_types import TYPE_DIMENSION, TYPE_OBJECT
+from ..validation_types import ReferenceFacet
+from .symbol_table import SymbolTable
 from .validate_reporting import dimension_via_terminal
+
+if TYPE_CHECKING:
+    from ..registry import TypeRegistry
+
+#: Resolves one reference value to its target and canonical spelling, or None.
+_ResolveValue = Callable[[str], Optional[tuple[MetaData, str]]]
 
 
 def _resolve_one(
@@ -73,13 +82,42 @@ def _referrer_package(root: MetaData, node: MetaData, attr: str, decl_pkg: str) 
     return decl_pkg
 
 
+def _facet_resolver(
+    symbols: SymbolTable, node: MetaData, facet: ReferenceFacet, decl_pkg: str
+) -> _ResolveValue:
+    """A facet reference (``spec/metamodel-definitions.md``, rule 7): the target the typed
+    lookup finds, spelled as the top-level owner it was reached through plus the child
+    names walked. A ``fieldPath`` value keeps its field segment. A spelling that would not
+    look up the same target again keeps the value as written."""
+
+    def resolve(value: str) -> Optional[tuple[MetaData, str]]:
+        path = symbols.lookup(node, value, facet, decl_pkg).path
+        if not path:
+            return None
+        target = path[-1]
+        if facet.field_path:
+            tail = split_child_tail(value)[1]
+        else:
+            tail = "".join(f"{CHILD_REF_SEP}{n.name}" for n in path[1:])
+        canonical = spell_ref(path[0], decl_pkg, tail)
+        again = symbols.lookup(node, canonical, facet, decl_pkg).target
+        return target, canonical if again is target else value
+
+    return resolve
+
+
 def _resolve_attr(root: MetaData, node: MetaData, attr: MetaAttr, decl_pkg: str) -> None:
-    value = attr.value
     ref_pkg = _referrer_package(root, node, attr.name, decl_pkg)
+    _bind_attr(attr, lambda v: _resolve_one(root, v, ref_pkg, decl_pkg))
+
+
+def _bind_attr(attr: MetaAttr, resolve_value: _ResolveValue) -> None:
+    """Record each resolved value's target on *attr* and rewrite it to its canonical spelling."""
+    value = attr.value
     if isinstance(value, str):
         if value == "":
             return
-        r = _resolve_one(root, value, ref_pkg, decl_pkg)
+        r = resolve_value(value)
         if r is None:
             return
         target, canonical = r
@@ -91,7 +129,7 @@ def _resolve_attr(root: MetaData, node: MetaData, attr: MetaAttr, decl_pkg: str)
         return
     if isinstance(value, list) and all(isinstance(v, str) for v in value):
         resolved = [
-            None if v == "" else _resolve_one(root, v, ref_pkg, decl_pkg) for v in value
+            None if v == "" else resolve_value(v) for v in value
         ]
         if all(r is None for r in resolved):
             return
@@ -129,12 +167,22 @@ def _resolve_extends(root: MetaData, node: MetaData) -> None:
     node.super_ref = canonical
 
 
-def resolve_references(root: MetaData) -> None:
+def resolve_references(root: MetaData, registry: Optional["TypeRegistry"] = None) -> None:
     """Resolve every own reference attribute (ADR-0059 R4) and every ``extends`` in the
     tree, record the targets, and rewrite resolved values to their canonical spelling.
-    Must run after the last validation pass and before ``freeze()``."""
+    With *registry*, an attribute whose schema carries the reference facet is resolved
+    too, by the facet's typed lookup. Must run after the last validation pass and before
+    ``freeze()``."""
+    symbols: Optional[SymbolTable] = None
+
+    def facet_of(node: MetaData, name: str) -> Optional[ReferenceFacet]:
+        if registry is None:
+            return None
+        schema = registry.attr_schema(node.type, node.sub_type, name)
+        return schema.ref if schema is not None else None
 
     def visit(node: MetaData) -> None:
+        nonlocal symbols
         if node is not root:
             _resolve_extends(root, node)
             # R3 default: the effective package of the top-level node that physically
@@ -143,7 +191,14 @@ def resolve_references(root: MetaData) -> None:
             # ADR-0039 sanctioned own: this pass rewrites the declared-here layer; an
             # inherited attribute is resolved once, on the node that declares it.
             for attr in node.own_meta_attrs():
-                if is_ref_bearing_attr(node, attr.name) and isinstance(attr, MetaAttr):
+                if not isinstance(attr, MetaAttr):
+                    continue
+                facet = facet_of(node, attr.name)
+                if facet is not None:
+                    if symbols is None:
+                        symbols = SymbolTable.build(root)
+                    _bind_attr(attr, _facet_resolver(symbols, node, facet, decl_pkg))
+                elif is_ref_bearing_attr(node, attr.name):
                     _resolve_attr(root, node, attr, decl_pkg)
         # ADR-0039 sanctioned own: structural walk over the physical declaration tree.
         for child in node.own_children():
