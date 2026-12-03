@@ -66,7 +66,7 @@ Rules on where the facet may appear:
   attribute a reference only by owning that attribute (ADR-0062).
 - Error codes are loader codes (`ERR_` and upper case). A code a provider names is the
   provider's to document; the two default codes and every code core uses are in
-  `fixtures/conformance/ERROR-CODES.json` once a reader raises them.
+  `fixtures/conformance/ERROR-CODES.json` once a conformance fixture raises them.
 
 **Existing references keep their codes.** Core declares four references in TypeScript code
 today (`core-types.ts`: `relationship.* @objectRef` raises `ERR_INVALID_RELATIONSHIP`,
@@ -152,8 +152,8 @@ Two worked cases. They are normative:
 | b | `runsAs: nobody`. No node named `nobody` exists in the referrer's containers or at the top level. | `ERR_REF_UNRESOLVED` |
 
 These two cases become conformance fixtures in the change that first registers vocabulary using
-the facet. No fixture exists before then, because no port reads the facet and the `system` and
-`role` vocabulary is not registered.
+the facet. No fixture exists before then, because the `system` and `role` vocabulary is not
+registered.
 
 A value raises at most one error, the first that fails. Each step's message names the attribute,
 the value as written and, for steps 2 and 3, what was found (its type, subtype and system).
