@@ -51,6 +51,7 @@ import {
   isMetaObject,
   resolveObjectRef,
   refTarget,
+  splitChildTail,
   type MetaData,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
@@ -146,10 +147,10 @@ function considerTarget(referrer: MetaData, referrerPath: string, verb: string, 
 
 /** Split a dotted reference into its entity HEAD and member tail ("Entity.field" ->
  *  "Entity" / "field"). `@objectRef` carries no tail (a pure object ref) and is
- *  resolved whole by the caller; `@references`/`@from`/`@of`/`@via` do. */
+ *  resolved whole by the caller; `@references`/`@from`/`@of`/`@via` do. The head
+ *  ends at the first `.` after the last `::` (ADR-0059 §2), so `..::Entity` stays whole. */
 function headOf(raw: string): string {
-  const dot = raw.indexOf(".");
-  return dot === -1 ? raw : raw.slice(0, dot);
+  return splitChildTail(raw).owner;
 }
 
 function resolveEntityRef(root: MetaData, ref: string, referrerPkg: string): MetaObject | undefined {
@@ -220,7 +221,8 @@ function checkViaPath(
   referrerPkg: string,
   out: Diagnostic[],
 ): void {
-  const segments = via.split(".");
+  const head = headOf(via);
+  const segments = [head, ...(via.length > head.length ? via.slice(head.length + 1).split(".") : [])];
   const headSegment = segments[0];
   if (headSegment === undefined || headSegment === "") return;
   let current = resolveEntityRef(root, headSegment, referrerPkg);

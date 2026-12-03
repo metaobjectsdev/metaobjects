@@ -39,7 +39,7 @@ import { effectiveProjectionFilter } from "../core/object/effective-projection-f
 import type { MetaReferenceIdentity } from "../core/identity/meta-identity.js";
 import { contradictionHint, contradictionsFor } from "../attr-contradictions.js";
 import { ParseError, type ErrorCode } from "../errors.js";
-import { resolveObjectRef, didYouMeanHint, refTarget } from "../naming-refs.js";
+import { resolveObjectRef, didYouMeanHint, refTarget, splitChildTail } from "../naming-refs.js";
 import { PACKAGE_SEPARATOR, CHILD_REF_SEPARATOR } from "../shared/structural.js";
 import { resolvedSource, type ErrorSource } from "../source.js";
 import {
@@ -644,6 +644,15 @@ function _hopTargetName(hop: MetaData): unknown {
     : hop.attr(RELATIONSHIP_ATTR_OBJECT_REF);
 }
 
+/**
+ * Split a `@via` path into its owner and hops. The owner ends at the first `.`
+ * after the last `::` (ADR-0059 §2), so `..::Entity.rel` keeps `..::Entity`.
+ */
+function _splitViaPath(via: string): string[] {
+  const { owner, tail } = splitChildTail(via);
+  return tail === "" ? [owner] : [owner, ...tail.slice(CHILD_REF_SEPARATOR.length).split(CHILD_REF_SEPARATOR)];
+}
+
 /** Resolved `Entity.field` reference target: the entity AND the field node.
  *  FR-024 B5 inference needs the entity; the B6 extends/origin agreement
  *  check compares against the field node identity. */
@@ -674,8 +683,11 @@ function _validateFromPath(
   const referrer = `${projection.fqn()}::${fieldName}`;
   // ADR-0042 — a bare @from/@of head resolves in the projection's package.
   const referrerPkg = projection.package ?? projection.fileDefaultPackage ?? "";
-  const dotIdx = fromAttr.indexOf(".");
-  if (dotIdx < 1 || dotIdx === fromAttr.length - 1) {
+  // ADR-0059 §2: the owner ends at the first `.` after the last `::`, so a
+  // parent-relative `..::Entity.field` keeps its owner whole.
+  const { owner: entityName, tail } = splitChildTail(fromAttr);
+  const targetFieldName = tail.slice(CHILD_REF_SEPARATOR.length);
+  if (entityName === "" || targetFieldName === "") {
     // Malformed shape (not "Entity.field") — not a reference resolution
     // failure per se, but emit format=resolved with target=the bad string
     // so consumers see the same envelope shape across all FR5d sites.
@@ -690,8 +702,6 @@ function _validateFromPath(
     );
     return undefined;
   }
-  const entityName = fromAttr.slice(0, dotIdx);
-  const targetFieldName = fromAttr.slice(dotIdx + 1);
   const sourceObj = _findObject(root, entityName, referrerPkg);
   if (!sourceObj) {
     // FR5d — entity half of the ref didn't resolve. target = full ref.
@@ -776,7 +786,7 @@ function _validateViaPath(
   const referrer = `${projection.fqn()}::${fieldName}`;
   // ADR-0042 — a bare @via HEAD resolves in the projection's package.
   const referrerPkg = projection.package ?? projection.fileDefaultPackage ?? "";
-  const segments = viaAttr.split(".");
+  const segments = _splitViaPath(viaAttr);
   if (segments.length < 2) {
     errors.push(
       new ParseError(
@@ -2241,7 +2251,7 @@ function originRelatedEntity(origin: MetaData, obj: MetaData, root: MetaData): M
   const referrerPkg = obj.package ?? obj.fileDefaultPackage ?? "";
   const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA);
   if (typeof via !== "string") return undefined;
-  const [head, ...hops] = via.split(".");
+  const [head, ...hops] = _splitViaPath(via);
   let current = resolveObjectRef(root, head ?? "", referrerPkg).node;
   for (const hop of hops) {
     if (current === undefined) return undefined;
