@@ -252,9 +252,9 @@ CI_RESULTS="$CI_TMP/main.tsv"; : > "$CI_RESULTS"
 # deletes. Tools clean up after themselves only when they exit normally, and they do not
 # always: a `bun test` process never fires `exit`, and a cancelled CI job is killed. Before
 # this, those leftovers filled the 16 GiB scratch area and the CI runners failed on ENOSPC.
-# The directory is named for this script's PID, so a run that was itself killed (a cancelled
-# job past its grace period) is removed by the same user's next run: one whose process is gone and that
-# has not changed for 15 minutes.
+# The directory is named for this script's PID, so the directory of a run that was itself
+# killed (a cancelled job past its grace period) is removed by a later run of the same user,
+# once its process is gone and it has not changed for 15 minutes.
 CI_SCRATCH=""
 if [ -n "${DEV_SCRATCH:-}" ] && [ -d "$DEV_SCRATCH" ]; then
   for ci_d in "${DEV_SCRATCH%/}"/mo-ci-scratch.*; do
