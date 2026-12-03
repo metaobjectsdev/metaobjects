@@ -122,13 +122,18 @@ public final class RegisteredValidation {
                 && !node.getParent().getShortName().isEmpty())
             ? node.getParent().getShortName() + "." + node.getShortName()
             : node.getShortName();
+        List<String> targetTypes = facet.targetTypes();
+        List<String> articled = new ArrayList<>();
+        for (String t : targetTypes) articled.add((isVowel(t) ? "an " : "a ") + t);
         String wantKind;
         if (facet.targetSubTypes() == null) {
-            wantKind = MetaObject.TYPE_OBJECT.equals(facet.targetType()) ? "an object" : "a " + facet.targetType();
-        } else {
+            wantKind = String.join(" or ", articled);
+        } else if (targetTypes.size() == 1) {
             List<String> kinds = new ArrayList<>();
-            for (String s : facet.targetSubTypes()) kinds.add(facet.targetType() + "." + s);
+            for (String s : facet.targetSubTypes()) kinds.add(targetTypes.get(0) + "." + s);
             wantKind = String.join(" or ", kinds);
+        } else {
+            wantKind = String.join(" or ", articled) + " of subtype " + String.join(" or ", facet.targetSubTypes());
         }
         for (String value : values) {
             if (value.isEmpty()) continue; // absence is the required-attr pass's job
@@ -140,11 +145,20 @@ public final class RegisteredValidation {
                     + " climbs above the root package — each '..::' drops one segment of the declaring package.");
                 continue;
             }
+            if (found.ambiguous() != null) {
+                List<String> names = new ArrayList<>();
+                for (MetaData n : found.ambiguous()) {
+                    names.add(n.getType() + "." + n.getSubType() + " \"" + n.getShortName() + "\"");
+                }
+                ctx.error(facet.errorCode() != null ? facet.errorCode() : ReferenceFacet.UNRESOLVED_CODE, node,
+                    label + " is ambiguous: it names both " + String.join(" and ", names) + ". Rename one of them.");
+                continue;
+            }
             List<MetaData> path = found.path();
             if (path == null || path.isEmpty()) {
                 // ADR-0042 §5: `did-you-mean` is object-scoped (its candidate scan is over
                 // objects), so only append it for object targets.
-                String hint = MetaObject.TYPE_OBJECT.equals(facet.targetType())
+                String hint = targetTypes.contains(MetaObject.TYPE_OBJECT)
                     ? didYouMeanHint(root, References.splitChildTail(value).owner()) : "";
                 MetaData w = found.wrongKind();
                 if (w != null) {
@@ -182,6 +196,10 @@ public final class RegisteredValidation {
                 }
             }
         }
+    }
+
+    private static boolean isVowel(String t) {
+        return !t.isEmpty() && "aeiouAEIOU".indexOf(t.charAt(0)) >= 0;
     }
 
     /** A reference attribute's value as a list: one string, or each string of a list. */

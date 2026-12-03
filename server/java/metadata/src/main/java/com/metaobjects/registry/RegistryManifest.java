@@ -1010,7 +1010,7 @@ public final class RegistryManifest {
     }
 
     /**
-     * Append an attr's reference facet. Key order is fixed: {@code targetType}, then
+     * Append an attr's reference facet. Key order is fixed: {@code targetType} (a string for one type, a sorted list for several), then
      * {@code targetSubTypes} (sorted), {@code fieldPath} and {@code sameSystem} (each only when
      * true), {@code errorCode}, {@code wrongSystemCode} (each only when present). An absent key is
      * the facet's default, so two ports that read the same facet write the same bytes.
@@ -1018,7 +1018,13 @@ public final class RegistryManifest {
     private static void appendRef(StringBuilder sb, com.metaobjects.validation.ReferenceFacet r, String baseIndent) {
         String indent = baseIndent + "  ";
         List<String> lines = new ArrayList<>();
-        lines.add(indent + "\"targetType\": " + jsonString(r.targetType()));
+        if (r.targetTypes().size() == 1) {
+            lines.add(indent + "\"targetType\": " + jsonString(r.targetTypes().get(0)));
+        } else {
+            StringBuilder types = new StringBuilder(indent + "\"targetType\": ");
+            appendStringArray(types, sortedCopy(r.targetTypes()), indent);
+            lines.add(types.toString());
+        }
         if (r.targetSubTypes() != null) {
             StringBuilder subs = new StringBuilder(indent + "\"targetSubTypes\": ");
             appendStringArray(subs, sortedCopy(r.targetSubTypes()), indent);

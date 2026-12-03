@@ -48,7 +48,9 @@ DEFINITION = """
       { "type": "attr", "subType": "string", "name": "calls", "isArray": true, "min": 0, "max": 1, "description": "Test.",
         "ref": { "targetType": "app" } },
       { "type": "attr", "subType": "string", "name": "reads", "min": 0, "max": 1, "description": "Test.",
-        "ref": { "targetType": "resource", "fieldPath": true } }
+        "ref": { "targetType": "resource", "fieldPath": true } },
+      { "type": "attr", "subType": "string", "name": "uses", "min": 0, "max": 1, "description": "Test.",
+        "ref": { "targetType": ["role", "resource"] } }
     ] },
     { "type": "grant", "subType": "rdb", "children": [
       { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
@@ -63,7 +65,9 @@ DEFINITION = """
       { "type": "attr", "subType": "string", "name": "pinnedRole", "min": 0, "max": 1, "description": "Test.",
         "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_TEST_OUTSIDE" } },
       { "type": "attr", "subType": "string", "name": "via", "min": 0, "max": 1, "description": "Test.",
-        "ref": { "targetType": "role" } }
+        "ref": { "targetType": "role" } },
+      { "type": "attr", "subType": "string", "name": "holder", "min": 0, "max": 1, "description": "Test.",
+        "ref": { "targetType": ["system", "app"], "targetSubTypes": ["software", "service"] } }
     ] }
   ]
 }
@@ -212,6 +216,11 @@ def _with_ref(reference: str, sub_type: str = "string") -> str:
     [
         ('{ "targetType": "role" }', "int", "only a string attr"),
         ('{ "targetType": "*" }', "string", "targetType"),
+        ('{ "targetType": [] }', "string", "targetType"),
+        ('{ "targetType": ["role"] }', "string", "targetType"),
+        ('{ "targetType": ["role", "role"] }', "string", "targetType"),
+        ('{ "targetType": ["role", "*"] }', "string", "targetType"),
+        ('{ "targetType": ["role", 7] }', "string", "targetType"),
         ('{ "targetType": "role", "targetSubTypes": [] }', "string", "targetSubTypes"),
         ('{ "targetType": "role", "targetSubTypes": ["*"] }', "string", "targetSubTypes"),
         ('{ "targetType": "role", "targetSubTypes": ["a", "a"] }', "string", "targetSubTypes"),
@@ -233,6 +242,12 @@ def test_the_reader_refuses_a_facet_the_format_does_not_allow(reference: str, su
         SpecMetamodelReader._from_definitions(_with_ref(reference, sub_type))
     assert why in str(exc.value)
     assert 'attr "to" on "widget.x"' in str(exc.value)
+
+
+def test_the_reader_lowers_a_target_type_list_as_written() -> None:
+    schema = _registry().attr_schema("app", "service", "uses")
+    assert schema is not None and schema.ref is not None
+    assert schema.ref.target_type == ("role", "resource")
 
 
 def test_the_reader_refuses_a_facet_on_a_structural_child() -> None:
@@ -718,7 +733,103 @@ def test_the_shipped_systems_definition_declares_the_four_systems_references() -
     )
     assert found == [
         ("app", "runsAs", "role"),
-        ("role", "heldBy", "organization"),
+        ("role", "heldBy", ("organization", "system")),
         ("role", "memberOf", "role"),
         ("system", "owner", "organization"),
     ]
+
+
+# ---------------------------------------------------------------------------
+# A list of target types
+# ---------------------------------------------------------------------------
+
+
+def _deploy(holder: str, extra_top: str = "") -> str:
+    return f"""
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Ledger
+        children:
+          - app.service: {{ name: web }}
+    - app.service: {{ name: Feeds }}
+{extra_top}
+    - deployment.test: {{ name: d1, holder: {holder} }}
+"""
+
+
+@pytest.mark.parametrize(("holder", "type_"), [("Ledger", "system"), ("Feeds", "app"), ("Ledger.web", "app")])
+def test_a_value_resolves_to_a_node_of_any_listed_type(holder: str, type_: str) -> None:
+    r = _load(_deploy(holder))
+    _clean(r)
+    target = ref_target(_at(r.root, "d1"), "holder")
+    assert target is not None and target.type == type_
+
+
+def test_a_node_of_an_unlisted_type_is_the_wrong_kind_and_the_message_lists_every_type() -> None:
+    r = _load(
+        """
+metadata.root:
+  package: acme
+  children:
+    - resource.rdb: { name: Store }
+    - deployment.test: { name: d1, holder: Store }
+"""
+    )
+    assert _codes(r) == ["ERR_REF_WRONG_KIND"]
+    assert "not a system or an app of subtype software or service" in r.errors[0].message
+
+
+def test_target_sub_types_narrows_whichever_listed_type_the_value_resolves_to() -> None:
+    _clean(
+        _load(
+            """
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Ledger
+        children:
+          - role.service: { name: clerk }
+          - resource.rdb: { name: books }
+          - resource.queue: { name: jobs }
+          - app.service: { name: web, uses: clerk }
+          - app.service: { name: worker, uses: books }
+          - app.service: { name: pump, uses: jobs }
+"""
+        )
+    )
+
+
+def test_two_listed_types_sharing_the_name_at_the_top_level_are_ambiguous() -> None:
+    r = _load(_deploy("Shared", "    - system.software: { name: Shared }\n    - app.service: { name: Shared }"))
+    assert _codes(r) == ["ERR_REF_UNRESOLVED"]
+    assert 'ambiguous: it names both system.software "Shared" and app.service "Shared"' in r.errors[0].message
+
+
+def test_two_listed_types_sharing_the_name_in_a_container_are_ambiguous_but_a_nearer_container_shadows() -> None:
+    def model(uses: str) -> str:
+        return f"""
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Ledger
+        children:
+          - role.service: {{ name: shared }}
+          - resource.rdb: {{ name: shared }}
+          - app.service: {{ name: web, uses: {uses} }}
+    - resource.rdb: {{ name: top }}
+"""
+
+    assert _codes(_load(model("shared"))) == ["ERR_REF_UNRESOLVED"]
+    assert _codes(_load(model("top"))) == []
+
+
+def test_the_manifest_writes_a_target_type_list_sorted() -> None:
+    manifest = json.loads(emit_registry_manifest(_registry()))
+    holder = _manifest_attr(manifest, "deployment", "test", "holder")
+    assert json.dumps(holder["ref"]) == json.dumps(
+        {"targetType": ["app", "system"], "targetSubTypes": ["service", "software"]}
+    )

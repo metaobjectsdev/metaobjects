@@ -77,7 +77,11 @@ fn manifest_attr(attr: &AttrSchema) -> Value {
 /// `wrongSystemCode` (each only when present).
 fn manifest_ref(r: &ReferenceFacet) -> Value {
     let mut m = Map::new();
-    m.insert("targetType".into(), json!(r.target_type));
+    // One type is a string; a list is sorted (ordinal).
+    match r.target_types.as_slice() {
+        [one] => m.insert("targetType".into(), json!(one)),
+        many => m.insert("targetType".into(), sorted(many)),
+    };
     if let Some(list) = &r.target_sub_types {
         m.insert("targetSubTypes".into(), sorted(list));
     }

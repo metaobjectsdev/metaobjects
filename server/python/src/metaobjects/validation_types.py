@@ -30,17 +30,26 @@ class ReferenceFacet:
     ``type: "attr"`` child; the spec reader lowers it onto the attribute's ``AttrSchema``, and
     the loader enforces it with no code per provider. Mirrors the TS ``ReferenceFacet``.
 
+    ``target_type`` is one type name, or a tuple of two or more distinct type names (the value
+    may name a node of any of them; two of them sharing the name is ambiguous).
+
     ``target_sub_types`` is ``None`` for any subtype (never empty). ``error_code`` is raised when
     the value does not resolve or resolves to the wrong kind (``None``: the two default codes).
     ``wrong_system_code`` is raised when ``same_system`` fails, and is present exactly when
     ``same_system`` is true."""
 
-    target_type: str
+    target_type: "str | tuple[str, ...]"
     target_sub_types: tuple[str, ...] | None = None
     field_path: bool = False
     same_system: bool = False
     error_code: str | None = None
     wrong_system_code: str | None = None
+
+
+def reference_target_types(facet: ReferenceFacet) -> tuple[str, ...]:
+    """The facet's target types as a tuple: one entry for a single type."""
+    t = facet.target_type
+    return (t,) if isinstance(t, str) else tuple(t)
 
 
 @dataclass(frozen=True)
@@ -67,6 +76,7 @@ class ReferenceMatch:
 
     path: tuple["MetaData", ...] | None = None
     wrong_kind: "MetaData | None" = None
+    ambiguous: tuple["MetaData", ...] | None = None
     over_drop: bool = False
 
     @property

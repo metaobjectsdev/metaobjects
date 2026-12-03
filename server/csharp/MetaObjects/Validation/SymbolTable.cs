@@ -82,17 +82,24 @@ internal sealed class SymbolTable : ISymbolTable
         catch (RefOverDropException) { return new ReferenceMatch(OverDrop: true); }
         // A `fieldPath` target is top-level: the referrer's containers are not searched.
         MetaData? from = facet.FieldPath ? null : referrer;
-        var path = Find(from, reference, facet.TargetType, referrerPkg);
-        if (path is not null) return new ReferenceMatch(Path: path);
+        var found = Find(from, reference, facet.TargetTypes, referrerPkg);
+        if (found.Ambiguous is not null) return new ReferenceMatch(Ambiguous: found.Ambiguous);
+        if (found.Path is not null) return new ReferenceMatch(Path: found.Path);
         // Rule 6: the untyped lookup, along the same order, only picks the error code.
-        var wrongKind = Find(from, reference, null, referrerPkg);
+        var wrongKind = Find(from, reference, null, referrerPkg).Path;
         return wrongKind is not null ? new ReferenceMatch(WrongKind: wrongKind[^1]) : new ReferenceMatch();
     }
 
+    /// <summary>The outcome of one lookup step: the path, or the nodes of two or more listed types that share the name.</summary>
+    private readonly record struct Found(IReadOnlyList<MetaData>? Path = null, IReadOnlyList<MetaData>? Ambiguous = null);
+
+    private static readonly Found NotFound = new();
+
     /// <summary>The path, top-level owner first, to the node <paramref name="reference"/> names whose
-    /// final segment is of <paramref name="type"/> (any type when null). With no
+    /// final segment is of one of <paramref name="types"/> (any type when null), or the nodes
+    /// of two or more of them that share the name at the step that finds it (rule 1). With no
     /// <paramref name="referrer"/>, no container is searched.</summary>
-    private IReadOnlyList<MetaData>? Find(MetaData? referrer, string reference, string? type, string referrerPkg)
+    private Found Find(MetaData? referrer, string reference, IReadOnlyList<string>? types, string referrerPkg)
     {
         var (owner, tail) = NamingRefs.SplitChildTail(reference);
         if (tail.Length == 0)
@@ -103,31 +110,55 @@ internal sealed class SymbolTable : ISymbolTable
             {
                 for (var c = referrer.Parent; c is not null && !ReferenceEquals(c, _root); c = c.Parent)
                 {
-                    var hit = ChildNamed(c, owner, type);
-                    if (hit is not null) return [.. ContainersTo(c), hit];
+                    var hit = ChildNamed(c, owner, types);
+                    if (hit is { Count: 1 }) return new Found(Path: [.. ContainersTo(c), hit[0]]);
+                    if (hit is not null) return new Found(Ambiguous: hit);
                 }
             }
-            var top = type is not null ? Resolve(type, owner, referrerPkg) : FirstOrNull(TopLevelNamed(owner, referrerPkg));
-            return top is not null ? [top] : null;
+            if (types is null)
+            {
+                var top = FirstOrNull(TopLevelNamed(owner, referrerPkg));
+                return top is not null ? new Found(Path: [top]) : NotFound;
+            }
+            return ResolveTyped(types, owner, referrerPkg);
         }
         // Rule 3: `Owner.child[.grand]` — the owner by its form, then each segment by name.
         string[] segments = tail[CHILD_REF_SEPARATOR.Length..].Split(CHILD_REF_SEPARATOR);
-        if (segments.Any(p => p.Length == 0)) return null;
+        if (segments.Any(p => p.Length == 0)) return NotFound;
         var owners = TopLevelNamed(owner, referrerPkg);
-        if (owners.Count != 1) return null;
+        if (owners.Count != 1) return NotFound;
         var walked = new List<MetaData> { owners[0] };
         // Rule 2: an intermediate segment matches a child by name, of any type; two children
         // sharing the name make the step ambiguous.
         for (int i = 0; i < segments.Length - 1; i++)
         {
-            if (!ChildIndex(walked[^1]).TryGetValue(segments[i], out var named) || named.Count != 1) return null;
+            if (!ChildIndex(walked[^1]).TryGetValue(segments[i], out var named) || named.Count != 1) return NotFound;
             walked.Add(named[0]);
         }
         // Rule 1: the final segment is typed.
-        var last = ChildNamed(walked[^1], segments[^1], type);
-        if (last is null) return null;
-        walked.Add(last);
-        return walked;
+        var last = ChildNamed(walked[^1], segments[^1], types);
+        if (last is null) return NotFound;
+        if (last.Count > 1) return new Found(Ambiguous: last);
+        walked.Add(last[0]);
+        return new Found(Path: walked);
+    }
+
+    /// <summary>A top-level node of one of <paramref name="types"/> by ADR-0059 R2 form: the first
+    /// candidate key that holds any, ambiguous when it holds nodes of two of them.</summary>
+    private Found ResolveTyped(IReadOnlyList<string> types, string reference, string referrerPkg)
+    {
+        IReadOnlyList<string> keys;
+        try { keys = NamingRefs.OwnerCandidateKeys(reference, referrerPkg); }
+        catch (RefOverDropException) { return NotFound; }
+        foreach (string key in keys)
+        {
+            var hits = new List<MetaData>();
+            foreach (string t in types)
+                if (_byType.TryGetValue(t, out var bucket) && bucket.TryGetValue(key, out var hit)) hits.Add(hit);
+            if (hits.Count == 1) return new Found(Path: hits);
+            if (hits.Count > 1) return new Found(Ambiguous: hits);
+        }
+        return NotFound;
     }
 
     private static MetaData? FirstOrNull(IReadOnlyList<MetaData> nodes) => nodes.Count > 0 ? nodes[0] : null;
@@ -151,12 +182,21 @@ internal sealed class SymbolTable : ISymbolTable
         return [];
     }
 
-    /// <summary>The first child of <paramref name="parent"/> named <paramref name="name"/>, of
-    /// <paramref name="type"/> when given.</summary>
-    private MetaData? ChildNamed(MetaData parent, string name, string? type)
+    /// <summary>The first child of <paramref name="parent"/> named <paramref name="name"/>, of one
+    /// of <paramref name="types"/> when given (a one-element list), or the children of two or more
+    /// of <paramref name="types"/> sharing the name.</summary>
+    private IReadOnlyList<MetaData>? ChildNamed(MetaData parent, string name, IReadOnlyList<string>? types)
     {
         if (!ChildIndex(parent).TryGetValue(name, out var named)) return null;
-        return type is null ? named[0] : named.FirstOrDefault(c => c.Type == type);
+        if (types is null) return [named[0]];
+        // Names are unique per type within one parent, so each listed type has at most one.
+        var hits = new List<MetaData>();
+        foreach (string t in types)
+        {
+            var hit = named.FirstOrDefault(c => c.Type == t);
+            if (hit is not null) hits.Add(hit);
+        }
+        return hits.Count == 0 ? null : hits;
     }
 
     private Dictionary<string, List<MetaData>> ChildIndex(MetaData parent)

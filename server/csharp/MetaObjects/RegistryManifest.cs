@@ -545,7 +545,7 @@ public static class RegistryManifest
     }
 
     /// <summary>
-    /// Write an attr's reference facet. Key order is fixed: <c>targetType</c>, then
+    /// Write an attr's reference facet. Key order is fixed: <c>targetType</c> (a string for one type, a sorted list for several), then
     /// <c>targetSubTypes</c> (sorted), <c>fieldPath</c> and <c>sameSystem</c> (each only when
     /// true), <c>errorCode</c>, <c>wrongSystemCode</c> (each only when present). An absent key is
     /// the facet's default, so two ports that read the same facet write the same bytes.
@@ -553,7 +553,13 @@ public static class RegistryManifest
     private static void WriteRef(Utf8JsonWriter writer, MetaObjects.Validation.ReferenceFacet r)
     {
         writer.WriteStartObject("ref");
-        writer.WriteString("targetType", r.TargetType);
+        if (r.TargetTypes.Count == 1) writer.WriteString("targetType", r.TargetTypes[0]);
+        else
+        {
+            writer.WriteStartArray("targetType");
+            foreach (string t in r.TargetTypes.OrderBy(x => x, StringComparer.Ordinal)) writer.WriteStringValue(t);
+            writer.WriteEndArray();
+        }
         if (r.TargetSubTypes is not null)
         {
             writer.WriteStartArray("targetSubTypes");

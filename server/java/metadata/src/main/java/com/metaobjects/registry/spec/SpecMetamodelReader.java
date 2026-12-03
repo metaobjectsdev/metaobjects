@@ -433,9 +433,23 @@ public final class SpecMetamodelReader {
             throw invalidFacet(where, "only a string attr may be a reference (this one is \"" + valueType + "\")");
         }
         JsonElement tt = r.get("targetType");
-        String targetType = isString(tt) ? tt.getAsString() : null;
-        if (targetType == null || targetType.isEmpty() || WILDCARD.equals(targetType)) {
-            throw invalidFacet(where, "targetType must name one type, never \"*\"");
+        List<String> targetTypes = new ArrayList<>();
+        if (isTypeName(tt)) {
+            targetTypes.add(tt.getAsString());
+        } else if (tt != null && tt.isJsonArray()) {
+            for (JsonElement t : tt.getAsJsonArray()) {
+                if (!isTypeName(t) || targetTypes.contains(t.getAsString())) {
+                    targetTypes = null;
+                    break;
+                }
+                targetTypes.add(t.getAsString());
+            }
+            if (targetTypes != null && targetTypes.size() < 2) targetTypes = null;
+        } else {
+            targetTypes = null;
+        }
+        if (targetTypes == null) {
+            throw invalidFacet(where, "targetType must name one type, or list two or more distinct types, never \"*\"");
         }
         List<String> targetSubTypes = null;
         if (r.has("targetSubTypes")) {
@@ -461,8 +475,12 @@ public final class SpecMetamodelReader {
         if (Boolean.TRUE.equals(sameSystem) != (wrongSystemCode != null)) {
             throw invalidFacet(where, "wrongSystemCode is present exactly when sameSystem is true");
         }
-        return new ReferenceFacet(targetType, targetSubTypes, Boolean.TRUE.equals(fieldPath),
+        return new ReferenceFacet(targetTypes, targetSubTypes, Boolean.TRUE.equals(fieldPath),
                 Boolean.TRUE.equals(sameSystem), errorCode, wrongSystemCode);
+    }
+
+    private static boolean isTypeName(JsonElement e) {
+        return isString(e) && !e.getAsString().isEmpty() && !WILDCARD.equals(e.getAsString());
     }
 
     private static boolean isString(JsonElement e) {

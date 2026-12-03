@@ -66,9 +66,10 @@ impl AttrSchema {
 /// `type: "attr"` child, and the loader enforces it with no code per provider.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReferenceFacet {
-    /// The type the value must resolve to. Never `*`.
-    pub target_type: String,
-    /// The subtypes of `target_type` the value may resolve to. `None`: any. Never empty.
+    /// The types the value may resolve to: one, or two or more distinct ones when the
+    /// facet declares a list. Never empty, never `*`.
+    pub target_types: Vec<String>,
+    /// The subtypes of whichever listed type the value resolves to. `None`: any. Never empty.
     pub target_sub_types: Option<Vec<String>>,
     /// The value is `Target.field`: only the top-level `Target` is resolved.
     pub field_path: bool,
@@ -85,7 +86,7 @@ impl ReferenceFacet {
     /// A facet that targets `target_type` and reports `error_code` for every failure.
     pub fn of(target_type: &str, error_code: &str) -> Self {
         Self {
-            target_type: target_type.to_string(),
+            target_types: vec![target_type.to_string()],
             target_sub_types: None,
             field_path: false,
             same_system: false,

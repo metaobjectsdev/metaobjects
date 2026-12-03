@@ -116,22 +116,33 @@ public final class SymbolTable {
         try {
             References.ownerCandidateKeys(References.splitChildTail(reference).owner(), referrerPkg);
         } catch (References.OverDropException e) {
-            return new ReferenceMatch(null, null, true);
+            return new ReferenceMatch(null, null, null, true);
         }
         // A `fieldPath` target is top-level: the referrer's containers are not searched.
         MetaData from = facet.fieldPath() ? null : referrer;
-        List<MetaData> path = find(from, reference, facet.targetType(), referrerPkg);
-        if (path != null) return new ReferenceMatch(path, null, false);
+        Found found = find(from, reference, facet.targetTypes(), referrerPkg);
+        if (found != null && found.ambiguous != null) return new ReferenceMatch(null, null, found.ambiguous, false);
+        if (found != null) return new ReferenceMatch(found.path, null, null, false);
         // Rule 6: the untyped lookup, along the same order, only picks the error code.
-        List<MetaData> wrongKind = find(from, reference, null, referrerPkg);
-        return wrongKind != null
-                ? new ReferenceMatch(null, wrongKind.get(wrongKind.size() - 1), false)
+        Found wrongKind = find(from, reference, null, referrerPkg);
+        return wrongKind != null && wrongKind.path != null
+                ? new ReferenceMatch(null, wrongKind.path.get(wrongKind.path.size() - 1), null, false)
                 : ReferenceMatch.NONE;
     }
 
+    /** What {@link #find} found: a path, or the nodes of two or more listed types sharing the name
+     *  at the step that finds it (rule 1: the value is ambiguous). Exactly one is non-null. */
+    private record Found(List<MetaData> path, List<MetaData> ambiguous) {
+        static Found ofPath(List<MetaData> path) {
+            return new Found(path, null);
+        }
+    }
+
     /** The path, top-level owner first, to the node {@code reference} names whose final segment is
-     *  of {@code type} (any type when null). With no {@code referrer}, no container is searched. */
-    private List<MetaData> find(MetaData referrer, String reference, String type, String referrerPkg) {
+     *  of one of {@code types} (any type when null), or the nodes of two or more of {@code types}
+     *  that share the name at the step that finds it. With no {@code referrer}, no container is
+     *  searched. */
+    private Found find(MetaData referrer, String reference, List<String> types, String referrerPkg) {
         References.Split split = References.splitChildTail(reference);
         String owner = split.owner();
         String tail = split.tail();
@@ -140,16 +151,20 @@ public final class SymbolTable {
             // referrer, nearest first, up to and including its top-level node.
             if (referrer != null && !owner.contains(MetaData.PKG_SEPARATOR)) {
                 for (MetaData c = referrer.getParent(); c != null && c != root; c = c.getParent()) {
-                    MetaData hit = childNamed(c, owner, type);
-                    if (hit != null) {
+                    List<MetaData> hits = childNamed(c, owner, types);
+                    if (hits.size() > 1) return new Found(null, hits);
+                    if (hits.size() == 1) {
                         List<MetaData> path = containersTo(c);
-                        path.add(hit);
-                        return path;
+                        path.add(hits.get(0));
+                        return Found.ofPath(path);
                     }
                 }
             }
-            MetaData top = type != null ? resolve(type, owner, referrerPkg) : first(topLevelNamed(owner, referrerPkg));
-            return top != null ? new ArrayList<>(List.of(top)) : null;
+            if (types == null) {
+                MetaData top = first(topLevelNamed(owner, referrerPkg));
+                return top != null ? Found.ofPath(new ArrayList<>(List.of(top))) : null;
+            }
+            return resolveTyped(types, owner, referrerPkg);
         }
         // Rule 3: `Owner.child[.grand]` — the owner by its form, then each segment by name.
         String[] segments = tail.substring(1).split("\\.", -1);
@@ -168,10 +183,33 @@ public final class SymbolTable {
             walked.add(named.get(0));
         }
         // Rule 1: the final segment is typed.
-        MetaData last = childNamed(walked.get(walked.size() - 1), segments[segments.length - 1], type);
-        if (last == null) return null;
-        walked.add(last);
-        return walked;
+        List<MetaData> lasts = childNamed(walked.get(walked.size() - 1), segments[segments.length - 1], types);
+        if (lasts.isEmpty()) return null;
+        if (lasts.size() > 1) return new Found(null, lasts);
+        walked.add(lasts.get(0));
+        return Found.ofPath(walked);
+    }
+
+    /** A top-level node of one of {@code types} by ADR-0059 R2 form: the first candidate key that
+     *  holds any, ambiguous when it holds nodes of two of them. */
+    private Found resolveTyped(List<String> types, String ref, String referrerPkg) {
+        List<String> keys;
+        try {
+            keys = References.ownerCandidateKeys(ref, referrerPkg);
+        } catch (References.OverDropException e) {
+            return null;
+        }
+        for (String key : keys) {
+            List<MetaData> hits = new ArrayList<>();
+            for (String t : types) {
+                Map<String, MetaData> bucket = byType.get(t);
+                MetaData hit = bucket == null ? null : bucket.get(key);
+                if (hit != null) hits.add(hit);
+            }
+            if (hits.size() == 1) return Found.ofPath(hits);
+            if (hits.size() > 1) return new Found(null, hits);
+        }
+        return null;
     }
 
     private static MetaData first(List<MetaData> nodes) {
@@ -200,15 +238,24 @@ public final class SymbolTable {
         return List.of();
     }
 
-    /** The first child of {@code parent} named {@code name}, of {@code type} when given. */
-    private MetaData childNamed(MetaData parent, String name, String type) {
+    /** The first child of {@code parent} named {@code name}, of one of {@code types} when given (as
+     *  a one-element list), or the children of two or more of {@code types} sharing the name.
+     *  Empty when none. */
+    private List<MetaData> childNamed(MetaData parent, String name, List<String> types) {
         List<MetaData> named = childIndex(parent).get(name);
-        if (named == null) return null;
-        if (type == null) return named.get(0);
-        for (MetaData c : named) {
-            if (type.equals(c.getType())) return c;
+        if (named == null) return List.of();
+        if (types == null) return List.of(named.get(0));
+        // Names are unique per type within one parent, so each listed type has at most one.
+        List<MetaData> hits = new ArrayList<>();
+        for (String t : types) {
+            for (MetaData c : named) {
+                if (t.equals(c.getType())) {
+                    hits.add(c);
+                    break;
+                }
+            }
         }
-        return null;
+        return hits;
     }
 
     private Map<String, List<MetaData>> childIndex(MetaData parent) {

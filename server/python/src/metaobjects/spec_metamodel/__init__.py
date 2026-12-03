@@ -131,8 +131,21 @@ def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceF
         fail(f'only a string attr may be a reference (this one is "{value_type}")')
 
     target_type = r.get("targetType")
-    if not isinstance(target_type, str) or target_type == "" or target_type == _WILDCARD:
-        fail('targetType must name one type, never "*"')
+    def is_type_name(t: object) -> bool:
+        return isinstance(t, str) and t != "" and t != _WILDCARD
+
+    target_types: str | tuple[str, ...]
+    if is_type_name(target_type):
+        target_types = str(target_type)
+    elif (
+        isinstance(target_type, list)
+        and len(target_type) >= 2
+        and all(is_type_name(t) for t in target_type)
+        and len(set(target_type)) == len(target_type)
+    ):
+        target_types = tuple(target_type)
+    else:
+        fail('targetType must name one type, or list two or more distinct types, never "*"')
 
     target_sub_types: tuple[str, ...] | None = None
     if "targetSubTypes" in r:
@@ -172,7 +185,7 @@ def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceF
     if (same_system is True) != (wrong_system_code is not None):
         fail("wrongSystemCode is present exactly when sameSystem is true")
     return ReferenceFacet(
-        target_type=str(target_type),
+        target_type=target_types,
         target_sub_types=target_sub_types,
         field_path=field_path is True,
         same_system=same_system is True,
