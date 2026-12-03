@@ -94,7 +94,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metaobjects"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "indexmap",
  "saphyr",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "metaobjects-cli"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "metaobjects",
  "metaobjects-codegen",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "metaobjects-codegen"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "indexmap",
  "metaobjects",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "metaobjects-render"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "indexmap",
  "serde",

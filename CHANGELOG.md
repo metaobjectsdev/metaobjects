@@ -10,6 +10,61 @@ here.**
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-02
+
+_npm `1.3.1` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+
+- **Spec: ADR-0070 records the 1.4.0 design for systems, estates and APIs, and the provider
+  definition format gains a reference facet.** ADR-0070 records the seventeen accepted calls
+  (one `system.software` kind with an owner, organizations, locations, `environment.stage`,
+  deployment and provision nodes with no platform, product or size, grants that stay inside
+  their system, the eventing and batch API vocabulary, and core versus pack placement), and
+  GOVERNANCE.md records the exception for promoting the systems vocabulary into core.
+  `spec/metamodel-definitions.md` specifies the `ref` facet a reference attribute carries
+  (`targetType`, `targetSubTypes`, `fieldPath`, `sameSystem`, `errorCode`, `wrongSystemCode`)
+  and the kind-typed `Parent.child` lookup, and `spec/metamodel-definition.schema.json` is the
+  format's JSON Schema, which every core definition file validates against unchanged.
+  Specification only: no port reads the facet yet, and `metamodelVersion` does not move.
+
+- **Every public name a release removes is in its upgrade list, and a candidate carries that
+  list.** In 1.3.0 five estates followed the CHANGELOG and hit removed names it did not give, and
+  one read a stale copy because the candidate's packages carried none. A new check,
+  `scripts/check-export-surface.mjs`, lists each port's public names (TypeScript package entries,
+  Python modules, Java and Kotlin classes and their public and protected members, C# types and
+  members), compares them with what the last release published (`scripts/export-surface/baseline/`,
+  recorded from the registries by `scripts/export-surface/record-published.mjs`), and fails until
+  every removed one is named in the "Upgrading from" list or a fragment's `Upgrading:` paragraph.
+  It runs in each port's lane of `scripts/ci-local.sh` and before a pre-release candidate
+  publishes anything; its first run, against 1.2.3, added 31 missing names to the 1.3.0 upgrade
+  list. Every package of a candidate now carries `CHANGELOG.md`: the unreleased sections and a
+  link to the released history. It is in each npm package, at each NuGet package's root, in the
+  PyPI sdist and the wheel (`metaobjects/CHANGELOG.md`), in each Maven jar
+  (`META-INF/CHANGELOG.md`) and in each Cargo crate.
+
+- **C#, Java and Kotlin: `gen` and `verify` refuse generated output that does not parse.** As the
+  TypeScript and Python ports already do, every emitted `.cs`, `.java` and `.kt` file is parsed
+  (Roslyn's `CSharpSyntaxTree.ParseText`, the JDK's `javac` parser, the Kotlin compiler's PSI
+  parser; no compilation and no classpath) before it is written or compared, and a file that does
+  not parse fails the run with `ERR_GEN_SYNTAX`, naming the file, the generator and the first
+  error's line and column. In C# nothing from the run is written; in Java and Kotlin the broken
+  file is not written and the run fails before the hash manifest is. Valid output is unchanged.
+  `MetaObjects.Codegen` (and so the `dotnet meta` tool) now depends on `Microsoft.CodeAnalysis.CSharp`,
+  and `metaobjects-codegen-kotlin` on `kotlin-compiler-embeddable`. On a bare JRE, which has no Java
+  parser, `gen` and `verify` fail with `ERR_GEN_SYNTAX` naming the missing JDK: run the build on a
+  JDK.
+
+- **TypeScript: a settings file for platform, product, size and secret store (ADR-0070, calls 5
+  and 13).** `.metaobjects/settings.json` sits beside `config.json`, and only TypeScript reads
+  it, so no port's config reader changes. It carries `targets`, `platforms`,
+  `resourceDefaults` (keyed by platform, then resource kind), `purposes`, `environments` and
+  `secrets.stores`, and may `extends` a shared estate file (a relative path or a package),
+  merged key by key with the nearer file winning. `@metaobjectsdev/sdk` adds `loadSettings` and
+  a resolver (`resolveTarget`, `resolveResource`, `resolveApp`, `resolveGeneratedStore`,
+  `resolveAdoptedStore`) that answers which target, product, size and store a node gets and
+  which layer and file each value came from. Experimental; no generator reads it yet, and a
+  project with no settings file sees no change. `metamodelVersion` does not move.
+  See `docs/features/settings.md`.
+
 - **`meta verify --uuid-values` lists the stored uuids that 1.3.0's write check refuses.** It is
   a read-only check to run before upgrading. With `--db <url>` (SQLite, libSQL or Postgres), or with
   `--dialect d1 [--d1 <binding>] [--remote]`, it reads every place the model types `field.uuid`, in

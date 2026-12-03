@@ -1,6 +1,6 @@
 {
   "name": "@metaobjectsdev/docs-site",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "HTML documentation-site generator for metaobjects models — the model explorer (what the software does, model map, requirement pages, matrix, trace, gaps). Powers the `docs-site` generator (`docsSiteFile()`).",
   "type": "module",
   "main": "./dist/index.js",
