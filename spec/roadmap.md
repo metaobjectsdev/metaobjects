@@ -495,7 +495,7 @@ adjudication record it was, not as pending work.
   "4 complete pillars" is a GA marketing bar, else 1.1.
 - **Reference-app coordination (wizardsofodd).** A live adopter reference —
   [wizardsofodd.com](https://wizardsofodd.com), source at
-  [Draagon/wizardsofodd](https://github.com/Draagon/wizardsofodd) — is public: one metadata spine
+  [metaobjectsdev/wizardsofodd](https://github.com/metaobjectsdev/wizardsofodd) — is public: one metadata spine
   drives its Cloudflare D1 schema, API types, LLM prompts, and SSE protocol, drift-gated in CI. As
   part of the 1.0 launch: (1) **bump the reference to the 1.0 packages via a public, drift-gated PR**
   — a green gate publicly demonstrates upgrade safety (the Dependabot `@metaobjectsdev/*` group PR
