@@ -266,7 +266,7 @@ export function defineProviderFromData(
       if (isAttrChild(child)) {
         attributes.push(toAttrSchema(data.provider, key, child));
       } else {
-        childRules.push(toChildRule(child));
+        childRules.push(toChildRule(data.provider, key, child));
       }
     }
     lowered.set(key, { attributes, childRules });
@@ -354,7 +354,7 @@ function applyExtends(registry: TypeRegistry, data: ProviderDefinition): void {
       if (isAttrChild(child)) {
         attributes.push(toAttrSchema(data.provider, ext.type, child));
       } else {
-        childRules.push(toChildRule(child));
+        childRules.push(toChildRule(data.provider, ext.type, child));
       }
     }
     for (const subType of resolveExtendSubTypes(registry, ext)) {
@@ -562,7 +562,13 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
 }
 
 /** A structural (`type !== "attr"`) child entry IS a `ChildRule`. */
-function toChildRule(child: ChildDef): ChildRule {
+function toChildRule(provider: string, typeKey: string, child: ChildDef): ChildRule {
+  if (child.ref !== undefined) {
+    throw new Error(
+      `defineProviderFromData(${provider}): child "${child.name}" on "${typeKey}" has an invalid reference facet: ` +
+        `only an attr may be a reference.`,
+    );
+  }
   return {
     childType: child.type,
     // A structural child always supplies a subType; default to the `"*"`

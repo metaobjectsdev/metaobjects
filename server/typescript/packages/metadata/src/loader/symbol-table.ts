@@ -112,12 +112,13 @@ export class SymbolTableImpl implements SymbolTable {
           if (hit !== undefined) return hit;
         }
       }
-      return this.topLevel(owner, type, referrerPkg);
+      return type !== undefined ? this.resolve(type, owner, referrerPkg) : this.topLevelNamed(owner, referrerPkg)[0];
     }
     // Rule 3: `Owner.child[.grand]` — the owner by its form, then each segment by name.
     const path = tail.slice(CHILD_REF_SEPARATOR.length).split(CHILD_REF_SEPARATOR);
     if (path.some((p) => p === "")) return undefined;
-    let current = this.topLevel(owner, undefined, referrerPkg);
+    const owners = this.topLevelNamed(owner, referrerPkg);
+    let current = owners.length === 1 ? owners[0] : undefined;
     // Rule 2: an intermediate segment matches a child by name, of any type; two
     // children sharing the name make the step ambiguous.
     for (let i = 0; current !== undefined && i < path.length - 1; i++) {
@@ -129,22 +130,20 @@ export class SymbolTableImpl implements SymbolTable {
     return this.childNamed(current, path[path.length - 1]!, type);
   }
 
-  /** A top-level node by ADR-0059 R2 form: of `type`, or — untyped — the one node
-   *  under the first key that has any (two of different types are ambiguous). */
-  private topLevel(owner: string, type: string | undefined, referrerPkg: string): MetaData | undefined {
-    if (type !== undefined) return this.resolve(type, owner, referrerPkg);
+  /** The top-level nodes of any type under the first key, by ADR-0059 R2 form, that has any. */
+  private topLevelNamed(owner: string, referrerPkg: string): readonly MetaData[] {
     let keys: readonly string[];
     try {
       keys = ownerCandidateKeys(owner, referrerPkg);
     } catch (e) {
-      if (e instanceof RefOverDropError) return undefined;
+      if (e instanceof RefOverDropError) return [];
       throw e;
     }
     for (const key of keys) {
       const hits = this.byKey.get(key);
-      if (hits !== undefined) return hits.length === 1 ? hits[0] : undefined;
+      if (hits !== undefined) return hits;
     }
-    return undefined;
+    return [];
   }
 
   /** The first child of `parent` named `name`, of `type` when given. */

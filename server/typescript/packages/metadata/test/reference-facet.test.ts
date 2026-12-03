@@ -197,6 +197,16 @@ describe("reference facet — the spec reader", () => {
     expect(refuse({ targetType: "role", errorCode: "bad" })).toThrow(/loader code/);
     expect(refuse({ targetType: "role", targetSubType: "rdb" })).toThrow(/unknown key "targetSubType"/);
   });
+
+  it("refuses a facet on a structural child", () => {
+    const child: ChildDef = { ...any("role"), ref: { targetType: "role" } };
+    expect(() =>
+      defineProviderFromData(
+        { provider: "bad", types: [{ type: "widget", subType: "x", description: "x", children: [child] }] },
+        { "widget.x": (typeId, name) => new SystemTestNode(typeId, name) },
+      ),
+    ).toThrow(/only an attr may be a reference/);
+  });
 });
 
 describe("reference facet — the loader", () => {
@@ -235,6 +245,13 @@ describe("reference facet — the loader", () => {
   it("unresolved: normative case b", async () => {
     const { errors } = await load(MODEL(`          - app.service: { name: worker, runsAs: nobody }`));
     expect(codes(errors)).toEqual(["ERR_REF_UNRESOLVED"]);
+  });
+
+  it("wrong kind: two top-level nodes of other types share the name", async () => {
+    const outside = `    - system.software: { name: Shared }
+    - deployment.test: { name: Shared }`;
+    const { errors } = await load(MODEL(`          - app.service: { name: worker, runsAs: Shared }`, outside));
+    expect(codes(errors)).toEqual(["ERR_REF_WRONG_KIND"]);
   });
 
   it("wrong subtype: a grant.rdb naming a resource.queue", async () => {
