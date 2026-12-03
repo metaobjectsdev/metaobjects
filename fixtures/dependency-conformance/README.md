@@ -301,8 +301,9 @@ package are `ERR_DEPENDENCY_UNRESOLVED`; a `dir` that exists but holds no `metao
   the ledger (`server/rust/metaobjects/tests/dependency_conformance.rs`). `inScope` is Python's
   formula. The port has no requirement gate and no requirement-tests generator yet, so the
   ledger is asserted through the scan they will read (`dependencies::requirement_ledger`), not
-  through a requirement-tests walk. Not the check arm yet (`cargo meta verify --deps` exits 2),
-  and not the transport arm: Rust never syncs.
+  through a requirement-tests walk. Also the check arm, all 11 cases, through
+  `dependency_check::check_dependencies` (`cargo meta verify --deps`, `path` transport only).
+  Not the transport arm: Rust never syncs.
 
 ## Reference implementation
 

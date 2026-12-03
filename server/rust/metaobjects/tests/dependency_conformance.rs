@@ -4,7 +4,8 @@
 //! loads to the same imported, selected and migrate-governed sets, the same load error and
 //! the same requirement ledger.
 //!
-//! The check arm (`expectCheck`, `verify --deps`) is not run here. Python, Java and C#
+//! The check arm (`expectCheck`, `cargo meta verify --deps`) runs the same cases through
+//! `check_dependencies`: one status per declared dependency. Python, Java and C#
 //! also assert the ledger through a requirement-tests generator's identities; this port
 //! has none, so it asserts the ledger's scan alone.
 
@@ -13,7 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use metaobjects::collection::{Collection, resolve_collection};
-use metaobjects::dependencies::{refuse_unowned_packages, requirement_ledger};
+use metaobjects::config::load_config;
+use metaobjects::dependencies::{read_lock, refuse_unowned_packages, requirement_ledger};
+use metaobjects::dependency_check::check_dependencies;
 use metaobjects::loader::{LoadResult, Loader};
 use metaobjects::naming::NamingRegistry;
 use metaobjects::parser::TYPE_OBJECT;
@@ -301,6 +304,71 @@ fn every_resolution_case_resolves_and_loads_as_in_every_port() {
         .iter()
         .filter_map(|case| {
             run_case(case)
+                .err()
+                .map(|e| format!("{}: {e}", case["name"].as_str().unwrap()))
+        })
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases diverged:\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
+}
+
+/// Run one check-arm case; `Err` describes how it diverged.
+fn run_check_case(case: &Value) -> Result<(), String> {
+    let scratch = Scratch::new();
+    let from = materialize(&scratch.0, case);
+    let config = load_config(&from.join(".metaobjects"), &NamingRegistry::builtin())
+        .map_err(|e| format!("the config did not load: {} {}", e.code, e.message))?;
+    let lock =
+        read_lock(&from).map_err(|e| format!("the lock did not read: {} {}", e.code, e.message))?;
+    let results = check_dependencies(&from, &config.config.dependencies, lock.as_ref());
+    let actual: BTreeMap<String, String> = results
+        .iter()
+        .map(|r| (r.name.clone(), r.status.as_str().to_string()))
+        .collect();
+    let expected: BTreeMap<String, String> = case["expectCheck"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+        .collect();
+    if actual != expected || results.len() != expected.len() {
+        return Err(format!("check {actual:?} != expected {expected:?}"));
+    }
+    // An unresolved result says why; a current or drifted one does not.
+    for r in &results {
+        if r.detail.is_some() != (r.status.as_str() == "unresolved") {
+            return Err(format!(
+                "{}: detail {:?} beside {}",
+                r.name,
+                r.detail,
+                r.status.as_str()
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn every_check_case_reports_each_dependency_as_in_every_port() {
+    let text = std::fs::read_to_string(corpus_dir().join("cases.json")).unwrap();
+    let corpus: Value = serde_json::from_str(&text).unwrap();
+    let cases: Vec<&Value> = corpus["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c.get("expectCheck").is_some())
+        .collect();
+    // The check arm has 11 cases: a silently shrunk corpus is a failed gate, not a pass.
+    assert_eq!(cases.len(), 11, "the check arm's case count");
+    let failures: Vec<String> = cases
+        .iter()
+        .filter_map(|case| {
+            run_check_case(case)
                 .err()
                 .map(|e| format!("{}: {e}", case["name"].as_str().unwrap()))
         })

@@ -993,14 +993,13 @@ gate_rust_example() {
       cargo test --locked -q --manifest-path examples/rust-service/Cargo.toml
 }
 # The crates are publishable (ADR-0065 Amendment 3), so a change that would make `cargo publish`
-# refuse them fails here, not on the day somebody publishes: package all three, build each
+# refuse them fails here, not on the day somebody publishes: package all four, build each
 # from its packaged copy, and stop short of uploading. --allow-dirty because this checks the
 # packaging, not the working tree; nothing is uploaded, ever, by this gate. Stale unpacked
-# copies of our own crates are cleared first: cargo reuses them for the same version and would
-# verify against old source (scripts/rust-clear-stale-publish-sources.sh says how).
+# copies and stale builds of our own crates are cleared first: cargo reuses both for the same
+# version and would verify against old source (scripts/rust-publish-dry-run.sh says how).
 gate_rust_publish_dry_run() {
-  "$ROOT/scripts/rust-clear-stale-publish-sources.sh" "$PWD" \
-    && cargo publish --dry-run --workspace --locked --allow-dirty
+  "$ROOT/scripts/rust-publish-dry-run.sh" "$PWD"
 }
 # Load time per phase and per validation pass on the 20x fitness model. Record only:
 # it prints a table and never fails on a number, so a slowdown is read in the log and
