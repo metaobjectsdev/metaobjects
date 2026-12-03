@@ -5,10 +5,7 @@
 //! only by a release number, so a locally built engine with different content never reuses
 //! a key a different build stored. For Rust the built code is a function of these sources.
 
-#[path = "src/sha256.rs"]
-#[allow(dead_code)]
-mod sha256;
-
+use metaobjects::sha256;
 use std::path::{Path, PathBuf};
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {

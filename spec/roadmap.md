@@ -415,7 +415,8 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
   snapshot + `.metaobjects/deps.lock.json`, and TypeScript's and Python's collection
   resolvers — the two ports that consume dependencies in Phase 1a — load the
   snapshot at every rung of their own source ladder (Java and Kotlin followed in
-  Phase 2 slice S3; C# in slice S6). Imported metadata is load-only by default —
+  Phase 2 slice S3; C# in slice S6; Rust's loader since, without the upstream check
+  yet). Imported metadata is load-only by default —
   excluded from codegen, schema, and the requirements ledger unless the consumer's
   own `scope.include` / `migrate.scope` names the package — with a loud refusal
   (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) rather than a silent drop when a consumer
@@ -423,12 +424,11 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
   across the boundary is expected and documented. **Superseded from the v2 design**
   (§11.3): per-dependency `mode: reference | own`, the usage-aware breaking-change
   classifier + `--accept-breaking`, and node-level (rather than package-level)
-  ownership. **Still deferred** (§11.4): the `npm`/`python`/`maven`/`nuget`
-  transports, a local co-development override, `packageBindings` (cross-boundary
-  codegen imports), a runtime `ObjectManager` scope predicate, and Java/Kotlin/C# as
-  consumers or publishers (Phase 2). Design: `docs/superpowers/specs/2026-09-11-fr-023-metadata-dependencies-design.md`
+  ownership. **Still deferred:** the list is in
+  [`metadata-dependencies.md`](../docs/features/metadata-dependencies.md#deferred).
+  Design: `docs/superpowers/specs/2026-09-11-fr-023-metadata-dependencies-design.md`
   (supersedes the 2026-06-11 sketch). Docs: `docs/features/metadata-dependencies.md`.
-  Corpus: `fixtures/dependency-conformance/` (23 cases, TS + Python).
+  Corpus: `fixtures/dependency-conformance/` (per-port arms: `docs/CONFORMANCE.md`).
 
 - **FR-026 — Forms completeness: edit forms, view-render parity, validator wiring (TS web client).** Builds on what ships today — create forms (`@emitForm` → `formFile` → `useEntityForm` + Zod `InsertSchema`), field display via `view.*` cell renderers (~10 of 13 subtypes), and client form rules (`required`/`length`/`regex`). **Edit forms shipped in `0.19.2` (#227)** — the generated `<Entity>Form` switches its resolver from `InsertSchema` to `UpdateSchema` when `defaultValues` are present, so the one form is both create and edit (previously it validated every submit against `InsertSchema`, whose optionals reject `null`, which blocked editing any row holding a NULL optional column). **View-kind form-control dispatch shipped in `0.18.0`** (enum→`<select>`, `view.textarea`, `view.checkbox`, `view.radio`, plus `@formExclude` registered cross-port) and **`view.image` in `0.19.0`**. Gaps remaining, all **1.1**: (1) **view-render parity** — register `datetime` as a `view.*` subtype (its renderer exists but no metadata path selects it) and add renderers for `hotlink` / `month`; (2) **validator wiring** — `validator.numeric` / `validator.array` are emitted to Zod but NOT to the client form rules (only field attrs are); (3) **view attrs** — `@locale` and the `ui-web` provider's presentation attrs are schema'd; `@placeholder` / `@helpText` / `@step` / `@pattern` are currently ad-hoc; (4) optional `layout.form` (field grouping / sections / conditional visibility). TS-web-only by architecture (the browser is the TS-native UI surface). **Supersedes the Future "Forms codegen revival" note.** Status map from the 2026-06-13 audit, corrected 2026-08-05.
 

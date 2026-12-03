@@ -478,7 +478,7 @@ fn malformed_json_is_a_coded_error() {
 // --- collection, discovery, walk ----------------------------------------------
 
 #[test]
-fn collection_carries_the_declared_settings_and_unresolved_dependencies() {
+fn collection_carries_the_declared_settings() {
     let s = Scratch::new();
     s.write("model/meta.a.json", "{}");
     s.config(&json!({
@@ -486,7 +486,7 @@ fn collection_carries_the_declared_settings_and_unresolved_dependencies() {
         "naming": {"columns": "literal"}, "wire": {"decimals": "string"},
         "api": {"unknownFields": "drop"}, "enums": {"maxLength": 16},
         "migrate": {"conventions": "efcore", "checks": {"skipRedundant": true}, "foreignKeyIndexes": true, "scope": ["a::**"]},
-        "verify": {"handEdits": "fail"}, "dependencies": [{"name": "d", "path": "../d"}], "foo": 1
+        "verify": {"handEdits": "fail"}, "foo": 1
     }));
     let c = resolve_collection(&s.0, Some(&s.0), &NamingRegistry::builtin()).unwrap();
     assert_eq!(c.physical_naming.columns, "literal");
@@ -497,9 +497,23 @@ fn collection_carries_the_declared_settings_and_unresolved_dependencies() {
     assert!(c.skip_redundant_checks && c.foreign_key_indexes);
     assert_eq!(c.hand_edits, Some(HandEditsPolicy::Fail));
     assert_eq!(c.migrate_scope.as_deref(), Some(&["a::**".to_string()][..]));
-    assert_eq!(c.dependencies.len(), 1);
+    assert!(c.dependencies.is_empty() && c.resolved_dependencies.is_empty());
     assert_eq!(c.warnings.len(), 1);
     assert_eq!(c.source_roots, [s.0.join("model")]);
+}
+
+#[test]
+fn a_declared_dependency_resolves_against_its_lock() {
+    // The dependency corpus (`dependency_conformance.rs`) pins resolution; this pins that
+    // a declared dependency is no longer handed back unresolved.
+    let s = Scratch::new();
+    s.write("model/meta.a.json", "{}");
+    s.config(&json!({
+        "schema_version": 1, "sources": [{"path": "model"}],
+        "dependencies": [{"name": "d", "path": "../d"}]
+    }));
+    let e = resolve_collection(&s.0, Some(&s.0), &NamingRegistry::builtin()).unwrap_err();
+    assert_eq!(e.code, "ERR_DEPENDENCY_SNAPSHOT_STALE");
 }
 
 #[test]

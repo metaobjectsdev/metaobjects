@@ -2,19 +2,25 @@
 //! lives, ported from the TypeScript SDK's `collection.ts` and `discovery.ts`.
 //!
 //! `metaobjects/` is the DEFAULT value of `sources`, never a requirement.
-//! Dependency snapshots are not resolved here: a config that declares
-//! `dependencies` gets them back unresolved in [`Collection::dependencies`].
+//! Declared `dependencies` resolve to their committed snapshots
+//! (`.metaobjects/deps/<name>/<artifact>`), verified against `.metaobjects/deps.lock.json`;
+//! the artifacts lead the file list, and the predicates on [`Collection`] keep what they
+//! export out of this project's own output (FR-023).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::config::{
     ApiPagination, Config, DependencySpec, EnumDefaults, HandEditsPolicy, Scope, UnknownFieldsMode,
     WireFormat, load_config,
 };
+use crate::dependencies::{
+    ResolvedDependency, explicitly_includes, package_of_resolution_key, read_lock, verify_snapshot,
+};
 use crate::errors::{ERR_COLLECTION_NOT_FOUND, ERR_UNKNOWN, ERR_UNKNOWN_LIBRARY, MetaError};
 use crate::library::{known_library_tokens, library_sources, unknown_library_tokens};
 use crate::naming::{NamingRegistry, PhysicalNaming};
+use crate::scope::{CompiledScope, compile_scope, matches_scope};
 use crate::source::ErrorSource;
 use crate::sources::{
     CONFIG_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR, ResolvedSource, SourceSpec,
@@ -33,10 +39,12 @@ pub struct Collection {
     /// Directory whose config declared this collection (or the resolved start
     /// directory, when nothing was discovered and the default applies).
     pub config_dir: PathBuf,
-    /// Canonically ordered absolute metadata file paths. With dependencies
-    /// unresolved this equals [`Collection::own_files`].
+    /// Absolute metadata file paths: the dependency artifacts in dependency-NAME order,
+    /// then the project's own files in canonical order. Equals [`Collection::own_files`]
+    /// when nothing is imported.
     pub files: Vec<PathBuf>,
-    /// Same set, carrying the contributing spec.
+    /// The project's own files, carrying the contributing spec (a dependency artifact is
+    /// not one of its sources).
     pub sources: Vec<ResolvedSource>,
     /// The distinct roots the declared specs resolve to, in canonical order.
     pub source_roots: Vec<PathBuf>,
@@ -45,8 +53,19 @@ pub struct Collection {
     /// The loader ids ([`Collection::read_sources`]) of the REFERENCE files: those only
     /// `{ "path": …, "reference": true }` sources reach. Empty when none is declared.
     pub reference_ids: BTreeSet<String>,
-    /// Declared dependencies, validated but NOT resolved against any snapshot.
+    /// Declared dependencies, as the config names them.
     pub dependencies: Vec<DependencySpec>,
+    /// The declared dependencies resolved to their verified snapshots, in dependency-NAME
+    /// order. Empty for a project that declares none.
+    pub resolved_dependencies: Vec<ResolvedDependency>,
+    /// The loader id of each dependency artifact (`dep:<name>/<artifact>`), keyed by its
+    /// path in [`Collection::files`]. A file absent here loads under its absolute path.
+    pub file_ids: BTreeMap<PathBuf, String>,
+    /// THE exclusion key: every package a dependency exports.
+    pub imported_packages: BTreeSet<String>,
+    /// Every node a dependency exports: read only to tell an overlay of an imported node
+    /// from a new declaration in its package. Not the exclusion key.
+    pub imported_nodes: BTreeSet<String>,
     /// The shipped-library selection as authored.
     pub libraries: Vec<String>,
     pub physical_naming: PhysicalNaming,
@@ -68,6 +87,8 @@ pub struct Collection {
     pub migrate_scope: Option<Vec<String>>,
     /// `requirements.inherit` patterns.
     pub requirements_inherit: Option<Vec<String>>,
+    /// `migrate.scope`, compiled.
+    compiled_migrate_scope: Option<CompiledScope>,
     /// The whole parsed config; the default config when none was found.
     pub config: Config,
     /// Warnings reading the config produced (unknown top-level keys).
@@ -83,7 +104,11 @@ impl Collection {
         let mut out = library_sources(&self.libraries);
         let mut errors = Vec::new();
         for file in &self.files {
-            let id = file.to_string_lossy().into_owned();
+            let id = self
+                .file_ids
+                .get(file)
+                .cloned()
+                .unwrap_or_else(|| file.to_string_lossy().into_owned());
             match std::fs::read_to_string(file) {
                 Ok(text) => out.push((id, text)),
                 Err(e) => errors.push(MetaError::at(
@@ -94,6 +119,46 @@ impl Collection {
             }
         }
         (out, errors)
+    }
+
+    /// Is `fqn` in a package one of this project's dependencies exports?
+    pub fn imported(&self, fqn: &str) -> bool {
+        self.imported_packages
+            .contains(package_of_resolution_key(fqn))
+    }
+
+    /// The codegen selection: an imported node is not this project's to generate unless
+    /// `scope.include` NAMES its package (a wildcard reaches it and names nothing). As in
+    /// Python, Java and C#, `scope` is not applied to the project's own nodes.
+    pub fn in_scope(&self, fqn: &str) -> bool {
+        let pkg = package_of_resolution_key(fqn);
+        !self.imported_packages.contains(pkg)
+            || explicitly_includes(self.scope.as_ref().and_then(|s| s.include.as_deref()), pkg)
+    }
+
+    /// Is the requirement at `fqn` (`<package>::<dotted path>`) part of this project's
+    /// ledger? Its own always are; a dependency's only when `requirements.inherit` names
+    /// the dependency's package.
+    pub fn in_ledger(&self, fqn: &str) -> bool {
+        let pkg = package_of_resolution_key(fqn);
+        !self.imported_packages.contains(pkg)
+            || explicitly_includes(self.requirements_inherit.as_deref(), pkg)
+    }
+
+    /// Does `meta migrate` govern `fqn`? `migrate.scope` when declared, and an imported
+    /// node only when `migrate.scope` names its package. With no `migrate.scope` and no
+    /// dependency it admits everything.
+    pub fn in_migrate_scope(&self, fqn: &str) -> bool {
+        if self
+            .compiled_migrate_scope
+            .as_ref()
+            .is_some_and(|s| !matches_scope(fqn, s))
+        {
+            return false;
+        }
+        let pkg = package_of_resolution_key(fqn);
+        !self.imported_packages.contains(pkg)
+            || explicitly_includes(self.migrate_scope.as_deref(), pkg)
     }
 }
 
@@ -282,6 +347,33 @@ pub fn resolve_collection(
         }
     }
 
+    // The snapshot resolves before the predicates, which close over it. With no lock and no
+    // declared dependency it resolves to nothing.
+    let lock = read_lock(&config_dir)?;
+    let resolved_dependencies = verify_snapshot(&config_dir, &config.dependencies, lock.as_ref())?;
+    let imported_packages: BTreeSet<String> = resolved_dependencies
+        .iter()
+        .flat_map(|d| d.packages.iter().cloned())
+        .collect();
+    let imported_nodes: BTreeSet<String> = resolved_dependencies
+        .iter()
+        .flat_map(|d| d.nodes.iter().cloned())
+        .collect();
+    let file_ids: BTreeMap<PathBuf, String> = resolved_dependencies
+        .iter()
+        .map(|d| (d.artifact_path.clone(), d.source_id.clone()))
+        .collect();
+    let files: Vec<PathBuf> = resolved_dependencies
+        .iter()
+        .map(|d| d.artifact_path.clone())
+        .chain(own_files.iter().cloned())
+        .collect();
+    let migrate_scope = config.migrate.as_ref().and_then(|m| m.scope.clone());
+    let compiled_migrate_scope = migrate_scope
+        .as_deref()
+        .map(|p| compile_scope(Some(p), None))
+        .transpose()?;
+
     let reference_ids: BTreeSet<String> = own_sources
         .iter()
         .filter(|s| s.reference)
@@ -292,11 +384,16 @@ pub fn resolve_collection(
     Ok(Collection {
         config_dir,
         reference_ids,
-        files: own_files.clone(),
+        files,
         own_files,
         sources: own_sources,
         source_roots,
         dependencies: config.dependencies.clone(),
+        resolved_dependencies,
+        file_ids,
+        imported_packages,
+        imported_nodes,
+        compiled_migrate_scope,
         libraries: config.libraries.clone(),
         physical_naming: config.physical_naming(),
         wire_format: config.wire_format(),
@@ -312,7 +409,7 @@ pub fn resolve_collection(
             .is_some_and(|m| m.foreign_key_indexes == Some(true)),
         hand_edits: config.hand_edits,
         scope: config.scope.clone(),
-        migrate_scope: migrate.and_then(|m| m.scope),
+        migrate_scope,
         requirements_inherit: config.requirements_inherit.clone(),
         config,
         warnings,
