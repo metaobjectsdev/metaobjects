@@ -73,8 +73,8 @@ public class ObjectField extends MetaField<Object>
                    // only when @objectRef is present (absence is
                    // ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF's job).
                    .reference(new com.metaobjects.validation.ReferenceDescriptor(
-                       MetaObject.ATTR_OBJECT_REF, MetaObject.TYPE_OBJECT,
-                       null, false, "ERR_UNRESOLVED_OBJECT_REF"));
+                       MetaObject.ATTR_OBJECT_REF, com.metaobjects.validation.ReferenceFacet.of(
+                       MetaObject.TYPE_OBJECT, "ERR_UNRESOLVED_OBJECT_REF")));
             });
 
             log.debug("Registered ObjectField type with unified registry");

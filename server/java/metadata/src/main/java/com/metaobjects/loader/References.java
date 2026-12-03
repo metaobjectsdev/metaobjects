@@ -262,25 +262,99 @@ public final class References {
      * the last validation pass. A reference that does not resolve is left as written.
      */
     public static void resolveReferences(MetaRoot root) {
-        visit(root, root);
+        resolveReferences(root, null);
+    }
+
+    /**
+     * As {@link #resolveReferences(MetaRoot)}; with {@code registry}, an attribute whose
+     * requirement carries the reference facet ({@code spec/metamodel-definitions.md}) is resolved
+     * too, by the facet's typed lookup.
+     */
+    public static void resolveReferences(MetaRoot root, com.metaobjects.registry.MetaDataRegistry registry) {
+        visit(root, root, new FacetState(root, registry));
         flushCaches(root);
     }
 
-    private static void visit(MetaRoot root, MetaData node) {
+    /** The registry the facets come from and the symbol table, built on first use. */
+    private static final class FacetState {
+        private final MetaRoot root;
+        private final com.metaobjects.registry.MetaDataRegistry registry;
+        private final java.util.Map<com.metaobjects.registry.TypeDefinition,
+                java.util.Map<String, com.metaobjects.validation.ReferenceFacet>> facets = new java.util.IdentityHashMap<>();
+        private com.metaobjects.validation.SymbolTable symbols;
+
+        FacetState(MetaRoot root, com.metaobjects.registry.MetaDataRegistry registry) {
+            this.root = root;
+            this.registry = registry;
+        }
+
+        com.metaobjects.validation.SymbolTable symbols() {
+            if (symbols == null) symbols = com.metaobjects.validation.SymbolTable.build(root);
+            return symbols;
+        }
+
+        com.metaobjects.validation.ReferenceFacet facetOf(MetaData node, String attrName) {
+            if (registry == null || node.getType() == null || node.getSubType() == null) return null;
+            com.metaobjects.registry.TypeDefinition def = registry.getTypeDefinition(node.getType(), node.getSubType());
+            if (def == null) return null;
+            return facets.computeIfAbsent(def, d -> {
+                java.util.Map<String, com.metaobjects.validation.ReferenceFacet> byName = new java.util.HashMap<>();
+                for (com.metaobjects.validation.ReferenceDescriptor desc
+                        : com.metaobjects.loader.validation.RegisteredValidation.referenceAttrDescriptors(d, registry)) {
+                    byName.put(desc.attr(), desc.facet());
+                }
+                return byName;
+            }).get(attrName);
+        }
+    }
+
+    private static void visit(MetaRoot root, MetaData node, FacetState state) {
         if (node != root) {
             resolveExtends(root, node);
             String declPkg = effectivePackageOf(node);
             // ADR-0039: own — this pass rewrites the declared-here layer; an inherited attribute
             // is resolved once, on the node that declares it.
             for (MetaAttribute<?> attr : new ArrayList<>(node.getMetaAttrs(false))) {
-                if (isRefBearingAttr(node, attr.getName())) resolveAttr(root, node, attr, declPkg);
+                com.metaobjects.validation.ReferenceFacet facet = state.facetOf(node, attr.getName());
+                if (facet != null) {
+                    bindAttr(attr, facetResolver(state.symbols(), node, facet, declPkg));
+                } else if (isRefBearingAttr(node, attr.getName())) {
+                    resolveAttr(root, node, attr, declPkg);
+                }
             }
         }
         // ADR-0039: own — structural walk over the physical declaration tree.
         for (MetaData child : new ArrayList<>(node.getChildren(MetaData.class, false))) {
             if (child instanceof MetaAttribute) continue;
-            visit(root, child);
+            visit(root, child, state);
         }
+    }
+
+    /**
+     * A facet reference ({@code spec/metamodel-definitions.md}, rule 7): the target the typed
+     * lookup finds, spelled as the top-level owner it was reached through plus the child names
+     * walked. A {@code fieldPath} value keeps its field segment. A spelling that would not look up
+     * the same target again keeps the value as written.
+     */
+    private static java.util.function.Function<String, Resolved> facetResolver(
+            com.metaobjects.validation.SymbolTable symbols, MetaData node,
+            com.metaobjects.validation.ReferenceFacet facet, String declPkg) {
+        return value -> {
+            List<MetaData> path = symbols.lookup(node, value, facet, declPkg).path();
+            if (path == null || path.isEmpty()) return null;
+            MetaData target = path.get(path.size() - 1);
+            String tail;
+            if (facet.fieldPath()) {
+                tail = splitChildTail(value).tail();
+            } else {
+                StringBuilder walked = new StringBuilder();
+                for (int i = 1; i < path.size(); i++) walked.append('.').append(path.get(i).getShortName());
+                tail = walked.toString();
+            }
+            String canonical = spellRef(path.get(0), declPkg, tail);
+            MetaData again = symbols.lookup(node, canonical, facet, declPkg).target();
+            return new Resolved(target, again == target ? canonical : value);
+        };
     }
 
     private static void flushCaches(MetaData node) {
@@ -328,14 +402,19 @@ public final class References {
         return new Resolved(target, spellRef(target, !refPkg.isEmpty() ? refPkg : declPkg, s.tail()));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void resolveAttr(MetaRoot root, MetaData node, MetaAttribute attr, String declPkg) {
-        Object value = attr.getValue();
+    private static void resolveAttr(MetaRoot root, MetaData node, MetaAttribute<?> attr, String declPkg) {
         String refPkg = referrerPackage(root, node, attr.getName(), declPkg);
+        bindAttr(attr, v -> resolveOne(root, v, refPkg, declPkg));
+    }
+
+    /** Record each resolved value's target on {@code attr} and rewrite it to its canonical spelling. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void bindAttr(MetaAttribute attr, java.util.function.Function<String, Resolved> resolveValue) {
+        Object value = attr.getValue();
         if (value instanceof String) {
             String v = (String) value;
             if (v.isEmpty()) return;
-            Resolved r = resolveOne(root, v, refPkg, declPkg);
+            Resolved r = resolveValue.apply(v);
             if (r == null) return;
             attr.setResolvedTarget(r.target());
             if (!r.canonical().equals(v)) {
@@ -350,7 +429,7 @@ public final class References {
             List<Resolved> resolved = new ArrayList<>();
             boolean any = false;
             for (String v : items) {
-                Resolved r = v.isEmpty() ? null : resolveOne(root, v, refPkg, declPkg);
+                Resolved r = v.isEmpty() ? null : resolveValue.apply(v);
                 if (r != null) any = true;
                 resolved.add(r);
             }

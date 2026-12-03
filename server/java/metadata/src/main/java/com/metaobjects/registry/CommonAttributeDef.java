@@ -29,8 +29,16 @@ package com.metaobjects.registry;
  *                    universal {@code *.*} entry of the embedded {@code spec/metamodel/
  *                    documentation.json}. {@code ""} when not sourced (back-compat). The
  *                    registry-conformance manifest emits this on each common attr.
+ * @param ref         the reference facet ({@code spec/metamodel-definitions.md}) when the common
+ *                    attr is a reference; {@code null} otherwise
  */
-public record CommonAttributeDef(String name, String valueType, boolean isArray, String description) {
+public record CommonAttributeDef(String name, String valueType, boolean isArray, String description,
+                                 com.metaobjects.validation.ReferenceFacet ref) {
+
+    /** A common attr that is not a reference. */
+    public CommonAttributeDef(String name, String valueType, boolean isArray, String description) {
+        this(name, valueType, isArray, description, null);
+    }
 
     /** Back-compat constructor — no description (empty string). */
     public CommonAttributeDef(String name, String valueType, boolean isArray) {
@@ -39,6 +47,11 @@ public record CommonAttributeDef(String name, String valueType, boolean isArray,
 
     /** A copy of this def carrying the given FR-033 description. */
     public CommonAttributeDef withDescription(String description) {
-        return new CommonAttributeDef(name, valueType, isArray, description != null ? description : "");
+        return new CommonAttributeDef(name, valueType, isArray, description != null ? description : "", ref);
+    }
+
+    /** A copy of this def carrying the given reference facet. */
+    public CommonAttributeDef withRef(com.metaobjects.validation.ReferenceFacet ref) {
+        return new CommonAttributeDef(name, valueType, isArray, description, ref);
     }
 }

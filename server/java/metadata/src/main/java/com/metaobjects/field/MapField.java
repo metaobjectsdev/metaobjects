@@ -72,8 +72,8 @@ public class MapField extends MetaField<Object>
                    // package-locally (dangling target = load error). Fires only when
                    // @objectRef is present (a scalar-valued map uses @valueType instead).
                    .reference(new com.metaobjects.validation.ReferenceDescriptor(
-                       MetaObject.ATTR_OBJECT_REF, MetaObject.TYPE_OBJECT,
-                       null, false, "ERR_UNRESOLVED_OBJECT_REF"));
+                       MetaObject.ATTR_OBJECT_REF, com.metaobjects.validation.ReferenceFacet.of(
+                       MetaObject.TYPE_OBJECT, "ERR_UNRESOLVED_OBJECT_REF")));
             });
 
             log.debug("Registered MapField type with unified registry");
