@@ -203,5 +203,5 @@ Each reads the four core references from the definition files (in Rust, from its
 The two default codes are in `fixtures/conformance/ERROR-CODES.json` and its
 vendored Rust copy, and in the TypeScript, Python, Java (Kotlin shares it) and C# error-code
 catalogs. Rust lists only the codes it raises, so its reader change adds them there. The two
-worked cases become conformance fixtures in the change that first registers vocabulary using the
-facet.
+worked cases become conformance fixtures in the change that first registers new vocabulary using
+the facet (the four core references above are not new vocabulary).
