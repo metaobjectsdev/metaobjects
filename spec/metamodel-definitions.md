@@ -122,7 +122,8 @@ containers**.
 4. **Bare values look in the referrer's containers first.** A bare value (no `::`, no dot) is
    looked for among the children of each container of the referrer, nearest first, up to and
    including the referrer's top-level node. At each container only a child of `targetType`
-   counts, and the first one found is the target. When no container has one, the value resolves
+   counts (a child of any listed type, when `targetType` is a list), and the first one found is
+   the target. When no container has one, the value resolves
    as a top-level node under ADR-0042 (the referrer's package, else root). So a `grant.rdb`
    under `role.service api` under `system.software Parcels` reads `resource: db` as
    `Parcels.db`. An `object` is always top-level and no container ever holds one, so the four
