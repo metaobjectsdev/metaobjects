@@ -20,14 +20,17 @@ here.**
   flattened value object's members are read in their own columns, and a member that is itself an
   object or a map is read inside its JSON column. Which column holds which field comes from the same
   code `meta migrate` lays out its columns with, so a TPH subtype's flattened value object is read in
-  the one JSON column migrate gives it. Each place is named by its column and JSON path
+  the one JSON column migrate gives it. TPH sibling subtypes that declare different fields on one
+  column are each read, in the rows whose discriminator names a subtype declaring that field, so a
+  `field.string` sibling's values are not reported. Each place is named by its column and JSON path
   (`claims.meta $.memberId`); for each one holding values that are not canonical 8-4-4-4-12 uuids,
   such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and it exits 1 when it
   finds any. A native Postgres `uuid` or `uuid[]` column is reported as guaranteed and not read.
   Every place ends as scanned, native, missing (the table or column is not in this database) or
   unreadable (the read failed, the column type cannot hold the value, the stored text is not JSON,
-  or a value object contains itself), and the check passes only when every place was read: any
-  missing or unreadable place makes the run incomplete, names the place and its reason, and exits 1.
+  or a value object that holds a `field.uuid` contains itself), and the check passes only when
+  every place was read: any missing or unreadable place makes the run incomplete, names the place
+  and its reason, and exits 1.
   It does not read a `field.map @valueType: uuid` or an object with no `@objectRef` (the write check
   does not check either as a uuid), or views. The SQLite and D1 queries stay inside D1's limits
   (a GLOB pattern of 50 bytes, one JSON path per run of member keys). The check never writes. A

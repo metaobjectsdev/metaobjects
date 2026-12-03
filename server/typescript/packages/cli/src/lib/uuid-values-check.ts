@@ -26,8 +26,9 @@ import {
   refTarget,
   type MetaData,
   type MetaField,
+  type MetaObject,
 } from "@metaobjectsdev/metadata";
-import { storedTablesOf } from "@metaobjectsdev/migrate-ts";
+import { storedTablesOf, type StoredField } from "@metaobjectsdev/migrate-ts";
 
 /** The canonical shape the 1.3 write check accepts: 8-4-4-4-12 hex digits, either case. */
 export const CANONICAL_UUID_PATTERN = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
@@ -48,10 +49,15 @@ export interface UuidPlace {
   column: string;
   /** Empty: the column stores the uuid itself. Otherwise the walk into the column's JSON. */
   steps: UuidStep[];
-  /** `Object.field[.member…]`, as the model names it. */
-  label: string;
+  /** `Object.field[.member…]` for every field stored at this place, as the model names it. */
+  labels: string[];
   /** The table's source is `@unmanaged`: reported, never a reason to skip. */
   unmanaged: boolean;
+  /**
+   * Set when only some rows hold this place: TPH sibling subtypes that declare different fields
+   * on one column. Only rows whose discriminator column holds one of `values` are read.
+   */
+  rows?: { column: string; values: string[] };
   /** Set when the walk stopped early: a value object that contains itself. */
   truncated?: string;
 }
@@ -87,42 +93,87 @@ export type UuidScanDialect = "postgres" | "sqlite";
 export function uuidPlacesOf(root: MetaData): UuidPlace[] {
   const places: UuidPlace[] = [];
   for (const t of storedTablesOf(root)) {
-    const at = (column: string, steps: UuidStep[], label: string, truncated?: string): void => {
-      places.push({
-        ...(t.schema !== undefined ? { schema: t.schema } : {}),
-        table: t.table,
-        column,
-        steps,
-        label,
-        unmanaged: t.unmanaged,
-        ...(truncated !== undefined ? { truncated } : {}),
-      });
+    // One place per column and path; `values` is undefined when every row holds it, else the
+    // discriminator values of the subtypes whose field puts it there.
+    const found = new Map<string, { place: UuidPlace; values: Set<string> | undefined }>();
+    const visitStored = (stored: StoredField): void => {
+      const at = (steps: UuidStep[], label: string, truncated?: string): void => {
+        const key = `${stored.column}\u0000${jsonPathOf(steps) ?? ""}`;
+        const existing = found.get(key);
+        if (existing === undefined) {
+          found.set(key, {
+            place: {
+              ...(t.schema !== undefined ? { schema: t.schema } : {}),
+              table: t.table,
+              column: stored.column,
+              steps,
+              labels: [label],
+              unmanaged: t.unmanaged,
+              ...(truncated !== undefined ? { truncated } : {}),
+            },
+            values: stored.subtypes === undefined ? undefined : new Set(stored.subtypes.map((s) => s.value)),
+          });
+          return;
+        }
+        if (!existing.place.labels.includes(label)) existing.place.labels.push(label);
+        if (stored.subtypes === undefined) existing.values = undefined;
+        else for (const s of stored.subtypes) existing.values?.add(s.value);
+      };
+      const visit = (field: MetaField, steps: UuidStep[], label: string, seen: ReadonlySet<MetaData>): void => {
+        const list: UuidStep[] = field.resolvedIsArray() ? [{ kind: "elements" }] : [];
+        if (field.subType === FIELD_SUBTYPE_UUID) {
+          at([...steps, ...list], label);
+          return;
+        }
+        const vo = valueObjectOf(field);
+        if (vo === undefined) return;
+        const inner: UuidStep[] = field.subType === FIELD_SUBTYPE_OBJECT ? [...steps, ...list] : [...steps, { kind: "values" }];
+        if (seen.has(vo)) {
+          if (reachesUuid(vo, new Set([vo]))) at(inner, label, `value object ${vo.name} contains itself; read to this depth only`);
+          return;
+        }
+        const deeper = new Set([...seen, vo]);
+        for (const member of vo.fields()) {
+          visit(member, [...inner, { kind: "member", key: member.name }], `${label}.${member.name}`, deeper);
+        }
+      };
+      visit(stored.field, [], stored.label, new Set());
     };
-    const visit = (field: MetaField, column: string, steps: UuidStep[], label: string, seen: ReadonlySet<MetaData>): void => {
-      const list: UuidStep[] = field.resolvedIsArray() ? [{ kind: "elements" }] : [];
-      if (field.subType === FIELD_SUBTYPE_UUID) {
-        at(column, [...steps, ...list], label);
-        return;
+    for (const f of t.fields) visitStored(f);
+
+    // Every discriminator value that stores some field in a column.
+    const carriers = new Map<string, Set<string>>();
+    for (const f of t.fields) {
+      for (const s of f.subtypes ?? []) carriers.set(f.column, (carriers.get(f.column) ?? new Set()).add(s.value));
+    }
+    for (const { place, values } of found.values()) {
+      if (values !== undefined && t.discriminatorColumn !== undefined && values.size < (carriers.get(place.column)?.size ?? 0)) {
+        place.rows = { column: t.discriminatorColumn, values: [...values].sort() };
       }
-      const isObject = field.subType === FIELD_SUBTYPE_OBJECT;
-      if (!isObject && field.subType !== FIELD_SUBTYPE_MAP) return;
-      // ADR-0039: resolving — @objectRef may be inherited via extends.
-      const vo = refTarget(field, FIELD_ATTR_OBJECT_REF);
-      // No value object: an open JSON bag or a map of scalars holds no position typed field.uuid.
-      if (vo === undefined || !isMetaObject(vo)) return;
-      const inner: UuidStep[] = isObject ? [...steps, ...list] : [...steps, { kind: "values" }];
-      if (seen.has(vo)) {
-        at(column, inner, label, `value object ${vo.name} contains itself; read to this depth only`);
-        return;
-      }
-      const deeper = new Set([...seen, vo]);
-      for (const member of vo.fields()) {
-        visit(member, column, [...inner, { kind: "member", key: member.name }], `${label}.${member.name}`, deeper);
-      }
-    };
-    for (const f of t.fields) visit(f.field, f.column, [], f.label, new Set());
+      places.push(place);
+    }
   }
   return places;
+}
+
+/** The value object a `field.object` or `field.map` holds, or undefined for any other field. */
+function valueObjectOf(field: MetaField): MetaObject | undefined {
+  if (field.subType !== FIELD_SUBTYPE_OBJECT && field.subType !== FIELD_SUBTYPE_MAP) return undefined;
+  // ADR-0039: resolving — @objectRef may be inherited via extends.
+  const vo = refTarget(field, FIELD_ATTR_OBJECT_REF);
+  // No value object: an open JSON bag or a map of scalars holds no position typed field.uuid.
+  return vo !== undefined && isMetaObject(vo) ? vo : undefined;
+}
+
+/** Whether a `field.uuid` sits anywhere inside `vo`, at any depth. */
+function reachesUuid(vo: MetaObject, seen: Set<MetaData>): boolean {
+  return vo.fields().some((member) => {
+    if (member.subType === FIELD_SUBTYPE_UUID) return true;
+    const inner = valueObjectOf(member);
+    if (inner === undefined || seen.has(inner)) return false;
+    seen.add(inner);
+    return reachesUuid(inner, seen);
+  });
 }
 
 /** `$.meta[*].ownerId` — how a finding names a position inside a JSON column. */
@@ -145,12 +196,19 @@ function sqliteIsCanonical(v: string, type: string): string {
     `AND ${v} NOT GLOB '*[^0-9a-fA-F-]*')`;
 }
 
+/** ` AND <discriminator> IN (…)` when only some rows hold the place; empty when every row does. */
+function rowsOnly(place: UuidPlace, discriminator: (column: string) => string): string {
+  if (place.rows === undefined) return "";
+  return ` AND ${discriminator(ident(place.rows.column))} IN (${place.rows.values.map(literal).join(", ")})`;
+}
+
 /** One row per stored value at the place that is not a canonical uuid, on SQLite or D1. */
 function sqliteOffenders(place: UuidPlace): string {
   const table = ident(place.table);
   const column = `${table}.${ident(place.column)}`;
+  const only = rowsOnly(place, (c) => `CAST(${table}.${c} AS TEXT)`);
   if (place.steps.length === 0) {
-    return `SELECT CAST(${column} AS TEXT) AS v FROM ${table} WHERE ${column} IS NOT NULL AND NOT ${sqliteIsCanonical(column, `typeof(${column})`)}`;
+    return `SELECT CAST(${column} AS TEXT) AS v FROM ${table} WHERE ${column} IS NOT NULL AND NOT ${sqliteIsCanonical(column, `typeof(${column})`)}${only}`;
   }
   // The column holds JSON text. `doc` is the JSON value the walk stands in (NULL when there is
   // none to read), `path` the run of member keys not yet applied to it: one json_* call per run,
@@ -176,22 +234,22 @@ function sqliteOffenders(place: UuidPlace): string {
     // A uuid member: absent or JSON null is not a value; anything else must be canonical.
     const v = `json_extract(${doc}, ${literal(path)})`;
     const t = `json_type(${doc}, ${literal(path)})`;
-    return `SELECT CAST(${v} AS TEXT) AS v FROM ${from.join(", ")} WHERE ${t} <> 'null' AND NOT ${sqliteIsCanonical(v, t)}`;
+    return `SELECT CAST(${v} AS TEXT) AS v FROM ${from.join(", ")} WHERE ${t} <> 'null' AND NOT ${sqliteIsCanonical(v, t)}${only}`;
   }
   // A uuid list: a stored value that is not a list at all, then each element (a JSON null too).
   const atRoot = from.length === 1 && path === "$";
   const notAList = atRoot
-    ? `SELECT CAST(${column} AS TEXT) AS v FROM ${table} WHERE ${column} IS NOT NULL AND CASE WHEN json_valid(${column}) THEN json_type(${column}) NOT IN ('array', 'null') ELSE 1 END`
-    : `SELECT CAST(json_extract(${doc}, ${literal(path)}) AS TEXT) AS v FROM ${from.join(", ")} WHERE json_type(${doc}, ${literal(path)}) NOT IN ('array', 'null')`;
+    ? `SELECT CAST(${column} AS TEXT) AS v FROM ${table} WHERE ${column} IS NOT NULL AND CASE WHEN json_valid(${column}) THEN json_type(${column}) NOT IN ('array', 'null') ELSE 1 END${only}`
+    : `SELECT CAST(json_extract(${doc}, ${literal(path)}) AS TEXT) AS v FROM ${from.join(", ")} WHERE json_type(${doc}, ${literal(path)}) NOT IN ('array', 'null')${only}`;
   const e = each("array");
-  return `SELECT COALESCE(CAST(${e}.value AS TEXT), 'null') AS v FROM ${from.join(", ")} WHERE NOT ${sqliteIsCanonical(`${e}.value`, `${e}.type`)} UNION ALL ${notAList}`;
+  return `SELECT COALESCE(CAST(${e}.value AS TEXT), 'null') AS v FROM ${from.join(", ")} WHERE NOT ${sqliteIsCanonical(`${e}.value`, `${e}.type`)}${only} UNION ALL ${notAList}`;
 }
 
 /** Rows whose stored text is not JSON at all: the uuids inside could not be read. */
-function sqliteUnparsable(table: string, column: string): string {
-  const t = ident(table);
-  const c = `${t}.${ident(column)}`;
-  return `SELECT CAST(${c} AS TEXT) AS v FROM ${t} WHERE ${c} IS NOT NULL AND NOT json_valid(${c})`;
+function sqliteUnparsable(place: UuidPlace): string {
+  const t = ident(place.table);
+  const c = `${t}.${ident(place.column)}`;
+  return `SELECT CAST(${c} AS TEXT) AS v FROM ${t} WHERE ${c} IS NOT NULL AND NOT json_valid(${c})${rowsOnly(place, (d) => `CAST(${t}.${d} AS TEXT)`)}`;
 }
 
 /** How Postgres stores the place: decided from the column's real type, never from the model. */
@@ -201,16 +259,17 @@ function postgresPlan(place: UuidPlace, typname: string): PgPlan {
   const table = place.schema !== undefined ? `${ident(place.schema)}.${ident(place.table)}` : ident(place.table);
   const column = `t.${ident(place.column)}`;
   const pattern = literal(CANONICAL_UUID_PATTERN);
+  const only = rowsOnly(place, (c) => `t.${c}::text`);
   if (place.steps.length === 0) {
     // A native uuid column holds nothing else.
     if (typname === "uuid") return { native: true };
-    return { sql: `SELECT ${column}::text AS v FROM ${table} AS t WHERE ${column} IS NOT NULL AND ${column}::text !~ ${pattern}` };
+    return { sql: `SELECT ${column}::text AS v FROM ${table} AS t WHERE ${column} IS NOT NULL AND ${column}::text !~ ${pattern}${only}` };
   }
   const rootList = place.steps.length === 1 && place.steps[0]?.kind === "elements";
   if (rootList && typname === "_uuid") return { native: true };
   if (rootList && typname.startsWith("_")) {
     // A null element counts: the write check refuses it.
-    return { sql: `SELECT COALESCE(e.v::text, 'null') AS v FROM ${table} AS t CROSS JOIN LATERAL unnest(${column}) AS e(v) WHERE e.v IS NULL OR e.v::text !~ ${pattern}` };
+    return { sql: `SELECT COALESCE(e.v::text, 'null') AS v FROM ${table} AS t CROSS JOIN LATERAL unnest(${column}) AS e(v) WHERE (e.v IS NULL OR e.v::text !~ ${pattern})${only}` };
   }
   if (typname !== "jsonb" && typname !== "json") {
     return { unreadable: `column type ${typname} is not json or jsonb: the value inside it cannot be read` };
@@ -234,11 +293,11 @@ function postgresPlan(place: UuidPlace, typname: string): PgPlan {
   const source = (): string => [`${table} AS t`, ...joins].join(" ");
   const offending = (x: string): string => `(jsonb_typeof(${x}) <> 'string' OR ${x} #>> '{}' !~ ${pattern})`;
   if (!leafList) {
-    return { sql: `SELECT ${v} #>> '{}' AS v FROM ${source()} WHERE jsonb_typeof(${v}) <> 'null' AND ${offending(v)}` };
+    return { sql: `SELECT ${v} #>> '{}' AS v FROM ${source()} WHERE jsonb_typeof(${v}) <> 'null' AND ${offending(v)}${only}` };
   }
-  const notAList = `SELECT ${v}::text AS v FROM ${source()} WHERE jsonb_typeof(${v}) NOT IN ('array', 'null')`;
+  const notAList = `SELECT ${v}::text AS v FROM ${source()} WHERE jsonb_typeof(${v}) NOT IN ('array', 'null')${only}`;
   each("array");
-  return { sql: `SELECT COALESCE(${v} #>> '{}', 'null') AS v FROM ${source()} WHERE ${offending(v)} UNION ALL ${notAList}` };
+  return { sql: `SELECT COALESCE(${v} #>> '{}', 'null') AS v FROM ${source()} WHERE ${offending(v)}${only} UNION ALL ${notAList}` };
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -294,7 +353,7 @@ export async function scanUuidPlaces(
       table: p.table,
       column: p.column,
       ...(jsonPath !== undefined ? { jsonPath } : {}),
-      fields: [p.label],
+      fields: p.labels,
       unmanaged: p.unmanaged,
     };
     const none = { nonCanonical: 0, samples: [] as string[] };
@@ -333,17 +392,17 @@ export async function scanUuidPlaces(
         sql = sqliteOffenders(p);
         // A root uuid list reports text that is not JSON as a finding; anything deeper cannot read it.
         const rootList = p.steps.length === 1 && p.steps[0]?.kind === "elements";
-        const colKey = `${p.table}\u0000${p.column}`;
+        const colKey = `${p.table}\u0000${p.column}\u0000${p.rows?.values.join("\u0000") ?? ""}`;
         if (p.steps.length > 0 && !rootList && !parsedColumns.has(colKey)) {
           parsedColumns.add(colKey);
-          const bad = await countAndSample(sqliteUnparsable(p.table, p.column));
+          const bad = await countAndSample(sqliteUnparsable(p));
           if (bad.nonCanonical > 0) {
-            const names = p.label.split(".");
             const memberSteps = p.steps.filter((s) => s.kind === "member").length;
+            const fieldOf = (label: string): string => label.split(".").slice(0, label.split(".").length - memberSteps).join(".");
             results.push({
               table: p.table,
               column: p.column,
-              fields: [names.slice(0, names.length - memberSteps).join(".")],
+              fields: [...new Set(p.labels.map(fieldOf))],
               unmanaged: p.unmanaged,
               status: "unreadable",
               reason: "stored text is not JSON: the uuids inside could not be read",

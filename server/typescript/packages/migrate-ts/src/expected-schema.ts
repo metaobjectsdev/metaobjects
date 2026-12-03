@@ -325,8 +325,13 @@ export interface StoredField {
   label: string;
   /** Set for a member of a `@storage: flattened` value object: the field that holds the object. */
   flattenedIn?: MetaField;
-  /** Set for a column a TPH subtype adds to its base's table: the subtype. */
-  subtype?: MetaObject;
+  /**
+   * Set for a column TPH subtypes add to their base's table: each concrete subtype that stores
+   * this field node there, with the discriminator value its rows carry (as stored). Sibling
+   * subtypes may declare different nodes on one column; each node is its own entry, in the
+   * order first seen, and the first entry for a column is the one the DDL is built from.
+   */
+  subtypes?: { object: MetaObject; value: string }[];
 }
 
 /** A table that stores an object's rows, whether or not `meta migrate` owns its DDL. */
@@ -337,6 +342,8 @@ export interface StoredTable {
   owner: string;
   /** The table's source is `@unmanaged`: `meta migrate` neither creates nor alters it. */
   unmanaged: boolean;
+  /** A TPH discriminator base's table: the column that holds each row's discriminator value. */
+  discriminatorColumn?: string;
   fields: StoredField[];
 }
 
@@ -351,11 +358,13 @@ export function storedTablesOf(root: MetaData): StoredTable[] {
   const { entities, fkTargetOnly } = collectTableOwners(root);
   const one = ({ entity, tableName }: TableOwner, unmanaged: boolean): StoredTable => {
     const schema = resolveTableSchema(entity);
+    const discriminator = discriminatorFieldOf(entity);
     return {
       ...(schema !== undefined ? { schema } : {}),
       table: tableName,
       owner: entity.resolutionKey(),
       unmanaged,
+      ...(discriminator !== undefined ? { discriminatorColumn: resolveColumnName(discriminator, strategy) } : {}),
       fields: storedFieldsOf(entity, root as MetaRoot, strategy),
     };
   };
@@ -403,13 +412,20 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
   }
 
   // FR-017 TPH: if this is a discriminator base, fold each concrete subtype's
-  // OWN fields into the single table. Dedupe by column name so an
-  // inherited/overridden base column is not re-emitted.
+  // OWN fields into the single table. A column the base already stores is not
+  // re-emitted; sibling subtypes that declare different field nodes on one column
+  // each get an entry (buildTable builds the column from the first).
   // ADR-0039: effective attr — @discriminator may be inherited (deep TPH base).
   if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
-    const existing = new Set(out.map((c) => c.column));
+    const baseColumns = new Set(out.map((c) => c.column));
     const baseFieldNames = new Set(entity.fields().map((f) => f.name));
+    const discriminator = discriminatorFieldOf(entity);
+    const intMap = discriminator === undefined ? undefined : intValueMapOf(discriminator);
+    const byNode = new Map<MetaField, StoredField>();
     for (const sub of tphConcreteSubtypes(entity, root)) {
+      // ADR-0039: effective attr — a sub-subtype may inherit @discriminatorValue.
+      const symbol = String(sub.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE));
+      const value = intMap?.[symbol] !== undefined ? String(intMap[symbol]) : symbol;
       // ADR-0039: effective fields — a field declared on an ABSTRACT intermediate level
       // (Party → abstract Organization → Carrier) is a column of this table too, and
       // only the resolving view reaches it. Reading the subtype's own children dropped
@@ -420,9 +436,15 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
         // #213 — a TPH subtype's derived field is read-only too; never a column.
         if (field.isDerived()) continue;
         const column = resolveColumnName(field, strategy);
-        if (existing.has(column)) continue;
-        out.push({ column, field, label: `${sub.name}.${field.name}`, subtype: sub });
-        existing.add(column);
+        if (baseColumns.has(column)) continue;
+        const stored = byNode.get(field);
+        if (stored !== undefined) {
+          stored.subtypes?.push({ object: sub, value });
+          continue;
+        }
+        const entry: StoredField = { column, field, label: `${sub.name}.${field.name}`, subtypes: [{ object: sub, value }] };
+        byNode.set(field, entry);
+        out.push(entry);
       }
     }
   }
@@ -754,6 +776,13 @@ function isTphSubtype(entity: MetaData): boolean {
   );
 }
 
+/** The field a TPH discriminator base names in `@discriminator`, or undefined. */
+function discriminatorFieldOf(entity: MetaObject): MetaField | undefined {
+  // ADR-0039: effective attr — @discriminator may be inherited (deep TPH base).
+  const name = entity.attr(OBJECT_ATTR_DISCRIMINATOR);
+  return typeof name === "string" ? entity.fields().find((f) => f.name === name) : undefined;
+}
+
 /** Concrete TPH subtypes whose discriminator base is `base` (root-level scan). */
 function tphConcreteSubtypes(base: MetaObject, root: MetaData): MetaObject[] {
   // ADR-0039: effective attr — @discriminator may be inherited.
@@ -798,7 +827,9 @@ function buildTable(
   const columns: ColumnDescriptor[] = [];
   for (const stored of storedFieldsOf(entity, root, strategy)) {
     const { field } = stored;
-    if (stored.subtype !== undefined) {
+    if (stored.subtypes !== undefined) {
+      // A sibling subtype's node on a column already built: the first node defines it.
+      if (columns.some((c) => c.name === stored.column)) continue;
       const col = buildColumn(field, false, undefined, strategy);
       // Subtype-only columns are always nullable in TPH: a row of any OTHER
       // subtype stores NULL here. A DB DEFAULT defeats exactly that — a sibling

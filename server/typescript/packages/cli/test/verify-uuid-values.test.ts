@@ -20,6 +20,7 @@ import { defineConfig } from "../src/index.js";
 import { scanUuidPlaces, uuidPlacesOf, uuidValuesReport, uuidVerdict, type UuidPlace } from "../src/lib/uuid-values-check.js";
 import { parseVerifyArgs } from "../src/lib/args.js";
 import { loadMemory } from "@metaobjectsdev/sdk";
+import { buildExpectedSchema } from "@metaobjectsdev/migrate-ts";
 
 const dirs: string[] = [];
 afterAll(async () => { for (const d of dirs) await rm(d, { recursive: true, force: true }); });
@@ -165,9 +166,10 @@ const KITCHEN = { "metadata.root": { package: "acme", children: [
   ] } },
 ] } };
 
-/** A place as `table.column $path Label`, for comparing enumerations. */
+/** A place as `table.column $path Labels`, for comparing enumerations. */
 const placeKey = (p: UuidPlace): string =>
-  `${p.table}.${p.column}${p.steps.length > 0 ? ` $${p.steps.map((s) => (s.kind === "member" ? `.${s.key}` : s.kind === "elements" ? "[*]" : ".*")).join("")}` : ""} ${p.label}${p.unmanaged ? " @unmanaged" : ""}`;
+  `${p.table}.${p.column}${p.steps.length > 0 ? ` $${p.steps.map((s) => (s.kind === "member" ? `.${s.key}` : s.kind === "elements" ? "[*]" : ".*")).join("")}` : ""} ${p.labels.join(",")}` +
+  `${p.unmanaged ? " @unmanaged" : ""}${p.rows !== undefined ? ` [${p.rows.column} in ${p.rows.values.join(",")}]` : ""}`;
 
 describe("meta verify --uuid-values — which places it reads", () => {
   test("every field.uuid column: keys, foreign keys and lists; never a field.string, even one stored as uuid", async () => {
@@ -277,14 +279,14 @@ describe("meta verify --uuid-values — which places it reads", () => {
     // A subtype's schema repeats its base's fields, which are the base's places.
     const written = [...checked].filter((p) => !(p.startsWith("Person.") && checked.has(`Party.${p.slice("Person.".length)}`)));
     // The same notation for a place: a flattened member is a row key (home.placeId is homePlaceId).
-    const scanned = uuidPlacesOf(loaded).map((p) => {
-      const names = p.label.split(".");
+    const scanned = uuidPlacesOf(loaded).flatMap((p) => p.labels.map((label) => {
+      const names = label.split(".");
       const flat = names.length - 2 - p.steps.filter((s) => s.kind === "member").length;
       let out = `${names[0]}.${names.slice(1, 2 + flat).map((n, k) => (k === 0 ? n : `${n[0]!.toUpperCase()}${n.slice(1)}`)).join("")}`;
       let i = 2 + flat;
       for (const s of p.steps) out += s.kind === "member" ? `.${names[i++]}` : s.kind === "elements" ? "[*]" : ".*";
       return out;
-    });
+    }));
     expect(written.length).toBeGreaterThan(20);
     expect(scanned.sort()).toEqual(written.sort());
   });
@@ -308,7 +310,7 @@ describe("meta verify --uuid-values — which places it reads", () => {
       "trees.top $.kids[*] Tree.top.kids",
       "trees.top $.nodeId Tree.top.nodeId",
     ]);
-    expect(places.find((p) => p.label === "Tree.top.kids")?.truncated).toContain("contains itself");
+    expect(places.find((p) => p.labels.includes("Tree.top.kids"))?.truncated).toContain("contains itself");
 
     const file = join(root, "trees.db");
     const db = new Database(file);
@@ -320,6 +322,34 @@ describe("meta verify --uuid-values — which places it reads", () => {
     expect(out).toContain("trees.top $.kids[*] (Tree.top.kids): NOT READ — value object Node contains itself");
     expect(out).toContain("incomplete");
     expect(out).not.toContain("every stored field.uuid value is canonical");
+  });
+
+  test("a value object that contains itself with no field.uuid inside is no place: nothing to scan", async () => {
+    const root = await project({ "metadata.root": { package: "acme", children: [
+      { "object.value": { name: "MenuItem", children: [
+        { "field.string": { name: "label" } },
+        { "field.object": { name: "children", "@objectRef": "MenuItem", isArray: true } },
+      ] } },
+      // Mutual recursion, one way through a map of value objects.
+      { "object.value": { name: "Left", children: [{ "field.object": { name: "right", "@objectRef": "Right" } }] } },
+      { "object.value": { name: "Right", children: [{ "field.map": { name: "lefts", "@objectRef": "Left" } }] } },
+      { "object.entity": { name: "Menu", children: [
+        { "source.rdb": { "@table": "menus" } },
+        { "field.long": { name: "id" } },
+        { "field.object": { name: "root", "@objectRef": "MenuItem" } },
+        { "field.object": { name: "pair", "@objectRef": "Left" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      ] } },
+    ] } });
+    expect(uuidPlacesOf(await loadMemory(root))).toEqual([]);
+    const file = join(root, "menus.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE menus (id INTEGER PRIMARY KEY, root TEXT, pair TEXT)");
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(0);
+    expect(out).toContain("this model declares no stored field.uuid; nothing to scan");
+    expect(out).not.toContain("NOT READ");
   });
 
   test("--uuid-values without a database is refused at parse time", () => {
@@ -513,6 +543,60 @@ describe("meta verify --uuid-values — SQLite", () => {
     expect(out).toContain(`legacy_things.id (Legacy.id, @unmanaged): 1 value(s) not a canonical uuid, e.g. "leg1"`);
   });
 
+  test("TPH siblings that declare different fields on one column: each is read, in its own subtypes' rows only", async () => {
+    // Auto, Home and Cabin share `detail` and Auto and Home share `external_id`, each with its own
+    // field node. Only Home's and Cabin's detail holds a uuid, and only Home's externalId is one.
+    const root = await project({ "metadata.root": { package: "acme", children: [
+      { "object.value": { name: "AutoDetail", children: [{ "field.string": { name: "plate" } }] } },
+      { "object.value": { name: "HomeDetail", children: [{ "field.uuid": { name: "ownerId" } }] } },
+      { "object.entity": { name: "Party", "@discriminator": "kind", children: [
+        { "source.rdb": { "@table": "parties" } },
+        { "field.uuid": { name: "id" } },
+        { "field.string": { name: "kind" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      ] } },
+      { "object.entity": { name: "Auto", extends: "Party", "@discriminatorValue": "auto", children: [
+        { "field.object": { name: "detail", "@objectRef": "AutoDetail" } },
+        { "field.string": { name: "externalId" } },
+      ] } },
+      { "object.entity": { name: "Home", extends: "Party", "@discriminatorValue": "home", children: [
+        { "field.object": { name: "detail", "@objectRef": "HomeDetail" } },
+        { "field.uuid": { name: "externalId" } },
+      ] } },
+      { "object.entity": { name: "Cabin", extends: "Party", "@discriminatorValue": "cabin", children: [
+        { "field.object": { name: "detail", "@objectRef": "HomeDetail" } },
+      ] } },
+    ] } });
+    const loaded = await loadMemory(root);
+    // migrate's table is unchanged: one column per name, whichever sibling declares it.
+    expect(buildExpectedSchema(loaded, { dialect: "sqlite" }).tables.find((t) => t.name === "parties")?.columns.map((c) => c.name))
+      .toEqual(["id", "kind", "detail", "external_id"]);
+    expect(uuidPlacesOf(loaded).map(placeKey).sort()).toEqual([
+      "parties.detail $.ownerId Home.detail.ownerId,Cabin.detail.ownerId [kind in cabin,home]",
+      "parties.external_id Home.externalId [kind in home]",
+      "parties.id Party.id",
+    ]);
+
+    const file = join(root, "parties.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE parties (id TEXT PRIMARY KEY, kind TEXT, detail TEXT, external_id TEXT)");
+    const insert = (id: string, kind: string, detail: unknown, externalId: string | null): void => {
+      db.run("INSERT INTO parties VALUES (?, ?, ?, ?)", [id, kind, JSON.stringify(detail), externalId]);
+    };
+    // An Auto's externalId is a field.string and its detail has no uuid member: never findings.
+    insert("00000000-0000-0000-0000-00000000000a", "auto", { plate: "AB-1", ownerId: "not-a-member" }, "ext-auto");
+    insert("00000000-0000-0000-0000-00000000000b", "home", { ownerId: "mbr2" }, "mbr1");
+    insert("00000000-0000-0000-0000-00000000000c", "cabin", { ownerId: "mbr3" }, null);
+    insert("00000000-0000-0000-0000-00000000000d", "home", { ownerId: CANONICAL_A }, CANONICAL_B);
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(1);
+    expect(out).toContain(`parties.detail $.ownerId (Home.detail.ownerId, Cabin.detail.ownerId): 2 value(s) not a canonical uuid, e.g. "mbr2", "mbr3"`);
+    expect(out).toContain(`parties.external_id (Home.externalId): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
+    expect(out).not.toContain("ext-auto");
+    expect(out).not.toContain("not-a-member");
+  });
+
   test("map values, flattened members holding JSON and a TPH subtype's flattened value object are read", async () => {
     const root = await project(KITCHEN);
     const file = join(root, "kitchen.db");
@@ -684,6 +768,39 @@ describe("meta verify --uuid-values — Postgres (env-gated: MIGRATE_TS_PG_URL)"
       expect(line).toContain("3 value(s) not a canonical uuid");
       // The sample order follows the database's collation.
       for (const sample of [`"null"`, `"w-1"`, `"\\"solo\\""`]) expect(line).toContain(sample);
+    });
+  });
+
+  test("TPH siblings on one column: a uuid sibling is read in its own subtype's rows only", async () => {
+    await withPgDatabase([
+      "CREATE TABLE parties (id uuid PRIMARY KEY, kind text, external_id text, detail jsonb)",
+      `INSERT INTO parties VALUES ('${CANONICAL_A}', 'auto', 'ext-auto', '{"ownerId":"not-a-member"}')`,
+      `INSERT INTO parties VALUES ('${CANONICAL_B}', 'home', 'mbr1', '{"ownerId":"mbr2"}')`,
+    ], async (url) => {
+      const root = await project({ "metadata.root": { package: "acme", children: [
+        { "object.value": { name: "AutoDetail", children: [{ "field.string": { name: "plate" } }] } },
+        { "object.value": { name: "HomeDetail", children: [{ "field.uuid": { name: "ownerId" } }] } },
+        { "object.entity": { name: "Party", "@discriminator": "kind", children: [
+          { "source.rdb": { "@table": "parties" } },
+          { "field.uuid": { name: "id" } },
+          { "field.string": { name: "kind" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"] } },
+        ] } },
+        { "object.entity": { name: "Auto", extends: "Party", "@discriminatorValue": "auto", children: [
+          { "field.string": { name: "externalId" } },
+          { "field.object": { name: "detail", "@objectRef": "AutoDetail" } },
+        ] } },
+        { "object.entity": { name: "Home", extends: "Party", "@discriminatorValue": "home", children: [
+          { "field.uuid": { name: "externalId" } },
+          { "field.object": { name: "detail", "@objectRef": "HomeDetail" } },
+        ] } },
+      ] } });
+      const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", url], root));
+      expect(code).toBe(1);
+      expect(out).toContain(`parties.external_id (Home.externalId): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
+      expect(out).toContain(`parties.detail $.ownerId (Home.detail.ownerId): 1 value(s) not a canonical uuid, e.g. "mbr2"`);
+      expect(out).not.toContain("ext-auto");
+      expect(out).not.toContain("not-a-member");
     });
   });
 

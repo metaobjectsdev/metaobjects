@@ -183,7 +183,7 @@ async function differential(
     const cells = planted.get(p.table)!.map((r) => r.find((c) => c.column === p.column)!);
     const rootList = p.steps.length === 1 && p.steps[0]!.kind === "elements";
     const want = cells.reduce((n, c) => n + (c.notJson ? (rootList ? 1 : 0) : refused(c.parsed, p.steps)), 0);
-    const got = results.find((r) => r.table === p.table && r.column === p.column && (r.jsonPath ?? "") === pathOf(p.steps) && r.fields[0] === p.label);
+    const got = results.find((r) => r.table === p.table && r.column === p.column && (r.jsonPath ?? "") === pathOf(p.steps) && r.fields[0] === p.labels[0]);
     expect({ place: `${p.table}.${p.column} ${pathOf(p.steps)}`, status: got?.status, reason: got?.reason, n: got?.nonCanonical })
       .toEqual({ place: `${p.table}.${p.column} ${pathOf(p.steps)}`, status: "scanned", reason: undefined, n: want });
   }

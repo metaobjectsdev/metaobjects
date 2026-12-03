@@ -822,7 +822,10 @@ check follows the nesting the write check validates:
 - each value of a `field.map` of value objects;
 - a flattened value object's members: a uuid member is its own column, and a member that is itself
   an object or a map is read inside its JSON column. A flattened value object declared on a TPH
-  subtype is one JSON column, as migrate stores it.
+  subtype is one JSON column, as migrate stores it;
+- a column that TPH sibling subtypes each declare with a different field: every field is followed,
+  and where only some siblings put a uuid at a place, only the rows whose discriminator names one of
+  those subtypes are read, so a sibling's `field.string` values are not reported.
 
 Each place is reported with its column and JSON path, for example `claims.meta $.memberId`,
 `claims.history $[*].tagIds[*]` or `claims.by_region $.*.regionId`, with the count of values that
@@ -839,7 +842,7 @@ Every place ends in one status:
 | scanned | every stored value was read | yes |
 | native | a Postgres `uuid` or `uuid[]` column: the database stores nothing else | yes |
 | missing | the table or the column is not in this database | no |
-| unreadable | the read failed, the column type cannot hold what the model says (a value object in a Postgres column that is not `json`/`jsonb`), the stored SQLite text is not JSON, or a value object contains itself | no |
+| unreadable | the read failed, the column type cannot hold what the model says (a value object in a Postgres column that is not `json`/`jsonb`), the stored SQLite text is not JSON, or a value object that holds a `field.uuid` contains itself (one with no `field.uuid` inside is no place at all) | no |
 
 The check exits 1 when it finds a value that is not canonical. It passes only when every place was
 read: a missing or unreadable place makes the run incomplete, exits 1 and is listed with its reason
