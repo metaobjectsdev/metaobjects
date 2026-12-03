@@ -1130,6 +1130,22 @@ public static partial class ValidationPasses
     /// Validate a passthrough `@from` / aggregate `@of` "Entity.field" reference.
     /// Returns the resolved (entity, field) on full success, or null when any
     /// error was pushed (malformed shape / unknown entity / unknown field).
+    /// ADR-0059 §2: a `..::` owner with more parent steps than the referrer's package has segments
+    /// is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. Pushes the
+    /// error and returns true when the owner over-drops.
+    private static bool ReportOverDrop(string owner, string referrerPkg, string where, ErrorSource source, List<MetaError> errors)
+    {
+        try { NamingRefs.OwnerCandidateKeys(owner, referrerPkg); return false; }
+        catch (RefOverDropException)
+        {
+            errors.Add(new MetaError(
+                $"{where}: \"{owner}\" climbs above the root package — each \"..::\" drops one segment of the package \"{referrerPkg}\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                Envelope: source));
+            return true;
+        }
+    }
+
     private static ResolvedFromTarget? ValidateFromPath(
         string fromAttr,
         MetaData root,
@@ -1160,6 +1176,10 @@ public static partial class ValidationPasses
                 Envelope: ResolvedSource.From(originSource, referrer, fromAttr)));
             return null;
         }
+
+        if (ReportOverDrop(entityName, NamingRefs.EffectivePackage(projection),
+                $"{label} \"{fromAttr}\" on {projectionName}.{fieldName}", ResolvedSource.From(originSource, referrer, fromAttr), errors))
+            return null;
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         var sourceObj = FindObject(root, entityName, NamingRefs.EffectivePackage(projection));
@@ -1243,6 +1263,10 @@ public static partial class ValidationPasses
 
         string entityName = segments[0];
         var relSegments = segments.Skip(1).ToArray();
+
+        if (ReportOverDrop(entityName, NamingRefs.EffectivePackage(projection),
+                $"origin.@via \"{viaAttr}\" on {projectionName}.{fieldName}", ResolvedSource.From(originSource, referrer, viaAttr), errors))
+            return null;
 
         // ADR-0042 — a bare @via HEAD resolves in the projection's package.
         var currentObj = FindObject(root, entityName, NamingRefs.EffectivePackage(projection));

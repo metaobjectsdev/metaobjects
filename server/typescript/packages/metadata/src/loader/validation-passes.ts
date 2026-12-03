@@ -39,7 +39,7 @@ import { effectiveProjectionFilter } from "../core/object/effective-projection-f
 import type { MetaReferenceIdentity } from "../core/identity/meta-identity.js";
 import { contradictionHint, contradictionsFor } from "../attr-contradictions.js";
 import { ParseError, type ErrorCode } from "../errors.js";
-import { resolveObjectRef, didYouMeanHint, refTarget, splitChildTail } from "../naming-refs.js";
+import { resolveObjectRef, didYouMeanHint, refTarget, splitChildTail, ownerCandidateKeys, RefOverDropError } from "../naming-refs.js";
 import { PACKAGE_SEPARATOR, CHILD_REF_SEPARATOR } from "../shared/structural.js";
 import { resolvedSource, type ErrorSource } from "../source.js";
 import {
@@ -645,6 +645,31 @@ function _hopTargetName(hop: MetaData): unknown {
 }
 
 /**
+ * ADR-0059 §2: a parent-relative owner with more `..::` than the referrer's package has
+ * segments is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop.
+ * Pushes the error and returns true when `owner` over-drops.
+ */
+function _reportOverDrop(
+  owner: string,
+  referrerPkg: string,
+  where: string,
+  source: ErrorSource,
+  errors: ParseError[],
+): boolean {
+  try {
+    ownerCandidateKeys(owner, referrerPkg);
+    return false;
+  } catch (err) {
+    if (!(err instanceof RefOverDropError)) throw err;
+    errors.push(new ParseError(
+      `${where}: "${owner}" climbs above the root package — each "..::" drops one segment of the package "${referrerPkg}".`,
+      { code: "ERR_BAD_ATTR_VALUE", source },
+    ));
+    return true;
+  }
+}
+
+/**
  * Split a `@via` path into its owner and hops. The owner ends at the first `.`
  * after the last `::` (ADR-0059 §2), so `..::Entity.rel` keeps `..::Entity`.
  */
@@ -700,6 +725,9 @@ function _validateFromPath(
         },
       ),
     );
+    return undefined;
+  }
+  if (_reportOverDrop(entityName, referrerPkg, `${label} "${fromAttr}" on ${projectionName}.${fieldName}`, resolvedSource(originSource, referrer, fromAttr), errors)) {
     return undefined;
   }
   const sourceObj = _findObject(root, entityName, referrerPkg);
@@ -800,6 +828,9 @@ function _validateViaPath(
     return undefined;
   }
   const [entityName, ...relSegments] = segments as [string, ...string[]];
+  if (_reportOverDrop(entityName, referrerPkg, `origin.@via "${viaAttr}" on ${projectionName}.${fieldName}`, resolvedSource(originSource, referrer, viaAttr), errors)) {
+    return undefined;
+  }
   let currentObj = _findObject(root, entityName, referrerPkg);
   if (!currentObj) {
     errors.push(

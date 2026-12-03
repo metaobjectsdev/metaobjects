@@ -5215,6 +5215,22 @@ public final class ValidationPhase {
         return out;
     }
 
+    /** ADR-0059 section 2: an owner with more "..::" than the referrer's package has segments
+     *  is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. */
+    private static void rejectOverDrop(String owner, String referrerPkg, String where,
+                                       com.metaobjects.source.ErrorSource envelope,
+                                       String referrer, String authored) {
+        try {
+            References.ownerCandidateKeys(owner, referrerPkg);
+        } catch (References.OverDropException e) {
+            throw new MetaDataException(
+                where + ": \"" + owner + "\" climbs above the root package - each \"..::\" drops one segment of the package \""
+                    + referrerPkg + "\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                ResolvedSource.from(envelope, referrer, authored));
+        }
+    }
+
     private static OriginTarget validateFromOrOfPath(String pathAttr, MetaRoot root,
                                              MetaObject projection, String fieldName,
                                              String label,
@@ -5245,6 +5261,8 @@ public final class ValidationPhase {
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
+        rejectOverDrop(entityName, referrerPkg, label + " \"" + pathAttr + "\" on "
+            + projectionName + "." + fieldName, envelope, referrer, pathAttr);
         MetaObject sourceObj = resolveRootObject(root, entityName, referrerPkg);
         if (sourceObj == null) {
             // FR5d — entity half of the ref didn't resolve. target = full ref.
@@ -5324,6 +5342,8 @@ public final class ValidationPhase {
         // ADR-0042 — a bare @via HEAD resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
         String entityName = segments[0];
+        rejectOverDrop(entityName, referrerPkg, "origin.@via \"" + viaAttr + "\" on "
+            + projectionName + "." + fieldName, envelope, referrer, viaAttr);
         MetaObject currentObj = resolveRootObject(root, entityName, referrerPkg);
         if (currentObj == null) {
             throw new MetaDataException(

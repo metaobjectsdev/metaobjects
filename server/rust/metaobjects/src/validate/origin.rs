@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use crate::errors::{MetaError, WARN_LEGACY};
-use crate::loader::split_child_tail;
+use crate::loader::{owner_candidate_keys, split_child_tail};
 use crate::naming::{NamingCtx, collection_name_of};
 use crate::node::{NodeId, Tree};
 use crate::source::ErrorSource;
@@ -91,6 +91,23 @@ type Errs = Vec<MetaError>;
 
 fn push(errs: &mut Errs, code: &'static str, msg: String, src: &ErrorSource) {
     errs.push(MetaError::at(code, msg, src.clone()));
+}
+
+/// ADR-0059 §2: a `..::` owner climbing above the root package is `ERR_BAD_ATTR_VALUE`.
+/// Pushes the error and returns true when `owner` over-drops.
+fn report_over_drop(errs: &mut Errs, owner: &str, pkg: &str, at: &str, src: &ErrorSource) -> bool {
+    if owner_candidate_keys(owner, pkg).is_ok() {
+        return false;
+    }
+    push(
+        errs,
+        ERR_BAD_ATTR_VALUE,
+        format!(
+            "{at}: \"{owner}\" climbs above the root package; each \"..::\" drops one segment of the package \"{pkg}\"."
+        ),
+        src,
+    );
+    true
 }
 
 /// `resolvedSource(src, referrer, target)`.
@@ -322,6 +339,10 @@ fn validate_from_path(
         );
         return None;
     }
+    let at = format!("{label} \"{from}\" on {}.{field_name}", h.name);
+    if report_over_drop(errs, entity_name, pkg, &at, &rs()) {
+        return None;
+    }
     let Some(entity) = m.find_object(entity_name, pkg) else {
         push(
             errs,
@@ -392,6 +413,9 @@ fn validate_via_path(
             format!("{at}: must be of form \"Entity.relationship[.relationship...]\"."),
             &rs(via),
         );
+        return None;
+    }
+    if report_over_drop(errs, segments[0], m.pkg(host), &at, &rs(via)) {
         return None;
     }
     let Some(mut cur) = m.find_object(segments[0], m.pkg(host)) else {
