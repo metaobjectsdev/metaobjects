@@ -1,7 +1,7 @@
-import { describe, test, expect } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { describe, test, expect, spyOn } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { makeScratchDir, removeTree, scratchRoot } from "../src/scratch-dir.js";
+import { makeScratchDir, removeTree, scratchRoot, sweepDeadProcessDirs } from "../src/scratch-dir.js";
 
 describe("scratch-dir", () => {
   test("makeScratchDir is unique, under the scratch root, and removeTree clears a populated tree", () => {
@@ -90,6 +90,24 @@ describe("scratch-dir", () => {
       expect(left).toEqual(expect.arrayContaining([recentDead, live, foreign]));
     } finally {
       removeTree(root);
+    }
+  });
+
+  // The scratch root can be the shared system temp directory, where another user controls what
+  // is inside their own directories while a remover walks them.
+  test.skipIf(process.getuid === undefined)("a sweep leaves another user's directory alone", () => {
+    const prefix = `scratch-dir-owner-${process.pid}-`;
+    const dir = join(scratchRoot(), `${prefix}${Bun.spawnSync(["true"]).pid}`);
+    mkdirSync(dir);
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    utimesSync(dir, old, old);
+    const getuid = spyOn(process, "getuid").mockReturnValue(statSync(dir).uid + 1);
+    try {
+      sweepDeadProcessDirs(prefix);
+      expect(existsSync(dir)).toBe(true);
+    } finally {
+      getuid.mockRestore();
+      removeTree(dir);
     }
   });
 });

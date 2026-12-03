@@ -96,7 +96,7 @@ function processIsGone(pid: number): boolean {
 }
 
 /**
- * Remove the directories `<prefix><pid>` (optionally followed by `-<anything>`) under
+ * Remove this user's directories `<prefix><pid>` (optionally followed by `-<anything>`) under
  * {@link scratchRoot} whose process no longer exists and that have not changed for
  * {@link SWEEP_MIN_AGE_MS}. Runs once per prefix per process; never throws. The cleanup for
  * per-process state whose owner never ran its exit handler (see {@link removeTreeAtExit}).
@@ -113,6 +113,7 @@ export function sweepDeadProcessDirs(prefix: string): void {
     return;
   }
   const now = Date.now();
+  const uid = process.getuid?.();
   for (const name of names) {
     if (!name.startsWith(prefix)) continue;
     const m = /^(\d+)(?:-|$)/.exec(name.slice(prefix.length));
@@ -123,6 +124,7 @@ export function sweepDeadProcessDirs(prefix: string): void {
     try {
       const st = lstatSync(path);
       if (!st.isDirectory() || now - st.mtimeMs < SWEEP_MIN_AGE_MS) continue;
+      if (uid !== undefined && st.uid !== uid) continue;
       removeTree(path);
     } catch {
       // Another sweeper got there first, or the entry belongs to someone we cannot remove.

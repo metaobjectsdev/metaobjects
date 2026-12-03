@@ -253,7 +253,7 @@ CI_RESULTS="$CI_TMP/main.tsv"; : > "$CI_RESULTS"
 # always: a `bun test` process never fires `exit`, and a cancelled CI job is killed. Before
 # this, those leftovers filled the 16 GiB scratch area and the CI runners failed on ENOSPC.
 # The directory is named for this script's PID, so a run that was itself killed (a cancelled
-# job past its grace period) is removed by the next run: one whose process is gone and that
+# job past its grace period) is removed by the same user's next run: one whose process is gone and that
 # has not changed for 15 minutes.
 CI_SCRATCH=""
 if [ -n "${DEV_SCRATCH:-}" ] && [ -d "$DEV_SCRATCH" ]; then
@@ -261,9 +261,10 @@ if [ -n "${DEV_SCRATCH:-}" ] && [ -d "$DEV_SCRATCH" ]; then
     ci_p="${ci_d##*/mo-ci-scratch.}"; ci_p="${ci_p%%.*}"
     case "$ci_p" in ''|*[!0-9]*) continue ;; esac
     ps -p "$ci_p" >/dev/null 2>&1 && continue
-    [ -n "$(find "$ci_d" -maxdepth 0 -type d -mmin +15 2>/dev/null)" ] && rm -rf "$ci_d" 2>/dev/null
+    [ -n "$(find "$ci_d" -maxdepth 0 -type d -user "$(id -u)" -mmin +15 2>/dev/null)" ] && rm -rf "$ci_d" 2>/dev/null
   done
-  CI_SCRATCH="$(mktemp -d "${DEV_SCRATCH%/}/mo-ci-scratch.$$.XXXXXX")"
+  CI_SCRATCH="$(mktemp -d "${DEV_SCRATCH%/}/mo-ci-scratch.$$.XXXXXX")" || {
+    echo "cannot create a scratch directory under DEV_SCRATCH ($DEV_SCRATCH)" >&2; rm -rf "$CI_TMP"; exit 1; }
   export DEV_SCRATCH="$CI_SCRATCH"
 fi
 record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$CI_RESULTS"; }  # record <verdict> <secs> <name>
