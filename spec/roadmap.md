@@ -424,10 +424,9 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
   across the boundary is expected and documented. **Superseded from the v2 design**
   (§11.3): per-dependency `mode: reference | own`, the usage-aware breaking-change
   classifier + `--accept-breaking`, and node-level (rather than package-level)
-  ownership. **Still deferred** (§11.4): the `npm`/`python`/`maven`/`nuget`
-  transports, a local co-development override, `packageBindings` (cross-boundary
-  codegen imports), a runtime `ObjectManager` scope predicate, and Java/Kotlin/C# as
-  consumers or publishers (Phase 2). Design: `docs/superpowers/specs/2026-09-11-fr-023-metadata-dependencies-design.md`
+  ownership. **Still deferred:** the list is in
+  [`metadata-dependencies.md`](../docs/features/metadata-dependencies.md#deferred).
+  Design: `docs/superpowers/specs/2026-09-11-fr-023-metadata-dependencies-design.md`
   (supersedes the 2026-06-11 sketch). Docs: `docs/features/metadata-dependencies.md`.
   Corpus: `fixtures/dependency-conformance/` (per-port arms: `docs/CONFORMANCE.md`).
 

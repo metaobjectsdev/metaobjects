@@ -616,7 +616,7 @@ fn cmd_verify(
     }
     if s.has("--deps") {
         return Err(Usage(format!(
-            "`{TOOL} verify --deps` does not exist: metadata dependencies are resolved and checked by the Node `meta` command (`meta deps check`)."
+            "`{TOOL} verify --deps` does not exist: the Rust loader resolves committed dependency snapshots, but the sync and the upstream drift check run only in the Node `meta` command (`meta deps sync`, `meta deps check`)."
         )));
     }
     let mut options = run_options(&s, cwd, generators)?;
