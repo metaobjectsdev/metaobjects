@@ -1,0 +1,33 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "app.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "build.image": {
+                      "name": "image",
+                      "@repository": "registry.example.com/acme/api"
+                    }
+                  },
+                  {
+                    "build.image": {
+                      "name": "mirror",
+                      "@repository": "mirror.example.com/acme/api"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

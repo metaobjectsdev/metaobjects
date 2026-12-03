@@ -12,7 +12,13 @@
   `ERR_REF_WRONG_KIND`. `@heldBy` names an organization only for now: a token held by a system
   raises `ERR_REF_WRONG_KIND` until the facet accepts more than one target type. New conformance
   fixtures `systems-vocabulary`, `error-ref-wrong-kind-runsas` and `error-ref-unresolved-runsas`
-  pin the vocabulary and the facet's two worked cases. `metamodelVersion` moves to `1.4`.
+  pin the vocabulary and the facet's two worked cases. `@residency` is a closed set (`free`,
+  `confined`) in every port: any other value is `ERR_BAD_ATTR_VALUE` (fixture
+  `error-resource-residency-bad-value`). An app holds at most one build of any kind: every port's
+  loader now enforces a child rule's `max` on the parent's effective children, so a build the app
+  inherits through `extends` counts, and each build past the bound is `ERR_TOO_MANY_OCCURRENCES`
+  (fixtures `error-app-two-builds`, `error-app-three-builds` and
+  `error-app-build-beside-inherited`). `metamodelVersion` moves to `1.4`.
 
   Upgrading: a project that composes the independent `systems` or `delivery` pack needs
   metamodel 1.4. The `systems` pack no longer registers `system.base`, `app.*` or

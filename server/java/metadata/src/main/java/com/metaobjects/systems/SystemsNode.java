@@ -17,6 +17,9 @@ package com.metaobjects.systems;
 
 import com.metaobjects.MetaData;
 
+import java.util.List;
+import java.util.Set;
+
 /**
  * Node class shared by every systems-pack type ({@code organization.*}, {@code system.*},
  * {@code app.*}, {@code build.*}, {@code resource.*}, {@code role.*}; ADR-0070). The pack is
@@ -25,6 +28,19 @@ import com.metaobjects.MetaData;
  */
 @SuppressWarnings("serial")
 public class SystemsNode extends MetaData {
+
+    /** The type every resource kind shares. */
+    public static final String TYPE_RESOURCE = "resource";
+
+    /** The concrete resource kinds; {@code resource.base} is abstract and never authored. */
+    public static final Set<String> RESOURCE_KINDS = Set.of(
+        "rdb", "keyValue", "objectStore", "document", "search", "queue", "stream", "volume");
+
+    /** Where a resource's data may be kept: a closed set. */
+    public static final String ATTR_RESIDENCY = "residency";
+
+    /** The values {@code @residency} admits. */
+    public static final List<String> RESIDENCIES = List.of("free", "confined");
 
     public SystemsNode(String type, String subType, String name) {
         super(type, subType, name);

@@ -14,6 +14,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   loads a base that names an environment beside its concrete child.
 - `deploy/unexpressed.md` also lists `@branch` and `@checkSuites` on an `@image` source, and a
   `runtime.process @port` on a deployment with no domain to carry it.
+- `deploy/unexpressed.md` lists an app's core `build.image`: the file takes the service's source
+  only from `deployment.railway @repo` or `@image`, so it never deploys from that image.
 - **Generators**: `.railway/railway.ts` in Railway's Infrastructure as Code format (the `railway`
   npm package 3.17.0's `railway/iac` DSL, a named partial), `deploy/unexpressed.md` (the facts the
   file does not hold), `deploy/sync-secrets.sh` (vault to Railway through `keys-axi`),

@@ -95,6 +95,7 @@ from ..meta.core.attr.attr_constants import (
 )
 from ..registry import AttrSchema, ChildRule, TypeRegistry
 from ..shared.base_types import (
+    TYPE_ATTR,
     TYPE_FIELD,
     TYPE_IDENTITY,
     TYPE_INDEX,
@@ -4382,6 +4383,44 @@ def _validate_max_occurs(
                         envelope=offender.source,
                     )
                 )
+        _check_child_rule_max(node, registry, errors)
+
+
+def _check_child_rule_max(
+    node: MetaData,
+    registry: TypeRegistry,
+    errors: list[MetaError],
+) -> None:
+    """Enforce a child rule's ``max`` (an app has at most one ``build.*``, of any
+    kind). The bound is on the parent's EFFECTIVE children, so a child inherited
+    through ``extends`` counts: inherited children are taken first, and each
+    declared child past the bound is reported."""
+    definition = registry.find(node.type, node.sub_type)
+    if definition is None:
+        return
+    for rule in definition.child_rules:
+        if rule.max is None or rule.child_type == TYPE_ATTR:
+            continue
+        # ADR-0039: resolving, so a child inherited through extends counts against the bound.
+        matching = [c for c in node.children() if _child_rule_admits(rule, c)]
+        if len(matching) <= rule.max:
+            continue
+        # ADR-0039 sanctioned own: the declared children are the ones this node can be blamed for.
+        own = {id(c) for c in node.own_children()}
+        ordered = [c for c in matching if id(c) not in own] + [c for c in matching if id(c) in own]
+        owner = f" '{node.name}'" if node.name else ""
+        for extra in ordered[rule.max:]:
+            if id(extra) not in own:
+                continue
+            errors.append(
+                MetaError(
+                    f"{extra.type}.{extra.sub_type} '{extra.name}' is one too many under "
+                    f"{node.type}.{node.sub_type}{owner}: at most {rule.max} "
+                    f"{rule.child_type}.{rule.child_sub_type} is allowed",
+                    ErrorCode.ERR_TOO_MANY_OCCURRENCES,
+                    envelope=extra.source,
+                )
+            )
 
 
 # FR-024 value purity (ADR-0028): a value object owns NO identity and NO source.

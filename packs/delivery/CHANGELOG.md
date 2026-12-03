@@ -7,7 +7,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 - **`build.base` is core's from metamodel 1.4.** Core registers `build.base` and `build.image`
   and lets an app hold one build (ADR-0070), so this pack's `build.dockerfile`, `.command` and
   `.static` extend core's base and the pack requires metamodel 1.4. Each still declares
-  `@watchInclude` and `@watchExclude`, and an app still has at most one build of any kind.
+  `@watchInclude` and `@watchExclude`, and an app still has at most one build of any kind: core's
+  loader now enforces that bound (`ERR_TOO_MANY_OCCURRENCES`, counting a build the app inherits
+  through `extends`), so the pack no longer checks it itself. `readBuild` also reads
+  `build.image @repository`.
 
 - **First version.** `environment.standing`, `.ephemeral`, `.local`; `build.dockerfile`,
   `.command`, `.static` (at most one per app); `runtime.process`; the abstract `deployment.base`

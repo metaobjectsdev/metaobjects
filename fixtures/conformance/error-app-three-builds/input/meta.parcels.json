@@ -1,0 +1,39 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "app.job": {
+                "name": "nightly",
+                "children": [
+                  {
+                    "build.image": {
+                      "name": "first",
+                      "@repository": "registry.example.com/acme/nightly"
+                    }
+                  },
+                  {
+                    "build.image": {
+                      "name": "second",
+                      "@repository": "registry.example.com/acme/nightly-b"
+                    }
+                  },
+                  {
+                    "build.image": {
+                      "name": "third",
+                      "@repository": "registry.example.com/acme/nightly-c"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

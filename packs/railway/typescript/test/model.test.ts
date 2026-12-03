@@ -207,6 +207,20 @@ describe("a declared fact the file cannot hold is listed, not dropped", () => {
     expect(facts.some((f) => f.includes("8080") && f.includes("@port"))).toBe(true);
   });
 
+  test("an app's build.image, which the file never deploys from", async () => {
+    const project = await readFixture("railway-emit-one-service", (c) => {
+      const system = c.find((n) => "system.internal" in n)!["system.internal"]!;
+      const app = (system["children"] as Record<string, Record<string, unknown>>[])[0]!["app.service"]!;
+      (app["children"] as Record<string, unknown>[])[0] = {
+        "build.image": { name: "image", "@repository": "registry.example.com/acme/game" },
+      };
+    });
+    const d = project.deployments[0]!;
+    expect(d.repo).toBe("acme/game");
+    const facts = unexpressedFacts(d, project.manageVariables).map((f) => f.fact);
+    expect(facts.filter((f) => f.includes("build.image"))).toEqual(["Image `registry.example.com/acme/game` (build.image)"]);
+  });
+
   test("no port row when a domain carries the port, and no branch row on a repository source", async () => {
     const project = await readFixture("railway-emit-two-services");
     const java = project.deployments.find((d) => d.service === "java")!;

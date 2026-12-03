@@ -55,6 +55,7 @@ import com.metaobjects.origin.FunctionOrigin;
 import com.metaobjects.origin.MetaOrigin;
 import com.metaobjects.origin.PassthroughOrigin;
 import com.metaobjects.origin.ViewExpressionsTypesMetaDataProvider;
+import com.metaobjects.systems.SystemsNode;
 import com.metaobjects.relationship.M2MFields;
 import com.metaobjects.relationship.MetaRelationship;
 import com.metaobjects.relationship.RelationshipReferences;
@@ -185,6 +186,10 @@ public final class ValidationPhase {
         // of a registered maxOccurs==1 type.subType than allowed fires
         // ERR_TOO_MANY_OCCURRENCES (e.g. two identity.primary on one object).
         pass(collected, () -> validateMaxOccurs(root, loader));
+        validateChildRuleMax(root, loader, collected);
+        // The closed set of resource.* @residency (ADR-0070): the attr builder's enum is not
+        // enforced on an attribute, so the loader checks it here.
+        pass(collected, () -> validateResidency(root));
         pass(collected, () -> validateEnumValues(root));
         pass(collected, () -> validateFieldDefaults(root));
         pass(collected, () -> validateDbColumnType(root));
@@ -552,6 +557,100 @@ public final class ValidationPhase {
                         + "; at most " + maxOccurs + " is allowed",
                     ErrorCode.ERR_TOO_MANY_OCCURRENCES, child.getSource());
             }
+        }
+    }
+
+    // =========================================================================
+    // Child-rule max validation
+    //
+    // A child rule's max (an app has at most one build.*, of any kind) bounds the
+    // parent's EFFECTIVE children, so a child inherited through extends counts:
+    // inherited children are taken first, and each declared child past the bound
+    // fires ERR_TOO_MANY_OCCURRENCES against that child's source.
+    // =========================================================================
+
+    static void validateChildRuleMax(MetaRoot root, MetaDataLoader loader,
+                                     java.util.List<MetaDataException> collected) {
+        if (loader == null) return;
+        MetaDataRegistry registry = loader.getTypeRegistry();
+        if (registry == null) return;
+        walkChildRuleMax(root, registry, collected);
+    }
+
+    private static void walkChildRuleMax(MetaData node, MetaDataRegistry registry,
+                                         java.util.List<MetaDataException> collected) {
+        validateChildRuleMaxNode(node, registry, collected);
+        for (MetaData child : node.getChildren(MetaData.class, false)) {
+            walkChildRuleMax(child, registry, collected);
+        }
+    }
+
+    private static void validateChildRuleMaxNode(MetaData parent, MetaDataRegistry registry,
+                                                 java.util.List<MetaDataException> collected) {
+        if (parent.getType() == null || parent.getSubType() == null) return;
+        TypeDefinition def = registry.getTypeDefinition(parent.getType(), parent.getSubType());
+        if (def == null) return;
+        Set<String> seen = new java.util.HashSet<>();
+        for (ChildRequirement rule : def.getChildRequirements()) {
+            Integer max = rule.getMax();
+            if (max == null || rule.isPlacementConstraint() || rule.isValidationConstraint()
+                    || MetaAttribute.TYPE_ATTR.equals(rule.getExpectedType())) continue;
+            if (!seen.add(rule.getExpectedType() + " " + rule.getExpectedSubType() + " " + rule.getName())) continue;
+            // ADR-0039: resolving, so a child inherited through extends counts against the bound.
+            List<MetaData> matching = new java.util.ArrayList<>();
+            for (MetaData c : parent.getChildren(MetaData.class, true)) {
+                if (rule.matches(c.getType(), c.getSubType(), c.getName())) matching.add(c);
+            }
+            if (matching.size() <= max) continue;
+            // ADR-0039: own — the declared children are the ones this node can be blamed for.
+            Set<MetaData> own = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            own.addAll(parent.getChildren(MetaData.class, false));
+            List<MetaData> ordered = new java.util.ArrayList<>();
+            for (MetaData c : matching) if (!own.contains(c)) ordered.add(c);
+            for (MetaData c : matching) if (own.contains(c)) ordered.add(c);
+            String owner = parent.getName() != null && !parent.getName().isEmpty()
+                ? " '" + parent.getName() + "'" : "";
+            for (MetaData extra : ordered.subList(max, ordered.size())) {
+                if (!own.contains(extra)) continue;
+                collected.add(new MetaDataException(
+                    ErrorMessageConstants.ERR_TOO_MANY_OCCURRENCES + ": "
+                        + extra.getType() + "." + extra.getSubType() + " '" + extra.getName()
+                        + "' is one too many under " + parent.getType() + "." + parent.getSubType()
+                        + owner + ": at most " + max + " " + rule.getExpectedType() + "."
+                        + rule.getExpectedSubType() + " is allowed",
+                    ErrorCode.ERR_TOO_MANY_OCCURRENCES, extra.getSource()));
+            }
+        }
+    }
+
+    // =========================================================================
+    // resource.* @residency validation (ADR-0070)
+    //
+    // @residency is a closed set (free | confined) on every concrete resource kind.
+    // Own attribute only: an inherited value was checked on its declaring node.
+    // =========================================================================
+
+    static void validateResidency(MetaRoot root) {
+        walkResidency(root);
+    }
+
+    private static void walkResidency(MetaData node) {
+        if (SystemsNode.TYPE_RESOURCE.equals(node.getType())
+                && SystemsNode.RESOURCE_KINDS.contains(node.getSubType())
+                && node.hasMetaAttr(SystemsNode.ATTR_RESIDENCY, false)) {
+            String residency = node.getMetaAttr(SystemsNode.ATTR_RESIDENCY, false).getValueAsString();
+            if (!SystemsNode.RESIDENCIES.contains(residency)) {
+                throw new MetaDataException(
+                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
+                        + ": " + node.getType() + "." + node.getSubType() + " '" + node.getName()
+                        + "' @" + SystemsNode.ATTR_RESIDENCY + " '" + residency
+                        + "' is not a valid value; allowed: "
+                        + String.join(", ", SystemsNode.RESIDENCIES),
+                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
+            }
+        }
+        for (MetaData child : node.getChildren(MetaData.class, false)) {
+            walkResidency(child);
         }
     }
 
