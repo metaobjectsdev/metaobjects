@@ -339,7 +339,7 @@ fn run_check_case(case: &Value) -> Result<(), String> {
     if actual != expected || results.len() != expected.len() {
         return Err(format!("check {actual:?} != expected {expected:?}"));
     }
-    // A result that is not current says why; a current one does not.
+    // An unresolved result says why; a current or drifted one does not.
     for r in &results {
         if r.detail.is_some() != (r.status.as_str() == "unresolved") {
             return Err(format!(
