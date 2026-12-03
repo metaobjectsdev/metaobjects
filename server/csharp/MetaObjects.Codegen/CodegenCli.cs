@@ -238,7 +238,7 @@ public static class CodegenCli
         IReadOnlyList<string>? entities = null,
         Func<GenConfig, GenConfig>? configure = null)
     {
-        var loadErrors = load.Errors.Select(e => e.Code.ToString()).ToList();
+        var loadErrors = load.Errors.Select(e => e.CodeName).ToList();
         if (loadErrors.Count > 0) return new GenOutcome(loadErrors, null);
 
         var root = projectRoot ?? Directory.GetCurrentDirectory();
@@ -817,7 +817,7 @@ public static class CodegenCli
             genLoad = meta.Load(strict: true);
             if (genLoad.Errors.Count > 0)
             {
-                foreach (var e in genLoad.Errors) Console.Error.WriteLine($"  load error: {e.Code}: {e.Message}");
+                foreach (var e in genLoad.Errors) Console.Error.WriteLine($"  load error: {e.CodeName}: {e.Message}");
                 if (genLoad.Errors.Any(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR))
                     Console.Error.WriteLine($"  hint: {GenStrictHint}");
                 Console.Error.WriteLine($"{GenCommandName}: FAILED (metadata did not load cleanly; --strict)");
@@ -1032,7 +1032,7 @@ public static class CodegenCli
         var load = meta.Load(strict: !a.Lax);
         if (load.Errors.Count > 0)
         {
-            foreach (var e in load.Errors) Console.Error.WriteLine($"  load error: {e.Code}: {e.Message}");
+            foreach (var e in load.Errors) Console.Error.WriteLine($"  load error: {e.CodeName}: {e.Message}");
             Console.Error.WriteLine($"{VerifyCommandName}: FAILED (metadata did not load cleanly)");
             return 1;
         }

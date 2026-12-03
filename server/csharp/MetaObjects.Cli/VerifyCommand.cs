@@ -435,7 +435,7 @@ public static class VerifyCommand
             {
                 Clean = false,
                 Error = "verify --codegen: metadata did not load cleanly (" +
-                        string.Join("; ", load.Errors.Select(e => e.Code + ": " + e.Message)) + ").",
+                        string.Join("; ", load.Errors.Select(e => e.CodeName + ": " + e.Message)) + ").",
             };
 
         var names = opts.Generators ?? [];
@@ -545,7 +545,7 @@ public static class VerifyCommand
     /// </summary>
     public static Outcome Run(LoadResult load, string templatesRoot)
     {
-        var loadErrors = load.Errors.Select(e => e.Code.ToString()).ToList();
+        var loadErrors = load.Errors.Select(e => e.CodeName).ToList();
 
         var provider = new FilesystemProvider(templatesRoot);
         var errors = new List<Drift>();

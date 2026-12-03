@@ -58,7 +58,7 @@ public static class RegisteredValidation
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var attr in def.Attributes.Concat(registry.GetCommonAttrs()))
         {
-            if (attr.Ref is null || !seen.Add(attr.Name)) continue;
+            if (!seen.Add(attr.Name) || attr.Ref is null) continue;
             outList.Add(new ReferenceDescriptor(attr.Name, attr.Ref));
         }
         return outList;
