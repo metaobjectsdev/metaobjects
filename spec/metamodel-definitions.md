@@ -53,7 +53,7 @@ of data, and every port's loader enforces it without code of its own for each pa
 |---|---|---|
 | `targetType` | yes | The type the value must resolve to. Never `*`. |
 | `targetSubTypes` | no | The subtypes of `targetType` the value may resolve to. Absent: any. Never empty, never `*`. |
-| `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. It is today's `dottedFieldPath` (`identity.reference @references`). |
+| `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. `identity.reference @references` has this shape. |
 | `sameSystem` | no, default `false` | The target must be in the same system as the node that declares the attribute (below). |
 | `errorCode` | no | The code raised when the value does not resolve or resolves to the wrong kind. Absent: `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`. |
 | `wrongSystemCode` | when `sameSystem` is `true` | The code raised when `sameSystem` fails. Present only when `sameSystem` is `true`. |
@@ -66,7 +66,7 @@ Rules on where the facet may appear:
   attribute a reference only by owning that attribute (ADR-0062).
 - Error codes are loader codes (`ERR_` and upper case). A code a provider names is the
   provider's to document; the two default codes and every code core uses are in
-  `fixtures/conformance/ERROR-CODES.json` once a reader raises them.
+  `fixtures/conformance/ERROR-CODES.json`.
 
 **Existing references keep their codes.** Core declares four references in TypeScript code
 today (`core-types.ts`: `relationship.* @objectRef` raises `ERR_INVALID_RELATIONSHIP`,
@@ -76,7 +76,9 @@ files, each one names its code in `errorCode`, so no fixture or adopter sees a d
 The two default codes apply to references that are new with the facet.
 
 **The manifest.** The registry manifest (`fixtures/registry-conformance/`) writes `ref` on an
-attribute only when the attribute has one. A registry with no facet writes the manifest it
+attribute only when the attribute has one, after `ports` and before `description`. Its keys come
+in the table's order: `targetType`, `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each
+only when `true`), then `errorCode` and `wrongSystemCode` (each only when present). A registry with no facet writes the manifest it
 writes today, byte for byte, so a port can learn to read the facet before any definition file
 uses it.
 
@@ -98,12 +100,18 @@ containers**.
 2. **Intermediate segments match by name.** Each segment before the last matches a child by
    name, of any type. If two children of one parent share that name (an app and a role both
    named `api`), the step is ambiguous and the reference does not resolve. Nothing today
-   addresses a node through a child that shares its name with a sibling.
+   addresses a node through a child that shares its name with a sibling. A child a node
+   inherits through `extends` is a child of that node for this walk: `Ledger.clerk` reaches
+   the `clerk` that `Ledger` inherits from `Parcels`, and for `sameSystem` that target is in
+   `Ledger`, the system the path went through.
 
 3. **Qualified and dotted values.** A value with `::` or a dot resolves exactly as ADR-0059 §2
    says, with the final segment typed as in rule 1: `pkg::Parcels.db`, `Parcels.db`,
    `EU.EuWest`. `Parcels.db` is the system `Parcels` in the referrer's package (or at root), then
-   its child `db` of type `targetType`.
+   its child `db` of type `targetType`. The owner of a dotted value matches a top-level node by
+   name, of any type. If top-level nodes of two types share the owner's key (a template and a
+   system both named `acme::Shared`), the owner is ambiguous and the value does not resolve,
+   even when only one of them has the named child.
 
 4. **Bare values look in the referrer's containers first.** A bare value (no `::`, no dot) is
    looked for among the children of each container of the referrer, nearest first, up to and
@@ -112,7 +120,8 @@ containers**.
    as a top-level node under ADR-0042 (the referrer's package, else root). So a `grant.rdb`
    under `role.service api` under `system.software Parcels` reads `resource: db` as
    `Parcels.db`. An `object` is always top-level and no container ever holds one, so the four
-   existing `object` references resolve exactly as they do today.
+   existing `object` references resolve exactly as they do today. A `fieldPath` value names a
+   top-level target, so its lookup skips the containers.
 
 5. **Which package the referrer is in** is ADR-0059 §3's: the package of the top-level node
    that physically declares the attribute. A reference inherited through `extends` means what
@@ -128,8 +137,13 @@ containers**.
 7. **Canonical spelling.** The resolver records the target and rewrites the value to its
    canonical spelling (ADR-0059 §5-§6). A target found inside a container is written as its
    top-level owner's canonical name plus the child path: `runsAs: api` under the system
-   `quillhaven::parcels::Parcels` is written `quillhaven::parcels::Parcels.api`. A `fieldPath`
-   value keeps its field segment.
+   `quillhaven::parcels::Parcels` is written `quillhaven::parcels::Parcels.api`. The path is
+   the one the lookup walked, not the target's physical parents, so `Ledger.clerk` for an
+   inherited `clerk` stays `pkg::Ledger.clerk`. A `fieldPath` value keeps its field segment.
+   The canonical value must look up the same target from the same node. When it would not
+   (an intermediate segment shared by two children, a top-level key shared by nodes of two
+   types, an unnamed container, or a root-level `::db` that would become a bare `db` a
+   container child shadows), the value is kept exactly as written.
 
 ## What the loader checks, in order
 
@@ -150,13 +164,17 @@ Two worked cases. They are normative:
 | b | `runsAs: nobody`. No node named `nobody` exists in the referrer's containers or at the top level. | `ERR_REF_UNRESOLVED` |
 
 These two cases become conformance fixtures in the change that first registers vocabulary using
-the facet. No fixture exists before then, because no port reads the facet and the `system` and
-`role` vocabulary is not registered.
+the facet. No fixture exists before then, because the `system` and `role` vocabulary is not
+registered.
 
 A value raises at most one error, the first that fails. Each step's message names the attribute,
 the value as written and, for steps 2 and 3, what was found (its type, subtype and system).
 
 **The system of a node** is its nearest ancestor, or the node itself, whose type is `system`.
+For a reference target, the ancestors are the nodes the lookup path went through, not the
+target's physical parents. A target reached through an inherited child belongs to the system the
+lookup path names: `Ledger.clerk`, where `Ledger` inherits `clerk` from `Parcels`, is in
+`Ledger`, not in `Parcels`.
 For `sameSystem`, the declaring node's system and the target's system must be the same node.
 A declaring node with no system fails step 3, because a reference that must stay inside a system
 cannot be declared outside one. The `system` type is registered by core in 1.4.0 (ADR-0070); a
@@ -174,7 +192,15 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 ## Status
 
-The format and the schema are specified here. No definition file uses `ref` yet. Ports whose
-spec reader reads and enforces `ref`: C#. Each port learns to read and enforce the facet in its own change, while no
-definition file uses it, so no registry output changes. The four existing core references then
-move from code into the definition files, keeping their codes.
+The format and the schema are specified here. No definition file uses `ref` yet.
+
+Ports whose spec reader reads and enforces `ref`: TypeScript, C#.
+
+A port joins that line in its own change, while no definition file uses the facet, so no
+registry output changes. A port on the line writes the facet in its registry manifest as
+described above. The two default codes are in `fixtures/conformance/ERROR-CODES.json` and its
+vendored Rust copy, and in the TypeScript, Python, Java (Kotlin shares it) and C# error-code
+catalogs. Rust lists only the codes it raises, so its reader change adds them there. The two
+worked cases become conformance fixtures, and the four existing core references move from code
+into the definition files keeping their codes, in the change that first registers vocabulary
+using the facet.

@@ -28,6 +28,7 @@
 // (the intended intermediate state, same as the FR-032 sweep).
 
 import type { AttrSchema, ChildRule, TypeDefinition, TypeRegistry } from "./registry.js";
+import type { ReferenceFacet } from "./validation-types.js";
 import { ATTR_SUBTYPE_STRING, ATTR_SUBTYPE_STRINGARRAY } from "./core/attr/attr-constants.js";
 import {
   EXCLUDED_PER_TYPE_ATTRS,
@@ -56,6 +57,8 @@ export interface ManifestAttr {
   implementedIn?: readonly string[];
   /** The ports that act on a language-specific attr, sorted. Emitted ONLY when the attr names them. */
   ports?: readonly string[];
+  /** The reference facet (spec/metamodel-definitions.md). Emitted ONLY when the attr has one. */
+  ref?: ManifestRef;
   /** FR-033 — human/AI-facing description of the attribute (required, non-empty). */
   description: string;
   /** FR-033 — prose documenting the complex rules enforced in code. Emitted only when present. */
@@ -64,6 +67,21 @@ export interface ManifestAttr {
   example?: string;
   /** FR-033 — guidance on when to reach for this attribute. Emitted only when present. */
   whenToUse?: string;
+}
+
+/**
+ * An attr's reference facet in the manifest. Key order is fixed: `targetType`, then
+ * `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each only when true),
+ * `errorCode`, `wrongSystemCode` (each only when present). An absent key is the
+ * facet's default, so two ports that read the same facet write the same bytes.
+ */
+export interface ManifestRef {
+  targetType: string;
+  targetSubTypes?: readonly string[];
+  fieldPath?: true;
+  sameSystem?: true;
+  errorCode?: string;
+  wrongSystemCode?: string;
 }
 
 /** One structural child rule of a type (FR-033 constraint graph). */
@@ -176,12 +194,25 @@ function toManifestAttr(attr: AttrSchema): ManifestAttr {
       ? { implementedIn: [...attr.implementedIn].sort(compareStrings) }
       : {}),
     ...(attr.ports !== undefined && attr.ports.length > 0 ? { ports: [...attr.ports].sort(compareStrings) } : {}),
+    ...(attr.ref !== undefined ? { ref: toManifestRef(attr.ref) } : {}),
     description: attr.description,
   };
   if (attr.rules !== undefined) out.rules = attr.rules;
   if (attr.example !== undefined) out.example = attr.example;
   if (attr.whenToUse !== undefined) out.whenToUse = attr.whenToUse;
   return out;
+}
+
+/** The manifest form of a reference facet: defaults omitted, fixed key order. */
+function toManifestRef(ref: ReferenceFacet): ManifestRef {
+  return {
+    targetType: ref.targetType,
+    ...(ref.targetSubTypes !== undefined ? { targetSubTypes: [...ref.targetSubTypes].sort(compareStrings) } : {}),
+    ...(ref.fieldPath === true ? { fieldPath: true as const } : {}),
+    ...(ref.sameSystem === true ? { sameSystem: true as const } : {}),
+    ...(ref.errorCode !== undefined ? { errorCode: ref.errorCode } : {}),
+    ...(ref.wrongSystemCode !== undefined ? { wrongSystemCode: ref.wrongSystemCode } : {}),
+  };
 }
 
 /** The canonical sort key for a child rule: childType, then the childSubType

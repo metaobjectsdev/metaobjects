@@ -317,7 +317,7 @@ export {
   METAMODEL_TYPE_PAGE_REF,
 } from "./metamodel-docs/index.js";
 export type { MetamodelDocsPage } from "./metamodel-docs/index.js";
-export type { RegistryManifest, ManifestType, ManifestAttr, ManifestChild } from "./registry-manifest.js";
+export type { RegistryManifest, ManifestType, ManifestAttr, ManifestChild, ManifestRef } from "./registry-manifest.js";
 
 // Registry coverage (SP-G Unit 5) — untested-vocabulary report (manifest vs
 // fixture corpora). NODE-ONLY: registry-coverage.ts statically imports node:fs
@@ -341,7 +341,16 @@ export type { MetaDataTypeProvider } from "./provider.js";
 export { applyProviderDefinition } from "./provider-data.js";
 export type { ProviderDefinition, TypeDef, ChildDef, ExtendDef, FactoryMap, ValidatorMap } from "./provider-data.js";
 // The validation hook a provider's TypeDefinition may carry (`validate`).
-export type { NodeValidator, ValidationContext, SymbolTable, LoaderCode } from "./validation-types.js";
+export type {
+  NodeValidator,
+  ValidationContext,
+  SymbolTable,
+  LoaderCode,
+  ReferenceFacet,
+  ReferenceDescriptor,
+  ReferenceMatch,
+} from "./validation-types.js";
+export { REF_UNRESOLVED_CODE, REF_WRONG_KIND_CODE } from "./validation-types.js";
 
 // DataType classification
 export {

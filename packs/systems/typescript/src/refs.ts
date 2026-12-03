@@ -1,12 +1,13 @@
 // Resolving a reference to a node inside a system.
 //
-// Apps and resources are children of a system.internal, so they are not top-level nodes
-// and the loader's reference descriptors (which bind top-level nodes only) cannot reach
-// them. They are addressed the house way instead (ADR-0059): `System.child` binds the
-// system among the top-level nodes and walks to its child, and `pkg::System.child`
-// does so from another package. A bare name is a convenience for the common case, a
-// node in the referrer's own system, then a top-level node of that name (an outside
-// system declared at the document root).
+// Apps and resources are children of a system.internal, so they are not top-level nodes.
+// The pack resolves them in its own validator: its supported core range (>=1.3.0) includes
+// releases whose loader reference descriptors bind top-level nodes only, and @calls admits
+// two target types, which one reference facet cannot name. They are addressed the house
+// way (ADR-0059): `System.child` binds the system among the top-level nodes and walks to
+// its child, and `pkg::System.child` does so from another package. A bare name is a
+// convenience for the common case, a node in the referrer's own system, then a top-level
+// node of that name (an outside system declared at the document root).
 
 import {
   CHILD_REF_SEPARATOR,

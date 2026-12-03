@@ -332,6 +332,20 @@ public enum ErrorCode {
      */
     ERR_UNRESOLVED_OBJECT_REF,
 
+    /**
+     * spec/metamodel-definitions.md: an attribute carrying the reference facet ({@code ref})
+     * names a node that resolves to nothing. The facet's default code when it names no
+     * {@code errorCode}.
+     */
+    ERR_REF_UNRESOLVED,
+
+    /**
+     * spec/metamodel-definitions.md: an attribute carrying the reference facet ({@code ref})
+     * names a node of the wrong type or subtype. The facet's default code when it names no
+     * {@code errorCode}.
+     */
+    ERR_REF_WRONG_KIND,
+
     /** An object declares source nodes but none has role=primary. */
     ERR_SOURCE_NO_PRIMARY,
 
