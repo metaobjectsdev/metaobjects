@@ -9,8 +9,10 @@ import java.util.List;
  * loader enforces it with no code per provider. Mirrors the TS {@code ReferenceFacet} and the C#
  * {@code ReferenceFacet}.
  *
- * @param targetType      the type the value must resolve to. Never {@code *}.
- * @param targetSubTypes  the subtypes of {@code targetType} the value may resolve to; {@code null}
+ * @param targetTypes     the type the value must resolve to (one entry), or the two or more distinct
+ *                        types it may resolve to. Never {@code *}. One entry is written to the
+ *                        registry manifest as a string, several as a sorted list.
+ * @param targetSubTypes  the subtypes of the listed types the value may resolve to; {@code null}
  *                        for any. Never empty.
  * @param fieldPath       the value is {@code Target.field}: only the top-level {@code Target} is
  *                        resolved
@@ -21,7 +23,7 @@ import java.util.List;
  * @param wrongSystemCode raised when {@code sameSystem} fails; present exactly when
  *                        {@code sameSystem} is true
  */
-public record ReferenceFacet(String targetType, List<String> targetSubTypes, boolean fieldPath,
+public record ReferenceFacet(List<String> targetTypes, List<String> targetSubTypes, boolean fieldPath,
                              boolean sameSystem, String errorCode, String wrongSystemCode) {
 
     /** The code a facet with no {@code errorCode} raises when its value names no node. */
@@ -31,11 +33,12 @@ public record ReferenceFacet(String targetType, List<String> targetSubTypes, boo
     public static final String WRONG_KIND_CODE = "ERR_REF_WRONG_KIND";
 
     public ReferenceFacet {
+        targetTypes = List.copyOf(targetTypes);
         targetSubTypes = targetSubTypes == null ? null : List.copyOf(targetSubTypes);
     }
 
     /** A facet on {@code targetType} that raises {@code errorCode} — the shape the core object references use. */
     public static ReferenceFacet of(String targetType, String errorCode) {
-        return new ReferenceFacet(targetType, null, false, false, errorCode, null);
+        return new ReferenceFacet(List.of(targetType), null, false, false, errorCode, null);
     }
 }

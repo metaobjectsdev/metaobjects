@@ -86,9 +86,13 @@ public static class RegisteredValidation
         // locatable from the message alone, not just the source envelope.
         var qname = string.IsNullOrEmpty(node.Parent?.Name) ? node.Name : $"{node.Parent!.Name}.{node.Name}";
         string Label(string value) => $"{node.Type}.{node.SubType} \"{qname}\" @{desc.Attr} \"{value}\"";
+        var targetTypes = facet.TargetTypes;
+        static string Article(string t) => $"{(t.Length > 0 && "aeiouAEIOU".Contains(t[0]) ? "an" : "a")} {t}";
         string wantKind = facet.TargetSubTypes is null
-            ? (facet.TargetType == TYPE_OBJECT ? "an object" : $"a {facet.TargetType}")
-            : string.Join(" or ", facet.TargetSubTypes.Select(s => $"{facet.TargetType}.{s}"));
+            ? string.Join(" or ", targetTypes.Select(Article))
+            : targetTypes.Count == 1
+                ? string.Join(" or ", facet.TargetSubTypes.Select(s => $"{targetTypes[0]}.{s}"))
+                : $"{string.Join(" or ", targetTypes.Select(Article))} of subtype {string.Join(" or ", facet.TargetSubTypes)}";
         foreach (string value in values)
         {
             if (value.Length == 0) continue; // absence is the required-attr pass's job
@@ -99,11 +103,18 @@ public static class RegisteredValidation
                     $"{Label(value)} climbs above the root package — each '..::' drops one segment of the declaring package.");
                 continue;
             }
+            if (found.Ambiguous is { } both)
+            {
+                string names = string.Join(" and ", both.Select(n => $"{n.Type}.{n.SubType} \"{n.Name}\""));
+                ctx.Error(facet.ErrorCode ?? ReferenceFacet.UnresolvedCode, node,
+                    $"{Label(value)} is ambiguous: it names both {names}. Rename one of them.");
+                continue;
+            }
             if (found.Path is not { Count: > 0 } path)
             {
                 // ADR-0042 §5: `did-you-mean` is object-scoped (its candidate scan is over
                 // objects), so only append it for object targets.
-                string hint = facet.TargetType == TYPE_OBJECT ? NamingRefs.DidYouMeanHint(root, value) : "";
+                string hint = targetTypes.Contains(TYPE_OBJECT) ? NamingRefs.DidYouMeanHint(root, value) : "";
                 if (found.WrongKind is { } w)
                 {
                     ctx.Error(facet.ErrorCode ?? ReferenceFacet.WrongKindCode, node,
@@ -121,7 +132,7 @@ public static class RegisteredValidation
             string resolved = $"{Label(value)} resolves to {target.Type}.{target.SubType} \"{target.Name}\" in {where}";
             if (facet.TargetSubTypes is not null && !facet.TargetSubTypes.Contains(target.SubType))
             {
-                // The typed lookup already guarantees target.Type == TargetType; only the subType
+                // The typed lookup already guarantees target.Type is a listed type; only the subType
                 // can still mismatch.
                 ctx.Error(facet.ErrorCode ?? ReferenceFacet.WrongKindCode, node, $"{resolved}, not {wantKind}.");
                 continue;

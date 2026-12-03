@@ -46,7 +46,11 @@ fn definition() -> Value {
           { "type": "attr", "subType": "string", "name": "pinnedRole", "min": 0, "max": 1, "description": "Test.",
             "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_TEST_OUTSIDE" } },
           { "type": "attr", "subType": "string", "name": "via", "min": 0, "max": 1, "description": "Test.",
-            "ref": { "targetType": "role" } }
+            "ref": { "targetType": "role" } },
+          { "type": "attr", "subType": "string", "name": "either", "min": 0, "max": 1, "description": "Test.",
+            "ref": { "targetType": ["role", "app"] } },
+          { "type": "attr", "subType": "string", "name": "eitherTop", "min": 0, "max": 1, "description": "Test.",
+            "ref": { "targetType": ["resource", "app"] } }
         ] }
       ]
     })
@@ -209,7 +213,7 @@ fn type_of(r: &LoadResult, id: Option<NodeId>) -> Option<String> {
 fn the_reader_lowers_ref_onto_the_attribute_schema() {
     let r = registry();
     let facet = facet_of(&r, "grant", "rdb", "resource").expect("a facet");
-    assert_eq!(facet.target_type, "resource");
+    assert_eq!(facet.target_types, ["resource"]);
     assert_eq!(facet.target_sub_types, Some(vec!["rdb".to_string()]));
     assert!(facet.same_system);
     assert!(!facet.field_path);
@@ -239,6 +243,24 @@ fn the_reader_refuses_a_facet_the_format_does_not_allow() {
     let cases: &[(Value, &str, &str)] = &[
         (json!({ "targetType": "role" }), "int", "only a string attr"),
         (json!({ "targetType": "*" }), "string", "targetType"),
+        (json!({ "targetType": [] }), "string", "targetType"),
+        (json!({ "targetType": ["role"] }), "string", "targetType"),
+        (
+            json!({ "targetType": ["role", "role"] }),
+            "string",
+            "targetType",
+        ),
+        (
+            json!({ "targetType": ["role", "*"] }),
+            "string",
+            "targetType",
+        ),
+        (
+            json!({ "targetType": ["role", ""] }),
+            "string",
+            "targetType",
+        ),
+        (json!({ "targetType": ["role", 3] }), "string", "targetType"),
         (
             json!({ "targetType": "role", "targetSubTypes": [] }),
             "string",
@@ -389,7 +411,7 @@ fn the_core_definitions_declare_exactly_the_four_core_references() {
                     def.type_name,
                     def.sub_type,
                     a.name,
-                    f.target_type,
+                    f.target_types.join("|"),
                     f.field_path,
                     f.error_code.as_deref().unwrap_or("-")
                 ));
@@ -981,4 +1003,79 @@ fn every_code_is_in_the_shared_catalogue() {
             "{code} is not in ERROR-CODES.json"
         );
     }
+}
+
+// ---- a facet that lists several target types ------------------------------------------
+
+#[test]
+fn the_reader_keeps_a_listed_target_type_as_a_list() {
+    let r = registry();
+    let facet = facet_of(&r, "deployment", "test", "either").expect("a facet");
+    assert_eq!(facet.target_types, ["role", "app"]);
+}
+
+#[test]
+fn a_listed_target_type_resolves_to_either_type() {
+    let (reg, r) = load(&model(
+        "",
+        "    - deployment.test: { name: d1, either: Ledger.clerk }\n    - deployment.test: { name: d2, either: Ledger.web }",
+    ));
+    clean(&r);
+    let d1 = at(&r, &["d1"]);
+    let d2 = at(&r, &["d2"]);
+    assert_eq!(
+        type_of(&r, bound_to(&reg, &r, d1, "either")).as_deref(),
+        Some("role")
+    );
+    assert_eq!(
+        type_of(&r, bound_to(&reg, &r, d2, "either")).as_deref(),
+        Some("app")
+    );
+}
+
+#[test]
+fn a_listed_target_type_still_refuses_another_kind_and_nothing() {
+    let (_, r) = load(&model(
+        "",
+        "    - deployment.test: { name: d1, either: Ledger.books }\n    - deployment.test: { name: d2, either: Ledger.nope }",
+    ));
+    assert_eq!(codes(&r), ["ERR_REF_WRONG_KIND", "ERR_REF_UNRESOLVED"]);
+}
+
+#[test]
+fn a_listed_target_type_is_ambiguous_in_a_container() {
+    // `Parcels.api` names both a role and an app.
+    let (reg, r) = load(&model(
+        "",
+        "    - deployment.test: { name: d1, either: Parcels.api }",
+    ));
+    assert_eq!(codes(&r), ["ERR_REF_UNRESOLVED"]);
+    let m = &r.errors[0].message;
+    assert!(
+        m.contains("ambiguous")
+            && m.contains("role.service \"api\"")
+            && m.contains("app.service \"api\""),
+        "{m}"
+    );
+    let d1 = at(&r, &["d1"]);
+    assert_eq!(bound_to(&reg, &r, d1, "either"), None);
+}
+
+#[test]
+fn a_listed_target_type_is_ambiguous_at_the_top_level() {
+    let (_, r) = load(&model(
+        "",
+        "    - app.service: { name: Dup }\n    - resource.rdb: { name: Dup }\n    - deployment.test: { name: d1, eitherTop: Dup }",
+    ));
+    assert_eq!(codes(&r), ["ERR_REF_UNRESOLVED"]);
+    assert!(r.errors[0].message.contains("ambiguous"));
+}
+
+#[test]
+fn the_manifest_writes_a_listed_target_type_sorted() {
+    let manifest = build_manifest(&registry());
+    assert_eq!(
+        manifest_attr(&manifest, "deployment", "test", "either")["ref"].to_string(),
+        r#"{"targetType":["app","role"]}"#
+    );
 }

@@ -392,9 +392,12 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "heldBy",
           "min": 0,
           "max": 1,
-          "description": "Who was handed the token: an organization node, by name (`tidewell::Tidewell`). Optional. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. ADR-0070 call 9 also admits a system here; that waits on the reference facet accepting more than one target type.",
+          "description": "Who was handed the token: an organization or a system node, by name (`tidewell::Tidewell`, `tidewell::Feeds`). Optional. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
           "ref": {
-            "targetType": "organization"
+            "targetType": [
+              "organization",
+              "system"
+            ]
           }
         }
       ]

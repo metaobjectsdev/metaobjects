@@ -196,7 +196,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>Who was handed the token: an organization node, by name (<code>tidewell::Tidewell</code>). Optional. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. ADR-0070 call 9 also admits a system here; that waits on the reference facet accepting more than one target type.</td>
+<td>Who was handed the token: an organization or a system node, by name (<code>tidewell::Tidewell</code>, <code>tidewell::Feeds</code>). Optional. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.</td>
 </tr>
 <tr>
 <td><code>@memberOf</code></td>

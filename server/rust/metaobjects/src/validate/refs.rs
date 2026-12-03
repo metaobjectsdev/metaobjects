@@ -87,10 +87,26 @@ pub(crate) enum RefMatch {
     Found(Vec<NodeId>),
     /// The untyped lookup found this node: the value names the wrong kind of node.
     WrongKind(NodeId),
+    /// Nodes of two or more of the facet's listed types share the name at the step that
+    /// finds the target: the value resolves to none of them (rule 1).
+    Ambiguous(Vec<NodeId>),
     /// Nothing of that name.
     Unresolved,
     /// A `..::` that climbs above the root package.
     OverDrop,
+}
+
+/// What `find` returns: the path to the target, or nodes of several listed types that
+/// share its name.
+enum Hit {
+    Path(Vec<NodeId>),
+    Ambiguous(Vec<NodeId>),
+}
+
+/// What one container yields for a name.
+enum Child {
+    One(NodeId),
+    Ambiguous(Vec<NodeId>),
 }
 
 /// Every top-level node by type then resolution key, and by key alone, built once per
@@ -125,17 +141,6 @@ impl<'t> SymbolTable<'t> {
         }
     }
 
-    /// A top-level node of `type_name` by ADR-0059 R2 form: `::Rest` root-absolute,
-    /// `..::Rest` parent-relative, `pkg::Name` exact, bare `Name` in the referrer's
-    /// package then root-level.
-    fn resolve(&self, type_name: &str, reference: &str, pkg: &str) -> Option<NodeId> {
-        let bucket = self.by_type.get(type_name)?;
-        owner_candidate_keys(reference, pkg)
-            .ok()?
-            .iter()
-            .find_map(|k| bucket.get(k).copied())
-    }
-
     /// The top-level nodes of any type under the first candidate key that has any.
     fn top_level_named(&self, owner: &str, pkg: &str) -> &[NodeId] {
         owner_candidate_keys(owner, pkg)
@@ -155,11 +160,46 @@ impl<'t> SymbolTable<'t> {
             .collect()
     }
 
-    /// The first child of `parent` named `name`, of `type_name` when given.
-    fn child_named(&self, parent: NodeId, name: &str, type_name: Option<&str>) -> Option<NodeId> {
-        self.children_named(parent, name)
-            .into_iter()
-            .find(|&c| type_name.is_none_or(|t| self.tree.node(c).type_name == t))
+    /// The first child of `parent` named `name`, of one of `types` when given; with
+    /// several listed types, the children of two or more of them sharing the name.
+    fn child_named(&self, parent: NodeId, name: &str, types: Option<&[String]>) -> Option<Child> {
+        let named = self.children_named(parent, name);
+        let Some(types) = types else {
+            return named.first().copied().map(Child::One);
+        };
+        // Names are unique per type within one parent, so each listed type has at most one.
+        let hits: Vec<NodeId> = types
+            .iter()
+            .filter_map(|t| {
+                named
+                    .iter()
+                    .copied()
+                    .find(|&c| &self.tree.node(c).type_name == t)
+            })
+            .collect();
+        match hits.as_slice() {
+            [] => None,
+            [one] => Some(Child::One(*one)),
+            _ => Some(Child::Ambiguous(hits)),
+        }
+    }
+
+    /// A top-level node of one of `types` by ADR-0059 R2 form: the first candidate key
+    /// that holds any, ambiguous when it holds nodes of two of them.
+    fn resolve_typed(&self, types: &[String], reference: &str, pkg: &str) -> Option<Hit> {
+        let keys = owner_candidate_keys(reference, pkg).ok()?;
+        for key in &keys {
+            let hits: Vec<NodeId> = types
+                .iter()
+                .filter_map(|t| self.by_type.get(t.as_str())?.get(key).copied())
+                .collect();
+            match hits.as_slice() {
+                [] => {}
+                [one] => return Some(Hit::Path(vec![*one])),
+                _ => return Some(Hit::Ambiguous(hits)),
+            }
+        }
+        None
     }
 
     /// The physical containers from the top-level node down to `container`, inclusive.
@@ -194,26 +234,29 @@ impl<'t> SymbolTable<'t> {
         }
         // A `fieldPath` target is top-level: the referrer's containers are not searched.
         let from = (!facet.field_path).then_some(referrer);
-        if let Some(path) = self.find(from, reference, Some(&facet.target_type), pkg) {
-            return RefMatch::Found(path);
+        match self.find(from, reference, Some(&facet.target_types), pkg) {
+            Some(Hit::Path(path)) => return RefMatch::Found(path),
+            Some(Hit::Ambiguous(nodes)) => return RefMatch::Ambiguous(nodes),
+            None => {}
         }
         // Rule 6: the untyped lookup, along the same order, only picks the error code.
         match self.find(from, reference, None, pkg) {
-            Some(path) => RefMatch::WrongKind(path[path.len() - 1]),
-            None => RefMatch::Unresolved,
+            Some(Hit::Path(path)) => RefMatch::WrongKind(path[path.len() - 1]),
+            _ => RefMatch::Unresolved,
         }
     }
 
     /// The path, top-level owner first, to the node `reference` names whose final segment
-    /// is of `type_name` (any type when `None`). With no `referrer`, no container is
+    /// is of one of `types` (any type when `None`), or the nodes of two or more of `types`
+    /// sharing the name at the step that finds it. With no `referrer`, no container is
     /// searched.
     fn find(
         &self,
         referrer: Option<NodeId>,
         reference: &str,
-        type_name: Option<&str>,
+        types: Option<&[String]>,
         pkg: &str,
-    ) -> Option<Vec<NodeId>> {
+    ) -> Option<Hit> {
         let (owner, tail) = split_child_tail(reference);
         if tail.is_empty() {
             // Rule 4: a bare value is looked for among the children of each container of
@@ -223,19 +266,25 @@ impl<'t> SymbolTable<'t> {
             {
                 let mut cur = self.tree.node(referrer).parent;
                 while let Some(c) = cur.filter(|&c| c != self.root) {
-                    if let Some(hit) = self.child_named(c, owner, type_name) {
-                        let mut path = self.containers_to(c);
-                        path.push(hit);
-                        return Some(path);
+                    match self.child_named(c, owner, types) {
+                        Some(Child::One(hit)) => {
+                            let mut path = self.containers_to(c);
+                            path.push(hit);
+                            return Some(Hit::Path(path));
+                        }
+                        Some(Child::Ambiguous(nodes)) => return Some(Hit::Ambiguous(nodes)),
+                        None => {}
                     }
                     cur = self.tree.node(c).parent;
                 }
             }
-            let top = match type_name {
-                Some(t) => self.resolve(t, owner, pkg),
-                None => self.top_level_named(owner, pkg).first().copied(),
+            return match types {
+                Some(types) => self.resolve_typed(types, owner, pkg),
+                None => self
+                    .top_level_named(owner, pkg)
+                    .first()
+                    .map(|&t| Hit::Path(vec![t])),
             };
-            return top.map(|t| vec![t]);
         }
         // Rule 3: `Owner.child[.grand]`: the owner by its form, then each segment by name.
         let segments: Vec<&str> = tail[CHILD_REF_SEP.len_utf8()..]
@@ -257,13 +306,17 @@ impl<'t> SymbolTable<'t> {
             walked.push(next);
         }
         // Rule 1: the final segment is typed.
-        let last = self.child_named(
+        match self.child_named(
             walked[walked.len() - 1],
             segments[segments.len() - 1],
-            type_name,
-        )?;
-        walked.push(last);
-        Some(walked)
+            types,
+        )? {
+            Child::One(last) => {
+                walked.push(last);
+                Some(Hit::Path(walked))
+            }
+            Child::Ambiguous(nodes) => Some(Hit::Ambiguous(nodes)),
+        }
     }
 }
 
@@ -344,14 +397,24 @@ fn check_reference(
             n.type_name, n.sub_type, desc.attr
         )
     };
-    let want = match &facet.target_sub_types {
-        None if facet.target_type == TYPE_OBJECT => "an object".to_string(),
-        None => format!("a {}", facet.target_type),
-        Some(subs) => subs
+    let article = |t: &str| {
+        let an = t.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']);
+        format!("{} {t}", if an { "an" } else { "a" })
+    };
+    let all_types = facet
+        .target_types
+        .iter()
+        .map(|t| article(t))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    let want = match (&facet.target_sub_types, facet.target_types.as_slice()) {
+        (None, _) => all_types,
+        (Some(subs), [one]) => subs
             .iter()
-            .map(|s| format!("{}.{s}", facet.target_type))
+            .map(|s| format!("{one}.{s}"))
             .collect::<Vec<_>>()
             .join(" or "),
+        (Some(subs), _) => format!("{all_types} of subtype {}", subs.join(" or ")),
     };
     let kind_code = |default: &'static str| facet.error_code.as_deref().unwrap_or(default);
     for value in values.into_iter().filter(|v| !v.is_empty()) {
@@ -370,9 +433,29 @@ fn check_reference(
                 ));
                 continue;
             }
+            RefMatch::Ambiguous(nodes) => {
+                let names = nodes
+                    .iter()
+                    .map(|&n| {
+                        let n = tree.node(n);
+                        format!("{}.{} \"{}\"", n.type_name, n.sub_type, n.name)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                out.errors.push(facet_error(
+                    tree,
+                    node,
+                    kind_code(ERR_REF_UNRESOLVED),
+                    format!(
+                        "{} is ambiguous: it names both {names}. Rename one of them.",
+                        label(value)
+                    ),
+                ));
+                continue;
+            }
             miss => {
                 // ADR-0042 §5: the did-you-mean hint is object-scoped.
-                let hint = if facet.target_type == TYPE_OBJECT {
+                let hint = if facet.target_types.iter().any(|t| t == TYPE_OBJECT) {
                     did_you_mean_hint(tree, ctx.root, value)
                 } else {
                     String::new()

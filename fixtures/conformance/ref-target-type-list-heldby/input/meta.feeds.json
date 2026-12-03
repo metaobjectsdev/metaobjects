@@ -1,0 +1,8 @@
+{
+  "metadata.root": {
+    "package": "acme::feeds",
+    "children": [
+      { "system.software": { "name": "Feeds" } }
+    ]
+  }
+}

@@ -74,7 +74,9 @@ public class ReferenceFacetTest {
               { "type": "attr", "subType": "string", "name": "calls", "isArray": true, "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "app" } },
               { "type": "attr", "subType": "string", "name": "reads", "min": 0, "max": 1, "description": "Test.",
-                "ref": { "targetType": "resource", "fieldPath": true } }
+                "ref": { "targetType": "resource", "fieldPath": true } },
+              { "type": "attr", "subType": "string", "name": "uses", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": ["role", "resource"] } }
             ] },
             { "type": "grant", "subType": "rdb", "children": [
               { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
@@ -88,6 +90,8 @@ public class ReferenceFacetTest {
                 "ref": { "targetType": "role", "errorCode": "ERR_TEST_ROLE" } },
               { "type": "attr", "subType": "string", "name": "pinnedRole", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_TEST_OUTSIDE" } },
+              { "type": "attr", "subType": "string", "name": "holder", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": ["resource", "app"], "targetSubTypes": ["web", "pg"] } },
               { "type": "attr", "subType": "string", "name": "via", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "role" } }
             ] }
@@ -234,7 +238,7 @@ public class ReferenceFacetTest {
         ChildRequirement req = registry().getTypeDefinition("grant", "rdb").getChildRequirement("resource");
         ReferenceFacet ref = req.getRef();
         assertNotNull(ref);
-        assertEquals("resource", ref.targetType());
+        assertEquals(List.of("resource"), ref.targetTypes());
         assertEquals(List.of("pg"), ref.targetSubTypes());
         assertTrue(ref.sameSystem());
         assertFalse(ref.fieldPath());
@@ -266,6 +270,11 @@ public class ReferenceFacetTest {
             {"{ \"targetType\": \"role\", \"targetSubType\": \"rdb\" }", "string", "unknown key \"targetSubType\""},
             {"{ \"targetType\": \"role\", \"fieldPath\": \"yes\" }", "string", "fieldPath must be a boolean"},
             {"[ \"role\" ]", "string", "ref must be an object"},
+            {"{ \"targetType\": [] }", "string", "targetType"},
+            {"{ \"targetType\": [\"role\"] }", "string", "targetType"},
+            {"{ \"targetType\": [\"role\", \"role\"] }", "string", "targetType"},
+            {"{ \"targetType\": [\"role\", \"*\"] }", "string", "targetType"},
+            {"{ \"targetType\": [\"role\", 7] }", "string", "targetType"},
         };
         for (String[] c : cases) {
             IllegalStateException ex = assertThrows(c[0], IllegalStateException.class,
@@ -293,6 +302,13 @@ public class ReferenceFacetTest {
         ReferenceFacet facet = reader.attrDoc("widget", "x", "to").ref();
         assertNotNull(facet);
         assertEquals(List.of("b", "a"), facet.targetSubTypes());
+    }
+
+    @Test
+    public void theReaderCarriesATargetTypeListAsWritten() {
+        ReferenceFacet facet = SpecMetamodelReader.fromJson(withRef("{ \"targetType\": [\"role\", \"resource\"] }", "string"))
+            .attrDoc("widget", "x", "to").ref();
+        assertEquals(List.of("role", "resource"), facet.targetTypes());
     }
 
     /** The seven attributes that carry a facet in the core definitions. Only core's four
@@ -334,7 +350,7 @@ public class ReferenceFacetTest {
                 }
                 assertNull(f.targetSubTypes());
                 assertFalse(f.sameSystem());
-                found.add(id.type() + "." + id.subType() + " @" + req.getName() + " " + f.targetType()
+                found.add(id.type() + "." + id.subType() + " @" + req.getName() + " " + String.join("|", f.targetTypes())
                     + " " + f.fieldPath() + " " + f.errorCode());
             }
         }
@@ -369,6 +385,73 @@ public class ReferenceFacetTest {
         for (Object t : (List<?>) worker.getMetaAttr("calls").getResolvedTarget()) {
             assertSame(at(r.root(), "Parcels", "app:api"), t);
         }
+    }
+
+    private static String deployHolder(String holder, String extraTop) {
+        return """
+            metadata.root:
+              package: acme
+              children:
+                - system.test:
+                    name: Ledger
+                    children:
+                      - app.web: { name: web }
+                - resource.pg: { name: Feeds }
+            """ + extraTop + """
+                - deployment.test: { name: d1, holder: %s }
+            """.formatted(holder);
+    }
+
+    @Test
+    public void aTargetTypeListResolvesToANodeOfAnyListedType() {
+        for (String[] c : new String[][] {{"Feeds", "resource"}, {"Ledger.web", "app"}}) {
+            Result r = load(deployHolder(c[0], ""));
+            clean(r);
+            assertEquals(c[1], boundTo(at(r.root(), "d1"), "holder").getType());
+        }
+    }
+
+    @Test
+    public void aNodeOfAnUnlistedTypeIsWrongKindAndTheMessageListsEveryType() {
+        Result r = load(deployHolder("Ledger", ""));
+        assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(r));
+        assertTrue(message(r, 0), message(r, 0).contains("not a resource or an app of subtype web or pg"));
+    }
+
+    @Test
+    public void targetSubTypesNarrowsWhicheverListedTypeWasFound() {
+        Result r = load(deployHolder("Feeds", "    - resource.mq: { name: Jobs }\n"));
+        clean(r);
+        assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(load(deployHolder("Jobs", "    - resource.mq: { name: Jobs }\n"))));
+    }
+
+    @Test
+    public void twoListedTypesSharingTheNameAtTheTopLevelAreAmbiguous() {
+        Result r = load(deployHolder("Shared", "    - resource.pg: { name: Shared }\n    - app.web: { name: Shared }\n"));
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(r));
+        assertTrue(message(r, 0), message(r, 0)
+            .contains("is ambiguous: it names both resource.pg \"Shared\" and app.web \"Shared\""));
+        assertNull(r.root().getChildren(MetaData.class, false).stream()
+            .filter(c -> "d1".equals(c.getShortName())).findFirst().orElseThrow()
+            .getMetaAttr("holder").getResolvedTarget());
+    }
+
+    @Test
+    public void twoListedTypesSharingTheNameInAContainerAreAmbiguousButANearerContainerShadows() {
+        String yaml = """
+            metadata.root:
+              package: acme
+              children:
+                - system.test:
+                    name: Ledger
+                    children:
+                      - role.agent: { name: shared }
+                      - resource.pg: { name: shared }
+                      - app.web: { name: web, uses: %s }
+                - resource.pg: { name: top }
+            """;
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(load(yaml.formatted("shared"))));
+        clean(load(yaml.formatted("top")));
     }
 
     @Test
@@ -906,6 +989,16 @@ public class ReferenceFacetTest {
             gson.toJson(manifestAttr(manifest, "deployment", "test", "anyRole").get("ref")));
         assertEquals("{\"targetType\":\"resource\",\"fieldPath\":true}",
             gson.toJson(manifestAttr(manifest, "app", "web", "reads").get("ref")));
+    }
+
+    @Test
+    public void theManifestWritesATargetTypeListSortedAndOneTypeAsAString() {
+        JsonObject manifest = JsonParser.parseString(RegistryManifest.emit(registry())).getAsJsonObject();
+        Gson gson = new Gson();
+        assertEquals("{\"targetType\":[\"app\",\"resource\"],\"targetSubTypes\":[\"pg\",\"web\"]}",
+            gson.toJson(manifestAttr(manifest, "deployment", "test", "holder").get("ref")));
+        assertEquals("{\"targetType\":[\"resource\",\"role\"]}",
+            gson.toJson(manifestAttr(manifest, "app", "web", "uses").get("ref")));
     }
 
     @Test

@@ -170,6 +170,6 @@ metadata.root:
     ]);
     expect(errors.map((e) => (e as { code?: string }).code)).toContain("ERR_PROBE_ADAPTER_UNRESOLVED");
     // The message names the target's own kind, not a hardcoded "object".
-    expect(errors.some((e) => /does not resolve to a adapter/.test(e.message))).toBe(true);
+    expect(errors.some((e) => /does not resolve to an adapter/.test(e.message))).toBe(true);
   });
 });

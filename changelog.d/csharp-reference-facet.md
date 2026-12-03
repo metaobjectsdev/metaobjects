@@ -13,6 +13,6 @@
 
   Upgrading: C# `ReferenceDescriptor` is now `(Attr, Facet)`. A provider that sets
   `TypeDefinition.References` in code builds `new ReferenceDescriptor(attr, new ReferenceFacet(...))`.
-  `TargetType` and `ErrorCode` move onto `ReferenceFacet` (where `ErrorCode` is optional),
+  `TargetType` (now the list `TargetTypes`, since a facet may name several types; a constructor taking one type name remains) and `ErrorCode` move onto `ReferenceFacet` (where `ErrorCode` is optional),
   `TargetSubType` becomes the list `ReferenceFacet.TargetSubTypes`, and `DottedFieldPath` becomes
   `ReferenceFacet.FieldPath`.

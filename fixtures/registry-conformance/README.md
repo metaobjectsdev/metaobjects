@@ -279,7 +279,9 @@ still fails everywhere.
 ### The reference facet (`ref`)
 
 An attr whose definition entry carries the reference facet (`spec/metamodel-definitions.md`)
-carries `"ref"` in the manifest, after any `ports` and before `description`: `targetType`, then
+carries `"ref"` in the manifest, after any `ports` and before `description`: `targetType` (a
+string for one type, a sorted list for several, as `role.token @heldBy` writes
+`["organization", "system"]`), then
 `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (only when `true`), `errorCode` and
 `wrongSystemCode` (only when present). An attr with no facet writes no `ref`. In the core
 definitions the facet is on core's four older references (`relationship.* @objectRef`,

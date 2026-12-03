@@ -9,9 +9,10 @@ namespace MetaObjects.Validation;
 /// <see cref="AttrSchema"/>, and the loader enforces it with no code per provider.
 /// Mirrors the TS <c>ReferenceFacet</c>.
 /// </summary>
-/// <param name="TargetType">The type the value must resolve to. Never <c>*</c>.</param>
-/// <param name="TargetSubTypes">The subtypes of <paramref name="TargetType"/> the value may
-/// resolve to. Null: any. Never empty.</param>
+/// <param name="TargetTypes">The types the value may resolve to: one, or two or more distinct
+/// ones (a list is the declared shape, and the manifest writes it sorted). Never <c>*</c>.</param>
+/// <param name="TargetSubTypes">The subtypes the value may resolve to, whichever listed type it
+/// resolves to. Null: any. Never empty.</param>
 /// <param name="FieldPath">The value is <c>Target.field</c>: only the top-level <c>Target</c> is resolved.</param>
 /// <param name="SameSystem">The target must be in the same system as the node that declares the attribute.</param>
 /// <param name="ErrorCode">Raised when the value does not resolve or resolves to the wrong kind.
@@ -19,13 +20,25 @@ namespace MetaObjects.Validation;
 /// <param name="WrongSystemCode">Raised when <paramref name="SameSystem"/> fails. Present exactly
 /// when <paramref name="SameSystem"/> is true.</param>
 public sealed record ReferenceFacet(
-    string TargetType,
+    IReadOnlyList<string> TargetTypes,
     IReadOnlyList<string>? TargetSubTypes = null,
     bool FieldPath = false,
     bool SameSystem = false,
     string? ErrorCode = null,
     string? WrongSystemCode = null)
 {
+    /// <summary>A facet that names one target type.</summary>
+    public ReferenceFacet(
+        string targetType,
+        IReadOnlyList<string>? targetSubTypes = null,
+        bool fieldPath = false,
+        bool sameSystem = false,
+        string? errorCode = null,
+        string? wrongSystemCode = null)
+        : this([targetType], targetSubTypes, fieldPath, sameSystem, errorCode, wrongSystemCode)
+    {
+    }
+
     /// <summary>The code a facet with no <see cref="ErrorCode"/> raises when its value names no node.</summary>
     public const string UnresolvedCode = "ERR_REF_UNRESOLVED";
 
@@ -50,10 +63,13 @@ public sealed record ReferenceDescriptor(string Attr, ReferenceFacet Facet);
 /// <param name="Path">The nodes the lookup walked, from the top-level owner to the target (the last
 /// entry). A child inherited through <c>extends</c> is reached through the node it was looked up
 /// in, so the path is the address the value used, not the target's physical parents.</param>
+/// <param name="Ambiguous">Nodes of two or more listed types that share the name at the step that
+/// finds the target: the value is ambiguous and resolves to none of them.</param>
 public sealed record ReferenceMatch(
     IReadOnlyList<MetaData>? Path = null,
     MetaData? WrongKind = null,
-    bool OverDrop = false)
+    bool OverDrop = false,
+    IReadOnlyList<MetaData>? Ambiguous = null)
 {
     /// <summary>The node the value names, or null.</summary>
     public MetaData? Target => Path is { Count: > 0 } p ? p[^1] : null;

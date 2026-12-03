@@ -527,9 +527,25 @@ public sealed class SpecMetamodelReader
         }
         if (valueType != StringValueType) Fail($"only a string attr may be a reference (this one is \"{valueType}\")");
 
-        string? targetType = r.TryGetProperty("targetType", out JsonElement tt) && tt.ValueKind == JsonValueKind.String
-            ? tt.GetString() : null;
-        if (string.IsNullOrEmpty(targetType) || targetType == Wildcard) Fail("targetType must name one type, never \"*\"");
+        const string TargetTypeRule = "targetType must name one type, or list two or more distinct types, never \"*\"";
+        var targetTypes = new List<string>();
+        if (!r.TryGetProperty("targetType", out JsonElement tt)) Fail(TargetTypeRule);
+        bool IsTypeName(JsonElement e) =>
+            e.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(e.GetString()) && e.GetString() != Wildcard;
+        if (tt.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement e in tt.EnumerateArray())
+            {
+                if (!IsTypeName(e) || targetTypes.Contains(e.GetString()!)) Fail(TargetTypeRule);
+                targetTypes.Add(e.GetString()!);
+            }
+            if (targetTypes.Count < 2) Fail(TargetTypeRule);
+        }
+        else
+        {
+            if (!IsTypeName(tt)) Fail(TargetTypeRule);
+            targetTypes.Add(tt.GetString()!);
+        }
 
         List<string>? targetSubTypes = null;
         if (r.TryGetProperty("targetSubTypes", out JsonElement ts))
@@ -569,7 +585,7 @@ public sealed class SpecMetamodelReader
             Fail("wrongSystemCode is present exactly when sameSystem is true");
         }
         return new ReferenceFacet(
-            targetType!,
+            targetTypes,
             targetSubTypes,
             fieldPath ?? false,
             sameSystem ?? false,

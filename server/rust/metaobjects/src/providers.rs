@@ -350,6 +350,8 @@ const FACET_KEYS: &[&str] = &[
     "errorCode",
     "wrongSystemCode",
 ];
+const TARGET_TYPE_RULE: &str =
+    "targetType must name one type, or list two or more distinct types, never \"*\"";
 const SUB_TYPES_RULE: &str =
     "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";
 
@@ -395,9 +397,21 @@ fn to_reference_facet(
             value_type.unwrap_or("")
         )));
     }
-    let target_type = match r.get("targetType").and_then(Value::as_str) {
-        Some(t) if !t.is_empty() && t != WILDCARD => t.to_string(),
-        _ => return Err(fail("targetType must name one type, never \"*\"")),
+    let target_types = match r.get("targetType") {
+        Some(Value::String(t)) if !t.is_empty() && t != WILDCARD => vec![t.clone()],
+        Some(Value::Array(items)) if items.len() >= 2 => {
+            let mut list: Vec<String> = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(t) if !t.is_empty() && t != WILDCARD && !list.iter().any(|l| l == t) => {
+                        list.push(t.to_string());
+                    }
+                    _ => return Err(fail(TARGET_TYPE_RULE)),
+                }
+            }
+            list
+        }
+        _ => return Err(fail(TARGET_TYPE_RULE)),
     };
     let target_sub_types = match r.get("targetSubTypes") {
         None => None,
@@ -449,7 +463,7 @@ fn to_reference_facet(
         ));
     }
     Ok(ReferenceFacet {
-        target_type,
+        target_types,
         target_sub_types,
         field_path,
         same_system,

@@ -15,7 +15,12 @@ from ..meta.meta_root import MetaRoot
 from ..naming_refs import _declaring_node_for, did_you_mean_hint, referrer_package_of
 from ..registry import TypeDefinition, TypeRegistry
 from ..shared.base_types import TYPE_OBJECT, TYPE_SYSTEM
-from ..validation_types import REF_UNRESOLVED_CODE, REF_WRONG_KIND_CODE, ReferenceDescriptor
+from ..validation_types import (
+    REF_UNRESOLVED_CODE,
+    REF_WRONG_KIND_CODE,
+    ReferenceDescriptor,
+    reference_target_types,
+)
 from .symbol_table import SymbolTable
 
 
@@ -96,10 +101,20 @@ def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationC
     def label(value: str) -> str:
         return f'{node.type}.{node.sub_type} "{qname}" @{desc.attr} "{value}"'
 
+    target_types = reference_target_types(facet)
+
+    def article(t: str) -> str:
+        return f"{'an' if t[:1].lower() in 'aeiou' else 'a'} {t}"
+
     if facet.target_sub_types is None:
-        want_kind = "an object" if facet.target_type == TYPE_OBJECT else f"a {facet.target_type}"
+        want_kind = " or ".join(article(t) for t in target_types)
+    elif len(target_types) == 1:
+        want_kind = " or ".join(f"{target_types[0]}.{s}" for s in facet.target_sub_types)
     else:
-        want_kind = " or ".join(f"{facet.target_type}.{s}" for s in facet.target_sub_types)
+        want_kind = (
+            f"{' or '.join(article(t) for t in target_types)} of subtype "
+            f"{' or '.join(facet.target_sub_types)}"
+        )
     for value in values:
         if value == "":
             continue  # absence is the required-attr pass's job
@@ -111,11 +126,18 @@ def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationC
                 "segment of the declaring package.",
             )
             continue
+        if found.ambiguous is not None:
+            names = " and ".join(f'{n.type}.{n.sub_type} "{n.name}"' for n in found.ambiguous)
+            ctx.error(
+                facet.error_code or REF_UNRESOLVED_CODE, node,
+                f"{label(value)} is ambiguous: it names both {names}. Rename one of them.",
+            )
+            continue
         path = found.path
         if not path:
             # ADR-0042 section 5: `did-you-mean` is object-scoped (its candidate scan is over
             # objects), so only append it for object targets.
-            hint = did_you_mean_hint(ctx.root, value) if facet.target_type == TYPE_OBJECT else ""
+            hint = did_you_mean_hint(ctx.root, value) if TYPE_OBJECT in target_types else ""
             w = found.wrong_kind
             if w is not None:
                 ctx.error(
@@ -135,7 +157,7 @@ def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationC
         where = "no system" if theirs is None else f'system "{theirs.resolution_key()}"'
         resolved = f'{label(value)} resolves to {target.type}.{target.sub_type} "{target.name}" in {where}'
         if facet.target_sub_types is not None and target.sub_type not in facet.target_sub_types:
-            # The typed lookup already guarantees target.type == target_type; only the
+            # The typed lookup already guarantees target.type is a listed type; only the
             # subtype can still mismatch.
             ctx.error(facet.error_code or REF_WRONG_KIND_CODE, node, f"{resolved}, not {want_kind}.")
             continue

@@ -9,8 +9,8 @@
   and Rust, so a model that declares none of these types is unchanged. `@owner`, `@runsAs`,
   `@memberOf` and `@heldBy` are checked by the reference facet with its default codes: a name
   that resolves to nothing is `ERR_REF_UNRESOLVED`, and one that names the wrong kind of node is
-  `ERR_REF_WRONG_KIND`. `@heldBy` names an organization only for now: a token held by a system
-  raises `ERR_REF_WRONG_KIND` until the facet accepts more than one target type. New conformance
+  `ERR_REF_WRONG_KIND`. `@heldBy` names an organization or a system (see the reference facet's
+  target type list). New conformance
   fixtures `systems-vocabulary`, `error-ref-wrong-kind-runsas` and `error-ref-unresolved-runsas`
   pin the vocabulary and the facet's two worked cases. `@residency` is a closed set (`free`,
   `confined`) in every port: any other value is `ERR_BAD_ATTR_VALUE` (fixture

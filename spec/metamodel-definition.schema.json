@@ -134,6 +134,12 @@
         }
       ]
     },
+    "referenceTargetType": {
+      "description": "One type a reference may resolve to. Never the `*` wildcard.",
+      "type": "string",
+      "minLength": 1,
+      "not": { "const": "*" }
+    },
     "referenceFacet": {
       "description": "What a reference attribute may point at (spec/metamodel-definitions.md, 'The reference facet'). Read by every port's spec reader and enforced by its loader.",
       "type": "object",
@@ -141,10 +147,16 @@
       "additionalProperties": false,
       "properties": {
         "targetType": {
-          "description": "The type the value must resolve to (`resource`, `object`, `role`). Never the `*` wildcard.",
-          "type": "string",
-          "minLength": 1,
-          "not": { "const": "*" }
+          "description": "The type the value must resolve to (`resource`, `object`, `role`), or a list of two or more distinct types it may resolve to (`[\"organization\", \"system\"]`). Never the `*` wildcard, and a list never contains it.",
+          "oneOf": [
+            { "$ref": "#/$defs/referenceTargetType" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/referenceTargetType" },
+              "minItems": 2,
+              "uniqueItems": true
+            }
+          ]
         },
         "targetSubTypes": {
           "description": "The admitted subtypes of targetType. Absent: any subtype.",

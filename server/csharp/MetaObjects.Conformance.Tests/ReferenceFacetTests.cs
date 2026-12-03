@@ -35,7 +35,9 @@ public sealed class ReferenceFacetTests
               { "type": "attr", "subType": "string", "name": "calls", "isArray": true, "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "app" } },
               { "type": "attr", "subType": "string", "name": "reads", "min": 0, "max": 1, "description": "Test.",
-                "ref": { "targetType": "resource", "fieldPath": true } }
+                "ref": { "targetType": "resource", "fieldPath": true } },
+              { "type": "attr", "subType": "string", "name": "uses", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": ["role", "resource"] } }
             ] },
             { "type": "grant", "subType": "rdb", "children": [
               { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
@@ -50,7 +52,9 @@ public sealed class ReferenceFacetTests
               { "type": "attr", "subType": "string", "name": "pinnedRole", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_TEST_OUTSIDE" } },
               { "type": "attr", "subType": "string", "name": "via", "min": 0, "max": 1, "description": "Test.",
-                "ref": { "targetType": "role" } }
+                "ref": { "targetType": "role" } },
+              { "type": "attr", "subType": "string", "name": "holder", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": ["system", "app"], "targetSubTypes": ["software", "service"] } }
             ] }
           ]
         }
@@ -195,7 +199,7 @@ public sealed class ReferenceFacetTests
     {
         var schema = Registry().FindAttrSchema("grant", "rdb", "resource");
         Assert.NotNull(schema?.Ref);
-        Assert.Equal("resource", schema!.Ref!.TargetType);
+        Assert.Equal(["resource"], schema!.Ref!.TargetTypes);
         Assert.Equal(["rdb"], schema.Ref.TargetSubTypes!);
         Assert.True(schema.Ref.SameSystem);
         Assert.False(schema.Ref.FieldPath);
@@ -227,6 +231,26 @@ public sealed class ReferenceFacetTests
         var ex = Assert.Throws<InvalidOperationException>(() => SpecMetamodelReader.FromJson(WithRef(reference, subType)));
         Assert.Contains(why, ex.Message);
         Assert.Contains("attr \"to\" on \"widget.x\"", ex.Message);
+    }
+
+    [Fact]
+    public void The_reader_lowers_a_targetType_list_as_written()
+    {
+        var uses = Registry().FindAttrSchema("app", "service", "uses");
+        Assert.Equal(["role", "resource"], uses!.Ref!.TargetTypes);
+    }
+
+    [Theory]
+    [InlineData("""[]""")]
+    [InlineData("""["role"]""")]
+    [InlineData("""["role", "role"]""")]
+    [InlineData("""["role", "*"]""")]
+    [InlineData("""["role", 7]""")]
+    public void The_reader_refuses_a_short_repeated_or_wildcard_targetType_list(string list)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => SpecMetamodelReader.FromJson(WithRef($$"""{ "targetType": {{list}} }""")));
+        Assert.Contains("targetType", ex.Message);
     }
 
     [Fact]
@@ -263,7 +287,7 @@ public sealed class ReferenceFacetTests
         "role.base @memberOf role False ",
         "role.group @memberOf role False ",
         "role.service @memberOf role False ",
-        "role.token @heldBy organization False ",
+        "role.token @heldBy organization|system False ",
         "role.token @memberOf role False ",
         "role.user @memberOf role False ",
         "system.base @owner organization False ",
@@ -295,12 +319,12 @@ public sealed class ReferenceFacetTests
                 {
                     // The systems vocabulary: no sameSystem, no custom codes.
                     Assert.False(f.SameSystem);
-                    found.Add($"{id.Type}.{id.SubType} @{a.Name} {f.TargetType} {f.FieldPath} {f.ErrorCode}");
+                    found.Add($"{id.Type}.{id.SubType} @{a.Name} {string.Join("|", f.TargetTypes)} {f.FieldPath} {f.ErrorCode}");
                     continue;
                 }
                 Assert.Null(f.TargetSubTypes);
                 Assert.False(f.SameSystem);
-                found.Add($"{id.Type}.{id.SubType} @{a.Name} {f.TargetType} {f.FieldPath} {f.ErrorCode}");
+                found.Add($"{id.Type}.{id.SubType} @{a.Name} {string.Join("|", f.TargetTypes)} {f.FieldPath} {f.ErrorCode}");
             }
         }
         found.Sort(StringComparer.Ordinal);
@@ -736,6 +760,76 @@ public sealed class ReferenceFacetTests
     }
 
     // ------------------------------------------------------------------
+    // A list of target types
+    // ------------------------------------------------------------------
+
+    private static string Deploy(string holder, string extraTop = "") => $"""
+        metadata.root:
+          package: acme
+          children:
+            - system.software:
+                name: Ledger
+                children:
+                  - app.service: {"{"} name: web {"}"}
+            - app.service: {"{"} name: Feeds {"}"}
+        {extraTop}
+            - deployment.test: {"{"} name: d1, holder: {holder} {"}"}
+        """;
+
+    [Theory]
+    [InlineData("Ledger", "system")]
+    [InlineData("Feeds", "app")]
+    [InlineData("Ledger.web", "app")]
+    public void A_value_resolves_to_a_node_of_any_listed_type(string holder, string type)
+    {
+        var r = Load(Deploy(holder));
+        Clean(r);
+        Assert.Equal(type, NamingRefs.RefTarget(At(r.Root, "d1"), "holder")?.Type);
+    }
+
+    [Fact]
+    public void A_node_of_an_unlisted_type_is_the_wrong_kind_and_the_message_lists_every_type()
+    {
+        var r = Load("""
+            metadata.root:
+              package: acme
+              children:
+                - resource.rdb: { name: Store }
+                - deployment.test: { name: d1, holder: Store }
+            """);
+        Assert.Equal(["ERR_REF_WRONG_KIND"], Codes(r));
+        Assert.Contains("not a system or an app of subtype software or service", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void Two_listed_types_sharing_the_name_at_the_top_level_are_ambiguous()
+    {
+        var r = Load(Deploy("Shared", "    - system.software: { name: Shared }\n    - app.service: { name: Shared }"));
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(r));
+        Assert.Contains("ambiguous: it names both system.software \"Shared\" and app.service \"Shared\"", r.Errors[0].Message);
+        Assert.Null(NamingRefs.RefTarget(At(r.Root, "d1"), "holder"));
+    }
+
+    [Fact]
+    public void Two_listed_types_sharing_the_name_in_a_container_are_ambiguous_and_a_nearer_container_shadows()
+    {
+        static string Yaml(string uses) => $"""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Ledger
+                    children:
+                      - role.service: {"{"} name: shared {"}"}
+                      - resource.rdb: {"{"} name: shared {"}"}
+                      - app.service: {"{"} name: web, uses: {uses} {"}"}
+                - resource.rdb: {"{"} name: top {"}"}
+            """;
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(Load(Yaml("shared"))));
+        Clean(Load(Yaml("top")));
+    }
+
+    // ------------------------------------------------------------------
     // The registry manifest
     // ------------------------------------------------------------------
 
@@ -770,5 +864,14 @@ public sealed class ReferenceFacetTests
         // One "ref" per facet in the shipped definitions (core's and the systems vocabulary's), and none anywhere else.
         var manifest = RegistryManifest.Emit(Provider.ComposeRegistry(CoreTypes.LibraryProviders));
         Assert.Equal(CoreFacets.Length + SystemsFacets.Length, manifest.Split("\"ref\"").Length - 1);
+    }
+
+    [Fact]
+    public void The_manifest_writes_a_targetType_list_sorted()
+    {
+        using var manifest = JsonDocument.Parse(RegistryManifest.Emit(Registry()));
+        Assert.Equal(
+            """{"targetType":["app","system"],"targetSubTypes":["service","software"]}""",
+            JsonSerializer.Serialize(ManifestAttr(manifest, "deployment", "test", "holder").GetProperty("ref")));
     }
 }
