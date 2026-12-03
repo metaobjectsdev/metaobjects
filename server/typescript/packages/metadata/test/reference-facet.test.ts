@@ -511,6 +511,24 @@ metadata.root:
   });
 });
 
+describe("reference facet — the did-you-mean hint on a field path", () => {
+  it("a parent-relative `@references` still suggests the object in another package", async () => {
+    // ADR-0059 §2: `..::Address.id` from `acme::shop` names `acme::Address`; only `common::Address` exists.
+    const { errors } = await load(`
+metadata.root:
+  children:
+    - object.value: { name: Address, package: common, children: [ { field.string: { name: id } } ] }
+    - object.value:
+        name: Order
+        package: acme::shop
+        children:
+          - field.string: { name: addressId }
+          - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
+`);
+    expect(errors.some((e) => e.message.includes('An object named "Address" exists in: common::Address.'))).toBe(true);
+  });
+});
+
 describe("reference facet — the registry manifest", () => {
   it("writes `ref` only on an attribute that has one, in the fixed key order", () => {
     const registry = composeRegistry([...coreProviders, testProvider]);

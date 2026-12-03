@@ -9,7 +9,7 @@
 //   2. The reference facet's shape rules hold: where `ref` may appear, which keys
 //      it takes, and the sameSystem/wrongSystemCode and fieldPath pairings.
 //
-// No reader reads `ref` yet; each port's spec reader learns it in its own change.
+// The TypeScript spec reader reads `ref`; the other ports do not yet.
 
 import { describe, test, expect } from "bun:test";
 import { readFileSync, readdirSync, existsSync } from "node:fs";

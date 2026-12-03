@@ -92,8 +92,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
       if (path === undefined) {
         // `did-you-mean` is object-scoped (its candidate scan is over objects), so only
         // append it for object targets; a non-object target names its own kind.
-        const entityRef = desc.fieldPath === true ? (value.split(".")[0] ?? value) : value;
-        const hint = desc.targetType === TYPE_OBJECT ? didYouMeanHint(root, entityRef) : "";
+        const hint = desc.targetType === TYPE_OBJECT ? didYouMeanHint(root, value) : "";
         if (found.wrongKind !== undefined) {
           const w = found.wrongKind;
           ctx.error(
