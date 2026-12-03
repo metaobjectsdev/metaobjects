@@ -453,8 +453,8 @@ describe("deprecated-reference lint — origin @of / @via (aggregate)", () => {
   });
 });
 
-describe("deprecated-reference lint — parent-relative origin paths (ADR-0059 §2)", () => {
-  test("`..::` @of and @via resolve as their `pkg::` twins and warn on the deprecated targets", async () => {
+describe("end-to-end loader coverage — parent-relative origin paths (ADR-0059 §2)", () => {
+  test("`..::` @of and @via load, and the lint still reports the deprecated targets after resolution", async () => {
     const findings = await lint([
       {
         "object.entity": {

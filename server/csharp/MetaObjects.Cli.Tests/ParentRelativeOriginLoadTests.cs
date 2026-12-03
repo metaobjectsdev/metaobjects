@@ -3,8 +3,8 @@ using Xunit;
 
 namespace MetaObjects.Cli.Tests;
 
-/// <summary>ADR-0059 §2: origin @of / @via split at the first '.' after the last '::', so `..::` forms lint as their `pkg::` twins.</summary>
-public class DeprecationLintParentRelativeTests
+/// <summary>End-to-end loader coverage (ADR-0059 §2): `..::` origin @of / @via load, and are resolved before the lint reads them.</summary>
+public class ParentRelativeOriginLoadTests
 {
     private const string Week = """
         { "metadata.root": { "package": "acme", "children": [
@@ -29,7 +29,7 @@ public class DeprecationLintParentRelativeTests
         """;
 
     [Fact]
-    public void Parent_relative_of_and_via_warn_on_the_deprecated_targets()
+    public void Parent_relative_of_and_via_load_and_the_lint_reports_the_deprecated_targets_after_resolution()
     {
         var scratch = Environment.GetEnvironmentVariable("DEV_SCRATCH") ?? Path.GetTempPath();
         var dir = Path.Combine(scratch, "mo-dep-lint-" + Guid.NewGuid().ToString("N"));

@@ -104,8 +104,8 @@ public static class DeprecationLint
 
     private static string HeadOf(string raw)
     {
-        // ADR-0059 §2: the head ends at the first '.' after the last '::', so `..::Entity` stays whole.
-        return NamingRefs.SplitChildTail(raw).Owner;
+        var dot = raw.IndexOf('.');
+        return dot < 0 ? raw : raw[..dot];
     }
 
     private static MetaObject? ResolveEntity(MetaData root, string reference, string referrerPkg) =>
@@ -137,7 +137,7 @@ public static class DeprecationLint
     /// <summary>Walk an <c>@via</c> path, checking the head entity and every hop; stop at the first segment that does not resolve.</summary>
     private static void CheckVia(MetaData root, MetaData origin, string path, string verb, string via, string pkg, List<LintFinding> findings)
     {
-        var segments = NamingRefs.SplitViaPath(via);
+        var segments = via.Split('.');
         if (segments[0] == "") return;
         var current = ResolveEntity(root, segments[0], pkg);
         if (current is null) return;
