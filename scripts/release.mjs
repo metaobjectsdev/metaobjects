@@ -329,9 +329,11 @@ ok(`packed deps verified: all @metaobjectsdev/* pinned to ${VERSION}`);
 // --- pack-verify the crates: each packages and builds from its own tarball -------
 // `--workspace` resolves the sibling crates from the tarballs it just made, so a crate that
 // would only build against a path in this checkout fails here, not on crates.io.
-// `--allow-dirty` because the version bump above is not committed yet.
+// `--allow-dirty` because the version bump above is not committed yet. The script clears
+// stale unpacked copies and stale builds of our crates first, which a re-run at the same
+// version would otherwise verify against.
 if (rust.publish) {
-  sh(`cd ${RUST_DIR} && cargo publish --dry-run --workspace --locked --allow-dirty`, { quiet: true });
+  sh(`scripts/rust-publish-dry-run.sh ${RUST_DIR}`, { quiet: true });
   ok(`crates pack-verified: ${crates.join(", ")} @ ${VERSION}`);
 }
 
