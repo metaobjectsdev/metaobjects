@@ -53,7 +53,7 @@ of data, and every port's loader enforces it without code of its own for each pa
 |---|---|---|
 | `targetType` | yes | The type the value must resolve to. Never `*`. |
 | `targetSubTypes` | no | The subtypes of `targetType` the value may resolve to. Absent: any. Never empty, never `*`. |
-| `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. It is today's `dottedFieldPath` (`identity.reference @references`). |
+| `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. `identity.reference @references` has this shape. |
 | `sameSystem` | no, default `false` | The target must be in the same system as the node that declares the attribute (below). |
 | `errorCode` | no | The code raised when the value does not resolve or resolves to the wrong kind. Absent: `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`. |
 | `wrongSystemCode` | when `sameSystem` is `true` | The code raised when `sameSystem` fails. Present only when `sameSystem` is `true`. |

@@ -168,9 +168,10 @@ file format) is covered by core's package version (`docs/compatibility-policy.md
 `spec/metamodel/*.json` format, and register it with `applyProviderDefinition(registry, definition,
 factories, validators?)` from `@metaobjectsdev/metadata`. `factories` maps each
 `"<type>.<subType>"` to the function that constructs its node; the optional `validators` map gives
-a type a `NodeValidator`, for a rule the data cannot state (a reference to a nested node, say).
-The bundled packs register this way, and so do the independent packs: `packs/systems/` is a
-worked example.
+a type a `NodeValidator`, for a rule the data cannot state. What a reference attribute may name,
+a nested node included, is data: see [the reference facet](../../spec/metamodel-definitions.md#the-reference-facet)
+and, there, which ports read it. The bundled packs register this way, and so do the independent
+packs: `packs/systems/` is a worked example.
 
 ## Two registration modes
 
