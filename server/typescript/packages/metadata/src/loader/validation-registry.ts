@@ -90,19 +90,19 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
       }
       const path = found.path;
       if (path === undefined) {
+        // `did-you-mean` is object-scoped (its candidate scan is over objects), so only
+        // append it for object targets; a non-object target names its own kind.
+        const entityRef = desc.fieldPath === true ? (value.split(".")[0] ?? value) : value;
+        const hint = desc.targetType === TYPE_OBJECT ? didYouMeanHint(root, entityRef) : "";
         if (found.wrongKind !== undefined) {
           const w = found.wrongKind;
           ctx.error(
             desc.errorCode ?? REF_WRONG_KIND_CODE,
             node,
-            `${label(value)} names ${w.type}.${w.subType} "${w.name}", not ${wantKind}.`,
+            `${label(value)} names ${w.type}.${w.subType} "${w.name}", not ${wantKind}.${hint}`,
           );
           continue;
         }
-        // `did-you-mean` is object-scoped (its candidate scan is over objects), so only
-        // append it for object targets; a non-object target names its own kind.
-        const entityRef = desc.fieldPath === true ? (value.split(".")[0] ?? value) : value;
-        const hint = desc.targetType === TYPE_OBJECT ? didYouMeanHint(root, entityRef) : "";
         ctx.error(
           desc.errorCode ?? REF_UNRESOLVED_CODE,
           node,

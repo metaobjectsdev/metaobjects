@@ -362,6 +362,27 @@ metadata.root:
     expect(refTarget(at(root, "Ledger", "web"), "runsAs")).toBe(at(root, "Parcels", "api"));
   });
 
+  it("an inherited sameSystem reference is judged where it was written, even when the inheritor's system has a match", async () => {
+    // Ledger has its own role `api`, but `web`'s `runsAs: api` was written in Parcels.
+    const { root, errors } = await load(`
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Parcels
+        children:
+          - role.service: { name: api }
+          - app.service: { name: base, runsAs: api }
+    - system.software:
+        name: Ledger
+        children:
+          - role.service: { name: api }
+          - app.service: { name: web, extends: acme::Parcels.base }
+`);
+    expect(errors).toEqual([]);
+    expect(refTarget(at(root, "Ledger", "web"), "runsAs")).toBe(at(root, "Parcels", "role:api"));
+  });
+
   const INHERITING = (extra: string) => `
 metadata.root:
   package: acme
@@ -468,6 +489,25 @@ metadata.root:
     const d1 = at(root, "d1");
     expect(refTarget(d1, "via")?.type).toBe("role");
     expect(d1.attr("via")).toBe("acme::Parcels.api");
+  });
+});
+
+describe("reference facet — the core object references", () => {
+  it("a wrong-kind object reference still suggests the object in another package", async () => {
+    // `@objectRef: Address` finds the field itself among its containers (wrong kind); the
+    // object `Address` exists only in package `common`.
+    const { errors } = await load(`
+metadata.root:
+  children:
+    - object.value: { name: Address, package: common, children: [ { field.string: { name: street } } ] }
+    - object.value:
+        name: Order
+        package: shop
+        children:
+          - field.object: { name: Address, objectRef: Address }
+`);
+    expect(codes(errors)).toEqual(["ERR_UNRESOLVED_OBJECT_REF"]);
+    expect(errors[0]!.message).toContain("An object named \"Address\" exists in: common::Address.");
   });
 });
 

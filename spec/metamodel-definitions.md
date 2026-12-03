@@ -108,7 +108,10 @@ containers**.
 3. **Qualified and dotted values.** A value with `::` or a dot resolves exactly as ADR-0059 §2
    says, with the final segment typed as in rule 1: `pkg::Parcels.db`, `Parcels.db`,
    `EU.EuWest`. `Parcels.db` is the system `Parcels` in the referrer's package (or at root), then
-   its child `db` of type `targetType`.
+   its child `db` of type `targetType`. The owner of a dotted value matches a top-level node by
+   name, of any type. If top-level nodes of two types share the owner's key (a template and a
+   system both named `acme::Shared`), the owner is ambiguous and the value does not resolve,
+   even when only one of them has the named child.
 
 4. **Bare values look in the referrer's containers first.** A bare value (no `::`, no dot) is
    looked for among the children of each container of the referrer, nearest first, up to and
