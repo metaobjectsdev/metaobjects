@@ -809,10 +809,24 @@ string, so a database may already hold ids such as `"mbr1"`: those rows still re
 client can write the value again. Run this check before upgrading. It reads every `field.uuid`
 column (keys, foreign keys and `isArray` lists, each element checked) of the tables `meta migrate`
 governs, and lists each column holding values that are not canonical, with the count and up to
-five of them. It exits 1 when it finds any and never writes. A native Postgres `uuid` (or `uuid[]`)
+five of them. A JSON `null` element of a list counts as not canonical, because the write check
+refuses it. It exits 1 when it finds any and never writes. A native Postgres `uuid` (or `uuid[]`)
 column is reported as guaranteed and not read, because the database cannot store anything else.
 A `field.string` is not read, even one declared `@dbColumnType: uuid`, because no write check
 applies to it.
+
+The write check also validates the members of a value object, so the check reads each
+`field.uuid` member of a value object stored as JSON (any `field.object` that is not
+`@storage: flattened`). That includes nested value objects and lists of value objects. Each
+member is reported with its JSON path, for example `claims.meta $.memberId` or
+`claims.history $[*].tagIds[*]`. An absent or `null` member is not counted. A flattened value
+object's `field.uuid` members are their own columns and are read as columns.
+
+A column that is not in the database is named and not read, and the verdict says how many columns
+were not scanned. When the database holds none of the columns, the check fails with "wrong
+database?" instead of passing, because it read nothing. A `--db` file inside wrangler's local D1
+state (`.wrangler/state/**/d1/**`) is the local database, so the check warns and points to
+`--uuid-values --dialect d1 --remote` for the deployed one.
 
 Fix what it lists in one of two ways. Either rewrite each value to a canonical uuid, along with
 every foreign key that points at it, or declare the field `field.string` if it never held uuids.

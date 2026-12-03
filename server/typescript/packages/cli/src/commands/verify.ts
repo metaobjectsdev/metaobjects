@@ -157,7 +157,7 @@ import {
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
 import {
-  scanUuidColumns, uuidColumnsOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumn, type UuidColumnResult,
+  scanUuidColumns, uuidColumnsOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumn, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
 
@@ -1708,20 +1708,23 @@ export async function verifyCommand(
       return 2;
     }
     let columns: UuidColumn[];
+    let scanDialect: UuidScanDialect;
     try {
-      columns = uuidColumnsOf(root, schema, schemaScope);
+      scanDialect = flags.dialect !== "d1" && (flags.dialect ?? inferDialect(flags.db as string)) === "postgres" ? "postgres" : "sqlite";
+      columns = uuidColumnsOf(root, schema, scanDialect, schemaScope);
     } catch (err) {
       if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+      if (isInvalidCheckNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
       log.error(`verify: ${describeError(err)}`);
       return 1;
     }
 
-    let report: { lines: string[]; failed: boolean };
+    let report: ReturnType<typeof uuidValuesReport>;
     if (flags.dialect === "d1") {
       const d1 = await openD1();
       if (typeof d1 === "number") return d1;
       try {
-        uuidValueResults = await scanUuidColumns(columns, "sqlite", async (q) => parseD1Rows(await d1.runner(q)));
+        uuidValueResults = await scanUuidColumns(columns, scanDialect, async (q) => parseD1Rows(await d1.runner(q)));
       } catch (err) {
         uuidValuesRunError = `failed to read ${d1.displayUrl}: ${describeError(err)}`;
         log.error(`verify: ${uuidValuesRunError}`);
@@ -1729,6 +1732,15 @@ export async function verifyCommand(
       }
       report = uuidValuesReport(uuidValueResults, d1.displayUrl);
     } else {
+      // #225, as the schema gate warns: a file inside wrangler's local D1 state is the LOCAL
+      // database, so a clean scan of it says nothing about the deployed one.
+      if (isWranglerLocalD1StatePath(flags.db as string)) {
+        log.warn(
+          `verify: --db '${flags.db}' points inside a wrangler local D1 state directory — this ` +
+            `reads the LOCAL database, not the deployed one. Use 'verify --uuid-values --dialect d1 --d1 <binding> --remote' ` +
+            `to read the deployed D1 database.`,
+        );
+      }
       let kysely;
       try {
         kysely = await buildKyselyFromUrl(flags.db as string, flags.dialect as Dialect | undefined);
@@ -1741,7 +1753,7 @@ export async function verifyCommand(
         const db = kysely.db;
         const query = async (q: string): Promise<Record<string, unknown>[]> =>
           (await sql.raw<Record<string, unknown>>(q).execute(db)).rows;
-        uuidValueResults = await scanUuidColumns(columns, kysely.dialect === "postgres" ? "postgres" : "sqlite", query);
+        uuidValueResults = await scanUuidColumns(columns, scanDialect, query);
         report = uuidValuesReport(uuidValueResults, kysely.displayUrl);
       } catch (err) {
         uuidValuesRunError = `failed to read ${kysely.displayUrl}: ${describeError(err)}`;
@@ -1759,6 +1771,7 @@ export async function verifyCommand(
       if (report.failed) log.error(line);
       else say(line);
     }
+    if (report.error !== undefined) uuidValuesRunError = report.error;
     return report.failed ? 1 : 0;
   }
 

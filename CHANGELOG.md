@@ -13,10 +13,15 @@ here.**
 - **`meta verify --uuid-values` lists the stored uuids that 1.3.0's write check refuses.** It is
   a read-only check to run before upgrading. With `--db <url>` (SQLite, libSQL or Postgres), or with
   `--dialect d1 [--d1 <binding>] [--remote]`, it reads every `field.uuid` column (keys, foreign keys
-  and each element of an `isArray` list) in the tables `meta migrate` governs. For each column
-  holding values that are not canonical 8-4-4-4-12 uuids, such as `"mbr1"` on SQLite or D1, it gives
-  the count and up to five samples, and it exits 1 when it finds any. A native Postgres `uuid`
-  column is reported as guaranteed and is not read. The check never writes. With `--uuid-values`,
+  and each element of an `isArray` list, where a JSON `null` element counts as not canonical) in the
+  tables `meta migrate` governs. It also reads each `field.uuid` member of a value object stored as
+  JSON, including nested value objects and lists of value objects, and names the member by its path
+  (`claims.meta $.memberId`). For each column or member holding values that are not canonical
+  8-4-4-4-12 uuids, such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and
+  it exits 1 when it finds any. A native Postgres `uuid` column is reported as guaranteed and is not
+  read. A database that holds none of the columns fails the check as a probable wrong database, and
+  a column missing from the database is named and counted as not scanned. The check never writes.
+  A `--db` file inside wrangler's local D1 state gets the same warning as the schema gate. With `--uuid-values`,
   `--db` is used for this check only, not for the schema gate, and `--format json` carries the
   findings in `uuidValues[]`. It is in the Node CLI only, like the other checks that read a live
   database. See `docs/features/migrations-and-drift.md`, "`meta verify --uuid-values`".
