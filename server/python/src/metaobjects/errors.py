@@ -287,6 +287,10 @@ class ErrorCode(str, Enum):
     # retired ADR-0041 ERR_AMBIGUOUS_REF (bare = package-local ⇒ ambiguity is
     # unreachable, so every unresolved ref fails closed with its per-attr code).
     ERR_UNRESOLVED_OBJECT_REF = "ERR_UNRESOLVED_OBJECT_REF"
+    # spec/metamodel-definitions.md — the reference facet's default codes: the value
+    # resolves to nothing, or to a node of the wrong type or subtype.
+    ERR_REF_UNRESOLVED = "ERR_REF_UNRESOLVED"
+    ERR_REF_WRONG_KIND = "ERR_REF_WRONG_KIND"
     # FR-033 — strict structural-placement vocabulary. ERR_CHILD_NOT_ALLOWED: a
     # structural child (field/identity/source/validator/… — not an attr) is placed
     # under a parent whose registered childRules do not admit it (the structural

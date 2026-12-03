@@ -35,6 +35,12 @@ export const TYPE_OPERATION = "operation";
 export const TYPE_BINDING = "binding";
 /** ADR-0066 — an allowed move between two members of a `field.enum` (`transition.action`). */
 export const TYPE_TRANSITION = "transition";
+/**
+ * ADR-0070 — the `system` type. Not a registered base type yet (core registers it in
+ * 1.4.0, so it is not in BASE_TYPES): the reference facet's `sameSystem` check reads it
+ * to find a node's system, its nearest ancestor of this type.
+ */
+export const TYPE_SYSTEM = "system";
 
 export const BASE_TYPES = [
   TYPE_METADATA,

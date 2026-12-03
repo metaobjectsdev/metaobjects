@@ -513,7 +513,7 @@ function registerCoreTypeDefs(registry: TypeRegistry): void {
       {
         attr: IDENTITY_REFERENCE_ATTR_REFERENCES,
         targetType: TYPE_OBJECT,
-        dottedFieldPath: true,
+        fieldPath: true,
         errorCode: "ERR_INVALID_REFERENCE",
       },
     ];

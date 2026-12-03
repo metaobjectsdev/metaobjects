@@ -332,6 +332,20 @@ public enum ErrorCode {
      */
     ERR_UNRESOLVED_OBJECT_REF,
 
+    /**
+     * spec/metamodel-definitions.md: an attribute carrying the reference facet ({@code ref})
+     * names a node that resolves to nothing. The facet's default code when it names no
+     * {@code errorCode}.
+     */
+    ERR_REF_UNRESOLVED,
+
+    /**
+     * spec/metamodel-definitions.md: an attribute carrying the reference facet ({@code ref})
+     * names a node of the wrong type or subtype. The facet's default code when it names no
+     * {@code errorCode}.
+     */
+    ERR_REF_WRONG_KIND,
+
     /** An object declares source nodes but none has role=primary. */
     ERR_SOURCE_NO_PRIMARY,
 
@@ -660,12 +674,6 @@ public enum ErrorCode {
 
     /** ADR-0066: a binding.rest @path whose placeholders are not the target's key fields (B1). */
     ERR_BINDING_PATH_MISMATCH,
-
-    /** The reference facet (spec/metamodel-definitions.md): a reference value that names no node. */
-    ERR_REF_UNRESOLVED,
-
-    /** The reference facet: a reference value that names a node of the wrong type or subtype. */
-    ERR_REF_WRONG_KIND,
 
     /** An internal loader error with no stable error code. */
     ERR_UNKNOWN,

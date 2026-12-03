@@ -174,6 +174,10 @@ export const ERROR_CODES = [
   // package-locally (referrer's package, else root-level); FQN refs resolve
   // exactly — a bare cross-package ref no longer binds elsewhere.
   "ERR_UNRESOLVED_OBJECT_REF",
+  // spec/metamodel-definitions.md — the reference facet's default codes: the value
+  // resolves to nothing, or to a node of the wrong type or subtype.
+  "ERR_REF_UNRESOLVED",
+  "ERR_REF_WRONG_KIND",
   // Source v2 (ADR-0007) error codes — enforcement added during the source-v2 rollout.
   "ERR_RESERVED_ATTR",
   "ERR_SOURCE_NO_PRIMARY",
