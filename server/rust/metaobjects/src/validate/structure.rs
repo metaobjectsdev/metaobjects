@@ -361,7 +361,12 @@ fn child_rule_max(ctx: &Ctx<'_>, id: NodeId, out: &mut Findings) {
                 ERR_TOO_MANY_OCCURRENCES,
                 format!(
                     "{}.{} '{}' is one too many under {}.{}{owner}: at most {max} {} is allowed",
-                    e.type_name, e.sub_type, e.name, parent.type_name, parent.sub_type, rule.child_type
+                    e.type_name,
+                    e.sub_type,
+                    e.name,
+                    parent.type_name,
+                    parent.sub_type,
+                    rule.child_type
                 ),
             ));
         }
