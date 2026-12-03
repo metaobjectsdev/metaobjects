@@ -1127,9 +1127,6 @@ public static partial class ValidationPasses
     /// against the field node identity.
     private readonly record struct ResolvedFromTarget(MetaData Entity, MetaData Field);
 
-    /// Validate a passthrough `@from` / aggregate `@of` "Entity.field" reference.
-    /// Returns the resolved (entity, field) on full success, or null when any
-    /// error was pushed (malformed shape / unknown entity / unknown field).
     /// ADR-0059 §2: a `..::` owner with more parent steps than the referrer's package has segments
     /// is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. Pushes the
     /// error and returns true when the owner over-drops.
@@ -1146,6 +1143,9 @@ public static partial class ValidationPasses
         }
     }
 
+    /// Validate a passthrough `@from` / aggregate `@of` "Entity.field" reference.
+    /// Returns the resolved (entity, field) on full success, or null when any
+    /// error was pushed (malformed shape / unknown entity / unknown field).
     private static ResolvedFromTarget? ValidateFromPath(
         string fromAttr,
         MetaData root,
