@@ -58,9 +58,9 @@ sources.** It answers a different question than the ladder above — not "where 
 my metadata live" but "what does my metadata build on that lives elsewhere" — so a
 TypeScript project using a declared `sources` list and a Python project using its
 own `metadata:` key both get their declared dependencies resolved the same way, on
-top of whichever rung supplied their own files. **TypeScript, Python, Java, Kotlin and C#**
-(Kotlin through Java's loader and Maven plugin) — each reads `dependencies` at every rung
-of its own source ladder. See
+top of whichever rung supplied their own files. **TypeScript, Python, Java, Kotlin, C# and
+Rust** (Kotlin through Java's loader and Maven plugin) — each reads `dependencies` at every
+rung of its own source ladder. See
 [`metadata-dependencies.md`](metadata-dependencies.md).
 
 A config file that exists but is malformed is an error at its own rung; it never
@@ -121,8 +121,8 @@ and a `.[attr]` predicate. Both are output filters over the same resolved file s
 they compete rather than layer. No cross-port behavior depends on `scope`; the TypeScript,
 C#, Python, Kotlin and Rust ports have no separate generator-filter glob (Kotlin runs through the
 same Maven plugin and so the same `<filters>`). (The pattern grammar itself is ported and
-corpus-gated in Java, Kotlin and C# as a library, ahead of the cross-repo dependency work;
-no command in those ports applies `scope` to its own generated output yet — the
+corpus-gated in the other ports as a library ([`CONFORMANCE.md`](../CONFORMANCE.md)); no
+command in those ports applies `scope` to its own generated output yet — the
 neutral-subset reads above (`scope.include`, `migrate.scope`) serve the dependency
 rules only.)
 
@@ -800,9 +800,9 @@ Design rationale and the full phase plan:
 
 - [`fixtures/scope-conformance/`](../../fixtures/scope-conformance/) — 10 cases
   pinning `*` / `**`, include-union, exclude-after-include, literal metacharacters,
-  and case sensitivity. All five ports run it (Kotlin inherits Java's); only the Node CLI
-  applies `scope` to its own output — the other ports read `scope.include` and
-  `migrate.scope` for the dependency rules alone (see the neutral subset above). See
+  and case sensitivity. Only the Node CLI applies `scope` to its own output — the other
+  ports read `scope.include` and `migrate.scope` for the dependency rules alone (see the
+  neutral subset above). Which ports run the corpus:
   [`CONFORMANCE.md`](../CONFORMANCE.md).
 
 **TypeScript gates**

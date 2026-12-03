@@ -256,7 +256,9 @@ pub struct MigrateConfig {
     pub foreign_key_targets: Option<String>,
 }
 
-/// One declared metadata dependency (FR-023). Parsed and validated only.
+/// One declared metadata dependency (FR-023), as the config names it. This reader only parses
+/// and validates it; `crate::dependencies` verifies its committed snapshot. The transport is
+/// never resolved here: Node `meta deps sync` does that.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DependencySpec {
     pub name: String,

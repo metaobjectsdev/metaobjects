@@ -288,7 +288,8 @@ package are `ERR_DEPENDENCY_UNRESOLVED`; a `dir` that exists but holds no `metao
   Kotlin generators are covered by a codegen test that an imported entity emits nothing.
 - **The ledger arm** (`expectLedger`) runs in every port but Kotlin, which shares Java's gate:
   TypeScript `cli/test/dependency-ledger-conformance.test.ts` (the gate lives in the CLI
-  package), Python, Java and C# in the same runners named below.
+  package), Python, Java, C# and Rust in their resolution runners (Rust through the ledger's
+  scan only, see below).
 - **C#** — the resolution arm: resolution, load-time failure, lock/snapshot integrity, on the
   neutral source ladder and again through the explicit metadata directory (C# has no native
   config surface, so `.metaobjects/config.json` is where a dependency is declared at every

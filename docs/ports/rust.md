@@ -493,8 +493,8 @@ role) is written to the table and read back through the view, so the fields that
 `requirements` writes the requirement ledger as `requirements.toon`, for tools; `agent-docs` writes
 `agent/requirements.md` (the node index and the embedded ledger) and the model-only `agent/schema.md`
 (tables, views, relationships and enums, without the SQL types, defaults, indexes and checks only the
-TypeScript migration engine knows; a reference node's table, view and relationships are left out,
-as another run's to generate). Both read the docs view alone and render the shared
+TypeScript migration engine knows; the table, view and relationships of a reference node, or of a
+dependency's object that `scope.include` does not name, are left out, as not this run's to generate). Both read the docs view alone and render the shared
 `templates/requirements/` and `templates/agent/` Mustache pages, so the bytes are every port's
 (`fixtures/docs-page-conformance/`, run by `tests/docs_page_conformance.rs`). A same-path file under
 the project's `templates/` wins. No `requirement.*` node, no requirement page; no table and no view,
@@ -502,10 +502,10 @@ no schema page. The schema page says to change the schema with `meta migrate` wh
 `.metaobjects/config.json` sets `migrate.dialect`. Nobody reads a human `requirements.md` any more:
 the explorer shows the ledger. `agent/ui.md` stays a TypeScript page.
 
-What is absent here: this port has no requirement ledger of its own (no `requirements.inherit`
-collection and no requirement gate in `cargo meta verify`, the RS-V2 work), so the pages list every
-requirement the view carries, an imported package's included, where a port with the ledger lists
-only those the collection counts. The always-on agent file comes from
+What is absent here: there is no requirement gate in `cargo meta verify`, and these generators do
+not yet apply the requirement ledger (`dependencies::requirement_ledger`), the RS-V2 work. So the
+pages list every requirement the view carries, an imported package's included, where other ports
+list only those the ledger counts. The always-on agent file comes from
 `cargo meta agent-docs` (no Node), which names these pages once a `gen` has written them.
 
 ### `docs-site`: the model explorer
@@ -689,7 +689,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   fields stored as JSON), `projection`, `report`, `decimal`, `duration`, `api-settings` and
   `enum-default`.
 - **Other gates.** `verify --codegen`, `verify --templates` and the business-rules gate are the ones
-  it has. There is no requirement gate and no `fmt`.
+  it has. There is no requirement gate, no dependency check (`verify --deps`) and no `fmt`.
 - **A three-way merge.** A hand-edited generated file is refused by name, as in every port but
   TypeScript; change the model or own the generator instead.
 - **A metadata-driven runtime.** No `ObjectManager` and no web adapter over it: data access is the
