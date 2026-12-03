@@ -120,8 +120,9 @@ OPTIONS (everywhere):
 
 GENERATORS: a project chooses what runs in metaobjects.config.json, `{ \"generators\": [..] }`,
 by name. Edit the list; no eject is needed. With no such file every generator runs but the
-opt-in ones: the transport (service-routes), which `init --transport` lists, and the docs
-generators (metamodel-docs, requirements, agent-docs, docs-site), which run only when listed.
+opt-in ones: the transport (service-routes), which `init --transport` lists, the shared-model
+publisher, and the docs generators (metamodel-docs, requirements, agent-docs, docs-site), which
+run only when listed.
 
 ENTITY names limit `gen` to the crates that contain them plus the crates those depend on.
 Such a run never skips, never stores the skip key and never removes a file.

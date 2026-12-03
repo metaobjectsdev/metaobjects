@@ -1136,44 +1136,9 @@ impl<'t> Build<'t> {
         Vec::new()
     }
 
-    /// Resolve the owner of an `@implementedBy` reference: objects first, as every reference
-    /// resolves; then root-level nodes that are neither objects nor requirements (a
-    /// `template.prompt` and its siblings). An ambiguous bare name binds nothing.
+    /// Resolve the owner of an `@implementedBy` reference ([`resolve_claim_target`]).
     fn resolve_claim_target(&self, owner: &str, referrer_pkg: &str) -> Option<NodeId> {
-        if let Some(o) = self.objects.resolve(owner, referrer_pkg) {
-            return Some(o);
-        }
-        // ADR-0039 own: the root's top-level nodes are its declared children; a root extends nothing.
-        let candidates: Vec<NodeId> = self
-            .tree
-            .own_children(self.root)
-            .iter()
-            .copied()
-            .filter(|&c| {
-                let t = &self.tree.node(c).type_name;
-                t != TYPE_OBJECT && t != TYPE_REQUIREMENT
-            })
-            .collect();
-        let key = |c: NodeId| self.tree.resolution_key(c);
-        if owner.contains(PACKAGE_SEP) {
-            return candidates.into_iter().find(|&c| key(c) == owner);
-        }
-        let one = |matches: Vec<NodeId>| (matches.len() == 1).then(|| matches[0]);
-        if !referrer_pkg.is_empty() {
-            let local = format!("{referrer_pkg}{PACKAGE_SEP}{owner}");
-            if let Some(c) = one(candidates
-                .iter()
-                .copied()
-                .filter(|&c| key(c) == local)
-                .collect())
-            {
-                return Some(c);
-            }
-        }
-        one(candidates
-            .into_iter()
-            .filter(|&c| self.tree.node(c).name == owner && key(c) == owner)
-            .collect())
+        resolve_claim_target(self.tree, self.root, &self.objects, owner, referrer_pkg)
     }
 
     /// A member's id after its top-level node's.
@@ -1185,6 +1150,52 @@ impl<'t> Build<'t> {
 }
 
 // ---- helpers -------------------------------------------------------------------------------
+
+/// Resolve the owner of an `@implementedBy` reference: objects first, as every reference
+/// resolves; then root-level nodes that are neither objects nor requirements (a
+/// `template.prompt` and its siblings). An ambiguous bare name binds nothing. `objects` is the
+/// loaded root's [`ObjectIndex`]. The shared-model publisher follows claims with it too.
+pub fn resolve_claim_target(
+    tree: &Tree,
+    root: NodeId,
+    objects: &ObjectIndex,
+    owner: &str,
+    referrer_pkg: &str,
+) -> Option<NodeId> {
+    if let Some(o) = objects.resolve(owner, referrer_pkg) {
+        return Some(o);
+    }
+    // ADR-0039 own: the root's top-level nodes are its declared children; a root extends nothing.
+    let candidates: Vec<NodeId> = tree
+        .own_children(root)
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let t = &tree.node(c).type_name;
+            t != TYPE_OBJECT && t != TYPE_REQUIREMENT
+        })
+        .collect();
+    let key = |c: NodeId| tree.resolution_key(c);
+    if owner.contains(PACKAGE_SEP) {
+        return candidates.into_iter().find(|&c| key(c) == owner);
+    }
+    let one = |matches: Vec<NodeId>| (matches.len() == 1).then(|| matches[0]);
+    if !referrer_pkg.is_empty() {
+        let local = format!("{referrer_pkg}{PACKAGE_SEP}{owner}");
+        if let Some(c) = one(candidates
+            .iter()
+            .copied()
+            .filter(|&c| key(c) == local)
+            .collect())
+        {
+            return Some(c);
+        }
+    }
+    one(candidates
+        .into_iter()
+        .filter(|&c| tree.node(c).name == owner && key(c) == owner)
+        .collect())
+}
 
 /// Split an `@implementedBy` reference into its owner and its dotted member path, at the first
 /// `.` after the last `::`.

@@ -3,7 +3,7 @@
 //! The run engine ([`engine`]) loads a project, decides whether anything changed
 //! ([`fingerprint`], ADR-0064), renders through [`generator::Generator`]s, and writes only the
 //! files whose bytes changed, keeping one hash manifest ([`hashes`]) that it saves once per
-//! run. Each shipped generator writes one crate per metadata package (ADR-0065): [`entity`]
+//! run. Each shipped code generator writes one crate per metadata package (ADR-0065): [`entity`]
 //! (serde structs, enums, value objects and the bodies a caller sends, with `validate()`),
 //! [`rules_names`] and [`contract_types`] (the rules layers 0 and 1, ADR-0067), [`repository`]
 //! (data access over `sqlx` for each stored entity), [`service`] (the service layer over it:
@@ -11,8 +11,9 @@
 //! (an `axum` REST transport over that service), [`client`] (a
 //! typed HTTP client for the REST API the model implies), [`commands`] (command-line commands
 //! over that client) and the prompt tier ([`render_helper`], [`output_parser`],
-//! [`output_prompt`]). [`eject`] copies one into the project to own (ADR-0034), and [`plan`] is
-//! the read model they share.
+//! [`output_prompt`]). [`shared_model`] writes no crate: it publishes the FR-023 artifact a
+//! consumer's `meta deps sync` copies. [`eject`] copies a generator into the project to own
+//! (ADR-0034), and [`plan`] is the read model the code generators share.
 
 // The shipped generators name the engine by its crate name, never `crate::`, so the one text
 // compiles here and as a project's owned copy (`cargo meta eject`).
@@ -48,6 +49,7 @@ pub mod rules_names;
 pub mod service;
 pub mod service_routes;
 pub mod sha256;
+pub mod shared_model;
 pub mod writer;
 
 pub use agent_docs::AgentDocsGenerator;
@@ -73,6 +75,7 @@ pub use requirements_docs::RequirementsGenerator;
 pub use rules_names::RulesNamesGenerator;
 pub use service::ServiceGenerator;
 pub use service_routes::ServiceRoutesGenerator;
+pub use shared_model::SharedModelGenerator;
 
 /// The generators `cargo meta gen` runs when the project owns none, in the order they run.
 pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
@@ -88,6 +91,7 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(RenderHelperGenerator),
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
+        Box::new(SharedModelGenerator),
         Box::new(MetamodelDocsGenerator),
         Box::new(RequirementsGenerator),
         Box::new(AgentDocsGenerator),

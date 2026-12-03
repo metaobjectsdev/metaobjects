@@ -623,9 +623,14 @@ fn prepare<'g>(
         && let Some(flagged) = &opts.generators
         && let Some(out) = flagged.iter().find(|n| !generator_list::runs_unlisted(n))
     {
+        let scaffold = if out == generator_list::TRANSPORT {
+            " (`cargo meta init --transport` writes a list with it)"
+        } else {
+            ""
+        };
         return Err(RunError::GeneratorList(format!(
             "the generator {out} is opt-in and runs only when the project's {} lists it; add it \
-             there (`cargo meta init --transport` writes a list with it)",
+             there{scaffold}",
             generator_list::GENERATOR_LIST_FILE,
         )));
     }

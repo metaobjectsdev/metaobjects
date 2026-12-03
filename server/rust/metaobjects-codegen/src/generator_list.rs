@@ -11,10 +11,13 @@
 //! An entry is a generator's name, or `{"name": "...", "options": {...}}` to construct it with
 //! options: they reach the generator through [`crate::Generator::configure`], and a generator
 //! refuses an option it does not take, so a misspelt one fails the run instead of being
-//! ignored. Of the shipped generators only `metamodel-docs` takes one (`subDir`). The list carries no layer or set settings,
+//! ignored. Of the shipped generators only `shared-model`, `metamodel-docs`, `agent-docs` and
+//! `docs-site` take options.
+//! The list carries no layer or set settings,
 //! because a layer is only a generator. A project with no such file runs every generator its host
 //! offers but the opt-in ones (the `service-routes` transport, which brings a web framework into
-//! the build, and the docs generators `metamodel-docs`, `requirements` and `agent-docs`, which write pages no project asked for), which is
+//! the build, the `shared-model` publisher, and the docs generators `metamodel-docs`,
+//! `requirements`, `agent-docs` and `docs-site`, which write pages no project asked for), which is
 //! what a project did before the file existed. A list may leave a generator
 //! out; generated files of a generator that left the list are swept like those of any
 //! generator that stops emitting them (an edited one is refused by name).
@@ -178,7 +181,7 @@ pub fn check(names: &[String], available: &[&str]) -> Result<(), String> {
 }
 
 /// The opt-in axum transport, the one opt-in generator `cargo meta init --transport` lists.
-const TRANSPORT: &str = "service-routes";
+pub(crate) const TRANSPORT: &str = "service-routes";
 
 /// Every shipped generator's name, in the order a run applies them.
 pub fn shipped_names() -> Vec<&'static str> {
@@ -195,6 +198,7 @@ fn example() -> String {
         "{{ \"{KEY}\": [{}] }}",
         shipped_names()
             .iter()
+            .filter(|n| runs_unlisted(n))
             .map(|n| format!("\"{n}\""))
             .collect::<Vec<_>>()
             .join(", ")
@@ -318,7 +322,7 @@ mod tests {
         let e = check(&s(&["entity", "nope"]), &available).unwrap_err();
         assert!(
             e.contains("\"nope\"")
-                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, metamodel-docs, requirements, agent-docs"),
+                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, shared-model, metamodel-docs, requirements, agent-docs"),
             "{e}"
         );
         let e = check(&s(&["client"]), &available).unwrap_err();
