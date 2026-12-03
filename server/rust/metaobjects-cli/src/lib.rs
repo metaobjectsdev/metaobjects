@@ -104,8 +104,9 @@ OPTIONS (verify):
                          publisher artifact (metaobjects.pkg.json and the artifact beside it)
                          hashed and compared with .metaobjects/deps.lock.json. Exits 1 when
                          one drifted or cannot be compared, 2 when the config or lock cannot
-                         be read or --project is not a project. Only the `path` transport is resolved here; `meta deps
-                         check` (Node) resolves the package transports.
+                         be read or --project is not a project. Only the `path` transport is
+                         resolved here; `meta deps check` (Node) resolves the package
+                         transports.
                          A bare `verify` runs every gate but --deps; naming gates runs only
                          those.
     --prompts <dir>      Where template bodies live, relative to the project root.
