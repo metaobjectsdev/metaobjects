@@ -58,11 +58,8 @@ public class ReferenceIdentity extends MetaIdentity {
             // @fields + @references are REQUIRED on identity.reference (cross-port canonical).
             def.requiredAttributeWithConstraints(ATTR_FIELDS).ofType(StringAttribute.SUBTYPE_STRING).asArray();
             def.requiredAttributeWithConstraints(ATTR_REFERENCES).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
-            // @references is a cross-reference to a real object (FK target) — the loader's
-            // registry-derived validation resolves it; "Entity.field" forms resolve the entity.
-            def.reference(new com.metaobjects.validation.ReferenceDescriptor(
-                ATTR_REFERENCES, new com.metaobjects.validation.ReferenceFacet(
-                    com.metaobjects.object.MetaObject.TYPE_OBJECT, null, true, false, "ERR_INVALID_REFERENCE", null)));
+            // @references's reference facet (fieldPath, ERR_INVALID_REFERENCE) is declared in
+            // spec/metamodel/identity.json and applied by the spec reader.
             def.optionalAttributeWithConstraints(ATTR_ENFORCE).ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
             // RDB-physical FK constraint-name override contributed by the db provider
             // (db.json extends identity.reference). Description sourced from the embedded

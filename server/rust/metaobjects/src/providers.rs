@@ -21,8 +21,8 @@ use crate::errors::{
     MetaError,
 };
 use crate::registry::{
-    AttrSchema, ChildRule, ChildSubType, ReferenceDescriptor, ReferenceFacet, SUBTYPE_BASE,
-    TypeDefinition, TypeRegistry, WILDCARD,
+    AttrSchema, ChildRule, ChildSubType, ReferenceFacet, SUBTYPE_BASE, TypeDefinition,
+    TypeRegistry, WILDCARD,
 };
 
 pub const CORE_TYPES_ID: &str = "metaobjects-core-types";
@@ -718,26 +718,10 @@ fn register_core(registry: &mut TypeRegistry) -> Result<(), MetaError> {
             registry.register(def)?;
         }
     }
-    let reference = |attr: &str, field_path: bool, code: &str| ReferenceDescriptor {
-        attr: attr.to_string(),
-        facet: ReferenceFacet {
-            field_path,
-            ..ReferenceFacet::of("object", code)
-        },
-    };
-    for sub in registry.all_sub_types_of("relationship") {
-        if let Some(def) = registry.find_mut("relationship", &sub) {
-            def.references = vec![reference("objectRef", false, "ERR_INVALID_RELATIONSHIP")];
-        }
-    }
-    if let Some(def) = registry.find_mut("identity", "reference") {
-        def.references = vec![reference("references", true, "ERR_INVALID_REFERENCE")];
-    }
-    for sub in ["object", "map"] {
-        if let Some(def) = registry.find_mut("field", sub) {
-            def.references = vec![reference("objectRef", false, "ERR_UNRESOLVED_OBJECT_REF")];
-        }
-    }
+    // The core references (relationship.* @objectRef, identity.reference @references,
+    // field.object / field.map @objectRef) are reference facets in the vendored
+    // data/metamodel definition files, each naming its existing code
+    // (spec/metamodel-definitions.md, "Existing references keep their codes").
     registry.set_default_sub_type("metadata", "root")?;
     registry.set_default_sub_type("object", "entity")?;
     Ok(())

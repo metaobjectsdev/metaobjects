@@ -66,15 +66,9 @@ public class ObjectField extends MetaField<Object>
                    // prefix. Scoped to field.object; description enriched from spec db.json.
                    .optionalAttributeWithConstraints(ATTR_FLATTENED_COLUMN_PREFIX)
                        .ofType(com.metaobjects.attr.StringAttribute.SUBTYPE_STRING)
-                       .asSingle()
-                   // ADR-0042 — @objectRef is a cross-reference to a real object (the
-                   // nested value's shape); the loader's registry-derived validation
-                   // resolves it package-locally (dangling target = load error). Fires
-                   // only when @objectRef is present (absence is
-                   // ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF's job).
-                   .reference(new com.metaobjects.validation.ReferenceDescriptor(
-                       MetaObject.ATTR_OBJECT_REF, com.metaobjects.validation.ReferenceFacet.of(
-                       MetaObject.TYPE_OBJECT, "ERR_UNRESOLVED_OBJECT_REF")));
+                       .asSingle();
+                   // ADR-0042 — @objectRef's reference facet (ERR_UNRESOLVED_OBJECT_REF) is
+                   // declared in spec/metamodel/field.json and applied by the spec reader.
             });
 
             log.debug("Registered ObjectField type with unified registry");

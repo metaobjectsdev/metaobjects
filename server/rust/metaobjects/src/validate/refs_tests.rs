@@ -323,20 +323,70 @@ fn the_reader_carries_a_facet_on_a_types_entry_attr() {
     );
 }
 
+/// The seven attributes that carry a facet in the core definitions, with what each says.
+/// Only core's four older references carry one (spec/metamodel-definitions.md, "Existing
+/// references keep their codes"), each naming its existing code.
+fn core_facets() -> Vec<String> {
+    let mut v: Vec<String> = [
+        ("field.map @objectRef", false, ERR_UNRESOLVED_OBJECT_REF),
+        ("field.object @objectRef", false, ERR_UNRESOLVED_OBJECT_REF),
+        (
+            "identity.reference @references",
+            true,
+            ERR_INVALID_REFERENCE,
+        ),
+        (
+            "relationship.aggregation @objectRef",
+            false,
+            ERR_INVALID_RELATIONSHIP,
+        ),
+        (
+            "relationship.association @objectRef",
+            false,
+            ERR_INVALID_RELATIONSHIP,
+        ),
+        (
+            "relationship.base @objectRef",
+            false,
+            ERR_INVALID_RELATIONSHIP,
+        ),
+        (
+            "relationship.composition @objectRef",
+            false,
+            ERR_INVALID_RELATIONSHIP,
+        ),
+    ]
+    .iter()
+    .map(|(at, field_path, code)| format!("{at} object {field_path} {code}"))
+    .collect();
+    v.sort();
+    v
+}
+
 #[test]
-fn no_shipped_definition_file_uses_the_facet_yet() {
+fn the_core_definitions_declare_exactly_the_four_core_references() {
     let r = crate::providers::default_registry().unwrap();
+    let mut found = Vec::new();
     for def in r.all() {
         for a in &def.attributes {
-            assert!(
-                a.reference.is_none(),
-                "{}.{} @{}",
-                def.type_name,
-                def.sub_type,
-                a.name
-            );
+            if let Some(f) = &a.reference {
+                assert!(
+                    f.target_sub_types.is_none() && !f.same_system && f.wrong_system_code.is_none()
+                );
+                found.push(format!(
+                    "{}.{} @{} {} {} {}",
+                    def.type_name,
+                    def.sub_type,
+                    a.name,
+                    f.target_type,
+                    f.field_path,
+                    f.error_code.as_deref().unwrap_or("-")
+                ));
+            }
         }
     }
+    found.sort();
+    assert_eq!(found, core_facets());
     assert!(r.common_attrs().iter().all(|a| a.reference.is_none()));
 }
 
@@ -897,9 +947,10 @@ fn the_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_key_or
 }
 
 #[test]
-fn a_registry_with_no_facet_writes_no_ref_key() {
+fn an_attribute_with_no_facet_writes_no_ref_key() {
     let manifest = emit_manifest(&crate::providers::default_registry().unwrap());
-    assert!(!manifest.contains("\"ref\""));
+    // One `"ref"` per facet in the core definitions, and none anywhere else.
+    assert_eq!(manifest.matches("\"ref\"").count(), core_facets().len());
 }
 
 #[test]

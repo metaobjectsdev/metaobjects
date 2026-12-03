@@ -20,7 +20,7 @@ import {
 } from "../src/provider-data.js";
 import { TypeId, type TypeRegistry } from "../src/registry.js";
 import { MetaData } from "../src/shared/meta-data.js";
-import { buildRegistryManifest, emitRegistryManifest } from "../src/registry-manifest.js";
+import { buildRegistryManifest } from "../src/registry-manifest.js";
 import { refTarget } from "../src/naming-refs.js";
 import { canonicalSerialize } from "../src/serializer-json.js";
 import type { ReferenceFacet } from "../src/validation-types.js";
@@ -552,8 +552,22 @@ describe("reference facet — the registry manifest", () => {
     });
   });
 
-  it("a registry with no facet writes no `ref` key", () => {
-    const text = emitRegistryManifest(composeRegistry([...coreProviders]));
-    expect(text).not.toContain(`"ref"`);
+  it("an attribute with no facet writes no `ref` key", () => {
+    const manifest = buildRegistryManifest(composeRegistry([...coreProviders]));
+    const withRef = manifest.types.flatMap((t) =>
+      t.attrs.filter((a) => a.ref !== undefined).map((a) => `${t.type}.${t.subType} @${a.name}`),
+    );
+    // Only the four core references (spec/metamodel-definitions.md) carry a facet.
+    expect(withRef.sort()).toEqual([
+      "field.map @objectRef",
+      "field.object @objectRef",
+      "identity.reference @references",
+      "relationship.aggregation @objectRef",
+      "relationship.association @objectRef",
+      "relationship.base @objectRef",
+      "relationship.composition @objectRef",
+    ]);
+    const plain = manifest.types.find((t) => t.type === "relationship" && t.subType === "association")!;
+    expect(Object.keys(plain.attrs.find((a) => a.name === "cardinality")!)).not.toContain("ref");
   });
 });

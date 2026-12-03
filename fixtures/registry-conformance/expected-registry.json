@@ -2065,6 +2065,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_UNRESOLVED_OBJECT_REF"
+          },
           "description": "Name (or FQN) of the value-object for a value-object-valued map. Mutually exclusive with @valueType; exactly one of the two must be set."
         },
         {
@@ -2225,6 +2229,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_UNRESOLVED_OBJECT_REF"
+          },
           "description": "Name (or FQN) of the target object an object-typed field nests — drives nested-object (de)serialization."
         },
         {
@@ -3146,6 +3154,11 @@
           "valueType": "string",
           "isArray": false,
           "required": true,
+          "ref": {
+            "targetType": "object",
+            "fieldPath": true,
+            "errorCode": "ERR_INVALID_REFERENCE"
+          },
           "description": "Target of the reference. Bare entity name (e.g. 'Program') resolves to that entity's primary identity. Dotted forms ('Program.id' or 'Program.fieldA,fieldB') target an explicit field set on the entity."
         }
       ],
@@ -4425,6 +4438,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4496,6 +4513,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4566,6 +4587,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4637,6 +4662,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {

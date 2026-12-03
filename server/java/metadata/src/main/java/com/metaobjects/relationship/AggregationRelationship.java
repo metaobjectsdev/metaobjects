@@ -19,12 +19,9 @@ public class AggregationRelationship extends MetaRelationship {
         registry.registerType(AggregationRelationship.class, def -> def
             .type(TYPE_RELATIONSHIP).subType(SUBTYPE_AGGREGATION)
             .description("Aggregation relationship - parent has shared ownership (shared lifecycle)")
+            // @objectRef's reference facet (ERR_INVALID_RELATIONSHIP) is declared in
+            // spec/metamodel/relationship.json and applied by the spec reader.
             .inheritsFrom(TYPE_RELATIONSHIP, SUBTYPE_BASE)
-            // @objectRef is a cross-reference to a real object (the relationship target);
-            // the loader's registry-derived validation resolves it (dangling = load error).
-            .reference(new com.metaobjects.validation.ReferenceDescriptor(
-                MetaRelationship.ATTR_OBJECT_REF, com.metaobjects.validation.ReferenceFacet.of(
-                    com.metaobjects.object.MetaObject.TYPE_OBJECT, "ERR_INVALID_RELATIONSHIP")))
         );
     }
 
