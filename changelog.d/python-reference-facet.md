@@ -17,3 +17,5 @@
   `target_type` and `error_code` move onto `ReferenceFacet` (where `error_code` is optional),
   `target_sub_type` becomes the tuple `ReferenceFacet.target_sub_types`, and `dotted_field_path`
   becomes `ReferenceFacet.field_path`.
+  `SymbolTable` moved out of `metaobjects.loader.registered_validation` into
+  `metaobjects.loader.symbol_table`; import it from there.
