@@ -11,7 +11,10 @@
   or generated output changes. A provider's own code that is not an `ErrorCode` member now keeps
   its spelling in `MetaDataException.getProviderCode()` (`getCode()` stays `ERR_UNKNOWN`;
   `getCodeName()` gives either). A parent-relative `@references` value (`..::Address.id`) now
-  resolves its owner instead of reading the `..` as one. A dotted `extends` whose owner is a
+  resolves its owner instead of reading the `..` as one. As in TypeScript, an `@objectRef` or
+  `@references` value whose `..::` climbs above the root package now raises
+  `ERR_BAD_ATTR_VALUE` instead of the reference's own code, and an inherited one is checked in
+  the package of the node that declares it, not the inheritor's. A dotted `extends` whose owner is a
   top-level node other than an object (`acme::Parcels.base`) now resolves, as it does in
   TypeScript and C#.
 

@@ -1008,7 +1008,6 @@ public final class RegistryManifest {
         return jsonString(childSubType == null ? "" : childSubType.toString());
     }
 
-    /** Append a JSON string-array at the given base indent (JSON.stringify(_, _, 2) layout). */
     /**
      * Append an attr's reference facet. Key order is fixed: {@code targetType}, then
      * {@code targetSubTypes} (sorted), {@code fieldPath} and {@code sameSystem} (each only when
@@ -1033,6 +1032,7 @@ public final class RegistryManifest {
         sb.append("{\n").append(String.join(",\n", lines)).append('\n').append(baseIndent).append('}');
     }
 
+    /** Append a JSON string-array at the given base indent (JSON.stringify(_, _, 2) layout). */
     private static void appendStringArray(StringBuilder sb, List<String> values, String baseIndent) {
         if (values.isEmpty()) {
             sb.append("[]");

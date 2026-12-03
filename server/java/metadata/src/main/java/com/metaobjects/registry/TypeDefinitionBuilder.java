@@ -426,12 +426,6 @@ public class TypeDefinitionBuilder {
     }
     
     /**
-     * Add a child requirement directly
-     * 
-     * @param requirement Child requirement to add
-     * @return This builder for method chaining
-     */
-    /**
      * Give the named attr requirement already added to this builder its reference facet
      * ({@code spec/metamodel-definitions.md}). Package-private: the registry uses it to lower a
      * provider definition's {@code ref} onto an attr it registers.
@@ -444,6 +438,12 @@ public class TypeDefinitionBuilder {
         childRequirements.put(attrName, req.withRef(ref));
     }
 
+    /**
+     * Add a child requirement directly
+     * 
+     * @param requirement Child requirement to add
+     * @return This builder for method chaining
+     */
     public TypeDefinitionBuilder childRequirement(ChildRequirement requirement) {
         addChildRequirement(requirement);
         return this;
