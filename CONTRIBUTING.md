@@ -171,7 +171,13 @@ starts only while the machine has `MO_CI_LANE_MIN_FREE_MB` of memory available (
 8192, plus as much again for each lane started in the last 30 seconds; `0` turns it off), so
 a run on a busy machine queues its lanes. Without that check the run drove the machine down
 to the out-of-memory killer, and a killed test host looked like a test crash.
-`scripts/test-ci-lane-memory.sh` (in the `gates` lane) pins the rule. `--quick` and
+`scripts/test-ci-lane-memory.sh` (in the `gates` lane) pins the rule. One checkout runs one
+`scripts/ci-local.sh` at a time: a second run started while the first is going refuses and
+names the first, because two runs rebuild `server/java` and `server/rust` under each other and
+fail each other's lanes. Sibling worktrees are separate checkouts and run side by side.
+A run killed mid-claim can leave its lock directory `mo-ci-local.claim.lock` in the worktree's
+git directory; remove it by hand if a later run refuses on a lock. `scripts/test-ci-checkout-claim.sh`
+(in the `gates` lane) pins that. `--quick` and
 `--only` run serially. `MO_CI_PY_WORKERS` (default 8), `MO_CI_TS_WORKERS` (default 6) and
 `MO_CI_JVM_FORKS` (default 3) set the worker counts for pytest-xdist, the TypeScript
 integration suite and the TypeScript `codegen-ts` conformance suite, and the JVM
