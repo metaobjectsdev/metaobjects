@@ -194,7 +194,7 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 The format and the schema are specified here. No definition file uses `ref` yet.
 
-Ports whose spec reader reads and enforces `ref`: TypeScript, C#, Java, Kotlin, Rust.
+Ports whose spec reader reads and enforces `ref`: TypeScript, C#, Java, Kotlin, Python, Rust.
 
 A port joins that line in its own change, while no definition file uses the facet, so no
 registry output changes. A port on the line writes the facet in its registry manifest as

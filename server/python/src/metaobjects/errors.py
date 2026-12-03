@@ -344,15 +344,27 @@ class MetaError:
         source: str | None = None,
         path: str | None = None,
         envelope: Optional[ErrorSource] = None,
+        provider_code: str | None = None,
     ) -> None:
         self.message = message
         self.code = code
         self.source = source
         self.path = path
         self.envelope = envelope
+        # A loader code a provider named that is not an ``ErrorCode`` member (a reference
+        # facet's ``errorCode`` or ``wrongSystemCode``, such as ``ERR_GRANT_CROSSES_SYSTEM``).
+        # ``code`` is then ``ERR_UNKNOWN``. ``None`` for a built-in code.
+        self.provider_code = provider_code
+
+    @property
+    def code_name(self) -> str:
+        """The code as the provider spelled it: ``provider_code`` when set, else ``code``'s name."""
+        if self.provider_code is not None:
+            return self.provider_code
+        return str(getattr(self.code, "value", self.code))
 
     def __repr__(self) -> str:
-        return f"MetaError({self.code.name}: {self.message!r})"
+        return f"MetaError({self.code_name}: {self.message!r})"
 
 
 class ParseError(Exception):

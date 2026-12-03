@@ -6,7 +6,7 @@ from typing import Callable
 
 from .errors import ErrorCode, ParseError
 from .shared.base_types import SUBTYPE_BASE
-from .validation_types import NodeValidator, ReferenceDescriptor
+from .validation_types import NodeValidator, ReferenceDescriptor, ReferenceFacet
 
 # #265 — sentinel attr-provenance origin for an attr registered/extended with no
 # active provider id (an unstamped registration — e.g. a hand-built registry in a
@@ -48,6 +48,9 @@ class AttrSchema:
     ports: tuple[str, ...] | None = None
     # The ports that implement this cross-port attr so far (``("java",)``); None = every port.
     implemented_in: tuple[str, ...] | None = None
+    # The reference facet (spec/metamodel-definitions.md): present when the attribute's
+    # value names another node, and says what that node must be. The loader enforces it.
+    ref: ReferenceFacet | None = None
 
 
 @dataclass(frozen=True)

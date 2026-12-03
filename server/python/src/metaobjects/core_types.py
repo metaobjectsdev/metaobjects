@@ -175,7 +175,7 @@ from .meta.presentation.view.view_constants import (
 )
 from .provider import Provider
 from .registry import AttrSchema, ChildRule, NodeFactory, TypeDefinition, TypeRegistry
-from .validation_types import ReferenceDescriptor
+from .validation_types import ReferenceDescriptor, ReferenceFacet
 from .shared.base_types import (
     SUBTYPE_BASE,
     SUBTYPE_ROOT,
@@ -500,7 +500,8 @@ for _def in core_provider._defs:  # noqa: SLF001 (provider build-time enrichment
     ):
         _def.references.append(
             ReferenceDescriptor(
-                FIELD_ATTR_OBJECT_REF, TYPE_OBJECT, None, False, "ERR_UNRESOLVED_OBJECT_REF"
+                FIELD_ATTR_OBJECT_REF,
+                ReferenceFacet(TYPE_OBJECT, error_code="ERR_UNRESOLVED_OBJECT_REF"),
             )
         )
 
@@ -627,7 +628,8 @@ core_provider.add(
         # @references is a cross-reference to a real object (FK target) — the loader's
         # registry-derived validation resolves it; "Entity.field" resolves the entity head.
         references=[ReferenceDescriptor(
-            IDENTITY_REFERENCE_ATTR_REFERENCES, TYPE_OBJECT, None, True, "ERR_INVALID_REFERENCE")],
+            IDENTITY_REFERENCE_ATTR_REFERENCES,
+            ReferenceFacet(TYPE_OBJECT, field_path=True, error_code="ERR_INVALID_REFERENCE"))],
     )
 )
 
@@ -689,7 +691,8 @@ _register_subtypes(
     # @objectRef is a cross-reference to a real object (the relationship target); the
     # loader's registry-derived validation resolves it (dangling target = load error).
     references=[ReferenceDescriptor(
-        RELATIONSHIP_ATTR_OBJECT_REF, TYPE_OBJECT, None, False, "ERR_INVALID_RELATIONSHIP")],
+        RELATIONSHIP_ATTR_OBJECT_REF,
+        ReferenceFacet(TYPE_OBJECT, error_code="ERR_INVALID_RELATIONSHIP"))],
 )
 
 # source.* — base (no attrs) + rdb (paradigm subtype with @table/@kind/@role/@schema).

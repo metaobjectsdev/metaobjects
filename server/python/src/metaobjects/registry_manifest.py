@@ -34,6 +34,7 @@ from .meta.core.attr.attr_constants import (
 from .registry import AttrSchema, ChildRule, TypeDefinition, TypeRegistry
 from .shared.base_types import SUBTYPE_BASE, TYPE_ATTR, TYPE_METADATA
 from .shared.structural import KEY_IS_ARRAY
+from .validation_types import ReferenceFacet
 
 # Wave 3b — the in/out boundary is an EXPLICIT CLASSIFICATION (a reason category
 # per carve-out), not a bare name-match. The negative branch of a name-list
@@ -147,6 +148,9 @@ def _to_manifest_attr(attr: AttrSchema) -> dict[str, object]:
         out["implementedIn"] = sorted(attr.implemented_in)
     if attr.ports:
         out["ports"] = sorted(attr.ports)
+    # The reference facet (spec/metamodel-definitions.md), ONLY when the attr has one.
+    if attr.ref is not None:
+        out["ref"] = _to_manifest_ref(attr.ref)
     out["description"] = attr.description
     if attr.rules is not None:
         out["rules"] = attr.rules
@@ -154,6 +158,25 @@ def _to_manifest_attr(attr: AttrSchema) -> dict[str, object]:
         out["example"] = attr.example
     if attr.when_to_use is not None:
         out["whenToUse"] = attr.when_to_use
+    return out
+
+
+def _to_manifest_ref(ref: ReferenceFacet) -> dict[str, object]:
+    """The manifest form of a reference facet. Key order is fixed: ``targetType``, then
+    ``targetSubTypes`` (sorted), ``fieldPath`` and ``sameSystem`` (each only when true),
+    ``errorCode``, ``wrongSystemCode`` (each only when present). An absent key is the
+    facet's default, so two ports that read the same facet write the same bytes."""
+    out: dict[str, object] = {"targetType": ref.target_type}
+    if ref.target_sub_types is not None:
+        out["targetSubTypes"] = sorted(ref.target_sub_types)
+    if ref.field_path:
+        out["fieldPath"] = True
+    if ref.same_system:
+        out["sameSystem"] = True
+    if ref.error_code is not None:
+        out["errorCode"] = ref.error_code
+    if ref.wrong_system_code is not None:
+        out["wrongSystemCode"] = ref.wrong_system_code
     return out
 
 

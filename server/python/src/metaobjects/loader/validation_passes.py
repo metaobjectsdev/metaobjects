@@ -4000,7 +4000,7 @@ def _format_reference_candidates(candidates: list[MetaData]) -> str:
 
 
 # NOTE: identity.reference @references resolution moved to the validation registry
-# (a declarative ReferenceDescriptor with dotted_field_path on the identity.reference
+# (a declarative ReferenceDescriptor with field_path on the identity.reference
 # TypeDefinition, resolved by registered_validation).
 
 

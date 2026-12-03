@@ -26,6 +26,10 @@ TYPE_API = "api"
 TYPE_OPERATION = "operation"
 TYPE_BINDING = "binding"
 TYPE_TRANSITION = "transition"
+# ADR-0070 -- the ``system`` type. Not a registered base type yet (core registers it in
+# 1.4.0): the reference facet's ``sameSystem`` check reads it to find a node's system,
+# its nearest ancestor of this type. Mirrors TS shared/base-types.ts.
+TYPE_SYSTEM = "system"
 
 SUBTYPE_BASE = "base"
 SUBTYPE_ROOT = "root"

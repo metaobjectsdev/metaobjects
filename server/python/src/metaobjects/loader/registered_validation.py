@@ -2,61 +2,21 @@
 
 Each node's TypeDefinition carries its reference descriptors + imperative validator, so a
 downstream provider's type validates itself just by being registered. Per node: apply the
-type's declared references (resolve against the symbol table), invoke its validator, recurse.
+type's declared references and every attribute whose schema carries the reference facet
+(resolve against the symbol table), invoke its validator, recurse.
 Mirrors the TS/Java/C# realization.
 """
 
 from __future__ import annotations
 
 from ..errors import ErrorCode, MetaError
-from ..meta.core.object.meta_object import MetaObject
 from ..meta.meta_data import MetaData
 from ..meta.meta_root import MetaRoot
-from ..naming_refs import (
-    RefOverDropError,
-    did_you_mean_hint,
-    owner_candidate_keys,
-    referrer_package_for,
-    split_child_tail,
-)
-from ..registry import TypeRegistry
-from ..shared.base_types import TYPE_OBJECT
-
-
-class SymbolTable:
-    """An index of every top-level object, built once per load (the binder analogue)."""
-
-    def __init__(self) -> None:
-        self._index: dict[str, MetaData] = {}
-
-    @classmethod
-    def build(cls, root: MetaData) -> "SymbolTable":
-        t = cls()
-        # ADR-0039 sanctioned own: top-level object scan on the loader ROOT (never
-        # extended, own == effective) — mirrors the TS validation-registry.
-        for child in root.own_children():
-            if child.type == TYPE_OBJECT and isinstance(child, MetaObject):
-                # ADR-0042: key by the canonical resolution key ONLY (the FQN, or
-                # the bare name for a root-level/empty-package object) — NO bare-name
-                # fallback, so a bare ref never binds a same-named object in another
-                # package. Mirrors the TS validation-registry symbol table.
-                t._index[child.resolution_key()] = child
-        return t
-
-    def resolve_object(self, reference: str, referrer_pkg: str) -> MetaData | None:
-        """ADR-0059 R2 resolution: ``::Rest`` root-absolute, ``..::Rest`` parent-relative,
-        ``pkg::Name`` exact, bare ``Name`` in the referrer's own package then root-level.
-        Exact keys only. An over-dropping ``..::`` resolves to nothing here; the walk
-        reports it as ERR_BAD_ATTR_VALUE. Mirrors the TS ``resolve``."""
-        try:
-            keys = owner_candidate_keys(reference, referrer_pkg)
-        except RefOverDropError:
-            return None
-        for key in keys:
-            hit = self._index.get(key)
-            if hit is not None:
-                return hit
-        return None
+from ..naming_refs import _declaring_node_for, did_you_mean_hint, referrer_package_of
+from ..registry import TypeDefinition, TypeRegistry
+from ..shared.base_types import TYPE_OBJECT, TYPE_SYSTEM
+from ..validation_types import REF_UNRESOLVED_CODE, REF_WRONG_KIND_CODE, ReferenceDescriptor
+from .symbol_table import SymbolTable
 
 
 class ValidationContext:
@@ -67,72 +27,147 @@ class ValidationContext:
 
     def error(self, code: str, node: MetaData, message: str) -> None:
         # Core descriptors use built-in codes; a downstream provider's custom code (not in
-        # the enum) maps to ERR_UNKNOWN for now (the message carries the detail).
+        # the enum) maps to ERR_UNKNOWN and keeps its spelling in ``provider_code``.
         try:
             ec = ErrorCode(code)
+            provider_code = None
         except ValueError:
             ec = ErrorCode.ERR_UNKNOWN
-        self.errors.append(MetaError(message, ec, envelope=node.source))
+            provider_code = code
+        self.errors.append(MetaError(message, ec, envelope=node.source, provider_code=provider_code))
 
 
 def run(root: MetaRoot, registry: TypeRegistry) -> list[MetaError]:
     ctx = ValidationContext(SymbolTable.build(root), root)
-    _walk(root, registry, ctx)
+    cache: dict[int, list[ReferenceDescriptor]] = {}
+    _walk(node=root, registry=registry, ctx=ctx, cache=cache)
     return ctx.errors
 
 
-def _walk(node: MetaData, registry: TypeRegistry, ctx: ValidationContext) -> None:
-    type_def = registry.find(node.type, node.sub_type)
-    if type_def is not None:
-        for desc in type_def.references:
-            # ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be
-            # inherited via extends; read the effective value (mirrors the TS
-            # ``node.attr``, which resolves — validation-registry.ts:66). The recursive
-            # walk below stays own (each node validated once at its declaration site).
-            raw = node.get_meta_attr(desc.attr)
-            if not isinstance(raw, str) or raw == "":
-                continue  # absence is the required-attr pass's job
-            entity_ref = split_child_tail(raw)[0] if desc.dotted_field_path else raw
-            # ADR-0059 R3 (P4): an inherited reference resolves in the package of the
-            # top-level node that physically declares it, not the inheritor's.
-            ref_pkg = referrer_package_for(node, desc.attr)
-            # Qualify the node name with its owning entity (e.g. "Order.items") so the error
-            # is locatable from the message alone, not just the source envelope.
-            qname = f"{node.parent.name}.{node.name}" if node.parent and node.parent.name else node.name
-            try:
-                owner_candidate_keys(entity_ref, ref_pkg)
-            except RefOverDropError:
+def _descriptors_of(
+    type_def: TypeDefinition, registry: TypeRegistry, cache: dict[int, list[ReferenceDescriptor]]
+) -> list[ReferenceDescriptor]:
+    """A type's references: the descriptors set in code plus every attribute (its own and
+    the common ones) whose schema carries the reference facet."""
+    out = cache.get(id(type_def))
+    if out is None:
+        out = list(type_def.references)
+        seen: set[str] = set()
+        for attr in [*type_def.attrs, *registry.get_common_attrs()]:
+            if attr.ref is None or attr.name in seen:
+                continue
+            seen.add(attr.name)
+            out.append(ReferenceDescriptor(attr.name, attr.ref))
+        cache[id(type_def)] = out
+    return out
+
+
+def _system_of(node: MetaData) -> MetaData | None:
+    """The system of a node: its nearest ancestor, or itself, of type ``system``."""
+    n: MetaData | None = node
+    while n is not None:
+        if n.type == TYPE_SYSTEM:
+            return n
+        n = n.parent
+    return None
+
+
+def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationContext) -> None:
+    """Enforce one reference attribute on *node*, every value of it when it is a list
+    (``spec/metamodel-definitions.md``, "What the loader checks, in order")."""
+    facet = desc.facet
+    # ADR-0039: resolving -- a reference attr (e.g. @objectRef/@through) may be inherited
+    # via extends; read the effective value.
+    raw = node.get_meta_attr(desc.attr)
+    if isinstance(raw, str):
+        values = [raw]
+    elif isinstance(raw, list):
+        values = [v for v in raw if isinstance(v, str)]
+    else:
+        return
+    # ADR-0059 R3 and rule 5: an inherited reference is looked up from the node that
+    # physically declares it, in that node's package, not from the inheritor.
+    declarer = _declaring_node_for(node, desc.attr)
+    ref_pkg = referrer_package_of(declarer)
+    # Qualify the node name with its owning entity (e.g. "Order.items") so the error is
+    # locatable from the message alone, not just the source envelope.
+    qname = f"{node.parent.name}.{node.name}" if node.parent and node.parent.name else node.name
+
+    def label(value: str) -> str:
+        return f'{node.type}.{node.sub_type} "{qname}" @{desc.attr} "{value}"'
+
+    if facet.target_sub_types is None:
+        want_kind = "an object" if facet.target_type == TYPE_OBJECT else f"a {facet.target_type}"
+    else:
+        want_kind = " or ".join(f"{facet.target_type}.{s}" for s in facet.target_sub_types)
+    for value in values:
+        if value == "":
+            continue  # absence is the required-attr pass's job
+        found = ctx.symbols.lookup(declarer, value, facet, ref_pkg)
+        if found.over_drop:
+            ctx.error(
+                "ERR_BAD_ATTR_VALUE", node,
+                f"{label(value)} climbs above the root package \u2014 each '..::' drops one "
+                "segment of the declaring package.",
+            )
+            continue
+        path = found.path
+        if not path:
+            # ADR-0042 section 5: `did-you-mean` is object-scoped (its candidate scan is over
+            # objects), so only append it for object targets.
+            hint = did_you_mean_hint(ctx.root, value) if facet.target_type == TYPE_OBJECT else ""
+            w = found.wrong_kind
+            if w is not None:
                 ctx.error(
-                    "ERR_BAD_ATTR_VALUE", node,
-                    f'{node.type}.{node.sub_type} "{node.name}" @{desc.attr} "{raw}" climbs '
-                    "above the root package \u2014 each '..::' drops one segment of the "
-                    "declaring package.",
+                    facet.error_code or REF_WRONG_KIND_CODE, node,
+                    f'{label(value)} names {w.type}.{w.sub_type} "{w.name}", not {want_kind}.{hint}',
                 )
                 continue
-            target = ctx.symbols.resolve_object(entity_ref, ref_pkg)
-            if target is None:
+            ctx.error(
+                facet.error_code or REF_UNRESOLVED_CODE, node,
+                f"{label(value)} does not resolve to {want_kind}.{hint}",
+            )
+            continue
+        target = path[-1]
+        # The system the path went through: an inherited child is in the system it was
+        # reached through.
+        theirs = next((n for n in reversed(path) if n.type == TYPE_SYSTEM), None)
+        where = "no system" if theirs is None else f'system "{theirs.resolution_key()}"'
+        resolved = f'{label(value)} resolves to {target.type}.{target.sub_type} "{target.name}" in {where}'
+        if facet.target_sub_types is not None and target.sub_type not in facet.target_sub_types:
+            # The typed lookup already guarantees target.type == target_type; only the
+            # subtype can still mismatch.
+            ctx.error(facet.error_code or REF_WRONG_KIND_CODE, node, f"{resolved}, not {want_kind}.")
+            continue
+        if facet.same_system:
+            mine = _system_of(declarer)
+            if mine is None or mine is not theirs:
+                from_ = (
+                    "a node outside any system"
+                    if mine is None
+                    else f'system "{mine.resolution_key()}"'
+                )
                 ctx.error(
-                    desc.error_code, node,
-                    f'{node.type}.{node.sub_type} "{qname}" @{desc.attr} "{raw}" '
-                    f"does not resolve to an object.{did_you_mean_hint(ctx.root, entity_ref)}",
+                    facet.wrong_system_code or REF_WRONG_KIND_CODE, node,
+                    f"{resolved}, but it must be in the same system as the node that declares "
+                    f"it, which is in {from_}.",
                 )
-            elif target.type != desc.target_type or (
-                desc.target_sub_type is not None and target.sub_type != desc.target_sub_type
-            ):
-                want = (
-                    f"{desc.target_type}.{desc.target_sub_type}"
-                    if desc.target_sub_type
-                    else desc.target_type
-                )
-                ctx.error(
-                    desc.error_code, node,
-                    f'{node.type}.{node.sub_type} "{qname}" @{desc.attr} "{raw}" '
-                    f"resolves to {target.type}.{target.sub_type}, not a {want}.",
-                )
+
+
+def _walk(
+    node: MetaData,
+    registry: TypeRegistry,
+    ctx: ValidationContext,
+    cache: dict[int, list[ReferenceDescriptor]],
+) -> None:
+    type_def = registry.find(node.type, node.sub_type)
+    if type_def is not None:
+        for desc in _descriptors_of(type_def, registry, cache):
+            _check_reference(node, desc, ctx)
         if type_def.validate is not None:
             type_def.validate(node, ctx)
     # ADR-0039 sanctioned own: the recursive validation walk visits each DECLARED
     # node once at its declaration site (own children); inherited nodes are
     # validated where they are declared. Mirrors the TS ``node.ownChildren()`` walk.
     for child in node.own_children():
-        _walk(child, registry, ctx)
+        _walk(child, registry, ctx, cache)

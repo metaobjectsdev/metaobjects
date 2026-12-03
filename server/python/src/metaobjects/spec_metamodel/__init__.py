@@ -31,12 +31,21 @@ The reader does NOT enforce or build the strict children graph / cardinality /
 per-subtype scoping — that is sub-step B2. The model it parses (incl. structural
 children + cardinality) is the durable foundation B2 extends; B1 uses only the
 description-resolution surface.
+
+An attr entry may carry the reference facet (``ref``, ``spec/metamodel-definitions.md``).
+The reader validates it against the format's rules (refusing a bad facet, or one on a
+structural child, with a :class:`ValueError`) and carries it on :class:`AttrEntry`, from
+where the registry lowers it onto ``AttrSchema.ref`` for the loader to enforce.
 """
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from importlib import resources
+from typing import Any, NoReturn
+
+from ..validation_types import ReferenceFacet
 
 #: The shared provider-definition file names (keep in lockstep with the
 #: repo-root ``spec/metamodel/`` directory — the byte-identity gate enforces it).
@@ -77,6 +86,98 @@ def _str_tuple(o: dict, key: str) -> tuple[str, ...] | None:
     """A list of strings under ``key`` (``ports`` / ``implementedIn``), or None when absent."""
     v = o.get(key)
     return tuple(v) if v is not None else None
+
+
+#: The child-entry key that carries the reference facet.
+_REF_KEY = "ref"
+
+#: The only attr value type a reference may have.
+_STRING_VALUE_TYPE = "string"
+
+#: A loader error code, as a facet names one.
+_LOADER_CODE = re.compile(r"^ERR_[A-Z0-9_]+$")
+
+#: The facet's keys, in the format's order.
+_FACET_KEYS = ("targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode")
+
+_SUB_TYPES_RULE = 'targetSubTypes must be a non-empty list of distinct subtype names, never "*"'
+
+
+def _where(provider: str | None, kind: str, name: object, type_key: str) -> str:
+    return f'provider definition ({provider or "?"}): {kind} "{name}" on "{type_key}"'
+
+
+def _type_key(type_: object, sub_type: object) -> str:
+    """How a refusal names the entry's owner: ``type.subType`` (a subtype list joined by ``,``)."""
+    sub = ",".join(str(x) for x in sub_type) if isinstance(sub_type, list) else sub_type
+    return f"{type_}.{sub}"
+
+
+def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceFacet:
+    """Read an attr entry's reference facet, refusing a facet the format does not allow
+    (``spec/metamodel-definitions.md``, "The reference facet"; the JSON schema states the
+    same rules). Mirrors the TS ``toReferenceFacet``."""
+
+    def fail(why: str) -> NoReturn:
+        raise ValueError(f"{where} has an invalid reference facet: {why}.")
+
+    if not isinstance(r, dict):
+        fail("ref must be an object")
+    for k in r:
+        if k not in _FACET_KEYS:
+            fail(f'unknown key "{k}"')
+    if value_type != _STRING_VALUE_TYPE:
+        fail(f'only a string attr may be a reference (this one is "{value_type}")')
+
+    target_type = r.get("targetType")
+    if not isinstance(target_type, str) or target_type == "" or target_type == _WILDCARD:
+        fail('targetType must name one type, never "*"')
+
+    target_sub_types: tuple[str, ...] | None = None
+    if "targetSubTypes" in r:
+        raw = r["targetSubTypes"]
+        if not isinstance(raw, list) or len(raw) == 0:
+            fail(_SUB_TYPES_RULE)
+        seen: list[str] = []
+        for sub in raw:
+            if not isinstance(sub, str) or sub == "" or sub == _WILDCARD or sub in seen:
+                fail(_SUB_TYPES_RULE)
+            seen.append(sub)
+        target_sub_types = tuple(seen)
+
+    def opt_bool(key: str) -> bool | None:
+        if key not in r:
+            return None
+        b = r[key]
+        if not isinstance(b, bool):
+            fail(f"{key} must be a boolean")
+        return b
+
+    field_path = opt_bool("fieldPath")
+    same_system = opt_bool("sameSystem")
+    if field_path is True and same_system is True:
+        fail("fieldPath and sameSystem cannot both be true")
+
+    def opt_code(key: str) -> str | None:
+        if key not in r:
+            return None
+        code = r[key]
+        if not isinstance(code, str) or not _LOADER_CODE.fullmatch(code):
+            fail(f"{key} must be a loader code (ERR_ and upper case)")
+        return code
+
+    error_code = opt_code("errorCode")
+    wrong_system_code = opt_code("wrongSystemCode")
+    if (same_system is True) != (wrong_system_code is not None):
+        fail("wrongSystemCode is present exactly when sameSystem is true")
+    return ReferenceFacet(
+        target_type=str(target_type),
+        target_sub_types=target_sub_types,
+        field_path=field_path is True,
+        same_system=same_system is True,
+        error_code=error_code,
+        wrong_system_code=wrong_system_code,
+    )
 
 @dataclass(frozen=True)
 class DocFacet:
@@ -119,6 +220,8 @@ class AttrEntry:
     ports: tuple[str, ...] | None = None
     # The ports that implement this cross-port attr so far; None = every port.
     implemented_in: tuple[str, ...] | None = None
+    # The reference facet, when the attr's value names another node; None otherwise.
+    ref: ReferenceFacet | None = None
 
     @property
     def required(self) -> bool:
@@ -203,13 +306,26 @@ class SpecMetamodelReader:
                 ) from exc
         return reader
 
+    @classmethod
+    def _from_definitions(cls, *definitions: str) -> "SpecMetamodelReader":
+        """Parse provider definition documents given as JSON text, in the format of
+        ``spec/metamodel/*.json``. For a provider whose definition is not one of the
+        embedded core files, such as a test vocabulary. Raises :class:`ValueError` when a
+        document is unparseable or carries an invalid reference facet."""
+        reader = cls()
+        for text in definitions:
+            reader._parse(json.loads(text))
+        return reader
+
     def _parse(self, provider: dict) -> None:
+        provider_id = provider.get("provider")
         for t in provider.get("types") or []:
             type_ = t.get("type")
             sub_type = t.get("subType")
+            key_name = _type_key(type_, sub_type)
             if type_ == _WILDCARD and sub_type == _WILDCARD:
                 # The universal *.* entry: its attr children are the common attrs.
-                for a in self._parse_attr_children(t):
+                for a in self._parse_attr_children(t, provider_id, key_name):
                     self._common_attr_docs[a.name] = a
                 continue
             key = (type_, sub_type)
@@ -223,10 +339,10 @@ class SpecMetamodelReader:
                 ports=_str_tuple(t, "ports"),
             )
             attrs = self._type_attr_docs.setdefault(key, {})
-            for a in self._parse_attr_children(t):
+            for a in self._parse_attr_children(t, provider_id, key_name):
                 attrs[a.name] = a
             # B2a — the type's OWN structural children + extendsBase flag.
-            self._type_struct_children[key] = self._parse_struct_children(t)
+            self._type_struct_children[key] = self._parse_struct_children(t, provider_id, key_name)
             self._type_extends_base[key] = bool(t.get("extendsBase"))
 
         for e in provider.get("extends") or []:
@@ -242,14 +358,17 @@ class SpecMetamodelReader:
                 else:
                     sub_types = [str(sub_el)]
             attrs: dict[str, AttrEntry] = {}
-            for a in self._parse_attr_children(e):
+            key_name = _type_key(type_, sub_el)
+            for a in self._parse_attr_children(e, provider_id, key_name):
                 attrs[a.name] = a
+            # A structural child here is parsed only to refuse a facet on it.
+            self._parse_struct_children(e, provider_id, key_name)
             self._extends_blocks.append(
                 _ExtendsBlock(type_, tuple(sub_types), wildcard, attrs)
             )
 
     @staticmethod
-    def _parse_attr_children(owner: dict) -> list[AttrEntry]:
+    def _parse_attr_children(owner: dict[str, Any], provider: str | None, type_key: str) -> list[AttrEntry]:
         out: list[AttrEntry] = []
         for c in owner.get("children") or []:
             if c.get("type") != "attr":
@@ -273,17 +392,30 @@ class SpecMetamodelReader:
                     default=c.get("default"),
                     ports=_str_tuple(c, "ports"),
                     implemented_in=_str_tuple(c, "implementedIn"),
+                    ref=(
+                        _to_reference_facet(
+                            c[_REF_KEY], c.get("subType"),
+                            _where(provider, "attr", c.get("name"), type_key),
+                        )
+                        if _REF_KEY in c
+                        else None
+                    ),
                 )
             )
         return out
 
     @staticmethod
-    def _parse_struct_children(owner: dict) -> list[StructChild]:
+    def _parse_struct_children(owner: dict[str, Any], provider: str | None, type_key: str) -> list[StructChild]:
         out: list[StructChild] = []
         for c in owner.get("children") or []:
             child_type = c.get("type")
             if child_type is None or child_type == "attr":
                 continue  # attr children are the attrs block (B1) — not structural
+            if _REF_KEY in c:
+                raise ValueError(
+                    f"{_where(provider, 'child', c.get('name'), type_key)} has an invalid "
+                    "reference facet: only an attr may be a reference."
+                )
             has_max = "max" in c
             max_val = c.get("max")
             out.append(
@@ -444,13 +576,19 @@ def load_provider_extends(file_name: str) -> list[ExtendsTarget]:
     duplication)."""
     pkg = resources.files(__package__)
     text = (pkg / file_name).read_text(encoding="utf-8")
-    provider = json.loads(text)
+    return _extends_targets(json.loads(text))
+
+
+def _extends_targets(provider: dict[str, Any]) -> list[ExtendsTarget]:
+    """One provider definition's ``extends`` directives as :class:`ExtendsTarget`s."""
+    provider_id = provider.get("provider")
     out: list[ExtendsTarget] = []
     for e in provider.get("extends") or []:
         type_ = e.get("type")
         sub_el = e.get("subType")
-        attrs = tuple(SpecMetamodelReader._parse_attr_children(e))
-        children = tuple(SpecMetamodelReader._parse_struct_children(e))
+        key_name = _type_key(type_, sub_el)
+        attrs = tuple(SpecMetamodelReader._parse_attr_children(e, provider_id, key_name))
+        children = tuple(SpecMetamodelReader._parse_struct_children(e, provider_id, key_name))
         sub_types: list[str]
         if isinstance(sub_el, list):
             sub_types = [str(s) for s in sub_el]
@@ -527,6 +665,8 @@ def apply_spec_descriptions(registry) -> None:
                         when_to_use=a.when_to_use,
                         ports=a.ports,
                         implemented_in=a.implemented_in,
+                        # The reference facet comes from the definition when it states one.
+                        ref=a.ref if a.ref is not None else attr.ref,
                     )
                 )
             else:
@@ -549,6 +689,7 @@ def apply_spec_descriptions(registry) -> None:
                     rules=a.rules,
                     example=a.example,
                     when_to_use=a.when_to_use,
+                    ref=a.ref if a.ref is not None else attr.ref,
                 )
             )
         else:

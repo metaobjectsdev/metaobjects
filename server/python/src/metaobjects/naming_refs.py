@@ -362,6 +362,12 @@ def referrer_package_for(node: "MetaData", attr_name: str) -> str:
     package of the top-level node that PHYSICALLY declares the attribute. For an
     attribute *node* inherits through ``extends``, that is the ancestor that wrote it, so
     an inherited reference means what it meant where it was written."""
+    return referrer_package_of(_declaring_node_for(node, attr_name))
+
+
+def _declaring_node_for(node: "MetaData", attr_name: str) -> "MetaData":
+    """The node that physically declares *attr_name* for *node*: *node* itself, or the
+    ancestor along its ``extends`` chain that wrote it (*node* when none does)."""
     declarer: Optional["MetaData"] = node
     seen: set[int] = set()
     # ADR-0039 sanctioned own: locating the layer that physically declares the attr.
@@ -372,7 +378,7 @@ def referrer_package_for(node: "MetaData", attr_name: str) -> str:
     ):
         seen.add(id(declarer))
         declarer = declarer.super_data
-    return referrer_package_of(declarer if declarer is not None else node)
+    return declarer if declarer is not None else node
 
 
 def _same_named_objects(root: "MetaData", ref: str) -> tuple[str, list[str]] | None:
@@ -420,9 +426,11 @@ def did_you_mean_super_hint(root: "MetaData", ref: str) -> str:
 def ref_target(node: "MetaData", attr_name: str) -> Optional["MetaData"]:
     """ADR-0059 R7 -- the object a reference attribute on *node* names: the owner the
     loader bound once (``MetaAttr.resolved_target``), read RESOLVING so an inherited
-    attribute works (ADR-0039). For a dotted ref it is the owner object, not the tail. A
-    tree built without the loader has no recorded target, so the value is resolved here
-    from the package of the node that declared it. ``None`` when the attribute is absent,
+    attribute works (ADR-0039). For a dotted ref it is the owner object, not the tail. For
+    an attribute with the reference facet, the loader records the node the whole path
+    names, of the facet's target type (the ``Target`` of a ``fieldPath`` value). A tree
+    built without the loader has no recorded target, so the value is resolved here, as an
+    object reference, from the package of the node that declared it. ``None`` when the attribute is absent,
     is a list, or names nothing. Consumers use this instead of comparing a reference
     value to a short name."""
     seen: set[int] = set()
