@@ -221,7 +221,7 @@ pub fn copy_tree(from: &Path, to: &Path) {
             copy_tree(&entry.path(), &to.join(entry.file_name()));
         }
     } else {
-        std::fs::copy(from, to).unwrap();
+        std::fs::write(to, std::fs::read(from).unwrap()).unwrap();
     }
 }
 

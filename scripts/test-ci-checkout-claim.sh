@@ -6,9 +6,10 @@
 # so a run claims the checkout and a second one refuses. A claim left by a killed run, or
 # one whose pid now names another process, must not lock the checkout for good.
 #
-# The functions are read out of ci-local.sh itself, so this tests the shipped code. The
-# script cannot be sourced whole because it runs CI. Each case runs in a throwaway git
-# repository under $DEV_SCRATCH, removed at the end.
+# Part 1 reads the functions out of ci-local.sh itself, so it tests the shipped code; the
+# script cannot be sourced whole because it runs CI. Part 2 runs the real ci-local.sh with a
+# stand-in cargo. Both run in a throwaway git repository under $DEV_SCRATCH, removed at the
+# end.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -43,12 +44,14 @@ rm -f "$claim"
 exported="$(cd "$tmp/repo" && MO_CI_CLAIM_HOLDER="" && claim_checkout 2>/dev/null && bash -c 'echo "$MO_CI_CLAIM_HOLDER"')"
 check "$(cat "$claim")" "$exported" "a claiming run exports its claim to the runs it starts"
 check 0 "$(find "$(dirname "$claim")" -name 'mo-ci-local.claim.*' | wc -l | tr -d ' ')" \
-  "no staging file is left beside the claim"
+  "no claim lock is left behind"
 
 sleep 300 & sleeper=$!
 printf '%s %s\n' "$sleeper" "$(ci_proc_start "$sleeper")" > "$claim"
 check refused "$(attempt)" "a claim held by a live run is refused"
 check "$sleeper" "$(cut -d' ' -f1 "$claim")" "a refusal leaves the live claim in place"
+printf '%s %s\n' "$sleeper" "$(TZ=UTC0 ci_proc_start "$sleeper")" > "$claim"
+check refused "$(export TZ=JST-9; attempt)" "a live claim is refused from another time zone"
 # nested — a run started by the claimant inherits MO_CI_CLAIM_HOLDER (the reaper-kill test
 # starts ci-local from inside a full run); it runs without taking or releasing the claim.
 nested() {
@@ -67,11 +70,53 @@ kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null; gone="$sleeper"; sleep
 printf '%s %s\n' "$gone" "Thu Jan  1 00:00:00 1970" > "$claim"
 check claimed "$(attempt)" "a claim left by a run that is gone is replaced"
 
-# The run must take the claim and give it back, or the function is dead code this keeps green.
-check 1 "$(grep -c '^\[ "\${MO_CI_LIST_ONLY:-0}" = "1" \] || claim_checkout$' scripts/ci-local.sh)" \
-  "ci-local.sh claims the checkout unless it only lists"
-check 1 "$(sed -n '/^ci_cleanup() {/,/^}/p' scripts/ci-local.sh | grep -c 'rm -f "\$CI_CLAIM"')" \
-  "ci_cleanup releases the claim"
+# rival — while one run is judging a left-over claim, a second run tries for it too.
+printf '%s %s\n' "$gone" "Thu Jan  1 00:00:00 1970" > "$claim"
+first="$(
+  eval "real_$(declare -f ci_proc_start)"
+  ci_proc_start() {
+    if [ "$1" = "$gone" ] && [ ! -e "$tmp/rival" ]; then
+      : > "$tmp/rival"
+      ( ci_proc_start() { real_ci_proc_start "$@"; }; attempt ) > "$tmp/rival"
+    fi
+    real_ci_proc_start "$1"
+  }
+  attempt
+)"
+check "claimed refused" "$first $(cat "$tmp/rival")" "two runs after one left-over claim: only one gets it"
+rm -f "$claim"
+
+# ── 2. the real ci-local.sh ───────────────────────────────────────────────────
+mkdir -p "$tmp/repo/scripts/lib" "$tmp/repo/server/rust" "$tmp/bin"
+cp scripts/ci-local.sh scripts/ci-select-lanes.sh "$tmp/repo/scripts/"
+cp scripts/lib/maven-private-repo.sh "$tmp/repo/scripts/lib/"
+cat > "$tmp/bin/cargo" <<'STUB'
+#!/usr/bin/env bash
+echo ran >> "$CLAIM_TEST_DIR/cargo-calls"
+if [ ! -e "$CLAIM_TEST_DIR/second" ]; then
+  : > "$CLAIM_TEST_DIR/second"
+  env -u MO_CI_CLAIM_HOLDER "$CLAIM_TEST_DIR/repo/scripts/ci-local.sh" --only rust --no-integration >/dev/null 2>&1
+  echo $? > "$CLAIM_TEST_DIR/second"
+fi
+exit 1
+STUB
+chmod +x "$tmp/bin/cargo"
+real_run() { # prints the exit status of a real run that selects the rust lane
+  ( cd "$tmp/repo" && env -u MO_CI_CLAIM_HOLDER MO_CI_LIST_ONLY=0 CLAIM_TEST_DIR="$tmp" PATH="$tmp/bin:$PATH" \
+      scripts/ci-local.sh --only rust --no-integration >/dev/null 2>&1 )
+  echo $?
+}
+
+sleep 300 & sleeper=$!
+printf '%s %s\n' "$sleeper" "$(ci_proc_start "$sleeper")" > "$claim"
+check 2 "$(real_run)" "ci-local.sh refuses while a live claim exists"
+check no "$([ -e "$tmp/cargo-calls" ] && echo yes || echo no)" "a refused ci-local.sh runs no lane"
+kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null; sleeper=""
+rm -f "$claim"
+
+check 1 "$(real_run)" "a claimed ci-local.sh run reaches its lane (the stand-in cargo fails it)"
+check 2 "$(cat "$tmp/second" 2>/dev/null)" "a second run started while the first is going refuses"
+check no "$([ -e "$claim" ] && echo yes || echo no)" "the claim file is gone after a claimed run exits"
 
 if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed" >&2; exit 1; fi
 echo "checkout claim: all checks passed"
