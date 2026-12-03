@@ -332,6 +332,17 @@ export interface StoredField {
    * order first seen, and the first entry for a column is the one the DDL is built from.
    */
   subtypes?: { object: MetaObject; value: string }[];
+  /**
+   * Set on a subtype entry for a column the base already stores, where the subtype's own node
+   * differs from the base's (the subtype redeclares the field). The DDL is built from the base's
+   * entry and never from this one; a reader of stored values reads the subtype's rows with it.
+   */
+  overridesBase?: true;
+  /**
+   * Set on a base entry whose column some TPH subtypes redeclare (see `overridesBase`): those
+   * subtypes' rows hold their own node here, not this one.
+   */
+  exceptSubtypes?: { object: MetaObject; value: string }[];
 }
 
 /** A table that stores an object's rows, whether or not `meta migrate` owns its DDL. */
@@ -387,28 +398,7 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
     // passthrough onto the write table (and collided with a hand-written
     // `SELECT o.*, extra` view's alias).
     if (field.isDerived()) continue;
-    const label = `${entity.name}.${field.name}`;
-    if (
-      field.subType === FIELD_SUBTYPE_OBJECT &&
-      // ADR-0039: resolving — @storage may be inherited via extends.
-      field.attr(FIELD_ATTR_STORAGE) === STORAGE_FLATTENED
-    ) {
-      // Flattened storage: expand nested value-object fields as prefixed columns.
-      // The parent field.object itself does NOT produce its own column.
-      // ADR-0039: resolving — @objectRef may be inherited via extends.
-      const targetObject = refTarget(field, FIELD_ATTR_OBJECT_REF);
-      if (targetObject === undefined || !isMetaObject(targetObject)) continue;
-      for (const nested of targetObject.fields()) {
-        out.push({
-          column: resolveFlattenedColumnName(field, nested, strategy),
-          field: nested,
-          label: `${label}.${nested.name}`,
-          flattenedIn: field,
-        });
-      }
-    } else {
-      out.push({ column: resolveColumnName(field, strategy), field, label });
-    }
+    out.push(...ownerFieldEntries(entity, field, strategy));
   }
 
   // FR-017 TPH: if this is a discriminator base, fold each concrete subtype's
@@ -422,10 +412,32 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
     const discriminator = discriminatorFieldOf(entity);
     const intMap = discriminator === undefined ? undefined : intValueMapOf(discriminator);
     const byNode = new Map<MetaField, StoredField>();
+    const baseByColumn = new Map(out.map((c) => [c.column, c]));
+    const overrides = new Map<MetaField, StoredField>();
+    const overrideEntries: StoredField[] = [];
     for (const sub of tphConcreteSubtypes(entity, root)) {
       // ADR-0039: effective attr — a sub-subtype may inherit @discriminatorValue.
       const symbol = String(sub.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE));
       const value = intMap?.[symbol] !== undefined ? String(intMap[symbol]) : symbol;
+      // A subtype that redeclares a field the base stores (or names a field onto a base
+      // column) puts its OWN node in that base column for its rows. The column and its DDL
+      // stay the base's; the entry records which node those rows hold, for a reader.
+      for (const field of sub.fields()) {
+        if (field.isDerived()) continue;
+        for (const e of ownerFieldEntries(sub, field, strategy)) {
+          const base = baseByColumn.get(e.column);
+          if (base === undefined || base.field === e.field) continue;
+          (base.exceptSubtypes ??= []).push({ object: sub, value });
+          const seen = overrides.get(e.field);
+          if (seen !== undefined && seen.column === e.column) {
+            seen.subtypes?.push({ object: sub, value });
+            continue;
+          }
+          const entry: StoredField = { ...e, subtypes: [{ object: sub, value }], overridesBase: true };
+          overrides.set(e.field, entry);
+          overrideEntries.push(entry);
+        }
+      }
       // ADR-0039: effective fields — a field declared on an ABSTRACT intermediate level
       // (Party → abstract Organization → Carrier) is a column of this table too, and
       // only the resolving view reaches it. Reading the subtype's own children dropped
@@ -447,8 +459,35 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
         out.push(entry);
       }
     }
+    out.push(...overrideEntries);
   }
   return out;
+}
+
+/**
+ * The stored entries one field of `owner` contributes: one column, or for a `@storage:
+ * flattened` value object one column per member and none of its own.
+ */
+function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: ColumnNamingStrategy): StoredField[] {
+  const label = `${owner.name}.${field.name}`;
+  if (
+    field.subType === FIELD_SUBTYPE_OBJECT &&
+    // ADR-0039: resolving — @storage may be inherited via extends.
+    field.attr(FIELD_ATTR_STORAGE) === STORAGE_FLATTENED
+  ) {
+    // Flattened storage: expand nested value-object fields as prefixed columns.
+    // The parent field.object itself does NOT produce its own column.
+    // ADR-0039: resolving — @objectRef may be inherited via extends.
+    const targetObject = refTarget(field, FIELD_ATTR_OBJECT_REF);
+    if (targetObject === undefined || !isMetaObject(targetObject)) return [];
+    return targetObject.fields().map((nested) => ({
+      column: resolveFlattenedColumnName(field, nested, strategy),
+      field: nested,
+      label: `${label}.${nested.name}`,
+      flattenedIn: field,
+    }));
+  }
+  return [{ column: resolveColumnName(field, strategy), field, label }];
 }
 
 /**
@@ -827,6 +866,8 @@ function buildTable(
   const columns: ColumnDescriptor[] = [];
   for (const stored of storedFieldsOf(entity, root, strategy)) {
     const { field } = stored;
+    // A subtype's redeclaration of a base column: the base's entry builds the column.
+    if (stored.overridesBase) continue;
     if (stored.subtypes !== undefined) {
       // A sibling subtype's node on a column already built: the first node defines it.
       if (columns.some((c) => c.name === stored.column)) continue;

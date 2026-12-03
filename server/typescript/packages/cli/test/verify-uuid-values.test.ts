@@ -169,7 +169,7 @@ const KITCHEN = { "metadata.root": { package: "acme", children: [
 /** A place as `table.column $path Labels`, for comparing enumerations. */
 const placeKey = (p: UuidPlace): string =>
   `${p.table}.${p.column}${p.steps.length > 0 ? ` $${p.steps.map((s) => (s.kind === "member" ? `.${s.key}` : s.kind === "elements" ? "[*]" : ".*")).join("")}` : ""} ${p.labels.join(",")}` +
-  `${p.unmanaged ? " @unmanaged" : ""}${p.rows !== undefined ? ` [${p.rows.column} in ${p.rows.values.join(",")}]` : ""}`;
+  `${p.unmanaged ? " @unmanaged" : ""}${p.rows !== undefined ? ` [${p.rows.column} ${p.rows.exclude ? "not in" : "in"} ${p.rows.values.join(",")}]` : ""}`;
 
 describe("meta verify --uuid-values — which places it reads", () => {
   test("every field.uuid column: keys, foreign keys and lists; never a field.string, even one stored as uuid", async () => {
@@ -595,6 +595,73 @@ describe("meta verify --uuid-values — SQLite", () => {
     expect(out).toContain(`parties.external_id (Home.externalId): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
     expect(out).not.toContain("ext-auto");
     expect(out).not.toContain("not-a-member");
+  });
+
+  test("a TPH subtype that redeclares a base field: its node is read in its rows, the base's in every other row", async () => {
+    // Party stores `detail` (no uuid inside) and `ref` (a string). Home redeclares both with uuids;
+    // Auto inherits them. Party also stores `ownerId` as a uuid, which Cabin redeclares as a string.
+    const root = await project({ "metadata.root": { package: "acme", children: [
+      { "object.value": { name: "A", children: [{ "field.string": { name: "plate" } }] } },
+      { "object.value": { name: "B", children: [{ "field.uuid": { name: "ownerId" } }] } },
+      { "object.entity": { name: "Party", "@discriminator": "kind", children: [
+        { "source.rdb": { "@table": "parties" } },
+        { "field.uuid": { name: "id" } },
+        { "field.string": { name: "kind" } },
+        { "field.object": { name: "detail", "@objectRef": "A" } },
+        { "field.string": { name: "ref" } },
+        { "field.uuid": { name: "ownerId" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      ] } },
+      { "object.entity": { name: "Auto", extends: "Party", "@discriminatorValue": "auto" } },
+      { "object.entity": { name: "Home", extends: "Party", "@discriminatorValue": "home", children: [
+        { "field.object": { name: "detail", "@objectRef": "B" } },
+        { "field.uuid": { name: "ref" } },
+      ] } },
+      { "object.entity": { name: "Cabin", extends: "Party", "@discriminatorValue": "cabin", children: [
+        { "field.string": { name: "ownerId" } },
+      ] } },
+    ] } });
+    const loaded = await loadMemory(root);
+    // migrate's table is unchanged: the base declares every column, and a redeclaration adds none.
+    expect(buildExpectedSchema(loaded, { dialect: "sqlite" }).tables.find((t) => t.name === "parties")?.columns.map((c) => c.name))
+      .toEqual(["id", "kind", "detail", "ref", "owner_id"]);
+    expect(uuidPlacesOf(loaded).map(placeKey).sort()).toEqual([
+      "parties.detail $.ownerId Home.detail.ownerId [kind in home]",
+      "parties.id Party.id",
+      "parties.owner_id Party.ownerId [kind not in cabin]",
+      "parties.ref Home.ref [kind in home]",
+    ]);
+
+    const file = join(root, "override.db");
+    const db = new Database(file);
+    db.run("CREATE TABLE parties (id TEXT PRIMARY KEY, kind TEXT, detail TEXT, ref TEXT, owner_id TEXT)");
+    const insert = (id: string, kind: string, detail: unknown, ref: string | null, ownerId: string | null): void => {
+      db.run("INSERT INTO parties VALUES (?, ?, ?, ?, ?)", [id, kind, JSON.stringify(detail), ref, ownerId]);
+    };
+    // Auto rows hold the base's nodes: a string ref and a detail with no uuid member.
+    insert("00000000-0000-0000-0000-00000000000a", "auto", { plate: "AB-1", ownerId: "not-a-member" }, "ext-auto", "own1");
+    insert("00000000-0000-0000-0000-00000000000b", "home", { ownerId: "mbr2" }, "mbr1", null);
+    // A Cabin's ownerId is a field.string: never a finding.
+    insert("00000000-0000-0000-0000-00000000000c", "cabin", { plate: "C" }, "cab-ref", "cabin-owner");
+    insert("00000000-0000-0000-0000-00000000000d", "home", { ownerId: CANONICAL_A }, CANONICAL_B, CANONICAL_A);
+    db.close();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", `file:${file}`], root));
+    expect(code).toBe(1);
+    expect(out).toContain(`parties.detail $.ownerId (Home.detail.ownerId): 1 value(s) not a canonical uuid, e.g. "mbr2"`);
+    expect(out).toContain(`parties.ref (Home.ref): 1 value(s) not a canonical uuid, e.g. "mbr1"`);
+    expect(out).toContain(`parties.owner_id (Party.ownerId): 1 value(s) not a canonical uuid, e.g. "own1"`);
+    for (const absent of ["ext-auto", "not-a-member", "cab-ref", "cabin-owner"]) expect(out).not.toContain(absent);
+  });
+
+  test("a --db with no URL scheme is a run error, not an uncaught throw", async () => {
+    const root = await project();
+    const { code, out } = await capture(() => verifyCommand(["--uuid-values", "--db", "./app.db"], root));
+    expect(code).toBe(1);
+    expect(out).toContain("unrecognized URL './app.db'");
+    const json = await capture(() => verifyCommand(["--uuid-values", "--db", "./app.db"], root, undefined, "json"));
+    expect(json.code).toBe(1);
+    const payload = JSON.parse(json.stdout) as { errors: { gate: string; error: string }[] };
+    expect(payload.errors).toContainEqual({ gate: "uuid-values", error: expect.stringContaining("unrecognized URL './app.db'") });
   });
 
   test("map values, flattened members holding JSON and a TPH subtype's flattened value object are read", async () => {

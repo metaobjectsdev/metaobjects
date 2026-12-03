@@ -22,7 +22,8 @@ here.**
   code `meta migrate` lays out its columns with, so a TPH subtype's flattened value object is read in
   the one JSON column migrate gives it. TPH sibling subtypes that declare different fields on one
   column are each read, in the rows whose discriminator names a subtype declaring that field, so a
-  `field.string` sibling's values are not reported. Each place is named by its column and JSON path
+  `field.string` sibling's values are not reported; a subtype that redeclares a base field is read
+  the same way, its field in its own rows and the base's field in every other row. Each place is named by its column and JSON path
   (`claims.meta $.memberId`); for each one holding values that are not canonical 8-4-4-4-12 uuids,
   such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and it exits 1 when it
   finds any. A native Postgres `uuid` or `uuid[]` column is reported as native: the database

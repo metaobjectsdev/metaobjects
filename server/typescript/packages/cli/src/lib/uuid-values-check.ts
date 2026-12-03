@@ -54,10 +54,11 @@ export interface UuidPlace {
   /** The table's source is `@unmanaged`: reported, never a reason to skip. */
   unmanaged: boolean;
   /**
-   * Set when only some rows hold this place: TPH sibling subtypes that declare different fields
-   * on one column. Only rows whose discriminator column holds one of `values` are read.
+   * Set when only some rows hold this place: TPH subtypes that declare different fields on one
+   * column (siblings, or a subtype redeclaring a base field). Only rows whose discriminator column
+   * holds one of `values` are read, or, with `exclude`, rows whose discriminator holds none of them.
    */
-  rows?: { column: string; values: string[] };
+  rows?: { column: string; values: string[]; exclude?: true };
   /** Set when the walk stopped early: a value object that contains itself. */
   truncated?: string;
 }
@@ -93,10 +94,11 @@ export type UuidScanDialect = "postgres" | "sqlite";
 export function uuidPlacesOf(root: MetaData): UuidPlace[] {
   const places: UuidPlace[] = [];
   for (const t of storedTablesOf(root)) {
-    // One place per column and path; `values` is undefined when every row holds it, else the
-    // discriminator values of the subtypes whose field puts it there.
-    const found = new Map<string, { place: UuidPlace; values: Set<string> | undefined }>();
+    // One place per column and path, with the rows that hold it: the union of the rows of every
+    // stored entry whose field puts a uuid there.
+    const found = new Map<string, { place: UuidPlace; rows: RowSet }>();
     const visitStored = (stored: StoredField): void => {
+      const own = rowsOf(stored);
       const at = (steps: UuidStep[], label: string, truncated?: string): void => {
         const key = `${stored.column}\u0000${jsonPathOf(steps) ?? ""}`;
         const existing = found.get(key);
@@ -111,13 +113,12 @@ export function uuidPlacesOf(root: MetaData): UuidPlace[] {
               unmanaged: t.unmanaged,
               ...(truncated !== undefined ? { truncated } : {}),
             },
-            values: stored.subtypes === undefined ? undefined : new Set(stored.subtypes.map((s) => s.value)),
+            rows: own,
           });
           return;
         }
         if (!existing.place.labels.includes(label)) existing.place.labels.push(label);
-        if (stored.subtypes === undefined) existing.values = undefined;
-        else for (const s of stored.subtypes) existing.values?.add(s.value);
+        existing.rows = unionRows(existing.rows, own);
       };
       const visit = (field: MetaField, steps: UuidStep[], label: string, seen: ReadonlySet<MetaData>): void => {
         const list: UuidStep[] = field.resolvedIsArray() ? [{ kind: "elements" }] : [];
@@ -141,19 +142,44 @@ export function uuidPlacesOf(root: MetaData): UuidPlace[] {
     };
     for (const f of t.fields) visitStored(f);
 
-    // Every discriminator value that stores some field in a column.
+    // Per column: every discriminator value a subtype entry stores there, and whether some entry
+    // holds every row but a listed few (a base field), in which case no subtype set covers it.
     const carriers = new Map<string, Set<string>>();
+    const baseHeld = new Set<string>();
     for (const f of t.fields) {
+      if (f.subtypes === undefined) baseHeld.add(f.column);
       for (const s of f.subtypes ?? []) carriers.set(f.column, (carriers.get(f.column) ?? new Set()).add(s.value));
     }
-    for (const { place, values } of found.values()) {
-      if (values !== undefined && t.discriminatorColumn !== undefined && values.size < (carriers.get(place.column)?.size ?? 0)) {
-        place.rows = { column: t.discriminatorColumn, values: [...values].sort() };
+    for (const { place, rows } of found.values()) {
+      if (t.discriminatorColumn !== undefined && rows.kind !== "all") {
+        const values = [...rows.values].sort();
+        if (rows.kind === "except") {
+          if (values.length > 0) place.rows = { column: t.discriminatorColumn, values, exclude: true };
+        } else if (baseHeld.has(place.column) || values.length < (carriers.get(place.column)?.size ?? 0)) {
+          place.rows = { column: t.discriminatorColumn, values };
+        }
       }
       places.push(place);
     }
   }
   return places;
+}
+
+/** Which rows of a TPH table hold a stored entry: all, only some subtypes', or all but some. */
+type RowSet = { kind: "all" } | { kind: "only"; values: Set<string> } | { kind: "except"; values: Set<string> };
+
+function rowsOf(stored: StoredField): RowSet {
+  if (stored.subtypes !== undefined) return { kind: "only", values: new Set(stored.subtypes.map((s) => s.value)) };
+  if (stored.exceptSubtypes !== undefined) return { kind: "except", values: new Set(stored.exceptSubtypes.map((s) => s.value)) };
+  return { kind: "all" };
+}
+
+function unionRows(a: RowSet, b: RowSet): RowSet {
+  if (a.kind === "all" || b.kind === "all") return { kind: "all" };
+  if (a.kind === "only" && b.kind === "only") return { kind: "only", values: new Set([...a.values, ...b.values]) };
+  if (a.kind === "except" && b.kind === "except") return { kind: "except", values: new Set([...a.values].filter((v) => b.values.has(v))) };
+  const [only, except] = a.kind === "only" ? [a, b] : [b, a];
+  return { kind: "except", values: new Set([...except.values].filter((v) => !only.values.has(v))) };
 }
 
 /** The value object a `field.object` or `field.map` holds, or undefined for any other field. */
@@ -199,7 +225,9 @@ function sqliteIsCanonical(v: string, type: string): string {
 /** ` AND <discriminator> IN (…)` when only some rows hold the place; empty when every row does. */
 function rowsOnly(place: UuidPlace, discriminator: (column: string) => string): string {
   if (place.rows === undefined) return "";
-  return ` AND ${discriminator(ident(place.rows.column))} IN (${place.rows.values.map(literal).join(", ")})`;
+  const d = discriminator(ident(place.rows.column));
+  const list = place.rows.values.map(literal).join(", ");
+  return place.rows.exclude ? ` AND (${d} IS NULL OR ${d} NOT IN (${list}))` : ` AND ${d} IN (${list})`;
 }
 
 /** One row per stored value at the place that is not a canonical uuid, on SQLite or D1. */
@@ -392,7 +420,7 @@ export async function scanUuidPlaces(
         sql = sqliteOffenders(p);
         // A root uuid list reports text that is not JSON as a finding; anything deeper cannot read it.
         const rootList = p.steps.length === 1 && p.steps[0]?.kind === "elements";
-        const colKey = `${p.table}\u0000${p.column}\u0000${p.rows?.values.join("\u0000") ?? ""}`;
+        const colKey = `${p.table}\u0000${p.column}\u0000${p.rows?.exclude ? "!" : ""}${p.rows?.values.join("\u0000") ?? ""}`;
         if (p.steps.length > 0 && !rootList && !parsedColumns.has(colKey)) {
           parsedColumns.add(colKey);
           const bad = await countAndSample(sqliteUnparsable(p));

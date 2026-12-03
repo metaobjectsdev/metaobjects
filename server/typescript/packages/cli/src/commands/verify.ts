@@ -1707,8 +1707,17 @@ export async function verifyCommand(
       log.error(`verify: --db is not used for dialect 'd1' — wrangler.toml owns the connection; pass --d1 <binding> instead`);
       return 2;
     }
-    const scanDialect: UuidScanDialect =
-      flags.dialect !== "d1" && (flags.dialect ?? inferDialect(flags.db as string)) === "postgres" ? "postgres" : "sqlite";
+    // A --db with no recognised scheme (`./app.db`) is a run error, reported like a failed
+    // connection: never an uncaught throw, and the JSON payload still carries it in errors[].
+    let scanDialect: UuidScanDialect;
+    try {
+      scanDialect =
+        flags.dialect !== "d1" && (flags.dialect ?? inferDialect(flags.db as string)) === "postgres" ? "postgres" : "sqlite";
+    } catch (err) {
+      uuidValuesRunError = describeError(err);
+      log.error(`verify: ${uuidValuesRunError}`);
+      return 1;
+    }
     // Every table the model stores rows in: the write check applies to `@unmanaged` tables and
     // tables outside migrate.scope too, and reading them changes nothing.
     const places = uuidPlacesOf(root);

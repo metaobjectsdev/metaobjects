@@ -825,7 +825,10 @@ check follows the nesting the write check validates:
   subtype is one JSON column, as migrate stores it;
 - a column that TPH sibling subtypes each declare with a different field: every field is followed,
   and where only some siblings put a uuid at a place, only the rows whose discriminator names one of
-  those subtypes are read, so a sibling's `field.string` values are not reported.
+  those subtypes are read, so a sibling's `field.string` values are not reported. A subtype that
+  redeclares a field its base stores is handled the same way: the subtype's field is read in that
+  subtype's rows and the base's field in every other row, in either direction (a uuid replacing a
+  string, or a string replacing a uuid).
 
 Each place is reported with its column and JSON path, for example `claims.meta $.memberId`,
 `claims.history $[*].tagIds[*]` or `claims.by_region $.*.regionId`, with the count of values that
