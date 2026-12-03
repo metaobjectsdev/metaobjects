@@ -18,9 +18,11 @@ export type LoaderCode = ErrorCode | (string & {});
  * and the loader enforces it with no code per provider.
  */
 export interface ReferenceFacet {
-  /** The type the value must resolve to. Never `*`. */
-  readonly targetType: string;
-  /** The subtypes of `targetType` the value may resolve to. Absent: any. Never empty. */
+  /** The type the value must resolve to, or a list of two or more distinct types it may
+   *  resolve to. Never `*`. Read it through `referenceTargetTypes`. */
+  readonly targetType: string | readonly string[];
+  /** The subtypes the value may resolve to, whichever listed type it resolves to. Absent:
+   *  any. Never empty. */
   readonly targetSubTypes?: readonly string[];
   /** The value is `Target.field`: only `Target` is resolved, and it is top-level. */
   readonly fieldPath?: boolean;
@@ -31,6 +33,11 @@ export interface ReferenceFacet {
   readonly errorCode?: LoaderCode;
   /** Raised when `sameSystem` fails. Present exactly when `sameSystem` is true. */
   readonly wrongSystemCode?: LoaderCode;
+}
+
+/** The types a facet's value may resolve to: `targetType` as a list. */
+export function referenceTargetTypes(facet: ReferenceFacet): readonly string[] {
+  return typeof facet.targetType === "string" ? [facet.targetType] : facet.targetType;
 }
 
 /** The code a facet with no `errorCode` raises when its value names no node. */
@@ -60,6 +67,9 @@ export interface ReferenceMatch {
    *  physical parents. */
   readonly path?: readonly MetaData[];
   readonly wrongKind?: MetaData;
+  /** Nodes of two or more listed types that share the name at the step that finds the
+   *  target: the value is ambiguous and resolves to none of them (rule 1). */
+  readonly ambiguous?: readonly MetaData[];
   readonly overDrop?: boolean;
 }
 

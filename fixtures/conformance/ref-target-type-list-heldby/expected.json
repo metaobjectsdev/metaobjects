@@ -1,0 +1,38 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "system.software": {
+          "name": "Feeds",
+          "package": "acme::feeds"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "role.token": {
+                "name": "tidewellFeeds",
+                "@heldBy": "acme::common::Tidewell"
+              }
+            },
+            {
+              "role.token": {
+                "name": "feedsPull",
+                "@heldBy": "acme::feeds::Feeds"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Tidewell",
+          "package": "acme::common"
+        }
+      }
+    ]
+  }
+}

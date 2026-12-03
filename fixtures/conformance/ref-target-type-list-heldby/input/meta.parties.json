@@ -1,0 +1,8 @@
+{
+  "metadata.root": {
+    "package": "acme::common",
+    "children": [
+      { "organization.company": { "name": "Tidewell" } }
+    ]
+  }
+}

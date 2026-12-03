@@ -13,6 +13,7 @@ import { TYPE_OBJECT, TYPE_SYSTEM } from "../shared/base-types.js";
 import type { TypeDefinition, TypeRegistry } from "../registry.js";
 import {
   REF_UNRESOLVED_CODE,
+  referenceTargetTypes,
   REF_WRONG_KIND_CODE,
   type LoaderCode,
   type ReferenceDescriptor,
@@ -71,12 +72,14 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
     // locatable from the message alone, not just the source envelope.
     const qname = node.parent?.name ? `${node.parent.name}.${node.name}` : node.name;
     const label = (value: string): string => `${node.type}.${node.subType} "${qname}" @${desc.attr} "${value}"`;
+    const targetTypes = referenceTargetTypes(desc);
+    const article = (t: string): string => `${/^[aeiou]/i.test(t) ? "an" : "a"} ${t}`;
     const wantKind =
       desc.targetSubTypes === undefined
-        ? desc.targetType === TYPE_OBJECT
-          ? "an object"
-          : `a ${desc.targetType}`
-        : desc.targetSubTypes.map((s) => `${desc.targetType}.${s}`).join(" or ");
+        ? targetTypes.map(article).join(" or ")
+        : targetTypes.length === 1
+          ? desc.targetSubTypes.map((s) => `${targetTypes[0]}.${s}`).join(" or ")
+          : `${targetTypes.map(article).join(" or ")} of subtype ${desc.targetSubTypes.join(" or ")}`;
     for (const value of values) {
       if (value === "") continue; // absence is the required-attr pass's job
       const found = ctx.symbols.lookup(declarer, value, desc, refPkg);
@@ -88,11 +91,20 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         );
         continue;
       }
+      if (found.ambiguous !== undefined) {
+        const names = found.ambiguous.map((n) => `${n.type}.${n.subType} "${n.name}"`).join(" and ");
+        ctx.error(
+          desc.errorCode ?? REF_UNRESOLVED_CODE,
+          node,
+          `${label(value)} is ambiguous: it names both ${names}. Rename one of them.`,
+        );
+        continue;
+      }
       const path = found.path;
       if (path === undefined) {
         // `did-you-mean` is object-scoped (its candidate scan is over objects), so only
         // append it for object targets; a non-object target names its own kind.
-        const hint = desc.targetType === TYPE_OBJECT ? didYouMeanHint(root, value) : "";
+        const hint = targetTypes.includes(TYPE_OBJECT) ? didYouMeanHint(root, value) : "";
         if (found.wrongKind !== undefined) {
           const w = found.wrongKind;
           ctx.error(
@@ -114,7 +126,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
       const where = theirs === undefined ? "no system" : `system "${theirs.resolutionKey()}"`;
       const resolved = `${label(value)} resolves to ${target.type}.${target.subType} "${target.name}" in ${where}`;
       if (desc.targetSubTypes !== undefined && !desc.targetSubTypes.includes(target.subType)) {
-        // The typed lookup already guarantees target.type === desc.targetType; only the
+        // The typed lookup already guarantees target.type is a listed type; only the
         // subType can still mismatch.
         ctx.error(
           desc.errorCode ?? REF_WRONG_KIND_CODE,

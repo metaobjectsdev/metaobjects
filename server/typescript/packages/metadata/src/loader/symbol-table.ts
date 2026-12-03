@@ -14,7 +14,12 @@ import type { MetaData } from "../shared/meta-data.js";
 import { ownerCandidateKeys, RefOverDropError, splitChildTail } from "../naming-refs.js";
 import { CHILD_REF_SEPARATOR, PACKAGE_SEPARATOR } from "../shared/structural.js";
 import { TYPE_OBJECT } from "../shared/base-types.js";
-import type { ReferenceFacet, ReferenceMatch, SymbolTable } from "../validation-types.js";
+import { referenceTargetTypes, type ReferenceFacet, type ReferenceMatch, type SymbolTable } from "../validation-types.js";
+
+/** Nodes of two or more of a facet's listed types sharing one name at one step (rule 1). */
+interface Ambiguous {
+  readonly ambiguous: readonly MetaData[];
+}
 
 /** Children of one node grouped by name, in child order (ADR-0039: resolving). */
 type ChildIndex = Map<string, MetaData[]>;
@@ -90,33 +95,39 @@ export class SymbolTableImpl implements SymbolTable {
     }
     // A `fieldPath` target is top-level: the referrer's containers are not searched.
     const from = facet.fieldPath === true ? undefined : referrer;
-    const path = this.find(from, ref, facet.targetType, referrerPkg);
-    if (path !== undefined) return { path };
+    const found = this.find(from, ref, referenceTargetTypes(facet), referrerPkg);
+    if (found !== undefined && "ambiguous" in found) return { ambiguous: found.ambiguous };
+    if (found !== undefined) return { path: found };
     // Rule 6: the untyped lookup, along the same order, only picks the error code.
     const wrongKind = this.find(from, ref, undefined, referrerPkg);
-    return wrongKind !== undefined ? { wrongKind: wrongKind[wrongKind.length - 1]! } : {};
+    return wrongKind !== undefined && !("ambiguous" in wrongKind) ? { wrongKind: wrongKind[wrongKind.length - 1]! } : {};
   }
 
   /** The path, top-level owner first, to the node `ref` names whose final segment is
-   *  of `type` (any type when undefined). With no `referrer`, no container is searched. */
+   *  of one of `types` (any type when undefined), or the nodes of two or more of
+   *  `types` that share the name at the step that finds it (rule 1). With no
+   *  `referrer`, no container is searched. */
   private find(
     referrer: MetaData | undefined,
     ref: string,
-    type: string | undefined,
+    types: readonly string[] | undefined,
     referrerPkg: string,
-  ): readonly MetaData[] | undefined {
+  ): readonly MetaData[] | Ambiguous | undefined {
     const { owner, tail } = splitChildTail(ref);
     if (tail === "") {
       // Rule 4: a bare value is looked for among the children of each container of
       // the referrer, nearest first, up to and including its top-level node.
       if (referrer !== undefined && !owner.includes(PACKAGE_SEPARATOR)) {
         for (let c = referrer.parent; c !== undefined && c !== this.root; c = c.parent) {
-          const hit = this.childNamed(c, owner, type);
-          if (hit !== undefined) return [...this.containersTo(c), hit];
+          const hit = this.childNamed(c, owner, types);
+          if (hit !== undefined) return Array.isArray(hit) ? [...this.containersTo(c), hit[0]!] : hit;
         }
       }
-      const top = type !== undefined ? this.resolve(type, owner, referrerPkg) : this.topLevelNamed(owner, referrerPkg)[0];
-      return top !== undefined ? [top] : undefined;
+      if (types === undefined) {
+        const top = this.topLevelNamed(owner, referrerPkg)[0];
+        return top !== undefined ? [top] : undefined;
+      }
+      return this.resolveTyped(types, owner, referrerPkg);
     }
     // Rule 3: `Owner.child[.grand]` — the owner by its form, then each segment by name.
     const segments = tail.slice(CHILD_REF_SEPARATOR.length).split(CHILD_REF_SEPARATOR);
@@ -132,8 +143,34 @@ export class SymbolTableImpl implements SymbolTable {
       path.push(named[0]!);
     }
     // Rule 1: the final segment is typed.
-    const last = this.childNamed(path[path.length - 1]!, segments[segments.length - 1]!, type);
-    return last !== undefined ? [...path, last] : undefined;
+    const last = this.childNamed(path[path.length - 1]!, segments[segments.length - 1]!, types);
+    if (last === undefined || !Array.isArray(last)) return last;
+    return [...path, last[0]!];
+  }
+
+  /** A top-level node of one of `types` by ADR-0059 R2 form: the first candidate key
+   *  that holds any, ambiguous when it holds nodes of two of them. */
+  private resolveTyped(types: readonly string[], ref: string, referrerPkg: string): readonly MetaData[] | Ambiguous | undefined {
+    if (types.length === 1) {
+      const hit = this.resolve(types[0]!, ref, referrerPkg);
+      return hit !== undefined ? [hit] : undefined;
+    }
+    let keys: readonly string[];
+    try {
+      keys = ownerCandidateKeys(ref, referrerPkg);
+    } catch (e) {
+      if (e instanceof RefOverDropError) return undefined;
+      throw e;
+    }
+    for (const key of keys) {
+      const hits = types.flatMap((t) => {
+        const hit = this.byType.get(t)?.get(key);
+        return hit !== undefined ? [hit] : [];
+      });
+      if (hits.length === 1) return hits;
+      if (hits.length > 1) return { ambiguous: hits };
+    }
+    return undefined;
   }
 
   /** The physical containers from the top-level node down to `container`, inclusive. */
@@ -159,11 +196,23 @@ export class SymbolTableImpl implements SymbolTable {
     return [];
   }
 
-  /** The first child of `parent` named `name`, of `type` when given. */
-  private childNamed(parent: MetaData, name: string, type: string | undefined): MetaData | undefined {
+  /** The first child of `parent` named `name`, of one of `types` when given (as a
+   *  one-element list), or the children of two or more of `types` sharing the name. */
+  private childNamed(
+    parent: MetaData,
+    name: string,
+    types: readonly string[] | undefined,
+  ): readonly [MetaData] | Ambiguous | undefined {
     const named = this.childIndex(parent).get(name);
     if (named === undefined) return undefined;
-    return type === undefined ? named[0] : named.find((c) => c.type === type);
+    if (types === undefined) return [named[0]!];
+    // Names are unique per type within one parent, so each listed type has at most one.
+    const hits = types.flatMap((t) => {
+      const hit = named.find((c) => c.type === t);
+      return hit !== undefined ? [hit] : [];
+    });
+    if (hits.length === 0) return undefined;
+    return hits.length === 1 ? [hits[0]!] : { ambiguous: hits };
   }
 
   private childIndex(parent: MetaData): ChildIndex {

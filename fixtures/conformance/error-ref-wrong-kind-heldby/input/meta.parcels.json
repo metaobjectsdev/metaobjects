@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            { "resource.rdb": { "name": "db" } },
+            { "role.token": { "name": "exporter", "@heldBy": "db" } }
+          ]
+        }
+      }
+    ]
+  }
+}

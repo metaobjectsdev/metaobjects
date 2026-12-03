@@ -91,7 +91,7 @@ describe("definition schema — the existing definition files", () => {
         `relationship.composition @objectRef ${relationship}`,
         `app.base @runsAs ${JSON.stringify({ targetType: "role", targetSubTypes: ["service"] })}`,
         `role.base @memberOf ${JSON.stringify({ targetType: "role", targetSubTypes: ["group"] })}`,
-        `role.token @heldBy ${JSON.stringify({ targetType: "organization" })}`,
+        `role.token @heldBy ${JSON.stringify({ targetType: ["organization", "system"] })}`,
         `system.base @owner ${JSON.stringify({ targetType: "organization" })}`,
       ].sort(),
     );
@@ -131,6 +131,19 @@ describe("definition schema — the reference facet", () => {
 
   test("targetType may not be the wildcard", () => {
     expect(errorsOf(withAttr({ ref: { targetType: "*" } }))).not.toBe("");
+  });
+
+  test("targetType may list two or more distinct types", () => {
+    expect(errorsOf(withAttr({ ref: { targetType: ["organization", "system"] } }))).toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: ["system", "organization", "app"] } }))).toBe("");
+  });
+
+  test("a targetType list may not be short, repeat, or hold the wildcard", () => {
+    expect(errorsOf(withAttr({ ref: { targetType: [] } }))).not.toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: ["organization"] } }))).not.toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: ["system", "system"] } }))).not.toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: ["system", "*"] } }))).not.toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: ["system", ""] } }))).not.toBe("");
   });
 
   test("targetSubTypes may not be empty, repeat, or hold the wildcard", () => {

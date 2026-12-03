@@ -63,6 +63,7 @@ const DEFINITION: ProviderDefinition = {
         attr("runsAs", { ref: { targetType: "role", sameSystem: true, wrongSystemCode: "ERR_RUNSAS_OTHER_SYSTEM" } }),
         attr("calls", { isArray: true, max: 1, ref: { targetType: "app" } }),
         attr("reads", { ref: { targetType: "resource", fieldPath: true } }),
+        attr("uses", { ref: { targetType: ["role", "resource"] } }),
       ],
     },
     {
@@ -97,6 +98,7 @@ const DEFINITION: ProviderDefinition = {
         attr("anyRole", { ref: { targetType: "role", errorCode: "ERR_TEST_ROLE" } }),
         attr("pinnedRole", { ref: { targetType: "role", sameSystem: true, wrongSystemCode: "ERR_TEST_OUTSIDE" } }),
         attr("via", { ref: { targetType: "role" } }),
+        attr("holder", { ref: { targetType: ["system", "app"], targetSubTypes: ["software", "service"] } }),
       ],
     },
   ],
@@ -205,6 +207,17 @@ describe("reference facet — the spec reader", () => {
     );
     expect(refuse({ targetType: "role", errorCode: "bad" })).toThrow(/loader code/);
     expect(refuse({ targetType: "role", targetSubType: "rdb" })).toThrow(/unknown key "targetSubType"/);
+  });
+
+  it("lowers a targetType list as written, and refuses a short, repeated or wildcard list", () => {
+    const defs = defineProviderFromData(DEFINITION, FACTORIES);
+    const app = defs.find((d) => d.typeId.type === "app")!;
+    expect(app.attributes.find((a) => a.name === "uses")!.ref).toEqual({ targetType: ["role", "resource"] });
+    expect(refuse({ targetType: [] })).toThrow(/targetType/);
+    expect(refuse({ targetType: ["role"] })).toThrow(/targetType/);
+    expect(refuse({ targetType: ["role", "role"] })).toThrow(/targetType/);
+    expect(refuse({ targetType: ["role", "*"] })).toThrow(/targetType/);
+    expect(refuse({ targetType: ["role", 7] })).toThrow(/targetType/);
   });
 
   it("refuses a facet on a structural child", () => {
@@ -347,6 +360,92 @@ async function roundTrip(yaml: string, referrer: string[], attrName: string, tar
   expect(boundTo(at(second.root, ...referrer), attrName)).toBe(at(second.root, ...target));
   return at(second.root, ...referrer).attr(attrName);
 }
+
+describe("reference facet — a list of target types", () => {
+  const deploy = (holder: string, extraTop = "") => `
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Ledger
+        children:
+          - app.service: { name: web }
+    - app.service: { name: Feeds }
+${extraTop}
+    - deployment.test: { name: d1, holder: ${holder} }
+`;
+
+  it("a value resolves to a node of any listed type", async () => {
+    for (const [holder, type] of [["Ledger", "system"], ["Feeds", "app"], ["Ledger.web", "app"]] as const) {
+      const { root, errors } = await load(deploy(holder));
+      expect(errors).toEqual([]);
+      const d1 = root.children().find((c) => c.name === "d1")!;
+      expect(refTarget(d1, "holder")?.type).toBe(type);
+    }
+  });
+
+  it("a node of an unlisted type is the wrong kind, and the message lists every type", async () => {
+    const wrong = await load(`
+metadata.root:
+  package: acme
+  children:
+    - resource.rdb: { name: Store }
+    - deployment.test: { name: d1, holder: Store }
+`);
+    expect(codes(wrong.errors)).toEqual(["ERR_REF_WRONG_KIND"]);
+    expect(wrong.errors[0]!.message).toContain("not a system or an app of subtype software or service");
+  });
+
+  it("targetSubTypes narrows whichever listed type the value resolves to", async () => {
+    const yaml = `
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Ledger
+        children:
+          - role.service: { name: clerk }
+          - resource.rdb: { name: books }
+          - resource.queue: { name: jobs }
+          - app.service: { name: web, uses: clerk }
+          - app.service: { name: worker, uses: books }
+          - app.service: { name: pump, uses: jobs }
+`;
+    const { errors } = await load(yaml);
+    expect(errors).toEqual([]);
+  });
+
+  it("two listed types sharing the name at the top level are ambiguous", async () => {
+    const { errors } = await load(deploy("Shared", "    - system.software: { name: Shared }\n    - app.service: { name: Shared }"));
+    expect(codes(errors)).toEqual(["ERR_REF_UNRESOLVED"]);
+    expect(errors[0]!.message).toMatch(/ambiguous: it names both system\.software "Shared" and app\.service "Shared"/);
+  });
+
+  it("two listed types sharing the name in a container are ambiguous; a nearer container still shadows", async () => {
+    const yaml = (uses: string) => `
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: Ledger
+        children:
+          - role.service: { name: shared }
+          - resource.rdb: { name: shared }
+          - app.service: { name: web, uses: ${uses} }
+    - resource.rdb: { name: top }
+`;
+    expect(codes((await load(yaml("shared"))).errors)).toEqual(["ERR_REF_UNRESOLVED"]);
+    expect(codes((await load(yaml("top"))).errors)).toEqual([]);
+  });
+
+  it("the manifest writes a targetType list sorted", () => {
+    const manifest = buildRegistryManifest(composeRegistry([...baseProviders, testProvider]));
+    const deployment = manifest.types.find((t) => t.type === "deployment")!;
+    expect(JSON.stringify(deployment.attrs.find((a) => a.name === "holder")!.ref)).toBe(
+      JSON.stringify({ targetType: ["app", "system"], targetSubTypes: ["service", "software"] }),
+    );
+  });
+});
 
 describe("reference facet — inheritance and canonical spelling", () => {
   it("an inherited reference is looked up where it was written, not from the inheritor", async () => {

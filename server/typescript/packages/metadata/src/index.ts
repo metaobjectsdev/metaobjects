@@ -353,7 +353,7 @@ export type {
   ReferenceDescriptor,
   ReferenceMatch,
 } from "./validation-types.js";
-export { REF_UNRESOLVED_CODE, REF_WRONG_KIND_CODE } from "./validation-types.js";
+export { REF_UNRESOLVED_CODE, REF_WRONG_KIND_CODE, referenceTargetTypes } from "./validation-types.js";
 
 // DataType classification
 export {

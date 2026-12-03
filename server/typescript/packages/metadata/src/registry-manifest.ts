@@ -70,13 +70,15 @@ export interface ManifestAttr {
 }
 
 /**
- * An attr's reference facet in the manifest. Key order is fixed: `targetType`, then
+ * An attr's reference facet in the manifest. Key order is fixed: `targetType` (a string
+ * for one type, a sorted list for several), then
  * `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each only when true),
  * `errorCode`, `wrongSystemCode` (each only when present). An absent key is the
  * facet's default, so two ports that read the same facet write the same bytes.
  */
 export interface ManifestRef {
-  targetType: string;
+  /** One type as a string; several as a sorted list. */
+  targetType: string | readonly string[];
   targetSubTypes?: readonly string[];
   fieldPath?: true;
   sameSystem?: true;
@@ -206,7 +208,7 @@ function toManifestAttr(attr: AttrSchema): ManifestAttr {
 /** The manifest form of a reference facet: defaults omitted, fixed key order. */
 function toManifestRef(ref: ReferenceFacet): ManifestRef {
   return {
-    targetType: ref.targetType,
+    targetType: typeof ref.targetType === "string" ? ref.targetType : [...ref.targetType].sort(compareStrings),
     ...(ref.targetSubTypes !== undefined ? { targetSubTypes: [...ref.targetSubTypes].sort(compareStrings) } : {}),
     ...(ref.fieldPath === true ? { fieldPath: true as const } : {}),
     ...(ref.sameSystem === true ? { sameSystem: true as const } : {}),

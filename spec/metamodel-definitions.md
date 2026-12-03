@@ -51,8 +51,8 @@ of data, and every port's loader enforces it without code of its own for each pa
 
 | Key | Required | Meaning |
 |---|---|---|
-| `targetType` | yes | The type the value must resolve to. Never `*`. |
-| `targetSubTypes` | no | The subtypes of `targetType` the value may resolve to. Absent: any. Never empty, never `*`. |
+| `targetType` | yes | The type the value must resolve to: one type, or a list of two or more distinct types when the value may resolve to any of them (`["organization", "system"]`). Never `*`, and a list never contains `*`. |
+| `targetSubTypes` | no | The subtypes the value may resolve to, whichever listed type it resolves to. Absent: any. Never empty, never `*`. |
 | `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. `identity.reference @references` has this shape. |
 | `sameSystem` | no, default `false` | The target must be in the same system as the node that declares the attribute (below). |
 | `errorCode` | no | The code raised when the value does not resolve or resolves to the wrong kind. Absent: `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`. |
@@ -78,7 +78,7 @@ default codes apply to references that are new with the facet.
 
 **The manifest.** The registry manifest (`fixtures/registry-conformance/`) writes `ref` on an
 attribute only when the attribute has one, after `ports` and before `description`. Its keys come
-in the table's order: `targetType`, `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each
+in the table's order: `targetType` (a string for one type, a sorted list for several), `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each
 only when `true`), then `errorCode` and `wrongSystemCode` (each only when present). A registry with no facet writes the manifest it
 writes today, byte for byte, so a port can learn to read the facet before any definition file
 uses it.
@@ -93,10 +93,15 @@ lookup is **typed by the facet**, and a bare name may be found **inside the refe
 containers**.
 
 1. **Kind-typed final segment.** The last segment of the path matches only nodes of
-   `targetType`. A role and an app in one system may both be named `api`: `runsAs: api` finds
-   the role, because `runsAs` targets `role`, and `app: Parcels.api` finds the app. Names are
-   unique per type within one parent, so the final segment finds at most one node of the
-   target type under a given parent.
+   `targetType`, or of any type in it when it is a list. A role and an app in one system may
+   both be named `api`: `runsAs: api` finds the role, because `runsAs` targets `role`, and
+   `app: Parcels.api` finds the app. Names are unique per type within one parent, so the final
+   segment finds at most one node of each target type under a given parent. When the facet lists
+   several types and nodes of two of them share the name at the step that finds the target
+   (under one container, or under one top-level key), the value is ambiguous: it does not
+   resolve, and the loader raises `errorCode`, else `ERR_REF_UNRESOLVED`, naming both nodes.
+   `heldBy: tidewell::Tidewell`, where the package holds both an organization and a system
+   named `Tidewell`, is ambiguous; a nearer container's match still shadows a farther one.
 
 2. **Intermediate segments match by name.** Each segment before the last matches a child by
    name, of any type. If two children of one parent share that name (an app and a role both
@@ -153,7 +158,7 @@ references are bound (ADR-0059 §5):
 
 | Step | The check | Code when it fails |
 |---|---|---|
-| 1 | The typed lookup (rules 1 to 4) finds a node of `targetType` | When it finds none, the untyped lookup (rule 6) runs. It finds a same-named node: `errorCode`, else `ERR_REF_WRONG_KIND`. It finds none: `errorCode`, else `ERR_REF_UNRESOLVED` |
+| 1 | The typed lookup (rules 1 to 4) finds one node of `targetType` (of a listed type, when it is a list) | When it finds two of different listed types under one name (rule 1): `errorCode`, else `ERR_REF_UNRESOLVED`. When it finds none, the untyped lookup (rule 6) runs. It finds a same-named node: `errorCode`, else `ERR_REF_WRONG_KIND`. It finds none: `errorCode`, else `ERR_REF_UNRESOLVED` |
 | 2 | The node's subtype is in `targetSubTypes`, when the facet lists them | `errorCode`, else `ERR_REF_WRONG_KIND` |
 | 3 | `sameSystem`: the target is in the declaring node's system | `wrongSystemCode` |
 
@@ -194,10 +199,9 @@ shipped definition file sets `sameSystem` yet.
 
 The format and the schema are specified here. The four core references above use `ref`, and so
 does the systems vocabulary (`spec/metamodel/systems.json`, provider `metaobjects-systems-core`,
-ADR-0070): `system.* @owner` and `role.token @heldBy` name an `organization`, `app.* @runsAs` a
-`role.service`, and `role.* @memberOf` a `role.group`, all with the default codes. `@heldBy` takes
-one target type today, so a token held by a system raises `ERR_REF_WRONG_KIND` until the facet
-accepts a list of target types.
+ADR-0070): `system.* @owner` names an `organization`, `role.token @heldBy` an `organization` or a
+`system`, `app.* @runsAs` a `role.service`, and `role.* @memberOf` a `role.group`, all with the
+default codes. `@heldBy` is the first facet with a list of target types (ADR-0070, call 9).
 
 Ports whose spec reader reads and enforces `ref`: TypeScript, C#, Java, Kotlin, Python, Rust.
 Each reads the four core references from the definition files (in Rust, from its vendored copy in
@@ -208,4 +212,6 @@ vendored Rust copy, and in the TypeScript, Python, Java (Kotlin shares it) and C
 catalogs. Rust lists only the codes it raises, so its reader change adds them there. The two
 worked cases are the conformance fixtures `error-ref-wrong-kind-runsas` and
 `error-ref-unresolved-runsas`, added with the systems vocabulary, the first new vocabulary to use
-the facet.
+the facet. The list form is proved by `ref-target-type-list-heldby` (a token held by an
+organization and one held by a system load), `error-ref-wrong-kind-heldby` (a token held by a
+resource) and `error-ref-ambiguous-heldby` (an organization and a system share the name).

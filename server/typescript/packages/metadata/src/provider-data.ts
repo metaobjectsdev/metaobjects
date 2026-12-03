@@ -527,8 +527,17 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
   for (const key of Object.keys(r)) if (!known.has(key)) fail(`unknown key "${key}"`);
   if (child.subType !== ATTR_SUBTYPE_STRING) fail(`only a string attr may be a reference (this one is "${String(child.subType)}")`);
   const { targetType, targetSubTypes, fieldPath, sameSystem, errorCode, wrongSystemCode } = r;
-  if (typeof targetType !== "string" || targetType === "" || targetType === CHILD_RULE_WILDCARD) {
-    fail("targetType must name one type, never \"*\"");
+  const isTypeName = (t: unknown): boolean => typeof t === "string" && t !== "" && t !== CHILD_RULE_WILDCARD;
+  if (
+    !isTypeName(targetType) &&
+    !(
+      Array.isArray(targetType) &&
+      targetType.length >= 2 &&
+      targetType.every(isTypeName) &&
+      new Set(targetType).size === targetType.length
+    )
+  ) {
+    fail("targetType must name one type, or list two or more distinct types, never \"*\"");
   }
   if (targetSubTypes !== undefined) {
     if (
@@ -552,7 +561,7 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
     fail("wrongSystemCode is present exactly when sameSystem is true");
   }
   return {
-    targetType: targetType as string,
+    targetType: typeof targetType === "string" ? targetType : [...(targetType as string[])],
     ...(targetSubTypes !== undefined ? { targetSubTypes: [...(targetSubTypes as string[])] } : {}),
     ...(fieldPath !== undefined ? { fieldPath: fieldPath as boolean } : {}),
     ...(sameSystem !== undefined ? { sameSystem: sameSystem as boolean } : {}),
