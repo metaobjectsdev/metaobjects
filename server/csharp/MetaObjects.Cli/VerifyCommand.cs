@@ -319,7 +319,7 @@ public static class VerifyCommand
         {
             if (!loadFailureReported)
             {
-                foreach (var e in load.Errors) output.WriteLine($"  load error: {e.Code}: {e.Message}");
+                foreach (var e in load.Errors) output.WriteLine($"  load error: {e.CodeName}: {e.Message}");
                 if (opts.Strict && load.Errors.Any(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR))
                     output.WriteLine($"  hint: {UNKNOWN_ATTR_HINT}");
                 output.WriteLine("dotnet meta verify: FAILED (metadata did not load cleanly)");

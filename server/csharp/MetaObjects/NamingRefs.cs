@@ -243,14 +243,20 @@ public static class NamingRefs
     /// of the top-level node that PHYSICALLY declares the attribute (walks the super chain to the
     /// layer that owns it), so an inherited reference means what it meant where it was written.
     /// </summary>
-    public static string ReferrerPackageFor(MetaData node, string attrName)
+    public static string ReferrerPackageFor(MetaData node, string attrName) =>
+        EffectivePackageOf(TopLevelNodeOf(DeclaringNodeFor(node, attrName)));
+
+    /// <summary>The node that physically declares <paramref name="attrName"/> for
+    /// <paramref name="node"/>: <paramref name="node"/> itself, or the ancestor along its
+    /// <c>extends</c> chain that wrote it (<paramref name="node"/> when none does).</summary>
+    public static MetaData DeclaringNodeFor(MetaData node, string attrName)
     {
         MetaData? declarer = node;
         var seen = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
         // ADR-0039: own — locating the layer that physically declares the attr.
         while (declarer is not null && !declarer.OwnHasAttr(attrName) && seen.Add(declarer))
             declarer = declarer.SuperData;
-        return EffectivePackageOf(TopLevelNodeOf(declarer ?? node));
+        return declarer ?? node;
     }
 
     /// <summary>
@@ -318,9 +324,9 @@ public static class NamingRefs
 
     private static (string ShortName, List<string> Candidates)? SameNamedObjects(MetaData root, string reference)
     {
-        // Owner = everything before a dotted child tail (FR-024 `Owner.child`).
-        int dot = reference.IndexOf(CHILD_REF_SEPARATOR, StringComparison.Ordinal);
-        string owner = dot == -1 ? reference : reference[..dot];
+        // Owner = everything before a dotted child tail (FR-024 `Owner.child`); the tail starts
+        // after the last `::`, so a parent-relative `..::Address.id` keeps `..::Address`.
+        string owner = SplitChildTail(reference).Owner;
         int sep = owner.LastIndexOf(PACKAGE_SEPARATOR, StringComparison.Ordinal);
         string shortName = sep == -1 ? owner : owner[(sep + PACKAGE_SEPARATOR.Length)..];
         var candidates = root.Children()

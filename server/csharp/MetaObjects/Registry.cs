@@ -74,7 +74,8 @@ public sealed record AttrSchema(
     string? Example = null,
     string? WhenToUse = null,
     IReadOnlyList<string>? Ports = null,
-    IReadOnlyList<string>? ImplementedIn = null);
+    IReadOnlyList<string>? ImplementedIn = null,
+    MetaObjects.Validation.ReferenceFacet? Ref = null);
 
 // ---------------------------------------------------------------------------
 // TypeDefinition
@@ -754,7 +755,8 @@ public sealed class TypeRegistry
             Required: a.Required,
             Default: a.Default,
             AllowedValues: a.AllowedValues,
-            IsArray: a.IsArray);
+            IsArray: a.IsArray,
+            Ref: a.Ref);
 
     // ------------------------------------------------------------------
     // FR-033 (sub-step B1) — apply spec/metamodel descriptions (pre-seal)
@@ -813,6 +815,8 @@ public sealed class TypeRegistry
                         // and the ports that implement a cross-port attr so far (kind 1).
                         Ports = a.Ports,
                         ImplementedIn = a.ImplementedIn,
+                        // The reference facet comes from the definition when it states one.
+                        Ref = a.Ref ?? attr.Ref,
                     };
             }).ToList();
 
@@ -847,6 +851,7 @@ public sealed class TypeRegistry
                     Rules = a.Rules,
                     Example = a.Example,
                     WhenToUse = a.WhenToUse,
+                    Ref = a.Ref ?? attr.Ref,
                 };
             }
         }

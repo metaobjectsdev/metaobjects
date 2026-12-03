@@ -1,0 +1,618 @@
+// The reference facet (spec/metamodel-definitions.md): the spec reader carries `ref` on an
+// attr entry, the loader's generic resolver enforces it, the symbol table resolves
+// `System.child` and `pkg::System.child`, the lookup is kind-typed, and the registry manifest
+// writes the facet only when an attr has one.
+//
+// No shipped definition file uses the facet yet, so these tests compose a test provider with a
+// small system vocabulary of their own: the types are registered in code, and the reference
+// attributes come from a provider definition read by the spec reader. Mirrors the TS
+// test/reference-facet.test.ts case for case.
+
+using System.Text.Json;
+using MetaObjects;
+using MetaObjects.Loader;
+using MetaObjects.Meta;
+using MetaObjects.Registry.Spec;
+using MetaObjects.Validation;
+using Xunit;
+
+namespace MetaObjects.Conformance.Tests;
+
+public sealed class ReferenceFacetTests
+{
+    private sealed class SystemTestNode(TypeId typeId, string name) : MetaData(typeId, name);
+
+    private const string ProviderId = "test-reference-facet";
+
+    /// <summary>The reference attributes, as a provider definition: an `extends` entry per type.</summary>
+    private const string Definition = """
+        {
+          "provider": "test-reference-facet",
+          "extends": [
+            { "type": "app", "subType": "service", "children": [
+              { "type": "attr", "subType": "string", "name": "runsAs", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM" } },
+              { "type": "attr", "subType": "string", "name": "calls", "isArray": true, "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "app" } },
+              { "type": "attr", "subType": "string", "name": "reads", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "resource", "fieldPath": true } }
+            ] },
+            { "type": "grant", "subType": "rdb", "children": [
+              { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "resource", "targetSubTypes": ["rdb"], "sameSystem": true,
+                         "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
+            ] },
+            { "type": "deployment", "subType": "test", "children": [
+              { "type": "attr", "subType": "string", "name": "app", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "app" } },
+              { "type": "attr", "subType": "string", "name": "anyRole", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role", "errorCode": "ERR_TEST_ROLE" } },
+              { "type": "attr", "subType": "string", "name": "pinnedRole", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role", "sameSystem": true, "wrongSystemCode": "ERR_TEST_OUTSIDE" } },
+              { "type": "attr", "subType": "string", "name": "via", "min": 0, "max": 1, "description": "Test.",
+                "ref": { "targetType": "role" } }
+            ] }
+          ]
+        }
+        """;
+
+    private sealed class TestProvider : IMetaDataTypeProvider
+    {
+        public string Id => ProviderId;
+        public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
+
+        public void RegisterTypes(TypeRegistry registry)
+        {
+            Type("system", "software", "app", "role", "resource");
+            Type("app", "service");
+            Type("role", "service", "grant", "resource");
+            Type("grant", "rdb");
+            Type("resource", "rdb");
+            Type("resource", "queue");
+            Type("deployment", "test");
+            registry.Extend(TYPE_METADATA, "root", childRules:
+                new[] { "system", "deployment", "app", "resource" }.Select(Any).ToList());
+            registry.ApplyProviderExtends(SpecMetamodelReader.FromJson(Definition), ProviderId);
+
+            void Type(string type, string subType, params string[] children) =>
+                registry.Register(new TypeDefinition(
+                    typeId: new TypeId(type, subType),
+                    description: $"A test {type}.",
+                    childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD), .. children.Select(Any)],
+                    factory: (typeId, name) => new SystemTestNode(typeId, name),
+                    attributes: []));
+        }
+
+        private static ChildRule Any(string type) => new(type, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD);
+    }
+
+    private static TypeRegistry Registry() =>
+        Provider.ComposeRegistry([.. CoreTypes.LibraryProviders, new TestProvider()]);
+
+    private static LoadResult Load(string text, MetaDataFormat format = MetaDataFormat.Yaml) =>
+        new MetaDataLoader(Registry(), strict: true)
+            .Load([new InMemoryStringSource(text, id: format == MetaDataFormat.Yaml ? "systems.yaml" : "systems.json", format)]);
+
+    private static List<string> Codes(LoadResult r) => r.Errors.Select(e => e.CodeName).ToList();
+
+    private static void Clean(LoadResult r) => Assert.Empty(r.Errors.Select(e => $"{e.CodeName}: {e.Message}"));
+
+    /// <summary>Two systems in package `acme`: Parcels (an app and a role both named `api`) and Ledger.</summary>
+    private static string Model(string parcelsExtra = "", string outside = "") => $"""
+        metadata.root:
+          package: acme
+          children:
+            - system.software:
+                name: Parcels
+                children:
+                  - resource.rdb: {"{"} name: db {"}"}
+                  - resource.queue: {"{"} name: jobs {"}"}
+                  - role.service:
+                      name: api
+                      children:
+                        - grant.rdb: {"{"} name: g1, resource: db {"}"}
+                  - app.service:
+                      name: api
+                      runsAs: api
+        {parcelsExtra}
+            - system.software:
+                name: Ledger
+                children:
+                  - resource.rdb: {"{"} name: books {"}"}
+                  - role.service: {"{"} name: clerk {"}"}
+                  - app.service: {"{"} name: web, runsAs: clerk {"}"}
+        {outside}
+        """;
+
+    /// <summary>A node by its path from the root; a step is `name` or `type:name`.</summary>
+    private static MetaData At(MetaData root, params string[] steps) =>
+        steps.Aggregate(root, (n, step) =>
+        {
+            int colon = step.IndexOf(':');
+            string? type = colon < 0 ? null : step[..colon];
+            string name = colon < 0 ? step : step[(colon + 1)..];
+            return n.OwnChildren().First(c => c.Name == name && (type is null || c.Type == type));
+        });
+
+    /// <summary>The node the loader bound <paramref name="attr"/> on <paramref name="node"/> to (the first, for a list).</summary>
+    private static MetaData? BoundTo(MetaData node, string attr) =>
+        node.ResolvedTargetOf(attr) ?? node.ResolvedTargetsOf(attr)?[0];
+
+    // ------------------------------------------------------------------
+    // The spec reader
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void The_reader_lowers_ref_onto_the_attribute_schema()
+    {
+        var schema = Registry().FindAttrSchema("grant", "rdb", "resource");
+        Assert.NotNull(schema?.Ref);
+        Assert.Equal("resource", schema!.Ref!.TargetType);
+        Assert.Equal(["rdb"], schema.Ref.TargetSubTypes!);
+        Assert.True(schema.Ref.SameSystem);
+        Assert.False(schema.Ref.FieldPath);
+        Assert.Null(schema.Ref.ErrorCode);
+        Assert.Equal("ERR_GRANT_CROSSES_SYSTEM", schema.Ref.WrongSystemCode);
+    }
+
+    private static string WithRef(string reference, string subType = "string") => $$"""
+        { "provider": "bad", "types": [ { "type": "widget", "subType": "x", "description": "x", "children": [
+          { "type": "attr", "subType": "{{subType}}", "name": "to", "min": 0, "max": 1, "description": "x", "ref": {{reference}} }
+        ] } ] }
+        """;
+
+    [Theory]
+    [InlineData("""{ "targetType": "role" }""", "int", "only a string attr")]
+    [InlineData("""{ "targetType": "*" }""", "string", "targetType")]
+    [InlineData("""{ "targetType": "role", "targetSubTypes": [] }""", "string", "targetSubTypes")]
+    [InlineData("""{ "targetType": "role", "targetSubTypes": ["*"] }""", "string", "targetSubTypes")]
+    [InlineData("""{ "targetType": "role", "targetSubTypes": ["a", "a"] }""", "string", "targetSubTypes")]
+    [InlineData("""{ "targetType": "role", "sameSystem": true }""", "string", "wrongSystemCode")]
+    [InlineData("""{ "targetType": "role", "wrongSystemCode": "ERR_X" }""", "string", "wrongSystemCode")]
+    [InlineData("""{ "targetType": "role", "fieldPath": true, "sameSystem": true, "wrongSystemCode": "ERR_X" }""", "string", "fieldPath and sameSystem")]
+    [InlineData("""{ "targetType": "role", "errorCode": "bad" }""", "string", "loader code")]
+    [InlineData("""{ "targetType": "role", "targetSubType": "rdb" }""", "string", "unknown key \"targetSubType\"")]
+    [InlineData("""{ "targetType": "role", "fieldPath": "yes" }""", "string", "fieldPath must be a boolean")]
+    [InlineData("""[ "role" ]""", "string", "ref must be an object")]
+    public void The_reader_refuses_a_facet_the_format_does_not_allow(string reference, string subType, string why)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => SpecMetamodelReader.FromJson(WithRef(reference, subType)));
+        Assert.Contains(why, ex.Message);
+        Assert.Contains("attr \"to\" on \"widget.x\"", ex.Message);
+    }
+
+    [Fact]
+    public void The_reader_refuses_a_facet_on_a_structural_child()
+    {
+        const string json = """
+            { "provider": "bad", "types": [ { "type": "widget", "subType": "x", "description": "x", "children": [
+              { "type": "role", "subType": "*", "name": "*", "min": 0, "max": null, "ref": { "targetType": "role" } }
+            ] } ] }
+            """;
+        var ex = Assert.Throws<InvalidOperationException>(() => SpecMetamodelReader.FromJson(json));
+        Assert.Contains("only an attr may be a reference", ex.Message);
+    }
+
+    [Fact]
+    public void The_reader_carries_a_facet_on_a_types_entry_attr()
+    {
+        var reader = SpecMetamodelReader.FromJson(WithRef("""{ "targetType": "role", "targetSubTypes": ["b", "a"] }"""));
+        var facet = reader.AttrDoc("widget", "x", "to")?.Ref;
+        Assert.NotNull(facet);
+        Assert.Equal(["b", "a"], facet!.TargetSubTypes!);
+    }
+
+    [Fact]
+    public void No_shipped_definition_file_uses_the_facet_yet()
+    {
+        var registry = Provider.ComposeRegistry(CoreTypes.LibraryProviders);
+        foreach (var id in registry.AllTypes())
+            Assert.All(registry.AttrsOf(id.Type, id.SubType), a => Assert.Null(a.Ref));
+        Assert.All(registry.GetCommonAttrs(), a => Assert.Null(a.Ref));
+    }
+
+    // ------------------------------------------------------------------
+    // The loader
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void A_valid_model_loads_clean()
+    {
+        Clean(Load(Model()));
+    }
+
+    [Fact]
+    public void A_role_and_an_app_both_named_api_the_lookup_is_kind_typed()
+    {
+        var r = Load(Model("          - app.service: { name: worker, runsAs: api, calls: [api, Parcels.api] }"));
+        Clean(r);
+        var worker = At(r.Root, "Parcels", "worker");
+        // runsAs targets a role: the role `api`, not the app `api`.
+        Assert.Equal("role", NamingRefs.RefTarget(worker, "runsAs")?.Type);
+        Assert.Equal("acme::Parcels.api", worker.Attr("runsAs"));
+        // calls targets an app: both spellings bind the app `api`.
+        Assert.Equal(new[] { "acme::Parcels.api", "acme::Parcels.api" }, (IEnumerable<string>)worker.Attr("calls")!);
+        Assert.All(worker.ResolvedTargetsOf("calls")!, t => Assert.Same(At(r.Root, "Parcels", "app:api"), t));
+    }
+
+    [Fact]
+    public void Unresolved_a_value_naming_no_node()
+    {
+        var r = Load(Model("          - app.service: { name: worker, calls: [nobody] }"));
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(r));
+        Assert.Equal(ErrorCode.ERR_REF_UNRESOLVED, r.Errors[0].Code);
+        Assert.Contains("@calls \"nobody\"", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void Wrong_kind_normative_case_a()
+    {
+        var r = Load(Model("          - app.service: { name: worker, runsAs: db }"));
+        Assert.Equal(["ERR_REF_WRONG_KIND"], Codes(r));
+        Assert.Equal(ErrorCode.ERR_REF_WRONG_KIND, r.Errors[0].Code);
+        Assert.Contains("resource.rdb", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void Unresolved_normative_case_b()
+    {
+        var r = Load(Model("          - app.service: { name: worker, runsAs: nobody }"));
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(r));
+    }
+
+    [Fact]
+    public void Wrong_kind_when_two_top_level_nodes_of_other_types_share_the_name()
+    {
+        const string outside = """
+                - system.software: { name: Shared }
+                - deployment.test: { name: Shared }
+            """;
+        var r = Load(Model("          - app.service: { name: worker, runsAs: Shared }", outside));
+        Assert.Equal(["ERR_REF_WRONG_KIND"], Codes(r));
+    }
+
+    [Fact]
+    public void Wrong_subtype_a_grant_rdb_naming_a_resource_queue()
+    {
+        var r = Load(Model("""
+                      - role.service:
+                          name: mover
+                          children:
+                            - grant.rdb: { name: g2, resource: jobs }
+            """));
+        Assert.Equal(["ERR_REF_WRONG_KIND"], Codes(r));
+        Assert.Contains("resource.queue", r.Errors[0].Message);
+        Assert.Contains("system \"acme::Parcels\"", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void Crosses_system_raises_the_facet_wrongSystemCode()
+    {
+        var r = Load(Model("""
+                      - role.service:
+                          name: auditor
+                          children:
+                            - grant.rdb: { name: g3, resource: Ledger.books }
+            """));
+        Assert.Equal(["ERR_GRANT_CROSSES_SYSTEM"], Codes(r));
+        // A provider's own code is not a built-in member: Code is ERR_UNKNOWN, the spelling is kept.
+        Assert.Equal(ErrorCode.ERR_UNKNOWN, r.Errors[0].Code);
+        Assert.Equal("ERR_GRANT_CROSSES_SYSTEM", r.Errors[0].ProviderCode);
+        Assert.Contains("system \"acme::Ledger\"", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void A_facet_errorCode_replaces_both_default_codes()
+    {
+        const string outside = """
+                - deployment.test: { name: d1, anyRole: Parcels.nobody }
+                - deployment.test: { name: d2, anyRole: Parcels.db }
+            """;
+        Assert.Equal(["ERR_TEST_ROLE", "ERR_TEST_ROLE"], Codes(Load(Model("", outside))));
+    }
+
+    [Fact]
+    public void System_child_and_pkg_System_child_resolve_from_outside_any_system()
+    {
+        var r = Load(Model("", "    - deployment.test: { name: d1, app: Parcels.api, anyRole: acme::Ledger.clerk }"));
+        Clean(r);
+        var d1 = At(r.Root, "d1");
+        Assert.Equal("app", NamingRefs.RefTarget(d1, "app")?.Type);
+        Assert.Equal("acme::Parcels.api", d1.Attr("app"));
+        Assert.Equal("acme::Ledger.clerk", d1.Attr("anyRole"));
+        Assert.Same(At(r.Root, "Ledger", "clerk"), BoundTo(d1, "anyRole"));
+    }
+
+    [Fact]
+    public void A_bare_value_from_outside_a_system_does_not_see_inside_one()
+    {
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(Load(Model("", "    - deployment.test: { name: d1, app: web }"))));
+    }
+
+    [Fact]
+    public void SameSystem_from_a_node_outside_any_system_fails_with_wrongSystemCode()
+    {
+        Assert.Equal(["ERR_TEST_OUTSIDE"], Codes(Load(Model("", "    - deployment.test: { name: d1, pinnedRole: Parcels.api }"))));
+    }
+
+    [Fact]
+    public void An_intermediate_segment_shared_by_two_children_is_ambiguous()
+    {
+        // `Parcels.api.g1`: `api` names both a role and an app under Parcels.
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(Load(Model("", "    - deployment.test: { name: d1, app: Parcels.api.g1 }"))));
+    }
+
+    [Fact]
+    public void An_over_dropping_parent_relative_value_is_a_bad_attr_value()
+    {
+        var r = Load(Model("", "    - deployment.test: { name: d1, app: \"..::..::Parcels.api\" }"));
+        Assert.Equal(["ERR_BAD_ATTR_VALUE"], Codes(r));
+        Assert.Contains("climbs above the root package", r.Errors[0].Message);
+    }
+
+    // ------------------------------------------------------------------
+    // Inheritance and canonical spelling
+    // ------------------------------------------------------------------
+
+    /// <summary>Load, serialize canonically, reload: the reloaded model loads clean and
+    /// <paramref name="attr"/> on the node at <paramref name="referrer"/> names the node at
+    /// <paramref name="target"/> in both trees. Returns the value written.</summary>
+    private static object? RoundTrip(string yaml, string[] referrer, string attr, string[] target)
+    {
+        var first = Load(yaml);
+        Clean(first);
+        Assert.Same(At(first.Root, target), BoundTo(At(first.Root, referrer), attr));
+        var second = Load(SerializerJson.CanonicalSerialize(first.Root), MetaDataFormat.Json);
+        Clean(second);
+        Assert.Same(At(second.Root, target), BoundTo(At(second.Root, referrer), attr));
+        return At(second.Root, referrer).Attr(attr);
+    }
+
+    [Fact]
+    public void An_inherited_reference_is_looked_up_where_it_was_written()
+    {
+        // Ledger has no role `api`: `web` inherits `runsAs: api` from Parcels' `base`.
+        var r = Load("""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - role.service: { name: api }
+                      - app.service: { name: base, runsAs: api }
+                - system.software:
+                    name: Ledger
+                    children:
+                      - app.service: { name: web, extends: acme::Parcels.base }
+            """);
+        Clean(r);
+        Assert.Same(At(r.Root, "Parcels", "api"), NamingRefs.RefTarget(At(r.Root, "Ledger", "web"), "runsAs"));
+    }
+
+    [Fact]
+    public void An_inherited_sameSystem_reference_is_judged_where_it_was_written()
+    {
+        // Ledger has its own role `api`, but `web`'s `runsAs: api` was written in Parcels.
+        var r = Load("""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - role.service: { name: api }
+                      - app.service: { name: base, runsAs: api }
+                - system.software:
+                    name: Ledger
+                    children:
+                      - role.service: { name: api }
+                      - app.service: { name: web, extends: acme::Parcels.base }
+            """);
+        Clean(r);
+        Assert.Same(At(r.Root, "Parcels", "role:api"), NamingRefs.RefTarget(At(r.Root, "Ledger", "web"), "runsAs"));
+    }
+
+    private static string Inheriting(string extra) => $"""
+        metadata.root:
+          package: acme
+          children:
+            - system.software:
+                name: Parcels
+                children:
+                  - role.service: {"{"} name: clerk {"}"}
+            - system.software:
+                name: Ledger
+                extends: Parcels
+                children:
+                  - app.service: {"{"} name: web, runsAs: clerk {"}"}
+        {extra}
+        """;
+
+    [Fact]
+    public void An_inherited_child_keeps_the_path_it_was_addressed_by_and_is_in_that_system()
+    {
+        var written = RoundTrip(
+            Inheriting("    - deployment.test: { name: d1, anyRole: Ledger.clerk }"),
+            ["d1"], "anyRole", ["Parcels", "clerk"]);
+        Assert.Equal("acme::Ledger.clerk", written);
+        // `web` reaches the inherited `clerk` through its own system, so sameSystem holds.
+        var r = Load(Inheriting(""));
+        Clean(r);
+        Assert.Equal("acme::Ledger.clerk", At(r.Root, "Ledger", "web").Attr("runsAs"));
+    }
+
+    [Fact]
+    public void A_path_through_a_shared_intermediate_name_keeps_the_value_as_written()
+    {
+        var written = RoundTrip("""
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: Parcels
+                    children:
+                      - app.service: { name: api }
+                      - role.service:
+                          name: api
+                          children:
+                            - resource.rdb: { name: local }
+                            - grant.rdb: { name: g1, resource: local }
+            """,
+            ["Parcels", "role:api", "g1"], "resource", ["Parcels", "role:api", "local"]);
+        Assert.Equal("local", written);
+    }
+
+    [Fact]
+    public void A_top_level_key_shared_by_two_types_keeps_the_value_as_written()
+    {
+        var written = RoundTrip("""
+            metadata.root:
+              package: acme
+              children:
+                - deployment.test: { name: Shared }
+                - system.software:
+                    name: Shared
+                    children:
+                      - role.service: { name: r }
+                      - app.service: { name: a, runsAs: r }
+            """,
+            ["system:Shared", "a"], "runsAs", ["system:Shared", "r"]);
+        Assert.Equal("r", written);
+    }
+
+    [Fact]
+    public void A_root_absolute_value_a_container_child_would_shadow_keeps_its_root_prefix()
+    {
+        var written = RoundTrip("""
+            metadata.root:
+              children:
+                - app.service: { name: api }
+                - system.software:
+                    name: S
+                    children:
+                      - app.service: { name: api }
+                      - app.service: { name: worker, calls: ["::api"] }
+            """,
+            ["S", "worker"], "calls", ["app:api"]);
+        Assert.Equal(new[] { "::api" }, (IEnumerable<string>)written!);
+    }
+
+    [Fact]
+    public void A_fieldPath_value_names_a_top_level_target_never_a_container_child()
+    {
+        var r = Load(Model("          - app.service: { name: worker, reads: db.name }", "    - resource.rdb: { name: db }"));
+        Clean(r);
+        var worker = At(r.Root, "Parcels", "worker");
+        Assert.Same(At(r.Root, "db"), NamingRefs.RefTarget(worker, "reads"));
+        Assert.Equal("acme::db.name", worker.Attr("reads"));
+    }
+
+    [Fact]
+    public void A_facet_attribute_named_like_a_core_reference_is_bound_by_its_facet()
+    {
+        var r = Load(Model("", "    - deployment.test: { name: d1, via: Parcels.api }"));
+        Clean(r);
+        var d1 = At(r.Root, "d1");
+        Assert.Equal("role", NamingRefs.RefTarget(d1, "via")?.Type);
+        Assert.Equal("acme::Parcels.api", d1.Attr("via"));
+    }
+
+    // ------------------------------------------------------------------
+    // The core object references keep their codes and hints
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void A_wrong_kind_object_reference_still_suggests_the_object_in_another_package()
+    {
+        // `@objectRef: Address` finds the field itself among its containers (wrong kind); the
+        // object `Address` exists only in package `common`.
+        var r = Load("""
+            metadata.root:
+              children:
+                - object.value: { name: Address, package: common, children: [ { field.string: { name: street } } ] }
+                - object.value:
+                    name: Order
+                    package: shop
+                    children:
+                      - field.object: { name: Address, objectRef: Address }
+            """);
+        Assert.Equal(["ERR_UNRESOLVED_OBJECT_REF"], Codes(r));
+        Assert.Contains("An object named \"Address\" exists in: common::Address.", r.Errors[0].Message);
+    }
+
+    [Fact]
+    public void A_parent_relative_references_value_still_suggests_the_object_in_another_package()
+    {
+        // ADR-0059 §2: `..::Address.id` from `acme::shop` names `acme::Address`; only `common::Address` exists.
+        var r = Load("""
+            metadata.root:
+              children:
+                - object.value: { name: Address, package: common, children: [ { field.string: { name: id } } ] }
+                - object.value:
+                    name: Order
+                    package: acme::shop
+                    children:
+                      - field.string: { name: addressId }
+                      - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
+            """);
+        Assert.Contains(r.Errors, e => e.Message.Contains("An object named \"Address\" exists in: common::Address."));
+    }
+
+    [Fact]
+    public void A_parent_relative_references_value_resolves_its_owner()
+    {
+        var r = Load("""
+            metadata.root:
+              children:
+                - object.entity:
+                    name: Address
+                    package: acme
+                    children:
+                      - field.long: { name: id }
+                      - identity.primary: { name: pk, fields: [id] }
+                - object.value:
+                    name: Order
+                    package: acme::shop
+                    children:
+                      - field.long: { name: addressId }
+                      - identity.reference: { name: address, fields: [addressId], references: "..::Address.id" }
+            """);
+        Assert.DoesNotContain(r.Errors, e => e.Code == ErrorCode.ERR_INVALID_REFERENCE);
+    }
+
+    // ------------------------------------------------------------------
+    // The registry manifest
+    // ------------------------------------------------------------------
+
+    private static JsonElement ManifestAttr(JsonDocument manifest, string type, string subType, string name) =>
+        manifest.RootElement.GetProperty("types").EnumerateArray()
+            .First(t => t.GetProperty("type").GetString() == type && t.GetProperty("subType").GetString() == subType)
+            .GetProperty("attrs").EnumerateArray()
+            .First(a => a.GetProperty("name").GetString() == name);
+
+    [Fact]
+    public void The_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_key_order()
+    {
+        using var manifest = JsonDocument.Parse(RegistryManifest.Emit(Registry()));
+        var resource = ManifestAttr(manifest, "grant", "rdb", "resource");
+        Assert.Equal(
+            ["name", "valueType", "isArray", "required", "ref", "description"],
+            resource.EnumerateObject().Select(p => p.Name).ToList());
+        Assert.Equal(
+            """{"targetType":"resource","targetSubTypes":["rdb"],"sameSystem":true,"wrongSystemCode":"ERR_GRANT_CROSSES_SYSTEM"}""",
+            JsonSerializer.Serialize(resource.GetProperty("ref")));
+        Assert.Equal(
+            """{"targetType":"role","errorCode":"ERR_TEST_ROLE"}""",
+            JsonSerializer.Serialize(ManifestAttr(manifest, "deployment", "test", "anyRole").GetProperty("ref")));
+        Assert.Equal(
+            """{"targetType":"resource","fieldPath":true}""",
+            JsonSerializer.Serialize(ManifestAttr(manifest, "app", "service", "reads").GetProperty("ref")));
+    }
+
+    [Fact]
+    public void A_registry_with_no_facet_writes_no_ref_key()
+    {
+        Assert.DoesNotContain("\"ref\"", RegistryManifest.Emit(Provider.ComposeRegistry(CoreTypes.LibraryProviders)));
+    }
+}
