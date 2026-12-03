@@ -226,7 +226,7 @@ public sealed class SpecMetamodelReader
     /// </summary>
     /// <exception cref="InvalidOperationException">If a document is unparseable or carries an
     /// invalid reference facet.</exception>
-    public static SpecMetamodelReader FromJson(params string[] definitions)
+    internal static SpecMetamodelReader FromJson(params string[] definitions)
     {
         var reader = new SpecMetamodelReader();
         foreach (string json in definitions)

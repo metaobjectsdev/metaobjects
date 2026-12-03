@@ -249,7 +249,7 @@ public static class NamingRefs
     /// <summary>The node that physically declares <paramref name="attrName"/> for
     /// <paramref name="node"/>: <paramref name="node"/> itself, or the ancestor along its
     /// <c>extends</c> chain that wrote it (<paramref name="node"/> when none does).</summary>
-    public static MetaData DeclaringNodeFor(MetaData node, string attrName)
+    internal static MetaData DeclaringNodeFor(MetaData node, string attrName)
     {
         MetaData? declarer = node;
         var seen = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);

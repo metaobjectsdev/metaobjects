@@ -302,6 +302,28 @@ public sealed class ReferenceFacetTests
     }
 
     [Fact]
+    public void A_shared_model_refusal_keeps_the_provider_code()
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"reference-facet-{Guid.NewGuid():N}.yaml");
+        File.WriteAllText(file, Model("""
+                      - role.service:
+                          name: auditor
+                          children:
+                            - grant.rdb: { name: g3, resource: Ledger.books }
+            """));
+        try
+        {
+            var ex = Assert.Throws<MetaModelException>(() => MetaObjects.Config.SharedModel.Build(
+                new MetaObjects.Config.SharedModelInput("acme", [file], Providers: [new TestProvider()])));
+            Assert.StartsWith("ERR_GRANT_CROSSES_SYSTEM: ", ex.Message);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void A_facet_errorCode_replaces_both_default_codes()
     {
         const string outside = """

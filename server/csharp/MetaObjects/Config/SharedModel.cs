@@ -206,8 +206,9 @@ public static class SharedModel
     {
         var registry = Provider.ComposeRegistry(ProviderLoader.Compose(providers));
         var result = new MetaDataLoader(registry, freeze: true, strict: true).Load(sources);
-        if (result.Errors.Count > 0)
-            throw new MetaModelException(result.Errors[0].Message, result.Errors[0].Code);
+        if (result.Errors is [var first, ..])
+            throw new MetaModelException(
+                first.ProviderCode is null ? first.Message : $"{first.ProviderCode}: {first.Message}", first.Code);
         return result;
     }
 

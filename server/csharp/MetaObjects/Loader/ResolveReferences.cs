@@ -36,10 +36,7 @@ internal static class ResolveReferences
         public SymbolTable Symbols => _symbols ??= SymbolTable.Build(root);
 
         public ReferenceFacet? FacetOf(MetaData node, string name) =>
-            registry is null
-                ? null
-                : (registry.Find(node.Type, node.SubType)?.Attributes.FirstOrDefault(a => a.Name == name)
-                   ?? registry.GetCommonAttrs().FirstOrDefault(a => a.Name == name))?.Ref;
+            registry?.FindAttrSchema(node.Type, node.SubType, name)?.Ref;
     }
 
     private static void Visit(MetaData root, MetaData node, FacetState state)
