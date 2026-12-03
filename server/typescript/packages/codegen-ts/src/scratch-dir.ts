@@ -76,9 +76,11 @@ export function removeTreeAtExit(path: string): void {
   removedAtExit.add(path);
 }
 
-/** How long a dead process's directory is left alone before a sweep removes it. A guard for a
- *  process in another PID namespace (a container sharing the scratch root), whose live PID this
- *  process cannot see: its directory keeps a fresh mtime while it writes. */
+/** How long a dead-looking process's directory is left alone before a sweep removes it, measured
+ *  from the directory's own mtime, which moves only when a direct entry is created, removed or
+ *  renamed. A partial guard for a process in another PID namespace (a container sharing the
+ *  scratch root), whose live PID this process cannot see: writes deeper in its tree do not
+ *  refresh that mtime. */
 const SWEEP_MIN_AGE_MS = 15 * 60 * 1000;
 
 const swept = new Set<string>();
