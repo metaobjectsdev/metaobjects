@@ -251,14 +251,14 @@ public static class ConformanceAdapter
 
         return new LoadOutcome(
             result.Root,
-            result.Errors.Select(e => e.Code.ToString()).ToList(),
+            result.Errors.Select(e => e.CodeName).ToList(),
             result.Warnings.ToList(),
             envelopes,
             warningEnvelopes);
     }
 
     private static ErrorEnvelopeRecord BuildEnvelope(MetaError err, string inputDir) =>
-        BuildEnvelopeFromSource(err.Code.ToString(), err.Envelope, inputDir) with { Message = err.Message };
+        BuildEnvelopeFromSource(err.CodeName, err.Envelope, inputDir) with { Message = err.Message };
 
     private static ErrorEnvelopeRecord BuildWarningEnvelope(LoaderWarning w, string inputDir) =>
         BuildEnvelopeFromSource(w.Code, w.Source, inputDir);

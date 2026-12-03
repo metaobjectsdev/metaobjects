@@ -24,9 +24,16 @@
 // per-subtype scoping — that is sub-step B2. The model it parses (incl. structural
 // children + cardinality) is the durable foundation B2 extends; B1 uses only the
 // description-resolution surface.
+//
+// An attr entry may carry the reference facet (`ref`, spec/metamodel-definitions.md). The
+// reader validates it against the format's rules (refusing a bad facet, or one on a structural
+// child, with an InvalidOperationException) and carries it on SpecAttrEntry / SpecExtendsAttr,
+// from where the registry lowers it onto AttrSchema.Ref for the loader to enforce.
 
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using MetaObjects.Validation;
 
 namespace MetaObjects.Registry.Spec;
 
@@ -60,7 +67,8 @@ public sealed record SpecAttrEntry(
     IReadOnlyList<string>? AllowedValues,
     object? Default,
     IReadOnlyList<string>? Ports = null,
-    IReadOnlyList<string>? ImplementedIn = null)
+    IReadOnlyList<string>? ImplementedIn = null,
+    ReferenceFacet? Ref = null)
 {
     /// <summary>Whether this attr is required — the JSON encodes requiredness as <c>min: 1</c>.</summary>
     public bool Required => Min == 1;
@@ -96,7 +104,8 @@ public sealed record SpecExtendsAttr(
     bool IsArray,
     bool Required,
     IReadOnlyList<object>? AllowedValues,
-    object? Default);
+    object? Default,
+    ReferenceFacet? Ref = null);
 
 /// <summary>
 /// FR-033 (provider re-home) — one <c>extends</c> directive from a named concern
@@ -209,6 +218,32 @@ public sealed class SpecMetamodelReader
         return reader;
     }
 
+    /// <summary>
+    /// Parse provider definition documents given as JSON text, in the format of
+    /// <c>spec/metamodel/*.json</c> (<c>spec/metamodel-definitions.md</c>). For a provider whose
+    /// definition is not one of the embedded core files, such as a test vocabulary; its
+    /// <c>extends</c> directives apply through <see cref="TypeRegistry.ApplyProviderExtends"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">If a document is unparseable or carries an
+    /// invalid reference facet.</exception>
+    internal static SpecMetamodelReader FromJson(params string[] definitions)
+    {
+        var reader = new SpecMetamodelReader();
+        foreach (string json in definitions)
+        {
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(json);
+                reader.Parse(doc.RootElement);
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidOperationException($"failed parsing a provider definition: {e.Message}", e);
+            }
+        }
+        return reader;
+    }
+
     private void Parse(JsonElement provider)
     {
         // FR-033 — the spec file's "provider" name keys its extends directives so a
@@ -223,7 +258,7 @@ public sealed class SpecMetamodelReader
                 if (type == Wildcard && subType == Wildcard)
                 {
                     // The universal *.* entry: its attr children are the common attrs.
-                    foreach (SpecAttrEntry a in ParseAttrChildren(t))
+                    foreach (SpecAttrEntry a in ParseAttrChildren(t, providerName, Key(type, subType)))
                     {
                         _commonAttrDocs[a.Name] = a;
                     }
@@ -239,12 +274,12 @@ public sealed class SpecMetamodelReader
                     Str(t, "description"), Str(t, "rules"), Str(t, "example"), Str(t, "whenToUse"),
                     StrList(t, "implementedIn"), StrList(t, "ports"));
                 var attrs = new Dictionary<string, SpecAttrEntry>(StringComparer.Ordinal);
-                foreach (SpecAttrEntry a in ParseAttrChildren(t))
+                foreach (SpecAttrEntry a in ParseAttrChildren(t, providerName, key))
                 {
                     attrs[a.Name] = a;
                 }
                 _typeAttrDocs[key] = attrs;
-                _typeStructChildren[key] = ParseStructChildren(t);
+                _typeStructChildren[key] = ParseStructChildren(t, providerName, key);
                 _typeExtendsBase[key] = Bool(t, "extendsBase");
             }
         }
@@ -284,7 +319,7 @@ public sealed class SpecMetamodelReader
                 }
                 var attrs = new Dictionary<string, SpecAttrEntry>(StringComparer.Ordinal);
                 var directiveAttrs = new List<SpecExtendsAttr>();
-                foreach (SpecAttrEntry a in ParseAttrChildren(e))
+                foreach (SpecAttrEntry a in ParseAttrChildren(e, providerName, type))
                 {
                     attrs[a.Name] = a;
                     // The JSON `subType` of an attr child is its value-type (string /
@@ -295,11 +330,12 @@ public sealed class SpecMetamodelReader
                         IsArray: a.IsArray,
                         Required: a.Required,
                         AllowedValues: a.AllowedValues,
-                        Default: a.Default));
+                        Default: a.Default,
+                        Ref: a.Ref));
                 }
                 // A pack that owns a type also lets an existing type hold it: a structural
                 // child under `extends` is a child rule added to the target.
-                List<SpecStructChild> structChildren = ParseStructChildren(e);
+                List<SpecStructChild> structChildren = ParseStructChildren(e, providerName, type);
                 _extendsBlocks.Add(new ExtendsBlock(type, subTypes, wildcard, attrs));
                 if (providerName is not null)
                 {
@@ -329,7 +365,7 @@ public sealed class SpecMetamodelReader
             ? list
             : Array.Empty<SpecExtendsDirective>();
 
-    private static List<SpecAttrEntry> ParseAttrChildren(JsonElement owner)
+    private static List<SpecAttrEntry> ParseAttrChildren(JsonElement owner, string? provider, string typeKey)
     {
         var outList = new List<SpecAttrEntry>();
         if (!owner.TryGetProperty("children", out JsonElement children) || children.ValueKind != JsonValueKind.Array)
@@ -374,12 +410,15 @@ public sealed class SpecMetamodelReader
                 AllowedValues: allowed,
                 Default: def,
                 Ports: StrList(c, "ports"),
-                ImplementedIn: StrList(c, "implementedIn")));
+                ImplementedIn: StrList(c, "implementedIn"),
+                Ref: c.TryGetProperty(RefKey, out JsonElement refEl)
+                    ? ToReferenceFacet(refEl, Str(c, "subType"), Where(provider, "attr", Str(c, "name"), typeKey))
+                    : null));
         }
         return outList;
     }
 
-    private static List<SpecStructChild> ParseStructChildren(JsonElement owner)
+    private static List<SpecStructChild> ParseStructChildren(JsonElement owner, string? provider, string typeKey)
     {
         var outList = new List<SpecStructChild>();
         if (!owner.TryGetProperty("children", out JsonElement children) || children.ValueKind != JsonValueKind.Array)
@@ -392,6 +431,12 @@ public sealed class SpecMetamodelReader
             if (childType is null || childType == AttrChildType)
             {
                 continue; // attr children are the attrs block (B1) — not structural
+            }
+            if (c.TryGetProperty(RefKey, out _))
+            {
+                throw new InvalidOperationException(
+                    $"{Where(provider, "child", Str(c, "name"), typeKey)} has an invalid reference facet: " +
+                    "only an attr may be a reference.");
             }
             (int? min, int? max, bool maxIsNull) = Cardinality(c);
             bool? named = null;
@@ -410,6 +455,89 @@ public sealed class SpecMetamodelReader
         }
         return outList;
     }
+
+    /// <summary>The child-entry key that carries the reference facet.</summary>
+    private const string RefKey = "ref";
+
+    /// <summary>The only attr value type a reference may have.</summary>
+    private const string StringValueType = "string";
+
+    /// <summary>A loader error code, as a facet names one.</summary>
+    private static readonly Regex LoaderCode = new("^ERR_[A-Z0-9_]+$", RegexOptions.CultureInvariant);
+
+    /// <summary>The facet's keys, in the format's order.</summary>
+    private static readonly string[] FacetKeys =
+        ["targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode"];
+
+    private static string Where(string? provider, string kind, string? name, string typeKey) =>
+        $"provider definition ({provider ?? "?"}): {kind} \"{name}\" on \"{typeKey}\"";
+
+    /// <summary>
+    /// Read an attr entry's reference facet, refusing a facet the format does not allow
+    /// (<c>spec/metamodel-definitions.md</c>, "The reference facet"; the JSON schema states the
+    /// same rules). Mirrors the TS <c>toReferenceFacet</c>.
+    /// </summary>
+    private static ReferenceFacet ToReferenceFacet(JsonElement r, string? valueType, string where)
+    {
+        void Fail(string why) => throw new InvalidOperationException($"{where} has an invalid reference facet: {why}.");
+        if (r.ValueKind != JsonValueKind.Object) Fail("ref must be an object");
+        foreach (JsonProperty p in r.EnumerateObject())
+        {
+            if (!FacetKeys.Contains(p.Name)) Fail($"unknown key \"{p.Name}\"");
+        }
+        if (valueType != StringValueType) Fail($"only a string attr may be a reference (this one is \"{valueType}\")");
+
+        string? targetType = r.TryGetProperty("targetType", out JsonElement tt) && tt.ValueKind == JsonValueKind.String
+            ? tt.GetString() : null;
+        if (string.IsNullOrEmpty(targetType) || targetType == Wildcard) Fail("targetType must name one type, never \"*\"");
+
+        List<string>? targetSubTypes = null;
+        if (r.TryGetProperty("targetSubTypes", out JsonElement ts))
+        {
+            if (ts.ValueKind != JsonValueKind.Array) Fail(SubTypesRule);
+            targetSubTypes = [];
+            foreach (JsonElement s in ts.EnumerateArray())
+            {
+                string? sub = s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+                if (string.IsNullOrEmpty(sub) || sub == Wildcard || targetSubTypes.Contains(sub)) Fail(SubTypesRule);
+                targetSubTypes.Add(sub!);
+            }
+            if (targetSubTypes.Count == 0) Fail(SubTypesRule);
+        }
+
+        bool? OptBool(string key)
+        {
+            if (!r.TryGetProperty(key, out JsonElement b)) return null;
+            if (b.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail($"{key} must be a boolean");
+            return b.GetBoolean();
+        }
+        bool? fieldPath = OptBool("fieldPath");
+        bool? sameSystem = OptBool("sameSystem");
+        if (fieldPath == true && sameSystem == true) Fail("fieldPath and sameSystem cannot both be true");
+
+        string? OptCode(string key)
+        {
+            if (!r.TryGetProperty(key, out JsonElement c)) return null;
+            string? code = c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            if (code is null || !LoaderCode.IsMatch(code)) Fail($"{key} must be a loader code (ERR_ and upper case)");
+            return code;
+        }
+        string? errorCode = OptCode("errorCode");
+        string? wrongSystemCode = OptCode("wrongSystemCode");
+        if ((sameSystem == true) != (wrongSystemCode is not null))
+        {
+            Fail("wrongSystemCode is present exactly when sameSystem is true");
+        }
+        return new ReferenceFacet(
+            targetType!,
+            targetSubTypes,
+            fieldPath ?? false,
+            sameSystem ?? false,
+            errorCode,
+            wrongSystemCode);
+    }
+
+    private const string SubTypesRule = "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";
 
     private static (int? Min, int? Max, bool MaxIsNull) Cardinality(JsonElement c)
     {

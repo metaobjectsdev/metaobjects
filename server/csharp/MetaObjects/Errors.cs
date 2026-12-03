@@ -137,10 +137,6 @@ public enum ErrorCode
     // longer binds elsewhere. (ERR_AMBIGUOUS_REF is RETIRED: with bare = package-local,
     // cross-package ambiguity is unreachable.)
     ERR_UNRESOLVED_OBJECT_REF,
-    // spec/metamodel-definitions.md — the reference facet's default codes: the value
-    // resolves to nothing, or to a node of the wrong type or subtype.
-    ERR_REF_UNRESOLVED,
-    ERR_REF_WRONG_KIND,
     ERR_BAD_ATTR_FILTER,
     ERR_STORAGE_WITHOUT_OBJECT_REF,
     // ADR-0013: a field.object REQUIRES @objectRef (open/untyped JSON uses the
@@ -348,6 +344,10 @@ public enum ErrorCode
     ERR_CONSTRAINT_NAME_WITHOUT_CHECK,
     // A cross-field validator (enforced only by its CHECK) sets @dbCheck: false.
     ERR_CROSS_FIELD_WITHOUT_CHECK,
+    // The reference facet's two default codes (spec/metamodel-definitions.md): a value that
+    // names no node, and a value that names a node of the wrong type or subtype.
+    ERR_REF_UNRESOLVED,
+    ERR_REF_WRONG_KIND,
 }
 
 /// <summary>
@@ -423,7 +423,18 @@ public sealed record MetaError(
     ErrorCode Code = ErrorCode.ERR_UNKNOWN,
     string? Source = null,
     string? Path = null,
-    ErrorSource? Envelope = null);
+    ErrorSource? Envelope = null)
+{
+    /// <summary>
+    /// A loader code a provider named that is not an <see cref="ErrorCode"/> member (a reference
+    /// facet's <c>errorCode</c> or <c>wrongSystemCode</c>, such as <c>ERR_GRANT_CROSSES_SYSTEM</c>).
+    /// <see cref="Code"/> is then <see cref="ErrorCode.ERR_UNKNOWN"/>. Null for a built-in code.
+    /// </summary>
+    public string? ProviderCode { get; init; }
+
+    /// <summary>The code as the provider spelled it: <see cref="ProviderCode"/> when set, else <see cref="Code"/>.</summary>
+    public string CodeName => ProviderCode ?? Code.ToString();
+}
 
 /// <summary>Thrown for top-level structural parse failures the TS parser also throws on
 /// (malformed JSON, non-object root, unknown root type). The loader catches it and

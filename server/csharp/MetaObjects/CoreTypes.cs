@@ -566,14 +566,16 @@ public static class CoreTypes
             if (rdef is not null)
             {
                 rdef.References = [new MetaObjects.Validation.ReferenceDescriptor(
-                    RELATIONSHIP_ATTR_OBJECT_REF, TYPE_OBJECT, null, false, "ERR_INVALID_RELATIONSHIP")];
+                    RELATIONSHIP_ATTR_OBJECT_REF,
+                    new MetaObjects.Validation.ReferenceFacet(TYPE_OBJECT, ErrorCode: "ERR_INVALID_RELATIONSHIP"))];
             }
         }
         var idRefDef = registry.Find(TYPE_IDENTITY, IDENTITY_SUBTYPE_REFERENCE);
         if (idRefDef is not null)
         {
             idRefDef.References = [new MetaObjects.Validation.ReferenceDescriptor(
-                IDENTITY_REFERENCE_ATTR_REFERENCES, TYPE_OBJECT, null, true, "ERR_INVALID_REFERENCE")];
+                IDENTITY_REFERENCE_ATTR_REFERENCES,
+                new MetaObjects.Validation.ReferenceFacet(TYPE_OBJECT, FieldPath: true, ErrorCode: "ERR_INVALID_REFERENCE"))];
         }
 
         // ADR-0042 — a field.object / field.map @objectRef must resolve (a dangling target
@@ -587,7 +589,8 @@ public static class CoreTypes
             if (fdef is not null)
             {
                 fdef.References = [new MetaObjects.Validation.ReferenceDescriptor(
-                    FIELD_ATTR_OBJECT_REF, TYPE_OBJECT, null, false, "ERR_UNRESOLVED_OBJECT_REF")];
+                    FIELD_ATTR_OBJECT_REF,
+                    new MetaObjects.Validation.ReferenceFacet(TYPE_OBJECT, ErrorCode: "ERR_UNRESOLVED_OBJECT_REF"))];
             }
         }
 

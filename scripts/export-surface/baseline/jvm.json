@@ -1,6 +1,6 @@
 {
- "release": "1.3.0",
- "source": "the com.metaobjects jars published to Maven Central as 8.3.0, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.1",
+ "source": "the com.metaobjects jars published to Maven Central as 8.3.1, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "com.metaobjects.DataTypeAware": [
    "getDataType"
@@ -3517,6 +3517,11 @@
    "writeFinalFile",
    "writeSingleFile"
   ],
+  "com.metaobjects.generator.kotlin.KotlinSyntaxCheck": [
+   "KotlinSyntaxCheck",
+   "firstError",
+   "handles"
+  ],
   "com.metaobjects.generator.kotlin.KotlinTphPlan": [
    "INSTANCE",
    "collectSubtypeFields",
@@ -4658,6 +4663,7 @@
   ],
   "com.metaobjects.generator.util.GeneratedFileWriter.Run": [
    "adoptedPaths",
+   "assertSyntaxClean",
    "attributeTo",
    "captured",
    "carryCommittedFiles",
@@ -4674,6 +4680,18 @@
    "readModelText",
    "refusedCount",
    "untrackedCount"
+  ],
+  "com.metaobjects.generator.util.GeneratedSyntaxCheck": [
+   "firstError",
+   "handles"
+  ],
+  "com.metaobjects.generator.util.GeneratedSyntaxCheck.Error": [
+   "column",
+   "equals",
+   "hashCode",
+   "line",
+   "message",
+   "toString"
   ],
   "com.metaobjects.generator.util.GeneratorUtil": [
    "GeneratorUtil",
