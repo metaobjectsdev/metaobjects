@@ -319,7 +319,7 @@ public static class VerifyCommand
         {
             if (!loadFailureReported)
             {
-                foreach (var e in load.Errors) output.WriteLine($"  load error: {e.Code}: {e.Message}");
+                foreach (var e in load.Errors) output.WriteLine($"  load error: {e.CodeName}: {e.Message}");
                 if (opts.Strict && load.Errors.Any(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR))
                     output.WriteLine($"  hint: {UNKNOWN_ATTR_HINT}");
                 output.WriteLine("dotnet meta verify: FAILED (metadata did not load cleanly)");
@@ -435,7 +435,7 @@ public static class VerifyCommand
             {
                 Clean = false,
                 Error = "verify --codegen: metadata did not load cleanly (" +
-                        string.Join("; ", load.Errors.Select(e => e.Code + ": " + e.Message)) + ").",
+                        string.Join("; ", load.Errors.Select(e => e.CodeName + ": " + e.Message)) + ").",
             };
 
         var names = opts.Generators ?? [];
@@ -545,7 +545,7 @@ public static class VerifyCommand
     /// </summary>
     public static Outcome Run(LoadResult load, string templatesRoot)
     {
-        var loadErrors = load.Errors.Select(e => e.Code.ToString()).ToList();
+        var loadErrors = load.Errors.Select(e => e.CodeName).ToList();
 
         var provider = new FilesystemProvider(templatesRoot);
         var errors = new List<Drift>();

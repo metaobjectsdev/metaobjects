@@ -121,7 +121,7 @@ public static class GenCommand
         string? projectRoot = null,
         string baseline = "default")
     {
-        var loadErrors = load.Errors.Select(e => e.Code.ToString()).ToList();
+        var loadErrors = load.Errors.Select(e => e.CodeName).ToList();
         if (loadErrors.Count > 0)
             return new Outcome(loadErrors, null);
 

@@ -174,7 +174,7 @@ facet that sets `sameSystem` before then can never pass and no definition file s
 
 ## Status
 
-The format and the schema are specified here. No definition file uses `ref` yet, and no port's
-spec reader reads it. Each port learns to read and enforce the facet in its own change, while no
+The format and the schema are specified here. No definition file uses `ref` yet. Ports whose
+spec reader reads and enforces `ref`: C#. Each port learns to read and enforce the facet in its own change, while no
 definition file uses it, so no registry output changes. The four existing core references then
 move from code into the definition files, keeping their codes.

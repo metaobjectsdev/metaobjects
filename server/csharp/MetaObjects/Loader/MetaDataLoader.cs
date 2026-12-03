@@ -677,7 +677,7 @@ public class MetaDataLoader
 
             // ADR-0059 R5 — after the last validation pass, before freeze: resolve every
             // reference once, record its target and rewrite it to its canonical spelling.
-            ResolveReferences.Run(root);
+            ResolveReferences.Run(root, _registry);
         }
 
         // If nothing parsed successfully, synthesize an empty root so callers

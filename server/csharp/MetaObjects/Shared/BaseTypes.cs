@@ -55,6 +55,12 @@ public static class BaseTypes
     public const string TYPE_BINDING      = "binding";
     /// <summary>ADR-0066 — an allowed move between two members of a <c>field.enum</c> (<c>transition.action</c>).</summary>
     public const string TYPE_TRANSITION   = "transition";
+    /// <summary>
+    /// ADR-0070 — the <c>system</c> type. Not a registered base type yet (core registers it in
+    /// 1.4.0, so it is not in <see cref="BASE_TYPES"/>): the reference facet's <c>sameSystem</c>
+    /// check reads it to find a node's system, its nearest ancestor of this type.
+    /// </summary>
+    public const string TYPE_SYSTEM = "system";
 
     public static readonly string[] BASE_TYPES =
     [

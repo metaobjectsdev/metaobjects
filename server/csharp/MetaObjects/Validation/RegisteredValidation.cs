@@ -24,86 +24,127 @@ public static class RegisteredValidation
     public static IReadOnlyList<MetaError> Run(MetaData root, TypeRegistry registry)
     {
         var ctx = new ValidationContext(SymbolTable.Build(root));
-        Walk(root, registry, ctx);
+        var descriptorCache = new Dictionary<TypeDefinition, IReadOnlyList<ReferenceDescriptor>>(ReferenceEqualityComparer.Instance);
+        Walk(root, root, registry, ctx, descriptorCache);
         return ctx.Errors;
     }
 
-    private static void Walk(MetaData node, TypeRegistry registry, ValidationContext ctx)
+    private static void Walk(
+        MetaData root,
+        MetaData node,
+        TypeRegistry registry,
+        ValidationContext ctx,
+        Dictionary<TypeDefinition, IReadOnlyList<ReferenceDescriptor>> descriptorCache)
     {
         var def = registry.Find(node.Type, node.SubType);
         if (def is not null)
         {
-            foreach (var desc in def.References)
+            if (!descriptorCache.TryGetValue(def, out var descriptors))
             {
-                // ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be
-                // inherited via extends; read the effective value (TS validation-registry.ts:66).
-                if (node.Attr(desc.Attr) is not string raw || raw.Length == 0) continue;
-                int dot = raw.IndexOf('.');
-                var entityRef = (desc.DottedFieldPath && dot >= 0) ? raw[..dot] : raw;
-                // ADR-0059 R3: an inherited reference resolves in the package of the top-level
-                // node that physically declares it, not the inheritor's.
-                string pkg = NamingRefs.ReferrerPackageFor(node, desc.Attr);
-                try { NamingRefs.OwnerCandidateKeys(entityRef, pkg); }
-                catch (RefOverDropException)
-                {
-                    ctx.Error("ERR_BAD_ATTR_VALUE", node,
-                        $"{node.Type}.{node.SubType} \"{node.Name}\" @{desc.Attr} \"{raw}\" climbs above the root package — each '..::' drops one segment of the declaring package.");
-                    continue;
-                }
-                var target = ctx.Symbols.ResolveObject(entityRef, pkg);
-                // Qualify the node name with its owning entity (e.g. "Order.items") so the
-                // error is locatable from the message alone, not just the source envelope.
-                var qname = string.IsNullOrEmpty(node.Parent?.Name) ? node.Name : $"{node.Parent!.Name}.{node.Name}";
-                if (target is null)
-                {
-                    // ADR-0042 §5: a did-you-mean hint listing same-short-name objects in other packages.
-                    ctx.Error(desc.ErrorCode, node,
-                        $"{node.Type}.{node.SubType} \"{qname}\" @{desc.Attr} \"{raw}\" does not resolve to an object." +
-                        NamingRefs.DidYouMeanHint(node.Root(), entityRef));
-                }
-                else if (target.Type != desc.TargetType ||
-                         (desc.TargetSubType is not null && target.SubType != desc.TargetSubType))
-                {
-                    var want = desc.TargetSubType is not null ? $"{desc.TargetType}.{desc.TargetSubType}" : desc.TargetType;
-                    ctx.Error(desc.ErrorCode, node,
-                        $"{node.Type}.{node.SubType} \"{qname}\" @{desc.Attr} \"{raw}\" resolves to " +
-                        $"{target.Type}.{target.SubType}, not a {want}.");
-                }
+                descriptors = [.. def.References, .. ReferenceAttrDescriptors(def, registry)];
+                descriptorCache[def] = descriptors;
             }
+            foreach (var desc in descriptors) CheckReference(root, node, desc, ctx);
             def.Validate?.Invoke(node, ctx);
         }
-        foreach (var child in node.OwnChildren()) Walk(child, registry, ctx);
+        foreach (var child in node.OwnChildren()) Walk(root, child, registry, ctx, descriptorCache);
     }
 
-    private sealed class SymbolTable : ISymbolTable
+    /// <summary>Reference descriptors for every attribute of <paramref name="def"/> (and every common
+    /// attribute) whose schema carries the reference facet (spec/metamodel-definitions.md).</summary>
+    private static List<ReferenceDescriptor> ReferenceAttrDescriptors(TypeDefinition def, TypeRegistry registry)
     {
-        // ADR-0042: key every top-level object by its canonical resolution key ONLY (the FQN,
-        // or the bare name for a root-level/empty-package object) — NO bare-name fallback, so a
-        // bare ref never binds a same-named object in another package. Mirrors TS SymbolTableImpl.
-        private readonly Dictionary<string, MetaData> _byKey = new(StringComparer.Ordinal);
-
-        public static SymbolTable Build(MetaData root)
+        var outList = new List<ReferenceDescriptor>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var attr in def.Attributes.Concat(registry.GetCommonAttrs()))
         {
-            var t = new SymbolTable();
-            foreach (var c in root.OwnChildren())
+            if (!seen.Add(attr.Name) || attr.Ref is null) continue;
+            outList.Add(new ReferenceDescriptor(attr.Name, attr.Ref));
+        }
+        return outList;
+    }
+
+    /// <summary>Enforce one reference attribute on <paramref name="node"/>, every value of it when it
+    /// is a list (spec/metamodel-definitions.md, "What the loader checks, in order").</summary>
+    private static void CheckReference(MetaData root, MetaData node, ReferenceDescriptor desc, ValidationContext ctx)
+    {
+        var facet = desc.Facet;
+        // ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be inherited via
+        // extends; read the effective value (TS validation-registry.ts).
+        IReadOnlyList<string> values = node.Attr(desc.Attr) switch
+        {
+            string one => [one],
+            IEnumerable<string> many => many.ToList(),
+            _ => [],
+        };
+        if (values.Count == 0) return;
+        // ADR-0059 R3 and rule 5: an inherited reference is looked up from the node that
+        // physically declares it, in that node's package, not from the inheritor.
+        var declarer = NamingRefs.DeclaringNodeFor(node, desc.Attr);
+        string pkg = NamingRefs.EffectivePackageOf(NamingRefs.TopLevelNodeOf(declarer));
+        // Qualify the node name with its owning entity (e.g. "Order.items") so the error is
+        // locatable from the message alone, not just the source envelope.
+        var qname = string.IsNullOrEmpty(node.Parent?.Name) ? node.Name : $"{node.Parent!.Name}.{node.Name}";
+        string Label(string value) => $"{node.Type}.{node.SubType} \"{qname}\" @{desc.Attr} \"{value}\"";
+        string wantKind = facet.TargetSubTypes is null
+            ? (facet.TargetType == TYPE_OBJECT ? "an object" : $"a {facet.TargetType}")
+            : string.Join(" or ", facet.TargetSubTypes.Select(s => $"{facet.TargetType}.{s}"));
+        foreach (string value in values)
+        {
+            if (value.Length == 0) continue; // absence is the required-attr pass's job
+            var found = ctx.Symbols.Lookup(declarer, value, facet, pkg);
+            if (found.OverDrop)
             {
-                if (c.Type == TYPE_OBJECT) t._byKey[c.ResolutionKey()] = c;
+                ctx.Error("ERR_BAD_ATTR_VALUE", node,
+                    $"{Label(value)} climbs above the root package — each '..::' drops one segment of the declaring package.");
+                continue;
             }
-            return t;
+            if (found.Path is not { Count: > 0 } path)
+            {
+                // ADR-0042 §5: `did-you-mean` is object-scoped (its candidate scan is over
+                // objects), so only append it for object targets.
+                string hint = facet.TargetType == TYPE_OBJECT ? NamingRefs.DidYouMeanHint(root, value) : "";
+                if (found.WrongKind is { } w)
+                {
+                    ctx.Error(facet.ErrorCode ?? ReferenceFacet.WrongKindCode, node,
+                        $"{Label(value)} names {w.Type}.{w.SubType} \"{w.Name}\", not {wantKind}.{hint}");
+                    continue;
+                }
+                ctx.Error(facet.ErrorCode ?? ReferenceFacet.UnresolvedCode, node,
+                    $"{Label(value)} does not resolve to {wantKind}.{hint}");
+                continue;
+            }
+            var target = path[^1];
+            // The system the path went through: an inherited child is in the system it was reached through.
+            var theirs = path.LastOrDefault(n => n.Type == TYPE_SYSTEM);
+            string where = theirs is null ? "no system" : $"system \"{theirs.ResolutionKey()}\"";
+            string resolved = $"{Label(value)} resolves to {target.Type}.{target.SubType} \"{target.Name}\" in {where}";
+            if (facet.TargetSubTypes is not null && !facet.TargetSubTypes.Contains(target.SubType))
+            {
+                // The typed lookup already guarantees target.Type == TargetType; only the subType
+                // can still mismatch.
+                ctx.Error(facet.ErrorCode ?? ReferenceFacet.WrongKindCode, node, $"{resolved}, not {wantKind}.");
+                continue;
+            }
+            if (facet.SameSystem)
+            {
+                var mine = SystemOf(declarer);
+                if (mine is null || !ReferenceEquals(mine, theirs))
+                {
+                    string from = mine is null ? "a node outside any system" : $"system \"{mine.ResolutionKey()}\"";
+                    ctx.Error(facet.WrongSystemCode ?? ReferenceFacet.WrongKindCode, node,
+                        $"{resolved}, but it must be in the same system as the node that declares it, which is in {from}.");
+                }
+            }
         }
+    }
 
-        /// <summary>ADR-0059 R2 resolution: <c>::Rest</c> root-absolute, <c>..::Rest</c> parent-relative,
-        /// <c>pkg::Name</c> exact, bare <c>Name</c> in the referrer's own package then root-level. Exact keys
-        /// only. An over-dropping <c>..::</c> resolves to nothing here; the walk reports it.</summary>
-        public MetaData? ResolveObject(string reference, string referrerPkg)
-        {
-            IReadOnlyList<string> keys;
-            try { keys = NamingRefs.OwnerCandidateKeys(reference, referrerPkg); }
-            catch (RefOverDropException) { return null; }
-            foreach (string key in keys)
-                if (_byKey.TryGetValue(key, out var hit)) return hit;
-            return null;
-        }
+    /// <summary>The system of a node: its nearest ancestor, or itself, of type <c>system</c>.</summary>
+    private static MetaData? SystemOf(MetaData node)
+    {
+        for (MetaData? n = node; n is not null; n = n.Parent)
+            if (n.Type == TYPE_SYSTEM) return n;
+        return null;
     }
 
     private sealed class ValidationContext(ISymbolTable symbols) : IValidationContext
@@ -114,13 +155,15 @@ public static class RegisteredValidation
         public void Error(string code, MetaData node, string message)
         {
             // The core descriptors use built-in codes; a downstream provider's custom code
-            // (not a defined enum member — including a numeric string) maps to ERR_UNKNOWN for
-            // now (the message carries the detail). Enum.IsDefined guards numeric-string parses
+            // (not a defined enum member — including a numeric string) maps to ERR_UNKNOWN and
+            // keeps its spelling in ProviderCode. Enum.IsDefined guards numeric-string parses
             // so behaviour matches Python's value-lookup mapping exactly.
-            var ec = System.Enum.TryParse<ErrorCode>(code, out var parsed)
-                && System.Enum.IsDefined(typeof(ErrorCode), parsed)
-                ? parsed : ErrorCode.ERR_UNKNOWN;
-            Errors.Add(new MetaError(message, ec, Envelope: node.Source));
+            bool builtIn = System.Enum.TryParse<ErrorCode>(code, out var parsed)
+                && System.Enum.IsDefined(typeof(ErrorCode), parsed);
+            Errors.Add(new MetaError(message, builtIn ? parsed : ErrorCode.ERR_UNKNOWN, Envelope: node.Source)
+            {
+                ProviderCode = builtIn ? null : code,
+            });
         }
     }
 }
