@@ -233,17 +233,17 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
   const [editing, setEditing] = useState<SubscriberRow | null>(null);
   const [creating, setCreating] = useState(false);
   const close = (): void => {
+    create.reset();
+    update.reset();
     setEditing(null);
     setCreating(false);
   };
   const startCreate = (): void => {
-    update.reset();
-    setEditing(null);
+    close();
     setCreating(true);
   };
   const startEdit = (row: SubscriberRow): void => {
-    create.reset();
-    setCreating(false);
+    close();
     setEditing(row);
   };
   return (
@@ -493,17 +493,17 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
   const [editing, setEditing] = useState<SubscriberRow | null>(null);
   const [creating, setCreating] = useState(false);
   const close = (): void => {
+    create.reset();
+    update.reset();
     setEditing(null);
     setCreating(false);
   };
   const startCreate = (): void => {
-    update.reset();
-    setEditing(null);
+    close();
     setCreating(true);
   };
   const startEdit = (row: SubscriberRow): void => {
-    create.reset();
-    setCreating(false);
+    close();
     setEditing(row);
   };
   return (

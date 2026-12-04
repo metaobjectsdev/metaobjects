@@ -48,24 +48,6 @@ export const UI_CATALOG_COMPONENTS = [
 /** A component name in catalog v0. */
 export type UiCatalogName = (typeof UI_CATALOG_COMPONENTS)[number];
 
-/** The names a generated FORM asks for — a map serving only forms may supply just these. */
-export const UI_CATALOG_FORM_COMPONENTS = [
-  "Form",
-  "FormActions",
-  "Field",
-  "FormSection",
-  "FieldArray",
-  "TextInput",
-  "TextArea",
-  "Select",
-  "Checkbox",
-  "RadioGroup",
-  "Button",
-] as const satisfies readonly UiCatalogName[];
-
-/** A component name a generated form asks for. */
-export type UiCatalogFormName = (typeof UI_CATALOG_FORM_COMPONENTS)[number];
-
 // ---------------------------------------------------------------------------
 // Form structure
 // ---------------------------------------------------------------------------

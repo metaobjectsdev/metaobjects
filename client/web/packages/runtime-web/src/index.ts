@@ -12,9 +12,9 @@ export { loadMetaModel } from "./load-meta-model.js";
 export { canvasToJpegBlob } from "./canvas-to-jpeg-blob.js";
 export { reencodeJpeg } from "./reencode-jpeg.js";
 export type { ImageUploadAdapter, ImageMeta } from "./image-adapter.js";
-export { UI_CATALOG_VERSION, UI_CATALOG_COMPONENTS, UI_CATALOG_FORM_COMPONENTS } from "./ui-catalog.js";
+export { UI_CATALOG_VERSION, UI_CATALOG_COMPONENTS } from "./ui-catalog.js";
 export type {
-  UiCatalogName, UiCatalogFormName, UiCatalogProps,
+  UiCatalogName, UiCatalogProps,
   UiFormProps, UiFormActionsProps, UiFieldProps, UiFormSectionProps, UiFieldArrayProps,
   UiControlBinding, UiOption, UiInputMode, UiTextInputProps, UiTextAreaProps, UiSelectProps, UiCheckboxProps,
   UiRadioGroupProps, UiButtonProps,

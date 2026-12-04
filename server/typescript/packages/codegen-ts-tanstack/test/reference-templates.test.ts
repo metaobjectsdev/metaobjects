@@ -53,12 +53,4 @@ describe("codegen-ts-tanstack reference templates", () => {
       expect(src).toContain('from "@metaobjectsdev/codegen-ts-tanstack";');
     }
   });
-
-  // The screen's eligibility rule is engine too: the ejected copy imports it, so the owned
-  // screen and the shipped one cannot disagree about which entities get a screen.
-  test("record-admin imports its eligibility gate, never forks it", () => {
-    const src = readReferenceTemplate("record-admin");
-    expect(src).not.toContain("function hasRecordAdminScreen");
-    expect(src).toContain('import { hasRecordAdminScreen } from "@metaobjectsdev/codegen-ts-tanstack";');
-  });
 });

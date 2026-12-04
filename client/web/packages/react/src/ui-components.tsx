@@ -20,7 +20,6 @@ import { forwardRef, type ComponentType, type ReactElement, type ReactNode, type
 import type {
   UiOption,
   UiCatalogName,
-  UiCatalogFormName,
   UiCatalogProps,
   UiFormProps,
   UiFormActionsProps,
@@ -45,9 +44,6 @@ export type ReactUiCatalogProps = UiCatalogProps<ReactNode, SyntheticEvent, UiCo
 
 /** One React component per catalog name: what a component map module exports as `components`. */
 export type UiComponentMap = { readonly [K in UiCatalogName]: ComponentType<ReactUiCatalogProps[K]> };
-
-/** The part of a map a generated form uses. */
-export type UiFormComponentMap = Pick<UiComponentMap, UiCatalogFormName>;
 
 type Native<P> = Omit<P, "ref">;
 

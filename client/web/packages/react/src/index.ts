@@ -11,7 +11,6 @@ export {
 export {
   defaultComponents,
   type UiComponentMap,
-  type UiFormComponentMap,
   type ReactUiCatalogProps,
   type UiControlRef,
 } from "./ui-components.js";

@@ -135,17 +135,17 @@ export function writeAdminScreenFile(
     w.line(`const [editing, setEditing] = ${useState}<${row} | null>(null);`);
     w.line(`const [creating, setCreating] = ${useState}(false);`);
     w.block("const close = (): void => {", () => {
+      w.line("create.reset();");
+      w.line("update.reset();");
       w.line("setEditing(null);");
       w.line("setCreating(false);");
     }, "};");
     w.block("const startCreate = (): void => {", () => {
-      w.line("update.reset();");
-      w.line("setEditing(null);");
+      w.line("close();");
       w.line("setCreating(true);");
     }, "};");
     w.block(`const startEdit = (row: ${row}): void => {`, () => {
-      w.line("create.reset();");
-      w.line("setCreating(false);");
+      w.line("close();");
       w.line("setEditing(row);");
     }, "};");
     w.block("return (", () => {
