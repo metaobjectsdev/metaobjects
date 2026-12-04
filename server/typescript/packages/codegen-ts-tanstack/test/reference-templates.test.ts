@@ -5,8 +5,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 describe("codegen-ts-tanstack reference templates", () => {
-  test("exposes the hooks, grid and grid-hook templates", () => {
-    expect([...REFERENCE_GENERATOR_NAMES]).toEqual(["hooks", "grid", "grid-hook"]);
+  test("exposes the hooks, grid, grid-hook and record-admin templates", () => {
+    expect([...REFERENCE_GENERATOR_NAMES]).toEqual(["hooks", "grid", "grid-hook", "record-admin"]);
   });
 
   test("every asset exists on disk", () => {
@@ -52,5 +52,13 @@ describe("codegen-ts-tanstack reference templates", () => {
       // never a deeper specifier, and never copied (it is not in the template closure).
       expect(src).toContain('from "@metaobjectsdev/codegen-ts-tanstack";');
     }
+  });
+
+  // The screen's eligibility rule is engine too: the ejected copy imports it, so the owned
+  // screen and the shipped one cannot disagree about which entities get a screen.
+  test("record-admin imports its eligibility gate, never forks it", () => {
+    const src = readReferenceTemplate("record-admin");
+    expect(src).not.toContain("function hasRecordAdminScreen");
+    expect(src).toContain('import { hasRecordAdminScreen } from "@metaobjectsdev/codegen-ts-tanstack";');
   });
 });

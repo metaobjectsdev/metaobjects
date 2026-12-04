@@ -33,6 +33,12 @@ import { renderFormFile } from "../templates/form-file.js";
 export interface FormFileOpts {
   filter?: (entity: MetaObject) => boolean;
   target?: string;
+  /**
+   * The app's component map module (UI catalog v0, exporting `components`). Set, the form
+   * asks it for every piece of markup (`<ui.Field>`, `<ui.TextInput>`, ...); unset, the
+   * form is plain markup. A relative specifier is relative to the output root.
+   */
+  componentMap?: string;
 }
 
 /**
@@ -74,7 +80,7 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       // `clientDirective` config knob (FR-040 §6.4); for a directive your framework
       // needs that MetaObjects does not model, prepend it right here.
       const body = withClientDirective(
-        renderFormFile(entity, ctx.renderContext),
+        renderFormFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
         ctx.renderContext.clientDirective,
       );
       return {

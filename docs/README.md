@@ -44,6 +44,7 @@ docs/
 │   ├── semantic-modelling.md        # how to shape vocabulary of your own: type, subtype, generator and configuration
 │   ├── generated-mutations.md       # generated POST/PATCH mutation surface
 │   ├── image-upload.md              # view.image form control (TS-web)
+│   ├── ui-catalog.md                # UI catalog v0, component maps, the record-admin screen (TS-web)
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
 │   ├── settings.md                  # .metaobjects/settings.json: platform, product, size and secret store, layered (TypeScript, ADR-0070)
@@ -91,6 +92,7 @@ this tree is documentation, not the source of truth.
 | Move existing Zod, Drizzle or Pydantic models into the model, and prove the generated types match before you switch | [`features/adopting-existing-models.md`](features/adopting-existing-models.md) |
 | Keep Prisma as the ORM, with `schema.prisma` generated from the model and gated by `verify` (TypeScript) | [`recipes/prisma.md`](recipes/prisma.md) |
 | Publish the API as JSON Schema or OpenAPI, and check a change against the last release | [`features/contract-emitters.md`](features/contract-emitters.md), [`recipes/check-api-against-last-release.md`](recipes/check-api-against-last-release.md) |
+| Restyle the generated forms and grids with your own components, or generate a list, create and edit screen per entity (`componentMap`, `recordAdmin()`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |
 | Build the data a model explorer reads (the docs view, `explorer.json`, from the loaded model, `meta verify --format json`, the generated-file manifest and the routes) | [`features/docs-view.md`](features/docs-view.md), [`features/explorer-data.md`](features/explorer-data.md) |
 | Build the model explorer site: what the software does, the model map, requirement pages, the matrix, trace and gaps (`docsSiteFile()`) | [`features/explorer-site.md`](features/explorer-site.md) |

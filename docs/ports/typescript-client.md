@@ -54,16 +54,19 @@ a roadmap item: eject the generator and retarget its emit (FR-040).
 
 | Package | Purpose | Key exports |
 |---|---|---|
-| `@metaobjectsdev/runtime-web` | Pure framework-agnostic browser core. Zero React, zero TanStack, zero Node-only deps. | `formatCurrency`, `parseCurrency`, `minorUnitsFor`, `buildFilterQs`, type `EntityFetcher`, type `GridConfig` |
-| `@metaobjectsdev/react` | React-specific runtime (peer-deps on `react`, `react-hook-form`, `@hookform/resolvers`, `zod`). | `useEntityForm`, `<CurrencyInput>`, types `EntityMeta`, `EntityFieldMeta`, `BoundInputProps` |
-| `@metaobjectsdev/tanstack` | TanStack runtime (peer-deps on `@tanstack/react-query`, `@tanstack/react-table`). | `<EntityFetcherProvider>`, `useEntityPathFetcher`, `<EntityGrid>`, `<CellRendererProvider>`, `defaultCellRenderers` |
+| `@metaobjectsdev/runtime-web` | Pure framework-agnostic browser core. Zero React, zero TanStack, zero Node-only deps. | `formatCurrency`, `parseCurrency`, `minorUnitsFor`, `buildFilterQs`, type `EntityFetcher`, type `GridConfig`, the UI catalog types (`UI_CATALOG_COMPONENTS`, `UiCatalogProps`) |
+| `@metaobjectsdev/react` | React-specific runtime (peer-deps on `react`, `react-hook-form`, `@hookform/resolvers`, `zod`). | `useEntityForm`, `<CurrencyInput>`, `defaultComponents`, types `EntityMeta`, `EntityFieldMeta`, `BoundInputProps`, `UiComponentMap` |
+| `@metaobjectsdev/tanstack` | TanStack runtime (peer-deps on `@tanstack/react-query`, `@tanstack/react-table`). | `<EntityFetcherProvider>`, `useEntityPathFetcher`, `<EntityGrid>`, `<CellRendererProvider>`, `defaultCellRenderers`, `defaultDataGrid` |
 
 ## Codegen packages
 
 | Package | Generators | What it emits |
 |---|---|---|
 | `@metaobjectsdev/codegen-ts-react` | `formFile()` | `<Entity>.form.tsx` — a per-entity React form using `useEntityForm` + `<CurrencyInput>` |
-| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()` | `<Entity>.hooks.ts` (5 React Query hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs) and `<Entity>.grid.ts` (the controlled grid state hook) for entities declaring a `layout.dataGrid` |
+| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `recordAdmin()` | `<Entity>.hooks.ts` (5 React Query hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs) and `<Entity>.grid.ts` (the controlled grid state hook) for entities declaring a `layout.dataGrid`; `<Entity>.admin.tsx` (a list, create and edit screen) for an entity with both a form and a grid |
+
+The form, the grid and the screen render through the app's **component map** when you give
+them one (`componentMap`). See [UI catalog and component maps](../features/ui-catalog.md).
 
 Both codegen packages emit imports that target their matching runtime
 package. The framework-neutral `@metaobjectsdev/codegen-ts` engine remains the
@@ -149,9 +152,10 @@ The URL grammar this fetcher must speak is defined in
 [`features/api-contract.md`](../features/api-contract.md) — `GET /api/author?...`,
 `POST /api/author`, etc.
 
-> **These generators are yours.** `formFile()`, `tanstackQuery()`, `tanstackGrid()` and
-> `tanstackGridHook()` are ordinary generators with reference templates you can take ownership of:
-> `meta eject form` (or `hooks` / `grid` / `grid-hook`) copies one into `codegen/generators/`.
+> **These generators are yours.** `formFile()`, `tanstackQuery()`, `tanstackGrid()`,
+> `tanstackGridHook()` and `recordAdmin()` are ordinary generators with reference templates you can
+> take ownership of: `meta eject form` (or `hooks` / `grid` / `grid-hook` / `record-admin`) copies
+> one into `codegen/generators/`.
 >
 > If your framework compiles server and client from one tree and resolves each half under different
 > export conditions — React Server Components, Angular universal, Qwik — an emitted client artifact
@@ -788,6 +792,8 @@ export class AppComponent implements OnInit {
 
 ## See also
 
+- [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — the UI
+  catalog, component maps and the record-admin screen
 - [`docs/features/api-contract.md`](../features/api-contract.md) — the
   cross-port REST contract this client speaks
 - [`docs/features/field-types.md`](../features/field-types.md) — field

@@ -23,6 +23,12 @@
 // attribute — it was never registered vocabulary, so `meta verify` rejects it
 // (ERR_UNKNOWN_ATTR); the doc line here used to claim it turned generation ON,
 // while the filter beside it read it as an opt-OUT. Neither is true now.
+//
+// COMPONENT MAP (UI catalog v0). With `componentMap` set, every piece of markup above is
+// asked of the application's map instead — `<ui.Form>`, `<ui.Field>`, `<ui.TextInput>`,
+// `<ui.Select>`, ... — imported as `components` from that module. The catalog's names and
+// props are `@metaobjectsdev/runtime-web`'s `UiCatalogProps`. Without a map the output is
+// the plain markup, byte for byte what it was before the option existed.
 
 import { arr, call, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaField, MetaObject, MetaView } from "@metaobjectsdev/metadata";
@@ -62,6 +68,7 @@ import {
   effectivePackage,
   isCredentialField,
   flatSurfaceFields,
+  relativeModuleSpecifier,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
@@ -169,11 +176,20 @@ interface FieldArrayHook {
 }
 
 /** `<fieldset>` with a legend: the shell every nested value object renders in. */
-function writeFieldset(w: TsWriter, path: string, legend: string, body: () => void): void {
+function writeFieldset(w: TsWriter, path: string, legend: string, body: () => void, ui: string | undefined): void {
+  if (ui !== undefined) {
+    w.block(`<${ui}.FormSection key=${str(path)} legend=${str(legend)}>`, body, `</${ui}.FormSection>`);
+    return;
+  }
   w.block(`<fieldset className="metaobjects-fieldset" key=${str(path)}>`, () => {
     w.line(`<legend className="metaobjects-fieldset-legend">${legend}</legend>`);
     body();
   }, "</fieldset>");
+}
+
+/** A JSX attribute value for a form path: a string literal, or a template literal inside an array element. */
+function pathAttr(path: string, dynamic: boolean): string {
+  return dynamic ? `{\`${path}\`}` : str(path);
 }
 
 /**
@@ -192,6 +208,7 @@ function renderNestedField(
   ctx: RenderContext,
   visited: Set<string>,
   depth: number,
+  ui: string | undefined,
 ): FieldRender {
   const vo = resolveValueObject(field, ctx);
   const label = humanize(field.name);
@@ -203,6 +220,15 @@ function renderNestedField(
       (htmlType !== undefined ? ` type=${str(htmlType)}` : "") +
       (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
       (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
+    if (ui !== undefined) {
+      return {
+        write: (w) =>
+          w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}>`, () => {
+            w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)}${typeAttr} />`);
+          }, `</${ui}.Field>`),
+        hooks: [],
+      };
+    }
     return {
       write: (w) =>
         w.block(`<div className="metaobjects-field" key=${str(path)}>`, () => {
@@ -220,7 +246,7 @@ function renderNestedField(
       write: (w) =>
         writeFieldset(w, path, label, () =>
           w.line(`{/* TODO(#95): nested value object ${vo.name} not expanded (recursion guard). Author this sub-form by hand. */}`),
-        ),
+        ui),
       hooks: [],
     };
   }
@@ -229,11 +255,11 @@ function renderNestedField(
 
   if (!field.resolvedIsArray()) {
     // Single nested value object → a fieldset recursing into its fields.
-    const inner = vo.fields().map((sub) => renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1));
+    const inner = vo.fields().map((sub) => renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1, ui));
     return {
       write: (w) => writeFieldset(w, path, label, () => {
         for (const r of inner) r.write(w);
-      }),
+      }, ui),
       hooks: inner.flatMap((r) => r.hooks),
     };
   }
@@ -247,7 +273,7 @@ function renderNestedField(
         writeFieldset(w, path, label, () => {
           w.line("{/* TODO(#95): arrays of value objects nested inside another array are not auto-wired");
           w.line("(the react-hook-form path is dynamic). Render this repeatable group by hand. */}");
-        }),
+        }, ui),
       hooks: [],
     };
   }
@@ -255,8 +281,27 @@ function renderNestedField(
   // Static path → a useFieldArray-based repeatable group.
   const hookVar = arrayHookVar(path);
   const elementPath = `${path}.\${index}`;
-  const inner = vo.fields().map((sub) => renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1));
+  const inner = vo.fields().map((sub) => renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1, ui));
   const itemLabel = humanize(vo.name);
+  if (ui !== undefined) {
+    return {
+      write: (w) =>
+        w.block(
+          `<${ui}.FieldArray key=${str(path)} label=${str(label)} addLabel=${str(`Add ${itemLabel}`)} onAdd={() => ${hookVar}.append({} as never)}>`,
+          () => {
+            w.block(`{${hookVar}.fields.map((item, index) => (`, () => {
+              w.block(
+                `<${ui}.FormSection key={item.id} legend={\`${itemLabel} \${index + 1}\`} onRemove={() => ${hookVar}.remove(index)} removeLabel="Remove">`,
+                () => { for (const r of inner) r.write(w); },
+                `</${ui}.FormSection>`,
+              );
+            }, "))}");
+          },
+          `</${ui}.FieldArray>`,
+        ),
+      hooks: [{ hookVar, path }, ...inner.flatMap((r) => r.hooks)],
+    };
+  }
   return {
     write: (w) =>
       w.block(`<div className="metaobjects-field-array" key=${str(path)}>`, () => {
@@ -332,15 +377,25 @@ function blankableOptionalFields(fields: readonly MetaField[]): string[] {
 const BLANK_FIELDS_CONST = "BLANK_OPTIONAL_FIELDS";
 const BLANK_NORMALIZER = "normalizeBlankOptionals";
 
+/** Options of the form template. */
+export interface FormFileRenderOpts {
+  /**
+   * The application's component map module (UI catalog v0), which exports `components`.
+   * A package or alias specifier is used as written; a relative one (`./ui/component-map`)
+   * is relative to the output root, like `dbImport`. Absent: plain markup.
+   */
+  componentMap?: string | undefined;
+}
+
 /** The React form for `entity`, as a file. */
-export function renderFormFile(entity: MetaObject, ctx: RenderContext): string {
+export function renderFormFile(entity: MetaObject, ctx: RenderContext, opts: FormFileRenderOpts = {}): string {
   const w = new TsWriter();
-  writeFormFile(w, entity, ctx);
+  writeFormFile(w, entity, ctx, opts);
   return w.toString();
 }
 
 /** Write the React form for `entity` (header, imports and the component) into `w`. */
-export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
+export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext, opts: FormFileRenderOpts = {}): void {
   const entityName = entity.name;
   // Import the entity's own file. Same target → relative "./Entity"; cross
   // target → importBase-qualified package path.
@@ -428,10 +483,14 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // `field.object` with a resolvable `@objectRef` recurses into the referenced
   // value object as a nested <fieldset> sub-form (issue #95). useFieldArray
   // declarations for array-of-value-object fields hoist to the component top.
+  // The component map, when one is configured: every piece of markup below is asked of it.
+  const ui = opts.componentMap === undefined
+    ? undefined
+    : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
   const renders: FieldRender[] = fields.map((f) =>
     resolveValueObject(f, ctx) === undefined
-      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef), hooks: [] }
-      : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0),
+      ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entityRef, ui), hooks: [] }
+      : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui),
   );
   const hooks = renders.flatMap((r) => r.hooks);
 
@@ -464,6 +523,21 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       w.line(`const ${h.hookVar} = ${w.use("useFieldArray", "react-hook-form")}({ control: form.control, name: ${str(h.path)} as never });`);
     }
     w.block("return (", () => {
+      if (ui !== undefined) {
+        w.open(`<${ui}.Form`);
+        w.line(`entity={${entityRef}.$entity}`);
+        w.line("className={props.className}");
+        w.line("onSubmit={", call("form.handleSubmit", [submitHandler]), "}");
+        w.reopen(">");
+        for (const r of renders) r.write(w);
+        w.block(`<${ui}.FormActions>`, () => {
+          w.block(`<${ui}.Button type="submit" variant="primary" disabled={form.formState.isSubmitting}>`, () => {
+            w.line(`{props.submitLabel ?? "Submit"}`);
+          }, `</${ui}.Button>`);
+        }, `</${ui}.FormActions>`);
+        w.close(`</${ui}.Form>`);
+        return;
+      }
       w.open("<form");
       w.line(`className={props.className ?? "metaobjects-form"}`);
       w.line(`data-entity={${entityRef}.$entity}`);
@@ -508,7 +582,20 @@ function writeBlankNormalizer(w: TsWriter, blankFields: readonly string[]): void
  * The label + control + error wrapper every top-level field renders in. `control` writes the
  * control itself (an <input>, <select>, <textarea>, radio <fieldset> or image <Controller>).
  */
-function writeLabelAndError(w: TsWriter, entityRef: string, name: string, control: () => void): void {
+function writeLabelAndError(w: TsWriter, entityRef: string, name: string, control: () => void, ui: string | undefined): void {
+  if (ui !== undefined) {
+    const errors = `form.formState.errors.${name}`;
+    w.open(`<${ui}.Field`);
+    w.line(`key=${str(name)}`);
+    w.line(`name=${str(name)}`);
+    w.line(`label={${entityRef}.${name}.label}`);
+    w.line(`htmlFor={${entityRef}.${name}.name}`);
+    w.line(`error={${errors} !== undefined ? String(${errors}?.message ?? "") : undefined}`);
+    w.reopen(">");
+    control();
+    w.close(`</${ui}.Field>`);
+    return;
+  }
   w.block(`<div className="metaobjects-field" key=${str(name)}>`, () => {
     w.line(`<label className="metaobjects-field-label" htmlFor={${entityRef}.${name}.name}>{${entityRef}.${name}.label}</label>`);
     control();
@@ -526,7 +613,7 @@ function writeLabelAndError(w: TsWriter, entityRef: string, name: string, contro
  * dropdown when it carries no explicit view. Everything else is a typed <input>
  * bound via `form.input.<field>`, which carries the field's aria-label.
  */
-function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string): void {
+function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui: string | undefined): void {
   const name = field.name;
   const register = `{...form.register(${str(name)})}`;
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
@@ -536,6 +623,10 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string): vo
   // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
   // interpolation into JSX attribute/text positions is safe (no escaping).
   writeLabelAndError(w, entityRef, name, () => {
+    if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
+      writeCatalogControl(w, field, kind, view, ui, register, ariaLabel, name);
+      return;
+    }
     if (kind === VIEW_SUBTYPE_DROPDOWN) {
       w.block(`<select ${ariaLabel} className="metaobjects-field-input" ${register}>`, () => {
         if (field.attr(FIELD_ATTR_REQUIRED) !== true) w.line(`<option value="">Select…</option>`);
@@ -571,7 +662,48 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string): vo
       return;
     }
     w.line(`<input className="metaobjects-field-input" {...form.input.${name}} />`);
-  });
+  }, ui);
+}
+
+/** The `options` prop of a catalog Select or RadioGroup: one `{ value, label }` per enum member. */
+function optionsProp(field: MetaField): string {
+  return `{[${enumValues(field).map((v) => `{ value: ${str(v)}, label: ${str(v)} }`).join(", ")}]}`;
+}
+
+/**
+ * A top-level field's control asked of the component map: the same dispatch as the plain
+ * markup, one catalog control per view kind. An image field keeps its `<ImageUpload>`
+ * (catalog v0 has no file control), inside the map's `Field` shell.
+ */
+function writeCatalogControl(
+  w: TsWriter,
+  field: MetaField,
+  kind: string | null,
+  view: MetaView | undefined,
+  ui: string,
+  register: string,
+  ariaLabel: string,
+  name: string,
+): void {
+  if (kind === VIEW_SUBTYPE_DROPDOWN) {
+    const placeholder = field.attr(FIELD_ATTR_REQUIRED) !== true ? ` placeholder="Select…"` : "";
+    w.line(`<${ui}.Select ${register} ${ariaLabel} options=${optionsProp(field)}${placeholder} />`);
+    return;
+  }
+  if (kind === VIEW_SUBTYPE_TEXTAREA) {
+    const rows = (view?.attr(VIEW_TEXTAREA_ATTR_ROWS) as number | undefined) ?? 4;
+    w.line(`<${ui}.TextArea ${register} ${ariaLabel} rows={${rows}} />`);
+    return;
+  }
+  if (kind === VIEW_SUBTYPE_CHECKBOX) {
+    w.line(`<${ui}.Checkbox ${register} ${ariaLabel} />`);
+    return;
+  }
+  if (kind === VIEW_SUBTYPE_RADIO) {
+    w.line(`<${ui}.RadioGroup ${register} ${ariaLabel} options=${optionsProp(field)} />`);
+    return;
+  }
+  w.line(`<${ui}.TextInput {...form.input.${name}} />`);
 }
 
 /**

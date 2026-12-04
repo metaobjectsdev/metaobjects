@@ -1,0 +1,126 @@
+# UI catalog and component maps (TypeScript)
+
+The generated client tier is the form generator (`formFile()`), the grid generators
+(`tanstackGrid()`, `tanstackGridHook()`) and the hooks generator (`tanstackQuery()`). It writes
+its markup through a **component map**: one module in your app that names the component to use
+for each piece of the screen. Change the look by changing that module. You never edit a
+generator to restyle.
+
+The **UI catalog** lists the pieces and the props each one receives. It is a contract, not a
+look: it ships no styling.
+
+## Catalog v0
+
+v0 is what the TypeScript form and grid generators already emitted, written down as a contract,
+plus the two pieces that compose them into a screen. It adds no metadata vocabulary.
+
+| Name | What it is | Used by |
+|---|---|---|
+| `Form` | the form element | form |
+| `FormActions` | the row of buttons at the foot of a form | form |
+| `Field` | one field's label, control and validation message | form |
+| `FormSection` | a nested value object, or one item of a repeatable group | form |
+| `FieldArray` | a repeatable group (an array of value objects) | form |
+| `TextInput` | a single-line input (text, number, date, time, ...) | form |
+| `TextArea` | a multi-line input (`view.textarea`) | form |
+| `Select` | a dropdown (an enum, `view.dropdown`) | form |
+| `Checkbox` | a boolean (`view.checkbox`) | form |
+| `RadioGroup` | radio buttons over an enum (`view.radio`) | form |
+| `Button` | a button; the form's submit is `type: "submit"`, `variant: "primary"` | form, screen |
+| `DataGrid` | the server-driven grid: the grid hook's result plus columns and grid config | grid, screen |
+| `Page` | a titled screen with an optional row of actions | screen |
+| `Panel` | a titled panel for the create and edit forms | screen |
+
+The types live in `@metaobjectsdev/runtime-web` (`UI_CATALOG_COMPONENTS`, `UiCatalogProps`, and
+one `Ui<Name>Props` per name). They are framework-neutral: they are generic in what a child, an
+event, a ref and a column definition are. `@metaobjectsdev/react` instantiates them for React as
+`UiComponentMap`.
+
+A bound control (`TextInput`, `TextArea`, `Select`, `Checkbox`, `RadioGroup`) receives the form
+library's `name`, `onChange`, `onBlur` and `ref`, and must pass all of them to its native
+element. A control that drops the `ref` does not show the initial value when the form edits an
+existing row.
+
+Pieces that need metadata the model does not carry yet are not in v0: a reference picker, a
+detail list and a confirm dialog. A delete action needs the confirm dialog, so v0 has no delete.
+They arrive with the UI vocabulary. Adding a name is a new catalog version
+(`UI_CATALOG_VERSION`).
+
+## The component map module
+
+The map module exports `components`:
+
+```tsx
+// src/ui/component-map.tsx
+import { defaultComponents, type UiComponentMap } from "@metaobjectsdev/react";
+import { defaultDataGrid } from "@metaobjectsdev/tanstack";
+import { MyTextInput, MyButton } from "./my-design-system";
+
+export const components: UiComponentMap = {
+  ...defaultComponents,
+  DataGrid: defaultDataGrid,
+  TextInput: MyTextInput,
+  Button: MyButton,
+};
+```
+
+`defaultComponents` renders the plain markup the form generator writes without a map, with the
+same `metaobjects-*` classes, so `@metaobjectsdev/react/form.css` styles both. `defaultDataGrid`
+is `<EntityGrid>`. Keep the defaults you like and replace the rest. A component kit can ship a
+whole map.
+
+Point the generators at it. A relative specifier is resolved from the output root, as `dbImport`
+is. A package name is used as written.
+
+```ts
+formFile({ componentMap: "./ui/component-map" }),
+tanstackGrid({ componentMap: "./ui/component-map" }),
+tanstackGridHook(),
+tanstackQuery(),
+recordAdmin({ componentMap: "./ui/component-map" }),
+```
+
+With **no** `componentMap`, `formFile()` and `tanstackGrid()` emit exactly what they emitted
+before the catalog existed. With one:
+
+- the form renders every piece of its markup through the map, except the image upload field,
+  which keeps `<ImageUpload>`;
+- the columns module also exports one `<Entity><Grid>DataGrid` component per grid. That
+  component renders the map's `DataGrid` with the grid's columns and config, so you spread the
+  grid hook's result into it.
+
+## The record-admin screen
+
+`recordAdmin()` (in `@metaobjectsdev/codegen-ts-tanstack`) writes `<Entity>.admin.tsx`: a
+list, create and edit screen, derived entirely from metadata the other generators already read.
+
+- It lists through the entity's default `layout.dataGrid` (the one named `default`, else the
+  first).
+- **New** opens the generated form in a `Panel` and saves with `useCreate<Entity>()`.
+- Clicking a row opens the same form, filled with that row, and saves with
+  `useUpdate<Entity>()`.
+- The mutation hooks invalidate the entity's queries, so the grid refreshes after a save. A
+  failed save shows the server's message in the panel.
+
+It emits for an entity that gets a generated form, declares a `layout.dataGrid`, and has a
+single-field key. It skips TPH subtypes: their rows live in the base's polymorphic grid. It
+imports the files of `formFile()`, `tanstackGrid()`, `tanstackGridHook()` and `tanstackQuery()`
+from the same target, so wire those beside it.
+
+Without a `componentMap`, the screen assembles the default map itself from
+`@metaobjectsdev/react` and `@metaobjectsdev/tanstack`, so it works with no map configured. It
+mounts like any component, inside `<EntityFetcherProvider>` and a React Query client:
+
+```tsx
+import { SubscriberAdmin } from "./generated/Subscriber.admin";
+
+<SubscriberAdmin title="Subscribers" />
+```
+
+`meta eject record-admin` copies the generator and its renderer into your repo to own, like
+every other reference generator.
+
+## Scope
+
+TypeScript only. The catalog adds no metamodel vocabulary, and no other port reads it. The
+other ports' client tiers are unchanged.

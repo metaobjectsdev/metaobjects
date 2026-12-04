@@ -8,6 +8,13 @@ export {
   type UseEntityFormOptions,
   type UseEntityFormReturn,
 } from "./use-entity-form.js";
+export {
+  defaultComponents,
+  type UiComponentMap,
+  type UiFormComponentMap,
+  type ReactUiCatalogProps,
+  type UiControlRef,
+} from "./ui-components.js";
 export { CurrencyInput, type CurrencyInputProps } from "./currency-input.js";
 export {
   ImageUploadAdapterProvider,

@@ -25,12 +25,14 @@ import {
   tanstackQuery as builtinHooks,
   tanstackGrid as builtinGrid,
   tanstackGridHook as builtinGridHook,
+  recordAdmin as builtinRecordAdmin,
 } from "../src/index.js";
 import { REFERENCE_GENERATOR_NAMES } from "../src/index.js";
 import type { ReferenceGeneratorName } from "../src/index.js";
 import { tanstackQuery as refHooks } from "../src/reference/hooks.js";
 import { tanstackGrid as refGrid } from "../src/reference/grid.js";
 import { tanstackGridHook as refGridHook } from "../src/reference/grid-hook.js";
+import { recordAdmin as refRecordAdmin } from "../src/reference/record-admin.js";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 
@@ -75,6 +77,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   hooks: { builtin: builtinHooks, ref: refHooks },
   grid: { builtin: builtinGrid, ref: refGrid },
   "grid-hook": { builtin: builtinGridHook, ref: refGridHook },
+  "record-admin": { builtin: builtinRecordAdmin, ref: refRecordAdmin },
 };
 
 describe("ADR-0034 — tanstack reference templates are byte-identical to built-ins", () => {

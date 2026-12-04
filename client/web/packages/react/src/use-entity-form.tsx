@@ -19,6 +19,7 @@
 // dependencies. The subpath is only loaded when imported.
 
 import { useMemo } from "react";
+import type { UiInputMode } from "@metaobjectsdev/runtime-web";
 import {
   useForm,
   type FieldValues,
@@ -26,6 +27,7 @@ import {
   type Path,
   type RegisterOptions,
   type UseFormReturn,
+  type UseFormRegisterReturn,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ZodTypeAny } from "zod";
@@ -63,10 +65,21 @@ export interface EntityMeta {
 // Pre-bound input props per field. Spread onto a native <input>.
 // ---------------------------------------------------------------------------
 
-/** Props returned by `form.input.<fieldName>` — spreadable onto <input>. */
-// biome-ignore lint/suspicious/noExplicitAny: RHF's register() returns a heavily
-// generic type; we spread the result and add metadata-derived attrs alongside.
-export type BoundInputProps = Record<string, any>;
+/**
+ * Props returned by `form.input.<fieldName>` — spreadable onto <input>, or onto a catalog
+ * `TextInput` from the app's component map. The binding (`name`, `onChange`, `onBlur`,
+ * `ref`) is typed so a component whose props REQUIRE it accepts the spread; the open
+ * index keeps every other attribute register() or a rule adds spreadable as before.
+ */
+export type BoundInputProps = UseFormRegisterReturn & {
+  "aria-label": string;
+  type?: string;
+  step?: string;
+  inputMode?: UiInputMode;
+  placeholder?: string;
+  // biome-ignore lint/suspicious/noExplicitAny: RHF's register() returns a heavily
+  // generic type; we spread the result and add metadata-derived attrs alongside.
+} & Record<string, any>;
 
 /**
  * Mapped type: for each non-`$`-prefixed key in TEntity, expose its
@@ -129,7 +142,8 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
       const props: BoundInputProps = { ...registered, "aria-label": field.label };
       if (field.htmlType !== undefined) props.type = field.htmlType;
       if (field.step !== undefined) props.step = field.step;
-      if (field.inputMode !== undefined) props.inputMode = field.inputMode;
+      // The generator writes only HTML inputmode values here (`numericInputControl`).
+      if (field.inputMode !== undefined) props.inputMode = field.inputMode as UiInputMode;
       if (field.placeholder !== undefined) props.placeholder = field.placeholder;
       acc[key] = props;
     }

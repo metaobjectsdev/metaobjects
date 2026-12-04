@@ -267,6 +267,13 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "record-admin": {
+      "concept": "Per-entity record-admin screen (list, create, edit) composed from the generated form and grid through the app's UI component map.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "client": {
       "concept": "A typed HTTP client (reqwest) for the REST surface the other ports' `routes` generators serve.",
       "tier": "native",
@@ -392,6 +399,7 @@
         "codegenPackages": ["codegen-ts/src/**", "codegen-ts-react/src/**", "codegen-ts-tanstack/src/**"],
         "engine": [
           "codegen-ts-tanstack/src/data-grid-gate.ts",
+          "codegen-ts-tanstack/src/record-admin-gate.ts",
           "codegen-ts/src/api-surface.ts",
           "codegen-ts/src/client-directive.ts",
           "codegen-ts/src/column-mapper.ts",

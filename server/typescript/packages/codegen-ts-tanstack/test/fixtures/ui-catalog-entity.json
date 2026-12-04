@@ -1,0 +1,35 @@
+{
+  "metadata.root": {
+    "package": "acme",
+    "children": [
+      { "object.value": { "name": "Address", "children": [
+        { "field.string": { "name": "street" } },
+        { "field.string": { "name": "city" } }
+      ] } },
+      { "object.value": { "name": "Label", "children": [
+        { "field.string": { "name": "text" } },
+        { "field.int": { "name": "weight" } }
+      ] } },
+      { "object.entity": { "name": "Subscriber", "children": [
+        { "source.rdb": { "@table": "subscribers" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+        { "field.string": { "name": "email", "@required": true, "@filterable": true } },
+        { "field.string": { "name": "bio", "children": [{ "view.textarea": { "@rows": 6 } }] } },
+        { "field.enum": { "name": "status", "@required": true, "@values": ["active", "paused"] } },
+        { "field.enum": { "name": "tier", "@values": ["free", "pro"], "children": [{ "view.radio": {} }] } },
+        { "field.boolean": { "name": "subscribed", "children": [{ "view.checkbox": {} }] } },
+        { "field.date": { "name": "joinedOn" } },
+        { "field.object": { "name": "address", "@objectRef": "Address", "@storage": "jsonb" } },
+        { "field.object": { "name": "labels", "isArray": true, "@objectRef": "Label", "@storage": "jsonb" } },
+        { "layout.dataGrid": { "name": "default", "@columns": ["email", "status", "subscribed", "joinedOn"], "@pageSize": 20 } }
+      ] } },
+      { "object.entity": { "name": "AuditEntry", "children": [
+        { "source.rdb": { "@table": "audit_entries" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+        { "field.string": { "name": "message" } }
+      ] } }
+    ]
+  }
+}

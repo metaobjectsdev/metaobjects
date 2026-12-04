@@ -31,12 +31,12 @@ export interface EntityGridProps<T> {
   onPaginationChange:    OnChangeFn<PaginationState>;
   onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
   /** Optional free-text search — input renders iff onSearchChange is supplied. */
-  search?:         string;
-  onSearchChange?: (value: string) => void;
-  isLoading?:  boolean;
-  error?:      Error | null;
+  search?:         string | undefined;
+  onSearchChange?: ((value: string) => void) | undefined;
+  isLoading?:  boolean | undefined;
+  error?:      Error | null | undefined;
   emptyState?: ReactNode;
-  onRowClick?: (row: T) => void;
+  onRowClick?: ((row: T) => void) | undefined;
   actions?:    (row: T) => ReactNode;
   className?:           string;
   headerClassName?:     string;
