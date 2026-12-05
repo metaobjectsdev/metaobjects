@@ -516,15 +516,21 @@ def _same_name_other_subtype(parent: MetaData, child: MetaData) -> MetaData | No
 
     Inside a system a name is used once per type (ADR-0070,
     spec/metamodel-definitions.md). A same-subtype redeclaration merges; one of another
-    subtype would be folded into the first silently. Unnamed nodes never clash, and
+    subtype would be folded into the first silently. Unnamed nodes never clash, an
+    overlay on either side takes the overlay path instead (as in every other port), and
     outside a system the field lint reports a duplicate instead. Mirrors the TS parser's
     createOrFindMetaData.
     """
-    if not child.name or parent.type != TYPE_SYSTEM:
+    if not child.name or child.is_overlay or parent.type != TYPE_SYSTEM:
         return None
     # ADR-0039 sanctioned own: the siblings declared in this node, before any merge.
     for sibling in parent.own_children():
-        if sibling.type == child.type and sibling.name == child.name and sibling.sub_type != child.sub_type:
+        if (
+            not sibling.is_overlay
+            and sibling.type == child.type
+            and sibling.name == child.name
+            and sibling.sub_type != child.sub_type
+        ):
             return sibling
     return None
 

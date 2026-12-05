@@ -30,8 +30,9 @@
   (`systems-role-grants-across-files`).
   Inside a system a name is used once per type: a `role.service` and a
   `role.user` both called `api` are now `ERR_DUPLICATE_NAME` in every port, where the loader
-  used to merge the second into the first. A redeclaration of the same subtype still merges, and
-  a duplicate outside a system (two fields of one name) is still the field lint's
+  used to merge the second into the first. A redeclaration of the same subtype still merges, an
+  `overlay: true` node takes the overlay path as before (`systems-duplicate-name-overlay-in-system`),
+  and a duplicate outside a system (two fields of one name) is still the field lint's
   `WARN_DUPLICATE_FIELD_NAME`. New conformance fixtures pin the grants and sources
   (`systems-grants-and-sources`), each refusal (`error-ref-unresolved-grant-resource`,
   `error-ref-wrong-kind-grant-rdb-on-queue`, `error-ref-wrong-kind-source-rdb-on-document`,
