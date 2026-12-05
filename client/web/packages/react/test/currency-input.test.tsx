@@ -163,3 +163,83 @@ describe("CurrencyInput — data-invalid attribute", () => {
     expect(input.getAttribute("data-invalid")).toBeNull();
   });
 });
+
+describe("CurrencyInput — no amount", () => {
+  test("a blank value renders an empty box, and tabbing through it emits nothing", () => {
+    const emitted: unknown[] = [];
+    render(<CurrencyInput value={undefined} onChange={(c) => emitted.push(c)} onClear={() => emitted.push("clear")} currency="USD" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    expect(input.value).toBe("");
+    fireEvent.focus(input);
+    expect(input.value).toBe("");
+    fireEvent.blur(input);
+    expect(emitted).toEqual([]);
+    expect(input.value).toBe("");
+  });
+
+  test("tabbing through a held amount emits nothing", () => {
+    const emitted: number[] = [];
+    render(<CurrencyInput value={1500} onChange={(c) => emitted.push(c)} currency="USD" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(emitted).toEqual([]);
+    expect(input.value).toBe("$15.00");
+  });
+
+  test("clearing a held amount calls onClear, not onChange(0), and leaves the box empty", () => {
+    const emitted: unknown[] = [];
+    render(<CurrencyInput value={1500} onChange={(c) => emitted.push(c)} onClear={() => emitted.push("clear")} currency="USD" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(emitted).toEqual(["clear"]);
+    expect(input.value).toBe("");
+  });
+
+  test("entering an amount into a blank box emits its minor units", () => {
+    const emitted: number[] = [];
+    render(<CurrencyInput value={null} onChange={(c) => emitted.push(c)} currency="USD" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "12.34" } });
+    fireEvent.blur(input);
+    expect(emitted).toEqual([1234]);
+    expect(input.value).toBe("$12.34");
+  });
+});
+
+describe("CurrencyInput — Enter and locale", () => {
+  test("Enter commits the typed amount before the form submits", () => {
+    const emitted: number[] = [];
+    render(<CurrencyInput value={1500} onChange={(c) => emitted.push(c)} currency="USD" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "20.00" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(emitted).toEqual([2000]);
+  });
+
+  test("focus writes the amount with the locale's decimal comma, so editing it parses (de-DE)", () => {
+    const emitted: number[] = [];
+    render(<CurrencyInput value={1250} onChange={(c) => emitted.push(c)} currency="EUR" locale="de-DE" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    expect(input.value).toBe("12,50");
+    fireEvent.change(input, { target: { value: "13,50" } });
+    fireEvent.blur(input);
+    expect(emitted).toEqual([1350]);
+  });
+
+  test("a three-decimal amount is written with the decimal comma, not read as grouping (de-DE, KWD)", () => {
+    const emitted: number[] = [];
+    render(<CurrencyInput value={12500} onChange={(c) => emitted.push(c)} currency="KWD" locale="de-DE" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    expect(input.value).toBe("12,500");
+    fireEvent.change(input, { target: { value: "13,250" } });
+    fireEvent.blur(input);
+    expect(emitted).toEqual([13250]);
+  });
+});

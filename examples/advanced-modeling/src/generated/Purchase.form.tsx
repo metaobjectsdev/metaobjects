@@ -79,7 +79,16 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
       <div className="metaobjects-field" key="amountCents">
         <label className="metaobjects-field-label" htmlFor={Purchase.amountCents.name}>{Purchase.amountCents.label}</label>
         <Controller name="amountCents" control={form.control} render={({ field: f }) => (
-          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="USD" locale="en-US" />
+          <CurrencyInput
+            id={f.name}
+            name={f.name}
+            value={f.value as number | null | undefined}
+            onChange={f.onChange}
+            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+            currency="USD"
+            locale="en-US"
+            className="metaobjects-field-input"
+          />
         )} />
         {form.formState.errors.amountCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">

@@ -38,7 +38,16 @@
   schema refused. `formFile()` now binds `@metaobjectsdev/react`'s `<CurrencyInput>` (integer
   minor units, with the field's `@currency` and its `view.currency` `@locale`) through
   react-hook-form's `<Controller>`, with or without a `componentMap`. With a map it sits inside
-  the map's `Field`, as `<ImageUpload>` does, because catalog v0 has no currency control.
+  the map's `Field`, as `<ImageUpload>` does, because catalog v0 has no currency control. A
+  blank amount stays blank: it is omitted on create and sent as `null` on edit.
+- **`<CurrencyInput>` accepts no amount, commits on Enter and edits in the locale's notation.**
+  `value` is now `number | null | undefined`, and `null` or `undefined` renders an empty box.
+  The new optional `onClear` is called when the user empties a box that held an amount;
+  without it the old behavior (`onChange(0)`) stays. Focusing and leaving the box without
+  editing it emits nothing. Enter commits the typed amount, so a form submitted with Enter
+  saves what is on screen. Focus writes the amount with the locale's decimal separator, so a
+  `de-DE` amount edits as `12,50` and is not misread on blur. Existing callers that pass a
+  number compile unchanged.
 - **A boolean with no view renders through the map's `Checkbox`.** With a `componentMap`, a
   `field.boolean` that declares no `view.checkbox`, top-level or in a nested value object, is
   asked of `Checkbox`, not `TextInput`.

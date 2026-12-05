@@ -644,7 +644,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   // interpolation into JSX attribute/text positions is safe (no escaping).
   writeLabelAndError(w, entityRef, name, () => {
     if (field.subType === FIELD_SUBTYPE_CURRENCY) {
-      writeCurrencyControl(w, field, view);
+      writeCurrencyControl(w, field, view, ui);
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
@@ -694,18 +694,27 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
  * It is a controlled input, so react-hook-form binds it through `<Controller>`, as it binds an
  * image. Catalog v0 has no currency control, so a mapped form keeps it inside the map's `Field`.
  */
-function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined): void {
+function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined): void {
   const controller = w.use("Controller", "react-hook-form");
   const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
   // ADR-0039: resolving — @currency and the view may be inherited via extends.
   const code = field.attr(FIELD_ATTR_CURRENCY);
   const locale = view?.subType === VIEW_SUBTYPE_CURRENCY ? view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
-  const attrs =
-    (typeof code === "string" ? ` currency=${str(code)}` : "") +
-    (typeof locale === "string" ? ` locale=${str(locale)}` : "") +
-    (field.attr(FIELD_ATTR_REQUIRED) === true ? " required" : "");
+  const attrs = [
+    "id={f.name}",
+    "name={f.name}",
+    "value={f.value as number | null | undefined}",
+    "onChange={f.onChange}",
+    "onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}",
+  ];
+  if (typeof code === "string") attrs.push(`currency=${str(code)}`);
+  if (typeof locale === "string") attrs.push(`locale=${str(locale)}`);
+  if (field.attr(FIELD_ATTR_REQUIRED) === true) attrs.push("required");
+  if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);
   w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {
-    w.line(`<${currencyInput} name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange}${attrs} />`);
+    w.open(`<${currencyInput}`);
+    for (const a of attrs) w.line(a);
+    w.close("/>");
   }, ")} />");
 }
 

@@ -149,7 +149,16 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
       <div className="metaobjects-field" key="feeCents">
         <label className="metaobjects-field-label" htmlFor={Subscriber.feeCents.name}>{Subscriber.feeCents.label}</label>
         <Controller name="feeCents" control={form.control} render={({ field: f }) => (
-          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="EUR" locale="de-DE" />
+          <CurrencyInput
+            id={f.name}
+            name={f.name}
+            value={f.value as number | null | undefined}
+            onChange={f.onChange}
+            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+            currency="EUR"
+            locale="de-DE"
+            className="metaobjects-field-input"
+          />
         )} />
         {form.formState.errors.feeCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">
@@ -633,7 +642,15 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
         error={form.formState.errors.feeCents !== undefined ? String(form.formState.errors.feeCents?.message ?? "") : undefined}
       >
         <Controller name="feeCents" control={form.control} render={({ field: f }) => (
-          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="EUR" locale="de-DE" />
+          <CurrencyInput
+            id={f.name}
+            name={f.name}
+            value={f.value as number | null | undefined}
+            onChange={f.onChange}
+            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+            currency="EUR"
+            locale="de-DE"
+          />
         )} />
       </ui.Field>
       <ui.FormSection key="address" legend="Address">

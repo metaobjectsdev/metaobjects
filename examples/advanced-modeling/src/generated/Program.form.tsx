@@ -104,7 +104,16 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       <div className="metaobjects-field" key="priceCents">
         <label className="metaobjects-field-label" htmlFor={Program.priceCents.name}>{Program.priceCents.label}</label>
         <Controller name="priceCents" control={form.control} render={({ field: f }) => (
-          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="USD" locale="en-US" />
+          <CurrencyInput
+            id={f.name}
+            name={f.name}
+            value={f.value as number | null | undefined}
+            onChange={f.onChange}
+            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+            currency="USD"
+            locale="en-US"
+            className="metaobjects-field-input"
+          />
         )} />
         {form.formState.errors.priceCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">

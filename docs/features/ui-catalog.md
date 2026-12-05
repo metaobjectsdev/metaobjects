@@ -86,7 +86,8 @@ and no `@default`) now renders in the form, editable on create and disabled on e
 create must supply it. An int, long, double, float or currency member of a nested value object
 now registers with `numberValueAs`, so it submits a number; a decimal member keeps its string.
 A top-level currency field now renders `<CurrencyInput>` through react-hook-form's
-`<Controller>`, so it submits integer minor units. With a map:
+`<Controller>`, so it submits integer minor units, and a blank amount is omitted on create and
+sent as `null` on edit. With a map:
 
 - the form renders every piece of its markup through the map, except an image field, which
   keeps `<ImageUpload>`, and a currency field, which keeps `<CurrencyInput>`, each inside the
