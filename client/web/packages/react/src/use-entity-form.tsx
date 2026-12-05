@@ -90,6 +90,20 @@ export type InputAccessor<TEntity> = {
   readonly [K in keyof TEntity as TEntity[K] extends EntityFieldMeta ? K : never]: BoundInputProps;
 };
 
+/**
+ * The `setValueAs` a number input registers with. The browser hands back a string and the
+ * schema expects a number. A blank input is "not provided": `undefined` on create, so the
+ * column's default applies, and `null` on edit, which clears it (the FR-035 PATCH tristate).
+ * A decimal is a text input and keeps its string.
+ */
+export function numberValueAs(isEdit: boolean): (value: unknown) => unknown {
+  return (value) => {
+    if (typeof value !== "string") return value;
+    if (value.trim() === "") return isEdit ? null : undefined;
+    return Number(value);
+  };
+}
+
 // ---------------------------------------------------------------------------
 // useEntityForm
 // ---------------------------------------------------------------------------
@@ -129,6 +143,7 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
   // Build `.input` once per render. RHF's register() is stable across renders
   // (its identity doesn't change unless the form instance does), so this is
   // safe to memo on the form object.
+  const isEdit = opts.defaultValues !== undefined;
   const input = useMemo(() => {
     const acc: Record<string, BoundInputProps> = {};
     for (const [key, value] of Object.entries(entity)) {
@@ -137,8 +152,11 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
       const field = value as EntityFieldMeta;
       // Cast rules: RegisterOptions is parameterized by the form's FieldValues
       // and Path; constants emit a structurally-compatible plain RegisterOptions.
+      const rules = field.htmlType === "number"
+        ? { ...field.rules, setValueAs: numberValueAs(isEdit) }
+        : (field.rules ?? {});
       // biome-ignore lint/suspicious/noExplicitAny: structural rules pass through to RHF
-      const registered = form.register(field.name as Path<T>, (field.rules ?? {}) as any);
+      const registered = form.register(field.name as Path<T>, rules as any);
       const props: BoundInputProps = { ...registered, "aria-label": field.label };
       if (field.htmlType !== undefined) props.type = field.htmlType;
       if (field.step !== undefined) props.step = field.step;
@@ -150,7 +168,7 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
     return acc as InputAccessor<TEntity>;
     // form is the only relevant dep; entity is a stable codegen-emitted constant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, entity]);
+  }, [form, entity, isEdit]);
 
   return Object.assign(form, { input });
 }

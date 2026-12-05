@@ -222,11 +222,14 @@ function renderNestedField(
       (htmlType !== undefined ? ` type=${str(htmlType)}` : "") +
       (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
       (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
+    const registerOpts = (w: TsWriter): string => numeric?.htmlType === "number"
+      ? `, { setValueAs: ${w.use("numberValueAs", "@metaobjectsdev/react")}(props.defaultValues !== undefined) }`
+      : "";
     if (ui !== undefined) {
       return {
         write: (w) =>
           w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}>`, () => {
-            w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)}${typeAttr} />`);
+            w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} aria-label=${str(label)}${typeAttr} />`);
           }, `</${ui}.Field>`),
         hooks: [],
       };
@@ -235,7 +238,7 @@ function renderNestedField(
       write: (w) =>
         w.block(`<div className="metaobjects-field" key=${str(path)}>`, () => {
           w.line(`<label className="metaobjects-field-label">${label}</label>`);
-          w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)})} />`);
+          w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} />`);
         }, "</div>"),
       hooks: [],
     };
@@ -362,11 +365,12 @@ function enumValues(field: MetaField): string[] {
  *     `useFieldArray` list, so what they submit is an object or an array.
  * A `@required` field is excluded too: blank there is a validation error the schema
  * already owns, and rewriting it would turn a caught error into a silent null. An
- * assigned key (`assignedKeys`) is required on create whatever its `@required` says.
+ * assigned key without `@required` stays in: a blank one is omitted on create, so the
+ * InsertSchema, which requires it, refuses it instead of saving an empty key.
  */
-function blankableOptionalFields(fields: readonly MetaField[], assignedKeys: Set<string>): string[] {
+function blankableOptionalFields(fields: readonly MetaField[]): string[] {
   return fields
-    .filter((f) => f.attr(FIELD_ATTR_REQUIRED) !== true && !assignedKeys.has(f.name))
+    .filter((f) => f.attr(FIELD_ATTR_REQUIRED) !== true)
     .filter((f) => f.subType !== FIELD_SUBTYPE_OBJECT && !f.resolvedIsArray())
     .filter((f) => {
       // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
@@ -457,7 +461,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   //
   // Emitted only when the entity actually has a blankable optional field, so an
   // all-required form is unchanged.
-  const blankFields = blankableOptionalFields(fields, assignedKeys);
+  const blankFields = blankableOptionalFields(fields);
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
 
   const isEdit = "props.defaultValues !== undefined";

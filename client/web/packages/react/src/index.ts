@@ -1,6 +1,7 @@
 // Public API surface for @metaobjectsdev/react.
 export {
   useEntityForm,
+  numberValueAs,
   type EntityFieldMeta,
   type EntityMeta,
   type BoundInputProps,

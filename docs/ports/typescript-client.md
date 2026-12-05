@@ -55,7 +55,7 @@ a roadmap item: eject the generator and retarget its emit (FR-040).
 | Package | Purpose | Key exports |
 |---|---|---|
 | `@metaobjectsdev/runtime-web` | Pure framework-agnostic browser core. Zero React, zero TanStack, zero Node-only deps. | `formatCurrency`, `parseCurrency`, `minorUnitsFor`, `buildFilterQs`, type `EntityFetcher`, type `GridConfig`, the UI catalog types (`UI_CATALOG_COMPONENTS`, `UiCatalogProps`) |
-| `@metaobjectsdev/react` | React-specific runtime (peer-deps on `react`, `react-hook-form`, `@hookform/resolvers`, `zod`). | `useEntityForm`, `<CurrencyInput>`, `defaultComponents`, types `EntityMeta`, `EntityFieldMeta`, `BoundInputProps`, `UiComponentMap` |
+| `@metaobjectsdev/react` | React-specific runtime (peer-deps on `react`, `react-hook-form`, `@hookform/resolvers`, `zod`). | `useEntityForm`, `numberValueAs`, `<CurrencyInput>`, `defaultComponents`, types `EntityMeta`, `EntityFieldMeta`, `BoundInputProps`, `UiComponentMap` |
 | `@metaobjectsdev/tanstack` | TanStack runtime (peer-deps on `@tanstack/react-query`, `@tanstack/react-table`). | `<EntityFetcherProvider>`, `useEntityPathFetcher`, `<EntityGrid>`, `<CellRendererProvider>`, `defaultCellRenderers`, `defaultDataGrid` |
 
 ## Codegen packages

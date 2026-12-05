@@ -224,7 +224,7 @@ describe("UI catalog v0 — component map", () => {
     }
   });
 
-  test("an entity with no declared key and no id field gets no screen", async () => {
+  test("only an entity with a declared single-field key gets a screen", async () => {
     const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify({
       "metadata.root": { package: "acme", children: [
         { "object.entity": { name: "Note", children: [
@@ -239,12 +239,21 @@ describe("UI catalog v0 — component map", () => {
           { "field.string": { name: "message" } },
           { "layout.dataGrid": { name: "default", "@columns": ["message"] } },
         ] } },
+        { "object.entity": { name: "Memo2", children: [
+          { "source.rdb": { "@table": "memos2" } },
+          { "field.long": { name: "id" } },
+          { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+          { "field.string": { name: "message" } },
+          { "layout.dataGrid": { name: "default", "@columns": ["message"] } },
+        ] } },
       ] },
     }))]);
     expect(errors).toEqual([]);
-    // The screen addresses a row by its key, else by `id`: Note has neither, Memo has `id`.
+    // The screen addresses a row by its declared key. Note has none; Memo has an `id` field
+    // but declares no key, so its row type does not type `id` as one; Memo2 declares it.
     expect(hasRecordAdminScreen(root.findObject("Note")!)).toBe(false);
-    expect(hasRecordAdminScreen(root.findObject("Memo")!)).toBe(true);
+    expect(hasRecordAdminScreen(root.findObject("Memo")!)).toBe(false);
+    expect(hasRecordAdminScreen(root.findObject("Memo2")!)).toBe(true);
   });
 
   test("a relative map is resolved from the output root at each file's depth", async () => {

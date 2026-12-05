@@ -37,7 +37,7 @@ async function formFor(
             children: [
               { "source.rdb": { "@table": "bookings" } },
               { "field.int": { name: "id" } },
-              { "identity.primary": { name: "id", "@fields": "id" } },
+              { "identity.primary": { name: "id", "@fields": "id", "@generation": "increment" } },
               ...entityChildren,
             ],
           },

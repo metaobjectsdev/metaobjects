@@ -2,7 +2,7 @@
 // Source metadata: Program (Program)
 // Extend in your own module (e.g. Program.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import { ImageUpload } from "@metaobjectsdev/react/image-upload";
 import type { ReactElement } from "react";
 import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
@@ -151,7 +151,7 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             </div>
             <div className="metaobjects-field" key="syllabus.${index}.orderIndex">
               <label className="metaobjects-field-label">Order Index</label>
-              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`)} />
+              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`, { setValueAs: numberValueAs(props.defaultValues !== undefined) })} />
             </div>
             <button type="button" className="metaobjects-field-array-remove" onClick={() => syllabusArray.remove(index)}>
               Remove

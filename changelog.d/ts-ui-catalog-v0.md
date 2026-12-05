@@ -23,3 +23,10 @@
   plus optional `type`, `step`, `inputMode` and `placeholder`, so a catalog `TextInput` accepts
   the spread. Spreading `form.input.<field>` is unaffected. Code that builds a
   `BoundInputProps` value by hand, such as a test stub, must now supply the required members.
+- **`useEntityForm` submits number inputs as numbers.** A field whose constant has
+  `htmlType: "number"` (`field.int`, `field.long`, `field.double`, `field.float`,
+  `field.currency`, including an assigned key) used to submit the input's string, which the
+  generated `z.number()` schema refused. It now registers with `setValueAs`: a typed value
+  becomes a number, and a blank one becomes `undefined` on create and `null` on edit. A
+  `field.decimal` is a text input and keeps its string. The new `numberValueAs` export does
+  the same for a nested value-object member, which the generated form registers directly.

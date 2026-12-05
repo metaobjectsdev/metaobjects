@@ -6,7 +6,7 @@ exports[`UI catalog v0 — component map golden: no map 1`] = `
 // Source metadata: Subscriber (Subscriber)
 // Extend in your own module (e.g. Subscriber.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import { type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
@@ -159,7 +159,7 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
             </div>
             <div className="metaobjects-field" key="labels.\${index}.weight">
               <label className="metaobjects-field-label">Weight</label>
-              <input className="metaobjects-field-input" type="number" {...form.register(\`labels.\${index}.weight\`)} />
+              <input className="metaobjects-field-input" type="number" {...form.register(\`labels.\${index}.weight\`, { setValueAs: numberValueAs(props.defaultValues !== undefined) })} />
             </div>
             <button type="button" className="metaobjects-field-array-remove" onClick={() => labelsArray.remove(index)}>
               Remove
@@ -207,7 +207,7 @@ exports[`UI catalog v0 — component map golden: no map 3`] = `
 
 import { defaultComponents } from "@metaobjectsdev/react";
 import { defaultDataGrid } from "@metaobjectsdev/tanstack";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import type { SubscriberInsert, Subscriber as SubscriberRow, SubscriberUpdate } from "./Subscriber";
 import { subscriberDefaultColumns, subscriberDefaultGrid } from "./Subscriber.columns";
 import { SubscriberForm } from "./Subscriber.form";
@@ -232,11 +232,16 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
   const update = useUpdateSubscriber();
   const [editing, setEditing] = useState<SubscriberRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const panelId = useRef(0);
   const close = (): void => {
+    panelId.current += 1;
     create.reset();
     update.reset();
     setEditing(null);
     setCreating(false);
+  };
+  const closeIfStillOpen = (opened: number) => (): void => {
+    if (panelId.current === opened) close();
   };
   const startCreate = (): void => {
     close();
@@ -254,7 +259,7 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New subscriber" onClose={close} error={create.error?.message}>
-          <SubscriberForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(close, () => undefined)} />
+          <SubscriberForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
@@ -263,7 +268,7 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
             key={String(editing.id)}
             defaultValues={editing}
             submitLabel="Save"
-            onSubmit={(values) => update.mutateAsync({ id: editing.id, input: values as SubscriberUpdate }).then(close, () => undefined)}
+            onSubmit={(values) => update.mutateAsync({ id: editing.id, input: values as SubscriberUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
           />
         </ui.Panel>
       )}
@@ -282,7 +287,30 @@ exports[`UI catalog v0 — component map golden: no map 4`] = `
 import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
+import { z } from "zod";
 import { Plan, PlanInsertSchema, type Plan as PlanRow, PlanUpdateSchema } from "./Plan";
+
+const BLANK_OPTIONAL_FIELDS = ["code"] as const;
+
+/**
+ * Normalize blank optional inputs on the way out of the form (#223).
+ * On create a blank field is OMITTED (the column defaults); on edit it is sent as
+ * explicit \`null\` (present-null clears, per the FR-035 PATCH tristate).
+ */
+function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...values };
+  for (const key of BLANK_OPTIONAL_FIELDS) {
+    if (out[key] !== "") {
+      continue;
+    }
+    if (isEdit) {
+      out[key] = null;
+    } else {
+      delete out[key];
+    }
+  }
+  return out;
+}
 
 export interface PlanFormProps {
   onSubmit: SubmitHandler<Partial<PlanRow>>;
@@ -304,14 +332,22 @@ export interface PlanFormProps {
 export function PlanForm(props: PlanFormProps): ReactElement {
   const form = useEntityForm(
     Plan,
-    props.defaultValues !== undefined ? PlanUpdateSchema : PlanInsertSchema,
+    z.preprocess(
+      (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
+      props.defaultValues !== undefined ? PlanUpdateSchema : PlanInsertSchema,
+    ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );
   return (
     <form
       className={props.className ?? "metaobjects-form"}
       data-entity={Plan.$entity}
-      onSubmit={form.handleSubmit(props.onSubmit as never)}
+      onSubmit={form.handleSubmit(
+        ((values: Record<string, unknown>, event?: unknown) => props.onSubmit(
+          normalizeBlankOptionals(values, props.defaultValues !== undefined) as never,
+          event as never,
+        )) as never,
+      )}
     >
       <div className="metaobjects-field" key="code">
         <label className="metaobjects-field-label" htmlFor={Plan.code.name}>{Plan.code.label}</label>
@@ -349,7 +385,7 @@ exports[`UI catalog v0 — component map golden: no map 5`] = `
 
 import { defaultComponents } from "@metaobjectsdev/react";
 import { defaultDataGrid } from "@metaobjectsdev/tanstack";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import type { PlanInsert, Plan as PlanRow, PlanUpdate } from "./Plan";
 import { planDefaultColumns, planDefaultGrid } from "./Plan.columns";
 import { PlanForm } from "./Plan.form";
@@ -374,11 +410,16 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
   const update = useUpdatePlan();
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const panelId = useRef(0);
   const close = (): void => {
+    panelId.current += 1;
     create.reset();
     update.reset();
     setEditing(null);
     setCreating(false);
+  };
+  const closeIfStillOpen = (opened: number) => (): void => {
+    if (panelId.current === opened) close();
   };
   const startCreate = (): void => {
     close();
@@ -396,7 +437,7 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={planDefaultColumns} grid={planDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New plan" onClose={close} error={create.error?.message}>
-          <PlanForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(close, () => undefined)} />
+          <PlanForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
@@ -405,7 +446,7 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
             key={String(editing.code)}
             defaultValues={editing}
             submitLabel="Save"
-            onSubmit={(values) => update.mutateAsync({ id: editing.code, input: values as PlanUpdate }).then(close, () => undefined)}
+            onSubmit={(values) => update.mutateAsync({ id: editing.code, input: values as PlanUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
           />
         </ui.Panel>
       )}
@@ -421,7 +462,7 @@ exports[`UI catalog v0 — component map golden: with a map 1`] = `
 // Source metadata: Subscriber (Subscriber)
 // Extend in your own module (e.g. Subscriber.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import { type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
@@ -562,7 +603,7 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
               <ui.TextInput {...form.register(\`labels.\${index}.text\`)} aria-label="Text" />
             </ui.Field>
             <ui.Field key="labels.\${index}.weight" name={\`labels.\${index}.weight\`} label="Weight">
-              <ui.TextInput {...form.register(\`labels.\${index}.weight\`)} aria-label="Weight" type="number" />
+              <ui.TextInput {...form.register(\`labels.\${index}.weight\`, { setValueAs: numberValueAs(props.defaultValues !== undefined) })} aria-label="Weight" type="number" />
             </ui.Field>
           </ui.FormSection>
         ))}
@@ -610,7 +651,7 @@ exports[`UI catalog v0 — component map golden: with a map 3`] = `
 // @generated by @metaobjectsdev/codegen-ts-tanstack — hand edits are kept by a three-way merge on regeneration; meta verify --codegen checks only the generated parts.
 // Source metadata: Subscriber (Subscriber)
 
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import type { SubscriberInsert, Subscriber as SubscriberRow, SubscriberUpdate } from "./Subscriber";
 import { subscriberDefaultColumns, subscriberDefaultGrid } from "./Subscriber.columns";
 import { SubscriberForm } from "./Subscriber.form";
@@ -634,11 +675,16 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
   const update = useUpdateSubscriber();
   const [editing, setEditing] = useState<SubscriberRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const panelId = useRef(0);
   const close = (): void => {
+    panelId.current += 1;
     create.reset();
     update.reset();
     setEditing(null);
     setCreating(false);
+  };
+  const closeIfStillOpen = (opened: number) => (): void => {
+    if (panelId.current === opened) close();
   };
   const startCreate = (): void => {
     close();
@@ -656,7 +702,7 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New subscriber" onClose={close} error={create.error?.message}>
-          <SubscriberForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(close, () => undefined)} />
+          <SubscriberForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
@@ -665,7 +711,7 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
             key={String(editing.id)}
             defaultValues={editing}
             submitLabel="Save"
-            onSubmit={(values) => update.mutateAsync({ id: editing.id, input: values as SubscriberUpdate }).then(close, () => undefined)}
+            onSubmit={(values) => update.mutateAsync({ id: editing.id, input: values as SubscriberUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
           />
         </ui.Panel>
       )}
@@ -684,8 +730,31 @@ exports[`UI catalog v0 — component map golden: with a map 4`] = `
 import { useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
 import type { SubmitHandler } from "react-hook-form";
+import { z } from "zod";
 import { Plan, PlanInsertSchema, type Plan as PlanRow, PlanUpdateSchema } from "./Plan";
 import { components as ui } from "./ui/component-map";
+
+const BLANK_OPTIONAL_FIELDS = ["code"] as const;
+
+/**
+ * Normalize blank optional inputs on the way out of the form (#223).
+ * On create a blank field is OMITTED (the column defaults); on edit it is sent as
+ * explicit \`null\` (present-null clears, per the FR-035 PATCH tristate).
+ */
+function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...values };
+  for (const key of BLANK_OPTIONAL_FIELDS) {
+    if (out[key] !== "") {
+      continue;
+    }
+    if (isEdit) {
+      out[key] = null;
+    } else {
+      delete out[key];
+    }
+  }
+  return out;
+}
 
 export interface PlanFormProps {
   onSubmit: SubmitHandler<Partial<PlanRow>>;
@@ -707,14 +776,22 @@ export interface PlanFormProps {
 export function PlanForm(props: PlanFormProps): ReactElement {
   const form = useEntityForm(
     Plan,
-    props.defaultValues !== undefined ? PlanUpdateSchema : PlanInsertSchema,
+    z.preprocess(
+      (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
+      props.defaultValues !== undefined ? PlanUpdateSchema : PlanInsertSchema,
+    ),
     props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
   );
   return (
     <ui.Form
       entity={Plan.$entity}
       className={props.className}
-      onSubmit={form.handleSubmit(props.onSubmit as never)}
+      onSubmit={form.handleSubmit(
+        ((values: Record<string, unknown>, event?: unknown) => props.onSubmit(
+          normalizeBlankOptionals(values, props.defaultValues !== undefined) as never,
+          event as never,
+        )) as never,
+      )}
     >
       <ui.Field
         key="code"
@@ -750,7 +827,7 @@ exports[`UI catalog v0 — component map golden: with a map 5`] = `
 // @generated by @metaobjectsdev/codegen-ts-tanstack — hand edits are kept by a three-way merge on regeneration; meta verify --codegen checks only the generated parts.
 // Source metadata: Plan (Plan)
 
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import type { PlanInsert, Plan as PlanRow, PlanUpdate } from "./Plan";
 import { planDefaultColumns, planDefaultGrid } from "./Plan.columns";
 import { PlanForm } from "./Plan.form";
@@ -774,11 +851,16 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
   const update = useUpdatePlan();
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const panelId = useRef(0);
   const close = (): void => {
+    panelId.current += 1;
     create.reset();
     update.reset();
     setEditing(null);
     setCreating(false);
+  };
+  const closeIfStillOpen = (opened: number) => (): void => {
+    if (panelId.current === opened) close();
   };
   const startCreate = (): void => {
     close();
@@ -796,7 +878,7 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={planDefaultColumns} grid={planDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New plan" onClose={close} error={create.error?.message}>
-          <PlanForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(close, () => undefined)} />
+          <PlanForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
@@ -805,7 +887,7 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
             key={String(editing.code)}
             defaultValues={editing}
             submitLabel="Save"
-            onSubmit={(values) => update.mutateAsync({ id: editing.code, input: values as PlanUpdate }).then(close, () => undefined)}
+            onSubmit={(values) => update.mutateAsync({ id: editing.code, input: values as PlanUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
           />
         </ui.Panel>
       )}

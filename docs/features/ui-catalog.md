@@ -101,12 +101,13 @@ list, create and edit screen, derived entirely from metadata the other generator
 - **New** opens the generated form in a `Panel` and saves with `useCreate<Entity>()`.
 - Clicking a row opens the same form, filled with that row, and saves with
   `useUpdate<Entity>()`. A key the caller assigns is entered on create and locked on edit.
-- The form's submit button stays disabled while a save is in flight.
+- The form's submit button stays disabled while a save is in flight. A save that finishes
+  after you closed its panel or opened another one leaves the open panel alone.
 - The mutation hooks invalidate the entity's queries, so the grid refreshes after a save. A
   failed save shows the server's message in the panel.
 
 It emits for an entity that gets a generated form, declares a `layout.dataGrid`, and has a
-single-field key (its declared key, or an `id` field when it declares none). It skips TPH subtypes: their rows live in the base's polymorphic grid. It
+declared single-field primary key. An entity that declares no key gets no screen. It skips TPH subtypes: their rows live in the base's polymorphic grid. It
 imports the files of `formFile()`, `tanstackGrid()`, `tanstackGridHook()` and `tanstackQuery()`
 from the same target, so wire those beside it.
 

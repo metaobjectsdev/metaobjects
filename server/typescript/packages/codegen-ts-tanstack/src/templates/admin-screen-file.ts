@@ -103,6 +103,7 @@ export function writeAdminScreenFile(
   const useCreate = w.use(`useCreate${entityName}`, sibling("hooks"));
   const useUpdate = w.use(`useUpdate${entityName}`, sibling("hooks"));
   const useState = w.use("useState", "react");
+  const useRef = w.use("useRef", "react");
   const reactElement = w.useType("ReactElement", "react");
 
   let ui: string;
@@ -134,11 +135,16 @@ export function writeAdminScreenFile(
     w.line(`const update = ${useUpdate}();`);
     w.line(`const [editing, setEditing] = ${useState}<${row} | null>(null);`);
     w.line(`const [creating, setCreating] = ${useState}(false);`);
+    w.line(`const panelId = ${useRef}(0);`);
     w.block("const close = (): void => {", () => {
+      w.line("panelId.current += 1;");
       w.line("create.reset();");
       w.line("update.reset();");
       w.line("setEditing(null);");
       w.line("setCreating(false);");
+    }, "};");
+    w.block("const closeIfStillOpen = (opened: number) => (): void => {", () => {
+      w.line("if (panelId.current === opened) close();");
     }, "};");
     w.block("const startCreate = (): void => {", () => {
       w.line("close();");
@@ -156,7 +162,7 @@ export function writeAdminScreenFile(
       w.line(`<${ui}.DataGrid {...grid} columns={${columns}} grid={${gridConfig}} onRowClick={startEdit} />`);
       w.block("{creating && (", () => {
         w.block(`<${ui}.Panel title=${str(`New ${lcSingular}`)} onClose={close} error={create.error?.message}>`, () => {
-          w.line(`<${form} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as ${insert}).then(close, () => undefined)} />`);
+          w.line(`<${form} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as ${insert}).then(closeIfStillOpen(panelId.current), () => undefined)} />`);
         }, `</${ui}.Panel>`);
       }, ")}");
       w.block("{editing !== null && (", () => {
@@ -165,7 +171,7 @@ export function writeAdminScreenFile(
           w.line(`key={String(editing.${pk})}`);
           w.line("defaultValues={editing}");
           w.line(`submitLabel="Save"`);
-          w.line(`onSubmit={(values) => update.mutateAsync({ id: editing.${pk}, input: values as ${update} }).then(close, () => undefined)}`);
+          w.line(`onSubmit={(values) => update.mutateAsync({ id: editing.${pk}, input: values as ${update} }).then(closeIfStillOpen(panelId.current), () => undefined)}`);
           w.close("/>");
         }, `</${ui}.Panel>`);
       }, ")}");

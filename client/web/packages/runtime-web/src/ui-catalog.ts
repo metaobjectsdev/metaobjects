@@ -153,7 +153,7 @@ export interface UiRadioGroupProps<E = unknown, R = unknown> extends UiControlBi
 /** A button. A form's submit is `type: "submit"`, `variant: "primary"`. */
 export interface UiButtonProps<N = unknown> {
   type?: "button" | "submit" | undefined;
-  variant?: "primary" | "secondary" | "danger" | undefined;
+  variant?: "primary" | "secondary" | undefined;
   disabled?: boolean | undefined;
   onClick?(): unknown;
   children?: N;
@@ -211,7 +211,6 @@ export interface UiDataGridProps<Row = object, C = unknown, N = unknown> {
   onSearchChange?(value: string): unknown;
   isLoading?: boolean | undefined;
   error?: Error | null | undefined;
-  emptyState?: N;
   onRowClick?(row: Row): unknown;
 }
 
