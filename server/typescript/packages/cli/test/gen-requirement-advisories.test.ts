@@ -131,3 +131,78 @@ describe("meta gen requirement advisories", () => {
     }
   }, TIMEOUT_MS);
 });
+
+async function verifyJson(dir: string): Promise<{ exit: number; out: string; err: string }> {
+  const outLines: string[] = [];
+  const errLines: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origWrite = process.stdout.write.bind(process.stdout);
+  console.log = (...a: unknown[]) => { outLines.push(a.map(String).join(" ")); };
+  console.error = (...a: unknown[]) => { errLines.push(a.map(String).join(" ")); };
+  process.stdout.write = ((chunk: string | Uint8Array) => { outLines.push(String(chunk)); return true; }) as typeof process.stdout.write;
+  try {
+    const exit = await run(["verify", "--cwd", dir, "--format", "json"]);
+    return { exit, out: outLines.join("\n"), err: errLines.join("\n") };
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+    process.stdout.write = origWrite;
+  }
+}
+
+// `meta verify` is where a run is read for its verdict, so it repeats `meta gen`'s advisory and
+// does not call the run "nothing advisory to answer" while the advisory stands.
+describe("meta verify repeats the requirement-tests advisory", () => {
+  test("requirements and no requirement-tests generator → the advisory, not 'nothing advisory'", async () => {
+    const dir = project({ requirements: true, generators: `["entity"]` });
+    try {
+      expect((await gen(dir)).exit).toBe(0);
+      const { exit, out, err } = await verifyJson(dir);
+      expect(exit).toBe(0);
+      expect(err).toContain("no generator writes their tests");
+      expect(out).toContain("no generator writes their tests");
+      expect(out).not.toContain("nothing advisory to answer");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, TIMEOUT_MS);
+
+  test("silent once requirement-tests is wired", async () => {
+    const dir = project({ requirements: true, generators: `["entity", "requirement-tests"]` });
+    try {
+      expect((await gen(dir)).exit).toBe(0);
+      const { out, err } = await verifyJson(dir);
+      expect(err).not.toContain("no generator writes their tests");
+      expect(out).not.toContain("no generator writes their tests");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, TIMEOUT_MS);
+});
+
+// `meta init` scaffolds an empty requirement ledger. Requirements stay opt-in: until the project
+// declares one, `meta verify` raises no requirement advisory and still reads "nothing advisory".
+describe("meta init's empty requirement ledger", () => {
+  test("init, one entity, verify → no requirement advisory and nothing advisory to answer", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mo-init-ledger-"));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "app", type: "module", private: true }));
+    const origLog = console.log;
+    const origErr = console.error;
+    console.log = () => {};
+    console.error = () => {};
+    try {
+      expect(await run(["init", "--quiet", "--cwd", dir])).toBe(0);
+    } finally {
+      console.log = origLog;
+      console.error = origErr;
+    }
+    try {
+      writeFileSync(join(dir, "metaobjects", "meta.shop.json"), ENTITY_JSON);
+      const { exit, out, err } = await verifyJson(dir);
+      const all = `${out}\n${err}`;
+      expect(exit).toBe(0);
+      expect(all).not.toContain("WARN_REQUIREMENT_OBJECT_UNCLAIMED");
+      expect(all).not.toContain("no requirement claims");
+      expect(all).not.toContain("no generator writes their tests");
+      expect(all).not.toContain("with no @disposition");
+      expect(out).toContain("nothing advisory to answer");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, TIMEOUT_MS);
+});

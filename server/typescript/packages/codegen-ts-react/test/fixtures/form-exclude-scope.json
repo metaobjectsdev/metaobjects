@@ -1,0 +1,46 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Person",
+          "children": [
+            { "source.rdb": { "@table": "people" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+            { "field.string": { "name": "displayName", "@required": true } },
+            { "field.long": { "name": "unitId", "@required": true, "@formExclude": true } },
+            { "field.string": { "name": "note", "@formExclude": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            { "source.rdb": { "@table": "accounts" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+            { "field.string": { "name": "email", "@required": true } },
+            { "field.string": { "name": "passwordHash", "@required": true, "children": [{ "view.password": {} }] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Booking",
+          "children": [
+            { "source.rdb": { "@table": "bookings" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+            { "field.long": { "name": "unitId", "@required": true, "@formExclude": true } },
+            { "field.date": { "name": "startsOn", "@required": true } },
+            { "field.date": { "name": "endsOn", "@required": true } },
+            { "validator.comparison": { "name": "window", "@left": "startsOn", "@op": "lte", "@right": "endsOn" } }
+          ]
+        }
+      }
+    ]
+  }
+}

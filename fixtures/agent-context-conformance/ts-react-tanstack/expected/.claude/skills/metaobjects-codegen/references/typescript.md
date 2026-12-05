@@ -179,7 +179,11 @@ you write its assertion (the three-way merge keeps it), a `planned` or `retired`
 skipped stub. Options: `filter` (a predicate over `subType`, `level`, `status`, `path`,
 `package`, `implementedByTypes` that REPLACES the default of functional L4/L5), `grain`
 (`"concern"`, the default, or `"member"`; anything else is refused), `warnUncovered`,
-`renderers` / `resolveRenderer`. `meta eject requirement-tests` copies the generator and
+`renderers` / `resolveRenderer`, and `framework` (`"bun"`, `"vitest"` or `"jest"`; absent, it
+is read from `package.json`: vitest, else jest, else bun). The stubs land in
+`<outDir>/requirements/`, so the test runner's include pattern must cover that folder, or
+point `target` at a directory it reads; a stub the runner never collects proves nothing.
+`meta eject requirement-tests` copies the generator and
 its default stub renderer into `codegen/generators/requirement-tests.ts`; the requirement
 walk, each test's identity and the claim digest are engine and stay in the package. The requirement
 checks in `meta verify` are core and are not ejectable.

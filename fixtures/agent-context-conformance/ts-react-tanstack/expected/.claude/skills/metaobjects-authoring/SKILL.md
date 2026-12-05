@@ -11,11 +11,12 @@ emits code in each language from it, and the drift gates check everything agains
 ## Essentials
 
 - **Declare it; do not hand-write it.** Persistence, data access, validation, APIs and UI
-  scaffolding are derived from metadata. When you reach for a hand-written query, route,
-  validator, relationship or aggregate, that is usually metadata nobody has declared yet:
-  look for the construct first (`meta types <term>`). Declare it when the cost test favours
-  it: smaller declared than hand-written, more than one instance, or drift protection a
-  hand-write cannot give. A one-off with none of these can stay hand-written.
+  scaffolding are derived from metadata. A hand-written query, route, validator, relationship
+  or aggregate is usually metadata nobody has declared yet: look for the construct first
+  (`meta types <term>`); a status lifecycle or a named action is a business rule
+  (`references/business-rules.md`). Declare it when the cost test favours it: smaller declared
+  than hand-written, more than one instance, or drift protection a hand-write cannot give.
+  A one-off with none of these can stay hand-written.
 - **Adoption reverses the direction.** When working code or a populated schema already
   exists, it is the specification and the metadata reproduces it: its names, types and
   nullability. Read `references/adopting-existing-code.md` before modeling anything.
@@ -26,8 +27,7 @@ emits code in each language from it, and the drift gates check everything agains
   shaped by `references/semantic-modelling.md` (what a thing is, never a product or a step).
 - **Choose a field's shape by what the value is, not how it is stored**: a UUID is
   `field.uuid`, money is `field.currency`, a list is `isArray: true`, and a JSON column takes
-  the type its writer already declares. The canonical-form table below covers the common
-  cases.
+  the type its writer already declares. The canonical-form table below covers common cases.
 - **A relationship's subtype sets the default delete action, and the FK-owning (child) side
   governs.** Modeling every link as `composition` arms cascades nobody asked for.
 - **In YAML, quote any scalar that looks like a boolean, number, date or null.**
@@ -479,6 +479,7 @@ with no reason to exist becomes visible. Reach for them when the project needs t
 - **"What have we committed to build and not built yet?"** `@status: planned`: the one status
   where a dangling `@implementedBy` is correct. It never counts toward object coverage.
 - **"Which ticket covers this?"** `@trackedBy`.
+- **"Is this behaviour built?"** Point the claim at its transition or operation, not its table.
 
 Every requirement must be violable: if you cannot say what breaking it looks like, it is a
 description, not a requirement.

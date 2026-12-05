@@ -85,8 +85,9 @@ a released version counts these as generators the project writes, from the examp
 `docs/recipes/write-your-own-generator.md`.
 
 **Contract-only cannot** bind a shape to a queue, topic or transport as declared vocabulary
-(the declared-API vocabulary is experimental, its only protocol binding is `binding.rest`, and a
-messaging binding is reserved); a generator can still emit per-transport code from the shapes.
+(the declared-API vocabulary is experimental, and only `binding.rest` generates anything:
+`binding.messaging` and `binding.file` load and verify but generate nothing); a generator can still
+emit per-transport code from the shapes.
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
   routes*, gated by `fixtures/api-contract-conformance/`). Check it in the wedge.
@@ -141,6 +142,19 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
   a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools
   is not shipped.
-- **Not shipped, never promise**: the `api.*`/`operation.*`/`binding.*` declared-API surface,
-  which is registered but experimental (ADR-0066) and generates nothing yet; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums
+- **Business rules** (ADR-0066, experimental vocabulary): a lifecycle is a `transition.action`
+  on a status enum, a named action an `operation.command`, a named read an `operation.query`,
+  and each carries a permission point. The vocabulary loads and `verify` checks it in all five
+  ports. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
+  Fastify or `service-routes-hono` transport; `meta init --with-services` wires them) generates
+  each package's lifecycles, commands, queries and permission points: a command per transition
+  that no declared command claims, a shell per declared command and query whose body you write, and at run time the
+  permission check, the state check and the guarded update. Rust's `service` generator covers the same
+  ground; the other ports' services are not shipped. On Cloudflare D1
+  (`serviceFile({ interactiveTransactions: false })`) a declared command is refused
+  (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails; a package with no declared command still
+  generates its transitions and queries.
+- **Not shipped, never promise**: the eventing and batch APIs (`api.eventing`/`api.batch`,
+  `operation.event`/`export`/`import`, `binding.messaging`/`file`), which load and verify but
+  generate nothing; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums
   and int-backed enums.

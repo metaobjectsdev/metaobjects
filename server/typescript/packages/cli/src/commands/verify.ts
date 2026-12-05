@@ -44,7 +44,9 @@ import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
-import { modelHashTree } from "@metaobjectsdev/codegen-ts";
+import { declaredGeneratorNames, modelHashTree, walkRequirements } from "@metaobjectsdev/codegen-ts";
+import { composeCatalog } from "../lib/catalog.js";
+import { requirementTestsAdvice } from "../lib/requirement-tests-advice.js";
 import { hasLegacyDocsBlock, legacyDocsConfigMessage, REMOVED_VERIFY_DOCS } from "../lib/docs-removed.js";
 import { buildAgentSchemaInput } from "../lib/agent-schema.js";
 import { sourceRootsOf } from "./gen.js";
@@ -483,6 +485,8 @@ export async function verifyCommand(
   // then omits the block rather than reporting zeroes that would read as an empty
   // ledger instead of no ledger.
   let requirementCounts: RequirementCounts | undefined;
+  // The "requirements and no tests" advisory, when it applies (see the requirement gate).
+  let testsAdvice: string | undefined;
   // One row per requirement: its claim digest, each link as resolved, and the codes
   // reported against its path. Undefined exactly when `requirementCounts` is — same
   // opt-in-by-declaration rule.
@@ -603,6 +607,7 @@ export async function verifyCommand(
         requirements: requirementSection,
         requirementCounts,
         requirementLedger,
+        ...(testsAdvice !== undefined ? { requirementTestsAdvice: testsAdvice } : {}),
         antiPatterns: antiPatternSection,
         overlays: overlaySection,
         names: nameSection,
@@ -898,6 +903,16 @@ export async function verifyCommand(
       // over what actually loaded, so a reader needs the denominator's provenance to
       // notice a spine that covers half an estate.
       requirementCounts = requirementCountsOf(s, collection.files.length);
+    }
+    // `meta gen`'s advisory, repeated where a run is read for its verdict: requirements and
+    // no generator writing their tests is a ledger nothing checks. Counted and named as `meta
+    // gen` does (the requirement walk, the declared generator names), so the two commands
+    // agree; only a TypeScript project's config declares generators here. Never the exit code.
+    if (forgeConfig !== undefined) {
+      let declared: string[] = [];
+      try { declared = declaredGeneratorNames(forgeConfig, composeCatalog()); } catch { /* the codegen gate reports it */ }
+      testsAdvice = requirementTestsAdvice(declared, walkRequirements(root, collection.inLedger).length);
+      if (testsAdvice !== undefined) log.warn(`meta verify — requirements: ${testsAdvice}`);
     }
 
     const errors = diags.filter((d) => d.severity === "error");
@@ -2480,6 +2495,8 @@ function buildVerifyPayload(input: {
   requirements: AdvisorySection<RequirementDiagnosticRow>;
   requirementCounts: RequirementCounts | undefined;
   requirementLedger?: RequirementLedgerRow[] | undefined;
+  /** `meta gen`'s "requirements and no tests" advisory, when it stands. */
+  requirementTestsAdvice?: string;
   antiPatterns: AdvisorySection<AdvisoryFindingRow>;
   overlays: AdvisorySection<AdvisoryDiagnosticRow>;
   names: AdvisorySection<AdvisoryDiagnosticRow>;
@@ -2579,8 +2596,10 @@ function buildVerifyPayload(input: {
       `${rulesTotal} business-rules finding(s) — see rules.rows[]; each names a lifecycle state or transition nothing can reach, a lifecycle that cannot move, or a permission name the model derived instead of declaring`,
     );
   }
+  if (input.requirementTestsAdvice !== undefined) help.push(input.requirementTestsAdvice);
   if (
     failed.length === 0 &&
+    input.requirementTestsAdvice === undefined &&
     rulesTotal === 0 &&
     input.antiPatterns.total === 0 &&
     input.requirements.total === 0 &&

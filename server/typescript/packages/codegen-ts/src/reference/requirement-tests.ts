@@ -6,9 +6,11 @@
 // shebang is `#!/usr/bin/env node` — so it runs under NODE even in a Bun project. Do not
 // reach for `Bun.*` globals here; they are undefined and take the whole run down with
 // `Bun is not defined`. Use `node:` builtins instead.
-// targets:       bun:test. Each emitted stub imports `test` and `expect` from "bun:test"
-//                and nothing from MetaObjects. For vitest, jest or node:test, change the
-//                import line and the failing call in `renderRequirementTest` below.
+// targets:       the project's test runner: bun:test, vitest or jest, read from its
+//                package.json (vitest, else jest, else bun) or set with `framework`. Each
+//                emitted stub imports from that runner and nothing from MetaObjects. For
+//                node:test or another runner, change `TEST_IMPORT` and the failing call in
+//                `renderRequirementTest` below.
 // use-when:      the model declares `requirement.*` nodes and you want one test stub per
 //                requirement the model claims. A live or partial requirement gets a stub
 //                that FAILS until someone writes its assertion; a planned or retired one
@@ -17,6 +19,10 @@
 //                filter keeps, one per distinct `type.subType` it claims, and
 //                <target>/requirements/<path>.test.ts when it claims nothing. Under
 //                `grain: "member"` there is one stub per claimed reference instead.
+//                <target> is this generator's output directory (`outDir`, or its
+//                `target`'s): the test runner's include pattern must cover that folder,
+//                or the stubs never run. Point `target` or `path` at the test folder
+//                when the runner looks only there.
 // customize:     the stub text (`renderRequirementTest`, below, is the default renderer),
 //                which requirements get a stub (`filter`), one stub per concern or one per
 //                reference (`grain`), and where stubs land (`path`, together with `owns`).
@@ -39,8 +45,10 @@
 import {
   GENERATED_HEADER,
   NO_CONCERN,
+  assertRequirementTestFramework,
   assertRequirementTestGrain,
   defaultRequirementTestFilter,
+  detectRequirementTestFramework,
   requirementTestIdentity,
   requirementTestUnits,
   walkRequirements,
@@ -48,6 +56,7 @@ import {
   type GenContext,
   type Generator,
   type RequirementTestArgs,
+  type RequirementTestFramework,
   type RequirementTestGrain,
   type RequirementTestRenderer,
   type RequirementView,
@@ -139,6 +148,16 @@ function writeGap(w: TsWriter, a: RequirementTestArgs): void {
   docBlock(w, `Known gap: ${decided}${refs}`);
 }
 
+/**
+ * The import line per test runner. Bun and vitest share `test.skip` and `expect.unreachable`;
+ * jest's stub throws instead, so it imports only `test`.
+ */
+const TEST_IMPORT: Readonly<Record<RequirementTestFramework, string>> = {
+  bun: 'import { test, expect } from "bun:test";',
+  vitest: 'import { test, expect } from "vitest";',
+  jest: 'import { test } from "@jest/globals";',
+};
+
 export function renderRequirementTest(a: RequirementTestArgs): string {
   const skipped = a.view.status !== undefined && SKIPPED_STATUSES.has(a.view.status);
   const runner = skipped ? "test.skip" : "test";
@@ -162,7 +181,7 @@ export function renderRequirementTest(a: RequirementTestArgs): string {
   w.line("// file's snapshot body, REFUSED (run exits 1, body kept) where it does not. Those");
   w.line("// bodies are gitignored, so a fresh clone or CI is always the second case — see");
   w.line("// docs/features/own-your-codegen.md for the recovery.");
-  w.line('import { test, expect } from "bun:test";');
+  w.line(TEST_IMPORT[a.framework ?? "bun"]);
   w.blank();
   w.line("/**");
   docBlock(w, a.statement);
@@ -184,7 +203,8 @@ export function renderRequirementTest(a: RequirementTestArgs): string {
     // inverting the one guardrail 0.24.2 restored `retired` for. The repo's own harness
     // generator already branches here; the shipped renderer now does too.
     if (!skipped) {
-      w.block("expect.unreachable(", () => {
+      // Jest has no `expect.unreachable`; a thrown error fails the test the same way.
+      w.block(a.framework === "jest" ? "throw new Error(" : "expect.unreachable(", () => {
         w.line(`"unimplemented requirement stub: ${testName} — " +`);
         w.line(`"replace this with an assertion that fails when: ${forStringLiteral(a.counterexample)}",`);
       }, ");");
@@ -222,8 +242,15 @@ export interface RequirementTestsOpts {
    *  concern, or under `grain: "member"` the reference exactly as authored — which
    *  may hold `::`, so mangle it before it reaches a filename. */
   path?: (view: RequirementView, concern: string) => string;
-  /** Named output target (registry key). */
+  /** Named output target (registry key). The stubs land in its output directory, under
+   *  `requirements/`: the test runner's include pattern must cover that folder. */
   target?: string;
+  /**
+   * The test runner the default renderer writes for: `"bun"`, `"vitest"` or `"jest"`.
+   * Absent, it is read from the project's `package.json`: vitest when the project depends
+   * on it, else jest, else bun.
+   */
+  framework?: RequirementTestFramework;
   /** Name requirements no filter covered. Default true; never fails the build. */
   warnUncovered?: boolean;
   /**
@@ -288,6 +315,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
   // Refused here, when the generator is built, rather than on the first requirement:
   // an unknown grain is a mistake in the config whatever the model holds.
   assertRequirementTestGrain(grain);
+  if (opts.framework !== undefined) assertRequirementTestFramework(opts.framework);
   const toPath = opts.path ?? (grain === "member" ? defaultMemberPath : defaultPath);
   // A custom `path` with no custom `owns` leaves the default namespace pointing
   // somewhere the generator no longer writes, so the policy claims nothing. The run-wide
@@ -300,6 +328,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
     generate: (ctx: GenContext): EmittedFile[] => {
       const files: EmittedFile[] = [];
       const uncovered: string[] = [];
+      const framework = opts.framework ?? detectRequirementTestFramework(ctx.inputRoot ?? ctx.projectRoot);
 
       if (namespaceUnknown && opts.reconcileOrphans === false) {
         ctx.warn(
@@ -332,6 +361,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
             witnessKey: identity.witnessKey,
             skip: identity.skip,
             digest: identity.digest,
+            framework,
           };
           // The renderer is chosen by what the stub's target IS, in both grains. Under
           // the member grain the unit is a reference, and keying on it would match no
