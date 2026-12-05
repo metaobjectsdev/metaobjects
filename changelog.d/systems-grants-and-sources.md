@@ -40,4 +40,6 @@
 
   Upgrading: a model whose `@runsAs` names a role outside the app's system no longer loads,
   nor does one that declares two children of one system with the same type and name but
-  different subtypes; rename one of them.
+  different subtypes; rename one of them. In Python, any unnamed nested node (a validator, view
+  or `source.rdb`, for example) declared again in a second file is no longer folded into the
+  first: both are kept, as TypeScript, C# and Rust already do.
