@@ -36,7 +36,10 @@
   longer inherits `@inputRef`, `@outputRef`, `@objectRef`, `@permission`, `@public` or binding
   children from `operation.base`, and is not admitted under `api.operational`, which now takes
   `operation.command` and `operation.query` only; such a provider declares those attributes itself
-  and places its subtype under its own API type. Java and Kotlin now refuse an attribute value
+  and places its subtype under its own API type. Permission names, transition claims, `verify`'s
+  rules check and every generator that reads operations read those under `api.operational` only,
+  so they do not read an operation under a provider's own API type; of the operation rules, the
+  shape check O1 still applies to it. Java and Kotlin now refuse an attribute value
   outside its registered closed set (`ERR_BAD_ATTR_VALUE`, with the TypeScript message), as the
   other ports already did, so `binding.file @format: fixedWidth`
   (`error-api-binding-file-format-fixed-width`) and `operation.export @frequency: yearly`
