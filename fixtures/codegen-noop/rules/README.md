@@ -58,3 +58,17 @@ something half-built; these tests are what notice:
 
 Regenerate `without/` from `with/` by deleting every `transition.*` child and the
 `api.operational` node, nothing else.
+
+## The eventing and batch APIs (1.4.0)
+
+`with-delivery/meta.purchasing.json` is `with/` plus an `api.eventing` (`PurchasingEvents`, one
+`operation.event` with a `binding.messaging`) and an `api.batch` (`PurchasingFeeds`, an
+`operation.export` and an `operation.import`, each with a `binding.file`). Their operations
+reference the same `DecisionInput` and `RequestSummary` the operational API does, so a generator
+that read every `api` or took an operation's first binding whatever its subtype would derive a
+target and emit a route for them. Nothing is generated from these two API kinds yet, so every
+generator in every port, the rules-layer and service generators included, writes for
+`with-delivery/` exactly what it writes for `with/`. The model explorer (`docs-site`) is the one
+exception, as above, because it lists every node. Each port's test named above holds that too.
+
+Regenerate `with-delivery/` from `with/` by appending those two API nodes, nothing else.

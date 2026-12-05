@@ -50,7 +50,7 @@ public class PrimaryIdentity extends MetaIdentity {
 
             // Configure each attribute separately to avoid method chaining conflicts.
             // @fields is REQUIRED on identity.primary (matches the cross-port canonical;
-            // the dedicated validateIdentityFieldsAndGeneration pass already enforces it).
+            // the dedicated validateIdentityFields pass already enforces it).
             def.requiredAttributeWithConstraints(ATTR_FIELDS).ofType(StringAttribute.SUBTYPE_STRING).asArray();
             def.optionalAttributeWithConstraints(ATTR_GENERATION).ofType(StringAttribute.SUBTYPE_STRING).withEnum(GENERATION_INCREMENT, GENERATION_UUID, GENERATION_ASSIGNED);
             // The sequence an @generation "increment" key draws from: its first value and its

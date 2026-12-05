@@ -73,7 +73,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND.</td>
+<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system).</td>
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
@@ -104,7 +104,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND.</td>
+<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system).</td>
 </tr>
 <tr>
 <td><code>@shell</code></td>
@@ -138,13 +138,31 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@extracts</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The entity or projection this job reads the rows of the files it writes from (<code>DailyManifestLine</code>), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object.</td>
+</tr>
+<tr>
+<td><code>@provides</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The APIs this app provides, by name (<code>ShipmentEvents</code>, <code>pkg::ManifestFeed</code>): any <code>api</code> node. The provider hosts: a service answers an operational API, publishes an eventing API&#39;s events, and a job or service hosts a batch API&#39;s files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
 <td><code>@runsAs</code></td>
 <td>string</td>
 <td>no</td>
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND.</td>
+<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system).</td>
 </tr>
 <tr>
 <td><code>@schedule</code></td>
@@ -178,6 +196,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@provides</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The APIs this app provides, by name (<code>ShipmentEvents</code>, <code>pkg::ManifestFeed</code>): any <code>api</code> node. The provider hosts: a service answers an operational API, publishes an eventing API&#39;s events, and a job or service hosts a batch API&#39;s files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
 <td><code>@public</code></td>
 <td>boolean</td>
 <td>no</td>
@@ -193,7 +220,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND.</td>
+<td>The service role this app acts as: a <code>role.service</code>, by name. A bare name is a role of the app&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system).</td>
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>

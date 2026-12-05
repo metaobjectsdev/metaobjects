@@ -66,6 +66,7 @@ const DEFINITION: ProviderDefinition = {
         attr("uses", { ref: { targetType: ["role", "resource"] } }),
       ],
     },
+    { type: "app", subType: "job", description: "A test job: an app subtype no facet lists." },
     {
       type: "role",
       subType: "service",
@@ -397,22 +398,13 @@ metadata.root:
   });
 
   it("targetSubTypes narrows whichever listed type the value resolves to", async () => {
-    const yaml = `
-metadata.root:
-  package: acme
-  children:
-    - system.software:
-        name: Ledger
-        children:
-          - role.service: { name: clerk }
-          - resource.rdb: { name: books }
-          - resource.queue: { name: jobs }
-          - app.service: { name: web, uses: clerk }
-          - app.service: { name: worker, uses: books }
-          - app.service: { name: pump, uses: jobs }
-`;
-    const { errors } = await load(yaml);
-    expect(errors).toEqual([]);
+    // `holder` lists app and system, narrowed to service and software. An app.service
+    // passes; an app.job is a listed type with an unlisted subtype, so it is the wrong kind.
+    const jobs = "    - app.job: { name: Jobs }";
+    expect((await load(deploy("Feeds", jobs))).errors).toEqual([]);
+    const wrong = await load(deploy("Jobs", jobs));
+    expect(codes(wrong.errors)).toEqual(["ERR_REF_WRONG_KIND"]);
+    expect(wrong.errors[0]!.message).toContain("not a system or an app of subtype software or service");
   });
 
   it("two listed types sharing the name at the top level are ambiguous", async () => {
@@ -663,25 +655,42 @@ describe("reference facet — the registry manifest", () => {
       t.attrs.filter((a) => a.ref !== undefined).map((a) => `${t.type}.${t.subType} @${a.name}`),
     );
     // The four core references (spec/metamodel-definitions.md) and the systems
-    // vocabulary's four (ADR-0070), each written on every subtype that inherits it.
+    // vocabulary's (ADR-0070), each written on every subtype that inherits it.
     expect(withRef.sort()).toEqual([
       "app.base @runsAs",
       "app.client @runsAs",
+      "app.job @extracts",
+      "app.job @provides",
       "app.job @runsAs",
+      "app.service @provides",
       "app.service @runsAs",
       "field.map @objectRef",
       "field.object @objectRef",
+      "grant.api @api",
+      "grant.document @resource",
+      "grant.keyValue @resource",
+      "grant.objectStore @resource",
+      "grant.queue @resource",
+      "grant.rdb @resource",
+      "grant.search @resource",
+      "grant.stream @resource",
       "identity.reference @references",
       "relationship.aggregation @objectRef",
       "relationship.association @objectRef",
       "relationship.base @objectRef",
       "relationship.composition @objectRef",
+      "resource.objectStore @carries",
+      "resource.queue @carries",
+      "resource.stream @carries",
       "role.base @memberOf",
       "role.group @memberOf",
       "role.service @memberOf",
       "role.token @heldBy",
       "role.token @memberOf",
       "role.user @memberOf",
+      "source.document @resource",
+      "source.rdb @resource",
+      "source.search @resource",
       "system.base @owner",
       "system.software @owner",
     ]);

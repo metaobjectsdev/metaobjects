@@ -41,7 +41,7 @@ public final class RegisteredValidation {
      * reference facet's {@code sameSystem} check reads it to find a node's system, its nearest
      * ancestor of this type.
      */
-    private static final String TYPE_SYSTEM = "system";
+    private static final String TYPE_SYSTEM = com.metaobjects.systems.SystemsNode.TYPE_SYSTEM;
 
     /** Run validation derived from {@code registry} over the tree, COLLECTING all findings. */
     public static List<ValidationError> run(MetaRoot root, MetaDataRegistry registry) {

@@ -32,6 +32,12 @@ public class SystemsNode extends MetaData {
     /** The type every resource kind shares. */
     public static final String TYPE_RESOURCE = "resource";
 
+    /** The system type: inside one, a name is used once per type (ERR_DUPLICATE_NAME). */
+    public static final String TYPE_SYSTEM = "system";
+
+    /** The grant type: what a role may do on one resource or API. Unnamed, like a binding. */
+    public static final String TYPE_GRANT = "grant";
+
     /** The concrete resource kinds; {@code resource.base} is abstract and never authored. */
     public static final Set<String> RESOURCE_KINDS = Set.of(
         "rdb", "keyValue", "objectStore", "document", "search", "queue", "stream", "volume");

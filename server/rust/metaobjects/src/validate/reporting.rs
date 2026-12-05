@@ -70,7 +70,6 @@ const CARDINALITY_ONE: &str = "one";
 const STORAGE_FLATTENED: &str = "flattened";
 const KIND_TABLE: &str = "table";
 const KIND_VIEW: &str = "view";
-const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "tableFunction"];
 const TIME_GRAINS: [&str; 6] = ["hour", "day", "week", "month", "quarter", "year"];
 const GRAIN_HOUR: &str = "hour";
 const DERIVED_FNS: [&str; 4] = ["add", "subtract", "multiply", "divide"];
@@ -1236,7 +1235,11 @@ fn derived_field_name(name: &str, grain: Option<&str>) -> String {
 }
 
 fn is_writable(tree: &Tree, source: NodeId) -> bool {
-    !READ_ONLY_KINDS.contains(&effective_kind(tree, source))
+    crate::naming::source_is_writable(tree, source)
+}
+
+fn is_read_only(tree: &Tree, source: NodeId) -> bool {
+    crate::naming::source_is_read_only(tree, source)
 }
 
 fn effective_kind(tree: &Tree, source: NodeId) -> &str {
@@ -1284,7 +1287,7 @@ fn check_report(env: &Env<'_>, report: NodeId, sink: &Sink<'_>) {
         }
     }
     for &s in &sources {
-        if !is_writable(tree, s) && effective_kind(tree, s) != KIND_VIEW {
+        if is_read_only(tree, s) && effective_kind(tree, s) != KIND_VIEW {
             err_at(
                 s,
                 ERR_INVALID_REPORT,

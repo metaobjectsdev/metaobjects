@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "fixtures/registry-conformance/expected-registry.json";
+const EXCEPTIONS = "scripts/metamodel-version-exceptions.json";
 
 /**
  * Every site that declares the metamodel version. The manifest is the one the
@@ -282,6 +283,34 @@ function diffChildren(baseKids, curKids, where, breaking, additive) {
 const git = (...args) =>
   execFileSync("git", args, { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
+/**
+ * The exceptions ledger: a breaking finding excused against one baseline tag, with its reason.
+ * Throws when an entry lacks a baseline, a finding or a reason, so no exception is unexplained.
+ */
+export function readExceptions(ledger) {
+  const entries = ledger?.exceptions ?? [];
+  for (const [i, e] of entries.entries()) {
+    for (const key of ["baseline", "finding", "reason"]) {
+      if (typeof e?.[key] !== "string" || !e[key].trim()) {
+        throw new Error(`exception ${i} has no ${key}; every exception names its baseline, finding and reason`);
+      }
+    }
+  }
+  return entries;
+}
+
+/** Split breaking findings into those still breaking and the exceptions that excused the rest.
+ *  An exception applies only when `against` is exactly its baseline tag. */
+export function applyExceptions(breaking, exceptions, against) {
+  const applied = [];
+  const kept = breaking.filter((f) => {
+    const e = exceptions.find((x) => x.baseline === against && x.finding === f);
+    if (e) applied.push(e);
+    return !e;
+  });
+  return { kept, applied };
+}
+
 /** The highest published STABLE release tag on the npm/PyPI/NuGet line (`v0.*` / `v1.*` …).
  *  The four registries cut together, so any one line dates the metamodel baseline.
  *
@@ -442,7 +471,21 @@ function main() {
   const baseVer = parseVersion(baseline.metamodelVersion, against);
   const curVer = parseVersion(current.metamodelVersion, "working tree");
 
-  const { breaking, additive, prose } = classify(baseline, current);
+  const classified = classify(baseline, current);
+  const { additive, prose } = classified;
+  let exceptions;
+  try {
+    exceptions = readExceptions(JSON.parse(readFileSync(resolve(REPO, EXCEPTIONS), "utf8")));
+  } catch (e) {
+    fail(`${EXCEPTIONS}: ${e.message}`);
+  }
+  const { kept: breaking, applied } = applyExceptions(classified.breaking, exceptions, against);
+  if (applied.length) {
+    process.stdout.write(
+      `  metamodel-version: ${applied.length} breaking finding(s) excused against ${against} by ${EXCEPTIONS}:\n` +
+        `${bullets(applied.map((e) => e.finding))}\n`,
+    );
+  }
   let severity = "none";
   if (breaking.length) severity = "breaking";
   else if (additive.length) severity = "additive";

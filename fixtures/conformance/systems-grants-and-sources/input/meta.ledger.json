@@ -1,0 +1,32 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeInput",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "LedgerApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "charge",
+                "@inputRef": "ChargeInput"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

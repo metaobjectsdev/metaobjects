@@ -228,7 +228,7 @@ public static partial class ValidationPasses
         // unreachable without first tripping the extends rule above.
         foreach (var child in model.OwnChildren())
         {
-            if (child.Type != TYPE_SOURCE) continue;
+            if (child.Type != TYPE_SOURCE || child.SubType != SOURCE_SUBTYPE_RDB) continue;
             string kind = child is MetaSource ms ? ms.EffectiveKind : child.SubType;
             if (!SOURCE_READ_ONLY_KINDS.Contains(kind))
             {
@@ -3357,6 +3357,8 @@ public static partial class ValidationPasses
     // Pass: ValidateOnePrimarySource (source-v2, ADR-0007)
     //   An object that declares ≥1 source children MUST have exactly one whose
     //   effective role is "primary":
+    //   Counts source.rdb children only; a document or search source is never a
+    //   relational primary.
     //     0 sources           → OK (object is not persisted; no rule to enforce).
     //     1+ sources, 1 primary → OK
     //     1+ sources, 0 primary → ERR_SOURCE_NO_PRIMARY
@@ -3392,8 +3394,8 @@ public static partial class ValidationPasses
 
     private static void ValidateObjectPrimarySource(MetaObject obj, List<MetaError> errors)
     {
-        // Own-only MetaSource children.
-        var sources = obj.OwnSources();
+        // Own-only source.rdb children: @role and the one-primary rule are rdb-only.
+        var sources = obj.OwnSources().Where(s => s.IsRdb).ToList();
         if (sources.Count == 0)
         {
             // No sources declared — object is not persisted; rule does not apply.
@@ -4876,7 +4878,7 @@ public static partial class ValidationPasses
     /// <summary>
     /// #210 — a template-level payload target (@payloadRef / @responseRef) is an
     /// object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-    /// persistability contract: no declared/inherited source.* child (a concrete
+    /// persistability contract: no declared/inherited source.rdb child (a concrete
     /// projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
     /// concrete projection this is simply "no own source"). Mirrors the TS
     /// _isLegalPayloadTarget.
@@ -4885,9 +4887,9 @@ public static partial class ValidationPasses
     {
         if (obj.SubType == OBJECT_SUBTYPE_VALUE) return true;
         if (obj.SubType != OBJECT_SUBTYPE_PROJECTION) return false;
-        // ADR-0039: resolving — a source anywhere in the extends chain binds the
+        // ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
         // projection to a backing store, which disqualifies it as a payload shape.
-        return !obj.Children().Any(c => c.Type == TYPE_SOURCE);
+        return !obj.Children().Any(c => c is MetaSource { IsRdb: true });
     }
 
     /// <summary>
@@ -5302,12 +5304,12 @@ public static partial class ValidationPasses
     }
 
     /// <summary>True when no write path reaches this object: an object.projection, or
-    /// an object whose every source is a read-only @kind.</summary>
+    /// an object whose every relational (source.rdb) source is a read-only @kind.</summary>
     private static bool IsWriteHostReadOnly(MetaData obj)
     {
         if (obj.SubType == OBJECT_SUBTYPE_PROJECTION) return true;
         // ADR-0039: resolving — a source may be inherited via extends.
-        var sources = obj.Children().OfType<MetaSource>().ToList();
+        var sources = obj.Children().OfType<MetaSource>().Where(s => s.SubType == SOURCE_SUBTYPE_RDB).ToList();
         return sources.Count > 0 && sources.All(src => src.IsReadOnly());
     }
 
@@ -5674,7 +5676,9 @@ public static partial class ValidationPasses
     // fields are skipped. A flattened field.object contributes one column per member of its
     // value object (PhysicalColumnsOf below); any other field.object is one jsonb column.
     // ADR-0039: effective children, so an inherited field collides like an own one.
-    // Exempt: an object whose every source is read-only and at least one is a
+    // Only relational (source.rdb) sources count: a document or search source has no columns,
+    // so an object with none is not checked.
+    // Exempt: an object whose every relational source is read-only and at least one is a
     // source.rdb @kind: view with an @sql body. The author's SQL defines that view's columns
     // and the fields only READ them, so two fields on one column create no duplicate column
     // and nothing can be written. A derived view (no @sql) emits a select list from its
@@ -5682,7 +5686,7 @@ public static partial class ValidationPasses
     // MetaObjects creates; both stay checked.
     private static bool ReadsThroughSqlView(MetaData obj)
     {
-        var sources = obj.Children().OfType<MetaSource>().ToList();
+        var sources = obj.Children().OfType<MetaSource>().Where(s => s.SubType == SOURCE_SUBTYPE_RDB).ToList();
         return sources.All(s => s.IsReadOnly()) &&
             sources.Any(s => s.EffectiveKind == SourceConstants.SOURCE_KIND_VIEW && s.SqlBody is not null);
     }
@@ -5722,7 +5726,7 @@ public static partial class ValidationPasses
         foreach (var obj in root.OwnChildren().Where(c => c.Type == TYPE_OBJECT))
         {
             if (obj.IsAbstract) continue;
-            if (!obj.Children().Any(c => c.Type == TYPE_SOURCE)) continue;
+            if (!obj.Children().Any(c => c.Type == TYPE_SOURCE && c.SubType == SOURCE_SUBTYPE_RDB)) continue;
             if (ReadsThroughSqlView(obj)) continue;
             var seen = new Dictionary<string, PhysicalColumn>(StringComparer.Ordinal);
             foreach (var field in obj.Children().OfType<MetaField>())

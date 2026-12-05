@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.ledger.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['api.batch'].children[0]['operation.export'].children[0]['binding.file']"
+      }
+    }
+  ],
+  "warnings": []
+}

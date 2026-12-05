@@ -13,6 +13,7 @@ import { TYPE_API, TYPE_OBJECT, TYPE_OPERATION } from "../../shared/base-types.j
 import { OBJECT_SUBTYPE_ENTITY } from "../object/object-constants.js";
 import { effectivePackageOf, topLevelNodeOf } from "../../naming-refs.js";
 import {
+  API_SUBTYPE_OPERATIONAL,
   OPERATION_ATTR_PERMISSION,
   OPERATION_ATTR_PUBLIC,
   OPERATION_ATTR_TRANSITIONS,
@@ -26,10 +27,13 @@ export function modelEntities(root: MetaData): MetaData[] {
   return root.children().filter((c) => c.type === TYPE_OBJECT && c.subType === OBJECT_SUBTYPE_ENTITY);
 }
 
-/** Every declared operation, across every `api.*` of the root, in model order. */
+/** Every declared command and query, across every `api.operational` of the root, in model order.
+ *  An `api.eventing` or `api.batch` is not a request/response surface: its operations have no
+ *  target, claim no transition, ask no policy and are served by no route, so nothing that reads
+ *  this list sees them. */
 export function modelOperations(root: MetaData): MetaData[] {
   return root.children()
-    .filter((c) => c.type === TYPE_API)
+    .filter((c) => c.type === TYPE_API && c.subType === API_SUBTYPE_OPERATIONAL)
     .flatMap((api) => api.children().filter((c) => c.type === TYPE_OPERATION));
 }
 

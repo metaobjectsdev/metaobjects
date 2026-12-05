@@ -380,6 +380,20 @@ public abstract class BaseMetaDataParser {
             // If not overlay, continue to create new metadata below
         }
 
+        // ADR-0070: inside a system, a name is used once per type. A same-subtype
+        // redeclaration merges, but a sibling of another subtype with the same name would be
+        // folded into the first one silently. Outside a system (two fields of one name) the
+        // field lint reports it instead. Mirrors the TS parser's createOrFindMetaData.
+        if (md != null && !Boolean.TRUE.equals(isOverlay)
+                && com.metaobjects.systems.SystemsNode.TYPE_SYSTEM.equals(parent.getType())
+                && subTypeName != null && !subTypeName.equals(md.getSubType())) {
+            throw new MetaDataException(
+                typeName + "." + subTypeName + " \"" + name + "\" shares its name with "
+                    + md.getType() + "." + md.getSubType() + " \"" + name + "\" under the same parent: "
+                    + "names are unique per type within one parent, so rename one of them.",
+                ErrorCode.ERR_DUPLICATE_NAME);
+        }
+
         // If this MetaData doesn't exist yet, then we need to create it
         if (md == null) {
 
@@ -945,7 +959,9 @@ public abstract class BaseMetaDataParser {
             || MetaIdentity.TYPE_IDENTITY.equals(typeName)
             || MetaOrigin.TYPE_ORIGIN.equals(typeName)
             // ADR-0030: a binding names no one; it is addressed through its operation.
-            || com.metaobjects.api.ApiConstants.TYPE_BINDING.equals(typeName);
+            || com.metaobjects.api.ApiConstants.TYPE_BINDING.equals(typeName)
+            // ADR-0070: a grant names no one either; it is addressed through its resource.
+            || com.metaobjects.systems.SystemsNode.TYPE_GRANT.equals(typeName);
     }
 
 

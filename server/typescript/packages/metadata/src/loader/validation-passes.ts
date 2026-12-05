@@ -84,7 +84,7 @@ import {
 } from "../core/object/object-constants.js";
 import { MetaSource } from "../persistence/source/meta-source.js";
 import { resolveColumnName, resolveFlattenedColumnName } from "../naming.js";
-import { isMetaField, isMetaObject, isMetaRoot } from "../shared/node-guards.js";
+import { isMetaField, isMetaObject, isMetaRoot, isRdbSource } from "../shared/node-guards.js";
 import {
   LAYOUT_SUBTYPE_DATA_GRID,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD,
@@ -266,15 +266,15 @@ function allTemplates(node: MetaData): MetaData[] {
 
 // #210 — a template-level payload target (@payloadRef / @responseRef) is an
 // object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-// persistability contract: no declared/inherited source.* child (a concrete
+// persistability contract: no declared/inherited source.rdb child (a concrete
 // projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
 // concrete projection this is simply "no own source").
 function _isLegalPayloadTarget(obj: MetaData): boolean {
   if (obj.subType === OBJECT_SUBTYPE_VALUE) return true;
   if (obj.subType !== OBJECT_SUBTYPE_PROJECTION) return false;
-  // ADR-0039: resolving — a source anywhere in the extends chain binds the
+  // ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
   // projection to a backing store, which disqualifies it as a payload shape.
-  return !obj.children().some((c) => c.type === TYPE_SOURCE);
+  return !obj.children().some(isRdbSource);
 }
 
 // #210 (carried forward from the #219/ADR-0044 adjudication) — NESTED payload
@@ -3978,7 +3978,9 @@ export function validateRetiredRequirementLinks(root: MetaData): ParseError[] {
 // prefix beside a field of the member's name) collide here. Any other field.object is
 // one jsonb column under its own resolved name.
 // ADR-0039: effective fields, so an inherited field collides like an own one.
-// Exempt: an object whose every source is read-only and at least one is a
+// Only relational (`source.rdb`) sources count: a document or search source has no
+// columns, so an object with none is not checked.
+// Exempt: an object whose every relational source is read-only and at least one is a
 // `source.rdb @kind: view` with an `@sql` body. The author's SQL defines that view's
 // columns and the fields only READ them, so two fields on one column create no
 // duplicate column and nothing can be written. A derived view (no `@sql`) emits a
@@ -3987,7 +3989,7 @@ export function validateRetiredRequirementLinks(root: MetaData): ParseError[] {
 // ---------------------------------------------------------------------------
 
 function readsThroughSqlView(obj: MetaData): boolean {
-  const sources = obj.children().filter((c): c is MetaSource => c instanceof MetaSource);
+  const sources = obj.children().filter((c): c is MetaSource => c instanceof MetaSource && isRdbSource(c));
   return (
     sources.every((s) => s.isReadOnly()) &&
     sources.some((s) => s.effectiveKind === SOURCE_KIND_VIEW && s.sqlBody !== undefined)
@@ -4039,7 +4041,7 @@ export function validateColumnNameCollisions(root: MetaData): ParseError[] {
   const errors: ParseError[] = [];
   for (const obj of root.children().filter((c) => c.type === TYPE_OBJECT)) {
     if (obj.isAbstract) continue;
-    if (!obj.children().some((c) => c.type === TYPE_SOURCE)) continue;
+    if (!obj.children().some((c) => isRdbSource(c))) continue;
     if (readsThroughSqlView(obj)) continue;
     const seen = new Map<string, PhysicalColumn>();
     for (const field of obj.children()) {

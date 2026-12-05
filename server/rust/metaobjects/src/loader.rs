@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::errors::{
-    ERR_BAD_ATTR_VALUE, ERR_EXTENDS_TARGET_MISMATCH, ERR_MALFORMED_JSON, ERR_MERGE_CONFLICT,
-    ERR_OVERLAY_NO_TARGET, ERR_UNKNOWN, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE,
+    ERR_BAD_ATTR_VALUE, ERR_DUPLICATE_NAME, ERR_EXTENDS_TARGET_MISMATCH, ERR_MALFORMED_JSON,
+    ERR_MERGE_CONFLICT, ERR_OVERLAY_NO_TARGET, ERR_UNKNOWN, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE,
     ERR_UNRESOLVED_SUPER, MetaError, WARN_DUPLICATE_DECLARATION,
 };
 use crate::naming::{NamingCtx, NamingRegistry, PhysicalNaming};
@@ -423,6 +423,12 @@ fn merge_child_into(
             }
             None => apply_overlay(tree, target, sc, out),
         };
+    }
+    if let Some(message) = crate::parser::duplicate_name_clash(tree, target, sc) {
+        let source = tree.node(sc).source.clone();
+        out.errors
+            .push(MetaError::at(ERR_DUPLICATE_NAME, message, source));
+        return false;
     }
     match find_merge_match(tree, target, sc) {
         Some(tc) => merge_into(tree, tc, sc, out, pending),

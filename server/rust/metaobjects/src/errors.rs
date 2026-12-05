@@ -68,6 +68,12 @@ pub const ERR_REF_UNRESOLVED: &str = "ERR_REF_UNRESOLVED";
 /// The reference facet's default code for a value that names a node of the wrong type
 /// or subtype.
 pub const ERR_REF_WRONG_KIND: &str = "ERR_REF_WRONG_KIND";
+/// ADR-0070: two children of one system share a type and a name but not a subtype.
+pub const ERR_DUPLICATE_NAME: &str = "ERR_DUPLICATE_NAME";
+/// ADR-0070: a grant names a resource of another system than its role's.
+pub const ERR_GRANT_CROSSES_SYSTEM: &str = "ERR_GRANT_CROSSES_SYSTEM";
+/// ADR-0070: an app's `@runsAs` names a role of another system than its own.
+pub const ERR_RUNSAS_OTHER_SYSTEM: &str = "ERR_RUNSAS_OTHER_SYSTEM";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -114,6 +120,9 @@ pub const ALL_CODES: &[&str] = &[
     ERR_REFERENCE_SOURCE_TEMPLATE,
     ERR_REF_UNRESOLVED,
     ERR_REF_WRONG_KIND,
+    ERR_DUPLICATE_NAME,
+    ERR_GRANT_CROSSES_SYSTEM,
+    ERR_RUNSAS_OTHER_SYSTEM,
     ERR_UNKNOWN,
 ];
 

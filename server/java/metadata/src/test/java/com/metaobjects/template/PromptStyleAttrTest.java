@@ -187,12 +187,10 @@ public class PromptStyleAttrTest extends SharedRegistryTestBase {
         try {
             load(json, "bad-response-format.json");
             fail("an out-of-set @responseFormat must be rejected");
-        } catch (RuntimeException e) {
-            boolean messageMatches = e.getMessage() != null
-                && e.getMessage().contains("ERR_BAD_ATTR_VALUE");
-            assertTrue(
+        } catch (MetaDataException e) {
+            assertEquals(
                 "Exception must signal ERR_BAD_ATTR_VALUE: " + e.getMessage(),
-                messageMatches);
+                java.util.Optional.of(ErrorCode.ERR_BAD_ATTR_VALUE), e.getCode());
         }
     }
 }

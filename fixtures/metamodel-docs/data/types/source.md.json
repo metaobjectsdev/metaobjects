@@ -18,8 +18,44 @@
       "hasParents": false
     },
     {
+      "typeSubType": "source.document",
+      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "An object kept as documents in a document store.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "collection",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The collection that holds the documents. Absent: derived from the object's name."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The document store, by name (`Parcels.docs`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a document store, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
       "typeSubType": "source.rdb",
-      "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.",
+      "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, and @resource by the systems provider (metaobjects-systems-core), not by core-types.",
       "hasOwner": true,
       "owner": "metaobjects-core-types",
       "hasImplementedIn": false,
@@ -77,6 +113,15 @@
           "description": "Physical SQL stored-procedure name for source.rdb @kind: \"storedProc\". Same internal slot as @table."
         },
         {
+          "name": "resource",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND."
+        },
+        {
           "name": "role",
           "type": "string",
           "required": "no",
@@ -129,6 +174,42 @@
           "allowed": "",
           "provider": "metaobjects-db",
           "description": "Physical SQL view name for source.rdb @kind: \"view\". Same internal slot as @table."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "source.search",
+      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "An object searched by text and filters.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "index",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The index that holds the documents. Absent: derived from the object's name."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The search index resource, by name (`Parcels.search`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a search index, is ERR_REF_WRONG_KIND."
         }
       ],
       "hasChildren": false,

@@ -32,8 +32,10 @@
           "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -68,8 +70,10 @@
           "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -104,8 +108,10 @@
           "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -149,8 +155,10 @@
           "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -185,8 +193,10 @@
           "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
       "hasParents": false
     }
   ]

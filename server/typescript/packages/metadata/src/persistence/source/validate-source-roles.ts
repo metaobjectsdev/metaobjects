@@ -1,20 +1,22 @@
 // Validation pass: one-primary multi-source rule.
 //
-// An object that declares ≥1 source MUST have exactly one with role "primary".
-// Zero sources is allowed (object is not persisted). Violations:
+// An object that declares ≥1 source.rdb MUST have exactly one with role "primary".
+// Zero sources is allowed (object is not persisted). Only source.rdb counts: @role
+// is an rdb attr, and a document or search source is never a relational primary. Violations:
 //   ERR_SOURCE_NO_PRIMARY      — sources present but none is role "primary"
 //   ERR_SOURCE_MULTIPLE_PRIMARY — more than one source has role "primary"
 
 import type { MetaData } from "../../shared/meta-data.js";
 import { ParseError } from "../../errors.js";
-import { TYPE_OBJECT, TYPE_SOURCE } from "../../shared/base-types.js";
-import { MetaSource } from "./meta-source.js";
+import { TYPE_OBJECT } from "../../shared/base-types.js";
+import type { MetaSource } from "./meta-source.js";
+import { isRdbSource } from "../../shared/node-guards.js";
 import { SOURCE_ROLE_PRIMARY, SOURCE_READ_ONLY_KINDS } from "./source-constants.js";
 import { OBJECT_SUBTYPE_ENTITY } from "../../core/object/object-constants.js";
 
 /**
  * Walks every object in the root and enforces the one-primary rule for
- * multi-source objects:
+ * multi-source objects, counting own source.rdb children only:
  *  - 0 sources → no error (object is not backed by any store).
  *  - 1+ sources, exactly 1 with role "primary" → OK.
  *  - 1+ sources, 0 with role "primary" → ERR_SOURCE_NO_PRIMARY.
@@ -28,10 +30,7 @@ export function validateSourceRoles(root: MetaData): ParseError[] {
     // ADR-0039: own — the one-primary rule is a DECLARATION-layer check (cross-port
     // parity: Java uses getSources(false)); it counts sources declared on THIS object,
     // not inherited ones. The role/kind reads below resolve via MetaSource getters.
-    const sources = obj
-      .ownChildren()
-      .filter((c) => c.type === TYPE_SOURCE)
-      .map((c) => c as MetaSource);
+    const sources: MetaSource[] = obj.ownChildren().filter(isRdbSource);
 
     if (sources.length === 0) continue;
 

@@ -1,0 +1,61 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "acme::parcels::Parcels.db",
+                "@table": "shipments"
+              }
+            },
+            {
+              "source.search": {
+                "@index": "shipments",
+                "@resource": "acme::parcels::Parcels.search"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

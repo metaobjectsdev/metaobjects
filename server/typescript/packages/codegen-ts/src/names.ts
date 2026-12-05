@@ -14,7 +14,7 @@ import {
   resolveIndexName,
   resolveTableSchema,
   isMetaObject,
-  isMetaSource,
+  isRdbSource,
   isWritableSource,
   OBJECT_SUBTYPE_ENTITY,
   FIELD_ATTR_OBJECT_REF,
@@ -272,7 +272,7 @@ function rdbSourcesOf(obj: MetaObject, own: boolean): MetaSource[] {
   // ADR-0039: children() resolves through `extends`; ownChildren() is the sanctioned
   // own-only twin for "what does THIS artifact declare".
   const kids = own ? obj.ownChildren() : obj.children();
-  return kids.filter((c): c is MetaSource => isMetaSource(c));
+  return kids.filter(isRdbSource);
 }
 
 /** Every `identity.*` / `index.*` child, keyed by metamodel name. */

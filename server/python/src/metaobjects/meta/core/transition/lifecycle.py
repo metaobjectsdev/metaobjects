@@ -35,6 +35,7 @@ from ..object.object_constants import (
     OBJECT_SUBTYPE_PROJECTION,
     OBJECT_SUBTYPE_VALUE,
 )
+from ...persistence.source.source_constants import SOURCE_SUBTYPE_RDB
 from .transition_constants import TRANSITION_ATTR_FROM, TRANSITION_ATTR_TO, TRANSITION_SUBTYPE_ACTION
 
 
@@ -116,10 +117,11 @@ def lifecycles_of(obj: MetaData) -> list[Lifecycle]:
 
 
 def lifecycle_is_live(entity: MetaData) -> bool:
-    """Whether an entity's lifecycles are live: it declares or inherits a source (RESOLVING
-    ``children()``, ADR-0039). A lifecycle on an entity with no source loads and is inert: it
-    derives no command (ADR-0066 section 2)."""
-    return any(c.type == TYPE_SOURCE for c in entity.children())
+    """Whether an entity's lifecycles are live: it declares or inherits a relational
+    (``source.rdb``) source (RESOLVING ``children()``, ADR-0039). A lifecycle on an entity with no
+    relational source loads and is inert: it derives no command (ADR-0066 section 2). A document
+    or search source alone does not make one live."""
+    return any(c.type == TYPE_SOURCE and c.sub_type == SOURCE_SUBTYPE_RDB for c in entity.children())
 
 
 def entity_transitions(obj: MetaData) -> list[MetaData]:

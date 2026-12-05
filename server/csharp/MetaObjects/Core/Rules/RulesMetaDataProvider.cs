@@ -50,11 +50,18 @@ public sealed class RulesMetaDataProvider : IMetaDataTypeProvider
 
         Reg(TYPE_API, SUBTYPE_BASE, [], (tid, n) => new MetaApi(tid, n));
         Reg(TYPE_API, ApiConstants.API_SUBTYPE_OPERATIONAL, [], (tid, n) => new MetaApi(tid, n));
-        Reg(TYPE_OPERATION, SUBTYPE_BASE, [.. ApiSchema.OperationBaseAttrs], (tid, n) => new MetaOperation(tid, n));
+        Reg(TYPE_API, ApiConstants.API_SUBTYPE_EVENTING, [], (tid, n) => new MetaApi(tid, n));
+        Reg(TYPE_API, ApiConstants.API_SUBTYPE_BATCH, [], (tid, n) => new MetaApi(tid, n));
+        Reg(TYPE_OPERATION, SUBTYPE_BASE, [], (tid, n) => new MetaOperation(tid, n));
         Reg(TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_COMMAND, [.. ApiSchema.CommandAttrs], (tid, n) => new MetaOperation(tid, n));
         Reg(TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_QUERY, [.. ApiSchema.QueryAttrs], (tid, n) => new MetaOperation(tid, n));
+        Reg(TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EVENT, [.. ApiSchema.EventAttrs], (tid, n) => new MetaOperation(tid, n));
+        Reg(TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EXPORT, [.. ApiSchema.ExportAttrs], (tid, n) => new MetaOperation(tid, n));
+        Reg(TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_IMPORT, [.. ApiSchema.ImportAttrs], (tid, n) => new MetaOperation(tid, n));
         Reg(TYPE_BINDING, SUBTYPE_BASE, [], (tid, n) => new MetaBinding(tid, n));
         Reg(TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_REST, [.. ApiSchema.RestBindingAttrs], (tid, n) => new MetaBinding(tid, n));
+        Reg(TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_MESSAGING, [.. ApiSchema.MessagingBindingAttrs], (tid, n) => new MetaBinding(tid, n));
+        Reg(TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_FILE, [.. ApiSchema.FileBindingAttrs], (tid, n) => new MetaBinding(tid, n));
         Reg(TYPE_TRANSITION, SUBTYPE_BASE, [.. TransitionSchema.TransitionBaseAttrs], (tid, n) => new MetaTransition(tid, n));
         Reg(TYPE_TRANSITION, TransitionConstants.TRANSITION_SUBTYPE_ACTION, [.. TransitionSchema.ActionAttrs], (tid, n) => new MetaTransition(tid, n));
 

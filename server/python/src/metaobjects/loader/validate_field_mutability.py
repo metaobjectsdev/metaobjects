@@ -49,6 +49,7 @@ from ..meta.core.object.object_constants import (
     OBJECT_SUBTYPE_PROJECTION,
     OBJECT_SUBTYPE_VALUE,
 )
+from ..meta.persistence.source.source_constants import SOURCE_SUBTYPE_RDB
 from ..shared.base_types import TYPE_FIELD, TYPE_IDENTITY, TYPE_OBJECT, TYPE_SOURCE
 from ..source.error_source import LoaderWarning
 
@@ -101,11 +102,11 @@ def _rank(mode: str) -> int:
 
 def _write_host_is_read_only(obj: MetaData) -> bool:
     """True when no write path reaches this object: an ``object.projection``, or
-    an object whose every source is a read-only ``@kind``."""
+    an object whose every relational (``source.rdb``) source is a read-only ``@kind``."""
     if obj.sub_type == OBJECT_SUBTYPE_PROJECTION:
         return True
     # ADR-0039: resolving — a source may be inherited via extends.
-    sources = [c for c in obj.children() if c.type == TYPE_SOURCE]
+    sources = [c for c in obj.children() if c.type == TYPE_SOURCE and c.sub_type == SOURCE_SUBTYPE_RDB]
     if not sources:
         return False
     return all(getattr(src, "is_read_only", lambda: False)() for src in sources)

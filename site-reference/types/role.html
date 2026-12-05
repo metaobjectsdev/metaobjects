@@ -86,7 +86,9 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
-<p><em>No structural children.</em></p>
+<ul>
+<li><code>grant.*</code> — 0..*</li>
+</ul>
 <h3>role.group</h3>
 <p>Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
@@ -124,7 +126,9 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
-<p><em>No structural children.</em></p>
+<ul>
+<li><code>grant.*</code> — 0..*</li>
+</ul>
 <h3>role.service</h3>
 <p>A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
@@ -162,7 +166,9 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
-<p><em>No structural children.</em></p>
+<ul>
+<li><code>grant.*</code> — 0..*</li>
+</ul>
 <h3>role.token</h3>
 <p>Automation outside the system&#39;s own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
@@ -209,7 +215,9 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
-<p><em>No structural children.</em></p>
+<ul>
+<li><code>grant.*</code> — 0..*</li>
+</ul>
 <h3>role.user</h3>
 <p>A named person, or an agent acting for one. No shared secret is generated or stored for it.</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
@@ -247,7 +255,9 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
-<p><em>No structural children.</em></p>
+<ul>
+<li><code>grant.*</code> — 0..*</li>
+</ul>
 
   </main>
   <footer class="site-footer">

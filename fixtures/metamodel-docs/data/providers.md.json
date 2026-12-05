@@ -468,25 +468,41 @@
       "hasDescription": true,
       "description": "Business rules (ADR-0066, experimental): the declared API surface (api / operation / binding) and lifecycle moves (transition on a field.enum).",
       "hasOwns": true,
-      "owns": "`api.base`, `api.operational`, `binding.base`, `binding.rest`, `operation.base`, `operation.command`, `operation.query`, `transition.action`, `transition.base`",
+      "owns": "`api.base`, `api.batch`, `api.eventing`, `api.operational`, `binding.base`, `binding.file`, `binding.messaging`, `binding.rest`, `operation.base`, `operation.command`, `operation.event`, `operation.export`, `operation.import`, `operation.query`, `transition.action`, `transition.base`",
       "hasUniversal": false,
       "hasContributes": true,
       "contributes": [
+        {
+          "typeSubType": "binding.file",
+          "attrs": "`@completion`, `@compression`, `@encryption`, `@fileName`, `@format`, `@path`, `@transport`"
+        },
+        {
+          "typeSubType": "binding.messaging",
+          "attrs": "`@protocol`"
+        },
         {
           "typeSubType": "binding.rest",
           "attrs": "`@method`, `@path`"
         },
         {
-          "typeSubType": "operation.base",
-          "attrs": "`@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`"
+          "typeSubType": "operation.command",
+          "attrs": "`@errors`, `@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`, `@transitions`"
         },
         {
-          "typeSubType": "operation.command",
-          "attrs": "`@errors`, `@transitions`"
+          "typeSubType": "operation.event",
+          "attrs": "`@key`, `@outputRef`"
+        },
+        {
+          "typeSubType": "operation.export",
+          "attrs": "`@availableBy`, `@frequency`, `@outputRef`"
+        },
+        {
+          "typeSubType": "operation.import",
+          "attrs": "`@frequency`, `@inputRef`"
         },
         {
           "typeSubType": "operation.query",
-          "attrs": "`@many`"
+          "attrs": "`@inputRef`, `@many`, `@objectRef`, `@outputRef`, `@permission`, `@public`"
         },
         {
           "typeSubType": "transition.action",
@@ -501,9 +517,9 @@
     {
       "id": "metaobjects-systems-core",
       "hasDescription": true,
-      "description": "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.",
+      "description": "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.",
       "hasOwns": true,
-      "owns": "`app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `system.base`, `system.software`",
+      "owns": "`app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`",
       "hasUniversal": false,
       "hasContributes": true,
       "contributes": [
@@ -517,15 +533,47 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@schedule`"
+          "attrs": "`@extracts`, `@provides`, `@schedule`"
         },
         {
           "typeSubType": "app.service",
-          "attrs": "`@public`"
+          "attrs": "`@provides`, `@public`"
         },
         {
           "typeSubType": "build.image",
           "attrs": "`@repository`"
+        },
+        {
+          "typeSubType": "grant.api",
+          "attrs": "`@api`, `@credential`, `@operations`"
+        },
+        {
+          "typeSubType": "grant.document",
+          "attrs": "`@access`, `@collection`, `@resource`"
+        },
+        {
+          "typeSubType": "grant.keyValue",
+          "attrs": "`@access`, `@keyPrefix`, `@resource`"
+        },
+        {
+          "typeSubType": "grant.objectStore",
+          "attrs": "`@access`, `@prefix`, `@resource`"
+        },
+        {
+          "typeSubType": "grant.queue",
+          "attrs": "`@access`, `@resource`"
+        },
+        {
+          "typeSubType": "grant.rdb",
+          "attrs": "`@access`, `@maintain`, `@resource`, `@schema`"
+        },
+        {
+          "typeSubType": "grant.search",
+          "attrs": "`@access`, `@index`, `@resource`"
+        },
+        {
+          "typeSubType": "grant.stream",
+          "attrs": "`@access`, `@resource`"
         },
         {
           "typeSubType": "resource.base",
@@ -537,15 +585,19 @@
         },
         {
           "typeSubType": "resource.objectStore",
-          "attrs": "`@publicRead`"
+          "attrs": "`@carries`, `@publicRead`"
         },
         {
           "typeSubType": "resource.queue",
-          "attrs": "`@deadLetter`, `@ordered`"
+          "attrs": "`@carries`, `@deadLetter`, `@ordered`"
         },
         {
           "typeSubType": "resource.rdb",
           "attrs": "`@schemas`"
+        },
+        {
+          "typeSubType": "resource.stream",
+          "attrs": "`@carries`"
         },
         {
           "typeSubType": "role.base",
@@ -554,6 +606,18 @@
         {
           "typeSubType": "role.token",
           "attrs": "`@heldBy`"
+        },
+        {
+          "typeSubType": "source.document",
+          "attrs": "`@collection`, `@resource`"
+        },
+        {
+          "typeSubType": "source.rdb",
+          "attrs": "`@resource`"
+        },
+        {
+          "typeSubType": "source.search",
+          "attrs": "`@index`, `@resource`"
         },
         {
           "typeSubType": "system.base",

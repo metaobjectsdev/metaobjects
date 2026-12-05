@@ -62,10 +62,11 @@ describe("definition schema — the existing definition files", () => {
     });
   }
 
-  test("the core definition files declare exactly the four core references with their existing codes, and the systems vocabulary's four", () => {
+  test("the core definition files declare exactly the four core references with their existing codes, and the systems vocabulary's", () => {
     // spec/metamodel-definitions.md, "Existing references keep their codes": the four
     // references core once declared in code live in the definition files. The systems
-    // vocabulary (ADR-0070) adds four new references, which take the default codes.
+    // vocabulary (ADR-0070) adds new references, which take the default codes; the grants
+    // and @runsAs also stay inside their system, each with its own wrong-system code.
     const found: string[] = [];
     for (const file of definitionFiles) {
       const doc = JSON.parse(readFileSync(join(specDir, file), "utf-8")) as {
@@ -89,7 +90,21 @@ describe("definition schema — the existing definition files", () => {
         `relationship.association @objectRef ${relationship}`,
         `relationship.base @objectRef ${relationship}`,
         `relationship.composition @objectRef ${relationship}`,
-        `app.base @runsAs ${JSON.stringify({ targetType: "role", targetSubTypes: ["service"] })}`,
+        `app.base @runsAs ${JSON.stringify({ targetType: "role", targetSubTypes: ["service"], sameSystem: true, wrongSystemCode: "ERR_RUNSAS_OTHER_SYSTEM" })}`,
+        ...["rdb", "keyValue", "objectStore", "document", "search", "queue", "stream"].map(
+          (kind) =>
+            `grant.${kind} @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: [kind], sameSystem: true, wrongSystemCode: "ERR_GRANT_CROSSES_SYSTEM" })}`,
+        ),
+        `grant.api @api ${JSON.stringify({ targetType: "api" })}`,
+        `app.service @provides ${JSON.stringify({ targetType: "api" })}`,
+        `app.job @provides ${JSON.stringify({ targetType: "api" })}`,
+        `app.job @extracts ${JSON.stringify({ targetType: "object", targetSubTypes: ["entity", "projection"] })}`,
+        `resource.objectStore @carries ${JSON.stringify({ targetType: "api", targetSubTypes: ["batch"] })}`,
+        `resource.queue @carries ${JSON.stringify({ targetType: "api", targetSubTypes: ["eventing"] })}`,
+        `resource.stream @carries ${JSON.stringify({ targetType: "api", targetSubTypes: ["eventing"] })}`,
+        `source.rdb @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: ["rdb"] })}`,
+        `source.document @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: ["document"] })}`,
+        `source.search @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: ["search"] })}`,
         `role.base @memberOf ${JSON.stringify({ targetType: "role", targetSubTypes: ["group"] })}`,
         `role.token @heldBy ${JSON.stringify({ targetType: ["organization", "system"] })}`,
         `system.base @owner ${JSON.stringify({ targetType: "organization" })}`,

@@ -25,6 +25,16 @@ public static class SourceConstants
     /// <summary>Relational-database paradigm subtype.</summary>
     public const string SOURCE_SUBTYPE_RDB = "rdb";
 
+    /// <summary>
+    /// Document-store paradigm subtype (ADR-0007's <c>document</c>). Registered by the systems
+    /// provider (ADR-0070), not core, so it is not in <see cref="SOURCE_SUBTYPES"/>.
+    /// </summary>
+    public const string SOURCE_SUBTYPE_DOCUMENT = "document";
+
+    /// <summary>Search-index paradigm subtype (ADR-0007's <c>search</c>). Registered by the systems provider.</summary>
+    public const string SOURCE_SUBTYPE_SEARCH = "search";
+
+    /// <summary>The source subtypes core registers.</summary>
     public static readonly string[] SOURCE_SUBTYPES =
     [
         BaseTypes.SUBTYPE_BASE,

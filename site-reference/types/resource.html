@@ -163,6 +163,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@carries</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The batch APIs whose files sit in this store, by name (<code>ManifestFeed</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an <code>api.batch</code>, is ERR_REF_WRONG_KIND: an eventing API travels on a <code>resource.stream</code> or <code>resource.queue</code>.</td>
+</tr>
+<tr>
 <td><code>@publicRead</code></td>
 <td>boolean</td>
 <td>no</td>
@@ -201,6 +210,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@carries</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The eventing APIs whose events travel on this queue, by name (<code>ShipmentEvents</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an <code>api.eventing</code>, is ERR_REF_WRONG_KIND: a batch API travels on a <code>resource.objectStore</code>.</td>
+</tr>
+<tr>
 <td><code>@deadLetter</code></td>
 <td>boolean</td>
 <td>no</td>
@@ -315,6 +333,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@carries</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The eventing APIs whose events travel on this stream, by name (<code>ShipmentEvents</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an <code>api.eventing</code>, is ERR_REF_WRONG_KIND: a batch API travels on a <code>resource.objectStore</code>.</td>
+</tr>
+<tr>
 <td><code>@residency</code></td>
 <td>string</td>
 <td>no</td>

@@ -44,6 +44,15 @@
 //!  B1  ERR_BINDING_PATH_MISMATCH         a binding.rest @path's placeholders are not the target's key
 //!                                        fields (keyed) or are not empty (unkeyed)
 //!  B2  ERR_BINDING_PATH_MISMATCH         two bindings of one API share a method and a path
+//!
+//! Operations of an api.eventing or api.batch (event, export, import) are not commands or
+//! queries: only O1 applies to them, with three rules of their own:
+//!  D1  ERR_BAD_ATTR_VALUE                an operation.export @availableBy lacks the form its
+//!                                        @frequency gives
+//!  D2  ERR_BAD_ATTR_VALUE                a binding.file @fileName holds a placeholder other than
+//!                                        {date} or {timestamp}, or an unclosed brace
+//!  D3  ERR_BAD_ATTR_VALUE                an operation.event @key is not an effective field of
+//!                                        the object its @outputRef names
 //! ```
 //!
 //! Everything a lifecycle has beyond its transitions is derived, with no vocabulary of
@@ -79,7 +88,6 @@ const T_API: &str = "api";
 const T_OPERATION: &str = "operation";
 const T_BINDING: &str = "binding";
 const T_TRANSITION: &str = "transition";
-const T_SOURCE: &str = "source";
 const T_IDENTITY: &str = "identity";
 
 const SUB_ENTITY: &str = "entity";
@@ -90,6 +98,9 @@ const SUB_ACTION: &str = "action";
 const SUB_COMMAND: &str = "command";
 const SUB_QUERY: &str = "query";
 const SUB_REST: &str = "rest";
+const SUB_OPERATIONAL: &str = "operational";
+const SUB_FILE: &str = "file";
+const SUB_EVENT: &str = "event";
 const SUB_PRIMARY: &str = "primary";
 
 const A_DEFAULT: &str = "default";
@@ -108,10 +119,24 @@ const A_MANY: &str = "many";
 const A_METHOD: &str = "method";
 const A_PATH: &str = "path";
 const A_FIELDS: &str = "fields";
-const A_KIND: &str = "kind";
+const A_FREQUENCY: &str = "frequency";
+const A_AVAILABLE_BY: &str = "availableBy";
+const A_FILE_NAME: &str = "fileName";
+const A_KEY: &str = "key";
 
-const KIND_TABLE: &str = "table";
-const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "tableFunction"];
+/// The placeholders a binding.file `@fileName` may hold.
+const FILE_NAME_PLACEHOLDERS: [&str; 2] = ["date", "timestamp"];
+
+/// How an export's `@availableBy` is written for each `@frequency`: `(frequency, example)`.
+const AVAILABLE_BY_EXAMPLES: [(&str, &str); 4] = [
+    ("hourly", ":15"),
+    ("daily", "03:00"),
+    ("weekly", "Mon 06:00"),
+    ("monthly", "1 06:00"),
+];
+
+const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
 const METHOD_POST: &str = "POST";
 const METHOD_GET: &str = "GET";
 
@@ -730,14 +755,9 @@ fn check_redeclared_lifecycles(
     }
 }
 
-/// A source that is not one of the read-only kinds; `table` is the default.
+/// A `source.rdb` that is not one of the read-only kinds; `table` is the default.
 fn is_writable_source(tree: &Tree, node: NodeId) -> bool {
-    tree.node(node).type_name == T_SOURCE && {
-        let kind = str_attr(tree, node, A_KIND)
-            .filter(|k| !k.is_empty())
-            .unwrap_or(KIND_TABLE);
-        !READ_ONLY_KINDS.contains(&kind)
-    }
+    crate::naming::source_is_writable(tree, node)
 }
 
 /// L2, L6 and L10 for one entity, over its effective (inherited) lifecycles.
@@ -768,9 +788,9 @@ fn check_entity_lifecycles(tree: &Tree, entity: NodeId, sink: &mut Sink<'_>) {
         }
     }
     let kids = tree.children(entity);
-    // A lifecycle is live once the entity declares or inherits a source. With no source
-    // at all it loads and is inert, like everything else on a sourceless entity.
-    let live = kids.iter().any(|&c| tree.node(c).type_name == T_SOURCE);
+    // A lifecycle is live once the entity declares or inherits a relational source. With no
+    // source.rdb it loads and is inert, like everything else on a sourceless entity.
+    let live = kids.iter().any(|&c| crate::naming::is_rdb_source(tree, c));
     if !enode.is_abstract && live && !kids.iter().any(|&c| is_writable_source(tree, c)) {
         let fields = unique(transitions.iter().map(|&t| {
             tree.node(t)
@@ -781,7 +801,7 @@ fn check_entity_lifecycles(tree: &Tree, entity: NodeId, sink: &mut Sink<'_>) {
             entity,
             ERR_TRANSITION_NOT_ON_ENTITY,
             format!(
-                "object.entity \"{}\" has a lifecycle (transitions on {}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no source at all may carry a lifecycle: it is inert until a source is added.)",
+                "object.entity \"{}\" has a lifecycle (transitions on {}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no relational source may carry a lifecycle: it is inert until a source.rdb is added.)",
                 enode.name,
                 quote_list(&fields)
             ),
@@ -798,6 +818,185 @@ fn declared_paths(tree: &Tree, op: NodeId) -> Vec<(NodeId, &str)> {
         .filter(|&b| is_a(tree, b, T_BINDING, SUB_REST))
         .filter_map(|b| str_attr(tree, b, A_PATH).map(|path| (b, path)))
         .collect()
+}
+
+/// What a reference found: nothing, or the subtype of the object it names.
+fn found_shape(tree: &Tree, target: Option<NodeId>) -> String {
+    match target {
+        None => "names no object".to_string(),
+        Some(t) => format!("is an object.{}", tree.node(t).sub_type),
+    }
+}
+
+/// O1: an operation's `@inputRef` and `@outputRef` shapes. False when one is wrong.
+fn check_shapes(ctx: &Ctx<'_>, op: NodeId, sink: &mut Sink<'_>) -> bool {
+    let tree = ctx.tree;
+    let sub = tree.node(op).sub_type.as_str();
+    let op_label = label(tree, op);
+    if let Some(input_ref) = str_attr(tree, op, A_INPUT_REF) {
+        let input = resolve_object_on(&ctx.env(), op, input_ref);
+        if input.is_none_or(|i| tree.node(i).sub_type != SUB_VALUE) {
+            sink.add(
+                op,
+                ERR_OPERATION_SHAPE,
+                format!(
+                    "operation.{sub} \"{op_label}\" @inputRef \"{input_ref}\" {}; an operation's input is an object.value.",
+                    found_shape(tree, input)
+                ),
+            );
+            return false;
+        }
+    }
+    if let Some(output_ref) = str_attr(tree, op, A_OUTPUT_REF) {
+        let output = resolve_object_on(&ctx.env(), op, output_ref);
+        let legal = output.is_some_and(|o| {
+            [SUB_ENTITY, SUB_PROJECTION, SUB_VALUE].contains(&tree.node(o).sub_type.as_str())
+        });
+        if !legal {
+            sink.add(
+                op,
+                ERR_OPERATION_SHAPE,
+                format!(
+                    "operation.{sub} \"{op_label}\" @outputRef \"{output_ref}\" {}; an operation returns an object.entity, object.projection or object.value.",
+                    found_shape(tree, output)
+                ),
+            );
+            return false;
+        }
+    }
+    true
+}
+
+/// `[0-5][0-9]`.
+fn is_minute(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 2 && (b'0'..=b'5').contains(&b[0]) && b[1].is_ascii_digit()
+}
+
+/// `(?:[01][0-9]|2[0-3])`.
+fn is_hour(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 2
+        && b[1].is_ascii_digit()
+        && (b[0] == b'0' || b[0] == b'1' || (b[0] == b'2' && b[1] <= b'3'))
+}
+
+/// `HH:MM`.
+fn is_clock(s: &str) -> bool {
+    s.split_once(':')
+        .is_some_and(|(h, m)| is_hour(h) && is_minute(m))
+}
+
+/// `(?:[1-9]|1[0-9]|2[0-8])`.
+fn is_month_day(s: &str) -> bool {
+    s.parse::<u8>().is_ok_and(|d| (1..=28).contains(&d))
+        && s.bytes().all(|c| c.is_ascii_digit())
+        && !s.starts_with('0')
+}
+
+/// Whether `value` has the form `frequency` gives (the reference's AVAILABLE_BY_PATTERNS).
+fn available_by_matches(frequency: &str, value: &str) -> bool {
+    match frequency {
+        "hourly" => value.strip_prefix(':').is_some_and(is_minute),
+        "daily" => is_clock(value),
+        "weekly" => value
+            .split_once(' ')
+            .is_some_and(|(d, t)| WEEKDAYS.contains(&d) && is_clock(t)),
+        "monthly" => value
+            .split_once(' ')
+            .is_some_and(|(d, t)| is_month_day(d) && is_clock(t)),
+        _ => true,
+    }
+}
+
+/// What is wrong with a `@fileName`'s placeholders, or `None` when nothing is.
+fn file_name_placeholder_problem(file_name: &str) -> Option<String> {
+    let mut rest = String::new();
+    let mut i = 0;
+    let bytes = file_name.as_bytes();
+    // Scan for `{[^{}]*}` the way the reference's /\{([^{}]*)\}/g does.
+    while i < bytes.len() {
+        if bytes[i] == b'{'
+            && let Some(len) = file_name[i + 1..].find(['{', '}'])
+            && bytes[i + 1 + len] == b'}'
+        {
+            let name = &file_name[i + 1..i + 1 + len];
+            if !FILE_NAME_PLACEHOLDERS.contains(&name) {
+                return Some(format!("holds the placeholder {{{name}}}"));
+            }
+            i += len + 2;
+            continue;
+        }
+        let ch = file_name[i..].chars().next().unwrap_or(' ');
+        rest.push(ch);
+        i += ch.len_utf8();
+    }
+    rest.contains(['{', '}'])
+        .then(|| "has an unmatched brace".to_string())
+}
+
+/// The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of
+/// an export's `@availableBy` (D1), the placeholders of each binding.file `@fileName` (D2) and
+/// an event's `@key` (D3).
+fn check_delivery_operation(ctx: &Ctx<'_>, op: NodeId, sink: &mut Sink<'_>) {
+    if !check_shapes(ctx, op, sink) {
+        return;
+    }
+    let tree = ctx.tree;
+    let sub = tree.node(op).sub_type.as_str();
+    let op_label = label(tree, op);
+    if sub == SUB_EVENT
+        && let Some(key) = str_attr(tree, op, A_KEY)
+        && let Some(output) =
+            str_attr(tree, op, A_OUTPUT_REF).and_then(|r| resolve_object_on(&ctx.env(), op, r))
+        && !tree.children(output).iter().any(|&c| {
+            let n = tree.node(c);
+            n.type_name == TYPE_FIELD && n.name == key
+        })
+    {
+        sink.add(
+            op,
+            ERR_BAD_ATTR_VALUE,
+            format!(
+                "operation.event \"{op_label}\" @key \"{key}\" is not a field of \"{}\"; @key names the payload field whose events stay in order.",
+                tree.node(output).name
+            ),
+        );
+    }
+    if let (Some(by), Some(freq)) = (
+        str_attr(tree, op, A_AVAILABLE_BY),
+        str_attr(tree, op, A_FREQUENCY),
+    ) && let Some((_, example)) = AVAILABLE_BY_EXAMPLES.iter().find(|(f, _)| *f == freq)
+        && !available_by_matches(freq, by)
+    {
+        sink.add(
+            op,
+            ERR_BAD_ATTR_VALUE,
+            format!(
+                "operation.{sub} \"{op_label}\" @availableBy \"{by}\" is not a {freq} time; a {freq} file's @availableBy is written like \"{example}\" (UTC)."
+            ),
+        );
+    }
+    // ADR-0039: own — a binding is checked on the operation that declares it.
+    for &b in tree.own_children(op) {
+        if !is_a(tree, b, T_BINDING, SUB_FILE) {
+            continue;
+        }
+        let Some(file_name) = str_attr(tree, b, A_FILE_NAME) else {
+            continue;
+        };
+        if let Some(problem) = file_name_placeholder_problem(file_name) {
+            sink.add(
+                b,
+                ERR_BAD_ATTR_VALUE,
+                format!(
+                    "binding.file on \"{}\" @fileName \"{file_name}\" {problem}; the placeholders are {{{}}}.",
+                    label(tree, b),
+                    FILE_NAME_PLACEHOLDERS.join("} and {")
+                ),
+            );
+        }
+    }
 }
 
 /// O0 to O5, P1, P2 and B1 for one operation.
@@ -876,40 +1075,8 @@ fn check_operation(ctx: &Ctx<'_>, op: NodeId, sink: &mut Sink<'_>) {
     }
 
     // O1 — shapes.
-    let found = |target: Option<NodeId>| match target {
-        None => "names no object".to_string(),
-        Some(t) => format!("is an object.{}", tree.node(t).sub_type),
-    };
-    if let Some(input_ref) = str_attr(tree, op, A_INPUT_REF) {
-        let input = resolve_object_on(&ctx.env(), op, input_ref);
-        if input.is_none_or(|i| tree.node(i).sub_type != SUB_VALUE) {
-            sink.add(
-                op,
-                ERR_OPERATION_SHAPE,
-                format!(
-                    "operation.{sub} \"{op_label}\" @inputRef \"{input_ref}\" {}; an operation's input is an object.value.",
-                    found(input)
-                ),
-            );
-            return;
-        }
-    }
-    if let Some(output_ref) = str_attr(tree, op, A_OUTPUT_REF) {
-        let output = resolve_object_on(&ctx.env(), op, output_ref);
-        let legal = output.is_some_and(|o| {
-            [SUB_ENTITY, SUB_PROJECTION, SUB_VALUE].contains(&tree.node(o).sub_type.as_str())
-        });
-        if !legal {
-            sink.add(
-                op,
-                ERR_OPERATION_SHAPE,
-                format!(
-                    "operation.{sub} \"{op_label}\" @outputRef \"{output_ref}\" {}; an operation returns an object.entity, object.projection or object.value.",
-                    found(output)
-                ),
-            );
-            return;
-        }
+    if !check_shapes(ctx, op, sink) {
+        return;
     }
 
     // O2, O3 — the target.
@@ -923,7 +1090,7 @@ fn check_operation(ctx: &Ctx<'_>, op: NodeId, sink: &mut Sink<'_>) {
                 ERR_OPERATION_TARGET_UNRESOLVED,
                 format!(
                     "operation.{sub} \"{op_label}\" @objectRef \"{object_ref}\" {}; an operation acts on an object.entity.",
-                    found(declared)
+                    found_shape(tree, declared)
                 ),
             );
             return;
@@ -1177,7 +1344,7 @@ fn check_permission_names(ctx: &Ctx<'_>, top_level: &[NodeId], sink: &mut Sink<'
         if !tree
             .children(entity)
             .iter()
-            .any(|&c| tree.node(c).type_name == T_SOURCE)
+            .any(|&c| crate::naming::is_rdb_source(tree, c))
         {
             continue;
         }
@@ -1188,7 +1355,7 @@ fn check_permission_names(ctx: &Ctx<'_>, top_level: &[NodeId], sink: &mut Sink<'
         }
     }
     for &api in top_level {
-        if tree.node(api).type_name != T_API {
+        if !is_a(tree, api, T_API, SUB_OPERATIONAL) {
             continue;
         }
         for &op in tree.children(api).iter() {
@@ -1244,6 +1411,14 @@ pub fn validate_rules(ctx: &Ctx<'_>, f: &mut Findings) {
     let mut by_name: HashMap<(String, String), NodeId> = HashMap::new();
     for &api in top_level {
         if tree.node(api).type_name != T_API {
+            continue;
+        }
+        if tree.node(api).sub_type != SUB_OPERATIONAL {
+            for &op in tree.children(api).iter() {
+                if tree.node(op).type_name == T_OPERATION {
+                    check_delivery_operation(ctx, op, &mut sink);
+                }
+            }
             continue;
         }
         let ops: Vec<NodeId> = tree

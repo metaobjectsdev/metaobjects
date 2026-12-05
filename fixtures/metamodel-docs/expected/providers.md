@@ -160,37 +160,53 @@ Requirements: requirement.functional and requirement.architectural, declared at 
 
 Business rules (ADR-0066, experimental): the declared API surface (api / operation / binding) and lifecycle moves (transition on a field.enum).
 
-**Owns (registers):** `api.base`, `api.operational`, `binding.base`, `binding.rest`, `operation.base`, `operation.command`, `operation.query`, `transition.action`, `transition.base`
+**Owns (registers):** `api.base`, `api.batch`, `api.eventing`, `api.operational`, `binding.base`, `binding.file`, `binding.messaging`, `binding.rest`, `operation.base`, `operation.command`, `operation.event`, `operation.export`, `operation.import`, `operation.query`, `transition.action`, `transition.base`
 
 **Contributes attributes:**
 
+- `binding.file`: `@completion`, `@compression`, `@encryption`, `@fileName`, `@format`, `@path`, `@transport`
+- `binding.messaging`: `@protocol`
 - `binding.rest`: `@method`, `@path`
-- `operation.base`: `@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`
-- `operation.command`: `@errors`, `@transitions`
-- `operation.query`: `@many`
+- `operation.command`: `@errors`, `@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`, `@transitions`
+- `operation.event`: `@key`, `@outputRef`
+- `operation.export`: `@availableBy`, `@frequency`, `@outputRef`
+- `operation.import`: `@frequency`, `@inputRef`
+- `operation.query`: `@inputRef`, `@many`, `@objectRef`, `@outputRef`, `@permission`, `@public`
 - `transition.action`: `@condition`, `@from`, `@to`
 - `transition.base`: `@permission`, `@public`
 
 ## metaobjects-systems-core
 
-Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.
+Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.
 
-**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `system.base`, `system.software`
+**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
 
 **Contributes attributes:**
 
 - `app.base`: `@runsAs`
 - `app.client`: `@shell`
-- `app.job`: `@schedule`
-- `app.service`: `@public`
+- `app.job`: `@extracts`, `@provides`, `@schedule`
+- `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
+- `grant.api`: `@api`, `@credential`, `@operations`
+- `grant.document`: `@access`, `@collection`, `@resource`
+- `grant.keyValue`: `@access`, `@keyPrefix`, `@resource`
+- `grant.objectStore`: `@access`, `@prefix`, `@resource`
+- `grant.queue`: `@access`, `@resource`
+- `grant.rdb`: `@access`, `@maintain`, `@resource`, `@schema`
+- `grant.search`: `@access`, `@index`, `@resource`
+- `grant.stream`: `@access`, `@resource`
 - `resource.base`: `@residency`
 - `resource.keyValue`: `@volatile`
-- `resource.objectStore`: `@publicRead`
-- `resource.queue`: `@deadLetter`, `@ordered`
+- `resource.objectStore`: `@carries`, `@publicRead`
+- `resource.queue`: `@carries`, `@deadLetter`, `@ordered`
 - `resource.rdb`: `@schemas`
+- `resource.stream`: `@carries`
 - `role.base`: `@credential`, `@memberOf`
 - `role.token`: `@heldBy`
+- `source.document`: `@collection`, `@resource`
+- `source.rdb`: `@resource`
+- `source.search`: `@index`, `@resource`
 - `system.base`: `@owner`
 
 ## metaobjects-ui

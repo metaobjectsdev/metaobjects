@@ -9,7 +9,7 @@
 use serde_json::{Map, Value};
 
 use crate::errors::{
-    ERR_ABSTRACT_SUBTYPE_AUTHORED, ERR_BAD_ATTR_VALUE, ERR_CHILD_NOT_OBJECT,
+    ERR_ABSTRACT_SUBTYPE_AUTHORED, ERR_BAD_ATTR_VALUE, ERR_CHILD_NOT_OBJECT, ERR_DUPLICATE_NAME,
     ERR_MISSING_REQUIRED_ATTR, ERR_MISSING_SUBTYPE, ERR_RESERVED_ATTR, ERR_TOP_LEVEL_NOT_OBJECT,
     ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, ERR_UNRESOLVED_SUPER, MetaError,
 };
@@ -457,7 +457,11 @@ fn build(
                     is_root: false,
                 };
                 if let Some(child) = build(ctx, cw, cbody, &cpath, &child_scope) {
-                    add_or_merge_child(ctx.tree, id, child);
+                    if let Some(message) = duplicate_name_clash(ctx.tree, id, child) {
+                        ctx.error(ERR_DUPLICATE_NAME, message, &cpath);
+                    } else {
+                        add_or_merge_child(ctx.tree, id, child);
+                    }
                 }
             }
         }
@@ -548,6 +552,32 @@ fn structural_bool(
             false
         }
     }
+}
+
+/// The type whose children use a name once per type (ADR-0070).
+pub(crate) const TYPE_SYSTEM: &str = "system";
+
+/// Inside a system a name is used once per type (ADR-0070, spec/metamodel-definitions.md):
+/// a same-subtype redeclaration merges, but a sibling of another subtype with the same
+/// name would be folded into the first one silently. Outside a system (two fields of one
+/// name) the field lint reports it instead. The message for the refusal, when `child`
+/// clashes with a sibling under `parent`. Mirrors the TS parser's createOrFindMetaData.
+pub(crate) fn duplicate_name_clash(tree: &Tree, parent: NodeId, child: NodeId) -> Option<String> {
+    let c = tree.node(child);
+    if c.name.is_empty() || c.is_overlay || tree.node(parent).type_name != TYPE_SYSTEM {
+        return None;
+    }
+    // ADR-0039: own — the siblings declared under this parent, before super resolution.
+    let clash = tree.own_children(parent).iter().copied().find(|&s| {
+        let n = tree.node(s);
+        !n.is_overlay && n.type_name == c.type_name && n.name == c.name && n.sub_type != c.sub_type
+    })?;
+    let n = tree.node(clash);
+    Some(format!(
+        "{}.{} \"{}\" shares its name with {}.{} \"{}\" under the same parent: names are \
+         unique per type within one parent, so rename one of them.",
+        c.type_name, c.sub_type, c.name, n.type_name, n.sub_type, c.name
+    ))
 }
 
 /// Add `child` under `parent`, or fold it into a same-type, same-name sibling the

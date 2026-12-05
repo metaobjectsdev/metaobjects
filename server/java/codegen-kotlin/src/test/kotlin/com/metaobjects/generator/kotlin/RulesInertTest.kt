@@ -164,6 +164,45 @@ class RulesInertTest {
         assertTrue(leak == null, leak)
     }
 
+    // 1.4.0: an api.eventing and an api.batch are not commands or queries, and nothing is generated from them.
+
+    @Test
+    fun `the with-delivery model really carries the two api kinds`() {
+        val subTypes = load("with-delivery").root.getChildren(MetaData::class.java, true)
+            .filter { it.type == "api" }.map { it.subType }
+        assertEquals(listOf("operational", "eventing", "batch"), subTypes)
+    }
+
+    @Test
+    fun `every generator emits the same files with the delivery apis`() {
+        val leaks = codeGenerators.mapNotNull { info ->
+            sameOrLeak(info.name, emit("with", listOf(info)), emit("with-delivery", listOf(info)))
+        }
+        assertTrue(leaks.isEmpty(), leaks.joinToString("\n"))
+    }
+
+    @Test
+    fun `every runnable generator in one run emits the same files with the delivery apis`() {
+        val runnable = codeGenerators.filter { THREW !in emit("with", listOf(it)) }
+        val expected = emit("with", runnable)
+        assertFalse(THREW in expected, "the combined suite threw: ${expected[THREW]}")
+        val leak = sameOrLeak("combined", expected, emit("with-delivery", runnable))
+        assertTrue(leak == null, leak)
+    }
+
+    @Test
+    fun `docs-site differs by exactly the delivery apis`() {
+        val info = GENERATOR_REGISTRY.getValue(DocsSiteInert.GENERATOR)
+        val problems = DocsSiteInert.check(emit("with", listOf(info)), emit("with-delivery", listOf(info)), setOf("api"))
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    @Test
+    fun `the api reference is identical with the delivery apis`() {
+        val leak = sameOrLeak("api docs", apiDocs("with"), apiDocs("with-delivery"))
+        assertTrue(leak == null, leak)
+    }
+
     private companion object {
         const val THREW = "<threw>"
     }

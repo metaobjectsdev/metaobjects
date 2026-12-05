@@ -112,12 +112,14 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "runsAs",
           "min": 0,
           "max": 1,
-          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND.",
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system).",
           "ref": {
             "targetType": "role",
             "targetSubTypes": [
               "service"
-            ]
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM"
           }
         },
         {
@@ -144,6 +146,18 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "The service is meant to be reached from outside every system: from browsers or from parties holding no role in the model. Absent means it is reached only by the apps and roles the model names."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "provides",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "api"
+          }
         }
       ]
     },
@@ -178,6 +192,33 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "extracts",
+          "min": 0,
+          "max": 1,
+          "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object.",
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "entity",
+              "projection"
+            ]
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "provides",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "api"
+          }
         }
       ]
     },
@@ -272,6 +313,21 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "Anyone may read the objects without a credential. Absent means every read needs a grant."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "carries",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The batch APIs whose files sit in this store, by name (`ManifestFeed`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.batch`, is ERR_REF_WRONG_KIND: an eventing API travels on a `resource.stream` or `resource.queue`.",
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "batch"
+            ]
+          }
         }
       ]
     },
@@ -311,6 +367,21 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "A message that keeps failing is set aside rather than dropped. How many attempts come first is a setting."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "carries",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The eventing APIs whose events travel on this queue, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`.",
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          }
         }
       ]
     },
@@ -319,7 +390,24 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "subType": "stream",
       "extendsBase": true,
       "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
-      "whenToUse": "Events several consumers read independently, or read again."
+      "whenToUse": "Events several consumers read independently, or read again.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "carries",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The eventing APIs whose events travel on this stream, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`.",
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          }
+        }
+      ]
     },
     {
       "type": "resource",
@@ -355,6 +443,14 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "type": "grant",
+          "subType": "*",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "What the role may do: one grant per resource or API it uses."
         }
       ]
     },
@@ -401,6 +497,428 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           }
         }
       ]
+    },
+    {
+      "type": "grant",
+      "subType": "base",
+      "description": "Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a `grant.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED)."
+    },
+    {
+      "type": "grant",
+      "subType": "rdb",
+      "extendsBase": true,
+      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.",
+      "whenToUse": "A role that connects to the database: the app's service role, a reporting job, the role migrations run as (`access: owner`).",
+      "rules": "@resource names a resource.rdb of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The relational database this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a database of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "rdb"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "schema",
+          "min": 0,
+          "max": 1,
+          "description": "The one schema the grant covers. Absent: every schema of the database."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "owner",
+            "readWrite",
+            "read"
+          ],
+          "description": "owner: creates and changes the schema's tables (the role migrations run as). readWrite: reads and writes rows. read: reads rows."
+        },
+        {
+          "type": "attr",
+          "subType": "boolean",
+          "name": "maintain",
+          "min": 0,
+          "max": 1,
+          "description": "The role may also refresh materialized views and run maintenance on the tables it covers (PostgreSQL's MAINTAIN privilege). Absent means it may not."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "keyValue",
+      "extendsBase": true,
+      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.",
+      "whenToUse": "A role that reads or writes a cache or a key-value store.",
+      "rules": "@resource names a resource.keyValue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The key-value store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "keyValue"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "keyPrefix",
+          "min": 0,
+          "max": 1,
+          "description": "The key prefix the grant covers. Absent: every key."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: reads and writes values. read: reads values."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "objectStore",
+      "extendsBase": true,
+      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.",
+      "whenToUse": "A role that uploads, downloads or manages files and blobs.",
+      "rules": "@resource names a resource.objectStore of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The object store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "objectStore"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "prefix",
+          "min": 0,
+          "max": 1,
+          "description": "The object key prefix the grant covers. Absent: every object."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "read",
+            "write",
+            "readWrite",
+            "manage"
+          ],
+          "description": "read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store's settings."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "document",
+      "extendsBase": true,
+      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.",
+      "whenToUse": "A role that reads or writes documents.",
+      "rules": "@resource names a resource.document of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The document store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "document"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "collection",
+          "min": 0,
+          "max": 1,
+          "description": "The one collection the grant covers. Absent: every collection."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: reads and writes documents. read: reads documents."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "search",
+      "extendsBase": true,
+      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index.",
+      "whenToUse": "A role that queries an index or keeps it up to date.",
+      "rules": "@resource names a resource.search of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The search index this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; an index of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "search"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "index",
+          "min": 0,
+          "max": 1,
+          "description": "The one index the grant covers. Absent: every index."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "read",
+            "write",
+            "manage"
+          ],
+          "description": "read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "queue",
+      "extendsBase": true,
+      "description": "Access to a message queue of the role's own system (`resource.queue`).",
+      "whenToUse": "A role that sends work to a queue or takes work from it.",
+      "rules": "@resource names a resource.queue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The queue this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a queue of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "queue"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "publish",
+            "consume"
+          ],
+          "description": "publish: sends messages. consume: receives and acknowledges them."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "stream",
+      "extendsBase": true,
+      "description": "Access to a stream of the role's own system (`resource.stream`).",
+      "whenToUse": "A role that appends to a stream or reads it.",
+      "rules": "@resource names a resource.stream of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The stream this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a stream of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "stream"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "publish",
+            "consume"
+          ],
+          "description": "publish: appends messages. consume: reads them, in a consumer group of its own."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "api",
+      "extendsBase": true,
+      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.",
+      "whenToUse": "A role whose app calls another system's API, or an outside party's token that consumes one of ours.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "api",
+          "min": 1,
+          "max": 1,
+          "description": "The API, by name (`pkg::ShipmentApi`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "api"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "operations",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The operations of the API the role may call, by name. Absent: all of them."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The name of an existing key this grant uses (`keys/LARKSPUR_API_KEY`). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name."
+        }
+      ]
+    },
+    {
+      "type": "source",
+      "subType": "document",
+      "extendsBase": true,
+      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "whenToUse": "An object kept as documents in a document store.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 0,
+          "max": 1,
+          "description": "The document store, by name (`Parcels.docs`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a document store, is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "document"
+            ]
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "collection",
+          "min": 0,
+          "max": 1,
+          "description": "The collection that holds the documents. Absent: derived from the object's name."
+        }
+      ]
+    },
+    {
+      "type": "source",
+      "subType": "search",
+      "extendsBase": true,
+      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "whenToUse": "An object searched by text and filters.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 0,
+          "max": 1,
+          "description": "The search index resource, by name (`Parcels.search`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a search index, is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "search"
+            ]
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "index",
+          "min": 0,
+          "max": 1,
+          "description": "The index that holds the documents. Absent: derived from the object's name."
+        }
+      ]
     }
   ],
   "extends": [
@@ -423,6 +941,26 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": null,
           "description": "A system: a top-level, packaged node."
+        }
+      ]
+    },
+    {
+      "type": "source",
+      "subType": "rdb",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 0,
+          "max": 1,
+          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "rdb"
+            ]
+          }
         }
       ]
     }

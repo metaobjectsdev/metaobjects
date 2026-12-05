@@ -64,16 +64,32 @@ const MODEL = {
   },
 };
 
-async function loadRoot() {
-  const result = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(MODEL))]);
+// The same model with the Order backed by a document or search store of a system: no generator
+// writes from a source.document or source.search yet, so the Order keeps its sourceless output.
+function withNonRdbSource(source: Record<string, unknown>): typeof MODEL {
+  const model = structuredClone(MODEL) as { "metadata.root": { children: Record<string, { children?: unknown[] }>[] } };
+  const children = model["metadata.root"].children;
+  children.unshift({
+    "system.software": {
+      children: [{ "resource.document": { name: "docs" } }, { "resource.search": { name: "search" } }],
+      name: "Shop",
+    } as never,
+  });
+  const order = children.find((c) => c["object.entity"] !== undefined)!["object.entity"]!;
+  order.children!.unshift(source);
+  return model as unknown as typeof MODEL;
+}
+
+async function loadRoot(model: object = MODEL) {
+  const result = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(model))]);
   if (result.errors.length > 0) {
     throw new Error(`Loader errors:\n${result.errors.map((e) => e.message).join("\n")}`);
   }
   return result.root;
 }
 
-async function generate(dir: string): Promise<Map<string, string>> {
-  const root = await loadRoot();
+async function generate(dir: string, model: object = MODEL): Promise<Map<string, string>> {
+  const root = await loadRoot(model);
   const renderContext = makeRenderContext({ outputLayout: "flat",
     dialect: "postgres",
     loadedRoot: root,
@@ -176,6 +192,26 @@ describe("sourceless entity (identity, no source): the wire contract without a t
       removeTree(dir);
     }
   });
+
+  for (const [label, source] of [
+    ["source.document", { "source.document": { "@resource": "Shop.docs", "@collection": "orders" } }],
+    ["source.search", { "source.search": { "@resource": "Shop.search", "@index": "orders" } }],
+  ] as const) {
+    test(`adding a ${label} removes no generated output`, async () => {
+      const dir = mkdtempSync(join(import.meta.dir, "tmp-sourceless-"));
+      try {
+        const root = await loadRoot(withNonRdbSource(source));
+        const order = root.objects().find((o) => o.name === "Order")!;
+        expect(isSourcelessEntity(order)).toBe(true);
+        const baseline = await generate(dir);
+        const withSource = await generate(dir, withNonRdbSource(source));
+        expect([...withSource.keys()].sort()).toEqual([...baseline.keys()].sort());
+        expect(withSource.get("Order.ts")).toBe(baseline.get("Order.ts"));
+      } finally {
+        removeTree(dir);
+      }
+    });
+  }
 
   test("a value object stays value-only", async () => {
     const dir = mkdtempSync(join(import.meta.dir, "tmp-sourceless-"));

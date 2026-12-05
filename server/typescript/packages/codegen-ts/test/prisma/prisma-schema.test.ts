@@ -460,3 +460,16 @@ describe("prisma-schema — the generator", () => {
     expect((await gen(without, [prismaSchemaFile()])).has("schema.checks.sql")).toBe(false);
   });
 });
+
+describe("prisma-schema — document and search sources", () => {
+  test("an entity kept only in a document store or a search index gets no model", async () => {
+    // The shared conformance fixture: Shipment has a source.rdb table, TrackingScan only a
+    // source.document and ShipmentHit only a source.search (ADR-0070). Only a table is a model.
+    const { root, errors } = await MetaDataLoader.fromDirectory(
+      join(import.meta.dir, "../../../../../../fixtures/conformance/systems-grants-and-sources/input"),
+    );
+    expect(errors.map((e) => e.message)).toEqual([]);
+    const spec = buildPrismaSchema(root, { provider: "postgresql" });
+    expect(spec.models.map((m) => m.name)).toEqual(["Shipment"]);
+  });
+});

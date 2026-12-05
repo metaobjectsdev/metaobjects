@@ -1,0 +1,379 @@
+{
+  "family": "grant",
+  "sections": [
+    {
+      "typeSubType": "grant.api",
+      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "A role whose app calls another system's API, or an outside party's token that consumes one of ours.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "api",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The API, by name (`pkg::ShipmentApi`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "credential",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The name of an existing key this grant uses (`keys/LARKSPUR_API_KEY`). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name."
+        },
+        {
+          "name": "operations",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The operations of the API the role may call, by name. Absent: all of them."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.base",
+      "description": "Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a `grant.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": false,
+      "hasExample": false,
+      "hasAttrs": false,
+      "attrs": [],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.document",
+      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.document of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that reads or writes documents.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`readWrite`, `read`",
+          "provider": "metaobjects-systems-core",
+          "description": "readWrite: reads and writes documents. read: reads documents."
+        },
+        {
+          "name": "collection",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The one collection the grant covers. Absent: every collection."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The document store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.keyValue",
+      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.keyValue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that reads or writes a cache or a key-value store.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`readWrite`, `read`",
+          "provider": "metaobjects-systems-core",
+          "description": "readWrite: reads and writes values. read: reads values."
+        },
+        {
+          "name": "keyPrefix",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The key prefix the grant covers. Absent: every key."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The key-value store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.objectStore",
+      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.objectStore of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that uploads, downloads or manages files and blobs.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`read`, `write`, `readWrite`, `manage`",
+          "provider": "metaobjects-systems-core",
+          "description": "read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store's settings."
+        },
+        {
+          "name": "prefix",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The object key prefix the grant covers. Absent: every object."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The object store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.queue",
+      "description": "Access to a message queue of the role's own system (`resource.queue`).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.queue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that sends work to a queue or takes work from it.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`publish`, `consume`",
+          "provider": "metaobjects-systems-core",
+          "description": "publish: sends messages. consume: receives and acknowledges them."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The queue this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a queue of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.rdb",
+      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.rdb of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that connects to the database: the app's service role, a reporting job, the role migrations run as (`access: owner`).",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`owner`, `readWrite`, `read`",
+          "provider": "metaobjects-systems-core",
+          "description": "owner: creates and changes the schema's tables (the role migrations run as). readWrite: reads and writes rows. read: reads rows."
+        },
+        {
+          "name": "maintain",
+          "type": "boolean",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The role may also refresh materialized views and run maintenance on the tables it covers (PostgreSQL's MAINTAIN privilege). Absent means it may not."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The relational database this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a database of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        },
+        {
+          "name": "schema",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The one schema the grant covers. Absent: every schema of the database."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.search",
+      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.search of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that queries an index or keeps it up to date.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`read`, `write`, `manage`",
+          "provider": "metaobjects-systems-core",
+          "description": "read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes."
+        },
+        {
+          "name": "index",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The one index the grant covers. Absent: every index."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The search index this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; an index of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "grant.stream",
+      "description": "Access to a stream of the role's own system (`resource.stream`).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": true,
+      "rules": "@resource names a resource.stream of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "hasWhenToUse": true,
+      "whenToUse": "A role that appends to a stream or reads it.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "access",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "`publish`, `consume`",
+          "provider": "metaobjects-systems-core",
+          "description": "publish: appends messages. consume: reads them, in a consumer group of its own."
+        },
+        {
+          "name": "resource",
+          "type": "string",
+          "required": "yes",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The stream this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a stream of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "hasChildren": false,
+      "children": [],
+      "hasParents": false
+    }
+  ]
+}

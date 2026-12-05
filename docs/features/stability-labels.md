@@ -25,7 +25,7 @@ the [compatibility policy](../compatibility-policy.md), which stands as written.
 | Library `iam` | preview | [Libraries](libraries.md) |
 | Angular packages | source-only, on their own `0.6` line, not published | ADR-0048 |
 | Business-rules vocabulary: `api.*`, `operation.*`, `binding.*`, `transition.*`, `@permission`, `@public`, and the `rules` and `verify.lifecycle` settings | experimental | [Business rules](business-rules.md), ADR-0066 |
-| Reserved names (`transition.timed`, the event and streaming sibling of `api.operational`, `index.fulltext`, `index.vector`, `index.spatial`) | reserved: not in the registry | [Compatibility policy](../compatibility-policy.md) |
+| Reserved names (`transition.timed`, `index.fulltext`, `index.vector`, `index.spatial`) | reserved: not in the registry | [Compatibility policy](../compatibility-policy.md) |
 
 ## What is not here yet
 

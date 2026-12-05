@@ -24,7 +24,6 @@ pub const ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED: &str =
 pub const TYPE_TEMPLATE: &str = "template";
 const TYPE_OBJECT: &str = "object";
 const TYPE_FIELD: &str = "field";
-const TYPE_SOURCE: &str = "source";
 const TYPE_REQUIREMENT: &str = "requirement";
 pub const SUBTYPE_OUTPUT: &str = "output";
 pub const SUBTYPE_PROMPT: &str = "prompt";
@@ -76,7 +75,7 @@ fn is_legal_payload_target(tree: &Tree, obj: NodeId) -> bool {
         OBJECT_SUBTYPE_PROJECTION => !tree
             .children(obj)
             .iter()
-            .any(|&c| tree.node(c).type_name == TYPE_SOURCE),
+            .any(|&c| crate::naming::is_rdb_source(tree, c)),
         _ => false,
     }
 }

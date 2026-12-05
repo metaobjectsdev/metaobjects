@@ -87,6 +87,7 @@ from ..meta.persistence.source.source_constants import (
     SOURCE_KIND_VIEW,
     SOURCE_READ_ONLY_KINDS,
     SOURCE_ROLE_PRIMARY,
+    SOURCE_SUBTYPE_RDB,
 )
 from ..meta.core.attr.attr_constants import (
     ATTR_SUBTYPE_INT_MAP,
@@ -4008,8 +4009,9 @@ def _format_reference_candidates(candidates: list[MetaData]) -> str:
 # ---------------------------------------------------------------------------
 # Pass: one-primary multi-source rule (ADR-0007 source v2)
 # ---------------------------------------------------------------------------
-# Walks every object.entity / object.value; counts source own-children with
-# role == "primary" (using the default-aware MetaSource.role() getter):
+# Walks every object.entity / object.value; counts source.rdb own-children with
+# role == "primary" (using the default-aware MetaSource.role() getter). @role and the
+# rule are rdb-only: a document or search source is never a relational primary.
 #   - 0 sources total → skip (object is not persisted).
 #   - exactly 1 primary → OK.
 #   - 0 primaries → ERR_SOURCE_NO_PRIMARY.
@@ -4028,7 +4030,9 @@ def _validate_one_primary_source(
 
         # ADR-0039 sanctioned own: the one-primary rule validates the sources THIS
         # object DECLARES (own) — mirrors the TS validate-source-roles `ownChildren`.
-        sources = [c for c in node.own_children() if c.type == TYPE_SOURCE]
+        sources = [
+            c for c in node.own_children() if c.type == TYPE_SOURCE and c.sub_type == SOURCE_SUBTYPE_RDB
+        ]
         if not sources:
             continue
 
@@ -4527,7 +4531,7 @@ def _validate_projection_licensing(node: MetaObject, errors: list[MetaError]) ->
     # super is unreachable without first tripping the extends rule above. Mirrors the
     # TS validateProjectionLicensing (`model.ownChildren()` + `child.effectiveKind`).
     for child in node.own_children():
-        if child.type != TYPE_SOURCE:
+        if child.type != TYPE_SOURCE or child.sub_type != SOURCE_SUBTYPE_RDB:
             continue
         kind = child.effective_kind() if isinstance(child, MetaSource) else child.sub_type
         if kind not in SOURCE_READ_ONLY_KINDS:
@@ -5455,7 +5459,7 @@ def _validate_field_map(root: MetaData, errors: list[MetaError]) -> None:
 def _is_legal_payload_target(obj: MetaData) -> bool:
     """#210 — a template-level payload target (@payloadRef / @responseRef) is an
     object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-    persistability contract: no declared/inherited ``source.*`` child (a concrete
+    persistability contract: no declared/inherited ``source.rdb`` child (a concrete
     projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
     concrete projection this is simply "no own source"). Mirrors the TS
     ``_isLegalPayloadTarget``."""
@@ -5463,9 +5467,9 @@ def _is_legal_payload_target(obj: MetaData) -> bool:
         return True
     if obj.sub_type != OBJECT_SUBTYPE_PROJECTION:
         return False
-    # ADR-0039: resolving — a source anywhere in the extends chain binds the
+    # ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
     # projection to a backing store, which disqualifies it as a payload shape.
-    return not any(c.type == TYPE_SOURCE for c in obj.children())
+    return not any(isinstance(c, MetaSource) and c.is_rdb() for c in obj.children())
 
 
 def _check_nested_payload_refs_value_only(
@@ -5880,7 +5884,10 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
     other ``field.object`` is one column under its own resolved name.
     ADR-0039: effective children (inherited fields count).
 
-    Exempt: an object whose every source is read-only and at least one is a
+    Only relational (``source.rdb``) sources count: a document or search source has no
+    columns, so an object with none is not checked.
+
+    Exempt: an object whose every relational source is read-only and at least one is a
     ``source.rdb @kind: view`` with an ``@sql`` body. The author's SQL defines that view's
     columns and the fields only READ them, so two fields on one column create no duplicate
     column and nothing can be written. A derived view (no ``@sql``) emits a select list
@@ -5891,9 +5898,9 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
     for obj in (c for c in root.children() if c.type == TYPE_OBJECT):
         if obj.is_abstract:
             continue
-        if not any(c.type == TYPE_SOURCE for c in obj.children()):
+        sources = [c for c in obj.children() if isinstance(c, MetaSource) and c.sub_type == SOURCE_SUBTYPE_RDB]
+        if not sources:
             continue
-        sources = [c for c in obj.children() if isinstance(c, MetaSource)]
         if all(s.is_read_only() for s in sources) and any(
             s.effective_kind() == SOURCE_KIND_VIEW and s.sql_body() is not None
             for s in sources

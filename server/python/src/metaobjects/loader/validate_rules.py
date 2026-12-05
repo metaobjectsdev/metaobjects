@@ -17,8 +17,8 @@ One broken rule yields one error:
 Rules:
   L1 ERR_TRANSITION_NOT_ON_ENTITY    a transition under an enum field not declared on an object.entity
   L2 ERR_TRANSITION_NOT_ON_ENTITY    a concrete entity with a lifecycle and a source, none of them writable
-                                     (on the entity). An entity with no source at all is inert: its
-                                     lifecycle loads and derives nothing (lifecycle_is_live).
+                                     (on the entity). An entity with no relational source (none, or
+                                     only source.document / source.search) is inert: its lifecycle loads and derives nothing (lifecycle_is_live).
   L3 ERR_LIFECYCLE_NO_INITIAL        an enum field declaring transitions has no @default
   L4 ERR_TRANSITION_UNKNOWN_STATE    a @from or @to value is not one of the enum's @values
   L5 ERR_TRANSITION_NAME_COLLISION   a transition named create/get/list/update/delete, in any case
@@ -55,12 +55,22 @@ import re
 
 from ..errors import ErrorCode, MetaError
 from ..meta.core.api.api_constants import (
+    API_SUBTYPE_OPERATIONAL,
+    AVAILABLE_BY_EXAMPLES,
+    AVAILABLE_BY_PATTERNS,
+    BINDING_ATTR_FILE_NAME,
     BINDING_ATTR_METHOD,
     BINDING_ATTR_PATH,
+    BINDING_SUBTYPE_FILE,
     BINDING_SUBTYPE_REST,
+    FILE_NAME_PLACEHOLDERS,
+    FREQUENCIES,
+    OPERATION_ATTR_AVAILABLE_BY,
+    OPERATION_ATTR_FREQUENCY,
     BUSINESS_ERROR_CODE_PATTERN,
     OPERATION_ATTR_ERRORS,
     OPERATION_ATTR_INPUT_REF,
+    OPERATION_ATTR_KEY,
     OPERATION_ATTR_MANY,
     OPERATION_ATTR_OBJECT_REF,
     OPERATION_ATTR_OUTPUT_REF,
@@ -69,6 +79,7 @@ from ..meta.core.api.api_constants import (
     OPERATION_ATTR_TRANSITIONS,
     PERMISSION_NAME_PATTERN,
     OPERATION_SUBTYPE_COMMAND,
+    OPERATION_SUBTYPE_EVENT,
     RESERVED_ERROR_CODES,
     RESERVED_OPERATION_NAMES,
 )
@@ -324,7 +335,7 @@ def _check_entity_lifecycles(entity: MetaData, sink: _Sink) -> None:
             ErrorCode.ERR_TRANSITION_NOT_ON_ENTITY,
             f'object.entity "{entity.name}" has a lifecycle (transitions on {_quote_list(owners)}) and a '
             "source, but no writable one; a transition is a guarded update of a stored row. (An entity "
-            "with no source at all may carry a lifecycle: it is inert until a source is added.)",
+            "with no relational source may carry a lifecycle: it is inert until a source.rdb is added.)",
         )
 
 
@@ -359,34 +370,8 @@ def _check_operation(op: MetaData, sink: _Sink) -> None:
             )
         sink.add(op, ErrorCode.ERR_BAD_ATTR_VALUE, f'operation.{op.sub_type} "{_label(op)}" @errors: {why}.')
 
-    # O1 — shapes.
-    input_ref = op.get_meta_attr(OPERATION_ATTR_INPUT_REF)
-    if isinstance(input_ref, str):
-        inp = resolve_object_on(op, input_ref)
-        if inp is None or inp.sub_type != OBJECT_SUBTYPE_VALUE:
-            what = "names no object" if inp is None else f"is an object.{inp.sub_type}"
-            sink.add(
-                op,
-                ErrorCode.ERR_OPERATION_SHAPE,
-                f'operation.{op.sub_type} "{_label(op)}" @inputRef "{input_ref}" {what}; '
-                "an operation's input is an object.value.",
-            )
-            return
-    output_ref = op.get_meta_attr(OPERATION_ATTR_OUTPUT_REF)
-    if isinstance(output_ref, str):
-        out = resolve_object_on(op, output_ref)
-        legal = out is not None and out.sub_type in (
-            OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_VALUE,
-        )
-        if not legal:
-            what = "names no object" if out is None else f"is an object.{out.sub_type}"
-            sink.add(
-                op,
-                ErrorCode.ERR_OPERATION_SHAPE,
-                f'operation.{op.sub_type} "{_label(op)}" @outputRef "{output_ref}" {what}; '
-                "an operation returns an object.entity, object.projection or object.value.",
-            )
-            return
+    if not _check_shapes(op, sink):
+        return
 
     # O2, O3 — the target.
     derived_target = derive_operation_target(op)
@@ -462,6 +447,95 @@ def _check_operation(op: MetaData, sink: _Sink) -> None:
             )
 
 
+def _check_shapes(op: MetaData, sink: _Sink) -> bool:
+    """O1 — an operation's @inputRef and @outputRef shapes. False when one is wrong."""
+    input_ref = op.get_meta_attr(OPERATION_ATTR_INPUT_REF)
+    if isinstance(input_ref, str):
+        inp = resolve_object_on(op, input_ref)
+        if inp is None or inp.sub_type != OBJECT_SUBTYPE_VALUE:
+            what = "names no object" if inp is None else f"is an object.{inp.sub_type}"
+            sink.add(
+                op,
+                ErrorCode.ERR_OPERATION_SHAPE,
+                f'operation.{op.sub_type} "{_label(op)}" @inputRef "{input_ref}" {what}; '
+                "an operation's input is an object.value.",
+            )
+            return False
+    output_ref = op.get_meta_attr(OPERATION_ATTR_OUTPUT_REF)
+    if isinstance(output_ref, str):
+        out = resolve_object_on(op, output_ref)
+        legal = out is not None and out.sub_type in (
+            OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_VALUE,
+        )
+        if not legal:
+            what = "names no object" if out is None else f"is an object.{out.sub_type}"
+            sink.add(
+                op,
+                ErrorCode.ERR_OPERATION_SHAPE,
+                f'operation.{op.sub_type} "{_label(op)}" @outputRef "{output_ref}" {what}; '
+                "an operation returns an object.entity, object.projection or object.value.",
+            )
+            return False
+    return True
+
+
+def _file_name_placeholder_problem(file_name: str) -> str | None:
+    """What is wrong with a @fileName's placeholders, or None when nothing is."""
+    for m in re.finditer(r"\{([^{}]*)\}", file_name):
+        if m.group(1) not in FILE_NAME_PLACEHOLDERS:
+            return f"holds the placeholder {{{m.group(1)}}}"
+    if re.search(r"[{}]", re.sub(r"\{[^{}]*\}", "", file_name)):
+        return "has an unmatched brace"
+    return None
+
+
+def _check_delivery_operation(op: MetaData, sink: _Sink) -> None:
+    """O1, D1, D2 and D3 for one operation of an api.eventing or api.batch: its shapes, the form of an
+    export's @availableBy, the placeholders of each binding.file @fileName and an event's @key."""
+    if not _check_shapes(op, sink):
+        return
+    key = op.get_meta_attr(OPERATION_ATTR_KEY)
+    output_ref = op.get_meta_attr(OPERATION_ATTR_OUTPUT_REF)
+    if op.sub_type == OPERATION_SUBTYPE_EVENT and isinstance(key, str) and isinstance(output_ref, str):
+        output = resolve_object_on(op, output_ref)
+        if output is not None and not any(c.type == TYPE_FIELD and c.name == key for c in output.children()):
+            sink.add(
+                op,
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                f'operation.event "{_label(op)}" @key "{key}" is not a field of "{output.name}"; '
+                "@key names the payload field whose events stay in order.",
+            )
+    frequency = op.get_meta_attr(OPERATION_ATTR_FREQUENCY)
+    available_by = op.get_meta_attr(OPERATION_ATTR_AVAILABLE_BY)
+    if (
+        isinstance(available_by, str)
+        and isinstance(frequency, str)
+        and frequency in FREQUENCIES
+        and AVAILABLE_BY_PATTERNS[frequency].fullmatch(available_by) is None
+    ):
+        sink.add(
+            op,
+            ErrorCode.ERR_BAD_ATTR_VALUE,
+            f'operation.{op.sub_type} "{_label(op)}" @availableBy "{available_by}" is not a {frequency} time; '
+            f'a {frequency} file\'s @availableBy is written like "{AVAILABLE_BY_EXAMPLES[frequency]}" (UTC).',
+        )
+    # ADR-0039 sanctioned own: a binding is checked on the operation that declares it.
+    for b in op.own_children():
+        if b.type != TYPE_BINDING or b.sub_type != BINDING_SUBTYPE_FILE:
+            continue
+        file_name = b.get_meta_attr(BINDING_ATTR_FILE_NAME)
+        if not isinstance(file_name, str):
+            continue
+        bad = _file_name_placeholder_problem(file_name)
+        if bad is not None:
+            sink.add(
+                b,
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                f'binding.file on "{_label(b)}" @fileName "{file_name}" {bad}; '
+                f"the placeholders are {{{'} and {'.join(FILE_NAME_PLACEHOLDERS)}}}.",
+            )
+
+
 def validate_rules(root: MetaData, errors: list[MetaError]) -> None:
     """ADR-0066 — the rules pass. Runs after reference-bearing validation, before freeze."""
     sink = _Sink(errors)
@@ -476,6 +550,10 @@ def validate_rules(root: MetaData, errors: list[MetaError]) -> None:
         if api.type != TYPE_API:
             continue
         ops = [c for c in api.children() if c.type == TYPE_OPERATION]
+        if api.sub_type != API_SUBTYPE_OPERATIONAL:
+            for op in ops:
+                _check_delivery_operation(op, sink)
+            continue
         for op in ops:
             _check_operation(op, sink)
         for op in ops:
@@ -556,7 +634,7 @@ def _check_permission_names(root: MetaData, sink: _Sink) -> None:
         for t in entity_transitions(entity):
             register(t, entity, f"{entity.name}.{t.name}")
     for api in root.children():
-        if api.type != TYPE_API:
+        if api.type != TYPE_API or api.sub_type != API_SUBTYPE_OPERATIONAL:
             continue
         for op in api.children():
             if op.type == TYPE_OPERATION:

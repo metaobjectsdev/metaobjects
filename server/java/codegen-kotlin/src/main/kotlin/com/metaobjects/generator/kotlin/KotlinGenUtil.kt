@@ -113,7 +113,7 @@ public object KotlinGenUtil {
     /**
      * #210 — a template-level payload target (@payloadRef / @responseRef) is an
      * `object.value` OR a SOURCELESS `object.projection`. "Sourceless" is the #248
-     * persistability contract: no declared/inherited `source.*` child (a concrete
+     * persistability contract: no declared/inherited `source.rdb` child (a concrete
      * projection cannot inherit one — `ERR_PROJECTION_INHERITED_SOURCE`).
      */
     fun isLegalPayloadTarget(obj: MetaObject): Boolean {
@@ -121,7 +121,7 @@ public object KotlinGenUtil {
         if (obj.subType != MetaObject.SUBTYPE_PROJECTION) return false
         // ADR-0039: resolving — a source anywhere in the extends chain binds the
         // projection to a backing store, which disqualifies it as a payload shape.
-        return obj.getSources(true).isEmpty()
+        return obj.getSources(true).none { it.isRdb }
     }
 
     /**
@@ -384,6 +384,7 @@ public object KotlinGenUtil {
         // ADR-0039: getSources(true) resolves through `extends`; getSources(false) is the
         // sanctioned own-only twin for "what does THIS object declare".
         for (src in obj.getSources(includeParentData)) {
+            if (!src.isRdb) continue
             val role = src.role
             val resolved = sourceNamesOf(src)
             val existing = out[role]

@@ -104,6 +104,15 @@
       "hasAttrs": true,
       "attrs": [
         {
+          "name": "carries",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The batch APIs whose files sit in this store, by name (`ManifestFeed`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.batch`, is ERR_REF_WRONG_KIND: an eventing API travels on a `resource.stream` or `resource.queue`."
+        },
+        {
           "name": "publicRead",
           "type": "boolean",
           "required": "no",
@@ -139,6 +148,15 @@
       "hasExample": false,
       "hasAttrs": true,
       "attrs": [
+        {
+          "name": "carries",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The eventing APIs whose events travel on this queue, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`."
+        },
         {
           "name": "deadLetter",
           "type": "boolean",
@@ -247,6 +265,15 @@
       "hasExample": false,
       "hasAttrs": true,
       "attrs": [
+        {
+          "name": "carries",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The eventing APIs whose events travel on this stream, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`."
+        },
         {
           "name": "residency",
           "type": "string",

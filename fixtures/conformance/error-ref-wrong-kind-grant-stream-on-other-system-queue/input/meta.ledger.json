@@ -1,0 +1,35 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "system.software": {
+          "name": "Ledger",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "jobs"
+              }
+            },
+            {
+              "role.service": {
+                "name": "api"
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@runsAs": "api"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

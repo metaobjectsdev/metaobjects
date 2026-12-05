@@ -72,9 +72,9 @@ public class SourcelessEntityGatesTests
     }
     """;
 
-    private static GenContext Ctx(bool emitAbstractShapes = false)
+    private static GenContext Ctx(bool emitAbstractShapes = false, string model = Model)
     {
-        var r = new MetaDataLoader().Load([new InMemoryStringSource(Model, id: "gates.json")]);
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "gates.json")]);
         Assert.Empty(r.Errors);
         return new GenContext
         {
@@ -254,5 +254,38 @@ public class SourcelessEntityGatesTests
 
         var errors = CompileTogether(files);
         Assert.True(errors.Count == 0, "generated allowlists must compile:\n" + string.Join("\n", errors));
+    }
+
+    // ---- a document or search source is not a relational one --------------------
+    //
+    // No generator writes from a source.document or source.search yet, so Ledger keeps exactly
+    // the output it has with no source: same files, same bytes.
+
+    private static string WithNonRdbSource(string source) => Model.Replace(
+        "{ \"object.entity\": { \"name\": \"Ledger\", \"children\": [",
+        "{ \"system.software\": { \"name\": \"Gates\", \"children\": [ "
+            + "{ \"resource.document\": { \"name\": \"docs\" } }, { \"resource.search\": { \"name\": \"search\" } } ] } },\n"
+            + "{ \"object.entity\": { \"name\": \"Ledger\", \"children\": [ " + source + ",",
+        StringComparison.Ordinal);
+
+    private static Dictionary<string, string> LedgerOutput(GenContext ctx) =>
+        new EntityGenerator().Generate(ctx)
+            .Concat(new FilterAllowlistGenerator().Generate(ctx))
+            .Concat(new RoutesGenerator().Generate(ctx))
+            .Where(f => f.Path.StartsWith("Ledger", StringComparison.Ordinal))
+            .ToDictionary(f => f.Path, f => f.Content);
+
+    [Theory]
+    [InlineData("{ \"source.document\": { \"@resource\": \"Gates.docs\", \"@collection\": \"ledgers\" } }")]
+    [InlineData("{ \"source.search\": { \"@resource\": \"Gates.search\", \"@index\": \"ledgers\" } }")]
+    public void A_document_or_search_source_removes_no_generated_output(string source)
+    {
+        var baseline = Ctx();
+        var withSource = Ctx(model: WithNonRdbSource(source));
+        Assert.True(InstanceArtifacts.IsSourcelessEntity(Obj(withSource, "Ledger")));
+        Assert.False(DbContextGenerator.AppliesTo(Obj(withSource, "Ledger"), withSource.Root));
+        var want = LedgerOutput(baseline);
+        Assert.NotEmpty(want);
+        Assert.Equal(want, LedgerOutput(withSource));
     }
 }

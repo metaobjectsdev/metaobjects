@@ -787,6 +787,24 @@ metadata.root:
                                   generated artifact still built from the
                                   projection.
                       - requirement.functional:
+                          name: sourceDocument
+                          title: Document source
+                          level: 4
+                          status: live
+                          statement: >-
+                            A document source places an object in a collection of a declared document store, and its resource must name a document store.
+                          counterexample: >-
+                            An object said to live in a document store whose name, on inspection, belongs to a queue.
+                      - requirement.functional:
+                          name: sourceSearch
+                          title: Search source
+                          level: 4
+                          status: live
+                          statement: >-
+                            A search source places an object in an index of a declared search store, and its resource must name a search store.
+                          counterexample: >-
+                            A search index fed from an object whose model says nothing of the index, so it is missed in a rename.
+                      - requirement.functional:
                           name: identityPrimary
                           title: Primary key
                           level: 4
@@ -1282,9 +1300,9 @@ metadata.root:
                       An inventory of services kept in a spreadsheet beside the code,
                       true on the day it was written.
                     description: >-
-                      Covers organizations, systems, apps, builds, resources and roles,
-                      and the references between them. Where each app is deployed and
-                      what it may do to a resource are separate concerns.
+                      Covers organizations, systems, apps, builds, resources, roles and
+                      what each role may do to a resource, and the references between
+                      them. Where each app is deployed is a separate concern.
                     children:
                       - requirement.functional:
                           name: organizationCompany
@@ -1457,6 +1475,78 @@ metadata.root:
                             A token role is a credential held by an organization, recorded by where the secret lives rather than by its value.
                           counterexample: >-
                             A shared API token whose holder is unknown when it has to be rotated.
+                      - requirement.functional:
+                          name: grantRdb
+                          title: Database grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A database grant says what a role may do in one schema of a relational resource of its own system, down to owning it or only reading it.
+                          counterexample: >-
+                            A service that can drop tables because its credentials were copied from the migration job.
+                      - requirement.functional:
+                          name: grantKeyValue
+                          title: Key-value grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A key-value grant says what a role may do with a key-value resource of its own system, optionally under one key prefix.
+                          counterexample: >-
+                            A cache shared by two services, each free to overwrite the other's keys.
+                      - requirement.functional:
+                          name: grantObjectStore
+                          title: Object-store grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            An object-store grant says what a role may do with an object store of its own system, optionally under one prefix.
+                          counterexample: >-
+                            A bucket every service can write to, found when one of them deleted another's uploads.
+                      - requirement.functional:
+                          name: grantDocument
+                          title: Document grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A document grant says what a role may do with a document store of its own system, optionally in one collection.
+                          counterexample: >-
+                            A reporting job with write access to the collection it only reads.
+                      - requirement.functional:
+                          name: grantSearch
+                          title: Search grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A search grant says what a role may do with a search store of its own system, optionally in one index.
+                          counterexample: >-
+                            An index rebuilt by a service nobody remembered had write access to it.
+                      - requirement.functional:
+                          name: grantQueue
+                          title: Queue grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A queue grant says whether a role sends to or receives from a queue of its own system.
+                          counterexample: >-
+                            A consumer that also publishes to its own queue, so a retry loop feeds itself.
+                      - requirement.functional:
+                          name: grantStream
+                          title: Stream grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A stream grant says whether a role writes to or reads from a stream of its own system, and naming another system's stream is refused.
+                          counterexample: >-
+                            A service reading another team's stream directly, so a schema change there breaks it without warning.
+                      - requirement.functional:
+                          name: grantApi
+                          title: API grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            An API grant says which operations of an API, in any system, a role may call, and with which credential.
+                          counterexample: >-
+                            A caller whose access to another team's API is recorded only in that team's gateway configuration.
 
                 - requirement.functional:
                     name: businessRules
@@ -1526,6 +1616,92 @@ metadata.root:
                           counterexample: >-
                             A path whose placeholder names a field the target does not
                             key on, so the route resolves the wrong row.
+                      - requirement.functional:
+                          name: apiEventing
+                          title: Eventing API
+                          level: 4
+                          status: live
+                          statement: >-
+                            An eventing API is a named surface at the top of a document
+                            whose children are the events a provider publishes; the
+                            operation rules of an operational API do not apply to it, and
+                            no generator writes from it yet.
+                          counterexample: >-
+                            An event declared as a command, so a generated route accepts a
+                            POST for something the provider only ever emits.
+                      - requirement.functional:
+                          name: apiBatch
+                          title: Batch API
+                          level: 4
+                          status: live
+                          statement: >-
+                            A batch API is a named surface at the top of a document whose
+                            children are the files a provider publishes or accepts on a
+                            schedule; the operation rules of an operational API do not
+                            apply to it, and no generator writes from it yet.
+                          counterexample: >-
+                            A nightly file described only in a runbook, so the consumer
+                            learns its columns from the first file that arrives.
+                      - requirement.functional:
+                          name: operationEvent
+                          title: Event
+                          level: 4
+                          status: live
+                          statement: >-
+                            An event names the declared shape of its payload and may name
+                            the field whose events must stay in order.
+                          counterexample: >-
+                            Two consumers that assume different ordering keys for one
+                            stream, and each processes some events out of order.
+                      - requirement.functional:
+                          name: operationExport
+                          title: Export
+                          level: 4
+                          status: live
+                          statement: >-
+                            An export names the shape of one row of the file and how often
+                            the file is written, and may name by when in UTC it is ready,
+                            in the one form its frequency allows; a weekly or monthly file
+                            names its day.
+                          counterexample: >-
+                            A weekly file promised at 06:00 with no day, so the consumer
+                            polls every morning and alarms six days a week.
+                      - requirement.functional:
+                          name: operationImport
+                          title: Import
+                          level: 4
+                          status: live
+                          statement: >-
+                            An import names the declared value one row of the file must
+                            match and how often the file arrives.
+                          counterexample: >-
+                            A file of rows the provider cannot read, discovered when the
+                            first scheduled run fails.
+                      - requirement.functional:
+                          name: bindingMessaging
+                          title: Messaging binding
+                          level: 4
+                          status: live
+                          statement: >-
+                            A messaging binding may name the protocol an event is published
+                            over.
+                          counterexample: >-
+                            An event published over one broker protocol while its consumer
+                            is built for another.
+                      - requirement.functional:
+                          name: bindingFile
+                          title: File binding
+                          level: 4
+                          status: live
+                          statement: >-
+                            A file binding names how the file is moved, how its name is
+                            formed from the run's UTC date or time and nothing else, and
+                            its format. It may name the folder the file is put in, its
+                            compression, its encryption and how a reader knows the file
+                            is whole; each of the last three is none when not named.
+                          counterexample: >-
+                            A reader that opens a file still being written because nothing
+                            said the writer renames it when done.
                       - requirement.functional:
                           name: transitionAction
                           title: Transition

@@ -78,10 +78,10 @@ public class ReferenceFacetTest {
               { "type": "attr", "subType": "string", "name": "uses", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": ["role", "resource"] } }
             ] },
-            { "type": "grant", "subType": "rdb", "children": [
+            { "type": "permit", "subType": "rdb", "children": [
               { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "resource", "targetSubTypes": ["pg"], "sameSystem": true,
-                         "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
+                         "wrongSystemCode": "ERR_TEST_PERMIT_CROSSES_SYSTEM" } }
             ] },
             { "type": "deployment", "subType": "test", "children": [
               { "type": "attr", "subType": "string", "name": "app", "min": 0, "max": 1, "description": "Test.",
@@ -106,8 +106,8 @@ public class ReferenceFacetTest {
         @Override public void registerTypes(MetaDataRegistry registry) {
             type(registry, "system", "test", "app", "role", "resource");
             type(registry, "app", "web");
-            type(registry, "role", "agent", "grant", "resource");
-            type(registry, "grant", "rdb");
+            type(registry, "role", "agent", "permit", "resource");
+            type(registry, "permit", "rdb");
             type(registry, "resource", "pg");
             type(registry, "resource", "mq");
             type(registry, "deployment", "test");
@@ -183,7 +183,7 @@ public class ReferenceFacetTest {
                       - role.agent:
                           name: api
                           children:
-                            - grant.rdb: { name: g1, resource: db }
+                            - permit.rdb: { name: g1, resource: db }
                       - app.web:
                           name: api
                           actsAs: api
@@ -235,7 +235,7 @@ public class ReferenceFacetTest {
 
     @Test
     public void theReaderLowersRefOntoTheAttributeRequirement() {
-        ChildRequirement req = registry().getTypeDefinition("grant", "rdb").getChildRequirement("resource");
+        ChildRequirement req = registry().getTypeDefinition("permit", "rdb").getChildRequirement("resource");
         ReferenceFacet ref = req.getRef();
         assertNotNull(ref);
         assertEquals(List.of("resource"), ref.targetTypes());
@@ -243,7 +243,7 @@ public class ReferenceFacetTest {
         assertTrue(ref.sameSystem());
         assertFalse(ref.fieldPath());
         assertNull(ref.errorCode());
-        assertEquals("ERR_GRANT_CROSSES_SYSTEM", ref.wrongSystemCode());
+        assertEquals("ERR_TEST_PERMIT_CROSSES_SYSTEM", ref.wrongSystemCode());
     }
 
     private static String withRef(String reference, String subType) {
@@ -323,16 +323,22 @@ public class ReferenceFacetTest {
         "relationship.base @objectRef object false ERR_INVALID_RELATIONSHIP",
         "relationship.composition @objectRef object false ERR_INVALID_RELATIONSHIP");
 
-    /** The systems vocabulary's four references (ADR-0070), each written on every subtype that
+    /** The systems vocabulary's references (ADR-0070), each written on every subtype that
      *  inherits it. They name a target subtype or a system boundary, which core's four do not. */
     private static final List<String> SYSTEMS_FACETS = List.of(
-        "app.base @runsAs", "app.client @runsAs", "app.job @runsAs", "app.service @runsAs",
+        "app.base @runsAs", "app.client @runsAs", "app.job @extracts", "app.job @provides", "app.job @runsAs",
+        "app.service @provides", "app.service @runsAs",
+        "grant.api @api", "grant.document @resource", "grant.keyValue @resource",
+        "grant.objectStore @resource", "grant.queue @resource", "grant.rdb @resource",
+        "grant.search @resource", "grant.stream @resource",
+        "resource.objectStore @carries", "resource.queue @carries", "resource.stream @carries",
         "role.base @memberOf", "role.group @memberOf", "role.service @memberOf",
         "role.token @heldBy", "role.token @memberOf", "role.user @memberOf",
+        "source.document @resource", "source.rdb @resource", "source.search @resource",
         "system.base @owner", "system.software @owner");
 
     private static final java.util.Set<String> SYSTEMS_TYPES =
-        java.util.Set.of("app", "build", "organization", "resource", "role", "system");
+        java.util.Set.of("app", "build", "grant", "organization", "resource", "role", "system");
 
     @Test
     public void theCoreDefinitionsDeclareExactlyTheFourCoreReferences() {
@@ -344,7 +350,9 @@ public class ReferenceFacetTest {
             for (ChildRequirement req : def.getChildRequirements()) {
                 ReferenceFacet f = req.getRef();
                 if (f == null) continue;
-                if (SYSTEMS_TYPES.contains(id.type())) {
+                // The systems vocabulary, and the @resource it adds to the sources.
+                if (SYSTEMS_TYPES.contains(id.type())
+                        || ("source".equals(id.type()) && "resource".equals(req.getName()))) {
                     systems.add(id.type() + "." + id.subType() + " @" + req.getName());
                     continue;
                 }
@@ -492,7 +500,7 @@ public class ReferenceFacetTest {
                       - role.agent:
                           name: mover
                           children:
-                            - grant.rdb: { name: g2, resource: jobs }
+                            - permit.rdb: { name: g2, resource: jobs }
             """));
         assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(r));
         assertTrue(message(r, 0), message(r, 0).contains("resource.mq"));
@@ -503,16 +511,16 @@ public class ReferenceFacetTest {
                   - role.agent:
                       name: auditor
                       children:
-                        - grant.rdb: { name: g3, resource: Ledger.books }
+                        - permit.rdb: { name: g3, resource: Ledger.books }
         """;
 
     @Test
     public void crossesSystemRaisesTheFacetWrongSystemCode() {
         Result r = load(model(CROSSES));
-        assertEquals(List.of("ERR_GRANT_CROSSES_SYSTEM"), codes(r));
+        assertEquals(List.of("ERR_TEST_PERMIT_CROSSES_SYSTEM"), codes(r));
         // A provider's own code is not an ErrorCode member: getCode() is ERR_UNKNOWN, the spelling is kept.
         assertEquals(ErrorCode.ERR_UNKNOWN, r.errors().get(0).getCode().orElseThrow());
-        assertEquals("ERR_GRANT_CROSSES_SYSTEM", r.errors().get(0).getProviderCode().orElseThrow());
+        assertEquals("ERR_TEST_PERMIT_CROSSES_SYSTEM", r.errors().get(0).getProviderCode().orElseThrow());
         assertTrue(message(r, 0), message(r, 0).contains("system \"acme::Ledger\""));
     }
 
@@ -524,7 +532,7 @@ public class ReferenceFacetTest {
             Files.writeString(file, model(CROSSES));
             MetaDataException ex = assertThrows(MetaDataException.class, () -> SharedModel.build(
                 new SharedModel.Input("acme", List.of(file), List.of(), List.of(), List.of(PROVIDER))));
-            assertEquals("ERR_GRANT_CROSSES_SYSTEM", ex.getCodeName().orElseThrow());
+            assertEquals("ERR_TEST_PERMIT_CROSSES_SYSTEM", ex.getCodeName().orElseThrow());
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(dir);
@@ -681,7 +689,7 @@ public class ReferenceFacetTest {
                           name: api
                           children:
                             - resource.pg: { name: local }
-                            - grant.rdb: { name: g1, resource: local }
+                            - permit.rdb: { name: g1, resource: local }
             """,
             new String[]{"Parcels", "role:api", "g1"}, "resource", new String[]{"Parcels", "role:api", "local"});
         assertEquals("local", written);
@@ -978,12 +986,12 @@ public class ReferenceFacetTest {
     @Test
     public void theManifestWritesRefOnlyOnAnAttributeThatHasOneInTheFixedKeyOrder() {
         JsonObject manifest = JsonParser.parseString(RegistryManifest.emit(registry())).getAsJsonObject();
-        JsonObject resource = manifestAttr(manifest, "grant", "rdb", "resource");
+        JsonObject resource = manifestAttr(manifest, "permit", "rdb", "resource");
         assertEquals(List.of("name", "valueType", "isArray", "required", "ref", "description"),
             new ArrayList<>(resource.keySet()));
         Gson gson = new Gson();
         assertEquals(
-            "{\"targetType\":\"resource\",\"targetSubTypes\":[\"pg\"],\"sameSystem\":true,\"wrongSystemCode\":\"ERR_GRANT_CROSSES_SYSTEM\"}",
+            "{\"targetType\":\"resource\",\"targetSubTypes\":[\"pg\"],\"sameSystem\":true,\"wrongSystemCode\":\"ERR_TEST_PERMIT_CROSSES_SYSTEM\"}",
             gson.toJson(resource.get("ref")));
         assertEquals("{\"targetType\":\"role\",\"errorCode\":\"ERR_TEST_ROLE\"}",
             gson.toJson(manifestAttr(manifest, "deployment", "test", "anyRole").get("ref")));

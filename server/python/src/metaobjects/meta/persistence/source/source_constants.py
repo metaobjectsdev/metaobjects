@@ -16,7 +16,12 @@ from ....shared.base_types import SUBTYPE_BASE
 
 # --- Source v2 paradigm subtype --------------------------------------------
 SOURCE_SUBTYPE_RDB = "rdb"
+# ADR-0007's document-store and search-index paradigms. Registered by the systems
+# provider (ADR-0070), not core, so they are not in SOURCE_SUBTYPES.
+SOURCE_SUBTYPE_DOCUMENT = "document"
+SOURCE_SUBTYPE_SEARCH = "search"
 
+# The source subtypes core registers.
 SOURCE_SUBTYPES = (SUBTYPE_BASE, SOURCE_SUBTYPE_RDB)
 
 # --- Per-kind physical-name aliases (FR-016 / ADR-0018) --------------------

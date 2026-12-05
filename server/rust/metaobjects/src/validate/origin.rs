@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::errors::{MetaError, WARN_LEGACY};
 use crate::loader::{owner_candidate_keys, split_child_tail};
-use crate::naming::{NamingCtx, collection_name_of};
+use crate::naming::{self, NamingCtx, collection_name_of};
 use crate::node::{NodeId, Tree};
 use crate::source::ErrorSource;
 use crate::validate::field_expr::{
@@ -72,7 +72,6 @@ const CORRELATED_OPS: &[&str] = &[
     "isNotDistinctFrom",
 ];
 const NULL_SAFE_OPS: &[&str] = &["isDistinctFrom", "isNotDistinctFrom"];
-const READ_ONLY_KINDS: &[&str] = &["view", "materializedView", "storedProc", "tableFunction"];
 const FILTER_AND: &str = "and";
 const FILTER_OR: &str = "or";
 
@@ -1910,10 +1909,12 @@ pub fn validate_derived_field_providability(ctx: &Ctx<'_>, out: &mut Findings) {
         if tree.node(obj).sub_type != SUB_ENTITY {
             continue;
         }
-        let has_read = m.kids(obj).iter().any(|&c| {
-            tree.node(c).type_name == T_SOURCE
-                && READ_ONLY_KINDS.contains(&m.attr_str(c, "kind").unwrap_or("table"))
-        });
+        // Only a source.rdb is read-capable: a document or search source is not a
+        // relational source of any kind, as in every other port's isReadOnly.
+        let has_read = m
+            .kids(obj)
+            .iter()
+            .any(|&c| tree.node(c).type_name == T_SOURCE && naming::source_is_read_only(tree, c));
         if has_read {
             continue;
         }
