@@ -39,6 +39,7 @@ public class OperationalApi extends MetaApi {
             .type(ApiConstants.TYPE_API).subType(ApiConstants.API_SUBTYPE_OPERATIONAL)
             .description("A named, packaged request/response surface whose children are operations.")
             .inheritsFrom(ApiConstants.TYPE_API, MetaData.SUBTYPE_BASE)
-            .optionalChild(ApiConstants.TYPE_OPERATION, "*", "*"));
+            .optionalChild(ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_COMMAND, "*")
+            .optionalChild(ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_QUERY, "*"));
     }
 }

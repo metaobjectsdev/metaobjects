@@ -138,6 +138,24 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@extracts</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The entity or projection this job reads the rows of the files it writes from (<code>DailyManifestLine</code>), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object.</td>
+</tr>
+<tr>
+<td><code>@provides</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The APIs this app provides, by name (<code>ShipmentEvents</code>, <code>pkg::ManifestFeed</code>): any <code>api</code> node. The provider hosts: a service answers an operational API, publishes an eventing API&#39;s events, and a job or service hosts a batch API&#39;s files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
 <td><code>@runsAs</code></td>
 <td>string</td>
 <td>no</td>
@@ -178,6 +196,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@provides</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The APIs this app provides, by name (<code>ShipmentEvents</code>, <code>pkg::ManifestFeed</code>): any <code>api</code> node. The provider hosts: a service answers an operational API, publishes an eventing API&#39;s events, and a job or service hosts a batch API&#39;s files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
 <td><code>@public</code></td>
 <td>boolean</td>
 <td>no</td>

@@ -15,17 +15,35 @@ public static partial class ApiConstants
     /// <summary>A request/response surface whose children are operations. The axis is the
     /// interaction model, never the protocol (ADR-0030).</summary>
     public const string API_SUBTYPE_OPERATIONAL = "operational";
-    public static readonly string[] API_SUBTYPES = [API_SUBTYPE_OPERATIONAL];
+    /// <summary>Events the provider publishes; children are <c>operation.event</c>.</summary>
+    public const string API_SUBTYPE_EVENTING = "eventing";
+    /// <summary>Datasets delivered as files on a schedule; children are <c>operation.export</c> / <c>.import</c>.</summary>
+    public const string API_SUBTYPE_BATCH = "batch";
+    public static readonly string[] API_SUBTYPES = [API_SUBTYPE_OPERATIONAL, API_SUBTYPE_EVENTING, API_SUBTYPE_BATCH];
 
     /// <summary>Changes state; takes an <c>object.value</c>.</summary>
     public const string OPERATION_SUBTYPE_COMMAND = "command";
     /// <summary>Reads; returns a projection, entity or value.</summary>
     public const string OPERATION_SUBTYPE_QUERY = "query";
-    public static readonly string[] OPERATION_SUBTYPES = [OPERATION_SUBTYPE_COMMAND, OPERATION_SUBTYPE_QUERY];
+    /// <summary>Something that happened; the payload is its <c>@outputRef</c>.</summary>
+    public const string OPERATION_SUBTYPE_EVENT = "event";
+    /// <summary>A file the provider publishes on a schedule; rows are its <c>@outputRef</c>.</summary>
+    public const string OPERATION_SUBTYPE_EXPORT = "export";
+    /// <summary>A file the provider accepts on a schedule; rows are its <c>@inputRef</c>.</summary>
+    public const string OPERATION_SUBTYPE_IMPORT = "import";
+    public static readonly string[] OPERATION_SUBTYPES =
+    [
+        OPERATION_SUBTYPE_COMMAND, OPERATION_SUBTYPE_QUERY,
+        OPERATION_SUBTYPE_EVENT, OPERATION_SUBTYPE_EXPORT, OPERATION_SUBTYPE_IMPORT,
+    ];
 
     /// <summary>The HTTP binding of an operation (overrides the derived method and path).</summary>
     public const string BINDING_SUBTYPE_REST = "rest";
-    public static readonly string[] BINDING_SUBTYPES = [BINDING_SUBTYPE_REST];
+    /// <summary>How an event travels (optionally pinning the wire protocol).</summary>
+    public const string BINDING_SUBTYPE_MESSAGING = "messaging";
+    /// <summary>How an export's or import's file is delivered.</summary>
+    public const string BINDING_SUBTYPE_FILE = "file";
+    public static readonly string[] BINDING_SUBTYPES = [BINDING_SUBTYPE_REST, BINDING_SUBTYPE_MESSAGING, BINDING_SUBTYPE_FILE];
 
     // Attrs on operation.* (and @permission / @public on transition.* too)
     public const string OPERATION_ATTR_INPUT_REF = "inputRef";
@@ -41,6 +59,48 @@ public static partial class ApiConstants
     public const string BINDING_ATTR_METHOD = "method";
     public const string BINDING_ATTR_PATH = "path";
     public static readonly string[] HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+    // Attrs on operation.event / .export / .import
+    public const string OPERATION_ATTR_KEY = "key";
+    public const string OPERATION_ATTR_FREQUENCY = "frequency";
+    public const string OPERATION_ATTR_AVAILABLE_BY = "availableBy";
+    public const string FREQUENCY_HOURLY = "hourly";
+    public const string FREQUENCY_DAILY = "daily";
+    public const string FREQUENCY_WEEKLY = "weekly";
+    public const string FREQUENCY_MONTHLY = "monthly";
+    public static readonly string[] FREQUENCIES = [FREQUENCY_HOURLY, FREQUENCY_DAILY, FREQUENCY_WEEKLY, FREQUENCY_MONTHLY];
+
+    /// <summary>The form of <c>@availableBy</c> for each <c>@frequency</c>: hourly <c>:MM</c>, daily <c>HH:MM</c>,
+    /// weekly <c>Ddd HH:MM</c>, monthly <c>D HH:MM</c> with the day 1 to 28. Anchored with \z.</summary>
+    public static readonly IReadOnlyDictionary<string, Regex> AVAILABLE_BY_PATTERNS = new Dictionary<string, Regex>
+    {
+        [FREQUENCY_HOURLY] = new(@"^:[0-5][0-9]\z", RegexOptions.CultureInvariant),
+        [FREQUENCY_DAILY] = new(@"^(?:[01][0-9]|2[0-3]):[0-5][0-9]\z", RegexOptions.CultureInvariant),
+        [FREQUENCY_WEEKLY] = new(@"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:[01][0-9]|2[0-3]):[0-5][0-9]\z", RegexOptions.CultureInvariant),
+        [FREQUENCY_MONTHLY] = new(@"^(?:[1-9]|1[0-9]|2[0-8]) (?:[01][0-9]|2[0-3]):[0-5][0-9]\z", RegexOptions.CultureInvariant),
+    };
+
+    /// <summary>An example of each <c>@availableBy</c> form, for messages.</summary>
+    public static readonly IReadOnlyDictionary<string, string> AVAILABLE_BY_EXAMPLES = new Dictionary<string, string>
+    {
+        [FREQUENCY_HOURLY] = ":15",
+        [FREQUENCY_DAILY] = "03:00",
+        [FREQUENCY_WEEKLY] = "Mon 06:00",
+        [FREQUENCY_MONTHLY] = "1 06:00",
+    };
+
+    // Attrs on binding.messaging / binding.file
+    public const string BINDING_ATTR_PROTOCOL = "protocol";
+    public const string BINDING_ATTR_TRANSPORT = "transport";
+    public const string BINDING_ATTR_FILE_NAME = "fileName";
+    public const string BINDING_ATTR_FORMAT = "format";
+    public const string BINDING_ATTR_COMPRESSION = "compression";
+    public const string BINDING_ATTR_COMPLETION = "completion";
+    public const string BINDING_ATTR_ENCRYPTION = "encryption";
+    /// <summary>The placeholders a <c>binding.file @fileName</c> may hold.</summary>
+    public static readonly string[] FILE_NAME_PLACEHOLDERS = ["date", "timestamp"];
+    /// <summary>The suffix of the marker object <c>completion: marker</c> puts beside a finished file.</summary>
+    public const string COMPLETION_MARKER_SUFFIX = ".done";
 
     /// <summary>Names a declared operation or a transition may not take: they are the derived
     /// CRUD verbs of the same service (ERR_TRANSITION_NAME_COLLISION).</summary>

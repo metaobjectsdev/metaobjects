@@ -56,6 +56,7 @@ pub const WARN_DERIVED_COMMAND_BYPASSES_DECLARED: &str = "WARN_DERIVED_COMMAND_B
 
 const T_API: &str = "api";
 const T_OPERATION: &str = "operation";
+const SUB_OPERATIONAL: &str = "operational";
 const SUB_ENTITY: &str = "entity";
 const SUB_ENUM: &str = "enum";
 const SUB_COMMAND: &str = "command";
@@ -186,7 +187,7 @@ pub(crate) fn operations(tree: &Tree, root: NodeId) -> Vec<NodeId> {
     tree.children(root)
         .iter()
         .copied()
-        .filter(|&a| tree.node(a).type_name == T_API)
+        .filter(|&a| is_a(tree, a, T_API, SUB_OPERATIONAL))
         .flat_map(|api| {
             tree.children(api)
                 .iter()

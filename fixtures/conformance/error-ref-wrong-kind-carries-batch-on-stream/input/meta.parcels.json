@@ -1,0 +1,24 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      { "object.value": { "name": "ManifestLine", "children": [ { "field.string": { "name": "trackingNumber" } } ] } },
+      {
+        "api.batch": {
+          "name": "ManifestFeed",
+          "children": [
+            { "operation.export": { "name": "dailyManifest", "@outputRef": "ManifestLine", "@frequency": "daily", "@availableBy": "03:00" } }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            { "resource.stream": { "name": "events", "@carries": ["ManifestFeed"] } }
+          ]
+        }
+      }
+    ]
+  }
+}

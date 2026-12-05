@@ -57,6 +57,118 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><em>No subtype-specific attributes.</em></p>
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
+<h3>binding.file</h3>
+<p>How a file of an export or import is delivered: where it sits, what it is called, how it is written and how a reader knows it is whole. The provider always hosts the files, in the <code>resource.objectStore</code> that carries the API; <code>@transport</code> says how the other party reaches them. No standard covers these conventions, so they are pinned here. A child of an <code>operation.export</code> or <code>operation.import</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p><strong>Owning provider:</strong> metaobjects-rules</p>
+<p><strong>When to use:</strong> Every export and import whose file conventions two parties must agree on.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@completion</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>none</code></td>
+<td><code>rename</code>, <code>marker</code>, <code>none</code></td>
+<td>metaobjects-rules</td>
+<td>How a reader knows a file is whole. rename: the file appears under its final name only once it is complete. marker: once the file is complete, an empty object named the file&#39;s name plus <code>.done</code> (<code>manifest-2026-12-03.csv.done</code>) is put beside it. none (the default): the reader is told nothing.</td>
+</tr>
+<tr>
+<td><code>@compression</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>none</code></td>
+<td><code>none</code>, <code>gzip</code></td>
+<td>metaobjects-rules</td>
+<td>none (the default): the file is written as it is. gzip: the file is gzip-compressed, and @fileName is the name it has on disk.</td>
+</tr>
+<tr>
+<td><code>@encryption</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>none</code></td>
+<td><code>none</code>, <code>pgp</code></td>
+<td>metaobjects-rules</td>
+<td>none (the default): the file is not encrypted beyond its transport. pgp: the file is encrypted with OpenPGP to the reader&#39;s public key.</td>
+</tr>
+<tr>
+<td><code>@fileName</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The name of each file, with optional placeholders (<code>manifest-{date}.csv</code>). <code>{date}</code> is the UTC date on which the run that writes the file started, as <code>YYYY-MM-DD</code> (<code>2026-12-03</code>). <code>{timestamp}</code> is the UTC time at which that run started, to the second, as <code>YYYYMMDDTHHMMSSZ</code> (<code>20261203T020000Z</code>). A run that writes a past day again uses that day&#39;s date. Any other placeholder, or an unclosed brace, is ERR_BAD_ATTR_VALUE.</td>
+</tr>
+<tr>
+<td><code>@format</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>csv</code>, <code>jsonLines</code>, <code>parquet</code></td>
+<td>metaobjects-rules</td>
+<td>How the rows are written. csv: RFC 4180 with a comma between fields and CRLF after every line, in UTF-8 with no byte order mark. The first line is the field names. A field is quoted only when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled. An empty string is the one exception: it is always quoted (<code>&quot;&quot;</code>), so that it differs from null, which is an empty field. An object, a map and any array is its JSON text, quoted by the same rule. Every other value is written in the canonical form of the REST wire contract (docs/features/api-contract.md and fixtures/persistence-conformance/normalization.md), whatever the project&#39;s wire setting. Among that contract&#39;s forms: a timestamp ends in <code>Z</code> and one with @localTime has no zone suffix; a time or timestamp carries a fraction of a second only when it is nonzero, at millisecond resolution, truncated, with no trailing zeros; a decimal is the canonical string of ADR-0019 Amendment 1 (plain notation, no exponent, no trailing fraction zeros, zero as <code>0</code>); a currency amount is an integer in minor units. jsonLines: one JSON object per line, UTF-8, LF after each. parquet: Apache Parquet.</td>
+</tr>
+<tr>
+<td><code>@path</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The folder, within the object store, that holds the files (<code>manifests/</code>). Absent: the top of the store.</td>
+</tr>
+<tr>
+<td><code>@transport</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>sftp</code>, <code>objectStore</code></td>
+<td>metaobjects-rules</td>
+<td>How the other party reaches the files. sftp: over an SFTP server whose storage is the object store, with an account whose home is @path. objectStore: directly, through the interface of whatever product supplies the store (on Amazon, S3). Never a product.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>binding.messaging</h3>
+<p>How an event travels: on the stream or queue that carries its API. Unpinned, any product may carry it. A protocol is a contract and a product is not, so the binding may pin the wire protocol and never a product. A child of an <code>operation.event</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p><strong>Owning provider:</strong> metaobjects-rules</p>
+<p><strong>When to use:</strong> Pin the protocol when another organization connects to the stream and must know what it speaks. Otherwise leave it out.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@protocol</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td><code>kafka</code>, <code>amqp</code>, <code>mqtt</code>, <code>sqs</code></td>
+<td>metaobjects-rules</td>
+<td>The wire protocol the consumers speak. Absent: whatever protocol the product that carries the API speaks.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
 <h3>binding.rest</h3>
 <p>The HTTP method and path of an operation, declared only to override the derived ones. A query is <code>GET</code>, a command <code>POST</code>; the path is <code>/&lt;collection&gt;/{id}/&lt;operation-kebab&gt;</code> for an operation with a target key and <code>/&lt;collection&gt;/&lt;operation-kebab&gt;</code> without one. Most models never write it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-rules</p>

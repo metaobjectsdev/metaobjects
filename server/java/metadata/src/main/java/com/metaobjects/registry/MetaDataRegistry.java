@@ -1632,10 +1632,11 @@ public class MetaDataRegistry {
     }
 
     /**
-     * Put the reference facet the spec definitions declare onto each attr requirement, direct
-     * and inherited, of every registered type — and nothing else. The core bootstrap runs this
-     * so a registry that never goes through {@link #applySpecDescriptions} (the SPI singleton,
-     * {@link #createWithCoreProviders()}) still enforces the core references, and
+     * Put the reference facet and the closed value set the spec definitions declare onto each
+     * attr requirement, direct and inherited, of every registered type — and nothing else. The
+     * core bootstrap runs this so a registry that never goes through {@link #applySpecDescriptions}
+     * (the SPI singleton, {@link #createWithCoreProviders()}) still enforces the core references
+     * and closed sets, and
      * {@link #applySpecDescriptions} runs it last so every path ends the same.
      *
      * <p>An extension subtype the spec does not declare inherits its parent's definition data,
@@ -1702,10 +1703,17 @@ public class MetaDataRegistry {
         }
         com.metaobjects.registry.spec.SpecMetamodelReader.AttrEntry doc =
                 reader.attrDoc(id.type(), id.subType(), req.getName());
-        if (doc == null || doc.ref() == null || doc.ref().equals(req.getRef())) {
+        if (doc == null) {
             return req;
         }
-        return req.withRef(doc.ref());
+        ChildRequirement out = req;
+        if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
+            out = out.withRef(doc.ref());
+        }
+        if (doc.allowedValues() != null && !doc.allowedValues().equals(req.getAllowedValues())) {
+            out = out.withAllowedValues(doc.allowedValues());
+        }
+        return out;
     }
 
     /**

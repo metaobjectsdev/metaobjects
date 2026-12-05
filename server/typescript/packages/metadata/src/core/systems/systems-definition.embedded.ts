@@ -146,6 +146,18 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "The service is meant to be reached from outside every system: from browsers or from parties holding no role in the model. Absent means it is reached only by the apps and roles the model names."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "provides",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "api"
+          }
         }
       ]
     },
@@ -180,6 +192,33 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "extracts",
+          "min": 0,
+          "max": 1,
+          "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object.",
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "entity",
+              "projection"
+            ]
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "provides",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "api"
+          }
         }
       ]
     },
@@ -274,6 +313,21 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "Anyone may read the objects without a credential. Absent means every read needs a grant."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "carries",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The batch APIs whose files sit in this store, by name (`ManifestFeed`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.batch`, is ERR_REF_WRONG_KIND: an eventing API travels on a `resource.stream` or `resource.queue`.",
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "batch"
+            ]
+          }
         }
       ]
     },
@@ -313,6 +367,21 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "A message that keeps failing is set aside rather than dropped. How many attempts come first is a setting."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "carries",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The eventing APIs whose events travel on this queue, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`.",
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          }
         }
       ]
     },
@@ -321,7 +390,24 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "subType": "stream",
       "extendsBase": true,
       "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
-      "whenToUse": "Events several consumers read independently, or read again."
+      "whenToUse": "Events several consumers read independently, or read again.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "carries",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "The eventing APIs whose events travel on this stream, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`.",
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          }
+        }
+      ]
     },
     {
       "type": "resource",

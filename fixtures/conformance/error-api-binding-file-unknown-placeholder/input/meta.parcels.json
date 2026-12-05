@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      { "object.value": { "name": "ScanRecord", "children": [ { "field.string": { "name": "trackingNumber" } } ] } },
+      {
+        "api.batch": {
+          "name": "ScanIntake",
+          "children": [
+            {
+              "operation.import": {
+                "name": "scans",
+                "@inputRef": "ScanRecord",
+                "@frequency": "hourly",
+                "children": [
+                  { "binding.file": { "@transport": "sftp", "@fileName": "scans-{hour}.jsonl", "@format": "jsonLines" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

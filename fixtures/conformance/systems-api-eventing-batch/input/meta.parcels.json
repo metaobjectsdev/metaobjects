@@ -1,0 +1,142 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            { "source.rdb": { "@table": "shipments", "@resource": "Parcels.db" } },
+            { "field.string": { "name": "trackingNumber" } },
+            { "field.date": { "name": "shippedOn" } },
+            { "identity.primary": { "name": "pk", "@fields": ["trackingNumber"] } }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "DailyManifestLine",
+          "children": [
+            { "source.rdb": { "@kind": "materializedView", "@materializedView": "daily_manifest_lines", "@resource": "Parcels.db" } },
+            { "field.string": { "name": "trackingNumber", "extends": "Shipment.trackingNumber" } },
+            { "field.date": { "name": "shippedOn", "extends": "Shipment.shippedOn" } },
+            { "identity.primary": { "name": "pk", "extends": "Shipment.pk" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentPlaced",
+          "children": [
+            { "field.string": { "name": "trackingNumber", "extends": "Shipment.trackingNumber" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ManifestLine",
+          "children": [
+            { "field.string": { "name": "trackingNumber" } },
+            { "field.date": { "name": "shippedOn" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ScanRecord",
+          "children": [
+            { "field.string": { "name": "trackingNumber" } },
+            { "field.timestamp": { "name": "scannedAt" } }
+          ]
+        }
+      },
+      {
+        "api.eventing": {
+          "name": "ShipmentEvents",
+          "children": [
+            {
+              "operation.event": {
+                "name": "shipmentPlaced",
+                "@outputRef": "ShipmentPlaced",
+                "@key": "trackingNumber",
+                "children": [
+                  { "binding.messaging": { "@protocol": "kafka" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.eventing": {
+          "name": "LabelRequests",
+          "children": [
+            { "operation.event": { "name": "labelRequested", "@outputRef": "ShipmentPlaced" } }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "ManifestFeed",
+          "children": [
+            {
+              "operation.export": {
+                "name": "dailyManifest",
+                "@outputRef": "ManifestLine",
+                "@frequency": "daily",
+                "@availableBy": "03:00",
+                "children": [
+                  { "binding.file": { "@transport": "sftp", "@path": "manifests/", "@fileName": "manifest-{date}.csv", "@format": "csv", "@compression": "gzip", "@completion": "rename" } }
+                ]
+              }
+            },
+            {
+              "operation.export": {
+                "name": "weeklyManifest",
+                "@outputRef": "ManifestLine",
+                "@frequency": "weekly",
+                "@availableBy": "Mon 06:00",
+                "children": [
+                  { "binding.file": { "@transport": "objectStore", "@path": "weekly/", "@fileName": "manifest-week-{date}.jsonl", "@format": "jsonLines", "@completion": "marker", "@encryption": "pgp" } }
+                ]
+              }
+            },
+            {
+              "operation.export": {
+                "name": "monthlyManifest",
+                "@outputRef": "ManifestLine",
+                "@frequency": "monthly",
+                "@availableBy": "1 06:00"
+              }
+            },
+            {
+              "operation.import": {
+                "name": "scans",
+                "@inputRef": "ScanRecord",
+                "@frequency": "hourly",
+                "children": [
+                  { "binding.file": { "@transport": "sftp", "@path": "scans/", "@fileName": "scans-{timestamp}.jsonl", "@format": "jsonLines", "@completion": "rename" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            { "resource.rdb": { "name": "db" } },
+            { "resource.stream": { "name": "events", "@carries": ["ShipmentEvents"] } },
+            { "resource.objectStore": { "name": "drops", "@carries": ["ManifestFeed"] } },
+            { "resource.queue": { "name": "labelJobs", "@carries": ["LabelRequests"] } },
+            { "app.service": { "name": "api", "@runsAs": "api", "@provides": ["ShipmentEvents"] } },
+            { "app.job": { "name": "manifestExport", "@runsAs": "exporter", "@schedule": "0 2 * * *", "@provides": ["ManifestFeed"], "@extracts": "DailyManifestLine" } },
+            { "role.service": { "name": "api" } },
+            { "role.service": { "name": "exporter" } }
+          ]
+        }
+      }
+    ]
+  }
+}

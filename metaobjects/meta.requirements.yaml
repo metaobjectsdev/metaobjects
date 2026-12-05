@@ -1617,6 +1617,92 @@ metadata.root:
                             A path whose placeholder names a field the target does not
                             key on, so the route resolves the wrong row.
                       - requirement.functional:
+                          name: apiEventing
+                          title: Eventing API
+                          level: 4
+                          status: live
+                          statement: >-
+                            An eventing API is a named surface at the top of a document
+                            whose children are the events a provider publishes; the
+                            operation rules of an operational API do not apply to it, and
+                            no generator writes from it yet.
+                          counterexample: >-
+                            An event declared as a command, so a generated route accepts a
+                            POST for something the provider only ever emits.
+                      - requirement.functional:
+                          name: apiBatch
+                          title: Batch API
+                          level: 4
+                          status: live
+                          statement: >-
+                            A batch API is a named surface at the top of a document whose
+                            children are the files a provider publishes or accepts on a
+                            schedule; the operation rules of an operational API do not
+                            apply to it, and no generator writes from it yet.
+                          counterexample: >-
+                            A nightly file described only in a runbook, so the consumer
+                            learns its columns from the first file that arrives.
+                      - requirement.functional:
+                          name: operationEvent
+                          title: Event
+                          level: 4
+                          status: live
+                          statement: >-
+                            An event names the declared shape of its payload and may name
+                            the field whose events must stay in order.
+                          counterexample: >-
+                            Two consumers that assume different ordering keys for one
+                            stream, and each processes some events out of order.
+                      - requirement.functional:
+                          name: operationExport
+                          title: Export
+                          level: 4
+                          status: live
+                          statement: >-
+                            An export names the shape of one row of the file and how often
+                            the file is written, and may name by when in UTC it is ready,
+                            in the one form its frequency allows; a weekly or monthly file
+                            names its day.
+                          counterexample: >-
+                            A weekly file promised at 06:00 with no day, so the consumer
+                            polls every morning and alarms six days a week.
+                      - requirement.functional:
+                          name: operationImport
+                          title: Import
+                          level: 4
+                          status: live
+                          statement: >-
+                            An import names the declared value one row of the file must
+                            match and how often the file arrives.
+                          counterexample: >-
+                            A file of rows the provider cannot read, discovered when the
+                            first scheduled run fails.
+                      - requirement.functional:
+                          name: bindingMessaging
+                          title: Messaging binding
+                          level: 4
+                          status: live
+                          statement: >-
+                            A messaging binding may name the protocol an event is published
+                            over.
+                          counterexample: >-
+                            An event published over one broker protocol while its consumer
+                            is built for another.
+                      - requirement.functional:
+                          name: bindingFile
+                          title: File binding
+                          level: 4
+                          status: live
+                          statement: >-
+                            A file binding names how the file is moved, how its name is
+                            formed from the run's UTC date or time and nothing else, and
+                            its format. It may name the folder the file is put in, its
+                            compression, its encryption and how a reader knows the file
+                            is whole; each of the last three is none when not named.
+                          counterexample: >-
+                            A reader that opens a file still being written because nothing
+                            said the writer renames it when done.
+                      - requirement.functional:
                           name: transitionAction
                           title: Transition
                           level: 4

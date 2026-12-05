@@ -192,4 +192,54 @@ public class RulesInertTest extends SharedRegistryTestBase {
         assertTrue("only " + expected.size() + " pages - the docs barely ran", expected.size() >= 3);
         assertSame("api docs", expected, apiDocs("with"));
     }
+
+    // 1.4.0: an api.eventing and an api.batch are not commands or queries, and nothing is generated from them.
+
+    @Test
+    public void theWithDeliveryModelReallyCarriesTheTwoApiKinds() throws Exception {
+        List<String> subTypes = new ArrayList<>();
+        for (MetaData child : load("with-delivery").getRoot().getChildren(MetaData.class, true)) {
+            if ("api".equals(child.getType())) subTypes.add(child.getSubType());
+        }
+        assertEquals(List.of("operational", "eventing", "batch"), subTypes);
+    }
+
+    @Test
+    public void everyGeneratorEmitsForTheDeliveryApisWhatItEmitsWithoutThem() throws Exception {
+        List<String> leaks = new ArrayList<>();
+        for (GeneratorInfo info : GeneratorRegistry.list().values()) {
+            if (DocsSiteInert.GENERATOR.equals(info.stableName())) continue;
+            try {
+                assertSame(info.stableName(), emit("with", List.of(info)), emit("with-delivery", List.of(info)));
+            } catch (AssertionError e) {
+                leaks.add(e.getMessage());
+            }
+        }
+        assertTrue(String.join("\n", leaks), leaks.isEmpty());
+    }
+
+    @Test
+    public void docsSiteDiffersByExactlyTheDeliveryApis() throws Exception {
+        GeneratorInfo info = GeneratorRegistry.list().get(DocsSiteInert.GENERATOR);
+        List<String> problems = DocsSiteInert.check(emit("with", List.of(info)), emit("with-delivery", List.of(info)), Set.of("api"));
+        assertTrue(String.join("\n", problems), problems.isEmpty());
+    }
+
+    @Test
+    public void theModelAndWebTiersEmitTheSameFilesWithTheDeliveryApis() throws Exception {
+        Map<String, GeneratorInfo> all = GeneratorRegistry.list();
+        for (List<String> tier : List.of(
+                List.of("entity", "names"),
+                List.of("value-object", "dto", "repository", "filter-allowlist", "routes", "names"))) {
+            List<GeneratorInfo> suite = tier.stream().map(all::get).collect(Collectors.toList());
+            Map<String, String> expected = emit("with", suite);
+            assertFalse(tier + " threw: " + expected.get(THREW), expected.containsKey(THREW));
+            assertSame(tier.toString(), expected, emit("with-delivery", suite));
+        }
+    }
+
+    @Test
+    public void theApiReferenceIsIdenticalWithTheDeliveryApis() throws Exception {
+        assertSame("api docs", apiDocs("with"), apiDocs("with-delivery"));
+    }
 }

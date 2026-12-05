@@ -28,6 +28,7 @@ import {
   OPERATION_ATTR_TRANSITIONS,
   OPERATION_SUBTYPE_COMMAND,
   TRANSITION_ATTR_CONDITION,
+  BINDING_SUBTYPE_REST,
   TYPE_BINDING,
   TYPE_FIELD,
   claimedTransitions,
@@ -348,7 +349,9 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const lifecycles = target === undefined ? [] : lifecyclesOf(target.obj);
   const names = new Set(kind === "command" ? stringsOf(op, OPERATION_ATTR_TRANSITIONS) : []);
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
-  const binding = op.children().find((c) => c.type === TYPE_BINDING);
+  // The service is the HTTP surface, so the binding it reads is the rest one, chosen by subtype:
+  // another binding kind carries no method or path.
+  const binding = op.children().find((c) => c.type === TYPE_BINDING && c.subType === BINDING_SUBTYPE_REST);
   const declaredMethod = binding?.attr(BINDING_ATTR_METHOD);
   const declaredPath = binding?.attr(BINDING_ATTR_PATH);
   const method = (typeof declaredMethod === "string" ? declaredMethod : kind === "query" ? "GET" : "POST") as ServiceOperation["method"];

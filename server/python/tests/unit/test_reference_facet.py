@@ -720,7 +720,7 @@ def test_an_attribute_with_no_facet_writes_no_ref_key() -> None:
     assert manifest.count('"ref"') == len(_CORE_FACETS)
 
 
-def test_the_shipped_systems_definition_declares_the_four_systems_references() -> None:
+def test_the_shipped_systems_definition_declares_the_systems_references() -> None:
     registry = compose_registry(list(core_providers))
     found = sorted(
         {
@@ -732,7 +732,10 @@ def test_the_shipped_systems_definition_declares_the_four_systems_references() -
         }
     )
     assert found == [
+        ("app", "extracts", "object"),
+        ("app", "provides", "api"),
         ("app", "runsAs", "role"),
+        ("resource", "carries", "api"),
         ("role", "heldBy", ("organization", "system")),
         ("role", "memberOf", "role"),
         ("system", "owner", "organization"),
