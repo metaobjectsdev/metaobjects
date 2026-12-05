@@ -4,7 +4,7 @@
 # CARGO_HOME. Nothing is uploaded. The `rust` lane (scripts/ci-local.sh) and the release
 # pack-verify (scripts/release.mjs) both run it.
 #
-# Two kinds of stale state can make a dependency compile from old source. Both happen when
+# Three kinds of stale state can make a dependency compile from old source. All happen when
 # the version stays the same while the source changes, which is every merge between releases:
 #
 #   1. Unpacked source. The dry run publishes each crate to a temporary overlay registry
@@ -20,9 +20,17 @@
 #      `metaobjects-codegen`'s verify with E0432 on some runners and not others. The dry run
 #      therefore uses its own target directory and removes this workspace's crates from it
 #      first; third-party crates stay built.
+#   3. The overlay registry itself. cargo rewrites <target>/package/tmp-registry/<name>.crate
+#      without truncating it, so a tarball shorter than the one an earlier run left there
+#      keeps that run's trailing bytes. Its checksum then no longer matches the overlay index,
+#      the overlay download fails, and cargo falls back to crates.io's PUBLISHED copy of the
+#      same version without saying so. `metaobjects-cli`'s verify then compiled against the
+#      released `metaobjects-codegen` and failed with E0609 on a field added since. The dry
+#      run therefore removes <target>/package before it starts.
 #
-# crates.io's copy of the same version is not involved: the overlay registry takes
-# precedence for a version it holds ("Unpacking ... (registry .../tmp-registry)").
+# With that directory fresh, crates.io's copy of the same version is not involved: the
+# overlay registry takes precedence for a version it holds ("Unpacking ... (registry
+# .../tmp-registry)").
 #
 # Usage: scripts/rust-publish-dry-run.sh [workspace-dir]   (default server/rust)
 set -euo pipefail
@@ -40,5 +48,6 @@ print(" ".join("-p " + p["name"] for p in json.load(sys.stdin)["packages"]))
 ')
 # shellcheck disable=SC2086 # one word per `-p <name>`
 cargo clean -q --locked --target-dir "$target" $members
+rm -rf "$target/package"
 
 cargo publish --dry-run --workspace --locked --allow-dirty --target-dir "$target"
