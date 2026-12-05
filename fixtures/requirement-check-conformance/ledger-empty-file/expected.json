@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_LEDGER_EMPTY",
+      "message": "1 writable entity and no requirement of the project's own, so nothing records what the software is for. Declare a requirement.functional for each feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json."
+    }
+  ],
+  "summary": null
+}

@@ -22,8 +22,10 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use metaobjects::dependencies::requirement_ledger;
 use metaobjects::errors::MetaError;
-use metaobjects::rules_check::{RulesCheckResult, check_rules};
+use metaobjects::requirement_check::ledger_empty_diagnostic;
+use metaobjects::rules_check::{Diagnostic, RulesCheckResult, check_rules};
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::LoadTimings;
 use metaobjects::validate::util::ObjectIndex;
@@ -1111,6 +1113,9 @@ pub struct VerifyReport {
     /// The business-rules gate (ADR-0066) over the loaded model. It does not depend on
     /// generated files, so it is part of every `verify`, rendered or not.
     pub rules: RulesCheckResult,
+    /// The requirement advisories the port computes (only `WARN_REQUIREMENT_LEDGER_EMPTY`
+    /// until the requirement gate lands, RS-V2). A warning: it never changes the exit code.
+    pub requirements: Vec<Diagnostic>,
 }
 
 impl VerifyReport {
@@ -1156,6 +1161,7 @@ pub fn verify(
                 extra: Vec::new(),
                 timings: p.timings,
                 rules: rules_of(&p.loaded),
+                requirements: requirements_of(&p.loaded),
                 warnings: p.warnings,
                 project_root: p.project_root,
             });
@@ -1206,6 +1212,7 @@ pub fn verify(
         extra,
         timings: p.timings,
         rules: rules_of(&p.loaded),
+        requirements: requirements_of(&p.loaded),
         warnings: p.warnings,
         project_root: p.project_root,
     })
@@ -1221,6 +1228,27 @@ fn rules_of(loaded: &LoadedProject) -> RulesCheckResult {
         &objects,
         &loaded.collection.config.rules,
     )
+}
+
+/// The requirement advisories over a loaded project, under its `verify.requirements` setting.
+fn requirements_of(loaded: &LoadedProject) -> Vec<Diagnostic> {
+    let result = &loaded.result;
+    let collection = &loaded.collection;
+    let ledger = requirement_ledger(
+        &result.tree,
+        result.root,
+        |f| collection.in_ledger(f),
+        |f| collection.imported(f),
+    );
+    ledger_empty_diagnostic(
+        &result.tree,
+        result.root,
+        &collection.config.rules,
+        &ledger,
+        |f| collection.in_scope(f),
+    )
+    .into_iter()
+    .collect()
 }
 
 /// Remove the now-empty directories above `path`, stopping at (and keeping) `stop`.

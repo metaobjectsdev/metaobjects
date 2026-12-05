@@ -1,6 +1,6 @@
 """The requirements vocabulary is its own pack (``metaobjects-requirements``), composed by
 default. The verify gate's ledger reads requirement nodes the pack registered, so with the
-pack left out of an embedder's providers the gate has nothing to read and reports nothing,
+pack left out of an embedder's providers the gate has nothing to read and reports at most the absent-ledger advisory,
 and a model that declares a requirement fails to load instead."""
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import json
 from metaobjects import MetaDataLoader
 from metaobjects.core_types import core_providers
 from metaobjects.requirement_check import (
+    WARN_REQUIREMENT_LEDGER_EMPTY,
     check_requirements,
     scan_requirements,
     summarise_requirements,
@@ -45,11 +46,13 @@ def _load(children: list[dict], *, pack: bool):
     return MetaDataLoader.from_string(_model(children), providers=providers, strict=True)
 
 
-def test_a_model_with_no_requirements_loads_and_the_gate_reports_nothing() -> None:
+def test_a_model_with_no_requirements_loads_and_the_gate_reports_only_the_absent_ledger_advisory() -> None:
     result = _load([ORDER], pack=False)
     assert [str(e) for e in result.errors] == []
     scan = scan_requirements(result.root)
-    assert check_requirements(result.root, scan) == []
+    assert [d.code for d in check_requirements(result.root, scan)] == [WARN_REQUIREMENT_LEDGER_EMPTY]
+    off = scan_requirements(result.root, requirements_missing="off")
+    assert check_requirements(result.root, off) == []
     assert summarise_requirements(result.root, scan) is None
 
 

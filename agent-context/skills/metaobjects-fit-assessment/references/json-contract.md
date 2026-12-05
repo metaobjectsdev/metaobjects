@@ -38,7 +38,7 @@
   "claims": [
     {
       "id": "kebab-stable-id",
-      "claim_type": "fit | scope | census | drift | migrates | stays-bespoke | leverage | benefit | vocab | limit | wedge",
+      "claim_type": "fit | scope | census | drift | migrates | stays-bespoke | requirement-plan | leverage | benefit | vocab | limit | wedge",
       "claim": "one-sentence prediction",
       "pillar": "codegen | runtime | drift | prompt | n/a",
       "surface": "entity | dto | validator | repository | route | view | ui | prompt | migration | schema | payload | contract",
@@ -57,5 +57,7 @@
 }
 ```
 
-Every prose prediction gets a claim. Ceiling statements carry `horizon: "later"`. Drift rows
+Every prose prediction gets a claim. Each P5-c line is a `requirement-plan` claim: `locations`
+cite the hand-written surface, `metadata_sketch` holds the requirement, `parity_gate` names the
+test, and no `verdicts` entry may rest on one. Ceiling statements carry `horizon: "later"`. Drift rows
 carry `checkable: true` with real locations. The quick pass emits no JSON unless asked.

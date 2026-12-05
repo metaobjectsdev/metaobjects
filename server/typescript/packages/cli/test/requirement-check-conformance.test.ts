@@ -11,7 +11,8 @@
 import { describe, test, expect } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MetaDataLoader } from "@metaobjectsdev/metadata";
+import { MetaDataLoader, rulesSettingsOf, type VerifyRequirementsMissing } from "@metaobjectsdev/metadata";
+import { ConfigSchema } from "@metaobjectsdev/sdk";
 import {
   checkRequirements,
   scanRequirements,
@@ -29,14 +30,15 @@ interface Expected { diagnostics: Finding[]; summary: RequirementSummary | null 
  *  refused rather than ignored: a misspelt `requireImplementers`, or one written as the
  *  string "true", would otherwise run the case without the strict switch and pin the
  *  wrong severity in every port. */
-const OPTION_KEYS = ["libraries", "requireImplementers"] as const;
-interface Options { libraries?: string[]; requireImplementers?: boolean }
+const OPTION_KEYS = ["libraries", "requireImplementers", "verify"] as const;
+interface Options { libraries?: string[]; requireImplementers?: boolean; requirementsMissing?: VerifyRequirementsMissing }
 
 /** A case whose `input/` must be, file for file and byte for byte, another case's. The
  *  pair differs in `options.json` only, so the two expectations isolate what the option
  *  does; an input edited on one side would quietly end that. */
 const SAME_INPUT_AS: Readonly<Record<string, string>> = {
   "require-implementers": "nothing-implements-subtree",
+  "ledger-empty-off": "ledger-empty-writable-entities",
 };
 
 type Row = readonly [severity: string, code: string, path: string, message: string];
@@ -59,7 +61,7 @@ function readOptions(caseDir: string): Options {
   const unknown = Object.keys(options).filter((k) => !(OPTION_KEYS as readonly string[]).includes(k));
   if (unknown.length > 0) throw new Error(`${file}: unknown option(s) ${unknown.join(", ")}`);
 
-  const { libraries, requireImplementers } = options;
+  const { libraries, requireImplementers, verify } = options;
   if (libraries !== undefined
       && !(Array.isArray(libraries) && libraries.every((l): l is string => typeof l === "string"))) {
     throw new Error(`${file}: 'libraries' must be an array of strings`);
@@ -70,6 +72,10 @@ function readOptions(caseDir: string): Options {
   return {
     ...(libraries === undefined ? {} : { libraries }),
     ...(requireImplementers === undefined ? {} : { requireImplementers }),
+    // The project's `verify` block, through the real config reader: a misspelt key fails.
+    ...(verify === undefined ? {} : {
+      requirementsMissing: rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify })).requirementsMissing,
+    }),
   };
 }
 
@@ -119,6 +125,7 @@ describe("requirement-check conformance corpus", () => {
 
       const scan = scanRequirements(result.root, {
         requireImplementers: options.requireImplementers ?? false,
+        ...(options.requirementsMissing === undefined ? {} : { requirementsMissing: options.requirementsMissing }),
       });
       expect(multiset(checkRequirements(result.root, scan))).toEqual(multiset(expected.diagnostics));
       expect(summariseRequirements(result.root, scan) ?? null).toStrictEqual(expected.summary);

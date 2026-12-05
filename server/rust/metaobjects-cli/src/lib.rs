@@ -775,6 +775,10 @@ fn verify_codegen(
                 for line in rules_lines(&report) {
                     let _ = writeln!(err, "{line}");
                 }
+                for d in &report.requirements {
+                    // The advisory has no node to point at, so no `[path]`.
+                    let _ = writeln!(err, "  {}: {}", d.code, d.message);
+                }
             }
             if s.has("--timings") {
                 print_timings(out, &report.timings);

@@ -79,7 +79,8 @@ them is open.
    The flag is not called `--strict`, because `verify` already has `--lax` on a different axis
    (ADR-0023 attribute strictness) and a `--strict` beside it would read as that flag's opposite.
 5. **A model with no `requirement.*` node sees no change in any port**: no line printed, no
-   exit-code change, no file generated.
+   exit-code change, no file generated. *(Narrowed by Amendment 1: a model that also declares a
+   writable entity gets one advisory. The exit code and the generated files are still unchanged.)*
 
 ### The generator
 
@@ -177,6 +178,35 @@ split.
 
 Two things remain TypeScript-only: the seven authoring-lint advisories (Consequences), and the
 structured `--format` payload of `verify`.
+
+## Amendment 1 (2026-12-05): a project that stores data and declares no requirement is advised
+
+**Ruling.** The captain answered "Yes" on 2026-12-05 to the question "should `meta verify` advise
+a project that has writable entities and no `requirement.*` nodes?", choosing the option that
+puts the advisory in every port. Clause 5's promise, repeated in the pillar summaries as "a
+project that declares no `requirement.*` nodes sees no change at all", is reversed for such a
+project. The adopter review behind the question found a project whose ledger stayed empty
+through two releases while its hand-written code grew, and nothing it ran ever mentioned the
+absence: an opt-in that nobody is told about is not chosen, it is missed.
+
+1. **The gate reports `WARN_REQUIREMENT_LEDGER_EMPTY`** when the project has authored no
+   requirement of its own and at least one coverable entity is concrete, has a writable source
+   (declared or inherited through `extends`) and is not in a shipped library's package. "Of its
+   own" is the coverage-activation rule (FR-043 §5.4): an empty ledger file (what `meta init`
+   scaffolds), a library's ledger and a dependency's all count as none. A model whose entities
+   store nothing (no source, or only read-only sources) still sees no change.
+2. **It never fails a build.** Its severity is always `warn`; no switch raises it, and
+   `--require-implementers` does not touch it. It has no path and adds nothing to the summary,
+   which stays `null` unless a library's or a dependency's ledger is loaded.
+3. **One off switch, spelled the same in every port:** `"verify": { "requirements": { "missing":
+   "off" } }` in `.metaobjects/config.json` (default `warn`). It is read by the config reader
+   that reads `verify.lifecycle.unreachable`, and a value other than `warn` or `off` is refused.
+4. **Every port that has `verify` reports it**, held to the TypeScript reference by the
+   `ledger-empty-*` cases of `fixtures/requirement-check-conformance/` (whose `options.json`
+   now takes the `verify` block). Rust has no requirement gate yet (RS-V2), so its `cargo meta
+   verify` computes this one advisory on its own, gated by the same cases.
+
+Registers no vocabulary: `metamodelVersion` and `expected-registry.json` are untouched.
 
 ## Alternatives considered
 

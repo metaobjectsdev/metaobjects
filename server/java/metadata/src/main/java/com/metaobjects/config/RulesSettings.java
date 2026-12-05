@@ -28,12 +28,15 @@ import java.util.Locale;
  * @param lifecycleCreate      {@code rules.lifecycle.create}: read and validated, changes nothing yet
  * @param lifecycleCommands    {@code rules.lifecycle.commands}
  * @param lifecycleUnreachable {@code verify.lifecycle.unreachable}
+ * @param requirementsMissing  {@code verify.requirements.missing}
  */
 public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lifecycleCreate,
-                            LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable) {
+                            LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,
+                            RequirementsMissing requirementsMissing) {
 
     public static final RulesSettings DEFAULT = new RulesSettings(
-        PermissionNames.DERIVE, LifecycleCreate.INITIAL, LifecycleCommands.UNCLAIMED, LifecycleUnreachable.WARN);
+        PermissionNames.DERIVE, LifecycleCreate.INITIAL, LifecycleCommands.UNCLAIMED, LifecycleUnreachable.WARN,
+        RequirementsMissing.WARN);
 
     /** {@code derive} (default) says nothing, {@code advise} warns, {@code require} fails the build. */
     public enum PermissionNames {
@@ -69,6 +72,19 @@ public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lif
         public String wireName() { return name().toLowerCase(Locale.ROOT); }
 
         public static LifecycleUnreachable of(String s) { return parse(values(), s); }
+    }
+
+    /**
+     * {@code verify.requirements.missing}: whether the requirement gate advises a project that
+     * declares writable entities and no requirement of its own. {@code warn} (default) or
+     * {@code off}; never {@code error}, the advisory cannot fail a build.
+     */
+    public enum RequirementsMissing {
+        WARN, OFF;
+
+        public String wireName() { return name().toLowerCase(Locale.ROOT); }
+
+        public static RequirementsMissing of(String s) { return parse(values(), s); }
     }
 
     /** The constant whose wire name is {@code s}, or {@code null}. */

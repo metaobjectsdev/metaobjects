@@ -25,12 +25,20 @@ export type RulesLifecycleCommands = (typeof RULES_LIFECYCLE_COMMANDS)[number];
 export const VERIFY_LIFECYCLE_UNREACHABLE = ["warn", "error", "off"] as const;
 export type VerifyLifecycleUnreachable = (typeof VERIFY_LIFECYCLE_UNREACHABLE)[number];
 
+/** `verify.requirements.missing`: whether the requirement gate advises a project that declares
+ *  writable entities and no requirement of its own (`WARN_REQUIREMENT_LEDGER_EMPTY`). `warn`
+ *  (default) or `off`. Never `error`: the advisory cannot fail a build (captain's ruling,
+ *  2026-12-05). */
+export const VERIFY_REQUIREMENTS_MISSING = ["warn", "off"] as const;
+export type VerifyRequirementsMissing = (typeof VERIFY_REQUIREMENTS_MISSING)[number];
+
 /** The resolved settings, every absent key at its default. */
 export interface RulesSettings {
   readonly permissionNames: RulesPermissionNames;
   readonly lifecycleCreate: RulesLifecycleCreate;
   readonly lifecycleCommands: RulesLifecycleCommands;
   readonly lifecycleUnreachable: VerifyLifecycleUnreachable;
+  readonly requirementsMissing: VerifyRequirementsMissing;
 }
 
 export const DEFAULT_RULES_SETTINGS: RulesSettings = {
@@ -38,6 +46,7 @@ export const DEFAULT_RULES_SETTINGS: RulesSettings = {
   lifecycleCreate: "initial",
   lifecycleCommands: "unclaimed",
   lifecycleUnreachable: "warn",
+  requirementsMissing: "warn",
 };
 
 /** The `rules` and `verify` config blocks as written; every key optional. */
@@ -51,6 +60,7 @@ export interface RulesConfigBlocks {
   } | undefined;
   readonly verify?: {
     readonly lifecycle?: { readonly unreachable?: VerifyLifecycleUnreachable | undefined } | undefined;
+    readonly requirements?: { readonly missing?: VerifyRequirementsMissing | undefined } | undefined;
   } | undefined;
 }
 
@@ -71,5 +81,6 @@ export function rulesSettingsOf(cfg: RulesConfigBlocks): RulesSettings {
     lifecycleCreate: cfg.rules?.lifecycle?.create ?? DEFAULT_RULES_SETTINGS.lifecycleCreate,
     lifecycleCommands: cfg.rules?.lifecycle?.commands ?? DEFAULT_RULES_SETTINGS.lifecycleCommands,
     lifecycleUnreachable: cfg.verify?.lifecycle?.unreachable ?? DEFAULT_RULES_SETTINGS.lifecycleUnreachable,
+    requirementsMissing: cfg.verify?.requirements?.missing ?? DEFAULT_RULES_SETTINGS.requirementsMissing,
   };
 }

@@ -6,7 +6,7 @@ namespace MetaObjects.Conformance.Tests;
 
 /// <summary>
 /// The requirements vocabulary is its own pack (<c>metaobjects-requirements</c>), composed by default.
-/// With the pack left out the gate has nothing to read and reports nothing, and a model that declares a
+/// With the pack left out the gate has no ledger to read and reports only the absent-ledger advisory, and a model that declares a
 /// requirement fails to load instead.
 /// </summary>
 public class RequirementsPackLeftOutTests
@@ -52,12 +52,16 @@ public class RequirementsPackLeftOutTests
         Provider.ComposeRegistry(CoreTypes.LibraryProviders.Where(p => p.Id != RequirementsMetaDataProvider.ProviderId).ToList());
 
     [Fact]
-    public void A_model_with_no_requirements_loads_and_the_gate_reports_nothing()
+    public void A_model_with_no_requirements_loads_and_the_gate_reports_only_the_absent_ledger_advisory()
     {
         var result = Load(WithoutPack(), Order);
         Assert.Empty(result.Errors.Select(e => e.Code + ": " + e.Message));
         var scan = RequirementCheck.Scan(result.Root);
-        Assert.Empty(RequirementCheck.Check(result.Root, scan));
+        var only = Assert.Single(RequirementCheck.Check(result.Root, scan));
+        Assert.Equal(RequirementCheck.WARN_REQUIREMENT_LEDGER_EMPTY, only.Code);
+        Assert.Equal(RequirementCheck.SeverityWarn, only.Severity);
+        Assert.Null(only.Path);
+        Assert.Empty(RequirementCheck.Check(result.Root, RequirementCheck.Scan(result.Root, requirementsMissing: "off")));
         Assert.Null(RequirementCheck.Summarise(result.Root, scan));
     }
 

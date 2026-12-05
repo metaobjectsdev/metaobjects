@@ -3366,7 +3366,7 @@ def _format_requirement_diagnostic(d: Diagnostic) -> str:
 def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None") -> int:
     """The requirement (capability) gate (see :mod:`metaobjects.requirement_check`) — runs
     on EVERY ``verify``, with no subverb to select it: ``requirement.*`` nodes are metadata,
-    so a model declaring none is silent, not in drift.
+    so a model declaring none is not in drift (it gets at most the absent-ledger advisory).
 
     Prints the summary line on every run that has a requirement, clean or not (a gate that
     says nothing when it passes cannot be told apart from one that checked nothing), then
@@ -3384,9 +3384,14 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         imported=collection.imported if collection is not None else None,
         require_implementers=bool(getattr(args, "require_implementers", False))
         or os.environ.get(REQUIRE_IMPLEMENTERS_ENV) == "1",
+        requirements_missing=rules_settings_of(model.root).requirements_missing,
     )
     summary = summarise_requirements(model.root, scan)
     if summary is None:
+        # No requirement, so no summary line; the one finding about an ABSENT ledger
+        # (WARN_REQUIREMENT_LEDGER_EMPTY) is still reported, as a warning.
+        for d in check_requirements(model.root, scan):
+            print(_format_requirement_diagnostic(d), file=sys.stderr)
         return 0
 
     statuses = ", ".join(

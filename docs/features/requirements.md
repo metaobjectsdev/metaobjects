@@ -10,9 +10,11 @@ and every port but Rust ships a
 provider pack, composed by default; what leaving it out does is in
 [Where vocabulary lives](extending-with-providers.md#where-vocabulary-lives).
 
-**Entirely opt-in.** A model with no `requirement.*` nodes gets no diagnostics, generates
-nothing, and reads nothing — no codegen, migrate or runtime path touches the type. You opt in
-by declaring, not by configuring.
+**Opt-in, and `verify` says so once.** A model with no `requirement.*` nodes generates nothing
+and reads nothing — no codegen, migrate or runtime path touches the type. You opt in by
+declaring, not by configuring. What it does get, when it declares an entity that stores data,
+is one advisory from `meta verify`: [`WARN_REQUIREMENT_LEDGER_EMPTY`](#a-project-with-no-requirements),
+which never fails a build and has an off switch.
 
 ## The problem it solves
 
@@ -378,6 +380,7 @@ the summary at `info`, warnings as warnings and errors as errors.
 | `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | warn | A `live` or `partial` functional requirement where neither it nor anything nested under it names a node. An error under [the strict switch](#requiring-implementers). |
 | `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | warn | `@disposition: deferred` with no `@trackedBy`. |
 | `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | warn | Coverage is measured and no requirement claims a concrete entity. The line has no requirement path, because its subject is the entity. Its `--format json` row names the entity in `node`. |
+| `WARN_REQUIREMENT_LEDGER_EMPTY` | warn, always | Coverage is not measured and the project has a writable entity. Reported once, with no path; see [A project with no requirements](#a-project-with-no-requirements). Rust's `cargo meta verify` reports this one code, although it has no gate yet. |
 
 A diagnostic prints as `  <code> [<path>]: <message>`.
 
@@ -391,6 +394,33 @@ reaches that base; a functional claim does not spread. What is counted is concre
 its own. A project whose only requirements came from a shipped library or a metadata
 dependency, with or without an overlay on one of them, is not measured, and the summary says
 so instead of printing a ratio.
+
+### A project with no requirements
+
+A project that stores data and has authored no requirement gets one warning on every `verify`
+run, in every port:
+
+```
+WARN_REQUIREMENT_LEDGER_EMPTY: 2 writable entities and no requirement of the project's own, so
+nothing records what the software is for. Declare a requirement.functional for each feature, or
+set "verify": { "requirements": { "missing": "off" } } in .metaobjects/config.json.
+```
+
+It counts the concrete entities with a writable source (declared or inherited through
+`extends`), leaving out a shipped library's entities and a dependency's. "Of its own" is the
+rule above for when coverage is measured: an empty ledger file (what `meta init` scaffolds), a
+library's ledger and a dependency's all count as none. A model whose entities have no source,
+or only read-only ones, gets nothing. It is always a warning: the exit code does not change,
+and `--require-implementers` does not raise it. To turn it off, in `.metaobjects/config.json`:
+
+```json
+{ "verify": { "requirements": { "missing": "off" } } }
+```
+
+`missing` takes `warn` (the default) or `off`; anything else is refused when the config is
+read. The ruling behind it, which reversed the older promise that a project with no
+requirements sees no change at all, is
+[ADR-0057 Amendment 1](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md#amendment-1-2026-12-05-a-project-that-stores-data-and-declares-no-requirement-is-advised).
 
 **A dependency's requirements are not yours by default.** A shared model published with
 `requirements: true` carries its requirements; they load, but the gate, the summary and the

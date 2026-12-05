@@ -63,6 +63,49 @@ public sealed class VerifyRequirementsTests : IDisposable
         Assert.Equal("", stderr);
     }
 
+    private const string WritableOrder = """
+        metadata:
+          package: acme::shop
+          children:
+            - object.entity:
+                name: Order
+                children:
+                  - source.rdb: { table: orders }
+                  - field.uuid: { name: id }
+                  - identity.primary: { name: pk, fields: [id] }
+        """;
+
+    private string[] WritableProject(string? config)
+    {
+        var args = Project(requirement: null);
+        File.WriteAllText(Path.Combine(_tmp, "model", "meta.shop.yaml"), WritableOrder);
+        if (config is not null)
+        {
+            Directory.CreateDirectory(Path.Combine(_tmp, ".metaobjects"));
+            File.WriteAllText(Path.Combine(_tmp, ".metaobjects", "config.json"), $$"""{ "schema_version": 1, {{config}} }""");
+        }
+        return args;
+    }
+
+    [Fact]
+    public void A_writable_entity_with_no_requirement_prints_the_absent_ledger_advisory_and_exits_0()
+    {
+        var (exitCode, stdout, stderr) = CliProcess.Run(_tmp, WritableProject(config: null));
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstdout={stdout}\nstderr={stderr}");
+        Assert.Contains("  WARN_REQUIREMENT_LEDGER_EMPTY: 1 writable entity and no requirement of the project's own, ", stderr);
+    }
+
+    [Fact]
+    public void The_absent_ledger_advisory_is_silenced_by_verify_requirements_missing_off()
+    {
+        var (exitCode, stdout, stderr) = CliProcess.Run(_tmp,
+            WritableProject("\"verify\": { \"requirements\": { \"missing\": \"off\" } }"));
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstdout={stdout}\nstderr={stderr}");
+        Assert.DoesNotContain("WARN_REQUIREMENT_LEDGER_EMPTY", stdout + stderr);
+    }
+
     [Fact]
     public void A_model_with_no_requirement_stays_silent_when_a_gate_fails_too()
     {

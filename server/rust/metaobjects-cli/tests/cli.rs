@@ -925,6 +925,39 @@ fn verify_runs_the_rules_gate_and_a_setting_decides_whether_a_finding_fails_it()
     );
 }
 
+#[test]
+fn verify_advises_an_absent_requirement_ledger_and_a_setting_turns_it_off() {
+    // The default model has a writable entity and no requirement: advised, exit 0.
+    let p = Project::new("ledger-empty");
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "a warning never fails: {err}");
+    assert!(
+        err.contains("WARN_REQUIREMENT_LEDGER_EMPTY: 1 writable entity and no requirement of the project's own"),
+        "{err}"
+    );
+
+    // `verify.requirements.missing: off` silences it.
+    std::fs::write(
+        p.0.join(".metaobjects/config.json"),
+        r#"{ "schema_version": 1, "verify": { "requirements": { "missing": "off" } } }"#,
+    )
+    .unwrap();
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(!err.contains("WARN_REQUIREMENT_LEDGER_EMPTY"), "{err}");
+
+    // `error` is not a value: the config is refused.
+    std::fs::write(
+        p.0.join(".metaobjects/config.json"),
+        r#"{ "schema_version": 1, "verify": { "requirements": { "missing": "error" } } }"#,
+    )
+    .unwrap();
+    assert_ne!(p.run(&["meta", "verify"]).status.code(), Some(0));
+}
+
 /// A prompt over a payload value object, replying with a typed answer in xml.
 fn prompt_model(required_tags: &str) -> String {
     format!(

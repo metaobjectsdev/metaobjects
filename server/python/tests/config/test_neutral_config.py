@@ -251,6 +251,9 @@ def test_rules_settings_are_read(tmp_path: Path) -> None:
     {"rules": "advise"},
     {"verify": {"lifecycle": {"unreachable": "fail"}}},
     {"verify": {"lifecycles": {}}},
+    {"verify": {"requirements": {"missing": "error"}}},
+    {"verify": {"requirements": {"absent": "warn"}}},
+    {"verify": {"requirements": "off"}},
     {"verify": {"handEdits": "warn"}},
 ])
 def test_rules_settings_mistakes_are_refused(tmp_path: Path, extra: dict) -> None:
@@ -258,3 +261,12 @@ def test_rules_settings_mistakes_are_refused(tmp_path: Path, extra: dict) -> Non
     with pytest.raises(ParseError) as exc:
         read_neutral_config(tmp_path)
     assert exc.value.code == ErrorCode.ERR_BAD_ATTR_VALUE
+
+
+def test_verify_requirements_missing_defaults_to_warn_and_is_read(tmp_path: Path) -> None:
+    _write_config(tmp_path, {"schema_version": 1})
+    cfg = read_neutral_config(tmp_path)
+    assert cfg is not None and cfg.rules.requirements_missing == "warn"
+    _write_config(tmp_path, {"schema_version": 1, "verify": {"requirements": {"missing": "off"}}})
+    cfg = read_neutral_config(tmp_path)
+    assert cfg is not None and cfg.rules.requirements_missing == "off"

@@ -523,7 +523,7 @@ export async function verifyCommand(
   const uuidValuesExit = flags.uuidValues ? await runUuidValuesVerify() : 0;
   // Requirements have no subverb: `requirement.*` nodes are metadata, so they
   // are checked on every `meta verify`. Opt-in by DECLARATION — a model with no
-  // requirement nodes is silent, not in drift.
+  // requirement nodes is not in drift (it gets at most the absent-ledger advisory).
   const requirementExit = runRequirementVerify();
   // Business rules (ADR-0066): operations and lifecycles are metadata too, so this gate
   // also runs on every `meta verify`, and is also opt-in by declaration.
@@ -852,6 +852,7 @@ export async function verifyCommand(
       inLedger: collection.inLedger,
       imported: collection.imported,
       requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
+      requirementsMissing: collection.rulesSettings.requirementsMissing,
     });
     const diags = [...checkRequirements(root, scan)];
 

@@ -55,8 +55,9 @@ const META_COMMON_JSON = JSON.stringify(
 ) + "\n";
 
 // The requirement ledger, empty: the same canonical empty root as meta.common.json, so it
-// loads clean and passes `meta fmt --check`. With no requirement declared every requirement
-// check stays silent; the project adds its first level-1 node when it opts in. The config names
+// loads clean and passes `meta fmt --check`. An empty ledger is no requirement: once the project
+// declares a writable entity, `meta verify` advises it (WARN_REQUIREMENT_LEDGER_EMPTY, silenced by
+// `verify.requirements.missing: off`); the project adds its first level-1 node when it opts in. The config names
 // `requirementTests()` without wiring it (ADR-0034 Amendment 2: init wires no generator).
 const META_REQUIREMENTS_FILE = "meta.requirements.json";
 const META_REQUIREMENTS_JSON = META_COMMON_JSON;

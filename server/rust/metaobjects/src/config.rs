@@ -121,6 +121,10 @@ string_enum!(
     /// `verify.lifecycle.unreachable`: the severity of an unreachable lifecycle state.
     VerifyLifecycleUnreachable { Warn => "warn", Error => "error", Off => "off" }
 );
+string_enum!(
+    /// `verify.requirements.missing`: whether an absent requirement ledger is advised.
+    VerifyRequirementsMissing { Warn => "warn", Off => "off" }
+);
 
 /// The business-rules settings (ADR-0066), from the `rules` and `verify` blocks, each
 /// absent key at its default. Every port reads the same keys with the same defaults.
@@ -133,6 +137,7 @@ pub struct RulesSettings {
     pub lifecycle_create: RulesLifecycleCreate,
     pub lifecycle_commands: RulesLifecycleCommands,
     pub lifecycle_unreachable: VerifyLifecycleUnreachable,
+    pub requirements_missing: VerifyRequirementsMissing,
 }
 
 impl Default for RulesSettings {
@@ -142,6 +147,7 @@ impl Default for RulesSettings {
             lifecycle_create: RulesLifecycleCreate::Initial,
             lifecycle_commands: RulesLifecycleCommands::Unclaimed,
             lifecycle_unreachable: VerifyLifecycleUnreachable::Warn,
+            requirements_missing: VerifyRequirementsMissing::Warn,
         }
     }
 }
@@ -1229,14 +1235,13 @@ pub fn parse_config(
                 match v.as_object() {
                     None => issues.add("verify", "\"verify\" must be an object"),
                     Some(vo) => {
-                        if let Some(k) = vo
-                            .keys()
-                            .find(|k| !["handEdits", "lifecycle"].contains(&k.as_str()))
-                        {
+                        if let Some(k) = vo.keys().find(|k| {
+                            !["handEdits", "lifecycle", "requirements"].contains(&k.as_str())
+                        }) {
                             issues.add(
                                 "verify",
                                 format!(
-                                    "\"verify\" has an unknown key \"{k}\" (expected \"handEdits\" or \"lifecycle\")"
+                                    "\"verify\" has an unknown key \"{k}\" (expected \"handEdits\", \"lifecycle\" or \"requirements\")"
                                 ),
                             );
                         }
@@ -1253,6 +1258,20 @@ pub fn parse_config(
                             .and_then(|s| VerifyLifecycleUnreachable::parse(&s))
                         {
                             cfg.rules.lifecycle_unreachable = u;
+                        }
+                        if let Some(r) = vo.get("requirements")
+                            && let Some(ro) =
+                                strict_object(r, "verify.requirements", &["missing"], &mut issues)
+                            && let Some(m) = enum_key(
+                                ro,
+                                "verify.requirements",
+                                "missing",
+                                VerifyRequirementsMissing::ALL,
+                                &mut issues,
+                            )
+                            .and_then(|s| VerifyRequirementsMissing::parse(&s))
+                        {
+                            cfg.rules.requirements_missing = m;
                         }
                         if let Some(h) = vo.get("handEdits") {
                             let list: Vec<String> = HandEditsPolicy::ALL

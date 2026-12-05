@@ -37,6 +37,7 @@ import {
   ERR_REQUIREMENT_L5_NOT_MEMBER,
   ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS,
   WARN_REQUIREMENT_OBJECT_UNCLAIMED,
+  WARN_REQUIREMENT_LEDGER_EMPTY,
   WARN_REQUIREMENT_NOTHING_IMPLEMENTS,
   WARN_REQUIREMENT_DEFERRED_UNTRACKED,
   type Diagnostic,
@@ -917,13 +918,18 @@ describe("requirement.* — object coverage", () => {
     }
   });
 
-  test("a model declaring no requirements is silent — opt-in by declaration", async () => {
+  // The captain's 2026-12-05 ruling: a project that stores data and declares no requirement
+  // gets ONE advisory, never an error, and `verify.requirements.missing: off` silences it.
+  test("a model declaring no requirements gets only the absent-ledger advisory, which off silences", async () => {
     const dir = mkdtempSync(join(tmpdir(), "req-none-"));
     try {
       mkdirSync(join(dir, "metaobjects"));
       writeFileSync(join(dir, "metaobjects/meta.shop.yaml"), MODEL);
       const root = await loadMemory(dir, { strict: true });
-      expect(checkRequirements(root)).toEqual([]);
+      const diags = checkRequirements(root);
+      expect(diags.map((d) => [d.severity, d.code])).toEqual([["warn", WARN_REQUIREMENT_LEDGER_EMPTY]]);
+      expect(diags[0]!.path).toBeUndefined();
+      expect(checkRequirements(root, scanRequirements(root, { requirementsMissing: "off" }))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

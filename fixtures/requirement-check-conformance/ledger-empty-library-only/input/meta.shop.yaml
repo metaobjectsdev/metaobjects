@@ -1,0 +1,9 @@
+metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - source.rdb: { table: orders }
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
