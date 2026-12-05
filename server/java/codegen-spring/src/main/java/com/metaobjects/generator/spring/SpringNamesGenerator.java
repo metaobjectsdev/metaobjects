@@ -298,6 +298,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         // ADR-0039: getSources(true) resolves through `extends`; getSources(false) is the
         // sanctioned own-only twin for "what does THIS class declare".
         for (MetaSource src : obj.getSources(includeParentData)) {
+            if (!src.isRdb()) continue;
             String role = src.getRole();
             SourceNames resolved = sourceNamesOf(src);
             SourceNames existing = out.get(role);

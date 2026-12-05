@@ -47,6 +47,7 @@ import type { MetaRoot } from "./meta-root.js";
 import type { MetaObject } from "../core/object/meta-object.js";
 import type { MetaField } from "../core/field/meta-field.js";
 import type { MetaSource } from "../persistence/source/meta-source.js";
+import { SOURCE_SUBTYPE_RDB } from "../persistence/source/source-constants.js";
 
 /** The node's metamodel `type`, or undefined when the value is not a node at all. */
 function nodeType(node: unknown): string | undefined {
@@ -73,6 +74,12 @@ export function isMetaField(node: unknown): node is MetaField {
 /** True when the node is a source node (type=source), across package copies. */
 export function isMetaSource(node: unknown): node is MetaSource {
   return nodeType(node) === TYPE_SOURCE;
+}
+
+/** True when the node is a `source.rdb` — the relational paradigm, the only one with a
+ *  writable/read-only `@kind`, a `@role` and the one-primary rule. */
+export function isRdbSource(node: unknown): node is MetaSource {
+  return isMetaSource(node) && (node as { subType?: unknown }).subType === SOURCE_SUBTYPE_RDB;
 }
 
 /**

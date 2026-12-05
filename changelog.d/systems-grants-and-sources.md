@@ -12,7 +12,12 @@
   `source.rdb` takes an optional `@resource` naming the `resource.rdb` it lives in, and two new
   source subtypes, `source.document` (`@resource`, `@collection`) and `source.search`
   (`@resource`, `@index`), place an object in a document store or a search index; no generator
-  writes from them yet. Inside a system a name is used once per type: a `role.service` and a
+  writes from them yet. Writability and `@role` are defined for `source.rdb` only: a document or
+  search source is neither a writable nor a read-only relational source, so `meta migrate` plans
+  no table for an object kept only in one, and the one-primary rule (`ERR_SOURCE_NO_PRIMARY`,
+  `ERR_SOURCE_MULTIPLE_PRIMARY`) counts only the `source.rdb` children. A table with a search
+  copy (`source.rdb` beside `source.search`) loads clean (`systems-rdb-with-search-copy`).
+  Inside a system a name is used once per type: a `role.service` and a
   `role.user` both called `api` are now `ERR_DUPLICATE_NAME` in every port, where the loader
   used to merge the second into the first. A redeclaration of the same subtype still merges, and
   a duplicate outside a system (two fields of one name) is still the field lint's

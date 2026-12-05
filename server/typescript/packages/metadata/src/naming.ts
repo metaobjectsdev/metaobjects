@@ -15,7 +15,7 @@ import type { MetaSource } from "./persistence/source/meta-source.js";
 // would silently fall through to the entity-name fallback: a DIFFERENT table name,
 // which migrate then emits as a rename against a live database. (The same split would
 // also make the divergence refusal see no primaries at all, and say nothing.)
-import { isMetaSource } from "./shared/node-guards.js";
+import { isRdbSource } from "./shared/node-guards.js";
 import { MetaModelError } from "./errors.js";
 import { OBJECT_ATTR_COLLECTION_NAME } from "./core/object/object-constants.js";
 
@@ -507,7 +507,8 @@ export function declaredCollectionName(obj: MetaData): { name: string } | undefi
  * from the object subtype, so an `object.value` and a sourceless
  * `object.projection` both land here rather than being special-cased.
  *
- * `isMetaSource`, not `instanceof`: under two physical copies of this package a
+ * Only a `source.rdb` counts: a document or search source has no relational address.
+ * `isRdbSource`, not `instanceof`: under two physical copies of this package a
  * class check is false for a real primary source, and the failure is SILENT —
  * the object reads as "not backed by any store".
  *
@@ -574,7 +575,7 @@ export function sourceAddressKey(source: MetaSource): string {
 
 export function primaryRdbSource(entity: MetaData): MetaSource | undefined {
   const primaries = entity.children().filter(
-    (c): c is MetaSource => isMetaSource(c) && c.role === SOURCE_ROLE_PRIMARY,
+    (c): c is MetaSource => isRdbSource(c) && c.role === SOURCE_ROLE_PRIMARY,
   );
   if (primaries.length === 0) return undefined;
   const distinct = [...new Set(primaries.map(sourceAddressKey))].sort();

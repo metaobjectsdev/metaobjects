@@ -129,13 +129,20 @@ public class MetaSource(TypeId typeId, string name) : MetaData(typeId, name)
         EffectiveKind == SOURCE_KIND_STORED_PROC || EffectiveKind == SOURCE_KIND_TABLE_FUNCTION;
 
     /// <summary>
-    /// True when this source's effective kind is read-only (view, materializedView,
-    /// storedProc, tableFunction). Derived from <see cref="EffectiveKind"/>.
+    /// True when this is a <c>source.rdb</c> — the relational paradigm, the only one with a
+    /// writable/read-only <c>@kind</c>, a <c>@role</c> and the one-primary rule.
     /// </summary>
-    public bool IsReadOnly() => SOURCE_READ_ONLY_KINDS.Contains(EffectiveKind);
+    public bool IsRdb => SubType == SOURCE_SUBTYPE_RDB;
 
-    /// <summary>True when this source is writable (i.e. not read-only).</summary>
-    public bool IsWritable() => !IsReadOnly();
+    /// <summary>
+    /// True when this is a <c>source.rdb</c> whose effective kind is read-only (view,
+    /// materializedView, storedProc, tableFunction). A document or search source is
+    /// neither read-only nor writable: writability is defined for the rdb paradigm only.
+    /// </summary>
+    public bool IsReadOnly() => IsRdb && SOURCE_READ_ONLY_KINDS.Contains(EffectiveKind);
+
+    /// <summary>True when this is a <c>source.rdb</c> whose effective kind is writable (<c>table</c>).</summary>
+    public bool IsWritable() => IsRdb && !SOURCE_READ_ONLY_KINDS.Contains(EffectiveKind);
 
     /// <summary>
     /// Resolved physical SQL name for this source, following the FR-016 / ADR-0018

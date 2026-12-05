@@ -89,7 +89,7 @@ def primary_rdb_source(entity: MetaObject) -> MetaSource | None:
     primaries = [
         c
         for c in entity.children()
-        if isinstance(c, MetaSource) and c.role() == SOURCE_ROLE_PRIMARY
+        if isinstance(c, MetaSource) and c.is_rdb() and c.role() == SOURCE_ROLE_PRIMARY
     ]
     if not primaries:
         return None

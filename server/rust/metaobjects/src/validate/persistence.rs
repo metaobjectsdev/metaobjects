@@ -108,7 +108,7 @@ fn effective_kind(tree: &Tree, s: NodeId) -> &str {
 }
 
 fn is_read_only(tree: &Tree, s: NodeId) -> bool {
-    READ_ONLY_KINDS.contains(&effective_kind(tree, s))
+    tree.node(s).sub_type == SOURCE_RDB && READ_ONLY_KINDS.contains(&effective_kind(tree, s))
 }
 
 fn sql_body_set(tree: &Tree, s: NodeId) -> bool {
@@ -149,13 +149,9 @@ fn js_blank(s: &str) -> bool {
 pub fn validate_source_roles(ctx: &Ctx<'_>, out: &mut Findings) {
     let tree = ctx.tree;
     for obj in objects(tree, ctx.root) {
-        // ADR-0039 own: the one-primary rule counts sources declared on THIS object.
-        let sources: Vec<NodeId> = tree
-            .own_children(obj)
-            .iter()
-            .copied()
-            .filter(|&c| tree.node(c).type_name == TYPE_SOURCE)
-            .collect();
+        // ADR-0039 own: the one-primary rule counts sources declared on THIS object, and
+        // only source.rdb ones: @role and the rule are rdb-only.
+        let sources: Vec<NodeId> = own_rdb_sources(tree, obj).collect();
         if sources.is_empty() {
             continue;
         }

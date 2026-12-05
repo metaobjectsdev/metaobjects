@@ -384,6 +384,7 @@ public object KotlinGenUtil {
         // ADR-0039: getSources(true) resolves through `extends`; getSources(false) is the
         // sanctioned own-only twin for "what does THIS object declare".
         for (src in obj.getSources(includeParentData)) {
+            if (!src.isRdb) continue
             val role = src.role
             val resolved = sourceNamesOf(src)
             val existing = out[role]

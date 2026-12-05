@@ -228,7 +228,7 @@ public static partial class ValidationPasses
         // unreachable without first tripping the extends rule above.
         foreach (var child in model.OwnChildren())
         {
-            if (child.Type != TYPE_SOURCE) continue;
+            if (child.Type != TYPE_SOURCE || child.SubType != SOURCE_SUBTYPE_RDB) continue;
             string kind = child is MetaSource ms ? ms.EffectiveKind : child.SubType;
             if (!SOURCE_READ_ONLY_KINDS.Contains(kind))
             {
@@ -3357,6 +3357,8 @@ public static partial class ValidationPasses
     // Pass: ValidateOnePrimarySource (source-v2, ADR-0007)
     //   An object that declares ≥1 source children MUST have exactly one whose
     //   effective role is "primary":
+    //   Counts source.rdb children only; a document or search source is never a
+    //   relational primary.
     //     0 sources           → OK (object is not persisted; no rule to enforce).
     //     1+ sources, 1 primary → OK
     //     1+ sources, 0 primary → ERR_SOURCE_NO_PRIMARY
@@ -3392,8 +3394,8 @@ public static partial class ValidationPasses
 
     private static void ValidateObjectPrimarySource(MetaObject obj, List<MetaError> errors)
     {
-        // Own-only MetaSource children.
-        var sources = obj.OwnSources();
+        // Own-only source.rdb children: @role and the one-primary rule are rdb-only.
+        var sources = obj.OwnSources().Where(s => s.IsRdb).ToList();
         if (sources.Count == 0)
         {
             // No sources declared — object is not persisted; rule does not apply.

@@ -168,6 +168,7 @@ export {
   isMetaObject,
   isMetaField,
   isMetaSource,
+  isRdbSource,
   isWritableSource,
   isReadOnlySource,
 } from "./shared/node-guards.js";

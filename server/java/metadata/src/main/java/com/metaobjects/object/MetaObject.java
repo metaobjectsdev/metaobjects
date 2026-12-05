@@ -1077,7 +1077,7 @@ public abstract class MetaObject extends MetaData {
         boolean hasReadOnly = false;
         for (MetaSource src : getSources(false)) {  // own-only (ADR-0039)
             if (src.isReadOnly()) hasReadOnly = true;
-            else hasWritable = true;
+            if (src.isWritable()) hasWritable = true;
         }
         return hasWritable && hasReadOnly;
     }

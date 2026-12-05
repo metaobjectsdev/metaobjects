@@ -108,10 +108,7 @@ const A_MANY: &str = "many";
 const A_METHOD: &str = "method";
 const A_PATH: &str = "path";
 const A_FIELDS: &str = "fields";
-const A_KIND: &str = "kind";
 
-const KIND_TABLE: &str = "table";
-const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "tableFunction"];
 const METHOD_POST: &str = "POST";
 const METHOD_GET: &str = "GET";
 
@@ -730,14 +727,9 @@ fn check_redeclared_lifecycles(
     }
 }
 
-/// A source that is not one of the read-only kinds; `table` is the default.
+/// A `source.rdb` that is not one of the read-only kinds; `table` is the default.
 fn is_writable_source(tree: &Tree, node: NodeId) -> bool {
-    tree.node(node).type_name == T_SOURCE && {
-        let kind = str_attr(tree, node, A_KIND)
-            .filter(|k| !k.is_empty())
-            .unwrap_or(KIND_TABLE);
-        !READ_ONLY_KINDS.contains(&kind)
-    }
+    crate::naming::source_is_writable(tree, node)
 }
 
 /// L2, L6 and L10 for one entity, over its effective (inherited) lifecycles.

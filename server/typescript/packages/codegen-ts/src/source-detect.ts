@@ -18,18 +18,13 @@ import {
   OBJECT_SUBTYPE_PROJECTION,
   OBJECT_SUBTYPE_REPORT,
   SOURCE_KIND_VIEW,
-  SOURCE_SUBTYPE_RDB,
   isMetaSource,
+  isRdbSource,
   isWritableSource,
   reportReadModel,
   reportReadSource,
 } from "@metaobjectsdev/metadata";
-import type { MetaData, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-
-/** True when the child is a source.rdb node (subType-scoped — the rdb paradigm only). */
-function isRdbSource(child: MetaData): boolean {
-  return isMetaSource(child) && child.subType === SOURCE_SUBTYPE_RDB;
-}
+import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 
 /**
  * True when the entity declares at least one writable source.rdb child.

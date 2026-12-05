@@ -18,6 +18,7 @@ import {
   SOURCE_ATTR_SQL,
   SOURCE_ATTR_UNMANAGED,
   SOURCE_READ_ONLY_KINDS,
+  SOURCE_SUBTYPE_RDB,
   DEFAULT_SOURCE_KIND,
   DEFAULT_SOURCE_ROLE,
   PHYSICAL_NAME_ATTR_BY_KIND,
@@ -83,16 +84,18 @@ export class MetaSource extends MetaData {
   }
 
   /**
-   * True when this source's effective kind is read-only (view, materializedView,
-   * storedProc, tableFunction). Derived from the @kind attr on source.rdb.
+   * True when this is a source.rdb whose effective kind is read-only (view,
+   * materializedView, storedProc, tableFunction). Derived from the @kind attr on
+   * source.rdb. A document or search source is neither read-only nor writable:
+   * writability is defined for the rdb paradigm only.
    */
   isReadOnly(): boolean {
-    return SOURCE_READ_ONLY_KINDS.has(this.effectiveKind);
+    return this.subType === SOURCE_SUBTYPE_RDB && SOURCE_READ_ONLY_KINDS.has(this.effectiveKind);
   }
 
-  /** True when this source is writable (i.e. not read-only). */
+  /** True when this is a source.rdb whose effective kind is writable (`table`). */
   isWritable(): boolean {
-    return !this.isReadOnly();
+    return this.subType === SOURCE_SUBTYPE_RDB && !SOURCE_READ_ONLY_KINDS.has(this.effectiveKind);
   }
 
   /**

@@ -87,6 +87,7 @@ from ..meta.persistence.source.source_constants import (
     SOURCE_KIND_VIEW,
     SOURCE_READ_ONLY_KINDS,
     SOURCE_ROLE_PRIMARY,
+    SOURCE_SUBTYPE_RDB,
 )
 from ..meta.core.attr.attr_constants import (
     ATTR_SUBTYPE_INT_MAP,
@@ -4008,8 +4009,9 @@ def _format_reference_candidates(candidates: list[MetaData]) -> str:
 # ---------------------------------------------------------------------------
 # Pass: one-primary multi-source rule (ADR-0007 source v2)
 # ---------------------------------------------------------------------------
-# Walks every object.entity / object.value; counts source own-children with
-# role == "primary" (using the default-aware MetaSource.role() getter):
+# Walks every object.entity / object.value; counts source.rdb own-children with
+# role == "primary" (using the default-aware MetaSource.role() getter). @role and the
+# rule are rdb-only: a document or search source is never a relational primary.
 #   - 0 sources total → skip (object is not persisted).
 #   - exactly 1 primary → OK.
 #   - 0 primaries → ERR_SOURCE_NO_PRIMARY.
@@ -4028,7 +4030,9 @@ def _validate_one_primary_source(
 
         # ADR-0039 sanctioned own: the one-primary rule validates the sources THIS
         # object DECLARES (own) — mirrors the TS validate-source-roles `ownChildren`.
-        sources = [c for c in node.own_children() if c.type == TYPE_SOURCE]
+        sources = [
+            c for c in node.own_children() if c.type == TYPE_SOURCE and c.sub_type == SOURCE_SUBTYPE_RDB
+        ]
         if not sources:
             continue
 
@@ -4527,7 +4531,7 @@ def _validate_projection_licensing(node: MetaObject, errors: list[MetaError]) ->
     # super is unreachable without first tripping the extends rule above. Mirrors the
     # TS validateProjectionLicensing (`model.ownChildren()` + `child.effectiveKind`).
     for child in node.own_children():
-        if child.type != TYPE_SOURCE:
+        if child.type != TYPE_SOURCE or child.sub_type != SOURCE_SUBTYPE_RDB:
             continue
         kind = child.effective_kind() if isinstance(child, MetaSource) else child.sub_type
         if kind not in SOURCE_READ_ONLY_KINDS:

@@ -1633,8 +1633,8 @@ public final class ValidationPhase {
     /**
      * Enforce the one-primary rule on a single {@code MetaObject} node.
      *
-     * <p>Counts own {@code MetaSource} children whose effective role is {@code "primary"}.
-     * Objects with zero source children are exempt.</p>
+     * <p>Counts own {@code source.rdb} children whose effective role is {@code "primary"};
+     * {@code @role} and the rule are rdb-only. Objects with zero such children are exempt.</p>
      *
      * @param obj the object node to inspect
      * @throws MetaDataException if the one-primary rule is violated
@@ -1645,7 +1645,9 @@ public final class ValidationPhase {
         // walked separately, so we count only THIS node's own source children (an
         // inherited primary belongs to the parent's own validation). getSources(false)
         // is the explicit own-only form (the no-arg getSources() now RESOLVES).
-        java.util.Collection<MetaSource> sources = obj.getSources(false);
+        java.util.List<MetaSource> sources = obj.getSources(false).stream()
+            .filter(MetaSource::isRdb)
+            .collect(java.util.stream.Collectors.toList());
 
         if (sources.isEmpty()) {
             // No sources declared — object is not persisted; no rule to enforce.
@@ -6120,6 +6122,7 @@ public final class ValidationPhase {
         for (MetaData child : obj.getChildren(MetaData.class, false)) {
             if (!(child instanceof MetaSource)) continue;
             MetaSource s = (MetaSource) child;
+            if (!s.isRdb()) continue;
             if (!MetaSource.READ_ONLY_KINDS.contains(s.getEffectiveKind())) {
                 throw new MetaDataException(
                     "ERR_PROJECTION_SOURCE_WRITABLE"

@@ -72,7 +72,7 @@ public final class SourceResolution {
     private static List<MetaSource> primaryRdbSources(MetaObject obj) {
         List<MetaSource> primaries = new ArrayList<>();
         for (MetaSource src : obj.getSources(true)) {
-            if (MetaSource.ROLE_PRIMARY.equals(src.getRole())) primaries.add(src);
+            if (src.isRdb() && MetaSource.ROLE_PRIMARY.equals(src.getRole())) primaries.add(src);
         }
         return primaries;
     }

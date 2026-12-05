@@ -38,6 +38,7 @@ const TYPE_FIELD: &str = "field";
 const SUB_ENTITY: &str = "entity";
 const SUB_VALUE: &str = "value";
 const SUB_PROJECTION: &str = "projection";
+const SUB_RDB: &str = "rdb";
 const SUB_PRIMARY: &str = "primary";
 const SUB_REFERENCE: &str = "reference";
 const ATTR_FIELDS: &str = "fields";
@@ -232,7 +233,7 @@ fn projection_licensing(tree: &Tree, id: NodeId, out: &mut Findings) {
     }
     // ADR-0039: own: OWN sources only; an inherited source is validated where declared.
     for &child in tree.own_children(id) {
-        if !is_type(tree, child, TYPE_SOURCE) {
+        if !is_type(tree, child, TYPE_SOURCE) || tree.node(child).sub_type != SUB_RDB {
             continue;
         }
         let kind = effective_kind(tree, child);
