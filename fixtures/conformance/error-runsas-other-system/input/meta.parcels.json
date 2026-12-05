@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "role.service": {
+                "name": "api"
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@runsAs": "acme::ledger::Ledger.api"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

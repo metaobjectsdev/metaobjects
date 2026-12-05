@@ -96,7 +96,9 @@ containers**.
    `targetType`, or of any type in it when it is a list. A role and an app in one system may
    both be named `api`: `runsAs: api` finds the role, because `runsAs` targets `role`, and
    `app: Parcels.api` finds the app. Names are unique per type within one parent, so the final
-   segment finds at most one node of each target type under a given parent. When the facet lists
+   segment finds at most one node of each target type under a given parent. Inside a system the
+   loader enforces it: a second child of the same type and name but another subtype is
+   `ERR_DUPLICATE_NAME`, where a redeclaration of the same subtype merges as anywhere else. When the facet lists
    several types and nodes of two of them share the name at the step that finds the target
    (under one container, or under one top-level key), the value is ambiguous: it does not
    resolve, and the loader raises `errorCode`, else `ERR_REF_UNRESOLVED`, naming both nodes.
@@ -183,8 +185,9 @@ lookup path names: `Ledger.clerk`, where `Ledger` inherits `clerk` from `Parcels
 `Ledger`, not in `Parcels`.
 For `sameSystem`, the declaring node's system and the target's system must be the same node.
 A declaring node with no system fails step 3, because a reference that must stay inside a system
-cannot be declared outside one. Core registers the `system` type from 1.4.0 (ADR-0070). No
-shipped definition file sets `sameSystem` yet.
+cannot be declared outside one. Core registers the `system` type from 1.4.0 (ADR-0070). The
+systems vocabulary sets `sameSystem` on `app @runsAs` (`ERR_RUNSAS_OTHER_SYSTEM`) and on every
+resource grant's `@resource` (`ERR_GRANT_CROSSES_SYSTEM`).
 
 ## What the facet does not do
 

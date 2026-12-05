@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -96,6 +97,52 @@ public class SpringSourcelessEntityTest extends SharedRegistryTestBase {
         assertFalse("an unidentified entity gets no PATCH shape", Files.exists(gen.resolve("acme/shop/NotePatch.java")));
 
         compile(gen);
+    }
+
+    /**
+     * No generator writes from a {@code source.document} or {@code source.search} yet, so an
+     * entity whose only source is one of those keeps exactly its sourceless output.
+     */
+    @Test
+    public void documentOrSearchSourceRemovesNoGeneratedOutput() throws Exception {
+        Map<String, String> baseline = generate("baseline", FIXTURE);
+        for (String source : List.of(
+                "{ \"source.document\": { \"@resource\": \"Shop.docs\", \"@collection\": \"orders\" } }",
+                "{ \"source.search\": { \"@resource\": \"Shop.search\", \"@index\": \"orders\" } }")) {
+            String model = FIXTURE.replace(
+                "{ \"object.entity\": { \"name\": \"Order\", \"children\": [",
+                "{ \"system.software\": { \"name\": \"Shop\", \"children\": ["
+                    + " { \"resource.document\": { \"name\": \"docs\" } },"
+                    + " { \"resource.search\": { \"name\": \"search\" } } ] } },"
+                    + " { \"object.entity\": { \"name\": \"Order\", \"children\": [ " + source + ",");
+            assertEquals(baseline, generate(source.contains("document") ? "document" : "search", model));
+        }
+    }
+
+    private Map<String, String> generate(String name, String model) throws Exception {
+        Path gen = tmp.newFolder("gen-" + name).toPath();
+        Path ws = tmp.newFolder("ws-" + name).toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(ws, name, model);
+        MetaObject order = loader.getMetaObjectByName("acme::shop::Order");
+        assertTrue(RestSurfaceGate.isSourcelessEntity(order));
+        assertFalse(SpringControllerGenerator.appliesTo(order));
+        assertFalse(SpringGeneratorSupport.repositoryAppliesTo(order));
+        Map<String, String> args = new HashMap<>();
+        args.put("outputDir", gen.toString());
+        SpringDtoGenerator dtoGen = new SpringDtoGenerator();
+        dtoGen.setArgs(args);
+        dtoGen.execute(loader);
+        SpringFilterAllowlistGenerator allowGen = new SpringFilterAllowlistGenerator();
+        allowGen.setArgs(args);
+        allowGen.execute(loader);
+        Map<String, String> out = new HashMap<>();
+        try (Stream<Path> s = Files.walk(gen)) {
+            for (Path p : s.filter(Files::isRegularFile).filter(p -> p.getFileName().toString().startsWith("Order")).toList()) {
+                out.put(gen.relativize(p).toString(), Files.readString(p));
+            }
+        }
+        assertFalse(out.isEmpty());
+        return out;
     }
 
     private void compile(Path gen) throws Exception {

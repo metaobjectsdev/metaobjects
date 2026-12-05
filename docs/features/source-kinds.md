@@ -295,7 +295,9 @@ omitted); every additional source is `@role: "replica"` — typically a
 read-replica or the read-only view of an entity read-view (#214). `@role` is a
 **designation**, not a routing mechanism: consumers test "is this the primary?"
 — writes go to the primary source and reads to a read-only-kind replica — and
-nothing ever dispatched on the retired members (ADR-0007 Amendment 2).
+nothing ever dispatched on the retired members (ADR-0007 Amendment 2). Only `source.rdb`
+children count toward the one-primary rule; `source.document` and `source.search` take no
+`@role`, and an object whose only sources are those is treated as having no relational source.
 Migrating a retired member:
 [value-assembly-origins-and-source-role-shrink.md](migrations/value-assembly-origins-and-source-role-shrink.md).
 

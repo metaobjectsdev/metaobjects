@@ -25,7 +25,7 @@ Abstract role base: an identity that can act in its system. Not authored directl
 
 **Allowed children**
 
-_No structural children._
+- `grant.*` — 0..*
 
 ### role.group
 
@@ -44,7 +44,7 @@ Nobody directly: a group exists to carry what its members share (@memberOf), and
 
 **Allowed children**
 
-_No structural children._
+- `grant.*` — 0..*
 
 ### role.service
 
@@ -63,7 +63,7 @@ A running app or job. A generator creates a login for it and delivers the creden
 
 **Allowed children**
 
-_No structural children._
+- `grant.*` — 0..*
 
 ### role.token
 
@@ -83,7 +83,7 @@ Automation outside the system's own apps, given a scoped token: a deploy pipelin
 
 **Allowed children**
 
-_No structural children._
+- `grant.*` — 0..*
 
 ### role.user
 
@@ -102,5 +102,5 @@ A named person, or an agent acting for one. No shared secret is generated or sto
 
 **Allowed children**
 
-_No structural children._
+- `grant.*` — 0..*
 

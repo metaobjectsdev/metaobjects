@@ -21,6 +21,7 @@ import {
 import { effectivePackageOf, resolveObjectRef, topLevelNodeOf } from "../../naming-refs.js";
 import { OPERATION_ATTR_INPUT_REF, OPERATION_ATTR_MANY, OPERATION_ATTR_OBJECT_REF, OPERATION_ATTR_OUTPUT_REF, OPERATION_SUBTYPE_QUERY } from "../api/api-constants.js";
 import { TRANSITION_ATTR_FROM, TRANSITION_ATTR_TO, TRANSITION_SUBTYPE_ACTION } from "./transition-constants.js";
+import { SOURCE_SUBTYPE_RDB } from "../../persistence/source/source-constants.js";
 
 /** A string-array attr read resolving; a bare string is ONE element. */
 export function stringList(node: MetaData, attr: string): string[] {
@@ -47,13 +48,14 @@ export function entityLineage(entity: MetaData): MetaData[] {
 }
 
 /**
- * Whether an entity's lifecycles are live: it declares or inherits a source. A lifecycle on an
- * entity with no source loads and is inert, like everything else on a sourceless entity (#248):
- * it derives no command, and the writable-source check applies once a source is added
- * (ADR-0066 §2). A library's core layer declares its lifecycles this way.
+ * Whether an entity's lifecycles are live: it declares or inherits a relational (`source.rdb`)
+ * source. A lifecycle on an entity with no relational source loads and is inert, like everything
+ * else on a sourceless entity (#248): it derives no command, and the writable-source check
+ * applies once a relational source is added (ADR-0066 §2). A library's core layer declares its
+ * lifecycles this way, and a document or search source alone does not make one live.
  */
 export function lifecycleIsLive(entity: MetaData): boolean {
-  return entity.children().some((c) => c.type === TYPE_SOURCE);
+  return entity.children().some((c) => c.type === TYPE_SOURCE && c.subType === SOURCE_SUBTYPE_RDB);
 }
 
 /**

@@ -724,7 +724,6 @@ core_provider.add(
         child_rules=[ChildRule(TYPE_ATTR, "*")],
     )
 )
-
 # origin.base — no schema (pass-through container)
 core_provider.add(
     TypeDefinition(
@@ -1049,7 +1048,7 @@ core_providers: list[Provider] = [
     # Reporting (FR-044) and requirements are their own packs too, in the default bundle.
     reporting_provider,
     requirements_provider,
-    # Systems (ADR-0070): organization, system, app, build, resource, role -- appended last.
+    # Systems (ADR-0070): organization, system, app, build, resource, role, grant -- appended last.
     systems_provider,
 ]
 

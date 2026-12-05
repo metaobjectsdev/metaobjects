@@ -1125,6 +1125,21 @@ public static class Parser
             return existing;
         }
 
+        // Inside a system a name is used once per type (ADR-0070,
+        // spec/metamodel-definitions.md): a same-subtype redeclaration merges, but a sibling
+        // of another subtype with the same name would be merged into the first one silently.
+        // Outside a system (two fields of one name) the field lint reports it instead.
+        if (existing is not null && existing.SubType != subType && parent.Type == TYPE_SYSTEM)
+        {
+            st.Errors.Add(new MetaError(
+                $"{type}.{subType} \"{name}\" shares its name with {existing.Type}.{existing.SubType} \"{name}\" "
+                    + "under the same parent: names are unique per type within one parent, so rename one of them.",
+                ErrorCode.ERR_DUPLICATE_NAME,
+                st.Source,
+                Envelope: st.CurrentSource()));
+            return null;
+        }
+
         // Default: no operator → silently reuse existing or create new.
         if (existing is not null)
         {

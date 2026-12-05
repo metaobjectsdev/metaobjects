@@ -108,7 +108,7 @@ public final class SpringNaming {
      * #210 — a template-level payload target ({@code @payloadRef} / {@code @responseRef})
      * is an {@code object.value} OR a SOURCELESS {@code object.projection}.
      * "Sourceless" is the #248 persistability contract: no declared/inherited
-     * {@code source.*} child (a concrete projection cannot inherit one —
+     * {@code source.rdb} child (a concrete projection cannot inherit one —
      * {@code ERR_PROJECTION_INHERITED_SOURCE}). Nested {@code field.object @objectRef}
      * targets stay value-only (the loader enforces both halves).
      */
@@ -117,7 +117,8 @@ public final class SpringNaming {
         if (!MetaObject.SUBTYPE_PROJECTION.equals(obj.getSubType())) return false;
         // ADR-0039: resolving (includeParentData=true) — a source anywhere in the
         // extends chain binds the projection to a backing store, disqualifying it.
-        return obj.getChildren(com.metaobjects.source.MetaSource.class, true).isEmpty();
+        return obj.getChildren(com.metaobjects.source.MetaSource.class, true).stream()
+                .noneMatch(com.metaobjects.source.MetaSource::isRdb);
     }
 
     /**

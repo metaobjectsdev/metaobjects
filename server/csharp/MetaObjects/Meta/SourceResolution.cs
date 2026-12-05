@@ -56,7 +56,7 @@ public static class SourceResolution
     /// only wants the refusal, and no third shape has a use.</para>
     /// </summary>
     private static IReadOnlyList<MetaSource> PrimaryRdbSources(MetaObject obj) =>
-        obj.Sources().Where(s => s.Role == SOURCE_ROLE_PRIMARY).ToList();
+        obj.Sources().Where(s => s.IsRdb && s.Role == SOURCE_ROLE_PRIMARY).ToList();
 
     /// <summary>
     /// The role-scoped PRIMARY source of <paramref name="obj"/>, or null when it has none

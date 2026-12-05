@@ -132,9 +132,10 @@ exists, because the two records live in different stores.
 
 ## Why this is not new vocabulary
 
-ADR-0007 designs `source.document`, `source.graph` and the other paradigm subtypes, but
-only `source.rdb` is registered. The others stay unregistered until a shipping consumer
-dispatches on them. That is the bar ADR-0007 Amendment 2 set for `@role` members, applied to
+ADR-0007 designs `source.document`, `source.graph` and the other paradigm subtypes. Core's
+systems provider registers `source.document` and `source.search` (ADR-0070), so an object can
+name its document store or search index, but no generator writes from them yet. `source.graph`
+and the rest stay unregistered until a shipping consumer dispatches on them. That is the bar ADR-0007 Amendment 2 set for `@role` members, applied to
 paradigms. Registering one today would make `Order` persistable to
 every tier in all five ports, and each tier would then need to learn to skip it. A
 sourceless entity with a property bag gives an adopter everything a store-specific

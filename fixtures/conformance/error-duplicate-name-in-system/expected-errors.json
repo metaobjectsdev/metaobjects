@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "code": "ERR_DUPLICATE_NAME",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.parcels.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['system.software'].children[1]['role.user']"
+      }
+    }
+  ],
+  "warnings": []
+}

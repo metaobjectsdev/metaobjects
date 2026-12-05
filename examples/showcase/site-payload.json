@@ -7,9 +7,9 @@
     "metamodel": "1.4"
   },
   "counts": {
-    "fixtures": 599,
+    "fixtures": 614,
     "corpora": 49,
-    "baseTypes": 27
+    "baseTypes": 28
   },
   "snippets": {
     "showcase-model": {

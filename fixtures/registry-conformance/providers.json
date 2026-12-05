@@ -80,7 +80,8 @@
     "metaobjects-systems-core": {
       "declaresTypes": true,
       "projectsOnto": [
-        "metadata.root"
+        "metadata.root",
+        "source.rdb"
       ]
     },
     "metaobjects-ui": {

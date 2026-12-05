@@ -20,6 +20,7 @@ from .source_constants import (
     SOURCE_ATTR_TABLE,
     SOURCE_ATTR_UNMANAGED,
     SOURCE_READ_ONLY_KINDS,
+    SOURCE_SUBTYPE_RDB,
 )
 
 
@@ -75,14 +76,20 @@ class MetaSource(MetaData):
         v = self.get_meta_attr(SOURCE_ATTR_ROLE)  # ADR-0039: resolving
         return v if isinstance(v, str) and v else DEFAULT_SOURCE_ROLE
 
+    def is_rdb(self) -> bool:
+        """True when this is a ``source.rdb`` — the relational paradigm, the only one
+        with a writable/read-only ``@kind``, a ``@role`` and the one-primary rule."""
+        return self.sub_type == SOURCE_SUBTYPE_RDB
+
     def is_read_only(self) -> bool:
-        """True when ``@kind`` names a read-only construct (view,
-        materializedView, storedProc, tableFunction)."""
-        return self.effective_kind() in SOURCE_READ_ONLY_KINDS
+        """True when this is a ``source.rdb`` whose ``@kind`` names a read-only
+        construct (view, materializedView, storedProc, tableFunction). A document or
+        search source is neither read-only nor writable: writability is rdb-only."""
+        return self.is_rdb() and self.effective_kind() in SOURCE_READ_ONLY_KINDS
 
     def is_writable(self) -> bool:
-        """True when this source is writable (i.e. not read-only)."""
-        return not self.is_read_only()
+        """True when this is a ``source.rdb`` whose ``@kind`` is writable (``table``)."""
+        return self.is_rdb() and self.effective_kind() not in SOURCE_READ_ONLY_KINDS
 
     def schema(self) -> str | None:
         """The value of ``@schema``, or ``None`` if absent."""

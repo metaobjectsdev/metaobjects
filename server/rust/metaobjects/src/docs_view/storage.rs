@@ -17,7 +17,7 @@ use super::{ATTR_DESCRIPTION, Build, DOT, TYPE_FIELD, str_attr};
 use crate::loader::split_child_tail;
 use crate::naming::{
     NamingCtx, primary_rdb_source, resolve_column_name, resolve_flattened_column_name,
-    source_effective_kind, source_is_read_only, source_physical_name,
+    source_effective_kind, source_is_writable, source_physical_name,
 };
 use crate::node::NodeId;
 use crate::parser::TYPE_OBJECT;
@@ -25,7 +25,6 @@ use crate::parser::TYPE_OBJECT;
 const TYPE_IDENTITY: &str = "identity";
 const TYPE_ORIGIN: &str = "origin";
 const TYPE_VALIDATOR: &str = "validator";
-const TYPE_SOURCE: &str = "source";
 const SUBTYPE_PRIMARY: &str = "primary";
 const SUBTYPE_REFERENCE: &str = "reference";
 const SUBTYPE_REQUIRED: &str = "required";
@@ -365,8 +364,7 @@ impl Build<'_> {
         let mut entities: Vec<(NodeId, NodeId)> = Vec::new();
         let mut target_only: Vec<(NodeId, NodeId)> = Vec::new();
         let mut tph_members: Vec<(NodeId, NodeId)> = Vec::new();
-        let is_writable_source =
-            |c: NodeId| tree.node(c).type_name == TYPE_SOURCE && !source_is_read_only(tree, c);
+        let is_writable_source = |c: NodeId| source_is_writable(tree, c);
         for &obj in &objects {
             let base = self.discriminator_base(obj);
             if let Some(base) = base

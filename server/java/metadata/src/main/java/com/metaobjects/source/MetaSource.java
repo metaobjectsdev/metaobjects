@@ -206,18 +206,27 @@ public abstract class MetaSource extends MetaData {
     }
 
     /**
-     * Returns {@code true} when {@code @kind} names a read-only construct
-     * (view, materializedView, storedProc, tableFunction).
+     * Returns {@code true} when this is a {@code source.rdb} — the relational paradigm, the only
+     * one with a writable/read-only {@code @kind}, a {@code @role} and the one-primary rule.
      */
-    public boolean isReadOnly() {
-        return READ_ONLY_KINDS.contains(getEffectiveKind());
+    public boolean isRdb() {
+        return RdbSource.SUBTYPE_RDB.equals(getSubType());
     }
 
     /**
-     * Returns {@code true} when this source is writable (i.e. not read-only).
+     * Returns {@code true} when this is a {@code source.rdb} whose {@code @kind} names a
+     * read-only construct (view, materializedView, storedProc, tableFunction). A document or
+     * search source is neither read-only nor writable: writability is rdb-only.
+     */
+    public boolean isReadOnly() {
+        return isRdb() && READ_ONLY_KINDS.contains(getEffectiveKind());
+    }
+
+    /**
+     * Returns {@code true} when this is a {@code source.rdb} whose {@code @kind} is writable.
      */
     public boolean isWritable() {
-        return !isReadOnly();
+        return isRdb() && !READ_ONLY_KINDS.contains(getEffectiveKind());
     }
 
     /**

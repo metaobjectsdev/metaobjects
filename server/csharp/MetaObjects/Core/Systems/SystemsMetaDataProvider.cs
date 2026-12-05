@@ -1,5 +1,5 @@
-// The metaobjects-systems-core pack (ADR-0070): organization, system, app, build, resource
-// and role. Its own provider, in the default bundle so every port loads it. The whole
+// The metaobjects-systems-core pack (ADR-0070): organization, system, app, build, resource,
+// role and grant, the document and search sources, and @resource on source.rdb. Its own provider, in the default bundle so every port loads it. The whole
 // vocabulary is declared in the embedded systems.json (attrs, child cardinality, the
 // reference facets on @owner / @runsAs / @memberOf / @heldBy, and the `extends` that admits
 // organization.company and system.software under metadata.root); this provider only
@@ -30,7 +30,7 @@ public sealed class SystemsMetaDataProvider : IMetaDataTypeProvider
     public string Id => ProviderId;
 
     public string? Description =>
-        "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.";
+        "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.";
 
     public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
 
@@ -57,7 +57,11 @@ public sealed class SystemsMetaDataProvider : IMetaDataTypeProvider
                 typeId: new TypeId(type, subType),
                 description: $"{type}.{subType}",
                 childRules: rules,
-                factory: (tid, n) => new MetaSystemsNode(tid, n),
+                // source.document and source.search are sources: MetaSource backs them, as
+                // it backs core's source subtypes.
+                factory: type == TYPE_SOURCE
+                    ? (Func<TypeId, string, MetaData>)((tid, n) => new MetaSource(tid, n))
+                    : (tid, n) => new MetaSystemsNode(tid, n),
                 attributes: attrs));
         }
 

@@ -91,6 +91,7 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         base(registry, "role", d -> {
             d.optionalAttributeWithConstraints("memberOf").ofType(StringAttribute.SUBTYPE_STRING).asArray();
             str(d, "credential");
+            d.optionalChild("grant", "*", "*");
         });
         sub(registry, "role", "service", d -> { });
         sub(registry, "role", "user", d -> { });
@@ -109,11 +110,67 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
                 "Array constraint validation"));
         }
 
+        // What a role may do: one grant per resource or API it uses. A grant on a resource
+        // names it in @resource; the reference facets (kind, same system) come from
+        // systems.json.
+        base(registry, "grant", d -> { });
+        sub(registry, "grant", "rdb", d -> {
+            required(d, "resource");
+            str(d, "schema");
+            access(d, "owner", "readWrite", "read");
+            bool(d, "maintain");
+        });
+        sub(registry, "grant", "keyValue", d -> {
+            required(d, "resource");
+            str(d, "keyPrefix");
+            access(d, "readWrite", "read");
+        });
+        sub(registry, "grant", "objectStore", d -> {
+            required(d, "resource");
+            str(d, "prefix");
+            access(d, "read", "write", "readWrite", "manage");
+        });
+        sub(registry, "grant", "document", d -> {
+            required(d, "resource");
+            str(d, "collection");
+            access(d, "readWrite", "read");
+        });
+        sub(registry, "grant", "search", d -> {
+            required(d, "resource");
+            str(d, "index");
+            access(d, "read", "write", "manage");
+        });
+        sub(registry, "grant", "queue", d -> {
+            required(d, "resource");
+            access(d, "publish", "consume");
+        });
+        sub(registry, "grant", "stream", d -> {
+            required(d, "resource");
+            access(d, "publish", "consume");
+        });
+        sub(registry, "grant", "api", d -> {
+            required(d, "api");
+            d.optionalAttributeWithConstraints("operations").ofType(StringAttribute.SUBTYPE_STRING).asArray();
+            str(d, "credential");
+        });
+
+        // The document and search sources (ADR-0007's paradigms): sources, backed by their
+        // MetaSource subclasses, registered here because they are systems vocabulary.
+        com.metaobjects.source.DocumentSource.registerTypes(registry);
+        com.metaobjects.source.SearchSource.registerTypes(registry);
         registry.applyProviderExtends(SpecMetamodelReader.load(), LOGICAL_ID, Map.of());
     }
 
     private static void str(TypeDefinitionBuilder d, String name) {
         d.optionalAttributeWithConstraints(name).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+    }
+
+    private static void required(TypeDefinitionBuilder d, String name) {
+        d.requiredAttributeWithConstraints(name).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+    }
+
+    private static void access(TypeDefinitionBuilder d, String... values) {
+        d.requiredAttributeWithConstraints("access").ofType(StringAttribute.SUBTYPE_STRING).withEnum(values);
     }
 
     private static void bool(TypeDefinitionBuilder d, String name) {
@@ -151,6 +208,6 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
 
     @Override
     public String getDescription() {
-        return "Systems Types (organization, system, app, build, resource, role) — ADR-0070";
+        return "Systems Types (organization, system, app, build, resource, role, grant) — ADR-0070";
     }
 }

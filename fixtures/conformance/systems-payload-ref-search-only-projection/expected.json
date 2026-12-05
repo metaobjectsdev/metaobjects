@@ -1,0 +1,51 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "ShipmentHit",
+          "children": [
+            {
+              "source.search": {
+                "@index": "shipments",
+                "@resource": "acme::parcels::Parcels.search"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.string": {
+                "name": "summary"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "summarizeShipment",
+          "@format": "xml",
+          "@payloadRef": "acme::parcels::ShipmentHit",
+          "@responseRef": "acme::parcels::ShipmentHit",
+          "@textRef": "prompt/summarize-shipment"
+        }
+      }
+    ]
+  }
+}

@@ -11,7 +11,7 @@
 //      consumers can reference its shape), but nothing that points at an
 //      `<E>Insert` schema / `$table` / mutation hook it does not have.
 //
-//   2. SOURCELESS — no declared/inherited `source.*` at all. #248 settled that DB
+//   2. SOURCELESS — no declared/inherited `source.rdb` at all. #248 settled that DB
 //      participation derives from a declared source, never from the object subtype,
 //      and the routes/queries tier already gates on exactly this. An instance
 //      artifact is a client for a route: hooks fetch one, a grid renders what hooks

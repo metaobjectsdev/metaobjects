@@ -1633,8 +1633,8 @@ public final class ValidationPhase {
     /**
      * Enforce the one-primary rule on a single {@code MetaObject} node.
      *
-     * <p>Counts own {@code MetaSource} children whose effective role is {@code "primary"}.
-     * Objects with zero source children are exempt.</p>
+     * <p>Counts own {@code source.rdb} children whose effective role is {@code "primary"};
+     * {@code @role} and the rule are rdb-only. Objects with zero such children are exempt.</p>
      *
      * @param obj the object node to inspect
      * @throws MetaDataException if the one-primary rule is violated
@@ -1645,7 +1645,9 @@ public final class ValidationPhase {
         // walked separately, so we count only THIS node's own source children (an
         // inherited primary belongs to the parent's own validation). getSources(false)
         // is the explicit own-only form (the no-arg getSources() now RESOLVES).
-        java.util.Collection<MetaSource> sources = obj.getSources(false);
+        java.util.List<MetaSource> sources = obj.getSources(false).stream()
+            .filter(MetaSource::isRdb)
+            .collect(java.util.stream.Collectors.toList());
 
         if (sources.isEmpty()) {
             // No sources declared — object is not persisted; no rule to enforce.
@@ -5205,7 +5207,7 @@ public final class ValidationPhase {
     /**
      * #210 — a template-level payload target ({@code @payloadRef} / {@code @responseRef})
      * is an {@code object.value} OR a SOURCELESS {@code object.projection}. "Sourceless"
-     * is the #248 persistability contract: no declared/inherited {@code source.*} child
+     * is the #248 persistability contract: no declared/inherited {@code source.rdb} child
      * (a concrete projection cannot inherit one — {@code ERR_PROJECTION_INHERITED_SOURCE}
      * — so for a concrete projection this is simply "no own source"). Mirrors the TS
      * {@code _isLegalPayloadTarget}.
@@ -5217,7 +5219,7 @@ public final class ValidationPhase {
         // extends chain binds the projection to a backing store, which disqualifies
         // it as a payload shape.
         for (MetaData child : obj.getChildren(MetaData.class, true)) {
-            if (child instanceof MetaSource) return false;
+            if (child instanceof MetaSource source && source.isRdb()) return false;
         }
         return true;
     }
@@ -6120,6 +6122,7 @@ public final class ValidationPhase {
         for (MetaData child : obj.getChildren(MetaData.class, false)) {
             if (!(child instanceof MetaSource)) continue;
             MetaSource s = (MetaSource) child;
+            if (!s.isRdb()) continue;
             if (!MetaSource.READ_ONLY_KINDS.contains(s.getEffectiveKind())) {
                 throw new MetaDataException(
                     "ERR_PROJECTION_SOURCE_WRITABLE"
@@ -6513,16 +6516,17 @@ public final class ValidationPhase {
     }
 
     /** True when no write path reaches this object: an object.projection, or an
-     *  object whose every source is a read-only {@code @kind}. */
+     *  object whose every relational ({@code source.rdb}) source is a read-only {@code @kind}. */
     private static boolean writeHostIsReadOnly(MetaObject obj) {
         if (MetaObject.SUBTYPE_PROJECTION.equals(obj.getSubType())) return true;
         // ADR-0039: resolving — a source may be inherited via extends.
-        List<MetaSource> sources = obj.getChildren(MetaSource.class, true);
-        if (sources.isEmpty()) return false;
-        for (MetaSource src : sources) {
+        boolean any = false;
+        for (MetaSource src : obj.getChildren(MetaSource.class, true)) {
+            if (!src.isRdb()) continue;
             if (!src.isReadOnly()) return false;
+            any = true;
         }
-        return true;
+        return any;
     }
 
     /** Walk the extends chain for a field with {@code name}; return its declaring
@@ -6867,7 +6871,10 @@ public final class ValidationPhase {
      * it. Any other {@code field.object} is one jsonb column under its own resolved name. ADR-0039: resolving accessors, so an inherited field collides like
      * an own one.</p>
      *
-     * <p>Exempt: an object whose every source is read-only and at least one is a
+     * <p>Only relational ({@code source.rdb}) sources count: a document or search source has no
+     * columns, so an object with none is not checked.</p>
+     *
+     * <p>Exempt: an object whose every relational source is read-only and at least one is a
      * {@code source.rdb @kind: view} with an {@code @sql} body. The author's SQL defines that
      * view's columns and the fields only READ them, so two fields on one column create no
      * duplicate column and nothing can be written. A derived view (no {@code @sql}) emits a
@@ -6877,6 +6884,7 @@ public final class ValidationPhase {
     private static boolean readsThroughSqlView(MetaObject obj) {
         boolean sqlView = false;
         for (MetaSource s : obj.getChildren(MetaSource.class, true)) {
+            if (!s.isRdb()) continue;
             if (!s.isReadOnly()) return false;
             if (MetaSource.KIND_VIEW.equals(s.getEffectiveKind()) && s.getSqlBody() != null) sqlView = true;
         }
@@ -6941,7 +6949,7 @@ public final class ValidationPhase {
         List<MetaDataException> errors = new ArrayList<>();
         for (MetaObject obj : root.getChildren(MetaObject.class, false)) {
             if (isAbstract(obj)) continue;
-            if (obj.getChildren(MetaSource.class, true).isEmpty()) continue;
+            if (obj.getChildren(MetaSource.class, true).stream().noneMatch(MetaSource::isRdb)) continue;
             if (readsThroughSqlView(obj)) continue;
             java.util.Map<String, PhysicalColumn> seen = new java.util.HashMap<>();
             for (MetaField<?> field : obj.getChildren(MetaField.class, true)) {

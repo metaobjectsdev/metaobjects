@@ -592,7 +592,7 @@ public static class CSharpNaming
     /// source must be seen.
     /// </summary>
     public static bool HasPrimarySource(MetaObject obj) =>
-        obj.Sources().Any(s => s.Role == SOURCE_ROLE_PRIMARY);
+        obj.Sources().Any(s => s.IsRdb && s.Role == SOURCE_ROLE_PRIMARY);
 
     /// <summary>
     /// §A2/§A3 — the ONE place a data name is resolved for a generator run. Both
@@ -670,8 +670,8 @@ public static class CSharpNaming
             // through Sources[role].PhysicalName, which is the point of the restructure: one
             // key stopped meaning a table, a view and a procedure depending on the object.
             Name = obj.Name,
-            Sources = SourcesOf(obj.Sources(), obj.Name),
-            OwnSources = SourcesOf(obj.OwnSources(), obj.Name),
+            Sources = SourcesOf(obj.Sources().Where(s => s.IsRdb).ToList(), obj.Name),
+            OwnSources = SourcesOf(obj.OwnSources().Where(s => s.IsRdb).ToList(), obj.Name),
             Fields = fields,
             OwnFields = ownFields,
             Identities = KeysOf(obj.Identities()),

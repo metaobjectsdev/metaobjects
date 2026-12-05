@@ -136,10 +136,11 @@ public final class ModelWalk {
         return out;
     }
 
-    /** True when the object declares or inherits a {@code source.*} — it is persisted and the
-     *  reference routes serve it. */
+    /** True when the object declares or inherits a relational ({@code source.rdb}) source — it
+     *  is persisted and the reference routes serve it. A {@code source.document} or
+     *  {@code source.search} alone does not count: no generator writes from one yet. */
     public static boolean hasSource(MetaObject o) {
-        return !o.getChildren(MetaSource.class, true).isEmpty();
+        return o.getChildren(MetaSource.class, true).stream().anyMatch(MetaSource::isRdb);
     }
 
     /** The cross-port REST collection segment the reference routes serve an object at

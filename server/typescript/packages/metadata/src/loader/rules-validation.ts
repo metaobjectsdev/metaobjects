@@ -255,7 +255,7 @@ function checkEntityLifecycles(entity: MetaData, sink: Sink): void {
   if (!entity.isAbstract && lifecycleIsLive(entity) &&
       !entity.children().some((c) => c.type === TYPE_SOURCE && isWritableSource(c))) {
     sink.add(entity, "ERR_TRANSITION_NOT_ON_ENTITY",
-      `object.entity "${entity.name}" has a lifecycle (transitions on ${quoteList([...new Set(transitions.map((t) => t.parent?.name ?? ""))])}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no source at all may carry a lifecycle: it is inert until a source is added.)`);
+      `object.entity "${entity.name}" has a lifecycle (transitions on ${quoteList([...new Set(transitions.map((t) => t.parent?.name ?? ""))])}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no relational source may carry a lifecycle: it is inert until a source.rdb is added.)`);
   }
 }
 

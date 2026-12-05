@@ -35,7 +35,7 @@ import {
   OBJECT_SUBTYPE_PROJECTION,
 } from "./core/object/object-constants.js";
 import { MetaSource } from "./persistence/source/meta-source.js";
-import { SOURCE_READ_ONLY_KINDS } from "./persistence/source/source-constants.js";
+import { SOURCE_READ_ONLY_KINDS, SOURCE_SUBTYPE_RDB } from "./persistence/source/source-constants.js";
 
 export interface SubtypeRuleResult {
   errors: ParseError[];
@@ -230,7 +230,7 @@ function validateProjectionLicensing(
   // (projection) object that declares it; an inherited source from a non-projection
   // super is unreachable without first tripping the extends rule above.
   for (const child of model.ownChildren()) {
-    if (child.type !== TYPE_SOURCE) continue;
+    if (child.type !== TYPE_SOURCE || child.subType !== SOURCE_SUBTYPE_RDB) continue;
     const kind =
       child instanceof MetaSource ? child.effectiveKind : child.subType;
     if (!SOURCE_READ_ONLY_KINDS.has(kind)) {

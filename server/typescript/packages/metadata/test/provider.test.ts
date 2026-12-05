@@ -146,12 +146,13 @@ describe("coreTypesProvider", () => {
     // requirements, systems).
     const packTypes = [
       "api", "operation", "binding", "transition", "dimension", "measure", "segment", "requirement",
-      "organization", "system", "app", "build", "resource", "role",
+      "organization", "system", "app", "build", "resource", "role", "grant",
     ];
     const coreOnly = viaProviders.allTypes().filter(
       (t) =>
         !packTypes.includes(t.type) &&
         !(t.type === "origin" && t.subType === "function") &&
+        !(t.type === "source" && (t.subType === "document" || t.subType === "search")) &&
         !(t.type === "object" && t.subType === "report"),
     );
     expect(viaWrapper.allTypes().length).toBe(coreOnly.length);

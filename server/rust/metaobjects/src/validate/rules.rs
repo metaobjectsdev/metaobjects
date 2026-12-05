@@ -79,7 +79,6 @@ const T_API: &str = "api";
 const T_OPERATION: &str = "operation";
 const T_BINDING: &str = "binding";
 const T_TRANSITION: &str = "transition";
-const T_SOURCE: &str = "source";
 const T_IDENTITY: &str = "identity";
 
 const SUB_ENTITY: &str = "entity";
@@ -108,10 +107,7 @@ const A_MANY: &str = "many";
 const A_METHOD: &str = "method";
 const A_PATH: &str = "path";
 const A_FIELDS: &str = "fields";
-const A_KIND: &str = "kind";
 
-const KIND_TABLE: &str = "table";
-const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "tableFunction"];
 const METHOD_POST: &str = "POST";
 const METHOD_GET: &str = "GET";
 
@@ -730,14 +726,9 @@ fn check_redeclared_lifecycles(
     }
 }
 
-/// A source that is not one of the read-only kinds; `table` is the default.
+/// A `source.rdb` that is not one of the read-only kinds; `table` is the default.
 fn is_writable_source(tree: &Tree, node: NodeId) -> bool {
-    tree.node(node).type_name == T_SOURCE && {
-        let kind = str_attr(tree, node, A_KIND)
-            .filter(|k| !k.is_empty())
-            .unwrap_or(KIND_TABLE);
-        !READ_ONLY_KINDS.contains(&kind)
-    }
+    crate::naming::source_is_writable(tree, node)
 }
 
 /// L2, L6 and L10 for one entity, over its effective (inherited) lifecycles.
@@ -768,9 +759,9 @@ fn check_entity_lifecycles(tree: &Tree, entity: NodeId, sink: &mut Sink<'_>) {
         }
     }
     let kids = tree.children(entity);
-    // A lifecycle is live once the entity declares or inherits a source. With no source
-    // at all it loads and is inert, like everything else on a sourceless entity.
-    let live = kids.iter().any(|&c| tree.node(c).type_name == T_SOURCE);
+    // A lifecycle is live once the entity declares or inherits a relational source. With no
+    // source.rdb it loads and is inert, like everything else on a sourceless entity.
+    let live = kids.iter().any(|&c| crate::naming::is_rdb_source(tree, c));
     if !enode.is_abstract && live && !kids.iter().any(|&c| is_writable_source(tree, c)) {
         let fields = unique(transitions.iter().map(|&t| {
             tree.node(t)
@@ -1177,7 +1168,7 @@ fn check_permission_names(ctx: &Ctx<'_>, top_level: &[NodeId], sink: &mut Sink<'
         if !tree
             .children(entity)
             .iter()
-            .any(|&c| tree.node(c).type_name == T_SOURCE)
+            .any(|&c| crate::naming::is_rdb_source(tree, c))
         {
             continue;
         }

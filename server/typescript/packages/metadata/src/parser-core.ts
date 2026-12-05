@@ -47,6 +47,7 @@ import {
   TYPE_ATTR,
   TYPE_FIELD,
   TYPE_OBJECT,
+  TYPE_SYSTEM,
   TYPE_VALIDATOR,
   SUBTYPE_BASE,
 } from "./shared/base-types.js";
@@ -1245,6 +1246,22 @@ function createOrFindMetaData(
   // Only the non-overlay path needs the target here; a queued overlay resolves
   // its own target at application time, against the completed tree.
   const existing = findOverlayTarget(parent, type, name, nodeData, inheritedContextPkg);
+
+  // Inside a system, a name is used once per TYPE (ADR-0070, spec/metamodel-definitions.md):
+  // a same-type, same-name sibling of ANOTHER subtype is a second node, not more of the
+  // first. Reusing it would silently fold, say, a `role.user api` into the
+  // `role.service api` beside it, so the second declaration is refused instead. Scoped
+  // to a system's children: elsewhere (two fields of one name) the field lint reports it.
+  if (existing !== undefined && existing.subType !== subType && parent.type === TYPE_SYSTEM) {
+    errors.push(
+      new ParseError(
+        `${type}.${subType} "${name}" shares its name with ${existing.type}.${existing.subType} "${name}" ` +
+          `under the same parent: names are unique per type within one parent, so rename one of them.`,
+        { code: "ERR_DUPLICATE_NAME", source: errSource() },
+      ),
+    );
+    return undefined;
+  }
 
   // Default: no operator → silently reuse existing or create new.
   if (existing !== undefined) {

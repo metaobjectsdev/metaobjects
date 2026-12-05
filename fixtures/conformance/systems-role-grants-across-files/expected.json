@@ -1,0 +1,51 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "acme::parcels::Parcels.db",
+                      "@schema": "audit"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@access": "publish",
+                      "@resource": "acme::parcels::Parcels.labelJobs"
+                    }
+                  },
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "acme::parcels::Parcels.db",
+                      "@schema": "app"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

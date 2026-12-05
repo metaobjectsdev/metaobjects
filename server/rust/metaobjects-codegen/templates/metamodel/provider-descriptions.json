@@ -6,7 +6,7 @@
   "metaobjects-reporting": "Reporting (FR-044): object.report, dimension / measure / segment on an entity, and @segment on origin.aggregate and origin.first.",
   "metaobjects-requirements": "Requirements: requirement.functional and requirement.architectural, declared at the document root and checked by meta verify.",
   "metaobjects-rules": "Business rules (ADR-0066, experimental): the declared API surface (api / operation / binding) and lifecycle moves (transition on a field.enum).",
-  "metaobjects-systems-core": "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.",
+  "metaobjects-systems-core": "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.",
   "metaobjects-ui": "UI/query-surface domain — @filterable / @sortable / @sortableDefaultOrder field markers driving generated CRUD filter + sort allowlists (Project D).",
   "metaobjects-ui-web": "Web presentation view attrs — @rows (view.textarea) and the view.image control attrs. Every port applies this provider and loads them strictly; only TypeScript acts on them so far.",
   "metaobjects-view-expressions": "View expressions (rc.21): origin.function plus the projection @union / @unionAll / @grain / @grainOrdinal attributes."

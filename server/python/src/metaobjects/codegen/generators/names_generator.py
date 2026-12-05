@@ -363,7 +363,7 @@ def _sources_by_role(entity: MetaObject) -> dict[str, MetaSource]:
     """
     out: dict[str, MetaSource] = {}
     for child in entity.children():
-        if not isinstance(child, MetaSource):
+        if not isinstance(child, MetaSource) or not child.is_rdb():
             continue
         role = child.role()
         existing = out.get(role)
