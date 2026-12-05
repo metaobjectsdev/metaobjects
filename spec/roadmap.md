@@ -249,7 +249,8 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
 
 - **`requirement.functional` / `requirement.architectural`** — capabilities as registered
   metamodel vocabulary in all five ports. Opt-in by declaration: a model with no
-  `requirement.*` nodes gets no diagnostics and no generated output. Loader owns the
+  `requirement.*` nodes gets no diagnostics and no generated output (since ADR-0057
+  Amendment 1, 2026-12-05, one with writable entities gets a never-failing advisory). Loader owns the
   `@status` enum and required attrs; `meta verify` (TS CLI) owns `@implementedBy` /
   `@verifiedBy` resolution, whose severity depends on `@status` — a dangling reference is an
   error on `live` and *expected* on `abandoned`. Justified by resurrection, not duplication:

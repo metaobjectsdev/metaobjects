@@ -251,13 +251,16 @@ public final class RequirementCheck {
 
     /**
      * How many coverable entities store data: concrete, with a writable source (declared or
-     * inherited, ADR-0039), and not in a shipped library's package. The count behind
+     * inherited, ADR-0039), not a dependency's unless {@code scope.include} names its package, and
+     * not in a shipped library's package. The count behind
      * {@link #WARN_REQUIREMENT_LEDGER_EMPTY}.
      */
     private static int writableProjectEntities(MetaRoot root) {
         Set<String> libraryPackages = LibrarySources.libraryPackages();
+        DependencySet dependencies = root.getDependencySet();
         int n = 0;
         for (MetaData ent : coverableEntities(root)) {
+            if (!dependencies.inScope(ent.getName())) continue;
             if (libraryPackages.contains(effectivePackage(ent))) continue;
             // Resolving read (ADR-0039): a source inherited via extends counts.
             for (MetaData c : ent.getChildren(MetaData.class, true)) {

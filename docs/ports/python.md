@@ -625,8 +625,9 @@ live requirement, a link above the floor, a live policy applied to nothing) exit
 `--require-implementers` (or `META_REQUIRE_IMPLEMENTERS=1`) also fails the run on a live
 functional requirement that nothing implements; once the ledger is clean, put it in the
 project's verify script or pre-push hook. Those checks are core and are not
-ejectable. A model with no requirement sees no change. Metadata that does not load is not
-that: `verify` prints the load errors and exits non-zero, also when no drift gate ran and so
+ejectable. A model with no requirement gets at most the absent-ledger advisory
+(`WARN_REQUIREMENT_LEDGER_EMPTY`), which never fails the run. Metadata that does not load is
+different: `verify` prints the load errors and exits non-zero, also when no drift gate ran and so
 none loaded it.
 
 The `requirement-tests` generator is the other half. It is a reference helper and a

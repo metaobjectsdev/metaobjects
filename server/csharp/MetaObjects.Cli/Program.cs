@@ -651,8 +651,8 @@ static int RunVerify(string[] rest)
         Console.Error.WriteLine($"  {result.DbRejectionMessage}");
 
     // The requirement gate (ADR-0057) — on EVERY verify, whichever gates were selected, and not
-    // muted by --no-field-lint. A model with no requirement.* node sees no line and no exit-code
-    // change. Its errors fold into the exit code like any other gate's. It runs before the
+    // muted by --no-field-lint. A model with no requirement.* node gets at most the absent-ledger
+    // advisory from it and no exit-code change. Its errors fold into the exit code like any other gate's. It runs before the
     // advisory lint so the lint stays the last thing printed, as it was.
     //
     // A model that does not LOAD fails here, and is reported here unless a gate above already
