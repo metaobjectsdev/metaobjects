@@ -29,9 +29,10 @@ from metaobjects.meta.core.object.object_constants import (
     OBJECT_SUBTYPE_VALUE,
 )
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.meta.persistence.source.meta_source import MetaSource
 from metaobjects.naming import package_of_resolution_key
 from metaobjects.naming_refs import lookup_canonical, ref_target
-from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_SOURCE
+from metaobjects.shared.base_types import TYPE_OBJECT
 from metaobjects.shared.separators import PACKAGE_SEP
 
 # Loaded metadata is read-only (never mutated after load), so the name map is cached per root.
@@ -64,7 +65,7 @@ def root_of(node: MetaData) -> MetaData:
 def is_legal_payload_target(obj: MetaData) -> bool:
     """#210 — a template-level payload target (``@payloadRef``/``@responseRef``) is an
     ``object.value`` OR a SOURCELESS ``object.projection`` ("sourceless" per the #248
-    persistability contract: no declared/inherited ``source.*`` child; a concrete projection
+    persistability contract: no declared/inherited ``source.rdb`` child; a concrete projection
     cannot inherit one — ``ERR_PROJECTION_INHERITED_SOURCE``). Mirrors the loader's
     ``_is_legal_payload_target``."""
     if obj.sub_type == OBJECT_SUBTYPE_VALUE:
@@ -73,7 +74,7 @@ def is_legal_payload_target(obj: MetaData) -> bool:
         return False
     # ADR-0039: resolving — a source anywhere in the extends chain binds the projection to a
     # backing store, which disqualifies it as a payload shape.
-    return not any(c.type == TYPE_SOURCE for c in obj.children())
+    return not any(isinstance(c, MetaSource) and c.is_rdb() for c in obj.children())
 
 
 def bound_payload_vo(node: MetaData, attr_name: str) -> MetaObject | None:

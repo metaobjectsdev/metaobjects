@@ -266,15 +266,15 @@ function allTemplates(node: MetaData): MetaData[] {
 
 // #210 — a template-level payload target (@payloadRef / @responseRef) is an
 // object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-// persistability contract: no declared/inherited source.* child (a concrete
+// persistability contract: no declared/inherited source.rdb child (a concrete
 // projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
 // concrete projection this is simply "no own source").
 function _isLegalPayloadTarget(obj: MetaData): boolean {
   if (obj.subType === OBJECT_SUBTYPE_VALUE) return true;
   if (obj.subType !== OBJECT_SUBTYPE_PROJECTION) return false;
-  // ADR-0039: resolving — a source anywhere in the extends chain binds the
+  // ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
   // projection to a backing store, which disqualifies it as a payload shape.
-  return !obj.children().some((c) => c.type === TYPE_SOURCE);
+  return !obj.children().some(isRdbSource);
 }
 
 // #210 (carried forward from the #219/ADR-0044 adjudication) — NESTED payload

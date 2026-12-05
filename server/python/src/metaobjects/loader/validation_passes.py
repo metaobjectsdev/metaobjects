@@ -5459,7 +5459,7 @@ def _validate_field_map(root: MetaData, errors: list[MetaError]) -> None:
 def _is_legal_payload_target(obj: MetaData) -> bool:
     """#210 — a template-level payload target (@payloadRef / @responseRef) is an
     object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-    persistability contract: no declared/inherited ``source.*`` child (a concrete
+    persistability contract: no declared/inherited ``source.rdb`` child (a concrete
     projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
     concrete projection this is simply "no own source"). Mirrors the TS
     ``_isLegalPayloadTarget``."""
@@ -5467,9 +5467,9 @@ def _is_legal_payload_target(obj: MetaData) -> bool:
         return True
     if obj.sub_type != OBJECT_SUBTYPE_PROJECTION:
         return False
-    # ADR-0039: resolving — a source anywhere in the extends chain binds the
+    # ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
     # projection to a backing store, which disqualifies it as a payload shape.
-    return not any(c.type == TYPE_SOURCE for c in obj.children())
+    return not any(isinstance(c, MetaSource) and c.is_rdb() for c in obj.children())
 
 
 def _check_nested_payload_refs_value_only(

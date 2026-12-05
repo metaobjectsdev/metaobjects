@@ -4878,7 +4878,7 @@ public static partial class ValidationPasses
     /// <summary>
     /// #210 — a template-level payload target (@payloadRef / @responseRef) is an
     /// object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-    /// persistability contract: no declared/inherited source.* child (a concrete
+    /// persistability contract: no declared/inherited source.rdb child (a concrete
     /// projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
     /// concrete projection this is simply "no own source"). Mirrors the TS
     /// _isLegalPayloadTarget.
@@ -4887,9 +4887,9 @@ public static partial class ValidationPasses
     {
         if (obj.SubType == OBJECT_SUBTYPE_VALUE) return true;
         if (obj.SubType != OBJECT_SUBTYPE_PROJECTION) return false;
-        // ADR-0039: resolving — a source anywhere in the extends chain binds the
+        // ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
         // projection to a backing store, which disqualifies it as a payload shape.
-        return !obj.Children().Any(c => c.Type == TYPE_SOURCE);
+        return !obj.Children().Any(c => c is MetaSource { IsRdb: true });
     }
 
     /// <summary>

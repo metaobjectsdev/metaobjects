@@ -21,9 +21,11 @@
   object whose only sources are document or search sources behaves as one with no source: its
   lifecycle is inert (`systems-document-only-lifecycle-inert`), its fields are not checked for
   column collisions, a search copy beside a SQL view does not make that view's shared columns a
-  collision (`systems-sql-view-with-search-copy`), and the generators give it the same output as
-  a sourceless entity (the create and PATCH schemas and the filter and sort allowlists, no table
-  and no routes). A grant is unnamed, so a role redeclared in a second file keeps the grants of
+  collision (`systems-sql-view-with-search-copy`), nor take a view projection off its read-only
+  routes, a projection kept only in a document store or search index is a template
+  `@payloadRef` or `@responseRef` shape (`systems-payload-ref-search-only-projection`), and the
+  generators give such an entity the same output as a sourceless entity (the create and PATCH
+  schemas and the filter and sort allowlists, no table and no routes). A grant is unnamed, so a role redeclared in a second file keeps the grants of
   both files; the Python loader used to fold them into one
   (`systems-role-grants-across-files`).
   Inside a system a name is used once per type: a `role.service` and a
@@ -42,4 +44,8 @@
   nor does one that declares two children of one system with the same type and name but
   different subtypes; rename one of them. In Python, any unnamed nested node (a validator, view
   or `source.rdb`, for example) declared again in a second file is no longer folded into the
-  first: both are kept, as TypeScript, C# and Rust already do.
+  first: both are kept, as TypeScript, C# and Rust already do. A `source.rdb` redeclared that
+  way is a second primary source, so the load now stops with `ERR_SOURCE_MULTIPLE_PRIMARY`
+  unless one of the two declares another `@role`. An unnamed nested node marked
+  `overlay: true` has nothing to merge into and is now `ERR_OVERLAY_NO_TARGET`. Both match
+  TypeScript and Rust.

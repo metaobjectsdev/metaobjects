@@ -118,6 +118,7 @@ public final class RestSurfaceGate {
         // ADR-0039: RESOLVING (includeParentData=true) — a projection that inherits its
         // source through `extends` is backed by exactly the same store as one declaring it.
         for (MetaSource src : obj.getSources(true)) {
+            if (!src.isRdb()) continue;
             String kind = src.getEffectiveKind();
             if (MetaSource.KIND_VIEW.equals(kind) || MetaSource.KIND_MATERIALIZED_VIEW.equals(kind)) {
                 anyView = true;

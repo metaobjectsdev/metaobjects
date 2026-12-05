@@ -73,4 +73,34 @@ class KotlinSourcelessProjectionTest {
             outDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `a search-only projection is a payload shape and a view projection is not`() {
+        val loader = loadString(
+            "search-projection",
+            """
+            { "metadata.root": { "package": "acme::blog", "children": [
+              { "system.software": { "name": "Blog", "children": [
+                { "resource.search": { "name": "search" } }
+              ] } },
+              { "object.entity": { "name": "Author", "children": [
+                { "source.rdb":   { "@table": "authors" } },
+                { "field.long":   { "name": "id" } },
+                { "field.string": { "name": "name" } },
+                { "identity.primary": { "@fields": "id" } }
+              ] } },
+              { "object.projection": { "name": "AuthorView", "children": [
+                { "source.rdb":   { "@kind": "view", "@view": "v_author" } },
+                { "field.string": { "name": "name", "extends": "acme::blog::Author.name" } }
+              ] } },
+              { "object.projection": { "name": "AuthorHit", "children": [
+                { "source.search": { "@resource": "Blog.search", "@index": "authors" } },
+                { "field.string":  { "name": "name", "extends": "acme::blog::Author.name" } }
+              ] } }
+            ] } }
+            """.trimIndent(),
+        )
+        assertTrue(KotlinGenUtil.isLegalPayloadTarget(loader.getMetaObjectByName("acme::blog::AuthorHit")))
+        assertFalse(KotlinGenUtil.isLegalPayloadTarget(loader.getMetaObjectByName("acme::blog::AuthorView")))
+    }
 }

@@ -22,11 +22,11 @@ namespace MetaObjects.Codegen;
 public static class ValueObjectNames
 {
     /// <summary>True for a value-object shape: an <c>object.value</c>, or an <c>object.projection</c>
-    /// with no <c>source.*</c> anywhere in its super chain (#210 — pure shape, like a value object).</summary>
+    /// with no <c>source.rdb</c> anywhere in its super chain (#210 — pure shape, like a value object).</summary>
     public static bool IsValueShape(MetaData obj) =>
         obj.Type == TYPE_OBJECT
         && (obj.SubType == OBJECT_SUBTYPE_VALUE
-            || (obj.SubType == OBJECT_SUBTYPE_PROJECTION && !obj.Children().Any(c => c.Type == TYPE_SOURCE)));
+            || (obj.SubType == OBJECT_SUBTYPE_PROJECTION && !obj.Children().Any(c => c is MetaSource { IsRdb: true })));
 
     /// <summary>
     /// The emitted C# type name for <paramref name="obj"/>: its name, PascalCased. A value object is
@@ -161,6 +161,6 @@ public static class ValueObjectNames
         if (obj.SubType != OBJECT_SUBTYPE_PROJECTION) return null;
         // ADR-0039: resolving — a source anywhere in the extends chain binds the
         // projection to a backing store, which disqualifies it as a payload shape.
-        return obj.Children().Any(c => c.Type == TYPE_SOURCE) ? null : obj;
+        return obj.Children().Any(c => c is MetaSource { IsRdb: true }) ? null : obj;
     }
 }
