@@ -916,17 +916,16 @@ fn file_name_placeholder_problem(file_name: &str) -> Option<String> {
     let bytes = file_name.as_bytes();
     // Scan for `{[^{}]*}` the way the reference's /\{([^{}]*)\}/g does.
     while i < bytes.len() {
-        if bytes[i] == b'{' {
-            if let Some(len) = file_name[i + 1..].find(['{', '}']) {
-                if bytes[i + 1 + len] == b'}' {
-                    let name = &file_name[i + 1..i + 1 + len];
-                    if !FILE_NAME_PLACEHOLDERS.contains(&name) {
-                        return Some(format!("holds the placeholder {{{name}}}"));
-                    }
-                    i += len + 2;
-                    continue;
-                }
+        if bytes[i] == b'{'
+            && let Some(len) = file_name[i + 1..].find(['{', '}'])
+            && bytes[i + 1 + len] == b'}'
+        {
+            let name = &file_name[i + 1..i + 1 + len];
+            if !FILE_NAME_PLACEHOLDERS.contains(&name) {
+                return Some(format!("holds the placeholder {{{name}}}"));
             }
+            i += len + 2;
+            continue;
         }
         let ch = file_name[i..].chars().next().unwrap_or(' ');
         rest.push(ch);
