@@ -297,7 +297,7 @@ public static class VerifyCommand
     /// <summary>
     /// The requirement (capability) gate: reads the <c>requirement.*</c> nodes of the loaded model and
     /// reports what the loader cannot. <c>requirement.*</c> is metadata, so a model declaring none is
-    /// silent, not in drift: no line is printed and the exit code is unchanged.
+    /// not in drift: the exit code is unchanged and no line is printed but the absent-ledger advisory.
     ///
     /// <para>Prints the summary line on every run that has a requirement, clean or not (a gate that
     /// says nothing when it passes cannot be told apart from one that checked nothing), then every

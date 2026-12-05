@@ -272,7 +272,7 @@ public final class RequirementCheck {
     // ------------------------------------------------------------------
 
     /**
-     * Check the requirement tree against the loaded model. No requirements: no diagnostics.
+     * Check the requirement tree against the loaded model. No requirements: at most the absent-ledger advisory.
      * Rows are evaluated per requirement in the order of the reference's code table; object
      * coverage runs once, after every requirement.
      */

@@ -393,7 +393,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /**
      * Runs once per {@code execute()}, whichever mode was selected, as soon as the metadata has
      * loaded, so what it found is printed even when the drift gate then fails the build. A model
-     * that declares no {@code requirement.*} node sees no change at all: nothing is logged.
+     * that declares no {@code requirement.*} node logs at most the absent-ledger advisory.
      *
      * @return the number of errors found; the caller fails the build once its own gate has reported
      */
