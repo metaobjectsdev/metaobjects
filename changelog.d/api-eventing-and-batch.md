@@ -32,5 +32,13 @@
   `metamodelVersion` stays at `1.4`.
 
   Upgrading: `operation.base` no longer declares attributes; a command and a query declare the
-  same ones themselves, so a model loads as before. The `ERR_TRANSITION_NOT_ON_ENTITY` message in
+  same ones themselves, so a model loads as before. A project provider's own operation subtype no
+  longer inherits `@inputRef`, `@outputRef`, `@objectRef`, `@permission`, `@public` or binding
+  children from `operation.base`, and is not admitted under `api.operational`, which now takes
+  `operation.command` and `operation.query` only; such a provider declares those attributes itself
+  and places its subtype under its own API type. Java and Kotlin now refuse an attribute value
+  outside its registered closed set (`ERR_BAD_ATTR_VALUE`, with the TypeScript message), as the
+  other ports already did, so `binding.file @format: fixedWidth`
+  (`error-api-binding-file-format-fixed-width`) and `operation.export @frequency: yearly`
+  (`error-api-export-frequency-unknown`) fail there too; no shipped model or fixture needed a change. The `ERR_TRANSITION_NOT_ON_ENTITY` message in
   C#, Java and Kotlin, Python and Rust now reads as the TypeScript one does.

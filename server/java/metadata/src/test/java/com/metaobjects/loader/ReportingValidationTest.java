@@ -439,17 +439,20 @@ public class ReportingValidationTest extends SharedRegistryTestBase {
     }
 
     // ---------------------------------------------------------------------------
-    // Closed sets (Java: .withEnum is decorative, so the pass enforces them)
+    // Closed sets (the loader's generic allowed-values pass; none is reported by the reporting pass)
     // ---------------------------------------------------------------------------
 
     @Test
     public void aggOutsideTheClosedSetIsABadAttrValue() throws IOException {
         JsonObject doc = cleanModel();
         member(doc, "Purchase", "measure.aggregate", "revenue").addProperty("@agg", "median");
-        List<MetaDataException> got = ValidationPhase.validateReporting(loadJson(doc));
+        MetaRoot root = loadJson(doc);
+        assertEquals(List.of(), ValidationPhase.validateReporting(root));
+        List<MetaDataException> got = new java.util.ArrayList<>();
+        ValidationPhase.validateAllowedValues(root, sharedRegistry, got);
         assertEquals(List.of("ERR_BAD_ATTR_VALUE"), codes(got));
         // Byte-identical to the TS attr-schema check (attr-schema-validate.ts, Check 3).
-        assertEquals("measure.aggregate 'revenue' attribute '@agg' has value 'median' which is not one of "
+        assertEquals("ERR_BAD_ATTR_VALUE: measure.aggregate 'revenue' attribute '@agg' has value 'median' which is not one of "
                 + "the allowed values: count, sum, avg, min, max, any, all", got.get(0).getMessage());
     }
 
@@ -458,10 +461,13 @@ public class ReportingValidationTest extends SharedRegistryTestBase {
         JsonObject doc = cleanModel();
         member(doc, "Purchase", "dimension.time", "purchasedAt").add("@grains",
                 JsonParser.parseString("[\"day\", \"fortnight\"]"));
-        List<MetaDataException> got = ValidationPhase.validateReporting(loadJson(doc));
+        MetaRoot root = loadJson(doc);
+        assertEquals(List.of(), ValidationPhase.validateReporting(root));
+        List<MetaDataException> got = new java.util.ArrayList<>();
+        ValidationPhase.validateAllowedValues(root, sharedRegistry, got);
         assertEquals(List.of("ERR_BAD_ATTR_VALUE"), codes(got));
         // An isArray attr reports each offending ELEMENT, as TS does.
-        assertEquals("dimension.time 'purchasedAt' attribute '@grains' has value 'fortnight' which is not one "
+        assertEquals("ERR_BAD_ATTR_VALUE: dimension.time 'purchasedAt' attribute '@grains' has value 'fortnight' which is not one "
                 + "of the allowed values: hour, day, week, month, quarter, year", got.get(0).getMessage());
     }
 

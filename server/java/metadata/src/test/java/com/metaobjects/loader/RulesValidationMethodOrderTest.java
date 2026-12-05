@@ -17,7 +17,6 @@ package com.metaobjects.loader;
 
 import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaDataException;
-import com.metaobjects.MetaRoot;
 import com.metaobjects.registry.SharedRegistryTestBase;
 import org.junit.Test;
 
@@ -53,14 +52,15 @@ public class RulesValidationMethodOrderTest extends SharedRegistryTestBase {
                 LoaderOptions.create(false, false, true), MetaDataLoader.SUBTYPE_MANUAL, "rules-method-order");
         loader.setSourceURIs(java.util.Collections.emptyList());
         loader.init();
+        MetaDataException thrown = null;
         try {
             loader.load(List.of(new InMemoryStringSource(broken, "meta.purchasing.json")));
         } catch (MetaDataException expected) {
-            // the load fails on the rules; the tree is still built
+            thrown = expected;
         }
-        MetaRoot root = loader.getRoot();
-        List<ErrorCode> codes = RulesValidation.validate(root).stream()
-                .map(e -> e.getCode().orElseThrow()).collect(Collectors.toList());
+        List<ErrorCode> codes = new java.util.ArrayList<>(loader.getErrors().stream()
+                .map(e -> e.getCode().orElseThrow()).collect(Collectors.toList()));
+        if (thrown != null) codes.add(thrown.getCode().orElseThrow());
         assertTrue(codes.toString(), codes.contains(ErrorCode.ERR_OPERATION_SHAPE));
         assertTrue(codes.toString(), codes.contains(ErrorCode.ERR_BAD_ATTR_VALUE));
     }

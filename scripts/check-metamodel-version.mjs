@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "fixtures/registry-conformance/expected-registry.json";
+const EXCEPTIONS = "scripts/metamodel-version-exceptions.json";
 
 /**
  * Every site that declares the metamodel version. The manifest is the one the
@@ -174,13 +175,8 @@ export function classify(base, cur) {
     const b = bT.get(k);
     if (!b) continue;
     diffProse(b, c, k, prose);
-    // An abstract anchor cannot be authored (ERR_ABSTRACT_SUBTYPE_AUTHORED), so no document
-    // ever set its attrs or gave it children. Its concrete subtypes list what they inherit
-    // from it as their own, and are diffed below, so a member moved from the anchor down to
-    // every subtype that uses it is no change to any document.
-    if (isAbstractAnchor(base, b) && isAbstractAnchor(cur, c)) continue;
     diffAttrs(b.attrs, c.attrs, k, breaking, additive, prose);
-    diffChildren(b.children, c.children, k, breaking, additive, base);
+    diffChildren(b.children, c.children, k, breaking, additive);
   }
 
   // ---- commonAttrs (registered on every node) ----
@@ -250,44 +246,12 @@ function diffAttrs(baseAttrs, curAttrs, where, breaking, additive, prose) {
   }
 }
 
-/**
- * `<type>.base` is an abstract anchor when its type has another subtype: the loader refuses
- * to let it be authored (parser-core `isAbstractAnchorFor`), so the same test applies here.
- */
-function isAbstractAnchor(manifest, t) {
-  return t.subType === "base" && manifest.types.some((o) => o.type === t.type && o.subType !== "base");
-}
-
-/**
- * A wildcard child rule (`operation.*`) narrowed to the subtypes that existed when it was
- * written (`operation.command`, `operation.query`) admits every child it admitted before:
- * the only change is that a subtype added later is not admitted, and no document holds one.
- * Not breaking, provided every concrete subtype of the baseline keeps a rule of its own.
- */
-function narrowedToBaseline(removed, curKids, baseManifest) {
-  if (removed.childSubType !== "*" || !baseManifest) return false;
-  const subs = baseManifest.types.filter((t) => t.type === removed.childType && !isAbstractAnchor(baseManifest, t));
-  if (subs.length === 0) return false;
-  return subs.every((t) =>
-    curKids.some(
-      (c) =>
-        c.childType === removed.childType &&
-        c.childSubType === t.subType &&
-        c.childName === removed.childName &&
-        (c.min ?? 0) <= (removed.min ?? 0) &&
-        (removed.max == null ? c.max == null : c.max == null || c.max >= removed.max),
-    ),
-  );
-}
-
-function diffChildren(baseKids, curKids, where, breaking, additive, baseManifest) {
+function diffChildren(baseKids, curKids, where, breaking, additive) {
   const b = byKey(baseKids, childKey);
   const c = byKey(curKids, childKey);
 
-  for (const [k, bk] of b) {
-    if (!c.has(k) && !narrowedToBaseline(bk, curKids ?? [], baseManifest)) {
-      breaking.push(`child rule removed: ${where} ← ${k}`);
-    }
+  for (const k of b.keys()) {
+    if (!c.has(k)) breaking.push(`child rule removed: ${where} ← ${k}`);
   }
   for (const [k, ck] of c) {
     if (!b.has(k)) {
@@ -318,6 +282,34 @@ function diffChildren(baseKids, curKids, where, breaking, additive, baseManifest
 
 const git = (...args) =>
   execFileSync("git", args, { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+/**
+ * The exceptions ledger: a breaking finding excused against one baseline tag, with its reason.
+ * Throws when an entry lacks a baseline, a finding or a reason, so no exception is unexplained.
+ */
+export function readExceptions(ledger) {
+  const entries = ledger?.exceptions ?? [];
+  for (const [i, e] of entries.entries()) {
+    for (const key of ["baseline", "finding", "reason"]) {
+      if (typeof e?.[key] !== "string" || !e[key].trim()) {
+        throw new Error(`exception ${i} has no ${key}; every exception names its baseline, finding and reason`);
+      }
+    }
+  }
+  return entries;
+}
+
+/** Split breaking findings into those still breaking and the exceptions that excused the rest.
+ *  An exception applies only when `against` is exactly its baseline tag. */
+export function applyExceptions(breaking, exceptions, against) {
+  const applied = [];
+  const kept = breaking.filter((f) => {
+    const e = exceptions.find((x) => x.baseline === against && x.finding === f);
+    if (e) applied.push(e);
+    return !e;
+  });
+  return { kept, applied };
+}
 
 /** The highest published STABLE release tag on the npm/PyPI/NuGet line (`v0.*` / `v1.*` …).
  *  The four registries cut together, so any one line dates the metamodel baseline.
@@ -479,7 +471,21 @@ function main() {
   const baseVer = parseVersion(baseline.metamodelVersion, against);
   const curVer = parseVersion(current.metamodelVersion, "working tree");
 
-  const { breaking, additive, prose } = classify(baseline, current);
+  const classified = classify(baseline, current);
+  const { additive, prose } = classified;
+  let exceptions;
+  try {
+    exceptions = readExceptions(JSON.parse(readFileSync(resolve(REPO, EXCEPTIONS), "utf8")));
+  } catch (e) {
+    fail(`${EXCEPTIONS}: ${e.message}`);
+  }
+  const { kept: breaking, applied } = applyExceptions(classified.breaking, exceptions, against);
+  if (applied.length) {
+    process.stdout.write(
+      `  metamodel-version: ${applied.length} breaking finding(s) excused against ${against} by ${EXCEPTIONS}:\n` +
+        `${bullets(applied.map((e) => e.finding))}\n`,
+    );
+  }
   let severity = "none";
   if (breaking.length) severity = "breaking";
   else if (additive.length) severity = "additive";

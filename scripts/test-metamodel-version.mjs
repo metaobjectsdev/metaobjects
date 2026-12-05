@@ -10,7 +10,15 @@
 //
 //   node scripts/test-metamodel-version.mjs
 
-import { classify, requiredBump, satisfies, parseVersion, pickBaselineTag } from "./check-metamodel-version.mjs";
+import {
+  applyExceptions,
+  classify,
+  parseVersion,
+  pickBaselineTag,
+  readExceptions,
+  requiredBump,
+  satisfies,
+} from "./check-metamodel-version.mjs";
 
 let fails = 0;
 const ok = (m) => console.log(`ok:   ${m}`);
@@ -267,58 +275,38 @@ check(
 );
 
 // ---------------------------------------------------------------------------
-// Abstract anchors and narrowed wildcards (1.4.0: operation.base's members moved down to
-// command and query, and api.operational's `operation.*` narrowed to the two that existed)
+// The exceptions ledger: a breaking finding excused against one baseline tag only
 // ---------------------------------------------------------------------------
 
-const shared = [attr("inputRef")];
-const op = (attrs, kids = []) => [
-  type("operation", "base", { attrs, children: kids }),
-  type("operation", "command", { attrs: shared, children: [child("binding")] }),
-];
-check(
-  "an attr or child rule moved off an abstract anchor its subtypes still list is NOT breaking",
-  manifest({ types: op(shared, [child("binding")]) }),
-  manifest({ types: op([]) }),
-  {},
-);
-check(
-  "a lone `base` is no anchor: removing its attr is still BREAKING",
-  manifest({ types: [type("thing", "base", { attrs: [attr("a")] })] }),
-  manifest({ types: [type("thing", "base")] }),
-  { breaking: 1 },
-);
-check(
-  "an attr a concrete subtype loses is still BREAKING, whatever the anchor did",
-  manifest({ types: op(shared) }),
-  manifest({ types: [type("operation", "base"), type("operation", "command")] }),
-  { breaking: 2 }, // its attr and its child rule
-);
-
-const ops = [type("operation", "base"), type("operation", "command"), type("operation", "query")];
-const holder = (kids, extra = []) =>
-  manifest({ types: [type("api", "operational", { children: kids }), ...ops, ...extra] });
-check(
-  "a wildcard narrowed to every concrete subtype of the baseline is NOT breaking",
-  holder([child("operation")]),
-  holder(
-    [child("operation", { childSubType: "command" }), child("operation", { childSubType: "query" })],
-    [type("operation", "event")],
-  ),
-  { additive: 3 },
-);
-check(
-  "a wildcard narrowed to SOME of the baseline's subtypes is BREAKING",
-  holder([child("operation")]),
-  holder([child("operation", { childSubType: "command" })]),
-  { breaking: 1, additive: 1 },
-);
-check(
-  "a wildcard narrowed to a rule that now requires the child is BREAKING",
-  holder([child("operation")]),
-  holder([child("operation", { childSubType: "command", min: 1 }), child("operation", { childSubType: "query" })]),
-  { breaking: 2, additive: 1 },
-);
+{
+  const removed = classify(
+    manifest({ types: [type("thing", "a", { attrs: [attr("x"), attr("y")] })] }),
+    manifest({ types: [type("thing", "a")] }),
+  ).breaking;
+  const ledger = readExceptions({
+    exceptions: [{ baseline: "v1.3.1", finding: "attr removed: thing.a @x", reason: "nobody could set it" }],
+  });
+  const same = applyExceptions(removed, ledger, "v1.3.1");
+  if (same.kept.length === 1 && same.kept[0] === "attr removed: thing.a @y" && same.applied.length === 1) {
+    ok("a listed finding against its baseline is excused, and an unlisted one still breaks");
+  } else {
+    bad(`exceptions against their baseline: ${JSON.stringify(same)}`);
+  }
+  const other = applyExceptions(removed, ledger, "v1.4.0");
+  if (other.kept.length === 2 && other.applied.length === 0) {
+    ok("a listed finding compared against a different baseline still breaks");
+  } else {
+    bad(`exceptions against another baseline: ${JSON.stringify(other)}`);
+  }
+  let refused = false;
+  try {
+    readExceptions({ exceptions: [{ baseline: "v1.3.1", finding: "attr removed: thing.a @x", reason: " " }] });
+  } catch {
+    refused = true;
+  }
+  if (refused) ok("a ledger entry with no reason is refused");
+  else bad("a ledger entry with no reason was accepted");
+}
 
 // ---------------------------------------------------------------------------
 // Required bump + satisfaction

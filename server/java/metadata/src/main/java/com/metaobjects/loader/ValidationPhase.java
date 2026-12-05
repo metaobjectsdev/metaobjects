@@ -187,9 +187,8 @@ public final class ValidationPhase {
         // ERR_TOO_MANY_OCCURRENCES (e.g. two identity.primary on one object).
         pass(collected, () -> validateMaxOccurs(root, loader));
         validateChildRuleMax(root, loader, collected);
-        // The closed set of resource.* @residency (ADR-0070): the attr builder's enum is not
-        // enforced on an attribute, so the loader checks it here.
-        pass(collected, () -> validateResidency(root));
+        // Every attribute's registered closed set (the registry manifest's allowedValues).
+        pass(collected, () -> validateAllowedValues(root, loader != null ? loader.getTypeRegistry() : null, collected));
         pass(collected, () -> validateEnumValues(root));
         pass(collected, () -> validateFieldDefaults(root));
         pass(collected, () -> validateDbColumnType(root));
@@ -624,33 +623,51 @@ public final class ValidationPhase {
     }
 
     // =========================================================================
-    // resource.* @residency validation (ADR-0070)
+    // Closed attribute value sets (ADR-0036 Wave 1, decision 5)
     //
-    // @residency is a closed set (free | confined) on every concrete resource kind.
-    // Own attribute only: an inherited value was checked on its declaring node.
+    // For each OWN attribute whose registered definition declares a non-empty closed set
+    // (the registry manifest's allowedValues), the value must be a member; an array attr
+    // checks each element. An inherited value was checked on its declaring node.
+    // @dbColumnType is exempt: its (subtype x value) pairing check reports instead.
+    // Mirrors TS attr-schema-validate Check 3, one ERR_BAD_ATTR_VALUE per offending value.
     // =========================================================================
 
-    static void validateResidency(MetaRoot root) {
-        walkResidency(root);
+    static void validateAllowedValues(MetaRoot root, MetaDataRegistry registry, List<MetaDataException> out) {
+        if (registry != null) walkAllowedValues(root, registry, out);
     }
 
-    private static void walkResidency(MetaData node) {
-        if (SystemsNode.TYPE_RESOURCE.equals(node.getType())
-                && SystemsNode.RESOURCE_KINDS.contains(node.getSubType())
-                && node.hasMetaAttr(SystemsNode.ATTR_RESIDENCY, false)) {
-            String residency = node.getMetaAttr(SystemsNode.ATTR_RESIDENCY, false).getValueAsString();
-            if (!SystemsNode.RESIDENCIES.contains(residency)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": " + node.getType() + "." + node.getSubType() + " '" + node.getName()
-                        + "' @" + SystemsNode.ATTR_RESIDENCY + " '" + residency
-                        + "' is not a valid value; allowed: "
-                        + String.join(", ", SystemsNode.RESIDENCIES),
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
+    private static void walkAllowedValues(MetaData node, MetaDataRegistry registry, List<MetaDataException> out) {
+        TypeDefinition def = node.getType() == null || node.getSubType() == null
+            ? null : registry.getTypeDefinition(node.getType(), node.getSubType());
+        // ADR-0039: own — an attr is checked on the node that declares it; the walk visits each node once.
+        List<MetaData> own = node.getChildren(MetaData.class, false);
+        if (def != null) {
+            Map<String, List<String>> allowedByName = new java.util.HashMap<>();
+            for (ChildRequirement req : def.getChildRequirements()) {
+                if (!MetaAttribute.TYPE_ATTR.equals(req.getExpectedType()) || req.isWildcard()) continue;
+                List<String> allowed = req.getAllowedValues();
+                if (allowed != null && !allowed.isEmpty()) allowedByName.putIfAbsent(req.getName(), allowed);
+            }
+            for (MetaData c : own) {
+                if (!(c instanceof MetaAttribute attr)) continue;
+                String name = attr.getShortName();
+                List<String> allowed = allowedByName.get(name);
+                if (allowed == null || MetaField.ATTR_DB_COLUMN_TYPE.equals(name)) continue;
+                Object value = attr.getValue();
+                List<?> items = value instanceof java.util.Collection<?> coll ? new ArrayList<>(coll) : java.util.Arrays.asList(value);
+                for (Object item : items) {
+                    String text = String.valueOf(item);
+                    if (allowed.contains(text)) continue;
+                    out.add(new MetaDataException(
+                        ErrorMessageConstants.ERR_BAD_ATTR_VALUE + ": " + ReportingValidation.childLabel(node)
+                            + " attribute '@" + name + "' has value '" + text
+                            + "' which is not one of the allowed values: " + String.join(", ", allowed),
+                        ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource()));
+                }
             }
         }
-        for (MetaData child : node.getChildren(MetaData.class, false)) {
-            walkResidency(child);
+        for (MetaData child : own) {
+            if (!(child instanceof MetaAttribute)) walkAllowedValues(child, registry, out);
         }
     }
 

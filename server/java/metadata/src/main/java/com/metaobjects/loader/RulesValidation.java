@@ -298,19 +298,6 @@ final class RulesValidation {
             sink.add(op, ErrorCode.ERR_BAD_ATTR_VALUE, head + " @errors: " + why + ".");
         }
 
-        // Java addition: .withEnum is decorative on attr children in this port, so the closed
-        // @method set the TS registry enforces generically is checked here.
-        // ADR-0039: own — a binding is checked on the operation that declares it.
-        for (MetaData b : op.getChildren(MetaData.class, false)) {
-            if (!ApiConstants.TYPE_BINDING.equals(b.getType()) || !b.hasMetaAttr(ApiConstants.ATTR_METHOD, false)) continue;
-            String method = Lifecycles.stringValue(b, ApiConstants.ATTR_METHOD);
-            if (method != null && !ApiConstants.BINDING_METHODS.contains(method)) {
-                sink.add(b, ErrorCode.ERR_BAD_ATTR_VALUE,
-                    b.getType() + "." + b.getSubType() + " attribute '@" + ApiConstants.ATTR_METHOD + "' has value '" + method
-                        + "' which is not one of the allowed values: " + String.join(", ", ApiConstants.BINDING_METHODS));
-            }
-        }
-
         if (!checkShapes(op, sink)) return;
 
         // O2, O3 — the target.

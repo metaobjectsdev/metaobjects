@@ -166,8 +166,6 @@ final class ReportingValidation {
         // F1 on every host that is not a reporting host.
         checkNoRelativeDates(root, root, sink);
 
-        // Java-only: closed-set membership the TS registry enforces generically.
-        checkClosedSets(root, sink);
         return sink.errors;
     }
 
@@ -375,7 +373,7 @@ final class ReportingValidation {
     }
 
     /** {@code <type>.<subType> '<name>'}, or just {@code <type>.<subType>} for an unnamed node. */
-    private static String childLabel(MetaData node) {
+    static String childLabel(MetaData node) {
         String head = node.getType() + "." + node.getSubType();
         String name = displayName(node);
         return name.isEmpty() ? head : head + " '" + name + "'";
@@ -1417,47 +1415,5 @@ final class ReportingValidation {
         for (MetaData c : own) {
             if (!(c instanceof MetaAttribute)) checkNoRelativeDates(root, c, sink);
         }
-    }
-
-    // ---------------------------------------------------------------------------
-    // Closed sets (Java: the registry's allowedValues are not enforced generically)
-    // ---------------------------------------------------------------------------
-
-    /**
-     * {@code measure.aggregate @agg} and {@code dimension.time @grains} hold members of their
-     * closed sets ({@code ERR_BAD_ATTR_VALUE}, one error per offending value, as the TS
-     * attr-schema check reports them).
-     */
-    private static void checkClosedSets(MetaData node, ErrorSink sink) {
-        if (node instanceof MetaMeasure && ReportingConstants.MEASURE_SUBTYPE_AGGREGATE.equals(node.getSubType())) {
-            // ADR-0039: own — an attr rule validates the attr on the node that DECLARES it.
-            String agg = node.hasMetaAttr(ReportingConstants.ATTR_AGG, false)
-                    ? stringAttr(node, ReportingConstants.ATTR_AGG) : null;
-            if (agg != null && !ReportingConstants.MEASURE_AGGS.contains(agg)) {
-                pushBadValue(node, ReportingConstants.ATTR_AGG, agg, ReportingConstants.MEASURE_AGGS, sink);
-            }
-        }
-        if (node instanceof MetaDimension && ((MetaDimension) node).isTime()
-                // ADR-0039: own — an attr rule validates the attr on the node that DECLARES it.
-                && node.hasMetaAttr(ReportingConstants.ATTR_GRAINS, false)) {
-            Object v = node.getMetaAttr(ReportingConstants.ATTR_GRAINS, false).getValue();
-            List<?> items = v instanceof List ? (List<?>) v : v == null ? List.of() : List.of(v);
-            for (Object g : items) {
-                if (!ReportingConstants.TIME_GRAINS.contains(String.valueOf(g))) {
-                    pushBadValue(node, ReportingConstants.ATTR_GRAINS, String.valueOf(g), ReportingConstants.TIME_GRAINS, sink);
-                }
-            }
-        }
-        // ADR-0039: own — a tree walk; each declared node is visited once, at its declaration.
-        for (MetaData c : node.getChildren(MetaData.class, false)) {
-            if (!(c instanceof MetaAttribute)) checkClosedSets(c, sink);
-        }
-    }
-
-    private static void pushBadValue(MetaData node, String attr, String value, List<String> allowed, ErrorSink sink) {
-        // The TS attr-schema check's short label (`type.subType 'name'`, no parent chain).
-        sink.push(node, ErrorCode.ERR_BAD_ATTR_VALUE, childLabel(node),
-                " attribute '@" + attr + "' has value '" + value + "' which is not one of the allowed values: "
-                        + String.join(", ", allowed));
     }
 }
