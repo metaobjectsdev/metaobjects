@@ -196,7 +196,8 @@ absence: an opt-in that nobody is told about is not chosen, it is missed.
    scaffolds), a library's ledger and a dependency's all count as none. A model whose entities
    store nothing (no source, or only read-only sources) still sees no change.
 2. **It never fails a build.** Its severity is always `warn`; no switch raises it, and
-   `--require-implementers` does not touch it. It has no path, and the summary stays `null`.
+   `--require-implementers` does not touch it. It has no path and adds nothing to the summary,
+   which stays `null` unless a library's or a dependency's ledger is loaded.
 3. **One off switch, spelled the same in every port:** `"verify": { "requirements": { "missing":
    "off" } }` in `.metaobjects/config.json` (default `warn`). It is read by the config reader
    that reads `verify.lifecycle.unreachable`, and a value other than `warn` or `off` is refused.

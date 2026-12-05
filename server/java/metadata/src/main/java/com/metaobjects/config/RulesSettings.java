@@ -74,7 +74,6 @@ public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lif
         public static LifecycleUnreachable of(String s) { return parse(values(), s); }
     }
 
-    /** The constant whose wire name is {@code s}, or {@code null}. */
     /**
      * {@code verify.requirements.missing}: whether the requirement gate advises a project that
      * declares writable entities and no requirement of its own. {@code warn} (default) or
@@ -88,6 +87,7 @@ public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lif
         public static RequirementsMissing of(String s) { return parse(values(), s); }
     }
 
+    /** The constant whose wire name is {@code s}, or {@code null}. */
     private static <E extends Enum<E>> E parse(E[] values, String s) {
         for (E e : values) if (e.name().toLowerCase(Locale.ROOT).equals(s)) return e;
         return null;
