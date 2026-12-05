@@ -342,13 +342,9 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
                 },
                 None => String::new(),
             };
-            let binding = tree
-                .children(o.names.node)
-                .iter()
-                .copied()
-                .find(|&c| {
-                    tree.node(c).type_name == TYPE_BINDING && tree.node(c).sub_type == SUBTYPE_REST
-                });
+            let binding = tree.children(o.names.node).iter().copied().find(|&c| {
+                tree.node(c).type_name == TYPE_BINDING && tree.node(c).sub_type == SUBTYPE_REST
+            });
             let declared =
                 |attr| binding.and_then(|b| tree.attr(b, attr)?.as_str().map(str::to_string));
             let method = declared(ATTR_METHOD).map_or_else(

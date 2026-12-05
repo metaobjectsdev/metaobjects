@@ -932,7 +932,8 @@ fn file_name_placeholder_problem(file_name: &str) -> Option<String> {
         rest.push(ch);
         i += ch.len_utf8();
     }
-    rest.contains(['{', '}']).then(|| "has an unmatched brace".to_string())
+    rest.contains(['{', '}'])
+        .then(|| "has an unmatched brace".to_string())
 }
 
 /// The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of
