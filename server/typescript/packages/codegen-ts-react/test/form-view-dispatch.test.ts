@@ -37,7 +37,7 @@ async function loadModel(): Promise<{ root: MetaRoot; report: MetaObject }> {
                   { "field.enum": { name: "tier", "@values": ["free", "pro"], children: [{ "view.radio": {} }] } },
                   // non-required enum with an explicit dropdown -> empty option IS emitted
                   { "field.enum": { name: "priority", "@values": ["low", "high"], children: [{ "view.dropdown": {} }] } },
-                  // currency -> one <CurrencyInput>; native `required` only when no @default fills a blank
+                  // currency -> one <CurrencyInput>; a @default limits native `required` to edit
                   { "field.currency": { name: "price", "@currency": "USD", "@required": true } },
                   { "field.currency": { name: "fee", "@currency": "USD", "@required": true, "@default": 0 } },
                   // an array of amounts is not one amount -> no single <CurrencyInput>
@@ -118,14 +118,14 @@ describe("form controls — view-kind dispatch", () => {
     expect(out).toContain("aria-label={Report.tier.label}");
   });
 
-  test("a required currency is natively required, unless a @default fills its blank", async () => {
+  test("a required currency is natively required, but only on edit when a @default fills a create blank", async () => {
     const { root, report } = await loadModel();
     const out = renderFormFile(report, ctxFor(root));
     const control = (name: string) => out.slice(out.indexOf(`name="${name}" control={form.control}`)).split("/>")[0]!;
     expect(control("price")).toContain("<CurrencyInput");
-    expect(control("price")).toMatch(/\brequired\b/);
+    expect(control("price")).toMatch(/^\s*required$/m);
     expect(control("fee")).toContain("<CurrencyInput");
-    expect(control("fee")).not.toMatch(/\brequired\b/);
+    expect(control("fee")).toContain("required={props.defaultValues !== undefined}");
   });
 
   test("an array currency field is not bound to a single <CurrencyInput>", async () => {

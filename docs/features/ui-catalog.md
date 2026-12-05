@@ -87,8 +87,8 @@ create must supply it. An int, long, double, float or currency member of a neste
 now registers with `numberValueAs`, so it submits a number; a decimal member keeps its string.
 A top-level currency field that is not an array now renders `<CurrencyInput>` through react-hook-form's
 `<Controller>`, so it submits integer minor units, and a blank amount is omitted on create and
-sent as `null` on edit. It is natively `required` only when it has no `@default`, so a default
-can fill a blank on create. With a map:
+sent as `null` on edit. A `@required` one is natively `required`; with a `@default` it is
+required only on edit, so the default can fill a blank on create. With a map:
 
 - the form renders every piece of its markup through the map, except an image field, which
   keeps `<ImageUpload>`, and a currency field, which keeps `<CurrencyInput>`, each inside the

@@ -711,7 +711,9 @@ function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | un
   if (typeof code === "string") attrs.push(`currency=${str(code)}`);
   if (typeof locale === "string") attrs.push(`locale=${str(locale)}`);
   // A @default fills a blank on create, so the browser must not refuse the blank first.
-  if (field.attr(FIELD_ATTR_REQUIRED) === true && field.attr(FIELD_ATTR_DEFAULT) === undefined) attrs.push("required");
+  if (field.attr(FIELD_ATTR_REQUIRED) === true) {
+    attrs.push(field.attr(FIELD_ATTR_DEFAULT) === undefined ? "required" : "required={props.defaultValues !== undefined}");
+  }
   if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);
   w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {
     w.open(`<${currencyInput}`);

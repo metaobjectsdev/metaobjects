@@ -42,8 +42,8 @@
     react-hook-form's `<Controller>`, with or without a `componentMap`. With a map it sits inside
     the map's `Field`, as `<ImageUpload>` does, because catalog v0 has no currency control. A
     blank amount stays blank: it is omitted on create and sent as `null` on edit. A required
-    amount with a `@default` is not natively `required`, so the default can fill a blank on
-    create. An array of amounts keeps the plain control other array fields get.
+    amount is natively `required`; with a `@default` it is required only on edit, so the
+    default can fill a blank on create. An array of amounts keeps the plain control other array fields get.
   - **`<CurrencyInput>` accepts no amount, commits on Enter and edits in the locale's notation.**
     `value` is now `number | null | undefined`, and `null` or `undefined` renders an empty box.
     The new optional `onClear` is called when the user empties a box that held an amount;
