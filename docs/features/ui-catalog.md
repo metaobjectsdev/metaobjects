@@ -81,9 +81,10 @@ recordAdmin({ componentMap: "./ui/component-map" }),
 ```
 
 With **no** `componentMap`, `formFile()` and `tanstackGrid()` emit what they emitted before
-the catalog existed, with one exception: a primary key the caller assigns (no `@generation`
+the catalog existed, with two exceptions. A primary key the caller assigns (no `@generation`
 and no `@default`) now renders in the form, editable on create and disabled on edit, because a
-create must supply it. With a map:
+create must supply it. A numeric member of a nested value object now registers with
+`numberValueAs`, so it submits a number. With a map:
 
 - the form renders every piece of its markup through the map, except the image upload field,
   which keeps `<ImageUpload>`;
