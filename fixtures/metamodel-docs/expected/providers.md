@@ -160,14 +160,18 @@ Requirements: requirement.functional and requirement.architectural, declared at 
 
 Business rules (ADR-0066, experimental): the declared API surface (api / operation / binding) and lifecycle moves (transition on a field.enum).
 
-**Owns (registers):** `api.base`, `api.operational`, `binding.base`, `binding.rest`, `operation.base`, `operation.command`, `operation.query`, `transition.action`, `transition.base`
+**Owns (registers):** `api.base`, `api.batch`, `api.eventing`, `api.operational`, `binding.base`, `binding.file`, `binding.messaging`, `binding.rest`, `operation.base`, `operation.command`, `operation.event`, `operation.export`, `operation.import`, `operation.query`, `transition.action`, `transition.base`
 
 **Contributes attributes:**
 
+- `binding.file`: `@completion`, `@compression`, `@encryption`, `@fileName`, `@format`, `@path`, `@transport`
+- `binding.messaging`: `@protocol`
 - `binding.rest`: `@method`, `@path`
-- `operation.base`: `@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`
-- `operation.command`: `@errors`, `@transitions`
-- `operation.query`: `@many`
+- `operation.command`: `@errors`, `@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`, `@transitions`
+- `operation.event`: `@key`, `@outputRef`
+- `operation.export`: `@availableBy`, `@frequency`, `@outputRef`
+- `operation.import`: `@frequency`, `@inputRef`
+- `operation.query`: `@inputRef`, `@many`, `@objectRef`, `@outputRef`, `@permission`, `@public`
 - `transition.action`: `@condition`, `@from`, `@to`
 - `transition.base`: `@permission`, `@public`
 
@@ -181,8 +185,8 @@ Systems (ADR-0070): organization, system.software, app (service, client, job), b
 
 - `app.base`: `@runsAs`
 - `app.client`: `@shell`
-- `app.job`: `@schedule`
-- `app.service`: `@public`
+- `app.job`: `@extracts`, `@provides`, `@schedule`
+- `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
 - `grant.api`: `@api`, `@credential`, `@operations`
 - `grant.document`: `@access`, `@collection`, `@resource`
@@ -194,9 +198,10 @@ Systems (ADR-0070): organization, system.software, app (service, client, job), b
 - `grant.stream`: `@access`, `@resource`
 - `resource.base`: `@residency`
 - `resource.keyValue`: `@volatile`
-- `resource.objectStore`: `@publicRead`
-- `resource.queue`: `@deadLetter`, `@ordered`
+- `resource.objectStore`: `@carries`, `@publicRead`
+- `resource.queue`: `@carries`, `@deadLetter`, `@ordered`
 - `resource.rdb`: `@schemas`
+- `resource.stream`: `@carries`
 - `role.base`: `@credential`, `@memberOf`
 - `role.token`: `@heldBy`
 - `source.document`: `@collection`, `@resource`

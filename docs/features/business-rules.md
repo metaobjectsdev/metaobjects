@@ -132,6 +132,58 @@ binding:
 
 Most models never write a binding.
 
+## Eventing and batch APIs
+
+Two more API kinds sit beside `api.operational`, experimental since 1.4.0. The `api` subtype is
+the interaction model and the binding is the protocol (ADR-0030). None of the operation rules
+above, except O1, reads them: an event, export or import is not a command or a query, has no
+target entity, claims no transition and derives no permission name. Nothing is generated from
+them yet, and every port's API generators skip them.
+
+| API | Operations | Binding |
+|---|---|---|
+| `api.eventing`: the provider publishes that something happened | `operation.event` (`outputRef` is the payload; `key` is the payload field whose events stay in order) | `binding.messaging` (`protocol`, optional: `kafka`, `amqp`, `mqtt`, `sqs`) |
+| `api.batch`: a dataset delivered as a file on a schedule | `operation.export` (`outputRef`, `frequency`, `availableBy`), `operation.import` (`inputRef`, `frequency`) | `binding.file` |
+
+An app names the APIs it hosts with `provides`. A `resource.stream` or `resource.queue` names the
+eventing APIs that travel on it with `carries`, and a `resource.objectStore` names the batch APIs
+whose files it holds; a `carries` that names the other kind is `ERR_REF_WRONG_KIND`. An `app.job`
+names the entity or projection it reads its rows from with `extracts`.
+
+`frequency` is `hourly`, `daily`, `weekly` or `monthly`. `availableBy` is the UTC time each new
+file is in place by, and its form follows the frequency:
+
+| `frequency` | `availableBy` | Example |
+|---|---|---|
+| `hourly` | `:MM`, minutes past each hour | `:15` |
+| `daily` | `HH:MM` | `03:00` |
+| `weekly` | `Ddd HH:MM`, the day one of `Mon` to `Sun` | `Mon 06:00` |
+| `monthly` | `D HH:MM`, the day of the month from 1 to 28 | `1 06:00` |
+
+**The file conventions of `binding.file`.** No standard covers them, so they are pinned here:
+
+- `transport`: `sftp` or `objectStore`. The provider always hosts the files, in the object store
+  that carries the API; the transport is how the other party reaches them. `path` is the folder.
+- `fileName` may hold two placeholders. `{date}` is the UTC date on which the run that writes
+  the file started, `YYYY-MM-DD` (`2026-12-03`). `{timestamp}` is the UTC time that run started,
+  to the second, `YYYYMMDDTHHMMSSZ` (`20261203T020000Z`). A run that writes a past day again uses
+  that day's date.
+- `format`: `csv`, `jsonLines` or `parquet`. A CSV file is RFC 4180: a comma between fields, CRLF
+  after every line, UTF-8 with no byte order mark, and a first line of field names. A field is
+  quoted only when it holds a comma, a quote, CR or LF, and a quote inside it is doubled. Null is
+  an empty field, a date is `YYYY-MM-DD`, a timestamp is UTC ending in `Z`, a decimal is plain
+  digits with no exponent, a currency amount is in minor units, a boolean is `true` or `false`,
+  and a double is the shortest text that reads back to the same value, with no exponent.
+  `jsonLines` is one JSON object per line, UTF-8, LF after each.
+- `compression`: `none` (the default) or `gzip`.
+- `completion`: how a reader knows a file is whole. `rename`: it appears under its final name
+  only once complete. `marker`: an empty object named the file's name plus `.done` is put beside
+  it afterwards. `none` (the default): nothing.
+- `encryption`: `none` (the default) or `pgp`.
+
+A fixed-width format is not offered: nothing can yet state a column's width, padding or
+alignment.
+
 ## Lifecycles
 
 A `transition.action` is a child of a `field.enum` on an `object.entity`. An enum field with at
@@ -185,7 +237,7 @@ setting `rules.permissions.names` makes `verify` warn about derived names, or fa
 | Rule | Code | When |
 |---|---|---|
 | L1 | `ERR_TRANSITION_NOT_ON_ENTITY` | A transition on a field that is not a field of an `object.entity`: a document-root field, or a field of a value, projection or report. |
-| L2 | `ERR_TRANSITION_NOT_ON_ENTITY` | A concrete entity has a lifecycle and a source, but no writable one. An entity with no source is not refused: its lifecycle is inert. |
+| L2 | `ERR_TRANSITION_NOT_ON_ENTITY` | A concrete entity has a lifecycle and a source, but no writable one. An entity with no relational source (none, or only `source.document` / `source.search`) is not refused: its lifecycle is inert. |
 | L3 | `ERR_LIFECYCLE_NO_INITIAL` | An enum field with transitions has no `default`. |
 | L4 | `ERR_TRANSITION_UNKNOWN_STATE` | A `from` or `to` value is not one of the enum's `values`. |
 | L5, O0 | `ERR_TRANSITION_NAME_COLLISION` | A transition or an operation is named `create`, `get`, `list`, `update` or `delete`, in any case. |
@@ -205,6 +257,8 @@ setting `rules.permissions.names` makes `verify` warn about derived names, or fa
 | P3 | `ERR_TRANSITION_NAME_COLLISION` | Two permission points ask about one permission name and at least one name is derived: an operation named `Order.open`, or one declaring `permission: p.Order.open`, beside the `open` transition of `Order` in `p`. Names are compared exactly as the policy receives them: `::` and `.` are different things in the metadata, so an `open` operation in package `p::Order` (`p::Order.open`) does not collide with that transition (`p.Order.open`). Two declared `permission` values may be equal. |
 | B1 | `ERR_BINDING_PATH_MISMATCH` | A `binding.rest` `path` has the wrong placeholders. |
 | B2 | `ERR_BINDING_PATH_MISMATCH` | Two declared bindings of one API have the same method (declared or derived) and the same path, ignoring placeholder names. |
+| D1 | `ERR_BAD_ATTR_VALUE` | An `operation.export` `availableBy` does not have the form its `frequency` gives. |
+| D2 | `ERR_BAD_ATTR_VALUE` | A `binding.file` `fileName` holds a placeholder other than `{date}` or `{timestamp}`, or an unmatched brace. |
 
 Names are compared without case (L5 and O0, L6, O6) because each one becomes a command, a permission
 constant and a file, and those collide on a case-folding target. P3 compares permission names

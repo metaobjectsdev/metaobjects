@@ -15,7 +15,8 @@
 // Rules:
 //   L1 ERR_TRANSITION_NOT_ON_ENTITY   a transition under an enum field not declared on an object.entity
 //   L2 ERR_TRANSITION_NOT_ON_ENTITY   a concrete entity with a lifecycle and a source, none of them writable
-//                                      (on the entity). An entity with no source at all is inert (LifecycleIsLive).
+//                                      (on the entity). An entity with no relational source (none, or only
+//                                      source.document / source.search) is inert (LifecycleIsLive).
 //   L3 ERR_LIFECYCLE_NO_INITIAL       an enum field declaring transitions has no @default
 //   L4 ERR_TRANSITION_UNKNOWN_STATE   a @from or @to value is not one of the enum's @values
 //   L5 ERR_TRANSITION_NAME_COLLISION  a transition named create/get/list/update/delete, in any case
@@ -46,6 +47,13 @@
 //                                      (a keyed operation) or are not empty (an unkeyed one)
 //   B2 ERR_BINDING_PATH_MISMATCH      two binding.rest of one API declaring a @path have the same
 //                                      effective method and the same path once placeholder names are ignored
+//
+// Operations of an api.eventing or api.batch (event, export, import) are not commands or queries:
+// only O1 applies to them, with two rules of their own:
+//   D1 ERR_BAD_ATTR_VALUE             an operation.export @availableBy does not have the form its
+//                                      @frequency gives (AVAILABLE_BY_PATTERNS)
+//   D2 ERR_BAD_ATTR_VALUE             a binding.file @fileName holds a placeholder other than {date} or
+//                                      {timestamp}, or an unclosed brace
 
 using System.Text.RegularExpressions;
 using MetaObjects.Core.Transition;
@@ -228,8 +236,73 @@ public static partial class ValidationPasses
             !entity.Children().Any(c => c is MetaSource ms && ms.IsWritable()))
         {
             sink.Add(entity, ErrorCode.ERR_TRANSITION_NOT_ON_ENTITY,
-                $"object.entity \"{entity.Name}\" has a lifecycle (transitions on {RulesQuoteList(transitions.Select(t => t.Parent?.Name ?? "").Distinct(StringComparer.Ordinal))}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no source at all may carry a lifecycle: it is inert until a source is added.)");
+                $"object.entity \"{entity.Name}\" has a lifecycle (transitions on {RulesQuoteList(transitions.Select(t => t.Parent?.Name ?? "").Distinct(StringComparer.Ordinal))}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no relational source may carry a lifecycle: it is inert until a source.rdb is added.)");
         }
+    }
+
+    /// <summary>O1 — an operation's @inputRef and @outputRef shapes. False when one is wrong.</summary>
+    private static bool CheckShapes(MetaData op, RulesErrorSink sink)
+    {
+        if (op.Attr(OPERATION_ATTR_INPUT_REF) is string inputRef)
+        {
+            var input = Lifecycles.ResolveObjectOn(op, inputRef);
+            if (input is null || input.SubType != OBJECT_SUBTYPE_VALUE)
+            {
+                sink.Add(op, ErrorCode.ERR_OPERATION_SHAPE,
+                    $"operation.{op.SubType} \"{RulesLabel(op)}\" @inputRef \"{inputRef}\" {(input is null ? "names no object" : $"is an object.{input.SubType}")}; an operation's input is an object.value.");
+                return false;
+            }
+        }
+        if (op.Attr(OPERATION_ATTR_OUTPUT_REF) is string outputRef)
+        {
+            var output = Lifecycles.ResolveObjectOn(op, outputRef);
+            var legal = output is not null &&
+                (output.SubType == OBJECT_SUBTYPE_ENTITY || output.SubType == OBJECT_SUBTYPE_PROJECTION || output.SubType == OBJECT_SUBTYPE_VALUE);
+            if (!legal)
+            {
+                sink.Add(op, ErrorCode.ERR_OPERATION_SHAPE,
+                    $"operation.{op.SubType} \"{RulesLabel(op)}\" @outputRef \"{outputRef}\" {(output is null ? "names no object" : $"is an object.{output.SubType}")}; an operation returns an object.entity, object.projection or object.value.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of an
+    /// export's @availableBy (D1) and the placeholders of each binding.file @fileName (D2).</summary>
+    private static void CheckDeliveryOperation(MetaData op, RulesErrorSink sink)
+    {
+        if (!CheckShapes(op, sink)) return;
+        if (op.Attr(OPERATION_ATTR_AVAILABLE_BY) is string availableBy && op.Attr(OPERATION_ATTR_FREQUENCY) is string frequency
+            && AVAILABLE_BY_PATTERNS.TryGetValue(frequency, out var pattern) && !pattern.IsMatch(availableBy))
+        {
+            sink.Add(op, ErrorCode.ERR_BAD_ATTR_VALUE,
+                $"operation.{op.SubType} \"{RulesLabel(op)}\" @availableBy \"{availableBy}\" is not a {frequency} time; a {frequency} file's @availableBy is written like \"{AVAILABLE_BY_EXAMPLES[frequency]}\" (UTC).");
+        }
+        // ADR-0039: own — a binding is checked on the operation that declares it.
+        foreach (var b in op.OwnChildren())
+        {
+            if (b.Type != TYPE_BINDING || b.SubType != BINDING_SUBTYPE_FILE) continue;
+            if (b.Attr(BINDING_ATTR_FILE_NAME) is not string fileName) continue;
+            if (FileNamePlaceholderProblem(fileName) is { } bad)
+            {
+                sink.Add(b, ErrorCode.ERR_BAD_ATTR_VALUE,
+                    $"binding.file on \"{RulesLabel(b)}\" @fileName \"{fileName}\" {bad}; the placeholders are {{{string.Join("} and {", FILE_NAME_PLACEHOLDERS)}}}.");
+            }
+        }
+    }
+
+    private static readonly Regex FileNameBraces = new(@"\{([^{}]*)\}", RegexOptions.CultureInvariant);
+
+    /// <summary>What is wrong with a @fileName's placeholders, or null when nothing is.</summary>
+    private static string? FileNamePlaceholderProblem(string fileName)
+    {
+        foreach (Match m in FileNameBraces.Matches(fileName))
+        {
+            if (!FILE_NAME_PLACEHOLDERS.Contains(m.Groups[1].Value, StringComparer.Ordinal))
+                return $"holds the placeholder {{{m.Groups[1].Value}}}";
+        }
+        return FileNameBraces.Replace(fileName, "").IndexOfAny(['{', '}']) >= 0 ? "has an unmatched brace" : null;
     }
 
     /// <summary>O0-O5, P1 and B1 for one operation.</summary>
@@ -258,28 +331,7 @@ public static partial class ValidationPasses
         }
 
         // O1 — shapes.
-        if (op.Attr(OPERATION_ATTR_INPUT_REF) is string inputRef)
-        {
-            var input = Lifecycles.ResolveObjectOn(op, inputRef);
-            if (input is null || input.SubType != OBJECT_SUBTYPE_VALUE)
-            {
-                sink.Add(op, ErrorCode.ERR_OPERATION_SHAPE,
-                    $"operation.{op.SubType} \"{RulesLabel(op)}\" @inputRef \"{inputRef}\" {(input is null ? "names no object" : $"is an object.{input.SubType}")}; an operation's input is an object.value.");
-                return;
-            }
-        }
-        if (op.Attr(OPERATION_ATTR_OUTPUT_REF) is string outputRef)
-        {
-            var output = Lifecycles.ResolveObjectOn(op, outputRef);
-            var legal = output is not null &&
-                (output.SubType == OBJECT_SUBTYPE_ENTITY || output.SubType == OBJECT_SUBTYPE_PROJECTION || output.SubType == OBJECT_SUBTYPE_VALUE);
-            if (!legal)
-            {
-                sink.Add(op, ErrorCode.ERR_OPERATION_SHAPE,
-                    $"operation.{op.SubType} \"{RulesLabel(op)}\" @outputRef \"{outputRef}\" {(output is null ? "names no object" : $"is an object.{output.SubType}")}; an operation returns an object.entity, object.projection or object.value.");
-                return;
-            }
-        }
+        if (!CheckShapes(op, sink)) return;
 
         // O2, O3 — the target.
         var derived = Lifecycles.DeriveOperationTarget(op)?.Entity;
@@ -358,6 +410,11 @@ public static partial class ValidationPasses
         {
             if (api.Type != TYPE_API) continue;
             var ops = api.Children().Where(c => c.Type == TYPE_OPERATION).ToList();
+            if (api.SubType != API_SUBTYPE_OPERATIONAL)
+            {
+                foreach (var op in ops) CheckDeliveryOperation(op, sink);
+                continue;
+            }
             foreach (var op in ops) CheckOperation(op, sink);
             foreach (var op in ops)
             {
@@ -419,7 +476,7 @@ public static partial class ValidationPasses
         }
         foreach (var api in root.Children())
         {
-            if (api.Type != TYPE_API) continue;
+            if (api.Type != TYPE_API || api.SubType != API_SUBTYPE_OPERATIONAL) continue;
             foreach (var op in api.Children().Where(c => c.Type == TYPE_OPERATION)) Register(op, api, op.Name);
         }
     }

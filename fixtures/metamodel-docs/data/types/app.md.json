@@ -81,6 +81,24 @@
       "hasAttrs": true,
       "attrs": [
         {
+          "name": "extracts",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object."
+        },
+        {
+          "name": "provides",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
           "name": "runsAs",
           "type": "string",
           "required": "no",
@@ -118,6 +136,15 @@
       "hasExample": false,
       "hasAttrs": true,
       "attrs": [
+        {
+          "name": "provides",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
         {
           "name": "public",
           "type": "boolean",

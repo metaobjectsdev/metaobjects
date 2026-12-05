@@ -468,25 +468,41 @@
       "hasDescription": true,
       "description": "Business rules (ADR-0066, experimental): the declared API surface (api / operation / binding) and lifecycle moves (transition on a field.enum).",
       "hasOwns": true,
-      "owns": "`api.base`, `api.operational`, `binding.base`, `binding.rest`, `operation.base`, `operation.command`, `operation.query`, `transition.action`, `transition.base`",
+      "owns": "`api.base`, `api.batch`, `api.eventing`, `api.operational`, `binding.base`, `binding.file`, `binding.messaging`, `binding.rest`, `operation.base`, `operation.command`, `operation.event`, `operation.export`, `operation.import`, `operation.query`, `transition.action`, `transition.base`",
       "hasUniversal": false,
       "hasContributes": true,
       "contributes": [
+        {
+          "typeSubType": "binding.file",
+          "attrs": "`@completion`, `@compression`, `@encryption`, `@fileName`, `@format`, `@path`, `@transport`"
+        },
+        {
+          "typeSubType": "binding.messaging",
+          "attrs": "`@protocol`"
+        },
         {
           "typeSubType": "binding.rest",
           "attrs": "`@method`, `@path`"
         },
         {
-          "typeSubType": "operation.base",
-          "attrs": "`@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`"
+          "typeSubType": "operation.command",
+          "attrs": "`@errors`, `@inputRef`, `@objectRef`, `@outputRef`, `@permission`, `@public`, `@transitions`"
         },
         {
-          "typeSubType": "operation.command",
-          "attrs": "`@errors`, `@transitions`"
+          "typeSubType": "operation.event",
+          "attrs": "`@key`, `@outputRef`"
+        },
+        {
+          "typeSubType": "operation.export",
+          "attrs": "`@availableBy`, `@frequency`, `@outputRef`"
+        },
+        {
+          "typeSubType": "operation.import",
+          "attrs": "`@frequency`, `@inputRef`"
         },
         {
           "typeSubType": "operation.query",
-          "attrs": "`@many`"
+          "attrs": "`@inputRef`, `@many`, `@objectRef`, `@outputRef`, `@permission`, `@public`"
         },
         {
           "typeSubType": "transition.action",
@@ -517,11 +533,11 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@schedule`"
+          "attrs": "`@extracts`, `@provides`, `@schedule`"
         },
         {
           "typeSubType": "app.service",
-          "attrs": "`@public`"
+          "attrs": "`@provides`, `@public`"
         },
         {
           "typeSubType": "build.image",
@@ -569,15 +585,19 @@
         },
         {
           "typeSubType": "resource.objectStore",
-          "attrs": "`@publicRead`"
+          "attrs": "`@carries`, `@publicRead`"
         },
         {
           "typeSubType": "resource.queue",
-          "attrs": "`@deadLetter`, `@ordered`"
+          "attrs": "`@carries`, `@deadLetter`, `@ordered`"
         },
         {
           "typeSubType": "resource.rdb",
           "attrs": "`@schemas`"
+        },
+        {
+          "typeSubType": "resource.stream",
+          "attrs": "`@carries`"
         },
         {
           "typeSubType": "role.base",

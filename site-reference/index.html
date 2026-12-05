@@ -66,6 +66,16 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/api.html#apibase">types/api.md#apibase</a></td>
 </tr>
 <tr>
+<td><code>api.batch</code></td>
+<td>A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that <code>provides</code> it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the <code>resource.objectStore</code> that <code>carries</code> it. Nothing is generated from it yet: every port&#39;s API generators skip it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/api.html#apibatch">types/api.md#apibatch</a></td>
+</tr>
+<tr>
+<td><code>api.eventing</code></td>
+<td>A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that <code>provides</code> it publishes; a role holding <code>grant.api</code> on it consumes. It travels on the <code>resource.stream</code> or <code>resource.queue</code> that <code>carries</code> it. Nothing is generated from it yet: every port&#39;s API generators skip it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/api.html#apieventing">types/api.md#apieventing</a></td>
+</tr>
+<tr>
 <td><code>api.operational</code></td>
 <td>A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (<code>v1</code>, <code>v2</code>) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package&#39;s operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/api.html#apioperational">types/api.md#apioperational</a></td>
@@ -149,6 +159,16 @@ children and the cardinality of that subtype. Documentation attributes
 <td><code>binding.base</code></td>
 <td>Registry anchor for protocol bindings (ADR-0030, ADR-0054): not authorable.</td>
 <td><a href="types/binding.html#bindingbase">types/binding.md#bindingbase</a></td>
+</tr>
+<tr>
+<td><code>binding.file</code></td>
+<td>How a file of an export or import is delivered: where it sits, what it is called, how it is written and how a reader knows it is whole. The provider always hosts the files, in the <code>resource.objectStore</code> that carries the API; <code>@transport</code> says how the other party reaches them. No standard covers these conventions, so they are pinned here. A child of an <code>operation.export</code> or <code>operation.import</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/binding.html#bindingfile">types/binding.md#bindingfile</a></td>
+</tr>
+<tr>
+<td><code>binding.messaging</code></td>
+<td>How an event travels: on the stream or queue that carries its API. Unpinned, any product may carry it. A protocol is a contract and a product is not, so the binding may pin the wire protocol and never a product. A child of an <code>operation.event</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/binding.html#bindingmessaging">types/binding.md#bindingmessaging</a></td>
 </tr>
 <tr>
 <td><code>binding.rest</code></td>
@@ -392,13 +412,28 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>operation.base</code></td>
-<td>Registry anchor for the attributes every operation shares (ADR-0054): not authorable.</td>
+<td>Registry anchor for operations (ADR-0054): not authorable. Each operation subtype declares its own attributes.</td>
 <td><a href="types/operation.html#operationbase">types/operation.md#operationbase</a></td>
 </tr>
 <tr>
 <td><code>operation.command</code></td>
 <td>A named operation that changes state. Takes an <code>object.value</code> (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. No shell is generated yet: this vocabulary is registered, loaded and checked, and nothing is generated from it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/operation.html#operationcommand">types/operation.md#operationcommand</a></td>
+</tr>
+<tr>
+<td><code>operation.event</code></td>
+<td>Something that happened, published by the provider: the payload is its <code>@outputRef</code>. A child of an <code>api.eventing</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/operation.html#operationevent">types/operation.md#operationevent</a></td>
+</tr>
+<tr>
+<td><code>operation.export</code></td>
+<td>A file the provider publishes on a schedule for consumers to collect: each row has the shape of its <code>@outputRef</code>, and the file appears this often (<code>@frequency</code>), by this time (<code>@availableBy</code>). That pair is the promise the consumer plans around; the cron line that keeps it belongs to the job that provides the API (<code>app.job @schedule</code>). A child of an <code>api.batch</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/operation.html#operationexport">types/operation.md#operationexport</a></td>
+</tr>
+<tr>
+<td><code>operation.import</code></td>
+<td>A file the provider accepts on a schedule from consumers: each row has the shape of its <code>@inputRef</code>, and a new file is expected this often (<code>@frequency</code>). The consumer delivers; the provider collects and reads. A child of an <code>api.batch</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/operation.html#operationimport">types/operation.md#operationimport</a></td>
 </tr>
 <tr>
 <td><code>operation.query</code></td>

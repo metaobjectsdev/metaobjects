@@ -75,6 +75,7 @@ Files and blobs addressed by key.
 
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
+| `@carries` | string[] | no |  |  | metaobjects-systems-core | The batch APIs whose files sit in this store, by name (`ManifestFeed`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.batch`, is ERR_REF_WRONG_KIND: an eventing API travels on a `resource.stream` or `resource.queue`. |
 | `@publicRead` | boolean | no |  |  | metaobjects-systems-core | Anyone may read the objects without a credential. Absent means every read needs a grant. |
 | `@residency` | string | no | `free` | `free`, `confined` | metaobjects-systems-core | Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit. |
 
@@ -94,6 +95,7 @@ A message queue: each message is handed to one consumer and gone once it is hand
 
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
+| `@carries` | string[] | no |  |  | metaobjects-systems-core | The eventing APIs whose events travel on this queue, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`. |
 | `@deadLetter` | boolean | no |  |  | metaobjects-systems-core | A message that keeps failing is set aside rather than dropped. How many attempts come first is a setting. |
 | `@ordered` | boolean | no |  |  | metaobjects-systems-core | Messages with the same key are delivered in the order they were sent. Absent means no order is promised. |
 | `@residency` | string | no | `free` | `free`, `confined` | metaobjects-systems-core | Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit. |
@@ -151,6 +153,7 @@ A retained, ordered log that many consumers read, each at its own position. A me
 
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
+| `@carries` | string[] | no |  |  | metaobjects-systems-core | The eventing APIs whose events travel on this stream, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`. |
 | `@residency` | string | no | `free` | `free`, `confined` | metaobjects-systems-core | Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit. |
 
 **Allowed children**

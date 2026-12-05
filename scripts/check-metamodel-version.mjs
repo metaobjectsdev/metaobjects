@@ -174,8 +174,13 @@ export function classify(base, cur) {
     const b = bT.get(k);
     if (!b) continue;
     diffProse(b, c, k, prose);
+    // An abstract anchor cannot be authored (ERR_ABSTRACT_SUBTYPE_AUTHORED), so no document
+    // ever set its attrs or gave it children. Its concrete subtypes list what they inherit
+    // from it as their own, and are diffed below, so a member moved from the anchor down to
+    // every subtype that uses it is no change to any document.
+    if (isAbstractAnchor(base, b) && isAbstractAnchor(cur, c)) continue;
     diffAttrs(b.attrs, c.attrs, k, breaking, additive, prose);
-    diffChildren(b.children, c.children, k, breaking, additive);
+    diffChildren(b.children, c.children, k, breaking, additive, base);
   }
 
   // ---- commonAttrs (registered on every node) ----
@@ -245,12 +250,44 @@ function diffAttrs(baseAttrs, curAttrs, where, breaking, additive, prose) {
   }
 }
 
-function diffChildren(baseKids, curKids, where, breaking, additive) {
+/**
+ * `<type>.base` is an abstract anchor when its type has another subtype: the loader refuses
+ * to let it be authored (parser-core `isAbstractAnchorFor`), so the same test applies here.
+ */
+function isAbstractAnchor(manifest, t) {
+  return t.subType === "base" && manifest.types.some((o) => o.type === t.type && o.subType !== "base");
+}
+
+/**
+ * A wildcard child rule (`operation.*`) narrowed to the subtypes that existed when it was
+ * written (`operation.command`, `operation.query`) admits every child it admitted before:
+ * the only change is that a subtype added later is not admitted, and no document holds one.
+ * Not breaking, provided every concrete subtype of the baseline keeps a rule of its own.
+ */
+function narrowedToBaseline(removed, curKids, baseManifest) {
+  if (removed.childSubType !== "*" || !baseManifest) return false;
+  const subs = baseManifest.types.filter((t) => t.type === removed.childType && !isAbstractAnchor(baseManifest, t));
+  if (subs.length === 0) return false;
+  return subs.every((t) =>
+    curKids.some(
+      (c) =>
+        c.childType === removed.childType &&
+        c.childSubType === t.subType &&
+        c.childName === removed.childName &&
+        (c.min ?? 0) <= (removed.min ?? 0) &&
+        (removed.max == null ? c.max == null : c.max == null || c.max >= removed.max),
+    ),
+  );
+}
+
+function diffChildren(baseKids, curKids, where, breaking, additive, baseManifest) {
   const b = byKey(baseKids, childKey);
   const c = byKey(curKids, childKey);
 
-  for (const k of b.keys()) {
-    if (!c.has(k)) breaking.push(`child rule removed: ${where} ← ${k}`);
+  for (const [k, bk] of b) {
+    if (!c.has(k) && !narrowedToBaseline(bk, curKids ?? [], baseManifest)) {
+      breaking.push(`child rule removed: ${where} ← ${k}`);
+    }
   }
   for (const [k, ck] of c) {
     if (!b.has(k)) {

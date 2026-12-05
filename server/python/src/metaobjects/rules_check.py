@@ -57,6 +57,7 @@ from metaobjects.meta.meta_data import MetaData
 from metaobjects.naming_refs import effective_package_of, top_level_node_of
 from metaobjects.requirement_check import SEVERITY_ERROR, SEVERITY_WARN, Diagnostic
 from metaobjects.rules_settings import RulesSettings
+from metaobjects.meta.core.api.api_constants import API_SUBTYPE_OPERATIONAL
 from metaobjects.shared.base_types import TYPE_API, TYPE_OBJECT, TYPE_OPERATION
 from metaobjects.shared.separators import PACKAGE_SEP
 
@@ -126,7 +127,7 @@ def _operations(root: MetaData) -> list[MetaData]:
     return [
         op
         for api in root.children()
-        if api.type == TYPE_API
+        if api.type == TYPE_API and api.sub_type == API_SUBTYPE_OPERATIONAL
         for op in api.children()
         if op.type == TYPE_OPERATION
     ]

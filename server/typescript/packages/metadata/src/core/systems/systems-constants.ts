@@ -97,12 +97,16 @@ export type GrantSubType = (typeof GRANT_SUBTYPES)[number];
 export const SYSTEM_ATTR_OWNER = "owner";
 /** `app @runsAs` — a `role.service`, by name. */
 export const APP_ATTR_RUNS_AS = "runsAs";
+/** `app @provides` — the APIs the app provides (hosts), by name. */
+export const APP_ATTR_PROVIDES = "provides";
 /** `app.service @public`. */
 export const APP_ATTR_PUBLIC = "public";
 /** `app.client @shell`. */
 export const APP_ATTR_SHELL = "shell";
 /** `app.job @schedule` — a five-field cron expression in UTC. */
 export const APP_ATTR_SCHEDULE = "schedule";
+/** `app.job @extracts` — the entity or projection the job reads its rows from, by name. */
+export const APP_ATTR_EXTRACTS = "extracts";
 /** `build.image @repository`. */
 export const BUILD_ATTR_REPOSITORY = "repository";
 /** `resource @residency` — `free` (default) or `confined`. */
@@ -121,6 +125,9 @@ export const RESOURCE_ATTR_PUBLIC_READ = "publicRead";
 export const RESOURCE_ATTR_ORDERED = "ordered";
 /** `resource.queue @deadLetter`. */
 export const RESOURCE_ATTR_DEAD_LETTER = "deadLetter";
+/** `resource.stream|queue|objectStore @carries` — the APIs that travel on the resource, by name
+ *  (an eventing API on a stream or queue, a batch API on an object store). */
+export const RESOURCE_ATTR_CARRIES = "carries";
 /** `role @memberOf` — `role.group` nodes, by name. */
 export const ROLE_ATTR_MEMBER_OF = "memberOf";
 /** `role @credential` — the name of an adopted key, never a value. */

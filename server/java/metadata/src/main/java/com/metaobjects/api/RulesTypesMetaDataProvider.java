@@ -35,6 +35,7 @@ public class RulesTypesMetaDataProvider implements MetaDataTypeProvider {
         OperationalApi.registerTypes(registry);
         CommandOperation.registerTypes(registry);
         RestBinding.registerTypes(registry);
+        DeliveryTypes.registerTypes(registry);
         ActionTransition.registerTypes(registry);
         // The child rules that admit these types on types core owns (an api under
         // metadata.root, a transition under field.enum) ride in api.json / transition.json

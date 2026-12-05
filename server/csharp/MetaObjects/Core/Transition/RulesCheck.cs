@@ -89,7 +89,7 @@ public static class RulesCheck
         root.Children().Where(c => c.Type == TYPE_OBJECT && c.SubType == OBJECT_SUBTYPE_ENTITY).ToList();
 
     private static List<MetaData> Operations(MetaData root) =>
-        root.Children().Where(c => c.Type == TYPE_API)
+        root.Children().Where(c => c.Type == TYPE_API && c.SubType == API_SUBTYPE_OPERATIONAL)
             .SelectMany(api => api.Children().Where(c => c.Type == TYPE_OPERATION)).ToList();
 
     /// <summary>Every lifecycle of the model, once per declaring field, in model order.</summary>

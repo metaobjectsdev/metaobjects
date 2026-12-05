@@ -267,6 +267,60 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+// Abstract anchors and narrowed wildcards (1.4.0: operation.base's members moved down to
+// command and query, and api.operational's `operation.*` narrowed to the two that existed)
+// ---------------------------------------------------------------------------
+
+const shared = [attr("inputRef")];
+const op = (attrs, kids = []) => [
+  type("operation", "base", { attrs, children: kids }),
+  type("operation", "command", { attrs: shared, children: [child("binding")] }),
+];
+check(
+  "an attr or child rule moved off an abstract anchor its subtypes still list is NOT breaking",
+  manifest({ types: op(shared, [child("binding")]) }),
+  manifest({ types: op([]) }),
+  {},
+);
+check(
+  "a lone `base` is no anchor: removing its attr is still BREAKING",
+  manifest({ types: [type("thing", "base", { attrs: [attr("a")] })] }),
+  manifest({ types: [type("thing", "base")] }),
+  { breaking: 1 },
+);
+check(
+  "an attr a concrete subtype loses is still BREAKING, whatever the anchor did",
+  manifest({ types: op(shared) }),
+  manifest({ types: [type("operation", "base"), type("operation", "command")] }),
+  { breaking: 2 }, // its attr and its child rule
+);
+
+const ops = [type("operation", "base"), type("operation", "command"), type("operation", "query")];
+const holder = (kids, extra = []) =>
+  manifest({ types: [type("api", "operational", { children: kids }), ...ops, ...extra] });
+check(
+  "a wildcard narrowed to every concrete subtype of the baseline is NOT breaking",
+  holder([child("operation")]),
+  holder(
+    [child("operation", { childSubType: "command" }), child("operation", { childSubType: "query" })],
+    [type("operation", "event")],
+  ),
+  { additive: 3 },
+);
+check(
+  "a wildcard narrowed to SOME of the baseline's subtypes is BREAKING",
+  holder([child("operation")]),
+  holder([child("operation", { childSubType: "command" })]),
+  { breaking: 1, additive: 1 },
+);
+check(
+  "a wildcard narrowed to a rule that now requires the child is BREAKING",
+  holder([child("operation")]),
+  holder([child("operation", { childSubType: "command", min: 1 }), child("operation", { childSubType: "query" })]),
+  { breaking: 2, additive: 1 },
+);
+
+// ---------------------------------------------------------------------------
 // Required bump + satisfaction
 // ---------------------------------------------------------------------------
 

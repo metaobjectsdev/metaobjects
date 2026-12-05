@@ -42,7 +42,7 @@ const SCRATCH = mkdtempSync(join(tmpdir(), "rules-inert-"));
 const MODEL_FILE = join(SCRATCH, "model", "meta.purchasing.json");
 const PROJECT = join(SCRATCH, "project");
 
-async function load(variant: "with" | "without"): Promise<MetaRoot> {
+async function load(variant: "with" | "without" | "with-delivery"): Promise<MetaRoot> {
   mkdirSync(join(SCRATCH, "model"), { recursive: true });
   copyFileSync(join(MODELS, variant, "meta.purchasing.json"), MODEL_FILE);
   const file = MODEL_FILE;
@@ -129,10 +129,12 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
 
 let withRules: MetaRoot;
 let withoutRules: MetaRoot;
+let withDelivery: MetaRoot;
 
 beforeAll(async () => {
   withRules = await load("with");
   withoutRules = await load("without");
+  withDelivery = await load("with-delivery");
 });
 
 afterAll(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -276,5 +278,34 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
     const views = (m: MetaRoot) => buildProjectionViews(m, { dialect: "postgres" });
     expect(buildExpectedSchema(withRules, { dialect: "postgres", views: views(withRules) }))
       .toEqual(buildExpectedSchema(withoutRules, { dialect: "postgres", views: views(withoutRules) }));
+  });
+});
+
+// 1.4.0 — `api.eventing` and `api.batch`, with `operation.event` / `.export` / `.import` and
+// `binding.messaging` / `binding.file`, are registered and nothing is generated from them yet.
+// The `with-delivery` model is `with` plus one API of each kind, whose operations reference the
+// same value and projection the operational API does. Every generator but the model explorer
+// (which lists every node) must write exactly what it writes for `with`: the service generators
+// included, which read only `api.operational` and select the `binding.rest` by subtype.
+describe("api.eventing and api.batch are inert in every generator and in migrate", () => {
+  test("the with-delivery model really carries an eventing and a batch API", () => {
+    const kinds = withDelivery.children().filter((c) => c.type === TYPE_API).map((c) => c.subType).sort();
+    expect(kinds).toEqual(["batch", "eventing", "operational"]);
+  });
+
+  const catalog = composeCatalog();
+  for (const [name, entry] of Object.entries(catalog)) {
+    if (name === DOCS_SITE) continue;
+    test(`generator "${name}" emits the same files, byte for byte`, async () => {
+      const expected = await emit(withRules, [entry.factory()]);
+      const actual = await emit(withDelivery, [entry.factory()]);
+      expect(actual).toEqual(expected);
+    });
+  }
+
+  test("migrate's expected schema is the same", () => {
+    const views = (m: MetaRoot) => buildProjectionViews(m, { dialect: "postgres" });
+    expect(buildExpectedSchema(withDelivery, { dialect: "postgres", views: views(withDelivery) }))
+      .toEqual(buildExpectedSchema(withRules, { dialect: "postgres", views: views(withRules) }));
   });
 });

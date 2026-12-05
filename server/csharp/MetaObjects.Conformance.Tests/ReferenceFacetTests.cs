@@ -284,6 +284,9 @@ public sealed class ReferenceFacetTests
         "app.base @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
         "app.client @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
         "app.job @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
+        "app.job @extracts object/entity|projection False ",
+        "app.job @provides api False ",
+        "app.service @provides api False ",
         "app.service @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
         "grant.api @api api False ",
         "grant.rdb @resource resource/rdb False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
@@ -299,6 +302,9 @@ public sealed class ReferenceFacetTests
         "role.token @heldBy organization|system False ",
         "role.token @memberOf role/group False ",
         "role.user @memberOf role/group False ",
+        "resource.objectStore @carries api/batch False ",
+        "resource.queue @carries api/eventing False ",
+        "resource.stream @carries api/eventing False ",
         "source.document @resource resource/document False ",
         "source.rdb @resource resource/rdb False ",
         "source.search @resource resource/search False ",
@@ -327,7 +333,7 @@ public sealed class ReferenceFacetTests
             foreach (var a in registry.AttrsOf(id.Type, id.SubType))
             {
                 if (a.Ref is not { } f) continue;
-                if (id.Type is "app" or "role" or "system" or "grant" or "source")
+                if (id.Type is "app" or "role" or "system" or "grant" or "source" or "resource")
                 {
                     // The systems vocabulary: the grants and @runsAs stay inside their system,
                     // each with its own wrong-system code; the other references do not.

@@ -256,7 +256,7 @@ final class RulesValidation {
             sink.add(entity, ErrorCode.ERR_TRANSITION_NOT_ON_ENTITY,
                 "object.entity \"" + entity.getShortName() + "\" has a lifecycle (transitions on " + quoteList(fields)
                     + ") and a source, but no writable one; a transition is a guarded update of a stored row. "
-                    + "(An entity with no source at all may carry a lifecycle: it is inert until a source is added.)");
+                    + "(An entity with no relational source may carry a lifecycle: it is inert until a source.rdb is added.)");
         }
     }
 
@@ -311,28 +311,7 @@ final class RulesValidation {
             }
         }
 
-        // O1 — shapes.
-        String inputRef = Lifecycles.stringValue(op, ApiConstants.ATTR_INPUT_REF);
-        if (inputRef != null) {
-            MetaData input = Lifecycles.resolveObjectOn(op, inputRef);
-            if (input == null || !MetaObject.SUBTYPE_VALUE.equals(input.getSubType())) {
-                sink.add(op, ErrorCode.ERR_OPERATION_SHAPE,
-                    head + " @inputRef \"" + inputRef + "\" " + objectKind(input) + "; an operation's input is an object.value.");
-                return;
-            }
-        }
-        String outputRef = Lifecycles.stringValue(op, ApiConstants.ATTR_OUTPUT_REF);
-        if (outputRef != null) {
-            MetaData output = Lifecycles.resolveObjectOn(op, outputRef);
-            boolean legal = output != null && Arrays.asList(MetaObject.SUBTYPE_ENTITY, MetaObject.SUBTYPE_PROJECTION,
-                MetaObject.SUBTYPE_VALUE).contains(output.getSubType());
-            if (!legal) {
-                sink.add(op, ErrorCode.ERR_OPERATION_SHAPE,
-                    head + " @outputRef \"" + outputRef + "\" " + objectKind(output)
-                        + "; an operation returns an object.entity, object.projection or object.value.");
-                return;
-            }
-        }
+        if (!checkShapes(op, sink)) return;
 
         // O2, O3 — the target.
         Lifecycles.DerivedTarget derivedTarget = Lifecycles.deriveOperationTarget(op);
@@ -401,6 +380,74 @@ final class RulesValidation {
         }
     }
 
+    /** O1 — an operation's {@code @inputRef} and {@code @outputRef} shapes. False when one is wrong. */
+    private static boolean checkShapes(MetaData op, Sink sink) {
+        String head = "operation." + op.getSubType() + " \"" + label(op) + "\"";
+        String inputRef = Lifecycles.stringValue(op, ApiConstants.ATTR_INPUT_REF);
+        if (inputRef != null) {
+            MetaData input = Lifecycles.resolveObjectOn(op, inputRef);
+            if (input == null || !MetaObject.SUBTYPE_VALUE.equals(input.getSubType())) {
+                sink.add(op, ErrorCode.ERR_OPERATION_SHAPE,
+                    head + " @inputRef \"" + inputRef + "\" " + objectKind(input) + "; an operation's input is an object.value.");
+                return false;
+            }
+        }
+        String outputRef = Lifecycles.stringValue(op, ApiConstants.ATTR_OUTPUT_REF);
+        if (outputRef != null) {
+            MetaData output = Lifecycles.resolveObjectOn(op, outputRef);
+            boolean legal = output != null && Arrays.asList(MetaObject.SUBTYPE_ENTITY, MetaObject.SUBTYPE_PROJECTION,
+                MetaObject.SUBTYPE_VALUE).contains(output.getSubType());
+            if (!legal) {
+                sink.add(op, ErrorCode.ERR_OPERATION_SHAPE,
+                    head + " @outputRef \"" + outputRef + "\" " + objectKind(output)
+                        + "; an operation returns an object.entity, object.projection or object.value.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of an
+     * export's {@code @availableBy} (D1) and the placeholders of each binding.file {@code @fileName} (D2).
+     */
+    private static void checkDeliveryOperation(MetaData op, Sink sink) {
+        if (!checkShapes(op, sink)) return;
+        String frequency = Lifecycles.stringValue(op, ApiConstants.ATTR_FREQUENCY);
+        String availableBy = Lifecycles.stringValue(op, ApiConstants.ATTR_AVAILABLE_BY);
+        if (availableBy != null && frequency != null && ApiConstants.FREQUENCIES.contains(frequency)
+                && !ApiConstants.AVAILABLE_BY_PATTERNS.get(frequency).matcher(availableBy).matches()) {
+            sink.add(op, ErrorCode.ERR_BAD_ATTR_VALUE,
+                "operation." + op.getSubType() + " \"" + label(op) + "\" @availableBy \"" + availableBy + "\" is not a "
+                    + frequency + " time; a " + frequency + " file's @availableBy is written like \""
+                    + ApiConstants.AVAILABLE_BY_EXAMPLES.get(frequency) + "\" (UTC).");
+        }
+        // ADR-0039: own — a binding is checked on the operation that declares it.
+        for (MetaData b : op.getChildren(MetaData.class, false)) {
+            if (!ApiConstants.TYPE_BINDING.equals(b.getType()) || !ApiConstants.BINDING_SUBTYPE_FILE.equals(b.getSubType())) continue;
+            String fileName = Lifecycles.stringValue(b, ApiConstants.ATTR_FILE_NAME);
+            if (fileName == null) continue;
+            String bad = fileNamePlaceholderProblem(fileName);
+            if (bad != null) {
+                sink.add(b, ErrorCode.ERR_BAD_ATTR_VALUE,
+                    "binding.file on \"" + label(b) + "\" @fileName \"" + fileName + "\" " + bad
+                        + "; the placeholders are {" + String.join("} and {", ApiConstants.FILE_NAME_PLACEHOLDERS) + "}.");
+            }
+        }
+    }
+
+    private static final Pattern FILE_NAME_PLACEHOLDER = Pattern.compile("\\{([^{}]*)\\}");
+
+    /** What is wrong with a {@code @fileName}'s placeholders, or null when nothing is. */
+    private static String fileNamePlaceholderProblem(String fileName) {
+        java.util.regex.Matcher m = FILE_NAME_PLACEHOLDER.matcher(fileName);
+        while (m.find()) {
+            if (!ApiConstants.FILE_NAME_PLACEHOLDERS.contains(m.group(1))) return "holds the placeholder {" + m.group(1) + "}";
+        }
+        String rest = FILE_NAME_PLACEHOLDER.matcher(fileName).replaceAll("");
+        return rest.indexOf('{') >= 0 || rest.indexOf('}') >= 0 ? "has an unmatched brace" : null;
+    }
+
     /** ADR-0066 — the rules pass. Runs after reference-bearing validation. */
     static List<MetaDataException> validate(MetaRoot root) {
         Sink sink = new Sink();
@@ -415,6 +462,10 @@ final class RulesValidation {
             List<MetaData> ops = new ArrayList<>();
             for (MetaData op : api.getChildren(MetaData.class, true)) {
                 if (ApiConstants.TYPE_OPERATION.equals(op.getType())) ops.add(op);
+            }
+            if (!ApiConstants.API_SUBTYPE_OPERATIONAL.equals(api.getSubType())) {
+                for (MetaData op : ops) checkDeliveryOperation(op, sink);
+                continue;
             }
             for (MetaData op : ops) checkOperation(op, sink);
             for (MetaData op : ops) {
@@ -455,7 +506,7 @@ final class RulesValidation {
             }
         }
         for (MetaData api : root.getChildren(MetaData.class, true)) {
-            if (!ApiConstants.TYPE_API.equals(api.getType())) continue;
+            if (!ApiConstants.TYPE_API.equals(api.getType()) || !ApiConstants.API_SUBTYPE_OPERATIONAL.equals(api.getSubType())) continue;
             for (MetaData op : api.getChildren(MetaData.class, true)) {
                 if (ApiConstants.TYPE_OPERATION.equals(op.getType())) {
                     registerPermissionPoint(op, api, op.getShortName(), byName, sink);

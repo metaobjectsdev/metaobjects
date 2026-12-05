@@ -64,6 +64,7 @@ const ATTR_FORM_EXCLUDE: &str = "formExclude";
 const ATTR_METHOD: &str = "method";
 const ATTR_PATH: &str = "path";
 const TYPE_BINDING: &str = "binding";
+const SUBTYPE_REST: &str = "rest";
 const ORDER_DESC: &str = "desc";
 
 /// The `axum` the transport crates are written for.
@@ -345,7 +346,9 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
                 .children(o.names.node)
                 .iter()
                 .copied()
-                .find(|&c| tree.node(c).type_name == TYPE_BINDING);
+                .find(|&c| {
+                    tree.node(c).type_name == TYPE_BINDING && tree.node(c).sub_type == SUBTYPE_REST
+                });
             let declared =
                 |attr| binding.and_then(|b| tree.attr(b, attr)?.as_str().map(str::to_string));
             let method = declared(ATTR_METHOD).map_or_else(

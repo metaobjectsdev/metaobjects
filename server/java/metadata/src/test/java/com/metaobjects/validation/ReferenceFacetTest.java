@@ -323,13 +323,15 @@ public class ReferenceFacetTest {
         "relationship.base @objectRef object false ERR_INVALID_RELATIONSHIP",
         "relationship.composition @objectRef object false ERR_INVALID_RELATIONSHIP");
 
-    /** The systems vocabulary's four references (ADR-0070), each written on every subtype that
+    /** The systems vocabulary's references (ADR-0070), each written on every subtype that
      *  inherits it. They name a target subtype or a system boundary, which core's four do not. */
     private static final List<String> SYSTEMS_FACETS = List.of(
-        "app.base @runsAs", "app.client @runsAs", "app.job @runsAs", "app.service @runsAs",
+        "app.base @runsAs", "app.client @runsAs", "app.job @extracts", "app.job @provides", "app.job @runsAs",
+        "app.service @provides", "app.service @runsAs",
         "grant.api @api", "grant.document @resource", "grant.keyValue @resource",
         "grant.objectStore @resource", "grant.queue @resource", "grant.rdb @resource",
         "grant.search @resource", "grant.stream @resource",
+        "resource.objectStore @carries", "resource.queue @carries", "resource.stream @carries",
         "role.base @memberOf", "role.group @memberOf", "role.service @memberOf",
         "role.token @heldBy", "role.token @memberOf", "role.user @memberOf",
         "source.document @resource", "source.rdb @resource", "source.search @resource",

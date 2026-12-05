@@ -10,6 +10,47 @@
     },
     {
       "type": "api",
+      "subType": "batch",
+      "description": "A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that `provides` it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the `resource.objectStore` that `carries` it. Nothing is generated from it yet: every port's API generators skip it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "Children are `operation.export` and `operation.import`. Lives at the document root. Declares no fields, sources or identities: row shapes are referenced, never defined, by the surface. None of api.operational's operation rules apply: an export or import is not a command or a query, has no target entity, and derives no permission name.",
+      "whenToUse": "A dataset changes hands as a file at an agreed time: a nightly manifest a partner collects, a batch of orders a retailer drops off.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "operation",
+          "childSubType": "export",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "operation",
+          "childSubType": "import",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "api",
+      "subType": "eventing",
+      "description": "A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that `provides` it publishes; a role holding `grant.api` on it consumes. It travels on the `resource.stream` or `resource.queue` that `carries` it. Nothing is generated from it yet: every port's API generators skip it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "Children are `operation.event`. Lives at the document root. Declares no fields, sources or identities: payloads are referenced, never defined, by the surface. None of api.operational's operation rules apply: an event is not a command or a query, has no target entity, and derives no permission name.",
+      "whenToUse": "Other apps, or another organization, must learn that something happened (a shipment was placed, a payment settled) without asking for it.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "operation",
+          "childSubType": "event",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "api",
       "subType": "operational",
       "description": "A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (`v1`, `v2`) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package's operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "rules": "Children are `operation.command` and `operation.query`. Lives at the document root. Declares no fields, sources or identities: shapes are referenced, never defined, by the surface. Operation names are compared without case, are unique across every API of one package, except one operation declared identically in two APIs, such as a versioned API beside its successor (one operation declared twice in one API merges), and may not be create, get, list, update or delete in any case (ERR_TRANSITION_NAME_COLLISION). Two declared bindings of one API may not share a method and path (ERR_BINDING_PATH_MISMATCH).",
@@ -18,7 +59,14 @@
       "children": [
         {
           "childType": "operation",
-          "childSubType": "*",
+          "childSubType": "command",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "operation",
+          "childSubType": "query",
           "childName": "*",
           "min": 0,
           "max": null
@@ -102,6 +150,30 @@
       "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
       "attrs": [
         {
+          "name": "extracts",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "entity",
+              "projection"
+            ]
+          },
+          "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object."
+        },
+        {
+          "name": "provides",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api"
+          },
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
           "name": "runsAs",
           "valueType": "string",
           "isArray": false,
@@ -140,6 +212,16 @@
       "description": "A long-running process that answers requests: a web server, an API, a socket server.",
       "whenToUse": "Anything that listens on a port and stays up.",
       "attrs": [
+        {
+          "name": "provides",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api"
+          },
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
         {
           "name": "public",
           "valueType": "boolean",
@@ -255,6 +337,108 @@
       "subType": "base",
       "description": "Registry anchor for protocol bindings (ADR-0030, ADR-0054): not authorable.",
       "attrs": [],
+      "children": []
+    },
+    {
+      "type": "binding",
+      "subType": "file",
+      "description": "How a file of an export or import is delivered: where it sits, what it is called, how it is written and how a reader knows it is whole. The provider always hosts the files, in the `resource.objectStore` that carries the API; `@transport` says how the other party reaches them. No standard covers these conventions, so they are pinned here. A child of an `operation.export` or `operation.import`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Every export and import whose file conventions two parties must agree on.",
+      "attrs": [
+        {
+          "name": "completion",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "rename",
+            "marker",
+            "none"
+          ],
+          "description": "How a reader knows a file is whole. rename: the file appears under its final name only once it is complete. marker: once the file is complete, an empty object named the file's name plus `.done` (`manifest-2026-12-03.csv.done`) is put beside it. none (the default): the reader is told nothing."
+        },
+        {
+          "name": "compression",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "none",
+            "gzip"
+          ],
+          "description": "none (the default): the file is written as it is. gzip: the file is gzip-compressed, and @fileName is the name it has on disk."
+        },
+        {
+          "name": "encryption",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "none",
+            "pgp"
+          ],
+          "description": "none (the default): the file is not encrypted beyond its transport. pgp: the file is encrypted with OpenPGP to the reader's public key."
+        },
+        {
+          "name": "fileName",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The name of each file, with optional placeholders (`manifest-{date}.csv`). `{date}` is the UTC date on which the run that writes the file started, as `YYYY-MM-DD` (`2026-12-03`). `{timestamp}` is the UTC time at which that run started, to the second, as `YYYYMMDDTHHMMSSZ` (`20261203T020000Z`). A run that writes a past day again uses that day's date. Any other placeholder, or an unclosed brace, is ERR_BAD_ATTR_VALUE."
+        },
+        {
+          "name": "format",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "csv",
+            "jsonLines",
+            "parquet"
+          ],
+          "description": "How the rows are written. csv: RFC 4180 with a comma between fields and CRLF after every line, in UTF-8 with no byte order mark. The first line is the field names. A field is quoted only when it holds a comma, a quote, CR or LF, and a quote inside it is doubled. Null is an empty field. A date is `YYYY-MM-DD`, a timestamp is in UTC and ends in `Z`, a decimal is plain digits with no exponent, a currency amount is in minor units, a boolean is `true` or `false`, and a double is the shortest text that reads back to the same value, with no exponent. jsonLines: one JSON object per line, UTF-8, LF after each. parquet: Apache Parquet."
+        },
+        {
+          "name": "path",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The folder, within the object store, that holds the files (`manifests/`). Absent: the top of the store."
+        },
+        {
+          "name": "transport",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "sftp",
+            "objectStore"
+          ],
+          "description": "How the other party reaches the files. sftp: over an SFTP server whose storage is the object store, with an account whose home is @path. objectStore: directly, through the interface of whatever product supplies the store (on Amazon, S3). Never a product."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "binding",
+      "subType": "messaging",
+      "description": "How an event travels: on the stream or queue that carries its API. Unpinned, any product may carry it. A protocol is a contract and a product is not, so the binding may pin the wire protocol and never a product. A child of an `operation.event`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Pin the protocol when another organization connects to the stream and must know what it speaks. Otherwise leave it out.",
+      "attrs": [
+        {
+          "name": "protocol",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "kafka",
+            "amqp",
+            "mqtt",
+            "sqs"
+          ],
+          "description": "The wire protocol the consumers speak. Absent: whatever protocol the product that carries the API speaks."
+        }
+      ],
       "children": []
     },
     {
@@ -4553,53 +4737,9 @@
     {
       "type": "operation",
       "subType": "base",
-      "description": "Registry anchor for the attributes every operation shares (ADR-0054): not authorable.",
-      "attrs": [
-        {
-          "name": "inputRef",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The `object.value` this operation takes as its input (ADR-0030). Absent on an operation whose only parameter is the target's borrowed key. Anything other than an `object.value` is ERR_OPERATION_SHAPE."
-        },
-        {
-          "name": "objectRef",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The entity this operation acts on, declared only when it cannot be derived. It is derived from the input value when its fields `extend` every primary key field of exactly one entity, each once, else from the output's base entity; an input that borrows part of a key, one key field twice, or the keys of two entities derives nothing, so declare it. Declared and derivable, the two must agree (ERR_OPERATION_TARGET_MISMATCH). It must name an `object.entity` (ERR_OPERATION_TARGET_UNRESOLVED)."
-        },
-        {
-          "name": "outputRef",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The object this operation returns: an `object.projection`, `object.entity` or `object.value`. Which projection a query returns is the author's choice among several over one entity, so it cannot be computed. Anything else is ERR_OPERATION_SHAPE."
-        },
-        {
-          "name": "permission",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
-        },
-        {
-          "name": "public",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
-        }
-      ],
-      "children": [
-        {
-          "childType": "binding",
-          "childSubType": "*",
-          "childName": "*",
-          "min": 0,
-          "max": null
-        }
-      ]
+      "description": "Registry anchor for operations (ADR-0054): not authorable. Each operation subtype declares its own attributes.",
+      "attrs": [],
+      "children": []
     },
     {
       "type": "operation",
@@ -4660,7 +4800,119 @@
       "children": [
         {
           "childType": "binding",
-          "childSubType": "*",
+          "childSubType": "rest",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "event",
+      "description": "Something that happened, published by the provider: the payload is its `@outputRef`. A child of an `api.eventing`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Each distinct fact a consumer may react to: placed, delivered, cancelled.",
+      "attrs": [
+        {
+          "name": "key",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The field of the payload whose events must stay in order: two events with the same value of it are read in the order they were published. Absent: no order is promised."
+        },
+        {
+          "name": "outputRef",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The payload the provider emits: an `object.value`, `object.projection` or `object.entity`. Anything else is ERR_OPERATION_SHAPE."
+        }
+      ],
+      "children": [
+        {
+          "childType": "binding",
+          "childSubType": "messaging",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "export",
+      "description": "A file the provider publishes on a schedule for consumers to collect: each row has the shape of its `@outputRef`, and the file appears this often (`@frequency`), by this time (`@availableBy`). That pair is the promise the consumer plans around; the cron line that keeps it belongs to the job that provides the API (`app.job @schedule`). A child of an `api.batch`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A partner collects a dataset from you at an agreed time: a nightly manifest, a weekly settlement.",
+      "attrs": [
+        {
+          "name": "availableBy",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The time, in UTC, by which each new file is in place. Its form follows @frequency: hourly `:MM` (minutes past each hour, `:15`); daily `HH:MM` (`03:00`); weekly a day and a time, `Ddd HH:MM` with the day one of Mon, Tue, Wed, Thu, Fri, Sat or Sun (`Mon 06:00`); monthly a day of the month from 1 to 28 and a time, `D HH:MM` (`1 06:00`), because every month has those days. Hours run 00 to 23 and minutes 00 to 59, each two digits. Any other form, or one that does not match @frequency, is ERR_BAD_ATTR_VALUE. Absent: no time is promised."
+        },
+        {
+          "name": "frequency",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "description": "How often a new file appears: hourly, daily, weekly or monthly."
+        },
+        {
+          "name": "outputRef",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The shape of one row of the file the provider publishes: an `object.value`, `object.projection` or `object.entity`. Anything else is ERR_OPERATION_SHAPE."
+        }
+      ],
+      "children": [
+        {
+          "childType": "binding",
+          "childSubType": "file",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "import",
+      "description": "A file the provider accepts on a schedule from consumers: each row has the shape of its `@inputRef`, and a new file is expected this often (`@frequency`). The consumer delivers; the provider collects and reads. A child of an `api.batch`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A partner delivers a dataset to you: scanner logs every hour, a retailer's daily orders.",
+      "attrs": [
+        {
+          "name": "frequency",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "description": "How often a new file is expected: hourly, daily, weekly or monthly."
+        },
+        {
+          "name": "inputRef",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The shape of one row of the file the provider accepts: an `object.value`. Anything else is ERR_OPERATION_SHAPE."
+        }
+      ],
+      "children": [
+        {
+          "childType": "binding",
+          "childSubType": "file",
           "childName": "*",
           "min": 0,
           "max": null
@@ -4719,7 +4971,7 @@
       "children": [
         {
           "childType": "binding",
-          "childSubType": "*",
+          "childSubType": "rest",
           "childName": "*",
           "min": 0,
           "max": null
@@ -5520,6 +5772,19 @@
       "whenToUse": "Uploaded images, exports, static assets kept outside the app.",
       "attrs": [
         {
+          "name": "carries",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "batch"
+            ]
+          },
+          "description": "The batch APIs whose files sit in this store, by name (`ManifestFeed`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.batch`, is ERR_REF_WRONG_KIND: an eventing API travels on a `resource.stream` or `resource.queue`."
+        },
+        {
           "name": "publicRead",
           "valueType": "boolean",
           "isArray": false,
@@ -5546,6 +5811,19 @@
       "description": "A message queue: each message is handed to one consumer and gone once it is handled.",
       "whenToUse": "Work handed from one app to another to run later.",
       "attrs": [
+        {
+          "name": "carries",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          },
+          "description": "The eventing APIs whose events travel on this queue, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`."
+        },
         {
           "name": "deadLetter",
           "valueType": "boolean",
@@ -5627,6 +5905,19 @@
       "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
       "whenToUse": "Events several consumers read independently, or read again.",
       "attrs": [
+        {
+          "name": "carries",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          },
+          "description": "The eventing APIs whose events travel on this stream, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`."
+        },
         {
           "name": "residency",
           "valueType": "string",

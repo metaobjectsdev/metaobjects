@@ -182,13 +182,17 @@ provider owns. This is the ownership lens over the same vocabulary
 </ul>
 <h2>metaobjects-rules</h2>
 <p>Business rules (ADR-0066, experimental): the declared API surface (api / operation / binding) and lifecycle moves (transition on a field.enum).</p>
-<p><strong>Owns (registers):</strong> <code>api.base</code>, <code>api.operational</code>, <code>binding.base</code>, <code>binding.rest</code>, <code>operation.base</code>, <code>operation.command</code>, <code>operation.query</code>, <code>transition.action</code>, <code>transition.base</code></p>
+<p><strong>Owns (registers):</strong> <code>api.base</code>, <code>api.batch</code>, <code>api.eventing</code>, <code>api.operational</code>, <code>binding.base</code>, <code>binding.file</code>, <code>binding.messaging</code>, <code>binding.rest</code>, <code>operation.base</code>, <code>operation.command</code>, <code>operation.event</code>, <code>operation.export</code>, <code>operation.import</code>, <code>operation.query</code>, <code>transition.action</code>, <code>transition.base</code></p>
 <p><strong>Contributes attributes:</strong></p>
 <ul>
+<li><code>binding.file</code>: <code>@completion</code>, <code>@compression</code>, <code>@encryption</code>, <code>@fileName</code>, <code>@format</code>, <code>@path</code>, <code>@transport</code></li>
+<li><code>binding.messaging</code>: <code>@protocol</code></li>
 <li><code>binding.rest</code>: <code>@method</code>, <code>@path</code></li>
-<li><code>operation.base</code>: <code>@inputRef</code>, <code>@objectRef</code>, <code>@outputRef</code>, <code>@permission</code>, <code>@public</code></li>
-<li><code>operation.command</code>: <code>@errors</code>, <code>@transitions</code></li>
-<li><code>operation.query</code>: <code>@many</code></li>
+<li><code>operation.command</code>: <code>@errors</code>, <code>@inputRef</code>, <code>@objectRef</code>, <code>@outputRef</code>, <code>@permission</code>, <code>@public</code>, <code>@transitions</code></li>
+<li><code>operation.event</code>: <code>@key</code>, <code>@outputRef</code></li>
+<li><code>operation.export</code>: <code>@availableBy</code>, <code>@frequency</code>, <code>@outputRef</code></li>
+<li><code>operation.import</code>: <code>@frequency</code>, <code>@inputRef</code></li>
+<li><code>operation.query</code>: <code>@inputRef</code>, <code>@many</code>, <code>@objectRef</code>, <code>@outputRef</code>, <code>@permission</code>, <code>@public</code></li>
 <li><code>transition.action</code>: <code>@condition</code>, <code>@from</code>, <code>@to</code></li>
 <li><code>transition.base</code>: <code>@permission</code>, <code>@public</code></li>
 </ul>
@@ -199,8 +203,8 @@ provider owns. This is the ownership lens over the same vocabulary
 <ul>
 <li><code>app.base</code>: <code>@runsAs</code></li>
 <li><code>app.client</code>: <code>@shell</code></li>
-<li><code>app.job</code>: <code>@schedule</code></li>
-<li><code>app.service</code>: <code>@public</code></li>
+<li><code>app.job</code>: <code>@extracts</code>, <code>@provides</code>, <code>@schedule</code></li>
+<li><code>app.service</code>: <code>@provides</code>, <code>@public</code></li>
 <li><code>build.image</code>: <code>@repository</code></li>
 <li><code>grant.api</code>: <code>@api</code>, <code>@credential</code>, <code>@operations</code></li>
 <li><code>grant.document</code>: <code>@access</code>, <code>@collection</code>, <code>@resource</code></li>
@@ -212,9 +216,10 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>grant.stream</code>: <code>@access</code>, <code>@resource</code></li>
 <li><code>resource.base</code>: <code>@residency</code></li>
 <li><code>resource.keyValue</code>: <code>@volatile</code></li>
-<li><code>resource.objectStore</code>: <code>@publicRead</code></li>
-<li><code>resource.queue</code>: <code>@deadLetter</code>, <code>@ordered</code></li>
+<li><code>resource.objectStore</code>: <code>@carries</code>, <code>@publicRead</code></li>
+<li><code>resource.queue</code>: <code>@carries</code>, <code>@deadLetter</code>, <code>@ordered</code></li>
 <li><code>resource.rdb</code>: <code>@schemas</code></li>
+<li><code>resource.stream</code>: <code>@carries</code></li>
 <li><code>role.base</code>: <code>@credential</code>, <code>@memberOf</code></li>
 <li><code>role.token</code>: <code>@heldBy</code></li>
 <li><code>source.document</code>: <code>@collection</code>, <code>@resource</code></li>
