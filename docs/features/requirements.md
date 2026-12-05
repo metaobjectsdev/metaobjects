@@ -565,7 +565,9 @@ of the `target` it names), not in the project's test folder. **The test runner's
 pattern must cover that folder**, or the stubs never run and every claim looks proven: a
 vitest `include: ["test/*.test.ts"]` never sees `src/generated/requirements/`. Either widen
 the pattern, or give the generator a `target` (or a `path` with its `owns`) inside the folder
-the runner reads. A jest stub has no `expect.unreachable`, so it throws instead.
+the runner reads. A jest stub has no `expect.unreachable`, so it throws instead. It imports
+`test` from `@jest/globals`: where the package manager does not hoist that package (pnpm),
+declare it in `package.json` so the stub typechecks.
 
 `<pkgKey>` is the metamodel package with each run of non-alphanumeric characters as one
 `_` (`acme::shop` gives `acme_shop`), or `root` for a requirement with no package.
