@@ -76,7 +76,7 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize, valueObjectFor, numericInputControl } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
-import { hasInsertRefinements, insertRequiredPkFieldNames } from "@metaobjectsdev/codegen-ts/templates/zod-validators";
+import { hasInsertRefinements, insertRequiredPkFieldNames, insertSchemaFields } from "@metaobjectsdev/codegen-ts/templates/zod-validators";
 
 function primaryFieldNames(entity: MetaObject): Set<string> {
   const set = new Set<string>();
@@ -393,6 +393,19 @@ function blankableOptionalFields(fields: readonly MetaField[]): string[] {
 const BLANK_FIELDS_CONST = "BLANK_OPTIONAL_FIELDS";
 const BLANK_NORMALIZER = "normalizeBlankOptionals";
 
+/**
+ * The `@formExclude` fields a create must still supply: those the InsertSchema carries as
+ * REQUIRED. The form renders none of them, so its create resolver omits them (a TPH
+ * discriminator is omitted on its own account and is not repeated here).
+ */
+function serverStampedFieldNames(entity: MetaObject, discField: string | undefined): string[] {
+  const required = new Set(insertSchemaFields(entity).filter((f) => !f.optional).map((f) => f.name));
+  return flatSurfaceFields(entity)
+    // ADR-0039: resolving — a field may inherit @formExclude via extends.
+    .filter((f) => f.attr(FIELD_ATTR_FORM_EXCLUDE) === true && f.name !== discField && required.has(f.name))
+    .map((f) => f.name);
+}
+
 /** Options of the form template. */
 export interface FormFileRenderOpts {
   /**
@@ -448,7 +461,18 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const insertSchemaName = w.use(refinedTph ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
   const updateSchemaName = w.use(`${entityName}UpdateSchema`, entityFileSpec);
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
-  const insertSchema = refinedTph ? insertSchemaName : omitTph(insertSchemaName);
+  // A `@formExclude` field is never rendered: the server stamps it (a tenant or owner scope
+  // column, a credential). When the InsertSchema REQUIRES it, validating a create against that
+  // schema demands a value no control can supply, and handleSubmit never fires. So the create
+  // resolver omits every required `@formExclude` field the schema carries; the caller's
+  // onSubmit (or the route) supplies it. Only a plain schema can be `.omit()`ed: a refined
+  // one keeps them, as before.
+  const stamped = hasInsertRefinements(entity) ? [] : serverStampedFieldNames(entity, tphPin?.fieldName);
+  const omitCreate = (schema: string) => {
+    const keys = [...(tphPin !== undefined ? [tphPin.fieldName] : []), ...stamped];
+    return keys.length === 0 ? schema : `${schema}.omit({ ${keys.map((k) => `${k}: true`).join(", ")} })`;
+  };
+  const insertSchema = refinedTph ? insertSchemaName : omitCreate(insertSchemaName);
   const updateSchema = omitTph(updateSchemaName);
   const formSchema = `props.defaultValues !== undefined ? ${updateSchema} : ${insertSchema}`;
 

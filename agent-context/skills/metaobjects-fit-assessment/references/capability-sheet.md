@@ -141,6 +141,18 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
   a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools
   is not shipped.
-- **Not shipped, never promise**: the `api.*`/`operation.*`/`binding.*` declared-API surface,
-  which is registered but experimental (ADR-0066) and generates nothing yet; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums
+- **Business rules** (ADR-0066, experimental vocabulary): a lifecycle is a `transition.action`
+  on a status enum, a named action an `operation.command`, a named read an `operation.query`,
+  and each carries a permission point. The vocabulary loads and `verify` checks it in all five
+  ports. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
+  Fastify or `service-routes-hono` transport; `meta init --with-services` wires them) generates
+  each package's lifecycles, commands, queries and permission points: a command per transition,
+  a shell per declared command and query whose body you write, and at run time the permission
+  check, the state check and the guarded update. Rust's `service` generator covers the same
+  ground; the other ports' services are not shipped. On Cloudflare D1
+  (`serviceFile({ interactiveTransactions: false })`) a package that declares a command is
+  refused (`ERR_STORE_NO_INTERACTIVE_TX`); its transitions and queries still generate.
+- **Not shipped, never promise**: the eventing and batch APIs (`api.eventing`/`api.batch`,
+  `operation.event`/`export`/`import`, `binding.messaging`/`file`), which load and verify but
+  generate nothing; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums
   and int-backed enums.

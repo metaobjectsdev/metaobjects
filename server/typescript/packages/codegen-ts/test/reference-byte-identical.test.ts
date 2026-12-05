@@ -586,6 +586,9 @@ describe("ADR-0034 — the requirement-tests reference over a ledger that declar
   const RUNS: ReadonlyArray<{ label: string; opts: RequirementTestsOpts; files: number; warns?: string }> = [
     // Recorded, Annotated, Refunded, Faxed, Acknowledged, Chased — one concern each.
     { label: "the defaults", opts: {}, files: 6, warns: "2 requirement(s) matched no filter" },
+    // The two other runners' stubs: a different import line, and jest's throw.
+    { label: "vitest stubs", opts: { framework: "vitest" }, files: 6, warns: "2 requirement(s) matched no filter" },
+    { label: "jest stubs", opts: { framework: "jest" }, files: 6, warns: "2 requirement(s) matched no filter" },
     // Every requirement (the L3 parent and the architectural policy included), one stub
     // per reference: Orders 1, Recorded 2, Annotated 2, Refunded 1, Faxed 1,
     // Acknowledged 1, Chased 1, Audited 1.

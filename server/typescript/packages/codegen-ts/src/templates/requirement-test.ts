@@ -16,7 +16,7 @@ import {
   REQUIREMENT_STATUS_RETIRED,
 } from "@metaobjectsdev/metadata";
 import { GENERATED_HEADER } from "../constants.js";
-import type { RequirementTestArgs, ResolvedClaim } from "../requirement-walk.js";
+import type { RequirementTestArgs, RequirementTestFramework, ResolvedClaim } from "../requirement-walk.js";
 import { TsWriter } from "../writer/ts-writer.js";
 
 // Declared with the walk: it is the contract between the walk and ANY renderer, so an
@@ -102,6 +102,16 @@ function writeGap(w: TsWriter, a: RequirementTestArgs): void {
   docBlock(w, `Known gap: ${decided}${refs}`);
 }
 
+/**
+ * The import line per test runner. Bun and vitest share `test.skip` and `expect.unreachable`;
+ * jest's stub throws instead, so it imports only `test`.
+ */
+const TEST_IMPORT: Readonly<Record<RequirementTestFramework, string>> = {
+  bun: 'import { test, expect } from "bun:test";',
+  vitest: 'import { test, expect } from "vitest";',
+  jest: 'import { test } from "@jest/globals";',
+};
+
 export function renderRequirementTest(a: RequirementTestArgs): string {
   const skipped = a.view.status !== undefined && SKIPPED_STATUSES.has(a.view.status);
   const runner = skipped ? "test.skip" : "test";
@@ -125,7 +135,7 @@ export function renderRequirementTest(a: RequirementTestArgs): string {
   w.line("// file's snapshot body, REFUSED (run exits 1, body kept) where it does not. Those");
   w.line("// bodies are gitignored, so a fresh clone or CI is always the second case — see");
   w.line("// docs/features/own-your-codegen.md for the recovery.");
-  w.line('import { test, expect } from "bun:test";');
+  w.line(TEST_IMPORT[a.framework ?? "bun"]);
   w.blank();
   w.line("/**");
   docBlock(w, a.statement);
@@ -147,7 +157,8 @@ export function renderRequirementTest(a: RequirementTestArgs): string {
     // inverting the one guardrail 0.24.2 restored `retired` for. The repo's own harness
     // generator already branches here; the shipped renderer now does too.
     if (!skipped) {
-      w.block("expect.unreachable(", () => {
+      // Jest has no `expect.unreachable`; a thrown error fails the test the same way.
+      w.block(a.framework === "jest" ? "throw new Error(" : "expect.unreachable(", () => {
         w.line(`"unimplemented requirement stub: ${testName} — " +`);
         w.line(`"replace this with an assertion that fails when: ${forStringLiteral(a.counterexample)}",`);
       }, ");");

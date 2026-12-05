@@ -27,7 +27,20 @@ import {
   recommendedServiceListText,
 } from "../lib/recommended-services.js";
 import { declaredDependencyNames, type PackageManifest } from "../lib/package-manifest.js";
-import { SUBTYPE_ROOT, TYPE_METADATA, TYPE_SUBTYPE_SEPARATOR } from "@metaobjectsdev/metadata/constants";
+import {
+  ATTR_PREFIX,
+  REQUIREMENT_ATTR_COUNTEREXAMPLE,
+  REQUIREMENT_ATTR_LEVEL,
+  REQUIREMENT_ATTR_STATEMENT,
+  REQUIREMENT_ATTR_STATUS,
+  REQUIREMENT_STATUS_PLANNED,
+  REQUIREMENT_SUBTYPE_FUNCTIONAL,
+  RESERVED_KEY_CHILDREN,
+  SUBTYPE_ROOT,
+  TYPE_METADATA,
+  TYPE_REQUIREMENT,
+  TYPE_SUBTYPE_SEPARATOR,
+} from "@metaobjectsdev/metadata/constants";
 import { docsRefForVersion } from "@metaobjectsdev/metadata";
 
 // ADR-0034 scaffold-and-own — where `meta eject` and `meta generator new` put a generator
@@ -50,6 +63,33 @@ const SCAFFOLD_OUT_DIR = "src/generated";
 // freshly scaffolded project passes `meta fmt --check` (it used to fail it at once).
 const META_COMMON_JSON = JSON.stringify(
   { [`${TYPE_METADATA}${TYPE_SUBTYPE_SEPARATOR}${SUBTYPE_ROOT}`]: {} },
+  null,
+  2,
+) + "\n";
+
+// The starter requirement ledger: one level-1 `planned` node, the solution the project is for,
+// so the ledger exists before the first feature does and `requirementTests()` (wired by
+// default) has somewhere to start. Requirements stay opt-in: delete the file and nothing else
+// changes. Canonical form, byte-for-byte what `meta fmt` writes (attrs sorted after `name`).
+const META_REQUIREMENTS_FILE = "meta.requirements.json";
+const META_REQUIREMENTS_JSON = JSON.stringify(
+  {
+    [`${TYPE_METADATA}${TYPE_SUBTYPE_SEPARATOR}${SUBTYPE_ROOT}`]: {
+      [RESERVED_KEY_CHILDREN]: [
+        {
+          [`${TYPE_REQUIREMENT}${TYPE_SUBTYPE_SEPARATOR}${REQUIREMENT_SUBTYPE_FUNCTIONAL}`]: {
+            name: "Application",
+            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_COUNTEREXAMPLE}`]:
+              "A user who cannot do the one thing this application exists for.",
+            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_LEVEL}`]: 1,
+            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_STATEMENT}`]:
+              "Replace this sentence with what the application does for its users. Nest one functional requirement per feature under it, before building that feature.",
+            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_STATUS}`]: REQUIREMENT_STATUS_PLANNED,
+          },
+        },
+      ],
+    },
+  },
   null,
   2,
 ) + "\n";
@@ -133,14 +173,17 @@ function buildMetaobjectsConfigBody(dialect: InitDialect = "sqlite", withDocs = 
   // --with-services: the recommended service list (ADR-0067 §5.1, §8). D1 holds no transaction
   // across application code, so its service is generated without one.
   const serviceCalls = withServices ? recommendedServiceCalls({ interactiveTransactions: dialect !== "d1" }) : [];
+  // requirementTests() is wired by default: one test stub per requirement the ledger claims,
+  // failing until it is written, so a claim marked `live` is checked rather than taken on trust.
   const factories = [
     ...(withServices ? recommendedServiceEntries().map((e) => e.factoryExport) : []),
     ...(withDocs ? ["docsSiteFile", "apiDocsFile"] : []),
+    "requirementTests",
   ];
   const generatorsImport =
     factories.length > 0 ? `import { ${factories.join(", ")} } from "${RECOMMENDED_SERVICE_IMPORT}";\n` : "";
   const docsTarget = withDocs ? `  targets: { docs: { outDir: "${DEFAULT_DOCS_DIR}" } },\n` : "";
-  const calls = [...serviceCalls, ...(withDocs ? ["docsSiteFile()", "apiDocsFile()"] : [])];
+  const calls = [...serviceCalls, ...(withDocs ? ["docsSiteFile()", "apiDocsFile()"] : []), "requirementTests()"];
   const generators = `[${calls.join(", ")}]`;
   return `import { defineConfig } from "@metaobjectsdev/cli";
 ${generatorsImport}
@@ -152,7 +195,11 @@ export default defineConfig({
   // module, so with a barrel listed that pair is ERR_NAME_COLLISION. Omit it for the flat layout.
   outputLayout: "package",
 
-  // Nothing is generated until it is listed in \`generators\`. The usual data layer
+  // requirementTests() writes one test stub per requirement in metaobjects/meta.requirements.json
+  // under ${SCAFFOLD_OUT_DIR}/requirements/, for vitest, jest or bun:test (read from package.json).
+  // Make sure your test runner's include pattern covers that folder.
+  //
+  // Nothing else is generated until it is listed in \`generators\`. The usual data layer
   // (Drizzle tables, Zod schemas, physical-name constants and a barrel):
   //
   //   import { entityFile, namesFile, barrel } from "@metaobjectsdev/codegen-ts/generators";
@@ -188,7 +235,9 @@ function nextSteps(dialect: InitDialect | undefined): string {
 Next steps:
   0. Everything here is ESM — package.json needs "type": "module" (init sets it
      unless the project has CommonJS sources; without it the first tsc fails).
-  1. Author entities under metaobjects/ (start from the scaffolded meta.common.json)
+  1. Author entities under metaobjects/ (start from the scaffolded meta.common.json).
+     Before building a feature, add a requirement for it under the one in
+     metaobjects/meta.requirements.json; requirementTests() writes its test stub.
   2. meta gen --list --probe    # the catalog: every generator, grouped by layer, with
                                 #   how many files each would emit for YOUR model
   3. Wire the ones you want in metaobjects.config.ts: each catalog row prints the
@@ -815,8 +864,9 @@ export async function init(opts: InitOptions): Promise<InitResult> {
 
   if (opts.printOnly) {
     for (const d of dirs) result.created.push(d);
+    result.created.push("metaobjects/meta.common.json");
+    if (!metaobjectsExists) result.created.push(`metaobjects/${META_REQUIREMENTS_FILE}`);
     result.created.push(
-      "metaobjects/meta.common.json",
       ".metaobjects/config.json",
       ".metaobjects/.gitignore",
     );
@@ -841,6 +891,16 @@ export async function init(opts: InitOptions): Promise<InitResult> {
     result.created.push("metaobjects/meta.common.json");
   } else {
     result.preserved.push("metaobjects/meta.common.json");
+  }
+
+  // metaobjects/meta.requirements.json — the starter ledger, only in a NEW metadata directory:
+  // a re-init over a model that already exists never adds a node to it.
+  if (!metaobjectsExists) {
+    const requirementsPath = join(metaobjectsDir, META_REQUIREMENTS_FILE);
+    if (!(await fileExists(requirementsPath))) {
+      await writeFile(requirementsPath, META_REQUIREMENTS_JSON, "utf8");
+      result.created.push(`metaobjects/${META_REQUIREMENTS_FILE}`);
+    }
   }
 
   // .metaobjects/config.json

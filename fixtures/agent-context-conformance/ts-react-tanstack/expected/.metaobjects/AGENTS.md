@@ -10,6 +10,18 @@ truth. Code, schema and migrations are generated from it and are regenerated out
 
 ## Start here: the whole loop, in order
 
+### 0. Requirements first, when the project keeps a ledger
+
+Requirements are opt-in, and a ledger is what makes "is it built?" checkable. When the project
+keeps one (`requirement.*` nodes; `meta init` starts `metaobjects/meta.requirements.json`):
+
+- Before building a feature, declare one `requirement.functional` node for it, `@status: planned`.
+- Point a behaviour claim's `@implementedBy` at the transition or operation that does it, not
+  only at the entity it touches: a table exists whether or not the rule is built.
+- Wire the `requirement-tests` generator, so every claim gets a test stub that fails until you
+  write it.
+- Update `@status` in the same commit that builds the claim (`live` once built, never before).
+
 ### TypeScript: generate with `npx meta gen`
 
 1. **Config.** In `metaobjects.config.ts` set `dialect` (`"postgres" | "sqlite" | "mysql"`; D1 is
@@ -95,6 +107,11 @@ When the project serves the generated routes (any port):
   broken? Fix the generator: eject it and it is yours, no permission needed, nothing to wait on.
 - Never spell a table or column name as a string; use the generated table or names constants.
 - Wire a generator only for output you will import.
+- Business rules are declared, and only their bodies are hand-written: a status enum with
+  allowed moves is a `transition.action` lifecycle on that field, a named action is an
+  `operation.command` (a named read an `operation.query`), each with its permission point
+  (`metaobjects-authoring`). The TypeScript service generators enforce them;
+  `meta init --with-services` wires them.
 - An LLM prompt in a project that declares `template.prompt` is a declared template
   (`metaobjects-prompts`); a grouped total or report view is an `object.report`
   (`metaobjects-authoring`). Open the skill before writing either by hand.

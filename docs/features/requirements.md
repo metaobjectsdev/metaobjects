@@ -554,11 +554,18 @@ what a renderer receives.
 
 | Port | Framework | Files | The project supplies |
 |---|---|---|---|
-| TypeScript | `bun:test` in the default stub | One stub per test: `requirements/<path>.<concern>.test.ts`, or `requirements/<path>.test.ts` for a requirement that resolves no reference. | The assertion, written into the stub. The three-way merge keeps it. |
+| TypeScript | the project's runner: vitest when `package.json` depends on it, else jest, else `bun:test` (or `framework: "vitest" \| "jest" \| "bun"`) | One stub per test, in the generator's output directory: `requirements/<path>.<concern>.test.ts`, or `requirements/<path>.test.ts` for a requirement that resolves no reference. | The assertion, written into the stub. The three-way merge keeps it. |
 | Python | pytest | `requirements/test_<pkgKey>_requirements.py`, one per metamodel package. | A function named by the witness key, in the witness module (`tests.requirement_witnesses` by default). |
 | Java | JUnit Jupiter | `Requirements_<pkgKey>_Witnesses.java` and `Requirements_<pkgKey>_Test.java`, in `testPackage`. | The class `witnessClass` names, implementing each generated interface. |
 | Kotlin | JUnit Jupiter | `Requirements_<pkgKey>_Witnesses.kt` and `Requirements_<pkgKey>_Test.kt`, in `testPackage`. | As Java. |
 | C# | xUnit | `Requirements_<pkgKey>_Witnesses.g.cs` and `Requirements_<pkgKey>_Tests.g.cs`. | The class `WitnessClass` names, implementing each generated interface. |
+
+The TypeScript stubs land under the generator's output directory (`outDir`, or the directory
+of the `target` it names), not in the project's test folder. **The test runner's include
+pattern must cover that folder**, or the stubs never run and every claim looks proven: a
+vitest `include: ["test/*.test.ts"]` never sees `src/generated/requirements/`. Either widen
+the pattern, or give the generator a `target` (or a `path` with its `owns`) inside the folder
+the runner reads. A jest stub has no `expect.unreachable`, so it throws instead.
 
 `<pkgKey>` is the metamodel package with each run of non-alphanumeric characters as one
 `_` (`acme::shop` gives `acme_shop`), or `root` for a requirement with no package.
