@@ -1,0 +1,66 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.document": {
+                "name": "tracking"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TrackingScan",
+          "children": [
+            {
+              "source.document": {
+                "@collection": "scans",
+                "@resource": "acme::parcels::Parcels.tracking"
+              }
+            },
+            {
+              "field.string": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@default": "scanned",
+                "@values": [
+                  "scanned",
+                  "delivered"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "deliver",
+                      "@from": [
+                        "scanned"
+                      ],
+                      "@to": "delivered"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

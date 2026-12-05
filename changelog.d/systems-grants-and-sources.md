@@ -17,6 +17,15 @@
   no table for an object kept only in one, and the one-primary rule (`ERR_SOURCE_NO_PRIMARY`,
   `ERR_SOURCE_MULTIPLE_PRIMARY`) counts only the `source.rdb` children. A table with a search
   copy (`source.rdb` beside `source.search`) loads clean (`systems-rdb-with-search-copy`).
+  Everything else that asks whether an object has a source asks the same of `source.rdb`, so an
+  object whose only sources are document or search sources behaves as one with no source: its
+  lifecycle is inert (`systems-document-only-lifecycle-inert`), its fields are not checked for
+  column collisions, a search copy beside a SQL view does not make that view's shared columns a
+  collision (`systems-sql-view-with-search-copy`), and the generators give it the same output as
+  a sourceless entity (the create and PATCH schemas and the filter and sort allowlists, no table
+  and no routes). A grant is unnamed, so a role redeclared in a second file keeps the grants of
+  both files; the Python loader used to fold them into one
+  (`systems-role-grants-across-files`).
   Inside a system a name is used once per type: a `role.service` and a
   `role.user` both called `api` are now `ERR_DUPLICATE_NAME` in every port, where the loader
   used to merge the second into the first. A redeclaration of the same subtype still merges, and

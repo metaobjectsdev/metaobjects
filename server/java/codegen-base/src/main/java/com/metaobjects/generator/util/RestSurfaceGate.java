@@ -194,8 +194,8 @@ public final class RestSurfaceGate {
 
     /**
      * True iff {@code obj} is a record whose store MetaObjects does not manage: a concrete
-     * object with a primary identity and no {@code source.*} at all, declared or inherited
-     * (a MongoDB collection, a Cassandra table, a Neo4j node, a remote API). It gets NO REST
+     * object with a primary identity and no relational ({@code source.rdb}) source, declared or
+     * inherited (a MongoDB collection, a Cassandra table, a Neo4j node, a remote API). It gets NO REST
      * surface (#248 — no controller or repository), but it keeps its wire contract, because
      * the identity makes it addressable: the DTO, a {@code <E>Patch} and the filter allowlist
      * for the endpoint its adopter writes. Nothing generated references those, so the trio
@@ -204,7 +204,9 @@ public final class RestSurfaceGate {
      * <p>Keyed on the identity rather than the object subtype (#248): ADR-0028 forbids a
      * value object any identity. The projection exclusion is ADR-0028's own rule — a
      * projection is read-only because of its subtype. Mirrors TypeScript's
-     * {@code isSourcelessEntity} and Python's {@code is_sourceless_entity}.</p>
+     * {@code isSourcelessEntity} and Python's {@code is_sourceless_entity}. A
+     * {@code source.document} or {@code source.search} does not count: no generator writes from
+     * one yet, so an object whose only sources are those keeps the sourceless output.</p>
      */
     public static boolean isSourcelessEntity(MetaObject obj) {
         if (GeneratorUtil.isAbstract(obj)) return false;
@@ -214,7 +216,7 @@ public final class RestSurfaceGate {
         for (MetaIdentity identity : obj.getIdentities(true)) {
             if (identity.isPrimary()) { identified = true; break; }
         }
-        return identified && obj.getSources(true).isEmpty();
+        return identified && obj.getSources(true).stream().noneMatch(MetaSource::isRdb);
     }
 
     /**

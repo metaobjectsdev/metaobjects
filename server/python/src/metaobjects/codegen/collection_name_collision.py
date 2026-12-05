@@ -69,11 +69,11 @@ def assert_no_collection_name_collisions(entities: list[MetaObject]) -> None:
 
 def _emits_collection(obj: MetaObject) -> bool:
     """Whether *obj* gets a collection (a router, its finders): not a value object, not
-    abstract, and backed by a source."""
+    abstract, and backed by a relational (``source.rdb``) source."""
     if obj.sub_type == OBJECT_SUBTYPE_VALUE or is_abstract(obj):
         return False
     # ADR-0039: children() resolves — an inherited source still gets a route.
-    return any(isinstance(c, MetaSource) for c in obj.children())
+    return any(isinstance(c, MetaSource) and c.is_rdb() for c in obj.children())
 
 
 def _assert_no_route_segment_collisions(entities: list[MetaObject]) -> None:

@@ -14,6 +14,7 @@ import {
   SOURCE_ATTR_TABLE,
   SOURCE_ATTR_VIEW,
   SOURCE_KIND_VIEW,
+  SOURCE_SUBTYPE_RDB,
   TEMPLATE_SUBTYPE_PROMPT,
   TYPE_FIELD,
   TYPE_OBJECT,
@@ -218,9 +219,9 @@ export class ViewIndex {
     return this.children(id).filter((c) => c.type === TYPE_FIELD);
   }
 
-  /** The node's `source.*` child, when it declares one. */
+  /** The node's relational (`source.rdb`) child, when it declares one. */
   source(id: string): PageNode | undefined {
-    return this.children(id).find((c) => c.type === TYPE_SOURCE);
+    return this.children(id).find((c) => c.type === TYPE_SOURCE && c.subType === SOURCE_SUBTYPE_RDB);
   }
 
   /** `table x`, `view v_x`, or undefined: what the source declares, never a derived name. */

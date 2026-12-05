@@ -56,7 +56,6 @@ pub const WARN_DERIVED_COMMAND_BYPASSES_DECLARED: &str = "WARN_DERIVED_COMMAND_B
 
 const T_API: &str = "api";
 const T_OPERATION: &str = "operation";
-const T_SOURCE: &str = "source";
 const SUB_ENTITY: &str = "entity";
 const SUB_ENUM: &str = "enum";
 const SUB_COMMAND: &str = "command";
@@ -239,12 +238,13 @@ fn declared_lifecycles<'a>(tree: &'a Tree, root: NodeId) -> Vec<Lifecycle<'a>> {
     out
 }
 
-/// Whether an entity's lifecycles are live: it declares or inherits a source. A lifecycle on
-/// an entity with no source loads and is inert: it derives no command.
+/// Whether an entity's lifecycles are live: it declares or inherits a relational
+/// (`source.rdb`) source. A lifecycle on an entity with no relational source loads and is
+/// inert: it derives no command. A document or search source alone does not make one live.
 pub(crate) fn lifecycle_is_live(tree: &Tree, entity: NodeId) -> bool {
     tree.children(entity)
         .iter()
-        .any(|&c| tree.node(c).type_name == T_SOURCE)
+        .any(|&c| crate::naming::is_rdb_source(tree, c))
 }
 
 pub(crate) fn transition_from(tree: &Tree, t: NodeId) -> Vec<&str> {

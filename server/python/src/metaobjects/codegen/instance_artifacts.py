@@ -23,7 +23,7 @@ def emits_instance_artifacts(entity: MetaObject) -> bool:
 
 def is_sourceless_entity(entity: MetaObject) -> bool:
     """A record whose store MetaObjects does not manage: a concrete object with a primary
-    identity and no ``source.*`` at all, declared or inherited (a MongoDB collection, a
+    identity and no relational (``source.rdb``) source, declared or inherited (a MongoDB collection, a
     Cassandra table, a Neo4j node, a remote API). #248 gives it no router, table or
     migration; the adopter owns the data access.
 
@@ -34,6 +34,8 @@ def is_sourceless_entity(entity: MetaObject) -> bool:
     Keyed on the identity, not the object subtype (#248): ADR-0028 forbids a value object
     any identity. The projection exclusion is ADR-0028's own rule — a projection is
     read-only because of its subtype. Mirrors the TypeScript ``isSourcelessEntity``.
+    A ``source.document`` or ``source.search`` does not count: no generator writes from one
+    yet, so an object whose only sources are those keeps the sourceless output.
     """
     from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_PROJECTION
     from metaobjects.meta.persistence.source.meta_source import MetaSource
@@ -42,8 +44,8 @@ def is_sourceless_entity(entity: MetaObject) -> bool:
         return False
     if entity.primary_identity() is None:
         return False
-    # ADR-0039: children() resolves — an inherited source makes the object persistable.
-    return not any(isinstance(c, MetaSource) for c in entity.children())
+    # ADR-0039: children() resolves — an inherited source.rdb makes the object persistable.
+    return not any(isinstance(c, MetaSource) and c.is_rdb() for c in entity.children())
 
 
 def is_served_report(obj: MetaObject) -> bool:

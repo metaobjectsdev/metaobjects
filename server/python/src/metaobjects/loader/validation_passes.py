@@ -5884,7 +5884,10 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
     other ``field.object`` is one column under its own resolved name.
     ADR-0039: effective children (inherited fields count).
 
-    Exempt: an object whose every source is read-only and at least one is a
+    Only relational (``source.rdb``) sources count: a document or search source has no
+    columns, so an object with none is not checked.
+
+    Exempt: an object whose every relational source is read-only and at least one is a
     ``source.rdb @kind: view`` with an ``@sql`` body. The author's SQL defines that view's
     columns and the fields only READ them, so two fields on one column create no duplicate
     column and nothing can be written. A derived view (no ``@sql``) emits a select list
@@ -5895,9 +5898,9 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
     for obj in (c for c in root.children() if c.type == TYPE_OBJECT):
         if obj.is_abstract:
             continue
-        if not any(c.type == TYPE_SOURCE for c in obj.children()):
+        sources = [c for c in obj.children() if isinstance(c, MetaSource) and c.sub_type == SOURCE_SUBTYPE_RDB]
+        if not sources:
             continue
-        sources = [c for c in obj.children() if isinstance(c, MetaSource)]
         if all(s.is_read_only() for s in sources) and any(
             s.effective_kind() == SOURCE_KIND_VIEW and s.sql_body() is not None
             for s in sources

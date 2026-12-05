@@ -72,3 +72,33 @@ def test_sourceless_entity_gets_create_and_patch_models() -> None:
     order = next(c for p, c in files.items() if p.endswith("Order.py"))
     assert "class OrderCreate(BaseModel)" in order
     assert "class OrderPatch(BaseModel)" in order
+
+
+def _objects_with(source: dict) -> dict[str, MetaObject]:
+    model = json.loads(json.dumps(MODEL))
+    children = model["metadata.root"]["children"]
+    children.insert(0, {"system.software": {"name": "Shop", "children": [
+        {"resource.document": {"name": "docs"}},
+        {"resource.search": {"name": "search"}},
+    ]}})
+    order = next(c["object.entity"] for c in children if c.get("object.entity", {}).get("name") == "Order")
+    order["children"].insert(0, source)
+    result = MetaDataLoader().load(
+        [InMemoryStringSource(json.dumps(model), id="m.json", format=MetaDataFormat.JSON)]
+    )
+    assert not result.errors, result.errors
+    return {o.name: o for o in result.root.own_children() if isinstance(o, MetaObject)}
+
+
+def test_document_or_search_source_removes_no_generated_output() -> None:
+    """No generator writes from a source.document or source.search yet, so an entity whose
+    only source is one of those keeps exactly the output it has with no source."""
+    baseline = _objects()["Order"]
+    for source in (
+        {"source.document": {"@resource": "Shop.docs", "@collection": "orders"}},
+        {"source.search": {"@resource": "Shop.search", "@index": "orders"}},
+    ):
+        order = _objects_with(source)["Order"]
+        assert is_sourceless_entity(order) is True
+        assert render_router(order) is None
+        assert render_filter_allowlist(order) == render_filter_allowlist(baseline)

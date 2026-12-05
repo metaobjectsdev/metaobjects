@@ -78,12 +78,15 @@ public final class Lifecycles {
     }
 
     /**
-     * Whether an entity's lifecycles are live: it declares or inherits a source (read resolving).
-     * A lifecycle on an entity with no source loads and is inert (ADR-0066 section 2).
+     * Whether an entity's lifecycles are live: it declares or inherits a relational
+     * ({@code source.rdb}) source (read resolving). A lifecycle on an entity with no relational
+     * source loads and is inert (ADR-0066 section 2); a document or search source alone does not
+     * make one live.
      */
     public static boolean lifecycleIsLive(MetaData entity) {
         for (MetaData c : entity.getChildren(MetaData.class, true)) {
-            if (com.metaobjects.source.MetaSource.TYPE_SOURCE.equals(c.getType())) return true;
+            if (com.metaobjects.source.MetaSource.TYPE_SOURCE.equals(c.getType())
+                && com.metaobjects.source.RdbSource.SUBTYPE_RDB.equals(c.getSubType())) return true;
         }
         return false;
     }

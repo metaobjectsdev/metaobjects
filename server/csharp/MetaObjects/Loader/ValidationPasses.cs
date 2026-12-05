@@ -5304,12 +5304,12 @@ public static partial class ValidationPasses
     }
 
     /// <summary>True when no write path reaches this object: an object.projection, or
-    /// an object whose every source is a read-only @kind.</summary>
+    /// an object whose every relational (source.rdb) source is a read-only @kind.</summary>
     private static bool IsWriteHostReadOnly(MetaData obj)
     {
         if (obj.SubType == OBJECT_SUBTYPE_PROJECTION) return true;
         // ADR-0039: resolving — a source may be inherited via extends.
-        var sources = obj.Children().OfType<MetaSource>().ToList();
+        var sources = obj.Children().OfType<MetaSource>().Where(s => s.SubType == SOURCE_SUBTYPE_RDB).ToList();
         return sources.Count > 0 && sources.All(src => src.IsReadOnly());
     }
 
@@ -5676,7 +5676,9 @@ public static partial class ValidationPasses
     // fields are skipped. A flattened field.object contributes one column per member of its
     // value object (PhysicalColumnsOf below); any other field.object is one jsonb column.
     // ADR-0039: effective children, so an inherited field collides like an own one.
-    // Exempt: an object whose every source is read-only and at least one is a
+    // Only relational (source.rdb) sources count: a document or search source has no columns,
+    // so an object with none is not checked.
+    // Exempt: an object whose every relational source is read-only and at least one is a
     // source.rdb @kind: view with an @sql body. The author's SQL defines that view's columns
     // and the fields only READ them, so two fields on one column create no duplicate column
     // and nothing can be written. A derived view (no @sql) emits a select list from its
@@ -5684,7 +5686,7 @@ public static partial class ValidationPasses
     // MetaObjects creates; both stay checked.
     private static bool ReadsThroughSqlView(MetaData obj)
     {
-        var sources = obj.Children().OfType<MetaSource>().ToList();
+        var sources = obj.Children().OfType<MetaSource>().Where(s => s.SubType == SOURCE_SUBTYPE_RDB).ToList();
         return sources.All(s => s.IsReadOnly()) &&
             sources.Any(s => s.EffectiveKind == SourceConstants.SOURCE_KIND_VIEW && s.SqlBody is not null);
     }
@@ -5724,7 +5726,7 @@ public static partial class ValidationPasses
         foreach (var obj in root.OwnChildren().Where(c => c.Type == TYPE_OBJECT))
         {
             if (obj.IsAbstract) continue;
-            if (!obj.Children().Any(c => c.Type == TYPE_SOURCE)) continue;
+            if (!obj.Children().Any(c => c.Type == TYPE_SOURCE && c.SubType == SOURCE_SUBTYPE_RDB)) continue;
             if (ReadsThroughSqlView(obj)) continue;
             var seen = new Dictionary<string, PhysicalColumn>(StringComparer.Ordinal);
             foreach (var field in obj.Children().OfType<MetaField>())

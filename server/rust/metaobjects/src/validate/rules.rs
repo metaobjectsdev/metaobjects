@@ -79,7 +79,6 @@ const T_API: &str = "api";
 const T_OPERATION: &str = "operation";
 const T_BINDING: &str = "binding";
 const T_TRANSITION: &str = "transition";
-const T_SOURCE: &str = "source";
 const T_IDENTITY: &str = "identity";
 
 const SUB_ENTITY: &str = "entity";
@@ -760,9 +759,9 @@ fn check_entity_lifecycles(tree: &Tree, entity: NodeId, sink: &mut Sink<'_>) {
         }
     }
     let kids = tree.children(entity);
-    // A lifecycle is live once the entity declares or inherits a source. With no source
-    // at all it loads and is inert, like everything else on a sourceless entity.
-    let live = kids.iter().any(|&c| tree.node(c).type_name == T_SOURCE);
+    // A lifecycle is live once the entity declares or inherits a relational source. With no
+    // source.rdb it loads and is inert, like everything else on a sourceless entity.
+    let live = kids.iter().any(|&c| crate::naming::is_rdb_source(tree, c));
     if !enode.is_abstract && live && !kids.iter().any(|&c| is_writable_source(tree, c)) {
         let fields = unique(transitions.iter().map(|&t| {
             tree.node(t)
@@ -1169,7 +1168,7 @@ fn check_permission_names(ctx: &Ctx<'_>, top_level: &[NodeId], sink: &mut Sink<'
         if !tree
             .children(entity)
             .iter()
-            .any(|&c| tree.node(c).type_name == T_SOURCE)
+            .any(|&c| crate::naming::is_rdb_source(tree, c))
         {
             continue;
         }

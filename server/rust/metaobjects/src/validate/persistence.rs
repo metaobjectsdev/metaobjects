@@ -412,7 +412,7 @@ pub fn validate_column_name_collisions(ctx: &Ctx<'_>, out: &mut Findings) {
         let mut has_source = false;
         let (mut all_read_only, mut sql_view) = (true, false);
         for &c in kids.iter() {
-            if tree.node(c).type_name == TYPE_SOURCE {
+            if crate::naming::is_rdb_source(tree, c) {
                 has_source = true;
                 all_read_only &= is_read_only(tree, c);
                 sql_view |= effective_kind(tree, c) == KIND_VIEW && sql_body_set(tree, c);

@@ -126,6 +126,8 @@ def _find_merge_match(target: MetaData, sc: MetaData) -> Optional[MetaData]:
     Nested children stay bare-name matched — they are scoped by their parent, and
     packages don't disambiguate siblings inside a node.
     """
+    if not sc.name:
+        return None
     is_root = target.parent is None
 
     def scan() -> Optional[MetaData]:
@@ -192,7 +194,7 @@ def _merge_child_into(
         return
 
     tc = _find_merge_match(target, sc)
-    if tc is not None and sc.name and tc.sub_type != sc.sub_type and target.type == TYPE_SYSTEM:
+    if tc is not None and tc.sub_type != sc.sub_type and target.type == TYPE_SYSTEM:
         # Inside a system a name is used once per type (ADR-0070,
         # spec/metamodel-definitions.md): a same-subtype redeclaration merges, one of
         # another subtype is refused rather than folded into the first silently.
