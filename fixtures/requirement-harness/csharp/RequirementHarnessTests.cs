@@ -64,7 +64,7 @@ public class RequirementHarnessTests
     [Fact(Skip = "unfilled slot — write an assertion that fails when: A command declared inside an entity, where a versioned second surface has nowhere to put it.")]
     public void declare_businessRules_apiOperational() { /* metaobjects.declare.businessRules.apiOperational */ }
 
-    // File binding — A file binding names where the file is put, how its name is formed from the run's UTC date or time and nothing else, its format, compression, encryption and how a reader knows the file is whole.
+    // File binding — A file binding names how the file is moved, how its name is formed from the run's UTC date or time and nothing else, and its format. It may name the folder the file is put in, its compression, its encryption and how a reader knows the file is whole; each of the last three is none when not named.
     [Fact(Skip = "unfilled slot — write an assertion that fails when: A reader that opens a file still being written because nothing said the writer renames it when done.")]
     public void declare_businessRules_bindingFile() { /* metaobjects.declare.businessRules.bindingFile */ }
 

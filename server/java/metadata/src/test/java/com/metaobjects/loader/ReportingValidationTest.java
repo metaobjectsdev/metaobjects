@@ -452,7 +452,7 @@ public class ReportingValidationTest extends SharedRegistryTestBase {
         ValidationPhase.validateAllowedValues(root, sharedRegistry, got);
         assertEquals(List.of("ERR_BAD_ATTR_VALUE"), codes(got));
         // Byte-identical to the TS attr-schema check (attr-schema-validate.ts, Check 3).
-        assertEquals("ERR_BAD_ATTR_VALUE: measure.aggregate 'revenue' attribute '@agg' has value 'median' which is not one of "
+        assertEquals("measure.aggregate 'revenue' attribute '@agg' has value 'median' which is not one of "
                 + "the allowed values: count, sum, avg, min, max, any, all", got.get(0).getMessage());
     }
 
@@ -467,7 +467,7 @@ public class ReportingValidationTest extends SharedRegistryTestBase {
         ValidationPhase.validateAllowedValues(root, sharedRegistry, got);
         assertEquals(List.of("ERR_BAD_ATTR_VALUE"), codes(got));
         // An isArray attr reports each offending ELEMENT, as TS does.
-        assertEquals("ERR_BAD_ATTR_VALUE: dimension.time 'purchasedAt' attribute '@grains' has value 'fortnight' which is not one "
+        assertEquals("dimension.time 'purchasedAt' attribute '@grains' has value 'fortnight' which is not one "
                 + "of the allowed values: hour, day, week, month, quarter, year", got.get(0).getMessage());
     }
 

@@ -90,9 +90,8 @@ import java.util.regex.Pattern;
  * the same message is not repeated, so a broken base member is reported ONCE, and a failure
  * that only an inheritor exposes carries {@code " (inherited by '<entity>')"}.</p>
  *
- * <p>Java addition: {@code .withEnum} is decorative on attr children in this port (see
- * {@code validateRequirementStatus}), so the closed {@code @agg} / {@code @grains} sets the
- * TS registry enforces generically are checked here as {@code ERR_BAD_ATTR_VALUE}.</p>
+ * <p>The closed {@code @agg} / {@code @grains} sets are checked by ValidationPhase's generic
+ * closed-set pass ({@code validateAllowedValues}), as the TS registry does, not here.</p>
  *
  * <p>A fractional measure {@code @default}: the TypeScript reference refuses it here, in
  * {@code checkMeasure}, because its generic attr.int check lets a fraction through. This

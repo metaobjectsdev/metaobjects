@@ -71,9 +71,8 @@ public class ReferenceIdentity extends MetaIdentity {
             // correlated relationship's action / subtype default). RDB-physical, contributed
             // by the db provider (db.json extends identity.reference); descriptions +
             // allowedValues sourced from spec/metamodel/db.json by applySpecDescriptions.
-            // Value-set enforcement (ERR_BAD_ATTR_VALUE) lives in
-            // ValidationPhase.validateRelationshipReferentialActions, which also walks
-            // identity.reference nodes. (These were removed in SP-G Unit 6a to match the
+            // Value-set enforcement (ERR_BAD_ATTR_VALUE) is ValidationPhase's generic
+            // closed-set pass over those allowedValues. (These were removed in SP-G Unit 6a to match the
             // then-canonical; ADR-0047 registers them cross-port.)
             def.optionalAttributeWithConstraints(ATTR_ON_DELETE).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
             def.optionalAttributeWithConstraints(ATTR_ON_UPDATE).ofType(StringAttribute.SUBTYPE_STRING).asSingle();

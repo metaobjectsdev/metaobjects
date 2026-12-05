@@ -170,7 +170,7 @@ file is in place by, and its form follows the frequency:
   that day's date.
 - `format`: `csv`, `jsonLines` or `parquet`. A CSV file is RFC 4180: a comma between fields, CRLF
   after every line, UTF-8 with no byte order mark, and a first line of field names. A field is
-  quoted when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled.
+  quoted only when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled.
   An empty string is the one exception: it is always quoted (`""`), so that it differs from null,
   which is an empty field. An object, a map and any array is its JSON text, quoted by the same
   rule. Every other value is written in the canonical form of the REST wire contract

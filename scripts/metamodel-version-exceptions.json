@@ -4,47 +4,47 @@
     {
       "baseline": "v1.3.1",
       "finding": "child rule removed: api.operational ← operation.*/*",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "attr removed: operation.base @inputRef",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "attr removed: operation.base @objectRef",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "attr removed: operation.base @outputRef",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "attr removed: operation.base @permission",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "attr removed: operation.base @public",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "child rule removed: operation.base ← binding.*/*",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "child rule removed: operation.command ← binding.*/*",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     },
     {
       "baseline": "v1.3.1",
       "finding": "child rule removed: operation.query ← binding.*/*",
-      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document loses anything."
+      "reason": "operation.base is an abstract anchor nobody can author; operation.command and operation.query declare the same attrs and a binding.rest themselves; and in v1.3.1 operation.command and operation.query were the only operation subtypes and binding.rest the only binding subtype, so no document that uses only the core subtypes loses anything. A project provider's own operation subtype does lose these attrs, binding children and its place under api.operational; the upgrade note in changelog.d/api-eventing-and-batch.md says what to change."
     }
   ]
 }
