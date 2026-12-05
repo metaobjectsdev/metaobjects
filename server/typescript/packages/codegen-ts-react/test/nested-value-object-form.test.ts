@@ -97,13 +97,15 @@ describe("issue #95 — nested value-object sub-forms", () => {
 
     // Each VO sub-field is bound via a react-hook-form nested path.
     expect(out).toContain('form.register("llmConfig.model")');
-    expect(out).toContain('form.register("llmConfig.temperature")');
+    // A number member converts its input with the runtime's `numberValueAs`; a decimal keeps its string.
+    expect(out).toContain('form.register("llmConfig.temperature", { setValueAs: numberValueAs(false) })');
+    expect(out).toContain('form.register("llmConfig.budget")');
   });
 
   test("fractional sub-fields are submittable: double step=any, decimal text/decimal, int unchanged", async () => {
     const { root, agent } = await loadModel();
     const out = renderFormFile(agent, ctxFor(root));
-    const line = (name: string) => out.match(new RegExp(`<input[^>]*register\\("llmConfig\\.${name}"\\)[^>]*>`))?.[0].replace(/\s+/g, " ") ?? "";
+    const line = (name: string) => out.match(new RegExp(`<input[^>]*register\\("llmConfig\\.${name}"[^>]*>`))?.[0].replace(/\s+/g, " ") ?? "";
     expect(line("temperature")).toContain('type="number" step="any"');
     expect(line("budget")).toContain('type="text" inputMode="decimal"');
     expect(line("retries")).toContain('type="number"');

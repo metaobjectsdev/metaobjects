@@ -19,6 +19,7 @@
 // dependencies. The subpath is only loaded when imported.
 
 import { useMemo } from "react";
+import type { UiInputMode } from "@metaobjectsdev/runtime-web";
 import {
   useForm,
   type FieldValues,
@@ -26,6 +27,7 @@ import {
   type Path,
   type RegisterOptions,
   type UseFormReturn,
+  type UseFormRegisterReturn,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ZodTypeAny } from "zod";
@@ -63,10 +65,21 @@ export interface EntityMeta {
 // Pre-bound input props per field. Spread onto a native <input>.
 // ---------------------------------------------------------------------------
 
-/** Props returned by `form.input.<fieldName>` — spreadable onto <input>. */
-// biome-ignore lint/suspicious/noExplicitAny: RHF's register() returns a heavily
-// generic type; we spread the result and add metadata-derived attrs alongside.
-export type BoundInputProps = Record<string, any>;
+/**
+ * Props returned by `form.input.<fieldName>` — spreadable onto <input>, or onto a catalog
+ * `TextInput` from the app's component map. The binding (`name`, `onChange`, `onBlur`,
+ * `ref`) is typed so a component whose props REQUIRE it accepts the spread; the open
+ * index keeps every other attribute register() or a rule adds spreadable as before.
+ */
+export type BoundInputProps = UseFormRegisterReturn & {
+  "aria-label": string;
+  type?: string;
+  step?: string;
+  inputMode?: UiInputMode;
+  placeholder?: string;
+  // biome-ignore lint/suspicious/noExplicitAny: RHF's register() returns a heavily
+  // generic type; we spread the result and add metadata-derived attrs alongside.
+} & Record<string, any>;
 
 /**
  * Mapped type: for each non-`$`-prefixed key in TEntity, expose its
@@ -76,6 +89,20 @@ export type BoundInputProps = Record<string, any>;
 export type InputAccessor<TEntity> = {
   readonly [K in keyof TEntity as TEntity[K] extends EntityFieldMeta ? K : never]: BoundInputProps;
 };
+
+/**
+ * The `setValueAs` a number input registers with. The browser hands back a string and the
+ * schema expects a number. A blank input is "not provided": `undefined` on create, so the
+ * column's default applies, and `null` on edit, which clears it (the FR-035 PATCH tristate).
+ * A decimal is a text input and keeps its string.
+ */
+export function numberValueAs(isEdit: boolean): (value: unknown) => unknown {
+  return (value) => {
+    if (typeof value !== "string") return value;
+    if (value.trim() === "") return isEdit ? null : undefined;
+    return Number(value);
+  };
+}
 
 // ---------------------------------------------------------------------------
 // useEntityForm
@@ -116,6 +143,7 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
   // Build `.input` once per render. RHF's register() is stable across renders
   // (its identity doesn't change unless the form instance does), so this is
   // safe to memo on the form object.
+  const isEdit = opts.defaultValues !== undefined;
   const input = useMemo(() => {
     const acc: Record<string, BoundInputProps> = {};
     for (const [key, value] of Object.entries(entity)) {
@@ -124,19 +152,23 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
       const field = value as EntityFieldMeta;
       // Cast rules: RegisterOptions is parameterized by the form's FieldValues
       // and Path; constants emit a structurally-compatible plain RegisterOptions.
+      const rules = field.htmlType === "number"
+        ? { ...field.rules, setValueAs: numberValueAs(isEdit) }
+        : (field.rules ?? {});
       // biome-ignore lint/suspicious/noExplicitAny: structural rules pass through to RHF
-      const registered = form.register(field.name as Path<T>, (field.rules ?? {}) as any);
+      const registered = form.register(field.name as Path<T>, rules as any);
       const props: BoundInputProps = { ...registered, "aria-label": field.label };
       if (field.htmlType !== undefined) props.type = field.htmlType;
       if (field.step !== undefined) props.step = field.step;
-      if (field.inputMode !== undefined) props.inputMode = field.inputMode;
+      // The generator writes only HTML inputmode values here (`numericInputControl`).
+      if (field.inputMode !== undefined) props.inputMode = field.inputMode as UiInputMode;
       if (field.placeholder !== undefined) props.placeholder = field.placeholder;
       acc[key] = props;
     }
     return acc as InputAccessor<TEntity>;
     // form is the only relevant dep; entity is a stable codegen-emitted constant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, entity]);
+  }, [form, entity, isEdit]);
 
   return Object.assign(form, { input });
 }

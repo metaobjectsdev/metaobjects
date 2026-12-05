@@ -21,6 +21,7 @@ import {
   effectivePackage,
   flatSurfaceFields,
   tphHierarchy,
+  relativeModuleSpecifier,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   credentialFieldNames,
@@ -244,15 +245,25 @@ function columnDef(col: ColumnSpec): Props {
     .set("meta", meta);
 }
 
+/** Options of the columns template. */
+export interface ColumnsFileRenderOpts {
+  /**
+   * The application's component map module (UI catalog v0), which exports `components`.
+   * Set, each grid also gets a `<Entity><Grid>DataGrid` component rendering the map's
+   * `DataGrid`. A relative specifier is relative to the output root, like `dbImport`.
+   */
+  componentMap?: string | undefined;
+}
+
 /** The grid columns module for `entity`, as a file. */
-export function renderColumnsFile(entity: MetaObject, ctx: RenderContext): string {
+export function renderColumnsFile(entity: MetaObject, ctx: RenderContext, opts: ColumnsFileRenderOpts = {}): string {
   const w = new TsWriter();
-  writeColumnsFile(w, entity, ctx);
+  writeColumnsFile(w, entity, ctx, opts);
   return w.toString();
 }
 
 /** Write the grid columns module for `entity` (one grid const, column list and filter preset per dataGrid). */
-export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
+export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderContext, opts: ColumnsFileRenderOpts = {}): void {
   const entityName = entity.name;
   const lcEntity   = entityName.charAt(0).toLowerCase() + entityName.slice(1);
   // FR-017: a TPH discriminator base emits a polymorphic grid typed against the
@@ -290,6 +301,9 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
     ? w.useType(`${entityName}Row`, entityModule)
     : w.useType(entityName, entityModule, `${entityName}Row`);
   const columnDefType = w.useType("ColumnDef", "@tanstack/react-table");
+  const ui = opts.componentMap === undefined
+    ? undefined
+    : w.use("components", relativeModuleSpecifier(ctx.outputLayout, effectivePackage(entity), opts.componentMap, ctx.extStyle), "ui");
 
   for (const grid of grids) {
     const gridConst = props()
@@ -312,7 +326,34 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       w.blank();
       w.line(`export const ${lcEntity}${capitalize(grid.name)}Filter: ${filterType} = `, json(grid.filter), ";");
     }
+    if (ui !== undefined) writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui);
   }
+}
+
+/**
+ * The grid through the app's component map: the catalog `DataGrid` with this grid's
+ * columns and config applied, taking the rest (the generated grid hook's result, a row
+ * click) as props. `const grid = useXDefaultGrid(); <XDefaultDataGrid {...grid} />`.
+ */
+function writeDataGridComponent(
+  w: TsWriter,
+  entityName: string,
+  lcEntity: string,
+  gridName: string,
+  row: string,
+  columnDefType: string,
+  ui: string,
+): void {
+  const cap = capitalize(gridName);
+  const propsType = w.useType("UiDataGridProps", "@metaobjectsdev/runtime-web");
+  const reactNode = w.useType("ReactNode", "react");
+  const reactElement = w.useType("ReactElement", "react");
+  w.blank();
+  w.doc(`The ${gridName} grid of ${entityName}, rendered by the component map's \`DataGrid\`.`);
+  w.block(
+    `export function ${entityName}${cap}DataGrid(props: Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid">): ${reactElement} {`,
+    () => w.line(`return <${ui}.DataGrid {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid} />;`),
+  );
 }
 
 function capitalize(s: string): string {

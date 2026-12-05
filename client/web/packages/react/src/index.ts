@@ -1,6 +1,7 @@
 // Public API surface for @metaobjectsdev/react.
 export {
   useEntityForm,
+  numberValueAs,
   type EntityFieldMeta,
   type EntityMeta,
   type BoundInputProps,
@@ -8,6 +9,12 @@ export {
   type UseEntityFormOptions,
   type UseEntityFormReturn,
 } from "./use-entity-form.js";
+export {
+  defaultComponents,
+  type UiComponentMap,
+  type ReactUiCatalogProps,
+  type UiControlRef,
+} from "./ui-components.js";
 export { CurrencyInput, type CurrencyInputProps } from "./currency-input.js";
 export {
   ImageUploadAdapterProvider,
