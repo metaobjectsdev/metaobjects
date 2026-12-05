@@ -24,7 +24,7 @@ plus the two pieces that compose them into a screen. It adds no metadata vocabul
 | `TextInput` | a single-line input (text, number, date, time, ...) | form |
 | `TextArea` | a multi-line input (`view.textarea`) | form |
 | `Select` | a dropdown (an enum, `view.dropdown`) | form |
-| `Checkbox` | a boolean (`view.checkbox`) | form |
+| `Checkbox` | a boolean (`view.checkbox`, or no view) | form |
 | `RadioGroup` | radio buttons over an enum (`view.radio`) | form |
 | `Button` | a button; the form's submit is `type: "submit"`, `variant: "primary"` | form, screen |
 | `DataGrid` | the server-driven grid: the grid hook's result plus columns and grid config | grid, screen |
