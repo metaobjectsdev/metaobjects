@@ -171,9 +171,12 @@ file is in place by, and its form follows the frequency:
 - `format`: `csv`, `jsonLines` or `parquet`. A CSV file is RFC 4180: a comma between fields, CRLF
   after every line, UTF-8 with no byte order mark, and a first line of field names. A field is
   quoted only when it holds a comma, a quote, CR or LF, and a quote inside it is doubled. Null is
-  an empty field, a date is `YYYY-MM-DD`, a timestamp is UTC ending in `Z`, a decimal is plain
-  digits with no exponent, a currency amount is in minor units, a boolean is `true` or `false`,
-  and a double is the shortest text that reads back to the same value, with no exponent.
+  an empty field, and an empty string is always written quoted (`""`) so that it differs from
+  null. A date is `YYYY-MM-DD`, a time is `HH:MM:SS` wall time, a timestamp is UTC ending in `Z`,
+  a decimal is plain digits with no exponent, a currency amount is in minor units, a boolean is
+  `true` or `false`, and a double is the shortest text that reads back to the same value, with no
+  exponent. An object, map or array value is its JSON text, quoted by the same rule, so its inner
+  quotes are doubled.
   `jsonLines` is one JSON object per line, UTF-8, LF after each.
 - `compression`: `none` (the default) or `gzip`.
 - `completion`: how a reader knows a file is whole. `rename`: it appears under its final name

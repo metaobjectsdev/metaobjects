@@ -457,7 +457,7 @@ export const API_DEFINITION: ProviderDefinition = {
             "jsonLines",
             "parquet"
           ],
-          "description": "How the rows are written. csv: RFC 4180 with a comma between fields and CRLF after every line, in UTF-8 with no byte order mark. The first line is the field names. A field is quoted only when it holds a comma, a quote, CR or LF, and a quote inside it is doubled. Null is an empty field. A date is `YYYY-MM-DD`, a timestamp is in UTC and ends in `Z`, a decimal is plain digits with no exponent, a currency amount is in minor units, a boolean is `true` or `false`, and a double is the shortest text that reads back to the same value, with no exponent. jsonLines: one JSON object per line, UTF-8, LF after each. parquet: Apache Parquet."
+          "description": "How the rows are written. csv: RFC 4180 with a comma between fields and CRLF after every line, in UTF-8 with no byte order mark. The first line is the field names. A field is quoted only when it holds a comma, a quote, CR or LF, and a quote inside it is doubled. Null is an empty field, and an empty string is always written quoted (`\"\"`) so that it differs from null. A date is `YYYY-MM-DD`, a time is `HH:MM:SS` wall time, a timestamp is in UTC and ends in `Z`, a decimal is plain digits with no exponent, a currency amount is in minor units, a boolean is `true` or `false`, and a double is the shortest text that reads back to the same value, with no exponent. An object, map or array value is its JSON text, quoted by the same rule, so its inner quotes are doubled. jsonLines: one JSON object per line, UTF-8, LF after each. parquet: Apache Parquet."
         },
         {
           "type": "attr",
