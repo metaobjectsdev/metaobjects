@@ -1,0 +1,13 @@
+{
+  "diagnostics": [],
+  "summary": {
+    "total": 1,
+    "functional": 1,
+    "architectural": 0,
+    "byStatus": {
+      "planned": 1
+    },
+    "undecided": 1,
+    "deferredUntracked": 0
+  }
+}

@@ -324,10 +324,37 @@ function projectAuthoredRequirements(
   const libPkgs = libraryPackages();
   return addressed.some((r) => {
     const pkg = effectiveRequirementPackage(r.node);
+    if (isUntouchedStarterRequirement(r, pkg)) return false;
     // FR-023 — a dependency's requirement, inherited or not, is the publisher's design for
     // the same reason a library's is, and cannot switch coverage on either.
     return !libPkgs.has(pkg) && !(imported?.(requirementFqn(pkg, r.path)) ?? false);
   });
+}
+
+/** The name of the one requirement `meta init` scaffolds into `meta.requirements.json`. */
+export const STARTER_REQUIREMENT_NAME = "Application";
+
+/**
+ * Is this the requirement `meta init` scaffolded, exactly as it was written: a top-level
+ * `requirement.functional` named {@link STARTER_REQUIREMENT_NAME} in the default package,
+ * still `planned` and naming nothing? A requirement nested under it is addressed on its own
+ * and counts, so nesting one also ends the exemption.
+ *
+ * The scaffold writes it so the ledger exists before the first feature does; it is not the
+ * adopter deciding to have every entity claimed. Warning a project whose entities carry no
+ * requirement is a policy nobody has ruled on, so the untouched starter does not switch
+ * object coverage on. Editing it (another status, an `@implementedBy`, a nested requirement)
+ * or adding any other requirement is the adopter's own act, and coverage behaves as before.
+ */
+function isUntouchedStarterRequirement(r: AddressedRequirement, pkg: string): boolean {
+  const n = r.node;
+  return (
+    pkg === "" &&
+    r.path === STARTER_REQUIREMENT_NAME &&
+    n.isFunctional() &&
+    n.isPlanned() &&
+    n.implementedBy().length === 0
+  );
 }
 
 /** The key a collection predicate reads for a requirement: its effective package and its

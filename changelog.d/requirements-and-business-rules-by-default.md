@@ -15,6 +15,9 @@
   - `meta init` writes `metaobjects/meta.requirements.json`, a starter ledger with one level-1
     `planned` requirement, into a new metadata directory. It still wires no generator
     (ADR-0034 Amendment 2): the config's comment names `requirementTests()` and its import.
+    The untouched starter does not turn on per-entity coverage, so no entity is reported
+    unclaimed because of it. Editing it (its status, an `@implementedBy`, a nested
+    requirement) or adding any other requirement does, in every port's `verify`.
   - `requirementTests()` writes stubs for the project's test runner: vitest, jest or `bun:test`,
     read from `package.json`, or set with the new `framework` option. With neither vitest nor
     jest declared, output is unchanged. The runner's include pattern must cover the stubs'

@@ -2,7 +2,7 @@
 // tests, or (b) the scaffolded agent context has no requirements pages. Both are advisories:
 // the exit code never changes.
 import { describe, test, expect } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../src/index.js";
@@ -173,6 +173,63 @@ describe("meta verify repeats the requirement-tests advisory", () => {
       const { out, err } = await verifyJson(dir);
       expect(err).not.toContain("no generator writes their tests");
       expect(out).not.toContain("no generator writes their tests");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, TIMEOUT_MS);
+});
+
+// `meta init` scaffolds one planned starter requirement. Untouched, it does not switch object
+// coverage on: a project that has written no requirement of its own is not told that each of
+// its entities is unclaimed. Nesting a requirement under it is the project's own act, and
+// coverage is then measured as for any authored requirement.
+describe("meta init's starter requirement and object coverage", () => {
+  async function initWithOneEntity(): Promise<string> {
+    const dir = mkdtempSync(join(tmpdir(), "mo-init-starter-"));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "app", type: "module", private: true }));
+    const origLog = console.log;
+    const origErr = console.error;
+    console.log = () => {};
+    console.error = () => {};
+    try {
+      expect(await run(["init", "--quiet", "--cwd", dir])).toBe(0);
+    } finally {
+      console.log = origLog;
+      console.error = origErr;
+    }
+    writeFileSync(join(dir, "metaobjects", "meta.shop.json"), ENTITY_JSON);
+    return dir;
+  }
+
+  test("init, one entity, verify → no unclaimed-entity warning", async () => {
+    const dir = await initWithOneEntity();
+    try {
+      const { exit, out, err } = await verifyJson(dir);
+      expect(exit).toBe(0);
+      expect(`${out}\n${err}`).not.toContain("WARN_REQUIREMENT_OBJECT_UNCLAIMED");
+      expect(`${out}\n${err}`).not.toContain("no requirement claims");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, TIMEOUT_MS);
+
+  test("a requirement nested under the starter → the entity is reported unclaimed", async () => {
+    const dir = await initWithOneEntity();
+    try {
+      const path = join(dir, "metaobjects", "meta.requirements.json");
+      const doc = JSON.parse(readFileSync(path, "utf8")) as {
+        "metadata.root": { children: Array<Record<string, Record<string, unknown>>> };
+      };
+      const starter = doc["metadata.root"].children[0]!["requirement.functional"]!;
+      starter.children = [{
+        "requirement.functional": {
+          name: "Ordering",
+          "@level": 2,
+          "@status": "planned",
+          "@statement": "A shopper can place an order.",
+          "@counterexample": "A shopper with a full cart cannot check out.",
+        },
+      }];
+      writeFileSync(path, JSON.stringify(doc, null, 2));
+      const { exit, out, err } = await verifyJson(dir);
+      expect(exit).toBe(0);
+      expect(`${out}\n${err}`).toContain("no requirement claims 'acme::shop::Order'");
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, TIMEOUT_MS);
 });

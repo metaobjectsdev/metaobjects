@@ -85,8 +85,9 @@ a released version counts these as generators the project writes, from the examp
 `docs/recipes/write-your-own-generator.md`.
 
 **Contract-only cannot** bind a shape to a queue, topic or transport as declared vocabulary
-(the declared-API vocabulary is experimental, its only protocol binding is `binding.rest`, and a
-messaging binding is reserved); a generator can still emit per-transport code from the shapes.
+(the declared-API vocabulary is experimental, and only `binding.rest` generates anything:
+`binding.messaging` and `binding.file` load and verify but generate nothing); a generator can still
+emit per-transport code from the shapes.
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
   routes*, gated by `fixtures/api-contract-conformance/`). Check it in the wedge.

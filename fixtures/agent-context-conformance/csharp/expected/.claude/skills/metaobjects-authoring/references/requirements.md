@@ -121,7 +121,7 @@ transition (`<Entity>.<field>.<transition>`, e.g. `acme::orders::Order.status.ca
 reviewer decides a request" names the operation (`<Api>.<operation>`, e.g.
 `acme::purchasing::Purchasing.decide`). A claim that names only the entity it touches is
 satisfied by a table that exists whether or not the rule is built. When the transition or
-operation is not declared yet, declare it (the authoring skill's "Business rules" section) or
+operation is not declared yet, declare it (`references/business-rules.md`) or
 leave the claim `planned` with the ref it will have.
 
 **Write an L5 ref as a dotted `pkg::Owner.member` path** — the level and the shape of the

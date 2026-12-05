@@ -158,7 +158,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
     generate: (ctx: GenContext): EmittedFile[] => {
       const files: EmittedFile[] = [];
       const uncovered: string[] = [];
-      const framework = opts.framework ?? detectRequirementTestFramework(ctx.projectRoot);
+      const framework = opts.framework ?? detectRequirementTestFramework(ctx.inputRoot ?? ctx.projectRoot);
 
       if (namespaceUnknown && opts.reconcileOrphans === false) {
         ctx.warn(

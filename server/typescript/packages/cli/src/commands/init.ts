@@ -18,6 +18,7 @@ import { currentContentHash } from "../lib/agent-context-staleness.js";
 import { findWranglerConfig, parseWranglerConfig } from "@metaobjectsdev/migrate-ts";
 import { DEFAULT_DOCS_DIR } from "@metaobjectsdev/codegen-ts";
 import { describeError } from "../lib/error-text.js";
+import { STARTER_REQUIREMENT_NAME } from "../lib/requirement-check.js";
 import { installSetFor, ownPeerRange } from "../lib/install-set.js";
 import {
   RECOMMENDED_SERVICE_GENERATORS,
@@ -79,7 +80,7 @@ const META_REQUIREMENTS_JSON = JSON.stringify(
       [RESERVED_KEY_CHILDREN]: [
         {
           [`${TYPE_REQUIREMENT}${TYPE_SUBTYPE_SEPARATOR}${REQUIREMENT_SUBTYPE_FUNCTIONAL}`]: {
-            name: "Application",
+            name: STARTER_REQUIREMENT_NAME,
             [`${ATTR_PREFIX}${REQUIREMENT_ATTR_COUNTEREXAMPLE}`]:
               "A user who cannot do the one thing this application exists for.",
             [`${ATTR_PREFIX}${REQUIREMENT_ATTR_LEVEL}`]: 1,

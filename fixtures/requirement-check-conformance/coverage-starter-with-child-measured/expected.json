@@ -1,0 +1,21 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_OBJECT_UNCLAIMED",
+      "message": "no requirement claims 'acme::shop::Order'. Add it to an L4 requirement's 'implementedBy'."
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "functional": 2,
+    "architectural": 0,
+    "byStatus": {
+      "planned": 2
+    },
+    "undecided": 1,
+    "deferredUntracked": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 1
+  }
+}

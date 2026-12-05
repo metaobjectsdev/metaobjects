@@ -1,0 +1,26 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "requirement.functional": {
+          "name": "Application",
+          "@counterexample": "A user who cannot do the one thing this application exists for.",
+          "@level": 1,
+          "@statement": "Replace this sentence with what the application does for its users. Nest one functional requirement per feature under it, before building that feature.",
+          "@status": "planned",
+          "children": [
+            {
+              "requirement.functional": {
+                "name": "Ordering",
+                "@level": 2,
+                "@status": "planned",
+                "@statement": "A shopper can place an order.",
+                "@counterexample": "A shopper with a full cart cannot check out."
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
