@@ -2,14 +2,14 @@
 // Source metadata: Program (Program)
 // Extend in your own module (e.g. Program.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { CurrencyInput, numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import { ImageUpload } from "@metaobjectsdev/react/image-upload";
 import type { ReactElement } from "react";
 import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import { Program, ProgramInsertSchema, type Program as ProgramRow, ProgramUpdateSchema } from "./Program";
 
-const BLANK_OPTIONAL_FIELDS = ["status", "summary", "priceCents"] as const;
+const BLANK_OPTIONAL_FIELDS = ["status", "summary"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -103,7 +103,9 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="priceCents">
         <label className="metaobjects-field-label" htmlFor={Program.priceCents.name}>{Program.priceCents.label}</label>
-        <input className="metaobjects-field-input" {...form.input.priceCents} />
+        <Controller name="priceCents" control={form.control} render={({ field: f }) => (
+          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="USD" locale="en-US" />
+        )} />
         {form.formState.errors.priceCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.priceCents?.message ?? "")}
@@ -151,7 +153,7 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             </div>
             <div className="metaobjects-field" key="syllabus.${index}.orderIndex">
               <label className="metaobjects-field-label">Order Index</label>
-              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`, { setValueAs: numberValueAs(props.defaultValues !== undefined) })} />
+              <input className="metaobjects-field-input" type="number" {...form.register(`syllabus.${index}.orderIndex`, { setValueAs: numberValueAs(false) })} />
             </div>
             <button type="button" className="metaobjects-field-array-remove" onClick={() => syllabusArray.remove(index)}>
               Remove

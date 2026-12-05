@@ -36,6 +36,8 @@ import {
   IDENTITY_SUBTYPE_PRIMARY,
   IDENTITY_ATTR_FIELDS,
   FIELD_ATTR_DEFAULT,
+  FIELD_ATTR_CURRENCY,
+  FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_OBJECT,
   FIELD_SUBTYPE_BOOLEAN,
   FIELD_SUBTYPE_DATE,
@@ -50,6 +52,8 @@ import {
   VIEW_SUBTYPE_CHECKBOX,
   VIEW_SUBTYPE_RADIO,
   VIEW_SUBTYPE_IMAGE,
+  VIEW_SUBTYPE_CURRENCY,
+  VIEW_CURRENCY_ATTR_LOCALE,
   VIEW_TEXTAREA_ATTR_ROWS,
   VIEW_IMAGE_ATTR_ASPECT_RATIO,
   VIEW_IMAGE_ATTR_MAX_EDGE,
@@ -223,12 +227,16 @@ function renderNestedField(
       (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
       (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
     const registerOpts = (w: TsWriter): string => numeric?.htmlType === "number"
-      ? `, { setValueAs: ${w.use("numberValueAs", "@metaobjectsdev/react")}(props.defaultValues !== undefined) }`
+      ? `, { setValueAs: ${w.use("numberValueAs", "@metaobjectsdev/react")}(false) }`
       : "";
     if (ui !== undefined) {
       return {
         write: (w) =>
           w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}>`, () => {
+            if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
+              w.line(`<${ui}.Checkbox {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)} />`);
+              return;
+            }
             w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} aria-label=${str(label)}${typeAttr} />`);
           }, `</${ui}.Field>`),
         hooks: [],
@@ -361,6 +369,7 @@ function enumValues(field: MetaField): string[] {
  * a control that does not exist:
  *   - a checkbox — always a boolean, and `false` is a real answer, never "blank";
  *   - a `view.image` — Controller-managed, and its value is an opaque storage key;
+ *   - a `field.currency` — a Controller-managed `<CurrencyInput>`, whose value is a number;
  *   - a nested `field.object` and any array field — rendered as a nested block or a
  *     `useFieldArray` list, so what they submit is an object or an array.
  * A `@required` field is excluded too: blank there is a validation error the schema
@@ -371,7 +380,7 @@ function enumValues(field: MetaField): string[] {
 function blankableOptionalFields(fields: readonly MetaField[]): string[] {
   return fields
     .filter((f) => f.attr(FIELD_ATTR_REQUIRED) !== true)
-    .filter((f) => f.subType !== FIELD_SUBTYPE_OBJECT && !f.resolvedIsArray())
+    .filter((f) => f.subType !== FIELD_SUBTYPE_OBJECT && f.subType !== FIELD_SUBTYPE_CURRENCY && !f.resolvedIsArray())
     .filter((f) => {
       // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
       const kind = viewKindFor(f, viewForContext(f, VIEW_CONTEXT_FORM));
@@ -634,6 +643,10 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
   // interpolation into JSX attribute/text positions is safe (no escaping).
   writeLabelAndError(w, entityRef, name, () => {
+    if (field.subType === FIELD_SUBTYPE_CURRENCY) {
+      writeCurrencyControl(w, field, view);
+      return;
+    }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
       writeCatalogControl(w, field, kind, view, ui, register, ariaLabel, name, lock);
       return;
@@ -676,6 +689,26 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   }, ui);
 }
 
+/**
+ * A currency field: `<CurrencyInput>` holds integer minor units, which is what the schema takes.
+ * It is a controlled input, so react-hook-form binds it through `<Controller>`, as it binds an
+ * image. Catalog v0 has no currency control, so a mapped form keeps it inside the map's `Field`.
+ */
+function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined): void {
+  const controller = w.use("Controller", "react-hook-form");
+  const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
+  // ADR-0039: resolving — @currency and the view may be inherited via extends.
+  const code = field.attr(FIELD_ATTR_CURRENCY);
+  const locale = view?.subType === VIEW_SUBTYPE_CURRENCY ? view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
+  const attrs =
+    (typeof code === "string" ? ` currency=${str(code)}` : "") +
+    (typeof locale === "string" ? ` locale=${str(locale)}` : "") +
+    (field.attr(FIELD_ATTR_REQUIRED) === true ? " required" : "");
+  w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {
+    w.line(`<${currencyInput} name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange}${attrs} />`);
+  }, ")} />");
+}
+
 /** The `options` prop of a catalog Select or RadioGroup: one `{ value, label }` per enum member. */
 function optionsProp(field: MetaField): string {
   return `{[${enumValues(field).map((v) => `{ value: ${str(v)}, label: ${str(v)} }`).join(", ")}]}`;
@@ -683,8 +716,9 @@ function optionsProp(field: MetaField): string {
 
 /**
  * A top-level field's control asked of the component map: the same dispatch as the plain
- * markup, one catalog control per view kind. An image field keeps its `<ImageUpload>`
- * (catalog v0 has no file control), inside the map's `Field` shell.
+ * markup, one catalog control per view kind, and a boolean with no view is a `Checkbox`. An
+ * image field keeps its `<ImageUpload>` (catalog v0 has no file control), inside the map's
+ * `Field` shell.
  */
 function writeCatalogControl(
   w: TsWriter,
@@ -707,7 +741,7 @@ function writeCatalogControl(
     w.line(`<${ui}.TextArea ${register} ${ariaLabel} rows={${rows}} />`);
     return;
   }
-  if (kind === VIEW_SUBTYPE_CHECKBOX) {
+  if (kind === VIEW_SUBTYPE_CHECKBOX || (kind === null && field.subType === FIELD_SUBTYPE_BOOLEAN)) {
     w.line(`<${ui}.Checkbox ${register} ${ariaLabel} />`);
     return;
   }

@@ -136,8 +136,10 @@ export function writeAdminScreenFile(
     w.line(`const [editing, setEditing] = ${useState}<${row} | null>(null);`);
     w.line(`const [creating, setCreating] = ${useState}(false);`);
     w.line(`const panelId = ${useRef}(0);`);
+    w.line(`const [panelKey, setPanelKey] = ${useState}(0);`);
     w.block("const close = (): void => {", () => {
       w.line("panelId.current += 1;");
+      w.line("setPanelKey(panelId.current);");
       w.line("create.reset();");
       w.line("update.reset();");
       w.line("setEditing(null);");
@@ -162,13 +164,13 @@ export function writeAdminScreenFile(
       w.line(`<${ui}.DataGrid {...grid} columns={${columns}} grid={${gridConfig}} onRowClick={startEdit} />`);
       w.block("{creating && (", () => {
         w.block(`<${ui}.Panel title=${str(`New ${lcSingular}`)} onClose={close} error={create.error?.message}>`, () => {
-          w.line(`<${form} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as ${insert}).then(closeIfStillOpen(panelId.current), () => undefined)} />`);
+          w.line(`<${form} key={panelKey} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as ${insert}).then(closeIfStillOpen(panelId.current), () => undefined)} />`);
         }, `</${ui}.Panel>`);
       }, ")}");
       w.block("{editing !== null && (", () => {
         w.block(`<${ui}.Panel title=${str(`Edit ${lcSingular}`)} onClose={close} error={update.error?.message}>`, () => {
           w.open(`<${form}`);
-          w.line(`key={String(editing.${pk})}`);
+          w.line("key={panelKey}");
           w.line("defaultValues={editing}");
           w.line(`submitLabel="Save"`);
           w.line(`onSubmit={(values) => update.mutateAsync({ id: editing.${pk}, input: values as ${update} }).then(closeIfStillOpen(panelId.current), () => undefined)}`);

@@ -8,7 +8,8 @@
       ] } },
       { "object.value": { "name": "Label", "children": [
         { "field.string": { "name": "text" } },
-        { "field.int": { "name": "weight" } }
+        { "field.int": { "name": "weight" } },
+        { "field.boolean": { "name": "pinned" } }
       ] } },
       { "object.entity": { "name": "Subscriber", "children": [
         { "source.rdb": { "@table": "subscribers" } },
@@ -20,6 +21,8 @@
         { "field.enum": { "name": "tier", "@values": ["free", "pro"], "children": [{ "view.radio": {} }] } },
         { "field.boolean": { "name": "subscribed", "children": [{ "view.checkbox": {} }] } },
         { "field.date": { "name": "joinedOn" } },
+        { "field.boolean": { "name": "vip" } },
+        { "field.currency": { "name": "feeCents", "@currency": "EUR", "children": [{ "view.currency": { "@locale": "de-DE" } }] } },
         { "field.object": { "name": "address", "@objectRef": "Address", "@storage": "jsonb" } },
         { "field.object": { "name": "labels", "isArray": true, "@objectRef": "Label", "@storage": "jsonb" } },
         { "layout.dataGrid": { "name": "default", "@columns": ["email", "status", "subscribed", "joinedOn"], "@pageSize": 20 } }

@@ -4,8 +4,9 @@
   field shell, five controls, nested and repeatable groups, button and data grid, plus `Page`
   and `Panel` for a screen. `formFile()` and `tanstackGrid()` take a `componentMap` option. When
   it is set, the form renders through the app's map, and the columns module exports an
-  `<Entity><Grid>DataGrid` component. Without it, their output is unchanged, with two
-  exceptions below: assigned primary keys, and numeric members of a nested value object.
+  `<Entity><Grid>DataGrid` component. Without it, their output is unchanged, with three
+  exceptions below: assigned primary keys, int, long, double, float and currency members of a
+  nested value object, and top-level currency fields.
   `@metaobjectsdev/react` ships `defaultComponents` and `UiComponentMap`, and
   `@metaobjectsdev/tanstack` ships `defaultDataGrid`. The new ejectable `recordAdmin()` generator
   (`meta eject record-admin`) writes `<Entity>.admin.tsx`, a list, create and edit screen
@@ -29,4 +30,15 @@
   generated `z.number()` schema refused. It now registers with `setValueAs`: a typed value
   becomes a number, and a blank one becomes `undefined` on create and `null` on edit. A
   `field.decimal` is a text input and keeps its string. The new `numberValueAs` export does
-  the same for a nested value-object member, which the generated form registers directly.
+  the same for an int, long, double, float or currency member of a nested value object, which
+  the generated form registers directly. There a blank member is `undefined` on edit too,
+  because the value object is written whole and its schema takes no null member.
+- **Generated forms render a currency field as `<CurrencyInput>`.** A top-level
+  `field.currency` was a plain input that submitted a string, which the `z.number().int()`
+  schema refused. `formFile()` now binds `@metaobjectsdev/react`'s `<CurrencyInput>` (integer
+  minor units, with the field's `@currency` and its `view.currency` `@locale`) through
+  react-hook-form's `<Controller>`, with or without a `componentMap`. With a map it sits inside
+  the map's `Field`, as `<ImageUpload>` does, because catalog v0 has no currency control.
+- **A boolean with no view renders through the map's `Checkbox`.** With a `componentMap`, a
+  `field.boolean` that declares no `view.checkbox`, top-level or in a nested value object, is
+  asked of `Checkbox`, not `TextInput`.

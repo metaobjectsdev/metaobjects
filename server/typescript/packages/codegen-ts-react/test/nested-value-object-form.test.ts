@@ -98,7 +98,7 @@ describe("issue #95 — nested value-object sub-forms", () => {
     // Each VO sub-field is bound via a react-hook-form nested path.
     expect(out).toContain('form.register("llmConfig.model")');
     // A number member converts its input with the runtime's `numberValueAs`; a decimal keeps its string.
-    expect(out).toContain('form.register("llmConfig.temperature", { setValueAs: numberValueAs(props.defaultValues !== undefined) })');
+    expect(out).toContain('form.register("llmConfig.temperature", { setValueAs: numberValueAs(false) })');
     expect(out).toContain('form.register("llmConfig.budget")');
   });
 

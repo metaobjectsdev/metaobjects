@@ -6,9 +6,9 @@ exports[`UI catalog v0 — component map golden: no map 1`] = `
 // Source metadata: Subscriber (Subscriber)
 // Extend in your own module (e.g. Subscriber.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { CurrencyInput, numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
-import { type SubmitHandler, useFieldArray } from "react-hook-form";
+import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import {
   Subscriber,
@@ -17,7 +17,7 @@ import {
   SubscriberUpdateSchema,
 } from "./Subscriber";
 
-const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn"] as const;
+const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -137,6 +137,26 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
           </span>
         )}
       </div>
+      <div className="metaobjects-field" key="vip">
+        <label className="metaobjects-field-label" htmlFor={Subscriber.vip.name}>{Subscriber.vip.label}</label>
+        <input className="metaobjects-field-input" {...form.input.vip} />
+        {form.formState.errors.vip !== undefined && (
+          <span className="metaobjects-field-error" role="alert">
+            {String(form.formState.errors.vip?.message ?? "")}
+          </span>
+        )}
+      </div>
+      <div className="metaobjects-field" key="feeCents">
+        <label className="metaobjects-field-label" htmlFor={Subscriber.feeCents.name}>{Subscriber.feeCents.label}</label>
+        <Controller name="feeCents" control={form.control} render={({ field: f }) => (
+          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="EUR" locale="de-DE" />
+        )} />
+        {form.formState.errors.feeCents !== undefined && (
+          <span className="metaobjects-field-error" role="alert">
+            {String(form.formState.errors.feeCents?.message ?? "")}
+          </span>
+        )}
+      </div>
       <fieldset className="metaobjects-fieldset" key="address">
         <legend className="metaobjects-fieldset-legend">Address</legend>
         <div className="metaobjects-field" key="address.street">
@@ -159,7 +179,11 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
             </div>
             <div className="metaobjects-field" key="labels.\${index}.weight">
               <label className="metaobjects-field-label">Weight</label>
-              <input className="metaobjects-field-input" type="number" {...form.register(\`labels.\${index}.weight\`, { setValueAs: numberValueAs(props.defaultValues !== undefined) })} />
+              <input className="metaobjects-field-input" type="number" {...form.register(\`labels.\${index}.weight\`, { setValueAs: numberValueAs(false) })} />
+            </div>
+            <div className="metaobjects-field" key="labels.\${index}.pinned">
+              <label className="metaobjects-field-label">Pinned</label>
+              <input className="metaobjects-field-input" type="checkbox" {...form.register(\`labels.\${index}.pinned\`)} />
             </div>
             <button type="button" className="metaobjects-field-array-remove" onClick={() => labelsArray.remove(index)}>
               Remove
@@ -233,8 +257,10 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
   const [editing, setEditing] = useState<SubscriberRow | null>(null);
   const [creating, setCreating] = useState(false);
   const panelId = useRef(0);
+  const [panelKey, setPanelKey] = useState(0);
   const close = (): void => {
     panelId.current += 1;
+    setPanelKey(panelId.current);
     create.reset();
     update.reset();
     setEditing(null);
@@ -259,13 +285,13 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New subscriber" onClose={close} error={create.error?.message}>
-          <SubscriberForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
+          <SubscriberForm key={panelKey} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
         <ui.Panel title="Edit subscriber" onClose={close} error={update.error?.message}>
           <SubscriberForm
-            key={String(editing.id)}
+            key={panelKey}
             defaultValues={editing}
             submitLabel="Save"
             onSubmit={(values) => update.mutateAsync({ id: editing.id, input: values as SubscriberUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
@@ -411,8 +437,10 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
   const panelId = useRef(0);
+  const [panelKey, setPanelKey] = useState(0);
   const close = (): void => {
     panelId.current += 1;
+    setPanelKey(panelId.current);
     create.reset();
     update.reset();
     setEditing(null);
@@ -437,13 +465,13 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={planDefaultColumns} grid={planDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New plan" onClose={close} error={create.error?.message}>
-          <PlanForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
+          <PlanForm key={panelKey} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
         <ui.Panel title="Edit plan" onClose={close} error={update.error?.message}>
           <PlanForm
-            key={String(editing.code)}
+            key={panelKey}
             defaultValues={editing}
             submitLabel="Save"
             onSubmit={(values) => update.mutateAsync({ id: editing.code, input: values as PlanUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
@@ -462,9 +490,9 @@ exports[`UI catalog v0 — component map golden: with a map 1`] = `
 // Source metadata: Subscriber (Subscriber)
 // Extend in your own module (e.g. Subscriber.extra.tsx) — nothing imports it for you.
 
-import { numberValueAs, useEntityForm } from "@metaobjectsdev/react";
+import { CurrencyInput, numberValueAs, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
-import { type SubmitHandler, useFieldArray } from "react-hook-form";
+import { Controller, type SubmitHandler, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import {
   Subscriber,
@@ -474,7 +502,7 @@ import {
 } from "./Subscriber";
 import { components as ui } from "./ui/component-map";
 
-const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn"] as const;
+const BLANK_OPTIONAL_FIELDS = ["bio", "tier", "joinedOn", "vip"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -588,6 +616,26 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
       >
         <ui.TextInput {...form.input.joinedOn} />
       </ui.Field>
+      <ui.Field
+        key="vip"
+        name="vip"
+        label={Subscriber.vip.label}
+        htmlFor={Subscriber.vip.name}
+        error={form.formState.errors.vip !== undefined ? String(form.formState.errors.vip?.message ?? "") : undefined}
+      >
+        <ui.Checkbox {...form.register("vip")} aria-label={Subscriber.vip.label} />
+      </ui.Field>
+      <ui.Field
+        key="feeCents"
+        name="feeCents"
+        label={Subscriber.feeCents.label}
+        htmlFor={Subscriber.feeCents.name}
+        error={form.formState.errors.feeCents !== undefined ? String(form.formState.errors.feeCents?.message ?? "") : undefined}
+      >
+        <Controller name="feeCents" control={form.control} render={({ field: f }) => (
+          <CurrencyInput name={f.name} value={(f.value as number | null | undefined) ?? 0} onChange={f.onChange} currency="EUR" locale="de-DE" />
+        )} />
+      </ui.Field>
       <ui.FormSection key="address" legend="Address">
         <ui.Field key="address.street" name="address.street" label="Street">
           <ui.TextInput {...form.register("address.street")} aria-label="Street" />
@@ -603,7 +651,10 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
               <ui.TextInput {...form.register(\`labels.\${index}.text\`)} aria-label="Text" />
             </ui.Field>
             <ui.Field key="labels.\${index}.weight" name={\`labels.\${index}.weight\`} label="Weight">
-              <ui.TextInput {...form.register(\`labels.\${index}.weight\`, { setValueAs: numberValueAs(props.defaultValues !== undefined) })} aria-label="Weight" type="number" />
+              <ui.TextInput {...form.register(\`labels.\${index}.weight\`, { setValueAs: numberValueAs(false) })} aria-label="Weight" type="number" />
+            </ui.Field>
+            <ui.Field key="labels.\${index}.pinned" name={\`labels.\${index}.pinned\`} label="Pinned">
+              <ui.Checkbox {...form.register(\`labels.\${index}.pinned\`)} aria-label="Pinned" />
             </ui.Field>
           </ui.FormSection>
         ))}
@@ -676,8 +727,10 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
   const [editing, setEditing] = useState<SubscriberRow | null>(null);
   const [creating, setCreating] = useState(false);
   const panelId = useRef(0);
+  const [panelKey, setPanelKey] = useState(0);
   const close = (): void => {
     panelId.current += 1;
+    setPanelKey(panelId.current);
     create.reset();
     update.reset();
     setEditing(null);
@@ -702,13 +755,13 @@ export function SubscriberAdmin(props: SubscriberAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New subscriber" onClose={close} error={create.error?.message}>
-          <SubscriberForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
+          <SubscriberForm key={panelKey} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as SubscriberInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
         <ui.Panel title="Edit subscriber" onClose={close} error={update.error?.message}>
           <SubscriberForm
-            key={String(editing.id)}
+            key={panelKey}
             defaultValues={editing}
             submitLabel="Save"
             onSubmit={(values) => update.mutateAsync({ id: editing.id, input: values as SubscriberUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}
@@ -852,8 +905,10 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [creating, setCreating] = useState(false);
   const panelId = useRef(0);
+  const [panelKey, setPanelKey] = useState(0);
   const close = (): void => {
     panelId.current += 1;
+    setPanelKey(panelId.current);
     create.reset();
     update.reset();
     setEditing(null);
@@ -878,13 +933,13 @@ export function PlanAdmin(props: PlanAdminProps): ReactElement {
       <ui.DataGrid {...grid} columns={planDefaultColumns} grid={planDefaultGrid} onRowClick={startEdit} />
       {creating && (
         <ui.Panel title="New plan" onClose={close} error={create.error?.message}>
-          <PlanForm submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
+          <PlanForm key={panelKey} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as PlanInsert).then(closeIfStillOpen(panelId.current), () => undefined)} />
         </ui.Panel>
       )}
       {editing !== null && (
         <ui.Panel title="Edit plan" onClose={close} error={update.error?.message}>
           <PlanForm
-            key={String(editing.code)}
+            key={panelKey}
             defaultValues={editing}
             submitLabel="Save"
             onSubmit={(values) => update.mutateAsync({ id: editing.code, input: values as PlanUpdate }).then(closeIfStillOpen(panelId.current), () => undefined)}

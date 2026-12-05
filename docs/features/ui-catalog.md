@@ -81,13 +81,16 @@ recordAdmin({ componentMap: "./ui/component-map" }),
 ```
 
 With **no** `componentMap`, `formFile()` and `tanstackGrid()` emit what they emitted before
-the catalog existed, with two exceptions. A primary key the caller assigns (no `@generation`
+the catalog existed, with three exceptions. A primary key the caller assigns (no `@generation`
 and no `@default`) now renders in the form, editable on create and disabled on edit, because a
-create must supply it. A numeric member of a nested value object now registers with
-`numberValueAs`, so it submits a number. With a map:
+create must supply it. An int, long, double, float or currency member of a nested value object
+now registers with `numberValueAs`, so it submits a number; a decimal member keeps its string.
+A top-level currency field now renders `<CurrencyInput>` through react-hook-form's
+`<Controller>`, so it submits integer minor units. With a map:
 
-- the form renders every piece of its markup through the map, except the image upload field,
-  which keeps `<ImageUpload>`;
+- the form renders every piece of its markup through the map, except an image field, which
+  keeps `<ImageUpload>`, and a currency field, which keeps `<CurrencyInput>`, each inside the
+  map's `Field`. A boolean is a `Checkbox` whether or not it declares `view.checkbox`;
 - the columns module also exports one `<Entity><Grid>DataGrid` component per grid. That
   component renders the map's `DataGrid` with the grid's columns and config, so you spread the
   grid hook's result into it.
@@ -102,8 +105,9 @@ list, create and edit screen, derived entirely from metadata the other generator
 - **New** opens the generated form in a `Panel` and saves with `useCreate<Entity>()`.
 - Clicking a row opens the same form, filled with that row, and saves with
   `useUpdate<Entity>()`. A key the caller assigns is entered on create and locked on edit.
-- The form's submit button stays disabled while a save is in flight. A save that finishes
-  after you closed its panel or opened another one leaves the open panel alone.
+- The form's submit button stays disabled while a save is in flight. Every **New** or row
+  click opens a fresh form, and a save that finishes after you closed its panel or opened
+  another one leaves the open panel alone.
 - The mutation hooks invalidate the entity's queries, so the grid refreshes after a save. A
   failed save shows the server's message in the panel.
 
