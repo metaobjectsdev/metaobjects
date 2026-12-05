@@ -2,8 +2,9 @@
 // typecheck of the generated client tier against the real runtime packages.
 //
 // What is under test:
-//   - With NO map, `formFile()` and `tanstackGrid()` emit exactly what they always did
-//     (the golden is the unchanged plain markup), and `recordAdmin()` falls back to the
+//   - With NO map, `formFile()` and `tanstackGrid()` emit the plain markup (the golden;
+//     unchanged from before the catalog except for the exceptions listed in
+//     docs/features/ui-catalog.md), and `recordAdmin()` falls back to the
 //     default map assembled from `@metaobjectsdev/react` + `@metaobjectsdev/tanstack`.
 //   - With a map, every piece of form markup and the grid component are asked of it.
 //   - BOTH trees compile under the strict `tsc --init` profile against the runtime

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { ReactElement, FocusEvent, ChangeEvent, KeyboardEvent } from "react";
-import { formatCurrency, parseCurrency, minorUnitsFor } from "@metaobjectsdev/runtime-web";
+import { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator } from "@metaobjectsdev/runtime-web";
 
 export interface CurrencyInputProps {
   /** Value in integer minor units (cents for USD). `null` or `undefined` is no amount: an empty box. */
@@ -21,15 +21,6 @@ export interface CurrencyInputProps {
   required?: boolean;
   id?: string;
   name?: string;
-}
-
-/** The locale's decimal separator ("." in en-US, "," in de-DE). */
-function decimalSeparator(locale: string): string {
-  try {
-    return new Intl.NumberFormat(locale).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
-  } catch {
-    return ".";
-  }
 }
 
 /**
@@ -70,10 +61,10 @@ export function CurrencyInput(props: CurrencyInputProps): ReactElement {
       setText("");
       return;
     }
-    // Strip symbol + grouping so user can edit the raw number, written as the locale writes it
+    // Strip symbol + grouping so user can edit the raw number, with the separator parseCurrency reads
     const minorUnits = minorUnitsFor(currency, locale);
     const factor = Math.pow(10, minorUnits);
-    setText((props.value / factor).toFixed(minorUnits).replace(".", decimalSeparator(locale)));
+    setText((props.value / factor).toFixed(minorUnits).replace(".", currencyDecimalSeparator(currency, locale)));
   }
 
   function commit() {

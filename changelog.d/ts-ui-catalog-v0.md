@@ -39,14 +39,18 @@
   minor units, with the field's `@currency` and its `view.currency` `@locale`) through
   react-hook-form's `<Controller>`, with or without a `componentMap`. With a map it sits inside
   the map's `Field`, as `<ImageUpload>` does, because catalog v0 has no currency control. A
-  blank amount stays blank: it is omitted on create and sent as `null` on edit.
+  blank amount stays blank: it is omitted on create and sent as `null` on edit. A required
+  amount with a `@default` is not natively `required`, so the default can fill a blank on
+  create. An array of amounts keeps the plain control other array fields get.
 - **`<CurrencyInput>` accepts no amount, commits on Enter and edits in the locale's notation.**
   `value` is now `number | null | undefined`, and `null` or `undefined` renders an empty box.
   The new optional `onClear` is called when the user empties a box that held an amount;
   without it the old behavior (`onChange(0)`) stays. Focusing and leaving the box without
   editing it emits nothing. Enter commits the typed amount, so a form submitted with Enter
-  saves what is on screen. Focus writes the amount with the locale's decimal separator, so a
-  `de-DE` amount edits as `12,50` and is not misread on blur. Existing callers that pass a
+  saves what is on screen. Focus writes the amount with the decimal separator the locale uses
+  for money, which `parseCurrency` reads, so a `de-DE` amount edits as `12,50` and a `fr-CH`
+  one as `12.50` (its plain numbers use a comma), and neither is misread on blur. The new
+  `currencyDecimalSeparator(currency, locale)` in `@metaobjectsdev/runtime-web` returns it. Existing callers that pass a
   number compile unchanged.
 - **A boolean with no view renders through the map's `Checkbox`.** With a `componentMap`, a
   `field.boolean` that declares no `view.checkbox`, top-level or in a nested value object, is

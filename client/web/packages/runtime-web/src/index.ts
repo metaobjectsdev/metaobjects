@@ -1,5 +1,5 @@
 // Public API surface for @metaobjectsdev/runtime-web.
-export { formatCurrency, parseCurrency, minorUnitsFor } from "./currency.js";
+export { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator } from "./currency.js";
 export { buildFilterQs } from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
 export { joinBaseUrl } from "./join-base-url.js";

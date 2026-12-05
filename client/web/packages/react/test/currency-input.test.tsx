@@ -242,4 +242,29 @@ describe("CurrencyInput — Enter and locale", () => {
     fireEvent.blur(input);
     expect(emitted).toEqual([13250]);
   });
+  test("focus uses the separator the locale writes in a currency amount, not in a plain number (fr-CH, en-DE)", () => {
+    // fr-CH and en-DE write "1,5" for a number but "CHF 1.50" for money; the parser reads the money form.
+    for (const [currency, locale] of [["CHF", "fr-CH"], ["EUR", "en-DE"]] as const) {
+      const emitted: number[] = [];
+      const { unmount } = render(<CurrencyInput value={1250} onChange={(c) => emitted.push(c)} currency={currency} locale={locale} />);
+      const input = screen.getByRole("textbox") as HTMLInputElement;
+      fireEvent.focus(input);
+      expect(input.value).toBe("12.50");
+      fireEvent.change(input, { target: { value: "13.50" } });
+      fireEvent.blur(input);
+      expect(emitted).toEqual([1350]);
+      unmount();
+    }
+  });
+
+  test("a three-decimal amount is written with the money separator, not read as grouping (en-DE, KWD)", () => {
+    const emitted: number[] = [];
+    render(<CurrencyInput value={12500} onChange={(c) => emitted.push(c)} currency="KWD" locale="en-DE" />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.focus(input);
+    expect(input.value).toBe("12.500");
+    fireEvent.change(input, { target: { value: "13.250" } });
+    fireEvent.blur(input);
+    expect(emitted).toEqual([13250]);
+  });
 });

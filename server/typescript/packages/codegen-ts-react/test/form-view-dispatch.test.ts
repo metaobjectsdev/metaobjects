@@ -37,6 +37,11 @@ async function loadModel(): Promise<{ root: MetaRoot; report: MetaObject }> {
                   { "field.enum": { name: "tier", "@values": ["free", "pro"], children: [{ "view.radio": {} }] } },
                   // non-required enum with an explicit dropdown -> empty option IS emitted
                   { "field.enum": { name: "priority", "@values": ["low", "high"], children: [{ "view.dropdown": {} }] } },
+                  // currency -> one <CurrencyInput>; native `required` only when no @default fills a blank
+                  { "field.currency": { name: "price", "@currency": "USD", "@required": true } },
+                  { "field.currency": { name: "fee", "@currency": "USD", "@required": true, "@default": 0 } },
+                  // an array of amounts is not one amount -> no single <CurrencyInput>
+                  { "field.currency": { name: "splits", isArray: true, "@currency": "USD" } },
                   // @formExclude -> absent from the form
                   { "field.string": { name: "internalNote", "@formExclude": true } },
                 ],
@@ -111,6 +116,23 @@ describe("form controls — view-kind dispatch", () => {
     expect(out).toContain('value="free"');
     expect(out).toContain('value="pro"');
     expect(out).toContain("aria-label={Report.tier.label}");
+  });
+
+  test("a required currency is natively required, unless a @default fills its blank", async () => {
+    const { root, report } = await loadModel();
+    const out = renderFormFile(report, ctxFor(root));
+    const control = (name: string) => out.slice(out.indexOf(`name="${name}" control={form.control}`)).split("/>")[0]!;
+    expect(control("price")).toContain("<CurrencyInput");
+    expect(control("price")).toMatch(/\brequired\b/);
+    expect(control("fee")).toContain("<CurrencyInput");
+    expect(control("fee")).not.toMatch(/\brequired\b/);
+  });
+
+  test("an array currency field is not bound to a single <CurrencyInput>", async () => {
+    const { root, report } = await loadModel();
+    const out = renderFormFile(report, ctxFor(root));
+    expect(out).not.toContain(`name="splits" control={form.control}`);
+    expect(out).toContain("form.input.splits");
   });
 
   test("a non-required dropdown emits the empty option", async () => {

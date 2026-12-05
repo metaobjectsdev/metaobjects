@@ -643,7 +643,8 @@ function writeFieldControl(w: TsWriter, field: MetaField, entityRef: string, ui:
   // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
   // interpolation into JSX attribute/text positions is safe (no escaping).
   writeLabelAndError(w, entityRef, name, () => {
-    if (field.subType === FIELD_SUBTYPE_CURRENCY) {
+    // An array of amounts is not one amount: it keeps the control other array scalars get.
+    if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
       writeCurrencyControl(w, field, view, ui);
       return;
     }
@@ -709,7 +710,8 @@ function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | un
   ];
   if (typeof code === "string") attrs.push(`currency=${str(code)}`);
   if (typeof locale === "string") attrs.push(`locale=${str(locale)}`);
-  if (field.attr(FIELD_ATTR_REQUIRED) === true) attrs.push("required");
+  // A @default fills a blank on create, so the browser must not refuse the blank first.
+  if (field.attr(FIELD_ATTR_REQUIRED) === true && field.attr(FIELD_ATTR_DEFAULT) === undefined) attrs.push("required");
   if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);
   w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {
     w.open(`<${currencyInput}`);

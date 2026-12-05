@@ -85,9 +85,10 @@ the catalog existed, with three exceptions. A primary key the caller assigns (no
 and no `@default`) now renders in the form, editable on create and disabled on edit, because a
 create must supply it. An int, long, double, float or currency member of a nested value object
 now registers with `numberValueAs`, so it submits a number; a decimal member keeps its string.
-A top-level currency field now renders `<CurrencyInput>` through react-hook-form's
+A top-level currency field that is not an array now renders `<CurrencyInput>` through react-hook-form's
 `<Controller>`, so it submits integer minor units, and a blank amount is omitted on create and
-sent as `null` on edit. With a map:
+sent as `null` on edit. It is natively `required` only when it has no `@default`, so a default
+can fill a blank on create. With a map:
 
 - the form renders every piece of its markup through the map, except an image field, which
   keeps `<ImageUpload>`, and a currency field, which keeps `<CurrencyInput>`, each inside the
