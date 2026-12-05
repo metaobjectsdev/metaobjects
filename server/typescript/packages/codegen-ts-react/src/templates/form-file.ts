@@ -464,9 +464,10 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // A `@formExclude` field is never rendered: the server stamps it (a tenant or owner scope
   // column, a credential). When the InsertSchema REQUIRES it, validating a create against that
   // schema demands a value no control can supply, and handleSubmit never fires. So the create
-  // resolver omits every required `@formExclude` field the schema carries; the caller's
-  // onSubmit (or the route) supplies it. Only a plain schema can be `.omit()`ed: a refined
-  // one keeps them, as before.
+  // resolver omits every required `@formExclude` field the schema carries. Something past the
+  // form supplies it (a server-side stamp, or the caller's own write path): the generated write
+  // routes ignore a `@formExclude` key in a request body (docs/features/api-contract.md).
+  // Only a plain schema can be `.omit()`ed: a refined one keeps them, as before.
   const stamped = hasInsertRefinements(entity) ? [] : serverStampedFieldNames(entity, tphPin?.fieldName);
   const omitCreate = (schema: string) => {
     const keys = [...(tphPin !== undefined ? [tphPin.fieldName] : []), ...stamped];
