@@ -40,9 +40,6 @@ pub const INTEGRITY_PREFIX: &str = "sha256-";
 
 const TYPE_REQUIREMENT: &str = "requirement";
 const ATTR_STATUS: &str = "status";
-const ATTR_IMPLEMENTED_BY: &str = "implementedBy";
-const SUBTYPE_FUNCTIONAL: &str = "functional";
-const STATUS_PLANNED: &str = "planned";
 
 const MANIFEST_KEYS: &[&str] = &[
     "schema_version",
@@ -598,25 +595,6 @@ impl Ledger {
     }
 }
 
-/// The name of the one requirement `meta init` scaffolds into `meta.requirements.json`.
-pub const STARTER_REQUIREMENT_NAME: &str = "Application";
-
-/// Is this the requirement `meta init` scaffolded, exactly as written: a top-level
-/// `requirement.functional` named [`STARTER_REQUIREMENT_NAME`] in the default package, still
-/// `planned` and naming nothing? It does not switch object coverage on by itself. A
-/// requirement nested under it is addressed on its own and counts, so nesting one, changing
-/// its status or adding an `@implementedBy` ends the exemption.
-fn is_untouched_starter_requirement(tree: &Tree, a: &AddressedRequirement) -> bool {
-    a.package.is_empty()
-        && a.path == STARTER_REQUIREMENT_NAME
-        && tree.node(a.node).sub_type == SUBTYPE_FUNCTIONAL
-        && tree.attr(a.node, ATTR_STATUS).and_then(Value::as_str) == Some(STATUS_PLANNED)
-        && tree
-            .attr(a.node, ATTR_IMPLEMENTED_BY)
-            .and_then(Value::as_array)
-            .is_none_or(|claims| claims.is_empty())
-}
-
 /// The ledger of a loaded model. `in_ledger` keeps a dependency's requirement only when
 /// `requirements.inherit` names its package; `imported` tells a dependency's requirement
 /// from the project's own.
@@ -631,11 +609,9 @@ pub fn requirement_ledger(
         .filter(|a| in_ledger(&a.fqn()))
         .collect();
     let libraries = library_packages();
-    let measure_coverage = requirements.iter().any(|a| {
-        !is_untouched_starter_requirement(tree, a)
-            && !libraries.contains(&a.package)
-            && !imported(&a.fqn())
-    });
+    let measure_coverage = requirements
+        .iter()
+        .any(|a| !libraries.contains(&a.package) && !imported(&a.fqn()));
     Ledger {
         requirements,
         measure_coverage,

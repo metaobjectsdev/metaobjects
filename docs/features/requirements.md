@@ -390,10 +390,7 @@ reaches that base; a functional claim does not spread. What is counted is concre
 **When coverage is measured.** Only when the project authored at least one requirement of
 its own. A project whose only requirements came from a shipped library or a metadata
 dependency, with or without an overlay on one of them, is not measured, and the summary says
-so instead of printing a ratio. Neither is a project whose only requirement is the starter
-`meta init` scaffolds, untouched: the package-less, `planned` `requirement.functional` named
-`Application` that names nothing. Change its status, give it an `@implementedBy`, nest a
-requirement under it or add any other requirement, and coverage is measured.
+so instead of printing a ratio.
 
 **A dependency's requirements are not yours by default.** A shared model published with
 `requirements: true` carries its requirements; they load, but the gate, the summary and the

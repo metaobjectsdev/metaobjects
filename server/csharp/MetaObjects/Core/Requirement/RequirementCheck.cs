@@ -176,28 +176,10 @@ public static class RequirementCheck
         return addressed.Any(a =>
         {
             var pkg = EffectivePackage(a.Node);
-            return !IsUntouchedStarterRequirement(a, pkg)
-                && !libraryPackages.Contains(pkg)
+            return !libraryPackages.Contains(pkg)
                 && !(imports?.Imported(RequirementTestIdentities.AddressOf(pkg, a.Path)) ?? false);
         });
     }
-
-    /// <summary>The name of the one requirement <c>meta init</c> scaffolds into <c>meta.requirements.json</c>.</summary>
-    public const string STARTER_REQUIREMENT_NAME = "Application";
-
-    /// <summary>
-    /// Is this the requirement <c>meta init</c> scaffolded, exactly as written: a top-level
-    /// <c>requirement.functional</c> named <see cref="STARTER_REQUIREMENT_NAME"/> in the default
-    /// package, still <c>planned</c> and naming nothing? It does not switch object coverage on by
-    /// itself. A requirement nested under it is addressed on its own and counts, so nesting one,
-    /// changing its status or adding an <c>@implementedBy</c> ends the exemption.
-    /// </summary>
-    private static bool IsUntouchedStarterRequirement(AddressedRequirement a, string pkg) =>
-        pkg.Length == 0
-        && a.Path == STARTER_REQUIREMENT_NAME
-        && a.Node.IsFunctional()
-        && a.Node.IsPlanned()
-        && a.Node.ImplementedBy.Count == 0;
 
     /// <summary>
     /// The requirements that are this project's ledger: every loaded requirement but a dependency's

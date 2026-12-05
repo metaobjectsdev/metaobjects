@@ -4,10 +4,10 @@
   - The fit assessment's capability sheet (the hosted `assess.md`) now says what ships:
     `transition.action` lifecycles, `operation.command`/`operation.query` and their permission
     points generate in the TypeScript `service` layer (and in Rust's `service`), and on D1 a
-    package that declares a command is refused. FULL's "stays hand-written" is now the bodies of
+    declared command is refused and generation fails. FULL's "stays hand-written" is now the bodies of
     business rules.
   - The always-on agent guidance gains a step 0 (when a project keeps a ledger: one
-    `requirement.functional` per feature before building it, nested under the level-1 starter;
+    `requirement.functional` per feature before building it, nested under the ledger's level-1 node;
     its claims on level-4/5 children, the only levels that carry `@implementedBy` and get a test
     stub, with a behaviour claim at level 5 pointing at the transition or operation;
     `requirement-tests` wired, a planned claim's stub skipped until it is `live`; `@status`
@@ -15,13 +15,11 @@
     and a business-rules rule. The `metaobjects-authoring` skill gains
     `references/business-rules.md`. Requirements stay opt-in. Regenerate agent context with
     `meta init --refresh-docs`.
-  - `meta init` writes `metaobjects/meta.requirements.json`, a starter ledger with one level-1
-    `planned` requirement, into a new metadata directory. It still wires no generator
-    (ADR-0034 Amendment 2): the config's comment names `requirementTests()` and its import.
-    The untouched starter does not turn on per-entity coverage, so no entity is reported
-    unclaimed because of it. Changing its status, giving it an `@implementedBy`, nesting a
-    requirement under it or adding any other requirement does, in every port's `verify`
-    (rewording it does not).
+  - `meta init` writes `metaobjects/meta.requirements.json`, an empty ledger, into a new
+    metadata directory. Nothing turns on until the project declares a requirement: the
+    config's comment and the next steps say to add a first level-1 `requirement.functional`,
+    nest one per feature under it, put `@implementedBy` on level-4/5 claims and wire
+    `requirementTests()`. It still wires no generator (ADR-0034 Amendment 2).
   - `requirementTests()` writes stubs for the project's test runner: vitest, jest or `bun:test`,
     read from `package.json`, or set with the new `framework` option. With neither vitest nor
     jest declared, output is unchanged. The runner's include pattern must cover the stubs'

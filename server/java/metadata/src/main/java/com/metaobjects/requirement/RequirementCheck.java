@@ -154,7 +154,6 @@ public final class RequirementCheck {
         Set<String> libraryPackages = LibrarySources.libraryPackages();
         for (Addressed a : addressed) {
             String pkg = effectivePackage(a.node());
-            if (isUntouchedStarterRequirement(a, pkg)) continue;
             if (libraryPackages.contains(pkg)) continue;
             // FR-023: a dependency's requirement, inherited or not, is the publisher's design for
             // the same reason a library's is, and cannot switch coverage on either.
@@ -162,25 +161,6 @@ public final class RequirementCheck {
             return true;
         }
         return false;
-    }
-
-    /** The name of the one requirement {@code meta init} scaffolds into {@code meta.requirements.json}. */
-    public static final String STARTER_REQUIREMENT_NAME = "Application";
-
-    /**
-     * Is this the requirement {@code meta init} scaffolded, exactly as written: a top-level
-     * {@code requirement.functional} named {@link #STARTER_REQUIREMENT_NAME} in the default
-     * package, still {@code planned} and naming nothing? It does not switch object coverage on
-     * by itself. A requirement nested under it is addressed on its own and counts, so nesting
-     * one, changing its status or adding an {@code @implementedBy} ends the exemption.
-     */
-    private static boolean isUntouchedStarterRequirement(Addressed a, String pkg) {
-        MetaRequirement req = a.node();
-        return pkg.isEmpty()
-            && STARTER_REQUIREMENT_NAME.equals(a.path())
-            && req.isFunctional()
-            && req.isPlanned()
-            && req.getImplementedBy().isEmpty();
     }
 
     /**

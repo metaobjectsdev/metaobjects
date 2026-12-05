@@ -118,17 +118,14 @@ describe("meta init scaffolds the owned-codegen tier, empty (ADR-0034 Amendment 
   });
 });
 
-// A starter requirement ledger, so a project has one before its first feature. It is metadata
-// only: the config names requirementTests() but wires nothing (ADR-0034 Amendment 2).
-describe("meta init scaffolds a starter requirement ledger", () => {
-  test("a new metadata directory gets one level-1 planned requirement", async () => {
+// An empty requirement ledger, so a project that opts in has the file to add its first node to.
+// It is metadata only: the config names requirementTests() but wires nothing (ADR-0034 Amendment 2).
+describe("meta init scaffolds an empty requirement ledger", () => {
+  test("a new metadata directory gets a ledger with no requirement in it", async () => {
     const result = await init({ cwd: tmp, quiet: true });
     const path = join(tmp, "metaobjects", "meta.requirements.json");
     expect(result.created).toContain("metaobjects/meta.requirements.json");
-    const node = JSON.parse(readFileSync(path, "utf-8"))["metadata.root"].children[0]["requirement.functional"];
-    expect(node.name).toBe("Application");
-    expect(node["@level"]).toBe(1);
-    expect(node["@status"]).toBe("planned");
+    expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual({ "metadata.root": {} });
   });
 
   test("the config names requirementTests() and its import, and wires nothing", async () => {

@@ -151,8 +151,9 @@ emit per-transport code from the shapes.
   no declared command claims, a shell per declared command and query whose body you write, and at run time the permission
   check, the state check and the guarded update. Rust's `service` generator covers the same
   ground; the other ports' services are not shipped. On Cloudflare D1
-  (`serviceFile({ interactiveTransactions: false })`) a package that declares a command is
-  refused (`ERR_STORE_NO_INTERACTIVE_TX`); its transitions and queries still generate.
+  (`serviceFile({ interactiveTransactions: false })`) a declared command is refused
+  (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails; a package with no declared command still
+  generates its transitions and queries.
 - **Not shipped, never promise**: the eventing and batch APIs (`api.eventing`/`api.batch`,
   `operation.event`/`export`/`import`, `binding.messaging`/`file`), which load and verify but
   generate nothing; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums

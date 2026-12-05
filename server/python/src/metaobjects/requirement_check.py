@@ -234,34 +234,12 @@ def _project_authored_requirements(
     lib_pkgs = library_packages()
     for item in addressed:
         pkg = effective_package(item.node)
-        if _is_untouched_starter_requirement(item, pkg):
-            continue
         if pkg in lib_pkgs:
             continue
         if imported is not None and imported(requirement_fqn(pkg, item.path)):
             continue
         return True
     return False
-
-
-#: The name of the one requirement ``meta init`` scaffolds into ``meta.requirements.json``.
-STARTER_REQUIREMENT_NAME = "Application"
-
-
-def _is_untouched_starter_requirement(item: AddressedRequirement, pkg: str) -> bool:
-    """Is this the requirement ``meta init`` scaffolded, exactly as written: a top-level
-    ``requirement.functional`` named ``STARTER_REQUIREMENT_NAME`` in the default package,
-    still ``planned`` and naming nothing? It does not switch object coverage on by itself.
-    A requirement nested under it is addressed on its own and counts, so nesting one,
-    changing its status or adding an ``@implementedBy`` ends the exemption."""
-    req = item.node
-    return (
-        pkg == ""
-        and item.path == STARTER_REQUIREMENT_NAME
-        and req.is_functional()
-        and req.is_planned()
-        and not req.implemented_by()
-    )
 
 
 def requirement_fqn(pkg: str, path: str) -> str:

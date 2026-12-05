@@ -140,8 +140,6 @@ it is wrong, unless the reference is shown to be wrong first.
 | `coverage-library-only-not-measured` | `libraries: ["iam"]` and no project requirement: no unclaimed-entity warning, and no `entities*` keys in the summary. |
 | `coverage-library-plus-project` | One project requirement switches coverage on, over the library's entities too. The library's ledger claims its own, so only the project's unclaimed entity is reported. |
 | `coverage-library-overlay-does-not-activate` | An overlay on a library requirement changes that requirement's status and does not switch coverage on. |
-| `coverage-starter-untouched-not-measured` | The requirement `meta init` scaffolds, byte for byte (a package-less, `planned`, level-1 `requirement.functional` named `Application` that names nothing), beside an entity: it does not switch coverage on, so there is no unclaimed-entity warning and no `entities*` keys in the summary. |
-| `coverage-starter-with-child-measured` | The same starter with a requirement nested under it: the child is the project's own, so coverage is measured and the entity is reported unclaimed. |
 | `summary-undecided-rollup` | `undecided` is `4` over four trees and one root node: a partial parent over a partial child counts once, at the child; a partial grandchild excludes both ancestors; a child with a `disposition` is not counted and still excludes its parent; a partial parent over a `live` child counts at the parent; and `DeliveryNote` beside `Delivery` counts without excluding it, because ancestry is by path segment and not by string prefix. |
 
 ## Who asserts it

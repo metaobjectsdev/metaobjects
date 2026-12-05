@@ -18,7 +18,6 @@ import { currentContentHash } from "../lib/agent-context-staleness.js";
 import { findWranglerConfig, parseWranglerConfig } from "@metaobjectsdev/migrate-ts";
 import { DEFAULT_DOCS_DIR } from "@metaobjectsdev/codegen-ts";
 import { describeError } from "../lib/error-text.js";
-import { STARTER_REQUIREMENT_NAME } from "../lib/requirement-check.js";
 import { installSetFor, ownPeerRange } from "../lib/install-set.js";
 import {
   RECOMMENDED_SERVICE_GENERATORS,
@@ -28,20 +27,7 @@ import {
   recommendedServiceListText,
 } from "../lib/recommended-services.js";
 import { declaredDependencyNames, type PackageManifest } from "../lib/package-manifest.js";
-import {
-  ATTR_PREFIX,
-  REQUIREMENT_ATTR_COUNTEREXAMPLE,
-  REQUIREMENT_ATTR_LEVEL,
-  REQUIREMENT_ATTR_STATEMENT,
-  REQUIREMENT_ATTR_STATUS,
-  REQUIREMENT_STATUS_PLANNED,
-  REQUIREMENT_SUBTYPE_FUNCTIONAL,
-  RESERVED_KEY_CHILDREN,
-  SUBTYPE_ROOT,
-  TYPE_METADATA,
-  TYPE_REQUIREMENT,
-  TYPE_SUBTYPE_SEPARATOR,
-} from "@metaobjectsdev/metadata/constants";
+import { SUBTYPE_ROOT, TYPE_METADATA, TYPE_SUBTYPE_SEPARATOR } from "@metaobjectsdev/metadata/constants";
 import { docsRefForVersion } from "@metaobjectsdev/metadata";
 
 // ADR-0034 scaffold-and-own — where `meta eject` and `meta generator new` put a generator
@@ -68,33 +54,12 @@ const META_COMMON_JSON = JSON.stringify(
   2,
 ) + "\n";
 
-// The starter requirement ledger: one level-1 `planned` node, the solution the project is for,
-// so the ledger exists before the first feature does. The config names `requirementTests()`
-// without wiring it (ADR-0034 Amendment 2: init wires no generator); `meta gen` and
-// `meta verify` say to wire it once the ledger holds requirements. Requirements stay opt-in: delete the file and nothing else
-// changes. Canonical form, byte-for-byte what `meta fmt` writes (attrs sorted after `name`).
+// The requirement ledger, empty: the same canonical empty root as meta.common.json, so it
+// loads clean and passes `meta fmt --check`. With no requirement declared every requirement
+// check stays silent; the project adds its first level-1 node when it opts in. The config names
+// `requirementTests()` without wiring it (ADR-0034 Amendment 2: init wires no generator).
 const META_REQUIREMENTS_FILE = "meta.requirements.json";
-const META_REQUIREMENTS_JSON = JSON.stringify(
-  {
-    [`${TYPE_METADATA}${TYPE_SUBTYPE_SEPARATOR}${SUBTYPE_ROOT}`]: {
-      [RESERVED_KEY_CHILDREN]: [
-        {
-          [`${TYPE_REQUIREMENT}${TYPE_SUBTYPE_SEPARATOR}${REQUIREMENT_SUBTYPE_FUNCTIONAL}`]: {
-            name: STARTER_REQUIREMENT_NAME,
-            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_COUNTEREXAMPLE}`]:
-              "A user who cannot do the one thing this application exists for.",
-            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_LEVEL}`]: 1,
-            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_STATEMENT}`]:
-              "Replace this sentence with what the application does for its users. Before building a feature, nest one functional requirement for it under this one (level 2 or 3); its claims go on level-4 (object) and level-5 (member) children, the only levels that carry @implementedBy and get a test stub.",
-            [`${ATTR_PREFIX}${REQUIREMENT_ATTR_STATUS}`]: REQUIREMENT_STATUS_PLANNED,
-          },
-        },
-      ],
-    },
-  },
-  null,
-  2,
-) + "\n";
+const META_REQUIREMENTS_JSON = META_COMMON_JSON;
 
 // Issue #75 — a multi-target codegen config can route a target's outDir under
 // `.metaobjects/<targetName>/src/generated/`. That output is the regenerable
@@ -205,9 +170,12 @@ export default defineConfig({
   //
   //   meta gen --list --probe
   //
-  // The requirement ledger (metaobjects/meta.requirements.json) gets one test stub per
-  // functional level-4 or level-5 requirement (skipped while planned, failing once live until
-  // it is written; the level-1 starter gets none), from
+  // Requirements are opt-in. To start, add a first level-1 requirement.functional to
+  // metaobjects/meta.requirements.json (empty as scaffolded), nest one functional requirement
+  // per feature under it, and put the @implementedBy claims on level-4 (object) and level-5
+  // (member: a transition or an operation) requirements; see docs/features/requirements.md.
+  // Those claims get one test stub each (skipped while planned, failing once live until it is
+  // written) from
   //
   //   import { requirementTests } from "@metaobjectsdev/codegen-ts/generators";
   //
@@ -240,9 +208,10 @@ Next steps:
   0. Everything here is ESM — package.json needs "type": "module" (init sets it
      unless the project has CommonJS sources; without it the first tsc fails).
   1. Author entities under metaobjects/ (start from the scaffolded meta.common.json).
-     Before building a feature, add a requirement for it under the one in
-     metaobjects/meta.requirements.json; its level-4/5 claims carry @implementedBy
-     and, with requirementTests() wired, get a test stub (skipped while planned).
+     Requirements (opt-in): metaobjects/meta.requirements.json starts empty. Add a
+     first level-1 requirement.functional, nest one per feature under it, put
+     @implementedBy on level-4/5 claims (level 5 for a transition or operation) and
+     wire requirementTests() for their stubs (docs/features/requirements.md).
   2. meta gen --list --probe    # the catalog: every generator, grouped by layer, with
                                 #   how many files each would emit for YOUR model
   3. Wire the ones you want in metaobjects.config.ts: each catalog row prints the
@@ -898,8 +867,8 @@ export async function init(opts: InitOptions): Promise<InitResult> {
     result.preserved.push("metaobjects/meta.common.json");
   }
 
-  // metaobjects/meta.requirements.json — the starter ledger, only in a NEW metadata directory:
-  // a re-init over a model that already exists never adds a node to it.
+  // metaobjects/meta.requirements.json — the empty ledger, only in a NEW metadata directory:
+  // a re-init over a model that already exists never adds a file to it.
   if (!metaobjectsExists) {
     const requirementsPath = join(metaobjectsDir, META_REQUIREMENTS_FILE);
     if (!(await fileExists(requirementsPath))) {
