@@ -409,10 +409,21 @@ final class RulesValidation {
 
     /**
      * The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of an
-     * export's {@code @availableBy} (D1) and the placeholders of each binding.file {@code @fileName} (D2).
+     * export's {@code @availableBy} (D1), the placeholders of each binding.file {@code @fileName} (D2) and an
+     * event's {@code @key} (D3).
      */
     private static void checkDeliveryOperation(MetaData op, Sink sink) {
         if (!checkShapes(op, sink)) return;
+        String key = Lifecycles.stringValue(op, ApiConstants.ATTR_KEY);
+        String outputRef = Lifecycles.stringValue(op, ApiConstants.ATTR_OUTPUT_REF);
+        MetaData output = ApiConstants.OPERATION_SUBTYPE_EVENT.equals(op.getSubType()) && key != null && outputRef != null
+            ? Lifecycles.resolveObjectOn(op, outputRef) : null;
+        if (output != null && output.getChildren(MetaData.class, true).stream()
+                .noneMatch(c -> MetaField.TYPE_FIELD.equals(c.getType()) && c.getShortName().equals(key))) {
+            sink.add(op, ErrorCode.ERR_BAD_ATTR_VALUE,
+                "operation.event \"" + label(op) + "\" @key \"" + key + "\" is not a field of \"" + output.getShortName()
+                    + "\"; @key names the payload field whose events stay in order.");
+        }
         String frequency = Lifecycles.stringValue(op, ApiConstants.ATTR_FREQUENCY);
         String availableBy = Lifecycles.stringValue(op, ApiConstants.ATTR_AVAILABLE_BY);
         if (availableBy != null && frequency != null && ApiConstants.FREQUENCIES.contains(frequency)

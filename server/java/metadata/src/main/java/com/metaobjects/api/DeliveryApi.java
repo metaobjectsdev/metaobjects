@@ -15,18 +15,11 @@
  */
 package com.metaobjects.api;
 
-import com.metaobjects.MetaData;
-
-/**
- * One node class for the delivery vocabulary of 1.4.0 (ADR-0030): {@code api.eventing},
- * {@code api.batch}, {@code operation.event|export|import} and {@code binding.messaging|file}.
- * They are vocabulary only on the Java port, so one class serves each type and the loader
- * constructs it through the 3-argument form. Nothing is generated from them.
- */
+/** {@code api.eventing} and {@code api.batch} (ADR-0030). Vocabulary only on the Java port: nothing is generated from it. */
 @SuppressWarnings("serial")
-public class DeliveryNode extends MetaData {
+public class DeliveryApi extends MetaApi {
 
-    public DeliveryNode(String type, String subType, String name) {
-        super(type, subType, name);
+    public DeliveryApi(String type, String subType, String name) {
+        super(subType, name);
     }
 }

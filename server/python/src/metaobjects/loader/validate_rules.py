@@ -70,6 +70,7 @@ from ..meta.core.api.api_constants import (
     BUSINESS_ERROR_CODE_PATTERN,
     OPERATION_ATTR_ERRORS,
     OPERATION_ATTR_INPUT_REF,
+    OPERATION_ATTR_KEY,
     OPERATION_ATTR_MANY,
     OPERATION_ATTR_OBJECT_REF,
     OPERATION_ATTR_OUTPUT_REF,
@@ -78,6 +79,7 @@ from ..meta.core.api.api_constants import (
     OPERATION_ATTR_TRANSITIONS,
     PERMISSION_NAME_PATTERN,
     OPERATION_SUBTYPE_COMMAND,
+    OPERATION_SUBTYPE_EVENT,
     RESERVED_ERROR_CODES,
     RESERVED_OPERATION_NAMES,
 )
@@ -488,10 +490,21 @@ def _file_name_placeholder_problem(file_name: str) -> str | None:
 
 
 def _check_delivery_operation(op: MetaData, sink: _Sink) -> None:
-    """O1, D1 and D2 for one operation of an api.eventing or api.batch: its shapes, the form of an
-    export's @availableBy and the placeholders of each binding.file @fileName."""
+    """O1, D1, D2 and D3 for one operation of an api.eventing or api.batch: its shapes, the form of an
+    export's @availableBy, the placeholders of each binding.file @fileName and an event's @key."""
     if not _check_shapes(op, sink):
         return
+    key = op.get_meta_attr(OPERATION_ATTR_KEY)
+    output_ref = op.get_meta_attr(OPERATION_ATTR_OUTPUT_REF)
+    if op.sub_type == OPERATION_SUBTYPE_EVENT and isinstance(key, str) and isinstance(output_ref, str):
+        output = resolve_object_on(op, output_ref)
+        if output is not None and not any(c.type == TYPE_FIELD and c.name == key for c in output.children()):
+            sink.add(
+                op,
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                f'operation.event "{_label(op)}" @key "{key}" is not a field of "{output.name}"; '
+                "@key names the payload field whose events stay in order.",
+            )
     frequency = op.get_meta_attr(OPERATION_ATTR_FREQUENCY)
     available_by = op.get_meta_attr(OPERATION_ATTR_AVAILABLE_BY)
     if (

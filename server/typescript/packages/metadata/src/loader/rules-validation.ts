@@ -55,11 +55,13 @@
 //                                      effective method and the same path once placeholder names are ignored
 //
 // Operations of an api.eventing or api.batch (event, export, import) are not commands or queries:
-// only O1 applies to them, with two rules of their own:
+// only O1 applies to them, with three rules of their own:
 //   D1 ERR_BAD_ATTR_VALUE             an operation.export @availableBy does not have the form its
 //                                      @frequency gives (AVAILABLE_BY_PATTERNS)
 //   D2 ERR_BAD_ATTR_VALUE             a binding.file @fileName holds a placeholder other than {date} or
 //                                      {timestamp}, or an unclosed brace
+//   D3 ERR_BAD_ATTR_VALUE             an operation.event @key is not an effective field of the
+//                                      object its @outputRef names
 
 import type { MetaData } from "../shared/meta-data.js";
 import type { MetaObject } from "../core/object/meta-object.js";
@@ -93,6 +95,7 @@ import {
   PERMISSION_NAME_PATTERN,
   OPERATION_ATTR_ERRORS,
   OPERATION_ATTR_INPUT_REF,
+  OPERATION_ATTR_KEY,
   OPERATION_ATTR_MANY,
   OPERATION_ATTR_OBJECT_REF,
   OPERATION_ATTR_OUTPUT_REF,
@@ -100,6 +103,7 @@ import {
   OPERATION_ATTR_PUBLIC,
   OPERATION_ATTR_TRANSITIONS,
   OPERATION_SUBTYPE_COMMAND,
+  OPERATION_SUBTYPE_EVENT,
   RESERVED_ERROR_CODES,
   RESERVED_OPERATION_NAMES,
 } from "../core/api/api-constants.js";
@@ -355,9 +359,19 @@ function checkOperation(op: MetaData, sink: Sink): void {
 }
 
 /** The checks for one operation of an api.eventing or api.batch: its shapes (O1), the
- *  form of an export's @availableBy (D1) and the placeholders of each binding.file @fileName (D2). */
+ *  form of an export's @availableBy (D1), the placeholders of each binding.file @fileName (D2)
+ *  and an event's @key (D3). */
 function checkDeliveryOperation(op: MetaData, sink: Sink): void {
   if (!checkShapes(op, sink)) return;
+  const key = op.attr(OPERATION_ATTR_KEY);
+  const outputRef = op.attr(OPERATION_ATTR_OUTPUT_REF);
+  if (op.subType === OPERATION_SUBTYPE_EVENT && typeof key === "string" && typeof outputRef === "string") {
+    const output = resolveObjectOn(op, outputRef);
+    if (output !== undefined && !output.children().some((c) => c.type === TYPE_FIELD && c.name === key)) {
+      sink.add(op, "ERR_BAD_ATTR_VALUE",
+        `operation.event "${label(op)}" @key "${key}" is not a field of "${output.name}"; @key names the payload field whose events stay in order.`);
+    }
+  }
   const frequency = op.attr(OPERATION_ATTR_FREQUENCY);
   const availableBy = op.attr(OPERATION_ATTR_AVAILABLE_BY);
   if (typeof availableBy === "string" && typeof frequency === "string" &&

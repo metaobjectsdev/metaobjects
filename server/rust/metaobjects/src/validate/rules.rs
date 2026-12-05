@@ -46,11 +46,13 @@
 //!  B2  ERR_BINDING_PATH_MISMATCH         two bindings of one API share a method and a path
 //!
 //! Operations of an api.eventing or api.batch (event, export, import) are not commands or
-//! queries: only O1 applies to them, with two rules of their own:
+//! queries: only O1 applies to them, with three rules of their own:
 //!  D1  ERR_BAD_ATTR_VALUE                an operation.export @availableBy lacks the form its
 //!                                        @frequency gives
 //!  D2  ERR_BAD_ATTR_VALUE                a binding.file @fileName holds a placeholder other than
 //!                                        {date} or {timestamp}, or an unclosed brace
+//!  D3  ERR_BAD_ATTR_VALUE                an operation.event @key is not an effective field of
+//!                                        the object its @outputRef names
 //! ```
 //!
 //! Everything a lifecycle has beyond its transitions is derived, with no vocabulary of
@@ -98,6 +100,7 @@ const SUB_QUERY: &str = "query";
 const SUB_REST: &str = "rest";
 const SUB_OPERATIONAL: &str = "operational";
 const SUB_FILE: &str = "file";
+const SUB_EVENT: &str = "event";
 const SUB_PRIMARY: &str = "primary";
 
 const A_DEFAULT: &str = "default";
@@ -119,6 +122,7 @@ const A_FIELDS: &str = "fields";
 const A_FREQUENCY: &str = "frequency";
 const A_AVAILABLE_BY: &str = "availableBy";
 const A_FILE_NAME: &str = "fileName";
+const A_KEY: &str = "key";
 
 /// The placeholders a binding.file `@fileName` may hold.
 const FILE_NAME_PLACEHOLDERS: [&str; 2] = ["date", "timestamp"];
@@ -932,7 +936,8 @@ fn file_name_placeholder_problem(file_name: &str) -> Option<String> {
 }
 
 /// The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of
-/// an export's `@availableBy` (D1) and the placeholders of each binding.file `@fileName` (D2).
+/// an export's `@availableBy` (D1), the placeholders of each binding.file `@fileName` (D2) and
+/// an event's `@key` (D3).
 fn check_delivery_operation(ctx: &Ctx<'_>, op: NodeId, sink: &mut Sink<'_>) {
     if !check_shapes(ctx, op, sink) {
         return;
@@ -940,6 +945,24 @@ fn check_delivery_operation(ctx: &Ctx<'_>, op: NodeId, sink: &mut Sink<'_>) {
     let tree = ctx.tree;
     let sub = tree.node(op).sub_type.as_str();
     let op_label = label(tree, op);
+    if sub == SUB_EVENT
+        && let Some(key) = str_attr(tree, op, A_KEY)
+        && let Some(output) =
+            str_attr(tree, op, A_OUTPUT_REF).and_then(|r| resolve_object_on(&ctx.env(), op, r))
+        && !tree.children(output).iter().any(|&c| {
+            let n = tree.node(c);
+            n.type_name == TYPE_FIELD && n.name == key
+        })
+    {
+        sink.add(
+            op,
+            ERR_BAD_ATTR_VALUE,
+            format!(
+                "operation.event \"{op_label}\" @key \"{key}\" is not a field of \"{}\"; @key names the payload field whose events stay in order.",
+                tree.node(output).name
+            ),
+        );
+    }
     if let (Some(by), Some(freq)) = (
         str_attr(tree, op, A_AVAILABLE_BY),
         str_attr(tree, op, A_FREQUENCY),

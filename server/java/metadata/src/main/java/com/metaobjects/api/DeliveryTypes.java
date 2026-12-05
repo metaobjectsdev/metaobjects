@@ -29,35 +29,35 @@ public final class DeliveryTypes {
     }
 
     public static void registerTypes(MetaDataRegistry registry) {
-        type(registry, ApiConstants.TYPE_API, ApiConstants.API_SUBTYPE_EVENTING, d ->
+        type(registry, DeliveryApi.class, ApiConstants.TYPE_API, ApiConstants.API_SUBTYPE_EVENTING, d ->
             d.optionalChild(ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EVENT, "*"));
-        type(registry, ApiConstants.TYPE_API, ApiConstants.API_SUBTYPE_BATCH, d -> {
+        type(registry, DeliveryApi.class, ApiConstants.TYPE_API, ApiConstants.API_SUBTYPE_BATCH, d -> {
             d.optionalChild(ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EXPORT, "*");
             d.optionalChild(ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_IMPORT, "*");
         });
 
-        type(registry, ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EVENT, d -> {
+        type(registry, DeliveryOperation.class, ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EVENT, d -> {
             d.optionalChild(ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_MESSAGING, "*");
             required(d, ApiConstants.ATTR_OUTPUT_REF);
             optional(d, ApiConstants.ATTR_KEY);
         });
-        type(registry, ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EXPORT, d -> {
+        type(registry, DeliveryOperation.class, ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_EXPORT, d -> {
             d.optionalChild(ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_FILE, "*");
             required(d, ApiConstants.ATTR_OUTPUT_REF);
             d.requiredAttributeWithConstraints(ApiConstants.ATTR_FREQUENCY).ofType(StringAttribute.SUBTYPE_STRING)
                 .withEnum(ApiConstants.FREQUENCIES.toArray(new String[0]));
             optional(d, ApiConstants.ATTR_AVAILABLE_BY);
         });
-        type(registry, ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_IMPORT, d -> {
+        type(registry, DeliveryOperation.class, ApiConstants.TYPE_OPERATION, ApiConstants.OPERATION_SUBTYPE_IMPORT, d -> {
             d.optionalChild(ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_FILE, "*");
             required(d, ApiConstants.ATTR_INPUT_REF);
             d.requiredAttributeWithConstraints(ApiConstants.ATTR_FREQUENCY).ofType(StringAttribute.SUBTYPE_STRING)
                 .withEnum(ApiConstants.FREQUENCIES.toArray(new String[0]));
         });
 
-        type(registry, ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_MESSAGING, d ->
+        type(registry, DeliveryBinding.class, ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_MESSAGING, d ->
             enumAttr(d, false, ApiConstants.ATTR_PROTOCOL, "kafka", "amqp", "mqtt", "sqs"));
-        type(registry, ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_FILE, d -> {
+        type(registry, DeliveryBinding.class, ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_FILE, d -> {
             enumAttr(d, true, ApiConstants.ATTR_TRANSPORT, "sftp", "objectStore");
             optional(d, ApiConstants.ATTR_PATH);
             required(d, ApiConstants.ATTR_FILE_NAME);
@@ -68,8 +68,9 @@ public final class DeliveryTypes {
         });
     }
 
-    private static void type(MetaDataRegistry registry, String type, String subType, Consumer<TypeDefinitionBuilder> body) {
-        registry.registerType(DeliveryNode.class, d -> {
+    private static void type(MetaDataRegistry registry, Class<? extends MetaData> nodeClass, String type, String subType,
+                             Consumer<TypeDefinitionBuilder> body) {
+        registry.registerType(nodeClass, d -> {
             d.type(type).subType(subType)
                 .description(type + "." + subType + " (ADR-0030)")
                 .inheritsFrom(type, MetaData.SUBTYPE_BASE);

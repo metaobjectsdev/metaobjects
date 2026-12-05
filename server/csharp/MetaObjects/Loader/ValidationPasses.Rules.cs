@@ -49,11 +49,13 @@
 //                                      effective method and the same path once placeholder names are ignored
 //
 // Operations of an api.eventing or api.batch (event, export, import) are not commands or queries:
-// only O1 applies to them, with two rules of their own:
+// only O1 applies to them, with three rules of their own:
 //   D1 ERR_BAD_ATTR_VALUE             an operation.export @availableBy does not have the form its
 //                                      @frequency gives (AVAILABLE_BY_PATTERNS)
 //   D2 ERR_BAD_ATTR_VALUE             a binding.file @fileName holds a placeholder other than {date} or
 //                                      {timestamp}, or an unclosed brace
+//   D3 ERR_BAD_ATTR_VALUE             an operation.event @key is not an effective field of the
+//                                      object its @outputRef names
 
 using System.Text.RegularExpressions;
 using MetaObjects.Core.Transition;
@@ -269,10 +271,18 @@ public static partial class ValidationPasses
     }
 
     /// <summary>The checks for one operation of an api.eventing or api.batch: its shapes (O1), the form of an
-    /// export's @availableBy (D1) and the placeholders of each binding.file @fileName (D2).</summary>
+    /// export's @availableBy (D1), the placeholders of each binding.file @fileName (D2) and an event's @key (D3).</summary>
     private static void CheckDeliveryOperation(MetaData op, RulesErrorSink sink)
     {
         if (!CheckShapes(op, sink)) return;
+        if (op.SubType == OPERATION_SUBTYPE_EVENT && op.Attr(OPERATION_ATTR_KEY) is string key
+            && op.Attr(OPERATION_ATTR_OUTPUT_REF) is string outputRef
+            && Lifecycles.ResolveObjectOn(op, outputRef) is { } output
+            && !output.Children().Any(c => c.Type == TYPE_FIELD && c.Name == key))
+        {
+            sink.Add(op, ErrorCode.ERR_BAD_ATTR_VALUE,
+                $"operation.event \"{RulesLabel(op)}\" @key \"{key}\" is not a field of \"{output.Name}\"; @key names the payload field whose events stay in order.");
+        }
         if (op.Attr(OPERATION_ATTR_AVAILABLE_BY) is string availableBy && op.Attr(OPERATION_ATTR_FREQUENCY) is string frequency
             && AVAILABLE_BY_PATTERNS.TryGetValue(frequency, out var pattern) && !pattern.IsMatch(availableBy))
         {

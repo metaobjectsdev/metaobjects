@@ -170,13 +170,26 @@ file is in place by, and its form follows the frequency:
   that day's date.
 - `format`: `csv`, `jsonLines` or `parquet`. A CSV file is RFC 4180: a comma between fields, CRLF
   after every line, UTF-8 with no byte order mark, and a first line of field names. A field is
-  quoted only when it holds a comma, a quote, CR or LF, and a quote inside it is doubled. Null is
-  an empty field, and an empty string is always written quoted (`""`) so that it differs from
-  null. A date is `YYYY-MM-DD`, a time is `HH:MM:SS` wall time, a timestamp is UTC ending in `Z`,
-  a decimal is plain digits with no exponent, a currency amount is in minor units, a boolean is
-  `true` or `false`, and a double is the shortest text that reads back to the same value, with no
-  exponent. An object, map or array value is its JSON text, quoted by the same rule, so its inner
-  quotes are doubled.
+  quoted when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled.
+  An empty string is the one exception: it is always quoted (`""`), so that it differs from null,
+  which is an empty field. Each value is written by its field's subtype:
+
+  | Subtype | Written as |
+  |---|---|
+  | `string`, `uri`, `inet` | its text |
+  | `enum` | the member's name |
+  | `uuid` | lowercase `8-4-4-4-12` |
+  | `int`, `long` | plain digits with an optional leading minus |
+  | `decimal` | the same, with a decimal point where it has one, never an exponent |
+  | `double`, `float` | the shortest text that reads back to the same value, with no exponent |
+  | `currency` | an integer in minor units |
+  | `boolean` | `true` or `false` |
+  | `date` | `YYYY-MM-DD` |
+  | `time` | `HH:MM:SS`, wall time |
+  | `timestamp` | UTC, `YYYY-MM-DDTHH:MM:SSZ`; with `@localTime`, wall time `YYYY-MM-DDTHH:MM:SS` with no zone |
+  | `duration` | ISO 8601 (`PT1H30M`) |
+  | `object`, `map`, any array | its JSON text, quoted by the same rule |
+
   `jsonLines` is one JSON object per line, UTF-8, LF after each.
 - `compression`: `none` (the default) or `gzip`.
 - `completion`: how a reader knows a file is whole. `rename`: it appears under its final name
@@ -262,6 +275,7 @@ setting `rules.permissions.names` makes `verify` warn about derived names, or fa
 | B2 | `ERR_BINDING_PATH_MISMATCH` | Two declared bindings of one API have the same method (declared or derived) and the same path, ignoring placeholder names. |
 | D1 | `ERR_BAD_ATTR_VALUE` | An `operation.export` `availableBy` does not have the form its `frequency` gives. |
 | D2 | `ERR_BAD_ATTR_VALUE` | A `binding.file` `fileName` holds a placeholder other than `{date}` or `{timestamp}`, or an unmatched brace. |
+| D3 | `ERR_BAD_ATTR_VALUE` | An `operation.event` `key` is not a field of the object its `outputRef` names (inherited fields count). |
 
 Names are compared without case (L5 and O0, L6, O6) because each one becomes a command, a permission
 constant and a file, and those collide on a case-folding target. P3 compares permission names
