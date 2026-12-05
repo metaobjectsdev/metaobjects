@@ -852,6 +852,7 @@ export async function verifyCommand(
       inLedger: collection.inLedger,
       imported: collection.imported,
       requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
+      requirementsMissing: collection.rulesSettings.requirementsMissing,
     });
     const diags = [...checkRequirements(root, scan)];
 

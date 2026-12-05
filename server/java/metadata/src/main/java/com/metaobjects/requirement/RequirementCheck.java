@@ -3,10 +3,12 @@ package com.metaobjects.requirement;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaRoot;
 import com.metaobjects.config.DependencySet;
+import com.metaobjects.config.RulesSettings;
 import com.metaobjects.io.util.IOUtil;
 import com.metaobjects.library.LibrarySources;
 import com.metaobjects.loader.ValidationPhase;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.source.MetaSource;
 import com.metaobjects.validation.SymbolTable;
 
 import java.util.ArrayList;
@@ -52,15 +54,23 @@ public final class RequirementCheck {
      *                        the requirements (see {@code projectAuthoredRequirements})
      * @param requireImplementers the strict switch: raise {@link #WARN_REQUIREMENT_NOTHING_IMPLEMENTS}
      *                            to an error
+     * @param requirementsMissing {@code verify.requirements.missing}; {@code null} reads as the
+     *                            default, {@code warn}
      */
-    public record Options(Boolean measureCoverage, boolean requireImplementers) {}
+    public record Options(Boolean measureCoverage, boolean requireImplementers,
+                          RulesSettings.RequirementsMissing requirementsMissing) {
+        public Options(Boolean measureCoverage, boolean requireImplementers) {
+            this(measureCoverage, requireImplementers, RulesSettings.RequirementsMissing.WARN);
+        }
+    }
 
     /**
      * What one run computes once and both the gate and the summary read, so the printed
      * summary cannot disagree with the diagnostics beneath it.
      */
     public record Scan(List<Addressed> addressed, Set<String> claimedObjects, boolean measureCoverage,
-                       boolean requireImplementers, SymbolTable symbols) {}
+                       boolean requireImplementers, SymbolTable symbols,
+                       RulesSettings.RequirementsMissing requirementsMissing) {}
 
     /**
      * Counts behind the summary line printed on every run, clean or not.
@@ -81,6 +91,7 @@ public final class RequirementCheck {
     public static final String WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
     public static final String WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED";
     public static final String WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
+    public static final String WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY";
 
     /**
      * Severity of the object-coverage gate. It stays a warning: on a real estate with a single
@@ -140,7 +151,8 @@ public final class RequirementCheck {
             ? options.measureCoverage()
             : projectAuthoredRequirements(addressed, root.getDependencySet());
         return new Scan(addressed, claimedObjectKeys(root, symbols, addressed), measure,
-            options.requireImplementers(), symbols);
+            options.requireImplementers(), symbols,
+            options.requirementsMissing() != null ? options.requirementsMissing() : RulesSettings.RequirementsMissing.WARN);
     }
 
     /**
@@ -237,6 +249,24 @@ public final class RequirementCheck {
         return out;
     }
 
+    /**
+     * How many coverable entities store data: concrete, with a writable source (declared or
+     * inherited, ADR-0039), and not in a shipped library's package. The count behind
+     * {@link #WARN_REQUIREMENT_LEDGER_EMPTY}.
+     */
+    private static int writableProjectEntities(MetaRoot root) {
+        Set<String> libraryPackages = LibrarySources.libraryPackages();
+        int n = 0;
+        for (MetaData ent : coverableEntities(root)) {
+            if (libraryPackages.contains(effectivePackage(ent))) continue;
+            // Resolving read (ADR-0039): a source inherited via extends counts.
+            for (MetaData c : ent.getChildren(MetaData.class, true)) {
+                if (c instanceof MetaSource src && src.isWritable()) { n++; break; }
+            }
+        }
+        return n;
+    }
+
     // ------------------------------------------------------------------
     // the gate
     // ------------------------------------------------------------------
@@ -248,6 +278,20 @@ public final class RequirementCheck {
      */
     public static List<Diagnostic> check(MetaRoot root, Scan scan) {
         List<Diagnostic> out = new ArrayList<>();
+
+        // The one finding about an ABSENT ledger: a project with writable entities and no
+        // requirement of its own gets ONE advisory, never an error, silenced by
+        // verify.requirements.missing: off. "Of its own" is the coverage-activation rule, so an
+        // empty ledger file, a library's ledger or a dependency's counts as none.
+        if (!scan.measureCoverage() && scan.requirementsMissing() != RulesSettings.RequirementsMissing.OFF) {
+            int n = writableProjectEntities(root);
+            if (n > 0) {
+                out.add(new Diagnostic(Severity.WARN, WARN_REQUIREMENT_LEDGER_EMPTY, null,
+                    n + " writable " + (n == 1 ? "entity" : "entities") + " and no requirement of the project's own, "
+                        + "so nothing records what the software is for. Declare a requirement.functional for each "
+                        + "feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json."));
+            }
+        }
         if (scan.addressed().isEmpty()) return out; // opt-in by declaration
 
         Map<String, MetaRequirement> ledger = ledgerIndex(scan.addressed());

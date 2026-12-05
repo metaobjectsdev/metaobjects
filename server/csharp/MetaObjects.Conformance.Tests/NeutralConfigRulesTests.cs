@@ -31,7 +31,7 @@ public sealed class NeutralConfigRulesTests
     [Fact]
     public void AbsentKeys_TakeTheDefaults()
     {
-        Assert.Equal(new RulesSettings("derive", "initial", "unclaimed", "warn"), Read(""));
+        Assert.Equal(new RulesSettings("derive", "initial", "unclaimed", "warn", "warn"), Read(""));
     }
 
     [Fact]
@@ -39,9 +39,9 @@ public sealed class NeutralConfigRulesTests
     {
         var settings = Read("""
             "rules": { "permissions": { "names": "require" }, "lifecycle": { "create": "any", "commands": "none" } },
-            "verify": { "handEdits": "fail", "lifecycle": { "unreachable": "error" } }
+            "verify": { "handEdits": "fail", "lifecycle": { "unreachable": "error" }, "requirements": { "missing": "off" } }
             """);
-        Assert.Equal(new RulesSettings("require", "any", "none", "error"), settings);
+        Assert.Equal(new RulesSettings("require", "any", "none", "error", "off"), settings);
     }
 
     [Theory]
@@ -68,6 +68,15 @@ public sealed class NeutralConfigRulesTests
         """)]
     [InlineData("""
         "verify": { "handEdits": "warn" }
+        """)]
+    [InlineData("""
+        "verify": { "requirements": { "missing": "error" } }
+        """)]
+    [InlineData("""
+        "verify": { "requirements": { "unknown": "warn" } }
+        """)]
+    [InlineData("""
+        "verify": { "requirements": "off" }
         """)]
     public void AMistake_IsRefusedNotDefaulted(string extraJson)
     {

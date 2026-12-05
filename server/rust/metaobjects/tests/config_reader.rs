@@ -282,6 +282,8 @@ fn a_nested_typo_or_wrong_type_is_an_error() {
         json!({"schema_version": 1, "verify": {"other": 1}}),
         json!({"schema_version": 1, "verify": {"lifecycle": {"unreachable": "loud"}}}),
         json!({"schema_version": 1, "verify": {"lifecycle": {"unreachablee": "off"}}}),
+        json!({"schema_version": 1, "verify": {"requirements": {"missing": "error"}}}),
+        json!({"schema_version": 1, "verify": {"requirements": {"absent": "off"}}}),
         json!({"schema_version": 1, "rules": []}),
         json!({"schema_version": 1, "rules": {"permission": {}}}),
         json!({"schema_version": 1, "rules": {"permissions": {"names": "always"}}}),
@@ -331,7 +333,7 @@ fn extract_and_confidence_thresholds_ignore_unknown_keys_as_the_typescript_reade
 fn the_business_rules_settings_default_and_are_kept() {
     use metaobjects::config::{
         RulesLifecycleCommands, RulesLifecycleCreate, RulesPermissionNames, RulesSettings,
-        VerifyLifecycleUnreachable,
+        VerifyLifecycleUnreachable, VerifyRequirementsMissing,
     };
     let parse = |doc: Value| {
         parse_config(&doc, "c.json", &NamingRegistry::builtin())
@@ -342,14 +344,14 @@ fn the_business_rules_settings_default_and_are_kept() {
     for doc in [
         json!({"schema_version": 1}),
         json!({"schema_version": 1, "rules": {}, "verify": {}}),
-        json!({"schema_version": 1, "rules": {"permissions": {}, "lifecycle": {}}, "verify": {"lifecycle": {}}}),
+        json!({"schema_version": 1, "rules": {"permissions": {}, "lifecycle": {}}, "verify": {"lifecycle": {}, "requirements": {}}}),
     ] {
         assert_eq!(parse(doc).rules, RulesSettings::default());
     }
     let c = parse(json!({
         "schema_version": 1,
         "rules": {"permissions": {"names": "require"}, "lifecycle": {"create": "any", "commands": "none"}},
-        "verify": {"handEdits": "fail", "lifecycle": {"unreachable": "error"}}
+        "verify": {"handEdits": "fail", "lifecycle": {"unreachable": "error"}, "requirements": {"missing": "off"}}
     }));
     assert_eq!(
         c.rules,
@@ -358,6 +360,7 @@ fn the_business_rules_settings_default_and_are_kept() {
             lifecycle_create: RulesLifecycleCreate::Any,
             lifecycle_commands: RulesLifecycleCommands::NoneDerived,
             lifecycle_unreachable: VerifyLifecycleUnreachable::Error,
+            requirements_missing: VerifyRequirementsMissing::Off,
         }
     );
     assert_eq!(c.hand_edits, Some(HandEditsPolicy::Fail));
@@ -381,7 +384,7 @@ fn a_verify_typo_names_both_keys_it_accepts() {
     .unwrap_err();
     assert!(
         err.message.contains(
-            "\"verify\" has an unknown key \"lifecycles\" (expected \"handEdits\" or \"lifecycle\")"
+            "\"verify\" has an unknown key \"lifecycles\" (expected \"handEdits\", \"lifecycle\" or \"requirements\")"
         ),
         "{}",
         err.message
@@ -715,4 +718,29 @@ fn read_sources_puts_libraries_first_then_own_files_and_reports_unreadable_ones(
     assert!(ids[2].ends_with("metaobjects/meta.a.json") && Path::new(ids[2]).is_absolute());
     assert_eq!(errors.len(), 1);
     assert!(errors[0].message.contains("bad.json"));
+}
+
+#[test]
+fn verify_requirements_missing_defaults_to_warn_and_reads_off() {
+    use metaobjects::config::VerifyRequirementsMissing as M;
+    let parse = |doc: Value| {
+        parse_config(&doc, "c.json", &NamingRegistry::builtin())
+            .unwrap()
+            .config
+            .rules
+            .requirements_missing
+    };
+    assert_eq!(parse(json!({"schema_version": 1})), M::Warn);
+    assert_eq!(
+        parse(json!({"schema_version": 1, "verify": {"requirements": {}}})),
+        M::Warn
+    );
+    assert_eq!(
+        parse(json!({"schema_version": 1, "verify": {"requirements": {"missing": "warn"}}})),
+        M::Warn
+    );
+    assert_eq!(
+        parse(json!({"schema_version": 1, "verify": {"requirements": {"missing": "off"}}})),
+        M::Off
+    );
 }

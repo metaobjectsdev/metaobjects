@@ -62,6 +62,7 @@ WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAIMED"
 WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE"
 WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED"
 WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS"
+WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY"
 
 #: Severity of the object-coverage gate. It stays ``"warn"``: on a real estate carrying a
 #: single requirement the gate reports every entity, so at ``"error"`` a project adopting
@@ -121,6 +122,10 @@ class RequirementScan:
     require_implementers: bool
     #: FR-023 — narrows which entities count; ``None`` means every non-abstract entity.
     coverable: Callable[[str], bool] | None = None
+    #: ``verify.requirements.missing``: ``warn`` (default) reports
+    #: ``WARN_REQUIREMENT_LEDGER_EMPTY`` on a project with writable entities and no requirement
+    #: of its own; ``off`` does not.
+    requirements_missing: str = "warn"
 
 
 def effective_package(req: MetaRequirement) -> str:
@@ -278,6 +283,7 @@ def scan_requirements(
     coverable: Callable[[str], bool] | None = None,
     measure_coverage: bool | None = None,
     require_implementers: bool = False,
+    requirements_missing: str = "warn",
     in_ledger: Callable[[str], bool] | None = None,
     imported: Callable[[str], bool] | None = None,
 ) -> RequirementScan:
@@ -307,6 +313,7 @@ def scan_requirements(
         ),
         require_implementers=require_implementers,
         coverable=coverable,
+        requirements_missing=requirements_missing,
     )
 
 
@@ -328,6 +335,24 @@ def _coverable_entities(root: MetaData, coverable: Callable[[str], bool] | None)
     ]
 
 
+def _writable_project_entities(root: MetaData, coverable: Callable[[str], bool] | None) -> int:
+    """How many coverable entities store data: concrete, with a writable source (declared or
+    inherited, ADR-0039: the resolving ``children()``), and not in a shipped library's package.
+    The count behind ``WARN_REQUIREMENT_LEDGER_EMPTY``."""
+    from metaobjects.meta.persistence.source.meta_source import MetaSource
+
+    lib_pkgs = library_packages()
+    n = 0
+    for ent in _coverable_entities(root, coverable):
+        key = ent.resolution_key()
+        sep = key.rfind(PACKAGE_SEP)
+        if (key[:sep] if sep >= 0 else "") in lib_pkgs:
+            continue
+        if any(isinstance(c, MetaSource) and c.is_writable() for c in ent.children()):
+            n += 1
+    return n
+
+
 def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> list[Diagnostic]:
     """Check the requirement tree against the loaded model.
 
@@ -337,8 +362,27 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
     """
     scan = scan if scan is not None else scan_requirements(root)
     out: list[Diagnostic] = []
+
+    # The one finding about an ABSENT ledger: a project with writable entities and no
+    # requirement of its own gets ONE advisory (never an error; no setting raises it), and
+    # ``verify.requirements.missing: off`` silences it. "Of its own" is the coverage-activation
+    # rule, so an empty ledger file, a library's ledger or a dependency's counts as none, and a
+    # forced ``measure_coverage`` (the standalone library gate) gets no advice.
+    if not scan.measure_coverage and scan.requirements_missing != "off":
+        n = _writable_project_entities(root, scan.coverable)
+        if n > 0:
+            out.append(
+                Diagnostic(
+                    SEVERITY_WARN,
+                    WARN_REQUIREMENT_LEDGER_EMPTY,
+                    f"{n} writable {'entity' if n == 1 else 'entities'} and no requirement of the "
+                    "project's own, so nothing records what the software is for. Declare a "
+                    "requirement.functional for each feature, or set "
+                    '"verify": { "requirements": { "missing": "off" } } in .metaobjects/config.json.',
+                )
+            )
     if not scan.addressed:
-        return out  # opt-in by declaration — no requirements, nothing to say
+        return out  # opt-in by declaration — no requirements, nothing more to say
 
     for item in scan.addressed:
         req, req_path = item.node, item.path

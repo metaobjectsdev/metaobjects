@@ -205,6 +205,7 @@ public class NeutralConfigTest {
         assertEquals(RulesSettings.DEFAULT, NeutralConfig.read(dir).orElseThrow().getRulesSettings());
         assertEquals("derive", RulesSettings.DEFAULT.permissionNames().wireName());
         assertEquals("warn", RulesSettings.DEFAULT.lifecycleUnreachable().wireName());
+        assertEquals("warn", RulesSettings.DEFAULT.requirementsMissing().wireName());
     }
 
     @Test
@@ -212,12 +213,14 @@ public class NeutralConfigTest {
         Path dir = writeConfig("{ \"schema_version\": 1, "
                 + "\"rules\": { \"permissions\": { \"names\": \"require\" }, "
                 + "\"lifecycle\": { \"create\": \"any\", \"commands\": \"none\" } }, "
-                + "\"verify\": { \"handEdits\": \"fail\", \"lifecycle\": { \"unreachable\": \"error\" } } }");
+                + "\"verify\": { \"handEdits\": \"fail\", \"lifecycle\": { \"unreachable\": \"error\" }, "
+                + "\"requirements\": { \"missing\": \"off\" } } }");
         RulesSettings s = NeutralConfig.read(dir).orElseThrow().getRulesSettings();
         assertEquals("require", s.permissionNames().wireName());
         assertEquals("any", s.lifecycleCreate().wireName());
         assertEquals("none", s.lifecycleCommands().wireName());
         assertEquals("error", s.lifecycleUnreachable().wireName());
+        assertEquals("off", s.requirementsMissing().wireName());
     }
 
     @Test
@@ -233,6 +236,9 @@ public class NeutralConfigTest {
             "\"verify\": { \"lifecycle\": { \"unreachable\": \"fail\" } }",
             "\"verify\": { \"lifecycles\": {} }",
             "\"verify\": { \"handEdits\": \"warn\" }",
+            "\"verify\": { \"requirements\": { \"missing\": \"error\" } }",
+            "\"verify\": { \"requirements\": { \"mising\": \"off\" } }",
+            "\"verify\": { \"requirements\": \"off\" }",
         };
         for (String mistake : mistakes) {
             Path dir = writeConfig("{ \"schema_version\": 1, " + mistake + " }");

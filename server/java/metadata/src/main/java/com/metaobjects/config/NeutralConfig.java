@@ -639,6 +639,7 @@ public final class NeutralConfig {
         RulesSettings.LifecycleCreate create = null;
         RulesSettings.LifecycleCommands commands = null;
         RulesSettings.LifecycleUnreachable unreachable = null;
+        RulesSettings.RequirementsMissing missing = null;
         if (rules != null) {
             if (!rules.isJsonObject()) throw bad(origin + ": \"rules\" must be an object");
             JsonObject rulesObj = rules.getAsJsonObject();
@@ -660,8 +661,8 @@ public final class NeutralConfig {
             if (!verify.isJsonObject()) throw bad(origin + ": \"verify\" must be an object");
             JsonObject verifyObj = verify.getAsJsonObject();
             for (String k : verifyObj.keySet()) {
-                if (!k.equals("lifecycle") && !k.equals(VERIFY_KEY_HAND_EDITS)) {
-                    throw bad(origin + ": \"verify\" has unknown key \"" + k + "\"; expected \"handEdits\" and/or \"lifecycle\"");
+                if (!k.equals("lifecycle") && !k.equals("requirements") && !k.equals(VERIFY_KEY_HAND_EDITS)) {
+                    throw bad(origin + ": \"verify\" has unknown key \"" + k + "\"; expected \"handEdits\", \"lifecycle\" and/or \"requirements\"");
                 }
             }
             // `verify.handEdits` is read by the TypeScript `meta verify` only (this port's verify
@@ -674,9 +675,13 @@ public final class NeutralConfig {
             JsonObject life = settingsBlock(verifyObj, "lifecycle", "verify.lifecycle", List.of("unreachable"), origin);
             unreachable = settingValue(life, "unreachable", "verify.lifecycle.unreachable",
                     RulesSettings.LifecycleUnreachable::of, "\"warn\", \"error\", \"off\"", origin);
+            JsonObject reqs = settingsBlock(verifyObj, "requirements", "verify.requirements", List.of("missing"), origin);
+            missing = settingValue(reqs, "missing", "verify.requirements.missing",
+                    RulesSettings.RequirementsMissing::of, "\"warn\", \"off\"", origin);
         }
         return new RulesSettings(names != null ? names : d.permissionNames(), create != null ? create : d.lifecycleCreate(),
-                commands != null ? commands : d.lifecycleCommands(), unreachable != null ? unreachable : d.lifecycleUnreachable());
+                commands != null ? commands : d.lifecycleCommands(), unreachable != null ? unreachable : d.lifecycleUnreachable(),
+                missing != null ? missing : d.requirementsMissing());
     }
 
     /**

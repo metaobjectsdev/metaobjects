@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from metaobjects import MetaDataLoader
+from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.requirement_check import (
     RequirementSummary,
     check_requirements,
@@ -40,7 +41,7 @@ FIXTURES = sorted(p.name for p in CORPUS.iterdir() if p.is_dir())
 #: type, is refused rather than ignored: a misspelt ``requireImplementers``, or one
 #: written as the string "true", would otherwise run the case without the strict
 #: switch and pin the wrong severity.
-OPTION_KEYS = {"libraries", "requireImplementers"}
+OPTION_KEYS = {"libraries", "requireImplementers", "verify"}
 
 #: A case whose ``input/`` must be, file for file and byte for byte, another case's.
 SAME_INPUT_AS = {"require-implementers": "nothing-implements-subtree"}
@@ -62,7 +63,25 @@ def _read_options(case_dir: Path) -> dict[str, Any]:
     require = options.get("requireImplementers")
     if require is not None and not isinstance(require, bool):
         raise AssertionError(f"{file}: 'requireImplementers' must be a boolean")
+    verify = options.get("verify")
+    if verify is not None and not isinstance(verify, dict):
+        raise AssertionError(f"{file}: 'verify' must be an object")
     return options
+
+
+def _requirements_missing(options: dict[str, Any], scratch: Path) -> str:
+    """``verify.requirements.missing`` read through the port's own config reader, so a
+    misspelt key fails the case instead of being ignored."""
+    verify = options.get("verify")
+    if verify is None:
+        return "warn"
+    (scratch / ".metaobjects").mkdir()
+    (scratch / ".metaobjects" / "config.json").write_text(
+        json.dumps({"schema_version": 1, "verify": verify}), encoding="utf-8"
+    )
+    cfg = read_neutral_config(scratch)
+    assert cfg is not None
+    return cfg.rules.requirements_missing
 
 
 def _summary_dict(summary: RequirementSummary | None) -> dict[str, Any] | None:
@@ -104,7 +123,7 @@ def test_every_case_on_disk_is_documented_in_the_readme_and_nothing_else_is() ->
 
 
 @pytest.mark.parametrize("name", FIXTURES)
-def test_fixture(name: str) -> None:
+def test_fixture(name: str, tmp_path: Path) -> None:
     case_dir = CORPUS / name
     expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))
     options = _read_options(case_dir)
@@ -119,7 +138,11 @@ def test_fixture(name: str) -> None:
     assert [str(e) for e in result.errors] == []
 
     # No scope predicate and no forced coverage answer: both are the port's defaults.
-    scan = scan_requirements(result.root, require_implementers=options.get("requireImplementers", False))
+    scan = scan_requirements(
+        result.root,
+        require_implementers=options.get("requireImplementers", False),
+        requirements_missing=_requirements_missing(options, tmp_path),
+    )
 
     actual = sorted(
         (d.severity, d.code, d.path or "", d.message) for d in check_requirements(result.root, scan)

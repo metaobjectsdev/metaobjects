@@ -2,7 +2,7 @@
 // tests, or (b) the scaffolded agent context has no requirements pages. Both are advisories:
 // the exit code never changes.
 import { describe, test, expect } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../src/index.js";
@@ -177,10 +177,11 @@ describe("meta verify repeats the requirement-tests advisory", () => {
   }, TIMEOUT_MS);
 });
 
-// `meta init` scaffolds an empty requirement ledger. Requirements stay opt-in: until the project
-// declares one, `meta verify` raises no requirement advisory and still reads "nothing advisory".
+// `meta init` scaffolds an empty requirement ledger, and an empty ledger is no requirement. Once
+// the project declares a writable entity, `meta verify` advises it (the captain's 2026-12-05
+// ruling): a warning that never moves the exit code, silenced by `verify.requirements.missing: off`.
 describe("meta init's empty requirement ledger", () => {
-  test("init, one entity, verify → no requirement advisory and nothing advisory to answer", async () => {
+  test("init, one entity, verify → the absent-ledger advisory; off → nothing advisory to answer", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mo-init-ledger-"));
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "app", type: "module", private: true }));
     const origLog = console.log;
@@ -195,14 +196,24 @@ describe("meta init's empty requirement ledger", () => {
     }
     try {
       writeFileSync(join(dir, "metaobjects", "meta.shop.json"), ENTITY_JSON);
-      const { exit, out, err } = await verifyJson(dir);
-      const all = `${out}\n${err}`;
-      expect(exit).toBe(0);
+      const first = await verifyJson(dir);
+      const all = `${first.out}\n${first.err}`;
+      expect(first.exit).toBe(0);
+      expect(all).toContain("WARN_REQUIREMENT_LEDGER_EMPTY");
+      expect(all).toContain("1 writable entity and no requirement of the project's own");
       expect(all).not.toContain("WARN_REQUIREMENT_OBJECT_UNCLAIMED");
-      expect(all).not.toContain("no requirement claims");
       expect(all).not.toContain("no generator writes their tests");
-      expect(all).not.toContain("with no @disposition");
-      expect(out).toContain("nothing advisory to answer");
+      expect(first.out).not.toContain("nothing advisory to answer");
+
+      const cfgFile = join(dir, ".metaobjects", "config.json");
+      const cfg = JSON.parse(readFileSync(cfgFile, "utf8")) as Record<string, unknown>;
+      const verify = (cfg["verify"] ?? {}) as Record<string, unknown>;
+      cfg["verify"] = { ...verify, requirements: { missing: "off" } };
+      writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + "\n");
+      const off = await verifyJson(dir);
+      expect(off.exit).toBe(0);
+      expect(`${off.out}\n${off.err}`).not.toContain("WARN_REQUIREMENT_LEDGER_EMPTY");
+      expect(off.out).toContain("nothing advisory to answer");
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, TIMEOUT_MS);
 });

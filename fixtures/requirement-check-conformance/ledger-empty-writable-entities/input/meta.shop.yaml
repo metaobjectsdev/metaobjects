@@ -1,0 +1,31 @@
+metadata:
+  package: acme::shop
+  children:
+    # Abstract: shape, not data. Its source is inherited by Order, which is counted.
+    - object.entity:
+        name: BaseEntity
+        abstract: true
+        children:
+          - source.rdb: { table: base }
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+
+    - object.entity:
+        name: Order
+        extends: BaseEntity
+        children:
+          - field.string: { name: reference }
+
+    - object.entity:
+        name: Customer
+        children:
+          - source.rdb: { table: customers }
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+
+    # No source: stores nothing, so not counted.
+    - object.entity:
+        name: Draft
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }

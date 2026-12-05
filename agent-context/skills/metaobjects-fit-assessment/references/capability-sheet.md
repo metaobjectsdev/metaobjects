@@ -103,6 +103,9 @@ emit per-transport code from the shapes.
   load in all five ports and the `verify` gate runs in each. The strict form is
   `--require-implementers` (TS, Python, C#), `-Dmeta.verify.requireImplementers=true` (Java/Kotlin),
   or `META_REQUIRE_IMPLEMENTERS=1`. A green run proves links resolve, not that a claim is true.
+  Every port's `requirement-tests` generator scaffolds one test per claim, which a hand-written
+  witness fills. A project with writable entities and no requirement gets one `verify` warning
+  (`WARN_REQUIREMENT_LEDGER_EMPTY`; off with `"verify": { "requirements": { "missing": "off" } }`).
 - **Wire setting**: `"wire": {"decimals", "nullMembers"}` in `.metaobjects/config.json`, read by every
   port's codegen. Default `native`: each language's standard JSON (C#/Java/Kotlin decimals as numbers,
   Python/TypeScript as strings). `decimals: "string"` + `nullMembers: "omit"` gives the identical

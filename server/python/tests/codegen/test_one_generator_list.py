@@ -388,11 +388,13 @@ def test_a_target_with_no_generators_key_is_refused_with_the_migration_line(
     monkeypatch.chdir(tmp_path)
     assert main(command) == 2
     name = " ".join(["metaobjects", *command])
-    assert capsys.readouterr().err.strip() == (
+    # `verify` also runs the requirement gate, whose absent-ledger advisory (a warning) may
+    # precede the refusal on a model with writable entities: the refusal line is the contract.
+    assert (
         f"{name}: target(s) 'api' declare no `generators` key. In 1.1.0 a target runs only the "
         "generators it lists: list them, or write `generators: []` for a target that writes "
         'nothing. See https://github.com/metaobjectsdev/metaobjects/blob/v1.1.0/docs/features/migrations/docs-are-generators.md, section "Python".'
-    )
+    ) in capsys.readouterr().err
     assert not (tmp_path / "gen").exists()
 
 
@@ -445,5 +447,6 @@ def test_a_conventional_template_spec_no_target_declares_is_refused(
     before = _files(tmp_path)
     monkeypatch.chdir(tmp_path)
     assert main(argv) == 2
-    assert capsys.readouterr().err.strip() == legacy_template_spec_message(command)
+    # The requirement gate's absent-ledger advisory (a warning) may precede the refusal.
+    assert legacy_template_spec_message(command) in capsys.readouterr().err
     assert _files(tmp_path) == before

@@ -108,7 +108,12 @@ function summaryRecord(s: RequirementSummary): Record<string, unknown> {
 }
 
 function checkExpected(root: MetaData, options: Readonly<Record<string, unknown>>): unknown {
-  const scan = scanRequirements(root, { requireImplementers: options["requireImplementers"] === true });
+  // `verify` is the config block as a project writes it, through the real config schema.
+  const settings = rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify: options["verify"] }));
+  const scan = scanRequirements(root, {
+    requireImplementers: options["requireImplementers"] === true,
+    requirementsMissing: settings.requirementsMissing,
+  });
   const summary = summariseRequirements(root, scan);
   return {
     // Emission order — the order the reference evaluates its checks in — so the file
@@ -217,7 +222,7 @@ function rulesExpected(root: MetaData, options: Readonly<Record<string, unknown>
 const CORPORA: Readonly<Record<string, Corpus>> = {
   check: {
     dir: "fixtures/requirement-check-conformance",
-    optionKeys: ["libraries", "requireImplementers"],
+    optionKeys: ["libraries", "requireImplementers", "verify"],
     expected: checkExpected,
   },
   identity: {

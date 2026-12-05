@@ -137,6 +137,35 @@ public class MetaDataVerifyRequirementsTest {
         }
     }
 
+    private static final String STORED_ORDER_ENTITY = """
+        { "object.entity": { "name": "Order", "children": [
+            { "source.rdb": { "name": "src", "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } } ] } }""";
+
+    private static final String LEDGER_EMPTY_MESSAGE = "  WARN_REQUIREMENT_LEDGER_EMPTY: 1 writable entity and no requirement "
+        + "of the project's own, so nothing records what the software is for. Declare a requirement.functional for "
+        + "each feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json.";
+
+    @Test
+    public void aWritableEntityWithNoRequirementPrintsTheLedgerEmptyAdvisoryAndDoesNotFail() throws Exception {
+        Run run = run(model(STORED_ORDER_ENTITY), "templates", false, NO_ENV);
+        assertNull(run.failure());
+        assertTrue(run.log().warnings.toString(), run.log().warnings.contains(LEDGER_EMPTY_MESSAGE));
+        assertTrue(run.log().errors.toString(), run.log().errors.isEmpty());
+    }
+
+    @Test
+    public void verifyRequirementsMissingOffSilencesTheLedgerEmptyAdvisory() throws Exception {
+        Path dir = model(STORED_ORDER_ENTITY);
+        Files.createDirectories(dir.resolve(".metaobjects"));
+        Files.writeString(dir.resolve(".metaobjects/config.json"),
+            "{ \"schema_version\": 1, \"verify\": { \"requirements\": { \"missing\": \"off\" } } }", StandardCharsets.UTF_8);
+        Run run = run(dir, "templates", false, NO_ENV);
+        assertNull(run.failure());
+        assertEquals(run.log().all().toString(), 0, run.log().count("WARN_REQUIREMENT_LEDGER_EMPTY"));
+    }
+
     @Test
     public void aDanglingLiveReferenceFailsTheBuildAfterLoggingTheCodePathAndSummary() throws Exception {
         Run run = run(model(ORDER_ENTITY, requirement("Recorded", "live", "Ordr")), "templates", false, NO_ENV);

@@ -27,6 +27,7 @@ import {
   RULES_LIFECYCLE_CREATE,
   RULES_LIFECYCLE_COMMANDS,
   VERIFY_LIFECYCLE_UNREACHABLE,
+  VERIFY_REQUIREMENTS_MISSING,
   rulesSettingsOf,
   type RulesSettings,
   API_KEY_PAGINATION,
@@ -258,6 +259,9 @@ export const ConfigSchema = z.object({
    * on any edit to a generated file. `lifecycle.unreachable`: the severity of a lifecycle state
    * no transition reaches from the initial state, and of a transition that starts only from
    * such states — `warn` (default), `error` or `off` (ADR-0066); read by every port's config reader.
+   * `requirements.missing`: `warn` (default) lets the requirement gate advise a project that
+   * declares writable entities and no requirement of its own; `off` silences it. Never fails a
+   * build; read by every port's config reader.
    */
   verify: z
     .strictObject({
@@ -267,9 +271,12 @@ export const ConfigSchema = z.object({
       lifecycle: z.strictObject({
         unreachable: z.enum(VERIFY_LIFECYCLE_UNREACHABLE).optional(),
       }).optional(),
+      requirements: z.strictObject({
+        missing: z.enum(VERIFY_REQUIREMENTS_MISSING).optional(),
+      }).optional(),
     }, {
       error: (iss) => iss.code === "unrecognized_keys"
-        ? `"verify" has an unknown key "${iss.keys[0]}" (expected "handEdits" or "lifecycle")`
+        ? `"verify" has an unknown key "${iss.keys[0]}" (expected "handEdits", "lifecycle" or "requirements")`
         : iss.code === "invalid_type" ? `"verify" must be an object` : undefined,
     })
     .optional(),

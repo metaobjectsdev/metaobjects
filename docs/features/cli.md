@@ -25,7 +25,7 @@ command surface splits in two:
 
 | Capability | Tool | Invocation | Notes |
 |---|---|---|---|
-| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" }`, the generated list routes' page size and the refusal of undeclared write keys ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. A new metadata directory also gets `meta.requirements.json`, an empty requirement ledger: nothing turns on until the project adds its first level-1 `requirement.functional` to it, and the config names `requirementTests()` without wiring it ([requirements.md](requirements.md)). `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`) |
+| Project scaffold (`init`) | Node `meta` | `meta init` | TS projects; `--dialect sqlite\|postgres\|mysql\|d1` writes the codegen `dialect` in `metaobjects.config.ts` and, for sqlite, postgres and d1, `migrate.dialect` in `.metaobjects/config.json` (d1 is `--d1`; MySQL schema is not `meta migrate`'s). A new `.metaobjects/config.json` also carries `"api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" }`, the generated list routes' page size and the refusal of undeclared write keys ([api-contract.md](api-contract.md)); for `--dialect sqlite` it also adds `@libsql/kysely-libsql` to the project's `dependencies`, the SQLite driver the CLI's optional peer names (run your package manager's install afterwards); `--force` over an existing config does not add it. A new metadata directory also gets `meta.requirements.json`, an empty requirement ledger: an empty ledger is no requirement, so once the project declares a writable entity `meta verify` advises it (`WARN_REQUIREMENT_LEDGER_EMPTY`, off with `verify.requirements.missing: off`) until the project adds its first level-1 `requirement.functional`, and the config names `requirementTests()` without wiring it ([requirements.md](requirements.md)). `--with-services` wires the recommended service list ([business-rules.md](business-rules.md#the-service-layer-typescript)) instead of the empty one, and `--with-docs` the two docs generators (`docsSiteFile(), apiDocsFile()`) |
 | **Agent-context scaffold** (`agent-docs`) | **Node `meta`** | `npx meta agent-docs --server <lang>` | **any backend** — single assembler (ADR-0033); every port writes the same files itself with no Node: `metaobjects agent-docs` (Python), `dotnet meta agent-docs` (C#), `mvn metaobjects:agent-docs` (Java/Kotlin), `cargo meta agent-docs` (Rust) |
 | **Expected schema** (`schema`) | **Node `meta`** | `meta schema [--dialect <d>] [--as ddl\|json]` | **any backend** — read-only: prints the schema the metadata expects as DDL or as the neutral document ([schema-snapshot-format.md](schema-snapshot-format.md)); reads no database; writes nothing unless `--out` names a file |
 | **Schema migrate** | **Node `meta`** | `meta migrate` | **any backend** — the reference migration helper, one option beside each language's own tool (ADR-0015) |
@@ -156,7 +156,12 @@ Rules of the contract:
 - **The requirement gate runs on every `verify`, in every port**
   ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)).
   It is not a subverb and nothing mutes it. A model with no `requirement.*` node gets no
-  line and no change to the exit code. A model with one gets the ledger summary on every
+  summary line and no change to the exit code; when it declares a writable entity it gets one
+  warning, `WARN_REQUIREMENT_LEDGER_EMPTY`, which never fails a build and which
+  `"verify": { "requirements": { "missing": "off" } }` in `.metaobjects/config.json` turns off,
+  in every port (an empty ledger file counts as none; [requirements.md](requirements.md#a-project-with-no-requirements),
+  [ADR-0057 Amendment 1](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md#amendment-1-2026-12-05-a-project-that-stores-data-and-declares-no-requirement-is-advised)).
+  A model with one gets the ledger summary on every
   run, and an error (a link above the floor, a dangling reference on a `live` or `partial`
   requirement, a live policy applied to nothing) exits non-zero. Unlike the lints above,
   this one can fail the build. One of its warnings can be raised to an error, per port:
@@ -255,7 +260,8 @@ checks every `template.*` body under `prompts/` (or `--prompts <dir>`) against i
 object plus each prompt's `@responseRef` reply, and runs the business-rules gate; `--codegen` and
 `--templates` run one gate alone, `--deps` runs the opt-in dependency drift check (`path`
 transport only), and the port has no requirement gate ([the Rust port
-page](../ports/rust.md)).
+page](../ports/rust.md)). It does report the one advisory about an absent ledger,
+`WARN_REQUIREMENT_LEDGER_EMPTY`, with the same rule, text and off switch as the other ports.
 
 ## Owned generators: the unchanged-copy notice, `eject --undo`, and `gen --strict`
 

@@ -40,7 +40,9 @@ import {
   resolveClaimTarget,
   resolveMember,
   didYouMeanHint,
+  isWritableSource,
   type MetaData,
+  type VerifyRequirementsMissing,
   type MetaRequirement,
   type RequirementStatus,
 } from "@metaobjectsdev/metadata";
@@ -82,6 +84,7 @@ export const WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAI
 export const WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
 export const WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED";
 export const WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
+export const WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY";
 
 /** Counts behind the summary line `meta verify` prints on every run, clean or
  *  not. A clean run that says nothing cannot distinguish "checked, all good"
@@ -293,6 +296,9 @@ export interface RequirementScan {
    *  path and message do not change, and no other diagnostic is touched. Carried on
    *  the scan, like `measureCoverage`, so a caller decides it once per run. */
   readonly requireImplementers: boolean;
+  /** `verify.requirements.missing` — `warn` (default) reports `WARN_REQUIREMENT_LEDGER_EMPTY`
+   *  on a project with writable entities and no requirement of its own; `off` does not. */
+  readonly requirementsMissing: VerifyRequirementsMissing;
 }
 
 /**
@@ -348,6 +354,8 @@ export function scanRequirements(
     measureCoverage?: boolean;
     /** Raise WARN_REQUIREMENT_NOTHING_IMPLEMENTS to severity "error". Default false. */
     requireImplementers?: boolean;
+    /** `verify.requirements.missing`. Default `warn`. */
+    requirementsMissing?: VerifyRequirementsMissing;
     /** FR-023 — which requirements are this project's ledger (`Collection.inLedger`), read
      *  with `<package>::<path>`. One left out is still loaded, so an overlay of it resolves,
      *  but nothing here addresses it: not checked, summarised, linted or claimed. Undefined
@@ -367,6 +375,7 @@ export function scanRequirements(
     claimedObjects: claimedObjectKeys(root, addressed.map((r) => r.node)),
     measureCoverage: opts?.measureCoverage ?? projectAuthoredRequirements(addressed, opts?.imported),
     requireImplementers: opts?.requireImplementers ?? false,
+    requirementsMissing: opts?.requirementsMissing ?? "warn",
     // `exactOptionalPropertyTypes` — an omitted key, never an explicit `undefined`.
     ...(opts?.coverable !== undefined ? { coverable: opts.coverable } : {}),
   };
@@ -443,6 +452,23 @@ function coverableEntities(root: MetaData, coverable?: (fqn: string) => boolean)
 }
 
 /**
+ * How many coverable entities store data: concrete, with a writable source (declared or
+ * inherited, ADR-0039), and not in a shipped library's package. The count behind
+ * `WARN_REQUIREMENT_LEDGER_EMPTY`.
+ */
+function writableProjectEntities(root: MetaData, coverable?: (fqn: string) => boolean): number {
+  const libPkgs = libraryPackages();
+  let n = 0;
+  for (const ent of coverableEntities(root, coverable)) {
+    const key = ent.resolutionKey();
+    const sep = key.lastIndexOf(PACKAGE_SEPARATOR);
+    if (libPkgs.has(sep < 0 ? "" : key.slice(0, sep))) continue;
+    if (ent.children().some((c) => isWritableSource(c))) n++;
+  }
+  return n;
+}
+
+/**
  * Check the requirement tree against the loaded model.
  *
  * What a clean run proves: referential integrity — links sit at or below the
@@ -453,7 +479,28 @@ function coverableEntities(root: MetaData, coverable?: (fqn: string) => boolean)
 export function checkRequirements(root: MetaData, scan: RequirementScan = scanRequirements(root)): Diagnostic[] {
   const out: Diagnostic[] = [];
   const { addressed, claimedObjects, coverable, measureCoverage } = scan;
-  if (addressed.length === 0) return out; // opt-in by declaration — no requirements, nothing to say
+
+  // The one finding about an ABSENT ledger. Pillar 5 used to promise a project with no
+  // requirement "no change at all"; the captain reversed that on 2026-12-05 for projects
+  // that store data: a project with writable entities and no requirement of its own gets
+  // ONE advisory, never an error (no setting raises it), and `verify.requirements.missing:
+  // off` silences it. "Of its own" is the coverage-activation rule (FR-043 §5.4): an empty
+  // ledger file, a library's ledger or a dependency's counts as none. A library's entities
+  // (`iam/db`) and a dependency's do not make a project one that stores data. A forced
+  // `measureCoverage` (the standalone library gate) is the library's own ledger, so no advice.
+  if (!measureCoverage && scan.requirementsMissing !== "off") {
+    const n = writableProjectEntities(root, coverable);
+    if (n > 0) {
+      out.push({
+        severity: "warn", code: WARN_REQUIREMENT_LEDGER_EMPTY,
+        message:
+          `${n} writable ${n === 1 ? "entity" : "entities"} and no requirement of the project's own, ` +
+          `so nothing records what the software is for. Declare a requirement.functional for each ` +
+          `feature, or set "verify": { "requirements": { "missing": "off" } } in .metaobjects/config.json.`,
+      });
+    }
+  }
+  if (addressed.length === 0) return out; // opt-in by declaration — no requirements, nothing more to say
 
   for (const { node: req, path: reqPath } of addressed) {
     const report = (d: Diagnostic): void => { diagnosticRequirement.set(d, req); out.push(d); };

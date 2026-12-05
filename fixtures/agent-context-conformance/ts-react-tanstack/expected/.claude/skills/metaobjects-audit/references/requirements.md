@@ -145,7 +145,9 @@ deleted, and nothing reports them.
   something, never so every member must carry one.
 - **Dangling links on `planned`.** Correct — the plan precedes the nodes.
 - **A project with no requirements at all.** The feature is opt-in by declaration; absence is
-  not a finding.
+  not a finding of this audit. `verify` already says it once, as `WARN_REQUIREMENT_LEDGER_EMPTY`
+  when the project has writable entities, and `"verify": { "requirements": { "missing": "off" } }`
+  is how a project records that it chose not to keep a ledger.
 
 ## Reporting
 

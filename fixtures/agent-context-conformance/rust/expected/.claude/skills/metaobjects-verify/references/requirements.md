@@ -89,6 +89,7 @@ So on a `planned` entry a dangling reference is the entry doing its job, not dri
 | situation | exit |
 |---|---|
 | clean tree, or no `requirement.*` nodes at all | 0 |
+| writable entities and no requirement of the project's own (an empty ledger file counts as none) | 0 (warning `WARN_REQUIREMENT_LEDGER_EMPTY`; `"verify": { "requirements": { "missing": "off" } }` in `.metaobjects/config.json` turns it off) |
 | dangling `@implementedBy` on `live`/`partial` | 1 |
 | the same reference on `planned` | 0 |
 | `@implementedBy` above the L4 link floor | 1 |

@@ -29,6 +29,10 @@ RULES_LIFECYCLE_COMMANDS = ("unclaimed", "all", "none")
 #: that starts only from unreachable states.
 VERIFY_LIFECYCLE_UNREACHABLE = ("warn", "error", "off")
 
+#: ``verify.requirements.missing``: whether a project with writable entities and no requirement
+#: of its own is advised (``warn``, default) or left alone (``off``). Never an error.
+VERIFY_REQUIREMENTS_MISSING = ("warn", "off")
+
 
 @dataclass(frozen=True)
 class RulesSettings:
@@ -39,6 +43,7 @@ class RulesSettings:
     lifecycle_create: str = "initial"
     lifecycle_commands: str = "unclaimed"
     lifecycle_unreachable: str = "warn"
+    requirements_missing: str = "warn"
 
 
 DEFAULT_RULES_SETTINGS = RulesSettings()

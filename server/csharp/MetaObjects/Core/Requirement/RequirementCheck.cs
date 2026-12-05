@@ -49,7 +49,8 @@ public sealed record RequirementScan(
     IReadOnlyList<AddressedRequirement> Addressed,
     IReadOnlySet<string> ClaimedObjects,
     bool MeasureCoverage,
-    bool RequireImplementers);
+    bool RequireImplementers,
+    string RequirementsMissing = "warn");
 
 /// <summary>
 /// Counts behind the summary line printed on every run, clean or not. <c>EntitiesTotal</c> and
@@ -82,6 +83,7 @@ public static class RequirementCheck
     public const string WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAIMED";
     public const string WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
     public const string WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED";
+    public const string WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY";
     public const string WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
 
     /// <summary>
@@ -151,14 +153,15 @@ public static class RequirementCheck
     /// <param name="requireImplementers">
     /// The strict switch: raise <see cref="WARN_REQUIREMENT_NOTHING_IMPLEMENTS"/> to an error.
     /// </param>
-    public static RequirementScan Scan(MetaData root, bool? measureCoverage = null, bool requireImplementers = false)
+    public static RequirementScan Scan(MetaData root, bool? measureCoverage = null, bool requireImplementers = false, string requirementsMissing = "warn")
     {
         var addressed = CollectLedger(root);
         return new RequirementScan(
             addressed,
             ClaimedObjectKeys(root, addressed.Select(a => a.Node)),
             measureCoverage ?? ProjectAuthoredRequirements(addressed, (root as MetaRoot)?.ImportScope),
-            requireImplementers);
+            requireImplementers,
+            requirementsMissing);
     }
 
     /// <summary>
@@ -273,6 +276,25 @@ public static class RequirementCheck
             .ToList();
 
     /// <summary>
+    /// Coverable entities that are not a shipped library's and have a writable source among their
+    /// RESOLVING children (inherited via extends counts, ADR-0039). The count behind
+    /// <see cref="WARN_REQUIREMENT_LEDGER_EMPTY"/>.
+    /// </summary>
+    private static int WritableProjectEntities(MetaData root)
+    {
+        var libraryPackages = LibrarySources.LibraryPackages();
+        var n = 0;
+        foreach (var ent in CoverableEntities(root))
+        {
+            var key = ent.ResolutionKey();
+            var sep = key.LastIndexOf(PACKAGE_SEPARATOR, StringComparison.Ordinal);
+            if (libraryPackages.Contains(sep < 0 ? "" : key[..sep])) continue;
+            if (ent.Children().Any(c => c is MetaSource ms && ms.IsWritable())) n++;
+        }
+        return n;
+    }
+
+    /// <summary>
     /// True when this requirement, or anything nested beneath it, names an implementing node.
     /// Subtree-scoped deliberately: an L1 solution that delegates everything to its children
     /// implements nothing directly, and flagging that would fire on the correct shape of every
@@ -329,6 +351,23 @@ public static class RequirementCheck
     public static IReadOnlyList<RequirementDiagnostic> Check(MetaData root, RequirementScan scan)
     {
         var output = new List<RequirementDiagnostic>();
+
+        // The one finding about an ABSENT ledger: a project with writable entities and no requirement
+        // of its own gets ONE advisory, never an error. Evaluated before the early exit so it fires
+        // with zero requirements. A forced MeasureCoverage (the standalone library gate) is the
+        // library's own ledger, so no advice.
+        if (!scan.MeasureCoverage && scan.RequirementsMissing != "off")
+        {
+            var n = WritableProjectEntities(root);
+            if (n > 0)
+            {
+                output.Add(new RequirementDiagnostic(
+                    SeverityWarn, WARN_REQUIREMENT_LEDGER_EMPTY, null,
+                    Invariant($"{n} writable {(n == 1 ? "entity" : "entities")} and no requirement of the project's own, ") +
+                    "so nothing records what the software is for. Declare a requirement.functional for each " +
+                    "feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json."));
+            }
+        }
         if (scan.Addressed.Count == 0) return output; // opt-in by declaration
 
         foreach (var (req, reqPath) in scan.Addressed)

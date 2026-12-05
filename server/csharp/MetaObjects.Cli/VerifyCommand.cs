@@ -328,9 +328,15 @@ public static class VerifyCommand
         }
 
         var scan = RequirementCheck.Scan(
-            load.Root, requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1");
+            load.Root, requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1",
+            requirementsMissing: opts.Rules.RequirementsMissing);
         var summary = RequirementCheck.Summarise(load.Root, scan);
-        if (summary is null) return 0;
+        if (summary is null)
+        {
+            // No requirement: no summary line, but the absent-ledger advisory may still apply.
+            foreach (var d in RequirementCheck.Check(load.Root, scan)) output.WriteLine(FormatRequirementDiagnostic(d));
+            return 0;
+        }
 
         var files = opts.MetadataFiles?.Count ?? new DirectorySource(opts.MetadataDir).Expand().Count();
         output.WriteLine(RequirementPrefix + SummaryText(summary, files));
