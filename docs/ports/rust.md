@@ -651,7 +651,7 @@ outright.
 | Corpus | Rust today |
 |---|---|
 | `registry-conformance` | byte-identical manifest |
-| `conformance` (the metamodel corpus) | **599 of 599**, and the ledger is empty |
+| `conformance` (the metamodel corpus) | **every case** (count in [CONFORMANCE.md](../CONFORMANCE.md)), and the ledger is empty |
 | `yaml-conformance` | all 19, and the ledger is empty |
 | `source-resolution-conformance` | all 30 cases |
 | `provider-composition-conformance` | all 18 cases (11 error-shape, 4 compose-load, 3 attr-ownership): the provider error codes and `ERR_REGISTRY_SEALED` through `providers::compose_registry`, a consumer provider's `extend` of a core subtype surviving a strict load, and the owner `TypeRegistry::attr_owner` and `common_attr_owner` report for each attribute (ADR-0062), from the corpus's canonical named providers (`metaobjects/tests/provider_composition_conformance.rs`) |
