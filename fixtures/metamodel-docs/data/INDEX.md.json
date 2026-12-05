@@ -211,6 +211,51 @@
       "page": "types/field.md#fielduuid"
     },
     {
+      "typeSubType": "grant.api",
+      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.",
+      "page": "types/grant.md#grantapi"
+    },
+    {
+      "typeSubType": "grant.base",
+      "description": "Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a `grant.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "page": "types/grant.md#grantbase"
+    },
+    {
+      "typeSubType": "grant.document",
+      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.",
+      "page": "types/grant.md#grantdocument"
+    },
+    {
+      "typeSubType": "grant.keyValue",
+      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.",
+      "page": "types/grant.md#grantkeyvalue"
+    },
+    {
+      "typeSubType": "grant.objectStore",
+      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.",
+      "page": "types/grant.md#grantobjectstore"
+    },
+    {
+      "typeSubType": "grant.queue",
+      "description": "Access to a message queue of the role's own system (`resource.queue`).",
+      "page": "types/grant.md#grantqueue"
+    },
+    {
+      "typeSubType": "grant.rdb",
+      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.",
+      "page": "types/grant.md#grantrdb"
+    },
+    {
+      "typeSubType": "grant.search",
+      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index.",
+      "page": "types/grant.md#grantsearch"
+    },
+    {
+      "typeSubType": "grant.stream",
+      "description": "Access to a stream of the role's own system (`resource.stream`).",
+      "page": "types/grant.md#grantstream"
+    },
+    {
       "typeSubType": "identity.primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
       "page": "types/identity.md#identityprimary"
@@ -456,9 +501,19 @@
       "page": "types/source.md#sourcebase"
     },
     {
+      "typeSubType": "source.document",
+      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "page": "types/source.md#sourcedocument"
+    },
+    {
       "typeSubType": "source.rdb",
-      "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.",
+      "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, and @resource by the systems provider (metaobjects-systems-core), not by core-types.",
       "page": "types/source.md#sourcerdb"
+    },
+    {
+      "typeSubType": "source.search",
+      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "page": "types/source.md#sourcesearch"
     },
     {
       "typeSubType": "system.base",

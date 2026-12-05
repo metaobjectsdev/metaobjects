@@ -1,5 +1,5 @@
 // Systems vocabulary constants (ADR-0070) — subtypes and attribute keys for
-// `organization.*`, `system.*`, `app.*`, `build.*`, `resource.*` and `role.*`.
+// `organization.*`, `system.*`, `app.*`, `build.*`, `resource.*`, `role.*` and `grant.*`.
 //
 // The type-name constants live in shared/base-types.ts beside every other base type
 // and are re-exported here so a consumer has one import site.
@@ -7,13 +7,14 @@
 import {
   TYPE_APP,
   TYPE_BUILD,
+  TYPE_GRANT,
   TYPE_ORGANIZATION,
   TYPE_RESOURCE,
   TYPE_ROLE,
   TYPE_SYSTEM,
 } from "../../shared/base-types.js";
 
-export { TYPE_APP, TYPE_BUILD, TYPE_ORGANIZATION, TYPE_RESOURCE, TYPE_ROLE, TYPE_SYSTEM };
+export { TYPE_APP, TYPE_BUILD, TYPE_GRANT, TYPE_ORGANIZATION, TYPE_RESOURCE, TYPE_ROLE, TYPE_SYSTEM };
 
 // ---------------------------------------------------------------------------
 // Subtypes
@@ -66,6 +67,28 @@ export const ROLE_SUBTYPE_TOKEN = "token";
 export const ROLE_SUBTYPES = [ROLE_SUBTYPE_SERVICE, ROLE_SUBTYPE_USER, ROLE_SUBTYPE_GROUP, ROLE_SUBTYPE_TOKEN] as const;
 export type RoleSubType = (typeof ROLE_SUBTYPES)[number];
 
+/** A grant's kind is the kind of thing it is on (ADR-0070, call 7): one per resource kind
+ *  that has access levels, and `api` for another system's API. */
+export const GRANT_SUBTYPE_RDB = "rdb";
+export const GRANT_SUBTYPE_KEY_VALUE = "keyValue";
+export const GRANT_SUBTYPE_OBJECT_STORE = "objectStore";
+export const GRANT_SUBTYPE_DOCUMENT = "document";
+export const GRANT_SUBTYPE_SEARCH = "search";
+export const GRANT_SUBTYPE_QUEUE = "queue";
+export const GRANT_SUBTYPE_STREAM = "stream";
+export const GRANT_SUBTYPE_API = "api";
+export const GRANT_SUBTYPES = [
+  GRANT_SUBTYPE_RDB,
+  GRANT_SUBTYPE_KEY_VALUE,
+  GRANT_SUBTYPE_OBJECT_STORE,
+  GRANT_SUBTYPE_DOCUMENT,
+  GRANT_SUBTYPE_SEARCH,
+  GRANT_SUBTYPE_QUEUE,
+  GRANT_SUBTYPE_STREAM,
+  GRANT_SUBTYPE_API,
+] as const;
+export type GrantSubType = (typeof GRANT_SUBTYPES)[number];
+
 // ---------------------------------------------------------------------------
 // Attributes
 // ---------------------------------------------------------------------------
@@ -104,3 +127,25 @@ export const ROLE_ATTR_MEMBER_OF = "memberOf";
 export const ROLE_ATTR_CREDENTIAL = "credential";
 /** `role.token @heldBy` — an organization, by name. */
 export const ROLE_ATTR_HELD_BY = "heldBy";
+/** `grant @resource` (every grant but `grant.api`) — a resource of the role's own system, by name. */
+export const GRANT_ATTR_RESOURCE = "resource";
+/** `grant @access` — the access level; each grant kind has its own closed list. */
+export const GRANT_ATTR_ACCESS = "access";
+/** `grant.rdb @schema` — the one schema the grant covers. */
+export const GRANT_ATTR_SCHEMA = "schema";
+/** `grant.rdb @maintain` — PostgreSQL's MAINTAIN privilege (refresh materialized views). */
+export const GRANT_ATTR_MAINTAIN = "maintain";
+/** `grant.keyValue @keyPrefix`. */
+export const GRANT_ATTR_KEY_PREFIX = "keyPrefix";
+/** `grant.objectStore @prefix`. */
+export const GRANT_ATTR_PREFIX = "prefix";
+/** `grant.document @collection`. */
+export const GRANT_ATTR_COLLECTION = "collection";
+/** `grant.search @index`. */
+export const GRANT_ATTR_INDEX = "index";
+/** `grant.api @api` — an API, by name. */
+export const GRANT_ATTR_API = "api";
+/** `grant.api @operations` — the API's operations the role may call; absent means all. */
+export const GRANT_ATTR_OPERATIONS = "operations";
+/** `grant.api @credential` — the name of an adopted key, never a value. */
+export const GRANT_ATTR_CREDENTIAL = "credential";

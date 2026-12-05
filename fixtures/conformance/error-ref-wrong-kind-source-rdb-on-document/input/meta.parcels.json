@@ -1,0 +1,45 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.document": {
+                "name": "tracking"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "Parcels.tracking",
+                "@table": "shipments"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

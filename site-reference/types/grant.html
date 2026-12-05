@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metamodel — `grant` types | MetaObjects</title>
+  <meta name="description" content="The MetaObjects metamodel reference — every type, subtype and attribute the loader accepts, generated from the strict registry.">
+  <link rel="icon" href="/images/mo-logo-only.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    /* Page-scoped — do not touch the shared landing styles. */
+    .reference { max-width: 68rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+    .reference h1 { font-size: 2.2rem; line-height: 1.15; color: var(--primary-blue); margin: 0 0 1rem; }
+    .reference h2 { font-size: 1.4rem; margin: 2.5rem 0 0.75rem; color: var(--primary-blue); }
+    .reference h3 { font-size: 1.1rem; margin: 2rem 0 0.5rem; font-family: var(--font-mono); }
+    .reference table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; font-size: 0.9rem; display: block; overflow-x: auto; }
+    .reference th, .reference td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--light-gray, #e5e7eb); vertical-align: top; }
+    .reference th { font-weight: 600; white-space: nowrap; }
+    .reference code { font-family: var(--font-mono); font-size: 0.875em; }
+    .reference a { color: var(--royal-blue); }
+    .reference-breadcrumb { font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--medium-gray); margin: 0 0 0.75rem; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a href="/" class="brand">
+      <img src="/images/mo-logo-only.png" alt="" class="brand-mark">
+      <span class="brand-name">MetaObjects</span>
+    </a>
+    <nav>
+      <a href="/getting-started.html" class="nav-link">Get started</a>
+      <a href="/story.html" class="nav-link">Story</a>
+      <a href="/videos.html" class="nav-link">Videos</a>
+      <a href="/reference/" class="nav-link">Reference</a>
+      <a href="https://github.com/metaobjectsdev/metaobjects" class="nav-link">GitHub</a>
+      <a href="https://github.com/metaobjectsdev/metaobjects/tree/main/spec" class="nav-link nav-cta">Spec</a>
+    </nav>
+  </header>
+  <main class="reference">
+    <p class="reference-breadcrumb"><a href="/reference/">Metamodel reference</a></p>
+<!-- @generated — DO NOT EDIT.
+     Metamodel reference for the `grant` type family — each subtype's composed attributes, allowed children, and cardinality.
+     Regenerate with your port's gen command (the metamodel-docs generator) --><h1>Metamodel — <code>grant</code> types</h1>
+<p>Each section below is one <code>grant.&lt;subType&gt;</code>. The <strong>Attributes</strong> table lists
+the subtype&#39;s own + concern-contributed attributes (provider-tagged); universal
+documentation attributes are omitted here (see <a href="../providers.html">providers.md</a>).
+<strong>Allowed children</strong> lists the structural child rules with their cardinality
+(<code>min..max</code>, <code>*</code> = unbounded).</p>
+<h3>grant.api</h3>
+<p>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> A role whose app calls another system&#39;s API, or an outside party&#39;s token that consumes one of ours.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@api</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The API, by name (<code>pkg::ShipmentApi</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The name of an existing key this grant uses (<code>keys/LARKSPUR_API_KEY</code>). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name.</td>
+</tr>
+<tr>
+<td><code>@operations</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The operations of the API the role may call, by name. Absent: all of them.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.base</h3>
+<p>Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a <code>grant.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Attributes</strong></p>
+<p><em>No subtype-specific attributes.</em></p>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.document</h3>
+<p>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.document of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that reads or writes documents.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>readWrite</code>, <code>read</code></td>
+<td>metaobjects-systems-core</td>
+<td>readWrite: reads and writes documents. read: reads documents.</td>
+</tr>
+<tr>
+<td><code>@collection</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The one collection the grant covers. Absent: every collection.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The document store this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.keyValue</h3>
+<p>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.keyValue of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that reads or writes a cache or a key-value store.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>readWrite</code>, <code>read</code></td>
+<td>metaobjects-systems-core</td>
+<td>readWrite: reads and writes values. read: reads values.</td>
+</tr>
+<tr>
+<td><code>@keyPrefix</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The key prefix the grant covers. Absent: every key.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The key-value store this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.objectStore</h3>
+<p>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.objectStore of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that uploads, downloads or manages files and blobs.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>read</code>, <code>write</code>, <code>readWrite</code>, <code>manage</code></td>
+<td>metaobjects-systems-core</td>
+<td>read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store&#39;s settings.</td>
+</tr>
+<tr>
+<td><code>@prefix</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The object key prefix the grant covers. Absent: every object.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The object store this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.queue</h3>
+<p>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>).</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.queue of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that sends work to a queue or takes work from it.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>publish</code>, <code>consume</code></td>
+<td>metaobjects-systems-core</td>
+<td>publish: sends messages. consume: receives and acknowledges them.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The queue this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a queue of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.rdb</h3>
+<p>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.rdb of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that connects to the database: the app&#39;s service role, a reporting job, the role migrations run as (<code>access: owner</code>).</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>owner</code>, <code>readWrite</code>, <code>read</code></td>
+<td>metaobjects-systems-core</td>
+<td>owner: creates and changes the schema&#39;s tables (the role migrations run as). readWrite: reads and writes rows. read: reads rows.</td>
+</tr>
+<tr>
+<td><code>@maintain</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The role may also refresh materialized views and run maintenance on the tables it covers (PostgreSQL&#39;s MAINTAIN privilege). Absent means it may not.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The relational database this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a database of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+<tr>
+<td><code>@schema</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The one schema the grant covers. Absent: every schema of the database.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.search</h3>
+<p>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.search of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that queries an index or keeps it up to date.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>read</code>, <code>write</code>, <code>manage</code></td>
+<td>metaobjects-systems-core</td>
+<td>read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes.</td>
+</tr>
+<tr>
+<td><code>@index</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The one index the grant covers. Absent: every index.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The search index this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; an index of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>grant.stream</h3>
+<p>Access to a stream of the role&#39;s own system (<code>resource.stream</code>).</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.stream of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
+<p><strong>When to use:</strong> A role that appends to a stream or reads it.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>publish</code>, <code>consume</code></td>
+<td>metaobjects-systems-core</td>
+<td>publish: appends messages. consume: reads them, in a consumer group of its own.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The stream this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a stream of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <p>
+        <strong>MetaObjects</strong> · <a href="https://github.com/metaobjectsdev/metaobjects">GitHub</a> · <a href="https://github.com/metaobjectsdev/metaobjects/blob/main/LICENSE">Apache 2.0</a> · <a href="https://github.com/metaobjectsdev/metaobjects/blob/main/spec/roadmap.md">Roadmap</a> · <a href="/llms.txt">llms.txt</a>
+      </p>
+      <p class="site-footer-meta">
+        Generated from the strict registry by <code>meta gen</code> (<code>metamodelDocsFile()</code>). Do not edit by hand.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

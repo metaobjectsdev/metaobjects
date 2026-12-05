@@ -94,6 +94,7 @@ def _test_provider() -> Provider:
 
     type_("system", "software", "app", "role", "resource")
     type_("app", "service")
+    type_("app", "job")  # an app subtype no facet lists
     type_("role", "service", "grant", "resource")
     type_("grant", "rdb")
     type_("resource", "rdb")
@@ -382,16 +383,15 @@ _CROSSES = (
 def test_crosses_system_raises_the_facet_wrong_system_code() -> None:
     r = _load(_model(_CROSSES))
     assert _codes(r) == ["ERR_GRANT_CROSSES_SYSTEM"]
-    # A provider's own code is not a built-in member: code is ERR_UNKNOWN, the spelling is kept.
-    assert r.errors[0].code is ErrorCode.ERR_UNKNOWN
-    assert r.errors[0].provider_code == "ERR_GRANT_CROSSES_SYSTEM"
+    # The systems vocabulary's wrong-system code is a built-in member (ADR-0070).
+    assert r.errors[0].code is ErrorCode.ERR_GRANT_CROSSES_SYSTEM
     assert 'system "acme::Ledger"' in r.errors[0].message
 
 
 def test_a_provider_code_is_named_in_the_error_repr() -> None:
-    err = MetaError("x", ErrorCode.ERR_UNKNOWN, provider_code="ERR_GRANT_CROSSES_SYSTEM")
-    assert err.code_name == "ERR_GRANT_CROSSES_SYSTEM"
-    assert "ERR_GRANT_CROSSES_SYSTEM" in repr(err)
+    err = MetaError("x", ErrorCode.ERR_UNKNOWN, provider_code="ERR_TEST_ROLE")
+    assert err.code_name == "ERR_TEST_ROLE"
+    assert "ERR_TEST_ROLE" in repr(err)
     assert MetaError("y", ErrorCode.ERR_REF_UNRESOLVED).code_name == "ERR_REF_UNRESOLVED"
 
 
@@ -782,24 +782,13 @@ metadata.root:
 
 
 def test_target_sub_types_narrows_whichever_listed_type_the_value_resolves_to() -> None:
-    _clean(
-        _load(
-            """
-metadata.root:
-  package: acme
-  children:
-    - system.software:
-        name: Ledger
-        children:
-          - role.service: { name: clerk }
-          - resource.rdb: { name: books }
-          - resource.queue: { name: jobs }
-          - app.service: { name: web, uses: clerk }
-          - app.service: { name: worker, uses: books }
-          - app.service: { name: pump, uses: jobs }
-"""
-        )
-    )
+    # ``holder`` lists app and system, narrowed to service and software. An app.service
+    # passes; an app.job is a listed type with an unlisted subtype, so it is the wrong kind.
+    jobs = "    - app.job: { name: Jobs }"
+    _clean(_load(_deploy("Feeds", jobs)))
+    r = _load(_deploy("Jobs", jobs))
+    assert _codes(r) == ["ERR_REF_WRONG_KIND"]
+    assert "not a system or an app of subtype software or service" in r.errors[0].message
 
 
 def test_two_listed_types_sharing_the_name_at_the_top_level_are_ambiguous() -> None:

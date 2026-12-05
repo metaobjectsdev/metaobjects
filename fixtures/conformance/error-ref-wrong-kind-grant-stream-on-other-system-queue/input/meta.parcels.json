@@ -1,0 +1,32 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.stream": {
+                "name": "events"
+              }
+            },
+            {
+              "role.service": {
+                "name": "indexer",
+                "children": [
+                  {
+                    "grant.stream": {
+                      "@resource": "acme::ledger::Ledger.jobs",
+                      "@access": "consume"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

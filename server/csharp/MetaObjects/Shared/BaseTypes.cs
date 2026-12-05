@@ -66,6 +66,7 @@ public static class BaseTypes
     public const string TYPE_BUILD = "build";
     public const string TYPE_RESOURCE = "resource";
     public const string TYPE_ROLE = "role";
+    public const string TYPE_GRANT = "grant";
 
     public static readonly string[] BASE_TYPES =
     [
@@ -96,6 +97,7 @@ public static class BaseTypes
         TYPE_BUILD,
         TYPE_RESOURCE,
         TYPE_ROLE,
+        TYPE_GRANT,
     ];
 
     // -----------------------------------------------------------------------

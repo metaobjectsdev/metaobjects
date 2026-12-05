@@ -271,6 +271,51 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/field.html#fielduuid">types/field.md#fielduuid</a></td>
 </tr>
 <tr>
+<td><code>grant.api</code></td>
+<td>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written.</td>
+<td><a href="types/grant.html#grantapi">types/grant.md#grantapi</a></td>
+</tr>
+<tr>
+<td><code>grant.base</code></td>
+<td>Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a <code>grant.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/grant.html#grantbase">types/grant.md#grantbase</a></td>
+</tr>
+<tr>
+<td><code>grant.document</code></td>
+<td>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection.</td>
+<td><a href="types/grant.html#grantdocument">types/grant.md#grantdocument</a></td>
+</tr>
+<tr>
+<td><code>grant.keyValue</code></td>
+<td>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix.</td>
+<td><a href="types/grant.html#grantkeyvalue">types/grant.md#grantkeyvalue</a></td>
+</tr>
+<tr>
+<td><code>grant.objectStore</code></td>
+<td>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix.</td>
+<td><a href="types/grant.html#grantobjectstore">types/grant.md#grantobjectstore</a></td>
+</tr>
+<tr>
+<td><code>grant.queue</code></td>
+<td>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>).</td>
+<td><a href="types/grant.html#grantqueue">types/grant.md#grantqueue</a></td>
+</tr>
+<tr>
+<td><code>grant.rdb</code></td>
+<td>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema.</td>
+<td><a href="types/grant.html#grantrdb">types/grant.md#grantrdb</a></td>
+</tr>
+<tr>
+<td><code>grant.search</code></td>
+<td>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index.</td>
+<td><a href="types/grant.html#grantsearch">types/grant.md#grantsearch</a></td>
+</tr>
+<tr>
+<td><code>grant.stream</code></td>
+<td>Access to a stream of the role&#39;s own system (<code>resource.stream</code>).</td>
+<td><a href="types/grant.html#grantstream">types/grant.md#grantstream</a></td>
+</tr>
+<tr>
 <td><code>identity.primary</code></td>
 <td>The primary key — one per entity; @fields names its column(s), @generation the value strategy.</td>
 <td><a href="types/identity.html#identityprimary">types/identity.md#identityprimary</a></td>
@@ -516,9 +561,19 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/source.html#sourcebase">types/source.md#sourcebase</a></td>
 </tr>
 <tr>
+<td><code>source.document</code></td>
+<td>The document-store paradigm source (ADR-0007&#39;s <code>document</code>): the object&#39;s records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.</td>
+<td><a href="types/source.html#sourcedocument">types/source.md#sourcedocument</a></td>
+</tr>
+<tr>
 <td><code>source.rdb</code></td>
-<td>The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural <code>name</code>), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.</td>
+<td>The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural <code>name</code>), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, and @resource by the systems provider (metaobjects-systems-core), not by core-types.</td>
 <td><a href="types/source.html#sourcerdb">types/source.md#sourcerdb</a></td>
+</tr>
+<tr>
+<td><code>source.search</code></td>
+<td>The search-index paradigm source (ADR-0007&#39;s <code>search</code>): the object&#39;s records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.</td>
+<td><a href="types/source.html#sourcesearch">types/source.md#sourcesearch</a></td>
 </tr>
 <tr>
 <td><code>system.base</code></td>

@@ -1,6 +1,7 @@
 """systems_provider -- the systems vocabulary (cross-port ``metaobjects-systems-core``).
 
-ADR-0070, new in 1.4.0: organizations, systems, apps, builds, resources and roles, read
+ADR-0070, new in 1.4.0: organizations, systems, apps, builds, resources, roles and the
+roles' grants, plus ``@resource`` on ``source.rdb``/``.document``/``.search``, read
 from ``spec/metamodel/systems.json`` so the types, their attrs, their structural children
 and their reference facets (``system @owner``, ``app @runsAs``, ``role @memberOf``,
 ``role.token @heldBy``) are single-sourced from the shared definition. The references are
@@ -13,7 +14,8 @@ from __future__ import annotations
 
 from ....provider import Provider
 from ....registry import ChildRule, TypeDefinition, TypeRegistry
-from ....shared.base_types import TYPE_ATTR
+from ....shared.base_types import TYPE_ATTR, TYPE_SOURCE
+from ...persistence.source.meta_source import MetaSource
 from ....spec_metamodel import load_provider_types
 from ...provider_extends import attr_schema_from_entry, register_extends
 from .meta_systems_node import MetaSystemsNode
@@ -28,7 +30,9 @@ for _t in load_provider_types(_SYSTEMS_FILE):
         TypeDefinition(
             type=_t.type,
             sub_type=_t.sub_type,
-            factory=MetaSystemsNode,
+            # source.document and source.search are sources: MetaSource backs them, as
+            # it backs core's source subtypes.
+            factory=MetaSource if _t.type == TYPE_SOURCE else MetaSystemsNode,
             extends_base=_t.extends_base,
             attrs=[attr_schema_from_entry(a) for a in _t.attrs],
             # Structural children are re-derived from systems.json by the strict

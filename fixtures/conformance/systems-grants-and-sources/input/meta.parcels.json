@@ -1,0 +1,262 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops"
+              }
+            },
+            {
+              "resource.document": {
+                "name": "tracking"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            },
+            {
+              "resource.stream": {
+                "name": "events"
+              }
+            },
+            {
+              "role.group": {
+                "name": "support",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@schema": "app",
+                      "@access": "read"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@schema": "app",
+                      "@access": "readWrite"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@resource": "cache",
+                      "@keyPrefix": "session:",
+                      "@access": "readWrite"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@resource": "Parcels.drops",
+                      "@prefix": "manifests/",
+                      "@access": "write"
+                    }
+                  },
+                  {
+                    "grant.document": {
+                      "@resource": "tracking",
+                      "@collection": "scans",
+                      "@access": "readWrite"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@resource": "search",
+                      "@index": "shipments",
+                      "@access": "write"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@resource": "labelJobs",
+                      "@access": "publish"
+                    }
+                  },
+                  {
+                    "grant.stream": {
+                      "@resource": "acme::parcels::Parcels.events",
+                      "@access": "publish"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::LedgerApi",
+                      "@operations": [
+                        "charge"
+                      ],
+                      "@credential": "keys/LEDGER_API_KEY"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@access": "owner"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "exporter",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@schema": "reporting",
+                      "@access": "read",
+                      "@maintain": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@runsAs": "api"
+              }
+            },
+            {
+              "app.job": {
+                "name": "manifestExport",
+                "@runsAs": "exporter",
+                "@schedule": "0 2 * * *"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "Parcels.db",
+                "@schema": "app",
+                "@table": "shipments"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TrackingScan",
+          "children": [
+            {
+              "source.document": {
+                "@resource": "Parcels.tracking",
+                "@collection": "scans"
+              }
+            },
+            {
+              "field.string": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "ShipmentHit",
+          "children": [
+            {
+              "source.search": {
+                "@resource": "Parcels.search",
+                "@index": "shipments"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

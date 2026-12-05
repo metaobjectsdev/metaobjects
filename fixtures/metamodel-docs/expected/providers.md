@@ -173,9 +173,9 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 
 ## metaobjects-systems-core
 
-Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource and role.
+Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.
 
-**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `system.base`, `system.software`
+**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
 
 **Contributes attributes:**
 
@@ -184,6 +184,14 @@ Systems (ADR-0070): organization, system.software, app (service, client, job), b
 - `app.job`: `@schedule`
 - `app.service`: `@public`
 - `build.image`: `@repository`
+- `grant.api`: `@api`, `@credential`, `@operations`
+- `grant.document`: `@access`, `@collection`, `@resource`
+- `grant.keyValue`: `@access`, `@keyPrefix`, `@resource`
+- `grant.objectStore`: `@access`, `@prefix`, `@resource`
+- `grant.queue`: `@access`, `@resource`
+- `grant.rdb`: `@access`, `@maintain`, `@resource`, `@schema`
+- `grant.search`: `@access`, `@index`, `@resource`
+- `grant.stream`: `@access`, `@resource`
 - `resource.base`: `@residency`
 - `resource.keyValue`: `@volatile`
 - `resource.objectStore`: `@publicRead`
@@ -191,6 +199,9 @@ Systems (ADR-0070): organization, system.software, app (service, client, job), b
 - `resource.rdb`: `@schemas`
 - `role.base`: `@credential`, `@memberOf`
 - `role.token`: `@heldBy`
+- `source.document`: `@collection`, `@resource`
+- `source.rdb`: `@resource`
+- `source.search`: `@index`, `@resource`
 - `system.base`: `@owner`
 
 ## metaobjects-ui

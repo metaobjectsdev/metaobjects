@@ -33,10 +33,10 @@ fn definition() -> Value {
           { "type": "attr", "subType": "string", "name": "reads", "min": 0, "max": 1, "description": "Test.",
             "ref": { "targetType": "resource", "fieldPath": true } }
         ] },
-        { "type": "grant", "subType": "rdb", "children": [
+        { "type": "permit", "subType": "rdb", "children": [
           { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
             "ref": { "targetType": "resource", "targetSubTypes": ["rdb"], "sameSystem": true,
-                     "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
+                     "wrongSystemCode": "ERR_TEST_PERMIT_CROSSES_SYSTEM" } }
         ] },
         { "type": "deployment", "subType": "test", "children": [
           { "type": "attr", "subType": "string", "name": "app", "min": 0, "max": 1, "description": "Test.",
@@ -60,8 +60,8 @@ fn register_test_types(r: &mut TypeRegistry) -> Result<(), MetaError> {
     let types: &[(&str, &str, &[&str])] = &[
         ("system", "software", &["app", "role", "resource"]),
         ("app", "service", &[]),
-        ("role", "service", &["grant", "resource"]),
-        ("grant", "rdb", &[]),
+        ("role", "service", &["permit", "resource"]),
+        ("permit", "rdb", &[]),
         ("resource", "rdb", &[]),
         ("resource", "queue", &[]),
         ("deployment", "test", &[]),
@@ -145,7 +145,7 @@ fn model(parcels_extra: &str, outside: &str) -> String {
           - role.service:
               name: api
               children:
-                - grant.rdb: {{ name: g1, resource: db }}
+                - permit.rdb: {{ name: g1, resource: db }}
           - app.service:
               name: api
               runsAs: api
@@ -212,7 +212,7 @@ fn type_of(r: &LoadResult, id: Option<NodeId>) -> Option<String> {
 #[test]
 fn the_reader_lowers_ref_onto_the_attribute_schema() {
     let r = registry();
-    let facet = facet_of(&r, "grant", "rdb", "resource").expect("a facet");
+    let facet = facet_of(&r, "permit", "rdb", "resource").expect("a facet");
     assert_eq!(facet.target_types, ["resource"]);
     assert_eq!(facet.target_sub_types, Some(vec!["rdb".to_string()]));
     assert!(facet.same_system);
@@ -220,7 +220,7 @@ fn the_reader_lowers_ref_onto_the_attribute_schema() {
     assert_eq!(facet.error_code, None);
     assert_eq!(
         facet.wrong_system_code.as_deref(),
-        Some("ERR_GRANT_CROSSES_SYSTEM")
+        Some("ERR_TEST_PERMIT_CROSSES_SYSTEM")
     );
 }
 
@@ -508,12 +508,12 @@ fn wrong_kind_when_two_top_level_nodes_of_other_types_share_the_name() {
 const MOVER: &str = "          - role.service:
               name: mover
               children:
-                - grant.rdb: { name: g2, resource: jobs }";
+                - permit.rdb: { name: g2, resource: jobs }";
 
 const AUDITOR: &str = "          - role.service:
               name: auditor
               children:
-                - grant.rdb: { name: g3, resource: Ledger.books }";
+                - permit.rdb: { name: g3, resource: Ledger.books }";
 
 #[test]
 fn wrong_subtype_a_grant_rdb_naming_a_resource_queue() {
@@ -527,14 +527,18 @@ fn wrong_subtype_a_grant_rdb_naming_a_resource_queue() {
 #[test]
 fn crosses_system_raises_the_facet_wrong_system_code() {
     let (_, r) = load(&model(AUDITOR, ""));
-    assert_eq!(codes(&r), ["ERR_GRANT_CROSSES_SYSTEM"]);
+    assert_eq!(codes(&r), ["ERR_TEST_PERMIT_CROSSES_SYSTEM"]);
     // A provider's own code is not one this crate knows: `code` is ERR_UNKNOWN, the
     // spelling is kept, and the error prints under it.
     let e = &r.errors[0];
     assert_eq!(e.code, ERR_UNKNOWN);
-    assert_eq!(e.provider_code.as_deref(), Some("ERR_GRANT_CROSSES_SYSTEM"));
+    assert_eq!(
+        e.provider_code.as_deref(),
+        Some("ERR_TEST_PERMIT_CROSSES_SYSTEM")
+    );
     assert!(
-        e.to_string().starts_with("ERR_GRANT_CROSSES_SYSTEM: "),
+        e.to_string()
+            .starts_with("ERR_TEST_PERMIT_CROSSES_SYSTEM: "),
         "{e}"
     );
     assert!(
@@ -772,7 +776,7 @@ fn a_path_through_a_shared_intermediate_name_keeps_the_value_as_written() {
               name: api
               children:
                 - resource.rdb: { name: local }
-                - grant.rdb: { name: g1, resource: local }
+                - permit.rdb: { name: g1, resource: local }
 ",
         &["Parcels", "role:api", "g1"],
         "resource",
@@ -947,7 +951,7 @@ fn manifest_attr(manifest: &Value, type_name: &str, sub_type: &str, name: &str) 
 #[test]
 fn the_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_key_order() {
     let manifest = build_manifest(&registry());
-    let resource = manifest_attr(&manifest, "grant", "rdb", "resource");
+    let resource = manifest_attr(&manifest, "permit", "rdb", "resource");
     let keys: Vec<&str> = resource
         .as_object()
         .unwrap()
@@ -967,7 +971,7 @@ fn the_manifest_writes_ref_only_on_an_attribute_that_has_one_in_the_fixed_key_or
     );
     assert_eq!(
         resource["ref"].to_string(),
-        r#"{"targetType":"resource","targetSubTypes":["rdb"],"sameSystem":true,"wrongSystemCode":"ERR_GRANT_CROSSES_SYSTEM"}"#
+        r#"{"targetType":"resource","targetSubTypes":["rdb"],"sameSystem":true,"wrongSystemCode":"ERR_TEST_PERMIT_CROSSES_SYSTEM"}"#
     );
     assert_eq!(
         manifest_attr(&manifest, "deployment", "test", "anyRole")["ref"].to_string(),

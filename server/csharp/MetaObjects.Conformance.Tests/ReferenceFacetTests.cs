@@ -100,17 +100,18 @@ public sealed class ReferenceFacetTests
     }
 
     /// <summary>
-    /// Only `grant.rdb`, on top of the shipped systems vocabulary: a shared-model build composes
-    /// its provider over the default bundle, which already registers the system types.
+    /// Only `permit.rdb`, on top of the shipped systems vocabulary: a shared-model build composes
+    /// its provider over the default bundle, which already registers the system types (and the
+    /// shipped `grant.rdb`, whose code is built in; this one carries a provider's own code).
     /// </summary>
     private const string GrantDefinition = """
         {
           "provider": "test-reference-facet-grant",
           "extends": [
-            { "type": "grant", "subType": "rdb", "children": [
+            { "type": "permit", "subType": "rdb", "children": [
               { "type": "attr", "subType": "string", "name": "resource", "min": 0, "max": 1, "description": "Test.",
                 "ref": { "targetType": "resource", "targetSubTypes": ["rdb"], "sameSystem": true,
-                         "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM" } }
+                         "wrongSystemCode": "ERR_TEST_PERMIT_CROSSES_SYSTEM" } }
             ] }
           ]
         }
@@ -124,12 +125,12 @@ public sealed class ReferenceFacetTests
         public void RegisterTypes(TypeRegistry registry)
         {
             registry.Register(new TypeDefinition(
-                typeId: new TypeId("grant", "rdb"),
-                description: "A test grant.",
+                typeId: new TypeId("permit", "rdb"),
+                description: "A test permit.",
                 childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)],
                 factory: (typeId, name) => new SystemTestNode(typeId, name),
                 attributes: []));
-            registry.Extend("role", "service", childRules: [new ChildRule("grant", CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)]);
+            registry.Extend("role", "service", childRules: [new ChildRule("permit", CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)]);
             registry.ApplyProviderExtends(SpecMetamodelReader.FromJson(GrantDefinition), "test-reference-facet-grant");
         }
     }
@@ -276,20 +277,31 @@ public sealed class ReferenceFacetTests
 
     // The attributes that carry a facet in the shipped definitions: core's four older
     // references (spec/metamodel-definitions.md, "Existing references keep their codes"),
-    // each naming its existing code, and the systems vocabulary's four (ADR-0070), each
+    // each naming its existing code, and the systems vocabulary's (ADR-0070), each
     // written on every subtype that inherits it. Checked on the bundled registry below.
     private static readonly string[] SystemsFacets =
     [
-        "app.base @runsAs role False ",
-        "app.client @runsAs role False ",
-        "app.job @runsAs role False ",
-        "app.service @runsAs role False ",
-        "role.base @memberOf role False ",
-        "role.group @memberOf role False ",
-        "role.service @memberOf role False ",
+        "app.base @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
+        "app.client @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
+        "app.job @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
+        "app.service @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
+        "grant.api @api api False ",
+        "grant.rdb @resource resource/rdb False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.keyValue @resource resource/keyValue False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.objectStore @resource resource/objectStore False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.document @resource resource/document False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.search @resource resource/search False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.queue @resource resource/queue False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.stream @resource resource/stream False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "role.base @memberOf role/group False ",
+        "role.group @memberOf role/group False ",
+        "role.service @memberOf role/group False ",
         "role.token @heldBy organization|system False ",
-        "role.token @memberOf role False ",
-        "role.user @memberOf role False ",
+        "role.token @memberOf role/group False ",
+        "role.user @memberOf role/group False ",
+        "source.document @resource resource/document False ",
+        "source.rdb @resource resource/rdb False ",
+        "source.search @resource resource/search False ",
         "system.base @owner organization False ",
         "system.software @owner organization False ",
     ];
@@ -315,11 +327,13 @@ public sealed class ReferenceFacetTests
             foreach (var a in registry.AttrsOf(id.Type, id.SubType))
             {
                 if (a.Ref is not { } f) continue;
-                if (id.Type is "app" or "role" or "system")
+                if (id.Type is "app" or "role" or "system" or "grant" or "source")
                 {
-                    // The systems vocabulary: no sameSystem, no custom codes.
-                    Assert.False(f.SameSystem);
-                    found.Add($"{id.Type}.{id.SubType} @{a.Name} {string.Join("|", f.TargetTypes)} {f.FieldPath} {f.ErrorCode}");
+                    // The systems vocabulary: the grants and @runsAs stay inside their system,
+                    // each with its own wrong-system code; the other references do not.
+                    found.Add($"{id.Type}.{id.SubType} @{a.Name} {string.Join("|", f.TargetTypes)}"
+                        + $"{(f.TargetSubTypes is { } ts ? "/" + string.Join("|", ts) : "")} {f.FieldPath} {f.ErrorCode}"
+                        + $"{(f.SameSystem ? " sameSystem " + f.WrongSystemCode : "")}");
                     continue;
                 }
                 Assert.Null(f.TargetSubTypes);
@@ -416,9 +430,8 @@ public sealed class ReferenceFacetTests
                             - grant.rdb: { name: g3, resource: Ledger.books }
             """));
         Assert.Equal(["ERR_GRANT_CROSSES_SYSTEM"], Codes(r));
-        // A provider's own code is not a built-in member: Code is ERR_UNKNOWN, the spelling is kept.
-        Assert.Equal(ErrorCode.ERR_UNKNOWN, r.Errors[0].Code);
-        Assert.Equal("ERR_GRANT_CROSSES_SYSTEM", r.Errors[0].ProviderCode);
+        // The systems vocabulary's wrong-system code is a built-in member (ADR-0070).
+        Assert.Equal(ErrorCode.ERR_GRANT_CROSSES_SYSTEM, r.Errors[0].Code);
         Assert.Contains("system \"acme::Ledger\"", r.Errors[0].Message);
     }
 
@@ -430,13 +443,15 @@ public sealed class ReferenceFacetTests
                       - role.service:
                           name: auditor
                           children:
-                            - grant.rdb: { name: g3, resource: Ledger.books }
-            """));
+                            - permit.rdb: { name: g3, resource: Ledger.books }
+            """)
+            // The default bundle ships grant.rdb, which requires @access.
+            .Replace("grant.rdb: { name: g1, resource: db }", "grant.rdb: { name: g1, resource: db, access: owner }"));
         try
         {
             var ex = Assert.Throws<MetaModelException>(() => MetaObjects.Config.SharedModel.Build(
                 new MetaObjects.Config.SharedModelInput("acme", [file], Providers: [new GrantProvider()])));
-            Assert.StartsWith("ERR_GRANT_CROSSES_SYSTEM: ", ex.Message);
+            Assert.StartsWith("ERR_TEST_PERMIT_CROSSES_SYSTEM: ", ex.Message);
         }
         finally
         {

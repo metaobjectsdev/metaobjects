@@ -57,8 +57,46 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><em>No subtype-specific attributes.</em></p>
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
+<h3>source.document</h3>
+<p>The document-store paradigm source (ADR-0007&#39;s <code>document</code>): the object&#39;s records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> An object kept as documents in a document store.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@collection</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The collection that holds the documents. Absent: derived from the object&#39;s name.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The document store, by name (<code>Parcels.docs</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a document store, is ERR_REF_WRONG_KIND.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
 <h3>source.rdb</h3>
-<p>The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural <code>name</code>), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.</p>
+<p>The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural <code>name</code>), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, and @resource by the systems provider (metaobjects-systems-core), not by core-types.</p>
 <p><strong>Owning provider:</strong> metaobjects-core-types</p>
 <p><strong>Rules:</strong> ADR-0007: source declares where an object&#39;s data lives; rdb is the relational paradigm subtype. An object may declare multiple sources, distinguished by @role, with exactly ONE @role: &quot;primary&quot; per object (write-through CQRS: a writable table for writes plus a read-only view for reads). The physical name is the @table attr (or the @kind-matching alias), never the structural <code>name</code>. Read-only-ness is derived from @kind (table → writable; view / materializedView / storedProc / tableFunction → read-only). The pre-v2 dbTable / dbView subtypes are retired.</p>
 <p><strong>When to use:</strong> The entity is backed by a relational table or view. Set @table/@kind — the default persistence source for any entity.</p>
@@ -121,6 +159,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>Physical SQL stored-procedure name for source.rdb @kind: &quot;storedProc&quot;. Same internal slot as @table.</td>
 </tr>
 <tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The relational database this source&#39;s table or view lives in: a <code>resource.rdb</code>, by name (<code>Parcels.db</code>, or <code>pkg::Parcels.db</code> from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND.</td>
+</tr>
+<tr>
 <td><code>@role</code></td>
 <td>string</td>
 <td>no</td>
@@ -173,6 +220,44 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td>metaobjects-db</td>
 <td>Physical SQL view name for source.rdb @kind: &quot;view&quot;. Same internal slot as @table.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>source.search</h3>
+<p>The search-index paradigm source (ADR-0007&#39;s <code>search</code>): the object&#39;s records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> An object searched by text and filters.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@index</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The index that holds the documents. Absent: derived from the object&#39;s name.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The search index resource, by name (<code>Parcels.search</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a search index, is ERR_REF_WRONG_KIND.</td>
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>

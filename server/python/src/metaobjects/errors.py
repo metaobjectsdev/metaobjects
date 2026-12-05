@@ -291,6 +291,10 @@ class ErrorCode(str, Enum):
     # resolves to nothing, or to a node of the wrong type or subtype.
     ERR_REF_UNRESOLVED = "ERR_REF_UNRESOLVED"
     ERR_REF_WRONG_KIND = "ERR_REF_WRONG_KIND"
+    # ADR-0070 — the systems vocabulary's wrong-system codes: a grant on another
+    # system's resource, an app running as another system's role.
+    ERR_GRANT_CROSSES_SYSTEM = "ERR_GRANT_CROSSES_SYSTEM"
+    ERR_RUNSAS_OTHER_SYSTEM = "ERR_RUNSAS_OTHER_SYSTEM"
     # FR-033 — strict structural-placement vocabulary. ERR_CHILD_NOT_ALLOWED: a
     # structural child (field/identity/source/validator/… — not an attr) is placed
     # under a parent whose registered childRules do not admit it (the structural

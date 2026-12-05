@@ -1,0 +1,31 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "organization.company": {
+          "name": "Tidewell"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Tidewell",
+          "children": []
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "role.token": {
+                "name": "tidewellFeeds",
+                "@heldBy": "Tidewell"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

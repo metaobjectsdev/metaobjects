@@ -348,6 +348,10 @@ public enum ErrorCode
     // names no node, and a value that names a node of the wrong type or subtype.
     ERR_REF_UNRESOLVED,
     ERR_REF_WRONG_KIND,
+    // ADR-0070 — the systems vocabulary's wrong-system codes: a grant on another system's
+    // resource, an app running as another system's role.
+    ERR_GRANT_CROSSES_SYSTEM,
+    ERR_RUNSAS_OTHER_SYSTEM,
 }
 
 /// <summary>
