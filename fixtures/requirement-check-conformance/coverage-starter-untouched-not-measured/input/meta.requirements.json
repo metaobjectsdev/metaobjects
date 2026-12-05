@@ -6,7 +6,7 @@
           "name": "Application",
           "@counterexample": "A user who cannot do the one thing this application exists for.",
           "@level": 1,
-          "@statement": "Replace this sentence with what the application does for its users. Nest one functional requirement per feature under it, before building that feature.",
+          "@statement": "Replace this sentence with what the application does for its users. Before building a feature, nest one functional requirement for it under this one (level 2 or 3); its claims go on level-4 (object) and level-5 (member) children, the only levels that carry @implementedBy and get a test stub.",
           "@status": "planned"
         }
       }

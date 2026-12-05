@@ -15,11 +15,13 @@ truth. Code, schema and migrations are generated from it and are regenerated out
 Requirements are opt-in, and a ledger is what makes "is it built?" checkable. When the project
 keeps one (`requirement.*` nodes; `meta init` starts `metaobjects/meta.requirements.json`):
 
-- Before building a feature, declare one `requirement.functional` node for it, `@status: planned`.
-- Point a behaviour claim's `@implementedBy` at the transition or operation that does it, not
-  only at the entity it touches: a table exists whether or not the rule is built.
-- Wire the `requirement-tests` generator, so every claim gets a test stub that fails until you
-  write it.
+- Before building a feature, declare one `requirement.functional` node for it, `@status: planned`,
+  nested under the ledger's level-1 node (`@level: 2` or `3`). It organises: it carries no link.
+- Put each claim on an `@level: 4` (an object) or `@level: 5` (a member) child; only these
+  carry `@implementedBy`. A behaviour claim is L5 and points at the transition or operation
+  that does it, not only at the entity it touches: a table exists whether or not the rule is built.
+- Wire the `requirement-tests` generator: every functional L4/L5 claim gets a test stub,
+  skipped while it is `planned` and failing once it is `live` until you write it.
 - Update `@status` in the same commit that builds the claim (`live` once built, never before).
 
 ### Rust: generate with `cargo meta gen`

@@ -16,6 +16,8 @@ reachable) in every port, and the TypeScript `service` generators enforce it at 
     values: [open, passed, declined, withdrawn]
     default: open
     children:
+      - transition.action: { name: pass, from: [open], to: passed }
+      - transition.action: { name: decline, from: [open], to: declined }
       - transition.action: { name: withdraw, from: [open], to: withdrawn }
 ```
 

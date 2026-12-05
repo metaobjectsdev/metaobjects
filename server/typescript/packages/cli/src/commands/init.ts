@@ -85,7 +85,7 @@ const META_REQUIREMENTS_JSON = JSON.stringify(
               "A user who cannot do the one thing this application exists for.",
             [`${ATTR_PREFIX}${REQUIREMENT_ATTR_LEVEL}`]: 1,
             [`${ATTR_PREFIX}${REQUIREMENT_ATTR_STATEMENT}`]:
-              "Replace this sentence with what the application does for its users. Nest one functional requirement per feature under it, before building that feature.",
+              "Replace this sentence with what the application does for its users. Before building a feature, nest one functional requirement for it under this one (level 2 or 3); its claims go on level-4 (object) and level-5 (member) children, the only levels that carry @implementedBy and get a test stub.",
             [`${ATTR_PREFIX}${REQUIREMENT_ATTR_STATUS}`]: REQUIREMENT_STATUS_PLANNED,
           },
         },
@@ -206,7 +206,8 @@ export default defineConfig({
   //   meta gen --list --probe
   //
   // The requirement ledger (metaobjects/meta.requirements.json) gets one test stub per
-  // requirement, failing until it is written, from
+  // functional level-4 or level-5 requirement (skipped while planned, failing once live until
+  // it is written; the level-1 starter gets none), from
   //
   //   import { requirementTests } from "@metaobjectsdev/codegen-ts/generators";
   //
@@ -240,7 +241,8 @@ Next steps:
      unless the project has CommonJS sources; without it the first tsc fails).
   1. Author entities under metaobjects/ (start from the scaffolded meta.common.json).
      Before building a feature, add a requirement for it under the one in
-     metaobjects/meta.requirements.json; wire requirementTests() for its test stub.
+     metaobjects/meta.requirements.json; its level-4/5 claims carry @implementedBy
+     and, with requirementTests() wired, get a test stub (skipped while planned).
   2. meta gen --list --probe    # the catalog: every generator, grouped by layer, with
                                 #   how many files each would emit for YOUR model
   3. Wire the ones you want in metaobjects.config.ts: each catalog row prints the

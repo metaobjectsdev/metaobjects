@@ -43,6 +43,14 @@ describe("generated form — a required @formExclude scope column", () => {
     expect(out).not.toMatch(/name=["{]?unitId/);
   });
 
+  test("a required credential (view.password, no @formExclude) is omitted from the create schema too", async () => {
+    const out = await render("Account");
+    expect(out).toContain("AccountInsertSchema.omit({ passwordHash: true })");
+    expect(out).not.toContain("email: true");
+    expect(out).not.toContain("AccountUpdateSchema.omit");
+    expect(out).not.toMatch(/name=["{]?passwordHash/);
+  });
+
   test("a refined schema cannot be .omit()ed, so it is left as it was", async () => {
     const out = await render("Booking");
     expect(out).not.toContain("BookingInsertSchema.omit");

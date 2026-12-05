@@ -7,8 +7,11 @@
     package that declares a command is refused. FULL's "stays hand-written" is now the bodies of
     business rules.
   - The always-on agent guidance gains a step 0 (when a project keeps a ledger: one
-    `requirement.functional` per feature before building it, behaviour claims pointing at the
-    transition or operation, `requirement-tests` wired, `@status` updated in the same commit)
+    `requirement.functional` per feature before building it, nested under the level-1 starter;
+    its claims on level-4/5 children, the only levels that carry `@implementedBy` and get a test
+    stub, with a behaviour claim at level 5 pointing at the transition or operation;
+    `requirement-tests` wired, a planned claim's stub skipped until it is `live`; `@status`
+    updated in the same commit)
     and a business-rules rule. The `metaobjects-authoring` skill gains
     `references/business-rules.md`. Requirements stay opt-in. Regenerate agent context with
     `meta init --refresh-docs`.
@@ -26,7 +29,7 @@
     `requirementTests()`, in text and in `--json` (`help`), and no longer reports "nothing
     advisory to answer" while it stands.
   - `formFile()`: the create resolver omits a required `@formExclude` field (a scope column the
-    server stamps), so a create form whose only missing value is one it never renders can
-    submit. An entity with cross-field validators keeps the old schema, because a refined Zod
+    server stamps) or credential (a `view.password` field the application writes), so a create
+    form whose only missing value is one it never renders can submit. An entity with cross-field validators keeps the old schema, because a refined Zod
     schema cannot be `.omit()`ed. Generated-output change — regenerate to pick it up; three-way
     merge preserves hand edits.

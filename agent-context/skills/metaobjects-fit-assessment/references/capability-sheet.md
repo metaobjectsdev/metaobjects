@@ -147,8 +147,8 @@ emit per-transport code from the shapes.
   and each carries a permission point. The vocabulary loads and `verify` checks it in all five
   ports. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
   Fastify or `service-routes-hono` transport; `meta init --with-services` wires them) generates
-  each package's lifecycles, commands, queries and permission points: a command per transition,
-  a shell per declared command and query whose body you write, and at run time the permission
+  each package's lifecycles, commands, queries and permission points: a command per transition
+  no declared command claims, a shell per declared command and query whose body you write, and at run time the permission
   check, the state check and the guarded update. Rust's `service` generator covers the same
   ground; the other ports' services are not shipped. On Cloudflare D1
   (`serviceFile({ interactiveTransactions: false })`) a package that declares a command is

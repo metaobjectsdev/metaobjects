@@ -17,6 +17,18 @@
       },
       {
         "object.entity": {
+          "name": "Account",
+          "children": [
+            { "source.rdb": { "@table": "accounts" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+            { "field.string": { "name": "email", "@required": true } },
+            { "field.string": { "name": "passwordHash", "@required": true, "children": [{ "view.password": {} }] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
           "name": "Booking",
           "children": [
             { "source.rdb": { "@table": "bookings" } },
