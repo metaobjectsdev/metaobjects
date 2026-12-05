@@ -1659,10 +1659,10 @@ metadata.root:
                           level: 4
                           status: live
                           statement: >-
-                            An export names the shape of one row of the file, how often
-                            the file is written, and by when in UTC it is ready, in the
-                            one form its frequency allows; a weekly or monthly file names
-                            its day.
+                            An export names the shape of one row of the file and how often
+                            the file is written, and may name by when in UTC it is ready,
+                            in the one form its frequency allows; a weekly or monthly file
+                            names its day.
                           counterexample: >-
                             A weekly file promised at 06:00 with no day, so the consumer
                             polls every morning and alarms six days a week.
@@ -1683,7 +1683,7 @@ metadata.root:
                           level: 4
                           status: live
                           statement: >-
-                            A messaging binding names the protocol an event is published
+                            A messaging binding may name the protocol an event is published
                             over.
                           counterexample: >-
                             An event published over one broker protocol while its consumer

@@ -10,9 +10,9 @@
   `@completion` and `@encryption`. The file conventions are pinned: `{date}` is the run's
   start date as `YYYY-MM-DD` and `{timestamp}` is `YYYYMMDDTHHMMSSZ`, both UTC, and are the only
   placeholders; a `marker` completion is an empty file named the data file's name plus `.done`;
-  `csv` is RFC 4180 with a header row, an empty string always quoted so it differs from null, and
-  one written form per field subtype (a UTC timestamp ends in `Z`, a `@localTime` one has no zone,
-  an object, map or array is its JSON text). `@availableBy` is written `:MM` for an hourly file,
+  `csv` is RFC 4180 with a header row, an empty string always quoted so it differs from null, an
+  object, map or array as its JSON text, and every other value in the REST wire contract's
+  canonical form, whatever the project's `wire` setting. `@availableBy` is written `:MM` for an hourly file,
   `HH:MM` for daily, `Ddd HH:MM` for weekly and `D HH:MM` (day 1 to 28) for monthly; another form
   is `ERR_BAD_ATTR_VALUE` (`error-api-export-available-by-weekly-no-day`), and so is any other
   `@fileName` placeholder (`error-api-binding-file-unknown-placeholder`), and an event `@key` that

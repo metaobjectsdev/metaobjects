@@ -77,7 +77,7 @@ def test_declare_businessRules_apiOperational():
 def test_declare_businessRules_bindingFile():
     """metaobjects.declare.businessRules.bindingFile"""
 
-# Messaging binding — A messaging binding names the protocol an event is published over.
+# Messaging binding — A messaging binding may name the protocol an event is published over.
 @pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: An event published over one broker protocol while its consumer is built for another.")
 def test_declare_businessRules_bindingMessaging():
     """metaobjects.declare.businessRules.bindingMessaging"""
@@ -97,7 +97,7 @@ def test_declare_businessRules_operationCommand():
 def test_declare_businessRules_operationEvent():
     """metaobjects.declare.businessRules.operationEvent"""
 
-# Export — An export names the shape of one row of the file, how often the file is written, and by when in UTC it is ready, in the one form its frequency allows; a weekly or monthly file names its day.
+# Export — An export names the shape of one row of the file and how often the file is written, and may name by when in UTC it is ready, in the one form its frequency allows; a weekly or monthly file names its day.
 @pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A weekly file promised at 06:00 with no day, so the consumer polls every morning and alarms six days a week.")
 def test_declare_businessRules_operationExport():
     """metaobjects.declare.businessRules.operationExport"""

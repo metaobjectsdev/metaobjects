@@ -172,24 +172,17 @@ file is in place by, and its form follows the frequency:
   after every line, UTF-8 with no byte order mark, and a first line of field names. A field is
   quoted when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled.
   An empty string is the one exception: it is always quoted (`""`), so that it differs from null,
-  which is an empty field. Each value is written by its field's subtype:
-
-  | Subtype | Written as |
-  |---|---|
-  | `string`, `uri`, `inet` | its text |
-  | `enum` | the member's name |
-  | `uuid` | lowercase `8-4-4-4-12` |
-  | `int`, `long` | plain digits with an optional leading minus |
-  | `decimal` | the same, with a decimal point where it has one, never an exponent |
-  | `double`, `float` | the shortest text that reads back to the same value, with no exponent |
-  | `currency` | an integer in minor units |
-  | `boolean` | `true` or `false` |
-  | `date` | `YYYY-MM-DD` |
-  | `time` | `HH:MM:SS`, wall time |
-  | `timestamp` | UTC, `YYYY-MM-DDTHH:MM:SSZ`; with `@localTime`, wall time `YYYY-MM-DDTHH:MM:SS` with no zone |
-  | `duration` | ISO 8601 (`PT1H30M`) |
-  | `object`, `map`, any array | its JSON text, quoted by the same rule |
-
+  which is an empty field. An object, a map and any array is its JSON text, quoted by the same
+  rule. Every other value is written in the canonical form of the REST wire contract
+  ([api-contract.md](api-contract.md) and
+  [`normalization.md`](../../fixtures/persistence-conformance/normalization.md)), whatever the
+  project's `wire` setting. Among that contract's forms: a timestamp ends in `Z` and one with
+  `@localTime` has no zone suffix; a time or timestamp carries a fraction of a second only when it
+  is nonzero, at millisecond resolution, truncated, with no trailing zeros; a decimal is the
+  canonical string of
+  [ADR-0019 Amendment 1](../../spec/decisions/ADR-0019-runtime-return-type-contract.md) (plain
+  notation, no exponent, no trailing fraction zeros, zero as `0`); a currency amount is an integer
+  in minor units.
   `jsonLines` is one JSON object per line, UTF-8, LF after each.
 - `compression`: `none` (the default) or `gzip`.
 - `completion`: how a reader knows a file is whole. `rename`: it appears under its final name

@@ -77,7 +77,7 @@ test.skip("metaobjects.declare.businessRules.bindingFile", () => {
   // unfilled slot — write an assertion that fails when: A reader that opens a file still being written because nothing said the writer renames it when done.
 });
 
-// Messaging binding — A messaging binding names the protocol an event is published over.
+// Messaging binding — A messaging binding may name the protocol an event is published over.
 test.skip("metaobjects.declare.businessRules.bindingMessaging", () => {
   // unfilled slot — write an assertion that fails when: An event published over one broker protocol while its consumer is built for another.
 });
@@ -97,7 +97,7 @@ test.skip("metaobjects.declare.businessRules.operationEvent", () => {
   // unfilled slot — write an assertion that fails when: Two consumers that assume different ordering keys for one stream, and each processes some events out of order.
 });
 
-// Export — An export names the shape of one row of the file, how often the file is written, and by when in UTC it is ready, in the one form its frequency allows; a weekly or monthly file names its day.
+// Export — An export names the shape of one row of the file and how often the file is written, and may name by when in UTC it is ready, in the one form its frequency allows; a weekly or monthly file names its day.
 test.skip("metaobjects.declare.businessRules.operationExport", () => {
   // unfilled slot — write an assertion that fails when: A weekly file promised at 06:00 with no day, so the consumer polls every morning and alarms six days a week.
 });
