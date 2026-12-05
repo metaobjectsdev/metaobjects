@@ -29,6 +29,13 @@
         { "field.long": { "name": "id" } },
         { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
         { "field.string": { "name": "message" } }
+      ] } },
+      { "object.entity": { "name": "Plan", "children": [
+        { "source.rdb": { "@table": "plans" } },
+        { "field.string": { "name": "code" } },
+        { "identity.primary": { "name": "pk", "@fields": "code" } },
+        { "field.string": { "name": "title", "@required": true } },
+        { "layout.dataGrid": { "name": "default", "@columns": ["code", "title"] } }
       ] } }
     ]
   }

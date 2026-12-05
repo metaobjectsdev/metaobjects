@@ -284,6 +284,18 @@ function isInsertRequiredPk(field: MetaField, assignedPk: Set<string>): boolean 
   return field.attr(FIELD_ATTR_DEFAULT) === undefined;
 }
 
+/** The primary-key fields a create must supply (isInsertRequiredPk): the keys a
+ *  generated form renders, because the InsertSchema it validates against requires them. */
+export function insertRequiredPkFieldNames(obj: MetaObject): Set<string> {
+  const assigned = assignedPkFieldNames(obj);
+  const out = new Set<string>();
+  for (const name of assigned) {
+    const field = obj.findField(name);
+    if (field !== undefined && isInsertRequiredPk(field, assigned)) out.add(name);
+  }
+  return out;
+}
+
 // ── Entity-scoped cross-field validators on the full (insert) record ──────────
 // validator.comparison / requiredWhen / presentIff / atLeastOne / exactlyOne are enforced on
 // the INSERT-shaped schemas only, as one `.superRefine`. A PATCH body cannot see the merged

@@ -22,7 +22,8 @@ import { runGen, defineConfig, type Generator } from "@metaobjectsdev/codegen-ts
 import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
-import { tanstackQuery, tanstackGrid, tanstackGridHook, recordAdmin } from "../src/index.js";
+import { InMemoryStringSource } from "@metaobjectsdev/metadata";
+import { tanstackQuery, tanstackGrid, tanstackGridHook, recordAdmin, hasRecordAdminScreen } from "../src/index.js";
 
 setDefaultTimeout(60_000);
 
@@ -143,7 +144,8 @@ function compile(dir: string, files: string[]): string[] {
   });
 }
 
-const UI_FILES = ["Subscriber.form.tsx", "Subscriber.columns.tsx", "Subscriber.admin.tsx"] as const;
+// Plan's key is assigned by the caller (no @generation, no @default): its form must take it.
+const UI_FILES = ["Subscriber.form.tsx", "Subscriber.columns.tsx", "Subscriber.admin.tsx", "Plan.form.tsx", "Plan.admin.tsx"] as const;
 
 describe("UI catalog v0 — component map", () => {
   for (const [label, map] of [["no map", undefined], ["with a map", MAP]] as const) {
@@ -220,6 +222,29 @@ describe("UI catalog v0 — component map", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("an entity with no declared key and no id field gets no screen", async () => {
+    const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify({
+      "metadata.root": { package: "acme", children: [
+        { "object.entity": { name: "Note", children: [
+          { "source.rdb": { "@table": "notes" } },
+          { "field.string": { name: "code" } },
+          { "field.string": { name: "message" } },
+          { "layout.dataGrid": { name: "default", "@columns": ["code", "message"] } },
+        ] } },
+        { "object.entity": { name: "Memo", children: [
+          { "source.rdb": { "@table": "memos" } },
+          { "field.long": { name: "id" } },
+          { "field.string": { name: "message" } },
+          { "layout.dataGrid": { name: "default", "@columns": ["message"] } },
+        ] } },
+      ] },
+    }))]);
+    expect(errors).toEqual([]);
+    // The screen addresses a row by its key, else by `id`: Note has neither, Memo has `id`.
+    expect(hasRecordAdminScreen(root.findObject("Note")!)).toBe(false);
+    expect(hasRecordAdminScreen(root.findObject("Memo")!)).toBe(true);
   });
 
   test("a relative map is resolved from the output root at each file's depth", async () => {

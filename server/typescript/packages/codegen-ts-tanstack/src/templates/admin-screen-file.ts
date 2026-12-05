@@ -156,7 +156,7 @@ export function writeAdminScreenFile(
       w.line(`<${ui}.DataGrid {...grid} columns={${columns}} grid={${gridConfig}} onRowClick={startEdit} />`);
       w.block("{creating && (", () => {
         w.block(`<${ui}.Panel title=${str(`New ${lcSingular}`)} onClose={close} error={create.error?.message}>`, () => {
-          w.line(`<${form} submitLabel="Create" onSubmit={(values) => create.mutate(values as ${insert}, { onSuccess: close })} />`);
+          w.line(`<${form} submitLabel="Create" onSubmit={(values) => create.mutateAsync(values as ${insert}).then(close, () => undefined)} />`);
         }, `</${ui}.Panel>`);
       }, ")}");
       w.block("{editing !== null && (", () => {
@@ -165,7 +165,7 @@ export function writeAdminScreenFile(
           w.line(`key={String(editing.${pk})}`);
           w.line("defaultValues={editing}");
           w.line(`submitLabel="Save"`);
-          w.line(`onSubmit={(values) => update.mutate({ id: editing.${pk}, input: values as ${update} }, { onSuccess: close })}`);
+          w.line(`onSubmit={(values) => update.mutateAsync({ id: editing.${pk}, input: values as ${update} }).then(close, () => undefined)}`);
           w.close("/>");
         }, `</${ui}.Panel>`);
       }, ")}");
