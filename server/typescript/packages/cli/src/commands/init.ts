@@ -68,8 +68,9 @@ const META_COMMON_JSON = JSON.stringify(
 ) + "\n";
 
 // The starter requirement ledger: one level-1 `planned` node, the solution the project is for,
-// so the ledger exists before the first feature does and `requirementTests()` (wired by
-// default) has somewhere to start. Requirements stay opt-in: delete the file and nothing else
+// so the ledger exists before the first feature does. The config names `requirementTests()`
+// without wiring it (ADR-0034 Amendment 2: init wires no generator); `meta gen` and
+// `meta verify` say to wire it once the ledger holds requirements. Requirements stay opt-in: delete the file and nothing else
 // changes. Canonical form, byte-for-byte what `meta fmt` writes (attrs sorted after `name`).
 const META_REQUIREMENTS_FILE = "meta.requirements.json";
 const META_REQUIREMENTS_JSON = JSON.stringify(
@@ -173,17 +174,14 @@ function buildMetaobjectsConfigBody(dialect: InitDialect = "sqlite", withDocs = 
   // --with-services: the recommended service list (ADR-0067 §5.1, §8). D1 holds no transaction
   // across application code, so its service is generated without one.
   const serviceCalls = withServices ? recommendedServiceCalls({ interactiveTransactions: dialect !== "d1" }) : [];
-  // requirementTests() is wired by default: one test stub per requirement the ledger claims,
-  // failing until it is written, so a claim marked `live` is checked rather than taken on trust.
   const factories = [
     ...(withServices ? recommendedServiceEntries().map((e) => e.factoryExport) : []),
     ...(withDocs ? ["docsSiteFile", "apiDocsFile"] : []),
-    "requirementTests",
   ];
   const generatorsImport =
     factories.length > 0 ? `import { ${factories.join(", ")} } from "${RECOMMENDED_SERVICE_IMPORT}";\n` : "";
   const docsTarget = withDocs ? `  targets: { docs: { outDir: "${DEFAULT_DOCS_DIR}" } },\n` : "";
-  const calls = [...serviceCalls, ...(withDocs ? ["docsSiteFile()", "apiDocsFile()"] : []), "requirementTests()"];
+  const calls = [...serviceCalls, ...(withDocs ? ["docsSiteFile()", "apiDocsFile()"] : [])];
   const generators = `[${calls.join(", ")}]`;
   return `import { defineConfig } from "@metaobjectsdev/cli";
 ${generatorsImport}
@@ -195,11 +193,7 @@ export default defineConfig({
   // module, so with a barrel listed that pair is ERR_NAME_COLLISION. Omit it for the flat layout.
   outputLayout: "package",
 
-  // requirementTests() writes one test stub per requirement in metaobjects/meta.requirements.json
-  // under ${SCAFFOLD_OUT_DIR}/requirements/, for vitest, jest or bun:test (read from package.json).
-  // Make sure your test runner's include pattern covers that folder.
-  //
-  // Nothing else is generated until it is listed in \`generators\`. The usual data layer
+  // Nothing is generated until it is listed in \`generators\`. The usual data layer
   // (Drizzle tables, Zod schemas, physical-name constants and a barrel):
   //
   //   import { entityFile, namesFile, barrel } from "@metaobjectsdev/codegen-ts/generators";
@@ -209,6 +203,14 @@ export default defineConfig({
   // The catalog, with each generator's import line and what it would emit for this model:
   //
   //   meta gen --list --probe
+  //
+  // The requirement ledger (metaobjects/meta.requirements.json) gets one test stub per
+  // requirement, failing until it is written, from
+  //
+  //   import { requirementTests } from "@metaobjectsdev/codegen-ts/generators";
+  //
+  // listed as requirementTests(). Stubs land under ${SCAFFOLD_OUT_DIR}/requirements/ for vitest,
+  // jest or bun:test (read from package.json); your test runner's include pattern must cover them.
   //
   // The service layers (one transaction per write, the declared rules enforced, a thin transport)
   // are a recommended list of their own: \`meta init --with-services\` writes it, or add
@@ -237,7 +239,7 @@ Next steps:
      unless the project has CommonJS sources; without it the first tsc fails).
   1. Author entities under metaobjects/ (start from the scaffolded meta.common.json).
      Before building a feature, add a requirement for it under the one in
-     metaobjects/meta.requirements.json; requirementTests() writes its test stub.
+     metaobjects/meta.requirements.json; wire requirementTests() for its test stub.
   2. meta gen --list --probe    # the catalog: every generator, grouped by layer, with
                                 #   how many files each would emit for YOUR model
   3. Wire the ones you want in metaobjects.config.ts: each catalog row prints the
