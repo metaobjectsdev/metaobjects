@@ -28,8 +28,8 @@
         { "field.string": { "name": "logLevel", "@envName": "LOG_LEVEL" } },
         { "field.string": { "name": "banner", "@envName": "BANNER" } }
       ]}},
-      { "environment.standing": { "name": "production" } },
-      { "environment.standing": { "name": "staging" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
+      { "environment.stage": { "name": "staging", "@owner": "Acme", "@purpose": "staging" } },
       { "deployment.railway": {
           "name": "server-base",
           "abstract": true,
@@ -62,7 +62,8 @@
             { "value.literal": { "name": "log", "@setting": "Runtime.logLevel", "@literal": "debug" } },
             { "value.literal": { "name": "banner", "@setting": "Runtime.banner", "@literal": "staging" } }
           ]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

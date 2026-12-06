@@ -87,9 +87,11 @@
         }
       },
       {
-        "environment.standing": {
+        "environment.stage": {
           "name": "production",
-          "package": "acme::game"
+          "package": "acme::game",
+          "@owner": "acme::game::Acme",
+          "@purpose": "production"
         }
       },
       {
@@ -102,7 +104,7 @@
             "app.example.com",
             "play.example.com"
           ],
-          "@environment": "production",
+          "@environment": "acme::game::production",
           "@notes": "The estate overrides what differs: two replicas in production.",
           "@project": "game",
           "@replicas": 2,
@@ -128,9 +130,17 @@
         }
       },
       {
-        "environment.standing": {
+        "organization.company": {
+          "name": "Acme",
+          "package": "acme::game"
+        }
+      },
+      {
+        "environment.stage": {
           "name": "staging",
-          "package": "acme::estate"
+          "package": "acme::estate",
+          "@owner": "acme::estate::Acme",
+          "@purpose": "staging"
         }
       },
       {
@@ -142,9 +152,15 @@
           "@domains": [
             "staging.example.com"
           ],
-          "@environment": "staging",
+          "@environment": "acme::estate::staging",
           "@project": "game",
           "@service": "game"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme",
+          "package": "acme::estate"
         }
       }
     ]

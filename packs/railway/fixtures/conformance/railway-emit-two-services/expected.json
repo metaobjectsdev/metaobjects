@@ -224,8 +224,10 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::tables::Acme",
+          "@purpose": "production"
         }
       },
       {
@@ -236,7 +238,7 @@
           "@domains": [
             "example.com"
           ],
-          "@environment": "production",
+          "@environment": "acme::tables::production",
           "@project": "acme-prod",
           "@repo": "acme/tables",
           "@secrets": "keys",
@@ -292,7 +294,7 @@
           "@domains": [
             "admin.example.com"
           ],
-          "@environment": "production",
+          "@environment": "acme::tables::production",
           "@project": "acme-prod",
           "@repo": "acme/tables",
           "children": [
@@ -305,6 +307,11 @@
               }
             }
           ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

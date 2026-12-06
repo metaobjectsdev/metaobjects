@@ -1,0 +1,13 @@
+{
+  "metadata.root": {
+    "package": "quillhaven::parcels",
+    "children": [
+      { "system.software": { "name": "Parcels", "@owner": "quillhaven::Quillhaven.ParcelOps", "children": [
+        { "resource.rdb": { "name": "db", "@residency": "confined" } },
+        { "resource.stream": { "name": "events" } },
+        { "app.service": { "name": "api", "@public": true } },
+        { "app.job": { "name": "manifestExport", "@schedule": "0 2 * * *" } }
+      ] } }
+    ]
+  }
+}

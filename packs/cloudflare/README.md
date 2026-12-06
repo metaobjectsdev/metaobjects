@@ -16,8 +16,8 @@ The scripts do, with `wrangler` and `keys-axi`, when someone runs them.
 
 | Node | Attributes |
 |---|---|
-| `deployment.worker` | every `deployment.base` attribute (`@app`, `@environment`, `@domains`, `@branch`, `@secrets`, and `value.*` children), plus `@compatibilityDate` (required), `@tokenSecret` (required), `@script` (the Worker's name; absent: the app's), `@main`, `@compatibilityFlags`, `@workersDev`, `@assetsBinding`, `@notFound`, `@workerFirst` or `@workerFirstPaths`, `@jobs`, `@tokenVault`, `@extra` |
-| `deployment.pages` | every `deployment.base` attribute, plus `@project` (required), `@tokenSecret` (required), `@tokenVault` |
+| `deployment.worker` | `@environment` (from `deployment.base`), its own `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and `value.*` children, plus `@compatibilityDate` (required), `@tokenSecret` (required), `@script` (the Worker's name; absent: the app's), `@main`, `@compatibilityFlags`, `@workersDev`, `@assetsBinding`, `@notFound`, `@workerFirst` or `@workerFirstPaths`, `@jobs`, `@tokenVault`, `@extra` |
+| `deployment.pages` | the same deployment attributes as `deployment.worker` (`@environment` through the `value.*` children), plus `@project` (required), `@tokenSecret` (required), `@tokenVault` |
 | `cloudflare.d1` | `@databaseName` (required), `@databaseId`, `@migrationsDir` |
 | `cloudflare.kv` | `@namespaceId` (required) |
 | `cloudflare.r2` | `@bucketName` (required) |

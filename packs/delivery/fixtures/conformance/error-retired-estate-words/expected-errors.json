@@ -1,0 +1,65 @@
+{
+  "errors": [
+    {
+      "code": "ERR_UNKNOWN_SUBTYPE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[4]['environment.standing']"
+      }
+    },
+    {
+      "code": "ERR_UNKNOWN_ATTR",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_UNKNOWN_ATTR",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_UNKNOWN_ATTR",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_UNKNOWN_ATTR",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_UNKNOWN_ATTR",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    }
+  ],
+  "warnings": []
+}

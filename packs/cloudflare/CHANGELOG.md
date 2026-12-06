@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- `deployment.worker` and `deployment.pages` declare `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and
+  their `value.*` children themselves: the delivery pack's `deployment.base` now holds only
+  `@environment`, which the loader resolves through the reference facet. Environments are the
+  delivery pack's `environment.stage` (`@owner`, `@purpose`, `@lifespan`); the fixtures and
+  tests declare an `organization.company` to own them. No generated file changes.
 - **First version.** `deployment.worker` (a Worker, with or without static assets) and
   `deployment.pages` (a Pages site) on the delivery pack's `deployment.base`, held to its
   references, and the Worker's bindings `cloudflare.d1`, `.kv`, `.r2`, `.queue` and

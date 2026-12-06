@@ -2,7 +2,7 @@
   "metadata.root": {
     "package": "acme::estate",
     "children": [
-      { "environment.standing": { "name": "staging" } },
+      { "environment.stage": { "name": "staging", "@owner": "Acme", "@purpose": "staging" } },
       { "deployment.railway": {
           "name": "server-staging",
           "@description": "A deployment the app's own model never declared.",
@@ -11,7 +11,8 @@
           "@project": "game",
           "@service": "game",
           "@domains": ["staging.example.com"]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

@@ -56,13 +56,17 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "production"
         }
       },
       {
-        "environment.standing": {
-          "name": "staging"
+        "environment.stage": {
+          "name": "staging",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "staging"
         }
       },
       {
@@ -92,7 +96,7 @@
           "@domains": [
             "shop.example.com"
           ],
-          "@environment": "production",
+          "@environment": "acme::shop::production",
           "@replicas": 2,
           "children": [
             {
@@ -113,7 +117,7 @@
           "@domains": [
             "staging.shop.example.com"
           ],
-          "@environment": "staging",
+          "@environment": "acme::shop::staging",
           "children": [
             {
               "value.literal": {
@@ -130,6 +134,11 @@
               }
             }
           ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

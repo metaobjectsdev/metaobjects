@@ -1,0 +1,11 @@
+{
+  "metadata.root": {
+    "package": "quillhaven",
+    "children": [
+      { "organization.company": { "name": "Quillhaven", "children": [
+        { "organization.unit": { "name": "ParcelOps" } },
+        { "organization.unit": { "name": "Platform" } }
+      ] } }
+    ]
+  }
+}

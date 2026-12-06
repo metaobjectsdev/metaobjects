@@ -28,8 +28,8 @@
             { "scope.env": { "name": "dev", "@project": "acme-deploy" } }
           ]
       } },
-      { "environment.standing": { "name": "production" } },
-      { "environment.ephemeral": { "name": "preview" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
+      { "environment.stage": { "name": "preview", "@owner": "Acme", "@purpose": "test", "@lifespan": "ephemeral" } },
       { "deployment.pages": {
           "name": "siteBase",
           "abstract": true,
@@ -39,7 +39,8 @@
           "@tokenSecret": "ACME_PAGES_TOKEN"
       } },
       { "deployment.pages": { "name": "siteProduction", "extends": "siteBase", "@environment": "production", "@branch": "main", "@domains": ["docs.example.com"] } },
-      { "deployment.pages": { "name": "sitePreview", "extends": "siteBase", "@environment": "preview", "@branch": "preview" } }
+      { "deployment.pages": { "name": "sitePreview", "extends": "siteBase", "@environment": "preview", "@branch": "preview" } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

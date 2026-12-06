@@ -1,0 +1,75 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[4]['location.jurisdiction']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[4]['location.jurisdiction']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['environment.stage']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['environment.stage']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[6]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[7]['provision.resource']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[7]['provision.resource']"
+      }
+    }
+  ],
+  "warnings": []
+}

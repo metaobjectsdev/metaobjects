@@ -78,13 +78,18 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::help::Acme",
+          "@purpose": "production"
         }
       },
       {
-        "environment.ephemeral": {
-          "name": "preview"
+        "environment.stage": {
+          "name": "preview",
+          "@lifespan": "ephemeral",
+          "@owner": "acme::help::Acme",
+          "@purpose": "test"
         }
       },
       {
@@ -106,7 +111,7 @@
           "@domains": [
             "help.example.com"
           ],
-          "@environment": "production"
+          "@environment": "acme::help::production"
         }
       },
       {
@@ -114,7 +119,12 @@
           "name": "sitePreview",
           "extends": "acme::help::siteBase",
           "@branch": "preview",
-          "@environment": "preview"
+          "@environment": "acme::help::preview"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

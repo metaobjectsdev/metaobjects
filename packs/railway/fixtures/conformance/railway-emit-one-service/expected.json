@@ -133,8 +133,10 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::game::Acme",
+          "@purpose": "production"
         }
       },
       {
@@ -143,11 +145,16 @@
           "@app": "Game.server",
           "@branch": "main",
           "@checkSuites": false,
-          "@environment": "production",
+          "@environment": "acme::game::production",
           "@project": "game",
           "@repo": "acme/game",
           "@secrets": "keys",
           "@service": "game"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

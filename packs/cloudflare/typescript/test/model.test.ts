@@ -248,7 +248,7 @@ describe("refusals", () => {
 
   test("no top-level environment: several environments, none named production", async () => {
     const sources = editFixture(ENVS, (r) => {
-      child(r, "environment.standing", "production")["name"] = "live";
+      child(r, "environment.stage", "production")["name"] = "live";
       child(r, "deployment.worker", "siteProduction")["@environment"] = "live";
       for (const c of children(child(r, "vault.infisical", "keys"))) if (c["scope.env"]?.["name"] === "production") c["scope.env"]["name"] = "live";
     });
@@ -262,7 +262,7 @@ describe("refusals", () => {
   test("two environments that would deploy over one Worker", async () => {
     const sources = editFixture(ENVS, (r) => {
       r["metadata.root"].children.push(
-        { "environment.standing": { name: "qa" } },
+        { "environment.stage": { name: "qa", "@owner": "Acme", "@purpose": "staging" } },
         { "deployment.worker": { name: "siteQa", extends: "siteBase", "@environment": "qa", "@script": "quiz-staging" } },
       );
       children(child(r, "vault.infisical", "keys")).push({ "scope.env": { name: "qa", "@project": "quiz" } });
@@ -303,7 +303,7 @@ describe("refusals", () => {
   test("one app deployed both as a Worker and as a Pages site", async () => {
     const sources = editFixture(ENVS, (r) => {
       r["metadata.root"].children.push(
-        { "environment.standing": { name: "docs" } },
+        { "environment.stage": { name: "docs", "@owner": "Acme", "@purpose": "production" } },
         { "deployment.pages": { name: "sitePages", "@app": "Quiz.site", "@environment": "docs", "@project": "quiz", "@tokenVault": "deployKeys", "@tokenSecret": "T" } },
       );
     });
@@ -367,7 +367,7 @@ describe("a Pages site's environments", () => {
         const keys = child(r, "vault.infisical", "keys");
         vault(keys, children(keys));
         r["metadata.root"].children.push(
-          { "environment.standing": { "name": "staging" } },
+          { "environment.stage": { "name": "staging", "@owner": "Acme", "@purpose": "staging" } },
           { "deployment.pages": { name: "siteStaging", extends: "siteBase", "@environment": "staging", "@branch": "staging", ...staging } },
         );
       });
