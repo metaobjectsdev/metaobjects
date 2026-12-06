@@ -140,10 +140,10 @@ under **Shipped**; planned FRs under **Planned** + the **Release plan**. ✅ shi
 | — | AI LLM-call trace persistence | 🔵 active | — | — |
 | FR-019 | Shared / externally-provided enums | 📋 | 1.1 | [#5](https://github.com/metaobjectsdev/metaobjects/issues/5) |
 | FR-020 | `@inheritance` joined strategy | 📋 | 1.x | [#6](https://github.com/metaobjectsdev/metaobjects/issues/6) |
-| FR-021 | api metadata + contract projections | 📋 | 1.3 | [#7](https://github.com/metaobjectsdev/metaobjects/issues/7) |
+| FR-021 | api metadata + contract projections | 📋 | 1.4 | [#7](https://github.com/metaobjectsdev/metaobjects/issues/7) |
 | FR-022 | Contract emitters (JSON Schema/OpenAPI/protobuf) | 🔵 JSON Schema and OpenAPI 1.2.1 · protobuf 1.3 | 1.2.1 | [#8](https://github.com/metaobjectsdev/metaobjects/issues/8) |
 | FR-023 | Metadata dependencies (cross-repo sharing: generated shared-model artifact, `meta deps sync`, committed snapshot + lock, default exclusion of imported metadata, consumer extend/overlay across the boundary) | 🟢 Phase 1a (TS + Python) **shipped** per DESIGN §11, Java/Kotlin consume (Phase 2 S3) — the usage-aware breaking-change classifier and the packaged transports (`npm`/`python`/`maven`/`nuget`) in the Python, Java and C# check are deferred (§11.4); C# consumer shipped in Phase 2 S6 | 1.1 | [#9](https://github.com/metaobjectsdev/metaobjects/issues/9) |
-| FR-024 | Entity surfaces (projection/value + declared API) | 🟢 taxonomy + B3/B4a/B4b/B5/B6 validation parity + projection codegen **shipped 5 ports (1.0)**; declared-API surface (`api.operational`/`operation`/`binding.rest`) **registered in 1.3.0** with lifecycles (`transition.action`), loader rules and a `verify` rules gate in all five ports (ADR-0066); TypeScript's service generator enforces them (ADR-0067); the other ports' services are later 1.3.0 work | 1.0 · 1.3 | [#10](https://github.com/metaobjectsdev/metaobjects/issues/10) |
+| FR-024 | Entity surfaces (projection/value + declared API) | 🟢 taxonomy + B3/B4a/B4b/B5/B6 validation parity + projection codegen **shipped 5 ports (1.0)**; declared-API surface (`api.operational`/`operation`/`binding.rest`) **registered in 1.3.0** with lifecycles (`transition.action`), loader rules and a `verify` rules gate in all five ports (ADR-0066); TypeScript's service generator enforces them (ADR-0067); the other ports' services are later 1.4 work | 1.0 · 1.4 | [#10](https://github.com/metaobjectsdev/metaobjects/issues/10) |
 | FR-025 | Cross-port package-binding codegen config | 📋 | 1.1 | [#11](https://github.com/metaobjectsdev/metaobjects/issues/11) |
 | FR-026 | Forms completeness (edit forms + view parity) | 🟢 edit forms + view-kind control dispatch **shipped**; renderer parity / validator wiring / `layout.form` **deferred to a later 1.x** (not in 1.1.0) | 1.x (later) | [#12](https://github.com/metaobjectsdev/metaobjects/issues/12) |
 | FR-027 | DataGrid downloads (CSV/XLSX/PDF/TXT) | 📋 | 1.2 | [#13](https://github.com/metaobjectsdev/metaobjects/issues/13) |
@@ -693,7 +693,9 @@ the breaking half at `1.1`.
 
 The 1.4.0 work runs in this order: the deploy packs (the estate vocabulary, then the Railway,
 Cloudflare and compose packs that read it, ADR-0070) and the API metadata first; the UI slice
-after them.
+after them. The API metadata is FR-021 (api metadata + contract projections) together with
+FR-024's declared-API port work: the V3 API vocabulary (shipped, PR #713) plus the H1/H2 API
+rules.
 
 - **FR-029 (UI slice, after the deploy and API work)** — metadata API endpoint (all backends) → browser runtime metadata loader →
   runtime-driven dataGrid + create/edit forms → both-ways (codegen vs runtime) demo →
