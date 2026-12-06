@@ -73,6 +73,10 @@ commands:
   test: "scripts/ci-local.sh --affected --strict-toolchains"
   lint: "scripts/ci-local.sh --only gates --strict-toolchains"
 
+# The gate stops after review pass 2 and lists leftover findings in the PR body.
+review:
+  max_fix_rounds: 1
+
 # Public repository: keep PR bodies short and the run intent out of them.
 pr:
   publish_intent: false
