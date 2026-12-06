@@ -1,0 +1,122 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeLookup",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "field.string": {
+                "name": "chargeId",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeRequest",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "field.string": {
+                "name": "reference",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeResult",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "field.string": {
+                "name": "chargeId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "status",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Larkspur",
+          "package": "larkspur::pay"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Pay",
+          "package": "larkspur::pay",
+          "@owner": "larkspur::pay::Larkspur",
+          "children": [
+            {
+              "app.service": {
+                "name": "gateway",
+                "@provides": [
+                  "larkspur::pay::PaymentsApi"
+                ],
+                "@public": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "PaymentsApi",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "operation.command": {
+                "name": "createCharge",
+                "@inputRef": "larkspur::pay::ChargeRequest",
+                "@outputRef": "larkspur::pay::ChargeResult",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/v2/charges"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "getCharge",
+                "@inputRef": "larkspur::pay::ChargeLookup",
+                "@outputRef": "larkspur::pay::ChargeResult",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/v2/charges/lookup"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

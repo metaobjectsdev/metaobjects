@@ -1,0 +1,130 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.value": {
+          "name": "Charge",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeReceipt",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "entryId",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "LedgerApi",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "operation.command": {
+                "name": "recordCharge",
+                "@inputRef": "quillhaven::ledger::api::Charge",
+                "@outputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/charges"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "voidCharge",
+                "@inputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/charges/void"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "SettlementFeed",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "operation.export": {
+                "name": "weeklySettlement",
+                "@availableBy": "Mon 06:00",
+                "@frequency": "weekly",
+                "@outputRef": "quillhaven::ledger::api::SettlementRow",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "marker",
+                      "@fileName": "settlement-{date}.csv",
+                      "@format": "csv",
+                      "@path": "settlements/",
+                      "@transport": "objectStore"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SettlementRow",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "customerReference",
+                "@required": true
+              }
+            },
+            {
+              "field.date": {
+                "name": "settledOn",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "total",
+                "@required": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

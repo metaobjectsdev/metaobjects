@@ -1,0 +1,8 @@
+# Repository: quillhaven-common. Osprey is a retail customer. It provides nothing Quillhaven calls; it only holds
+# tokens that Quillhaven systems issue (role.token ... heldBy). The organization node is all that is needed.
+metadata:
+  package: osprey
+  children:
+
+    - organization.company:
+        name: Osprey

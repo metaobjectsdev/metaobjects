@@ -1,0 +1,82 @@
+# Repository: quillhaven-ledger. The contract.
+metadata:
+  package: quillhaven::ledger::api
+  children:
+
+    - object.value:
+        name: Charge
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.currency:
+              name: amount
+              required: true
+
+    - object.value:
+        name: ChargeReceipt
+        children:
+
+          - field.string:
+              name: entryId
+              required: true
+
+    - object.value:
+        name: SettlementRow
+        children:
+
+          - field.string:
+              name: customerReference
+              required: true
+
+          - field.date:
+              name: settledOn
+              required: true
+
+          - field.currency:
+              name: total
+              required: true
+
+    - api.operational:
+        name: LedgerApi
+        children:
+
+          - operation.command:
+              name: recordCharge
+              inputRef: Charge
+              outputRef: ChargeReceipt
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /charges
+
+          - operation.command:
+              name: voidCharge
+              inputRef: ChargeReceipt
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /charges/void
+
+    # Flat file out, into an object store: the retailer collects its settlement file from a bucket.
+    - api.batch:
+        name: SettlementFeed
+        children:
+
+          - operation.export:
+              name: weeklySettlement
+              outputRef: SettlementRow
+              frequency: weekly
+              availableBy: "Mon 06:00"
+              children:
+
+                - binding.file:
+                    transport: objectStore
+                    path: settlements/
+                    fileName: "settlement-{date}.csv"
+                    format: csv
+                    completion: marker

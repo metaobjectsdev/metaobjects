@@ -1,0 +1,12 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "organization.company": {
+          "name": "Osprey",
+          "package": "osprey"
+        }
+      }
+    ]
+  }
+}

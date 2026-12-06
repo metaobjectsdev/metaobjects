@@ -1,0 +1,56 @@
+# Repository: quillhaven-common. Tidewell publishes no metadata, so Quillhaven writes down the facts it relies on,
+# under Tidewell's own package name. The day Tidewell publishes this package, this file is deleted and no reference
+# anywhere changes.
+metadata:
+  package: tidewell
+  children:
+
+    - organization.company:
+        name: Tidewell
+
+    - system.software:
+        name: Brokerage
+        owner: Tidewell
+        children:
+
+          - app.service:
+              name: intake
+              provides:
+                - CustomsFilingIntake
+
+    - object.value:
+        name: CustomsFiling
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.string:
+              name: commodityCode
+              required: true
+
+          - field.currency:
+              name: declaredValue
+
+          - field.string:
+              name: destinationCountry
+              maxLength: 2
+
+    - api.batch:
+        name: CustomsFilingIntake
+        children:
+
+          - operation.import:
+              name: filings
+              inputRef: CustomsFiling
+              frequency: daily
+              children:
+
+                - binding.file:
+                    transport: sftp
+                    path: inbound/quillhaven/
+                    fileName: "filings-{date}.csv"
+                    format: csv
+                    completion: rename
+                    encryption: pgp

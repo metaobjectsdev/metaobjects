@@ -1,0 +1,166 @@
+# Repository: quillhaven-ledger. Money. One writable site at a time, a standby beside it.
+metadata:
+  package: quillhaven::ledger
+  children:
+
+    - system.software:
+        name: Ledger
+        owner: quillhaven::Quillhaven.Finance
+        children:
+
+          - resource.rdb:
+              name: db
+              residency: confined
+              schemas:
+                - books
+                - reporting
+
+          - resource.objectStore:
+              name: archive
+              residency: confined
+              carries:
+                - quillhaven::ledger::api::SettlementFeed
+
+          - resource.queue:
+              name: outbox
+              ordered: true
+              deadLetter: true
+
+          - role.service:
+              name: migrator
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: owner
+
+          - role.service:
+              name: api
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    schema: books
+                    access: readWrite
+
+                - grant.queue:
+                    resource: outbox
+                    access: publish
+
+                # Another system's events are reached through its API, never through its stream.
+                - grant.api:
+                    api: quillhaven::parcels::api::ShipmentEvents
+
+          - role.service:
+              name: payments
+              children:
+
+                - grant.queue:
+                    resource: outbox
+                    access: consume
+
+                - grant.rdb:
+                    resource: db
+                    schema: books
+                    access: readWrite
+
+                # Larkspur runs its own system. This key is issued by Larkspur and adopted here.
+                - grant.api:
+                    api: larkspur::pay::PaymentsApi
+                    credential: keys/LARKSPUR_API_KEY
+
+          - role.service:
+              name: settlements
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    schema: reporting
+                    access: read
+                    maintain: true
+
+          - role.group:
+              name: auditors
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: read
+
+                - grant.objectStore:
+                    resource: archive
+                    access: read
+
+          - role.token:
+              name: ospreyFinance
+              heldBy: osprey::Osprey
+              children:
+
+                - grant.api:
+                    api: quillhaven::ledger::api::SettlementFeed
+
+          - app.service:
+              name: api
+              runsAs: api
+              provides:
+                - quillhaven::ledger::api::LedgerApi
+
+          - app.service:
+              name: paymentsSync
+              runsAs: payments
+
+          - app.job:
+              name: settlementExport
+              runsAs: settlements
+              schedule: "0 5 * * 1"
+              extracts: WeeklySettlement
+              provides:
+                - quillhaven::ledger::api::SettlementFeed
+
+    - object.entity:
+        name: LedgerEntry
+        children:
+
+          - source.rdb:
+              resource: Ledger.db
+              schema: books
+              table: ledger_entries
+
+          - field.uuid:
+              name: id
+
+          - field.string:
+              name: customerReference
+              required: true
+
+          - field.string:
+              name: trackingNumber
+
+          - field.currency:
+              name: amount
+              required: true
+
+          - field.date:
+              name: settledOn
+
+          - identity.primary:
+              fields: id
+
+    - object.projection:
+        name: WeeklySettlement
+        children:
+
+          - source.rdb:
+              resource: Ledger.db
+              schema: reporting
+              kind: materializedView
+              materializedView: weekly_settlement
+
+          - field.string:
+              name: customerReference
+
+          - field.date:
+              name: settledOn
+
+          - field.currency:
+              name: total

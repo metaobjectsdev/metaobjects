@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "dependencies": {
+    "corvid-wayfinder": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "corvid-wayfinder.metaobjects.json",
+      "integrity": "sha256-da544b267c0b621b6ceb0b6774c36f9bd5497139aefd261c380d5adff52dc3a5",
+      "packages": [
+        "corvid::wayfinder"
+      ],
+      "nodes": [
+        "corvid::wayfinder::Corvid",
+        "corvid::wayfinder::RouteApi",
+        "corvid::wayfinder::RoutePlan",
+        "corvid::wayfinder::StopList",
+        "corvid::wayfinder::Wayfinder"
+      ],
+      "resolvedFrom": {
+        "path": "../corvid-wayfinder/shared"
+      }
+    },
+    "quillhaven-common": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "quillhaven-common.metaobjects.json",
+      "integrity": "sha256-a7dc465c22e8ef035f2f555c100d9bf69c63d70f223ce06a3f45581b8f2a50ff",
+      "packages": [
+        "osprey",
+        "quillhaven",
+        "tidewell"
+      ],
+      "nodes": [
+        "osprey::Osprey",
+        "quillhaven::Quillhaven",
+        "tidewell::Brokerage",
+        "tidewell::CustomsFiling",
+        "tidewell::CustomsFilingIntake",
+        "tidewell::Tidewell"
+      ],
+      "resolvedFrom": {
+        "path": "../quillhaven-common/shared"
+      }
+    },
+    "quillhaven-ledger-api": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "quillhaven-ledger-api.metaobjects.json",
+      "integrity": "sha256-57cf2aa87fd4003b1567bb09cc679e89232a6e6fa3d444c753b26ddbc3ebaf66",
+      "packages": [
+        "quillhaven::ledger::api"
+      ],
+      "nodes": [
+        "quillhaven::ledger::api::Charge",
+        "quillhaven::ledger::api::ChargeReceipt",
+        "quillhaven::ledger::api::LedgerApi",
+        "quillhaven::ledger::api::SettlementFeed",
+        "quillhaven::ledger::api::SettlementRow"
+      ],
+      "resolvedFrom": {
+        "path": "../quillhaven-ledger/shared"
+      }
+    },
+    "quillhaven-rates-api": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "quillhaven-rates-api.metaobjects.json",
+      "integrity": "sha256-7350ab42cd7d15bf27b486e4f1c71db03fc5f39321cae03292ab21062ee41d74",
+      "packages": [
+        "quillhaven::rates::api"
+      ],
+      "nodes": [
+        "quillhaven::rates::api::RateApi",
+        "quillhaven::rates::api::RateQuery",
+        "quillhaven::rates::api::RateQuote"
+      ],
+      "resolvedFrom": {
+        "path": "../quillhaven-rates/shared"
+      }
+    }
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "organization.company": {
+          "name": "Corvid",
+          "package": "corvid::wayfinder"
+        }
+      },
+      {
+        "api.operational": {
+          "name": "RouteApi",
+          "package": "corvid::wayfinder",
+          "children": [
+            {
+              "operation.command": {
+                "name": "planRoute",
+                "@inputRef": "corvid::wayfinder::StopList",
+                "@outputRef": "corvid::wayfinder::RoutePlan",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/routes"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RoutePlan",
+          "package": "corvid::wayfinder",
+          "children": [
+            {
+              "field.string": {
+                "name": "planId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "orderedStops",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "StopList",
+          "package": "corvid::wayfinder",
+          "children": [
+            {
+              "field.string": {
+                "name": "depot",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "stops",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Wayfinder",
+          "package": "corvid::wayfinder",
+          "@owner": "corvid::wayfinder::Corvid",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "role.service": {
+                "name": "planner",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "corvid::wayfinder::Wayfinder.db"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@access": "readWrite",
+                      "@resource": "corvid::wayfinder::Wayfinder.cache"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "solver",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "corvid::wayfinder::Wayfinder.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "planner",
+                "@provides": [
+                  "corvid::wayfinder::RouteApi"
+                ],
+                "@runsAs": "corvid::wayfinder::Wayfinder.planner",
+                "children": [
+                  {
+                    "build.image": {
+                      "@repository": "registry.corvid.example/wayfinder/planner"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.job": {
+                "name": "nightlySolve",
+                "@runsAs": "corvid::wayfinder::Wayfinder.solver",
+                "@schedule": "30 1 * * *",
+                "children": [
+                  {
+                    "build.image": {
+                      "@repository": "registry.corvid.example/wayfinder/solver"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

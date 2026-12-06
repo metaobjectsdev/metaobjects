@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "dependencies": {
+    "larkspur-pay": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "larkspur-pay.metaobjects.json",
+      "integrity": "sha256-7f47901a149a58a6312b1011362732bf9bc4deebaeb95de37c7d27906d0f6bed",
+      "packages": [
+        "larkspur::pay"
+      ],
+      "nodes": [
+        "larkspur::pay::ChargeLookup",
+        "larkspur::pay::ChargeRequest",
+        "larkspur::pay::ChargeResult",
+        "larkspur::pay::Larkspur",
+        "larkspur::pay::Pay",
+        "larkspur::pay::PaymentsApi"
+      ],
+      "resolvedFrom": {
+        "path": "../larkspur-pay/shared"
+      }
+    },
+    "quillhaven-common": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "quillhaven-common.metaobjects.json",
+      "integrity": "sha256-a7dc465c22e8ef035f2f555c100d9bf69c63d70f223ce06a3f45581b8f2a50ff",
+      "packages": [
+        "osprey",
+        "quillhaven",
+        "tidewell"
+      ],
+      "nodes": [
+        "osprey::Osprey",
+        "quillhaven::Quillhaven",
+        "tidewell::Brokerage",
+        "tidewell::CustomsFiling",
+        "tidewell::CustomsFilingIntake",
+        "tidewell::Tidewell"
+      ],
+      "resolvedFrom": {
+        "path": "../quillhaven-common/shared"
+      }
+    },
+    "quillhaven-parcels-api": {
+      "version": "1.0.0",
+      "metamodelVersion": "1.4",
+      "artifact": "quillhaven-parcels-api.metaobjects.json",
+      "integrity": "sha256-7fc9b05bd67861db0cb409d813b15eed05f35970606ddcee9caff1dd71ff257e",
+      "packages": [
+        "quillhaven::parcels::api"
+      ],
+      "nodes": [
+        "quillhaven::parcels::api::ManifestFeed",
+        "quillhaven::parcels::api::ManifestLine",
+        "quillhaven::parcels::api::NewShipment",
+        "quillhaven::parcels::api::OrderBatchIntake",
+        "quillhaven::parcels::api::OrderLine",
+        "quillhaven::parcels::api::ScanIntake",
+        "quillhaven::parcels::api::ScanRecord",
+        "quillhaven::parcels::api::ShipmentApi",
+        "quillhaven::parcels::api::ShipmentDelivered",
+        "quillhaven::parcels::api::ShipmentEvents",
+        "quillhaven::parcels::api::ShipmentPlaced",
+        "quillhaven::parcels::api::ShipmentView",
+        "quillhaven::parcels::api::TrackingLookup"
+      ],
+      "resolvedFrom": {
+        "path": "../quillhaven-parcels/shared"
+      }
+    }
+  }
+}
