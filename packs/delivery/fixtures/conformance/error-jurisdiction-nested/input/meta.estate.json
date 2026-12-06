@@ -1,0 +1,11 @@
+{
+  "metadata.root": {
+    "package": "acme::estate",
+    "children": [
+      { "location.jurisdiction": { "name": "EU", "@countries": ["DE", "FR"], "children": [
+        { "location.jurisdiction": { "name": "DE", "@countries": ["DE"] } }
+      ] } },
+      { "location.region": { "name": "Floating" } }
+    ]
+  }
+}

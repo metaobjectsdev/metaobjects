@@ -3,10 +3,25 @@
 
 export const DELIVERY_PROVIDER_ID = "metaobjects-delivery";
 
+/** Where things may run, in the company's own words: a jurisdiction holds regions, a region zones. */
+export const TYPE_LOCATION = "location";
+export const LOCATION_SUBTYPE_JURISDICTION = "jurisdiction";
+export const LOCATION_SUBTYPE_REGION = "region";
+export const LOCATION_SUBTYPE_ZONE = "zone";
+export const LOCATION_ATTR_COUNTRIES = "countries";
+/** An ISO 3166-1 alpha-2 country code: two upper-case letters. */
+export const COUNTRY_CODE_PATTERN = /^[A-Z]{2}$/;
+
+/** The one kind of environment. */
 export const TYPE_ENVIRONMENT = "environment";
-export const ENVIRONMENT_SUBTYPE_STANDING = "standing";
-export const ENVIRONMENT_SUBTYPE_EPHEMERAL = "ephemeral";
-export const ENVIRONMENT_SUBTYPE_LOCAL = "local";
+export const ENVIRONMENT_SUBTYPE_STAGE = "stage";
+export const ENVIRONMENT_ATTR_OWNER = "owner";
+export const ENVIRONMENT_ATTR_PURPOSE = "purpose";
+export const ENVIRONMENT_ATTR_LIFESPAN = "lifespan";
+export const PURPOSES = ["production", "staging", "test", "development"] as const;
+export type Purpose = (typeof PURPOSES)[number];
+export const LIFESPANS = ["standing", "ephemeral"] as const;
+export type Lifespan = (typeof LIFESPANS)[number];
 
 export const TYPE_BUILD = "build";
 export const BUILD_SUBTYPE_DOCKERFILE = "dockerfile";
@@ -31,15 +46,31 @@ export const RESTART_ALWAYS = "always";
 export const RESTART_ON_FAILURE = "onFailure";
 export const RESTART_NEVER = "never";
 
-/** A platform pack registers the concrete `deployment.<platform>` subtype. */
+/** deployment.system and deployment.app; a platform pack may still register `deployment.<platform>`. */
 export const TYPE_DEPLOYMENT = "deployment";
+export const DEPLOYMENT_SUBTYPE_BASE = "base";
+export const DEPLOYMENT_SUBTYPE_SYSTEM = "system";
+export const DEPLOYMENT_SUBTYPE_APP = "app";
+export const DEPLOYMENT_ATTR_SYSTEM = "system";
 export const DEPLOYMENT_ATTR_APP = "app";
 export const DEPLOYMENT_ATTR_ENVIRONMENT = "environment";
-export const DEPLOYMENT_ATTR_DOMAINS = "domains";
-export const DEPLOYMENT_ATTR_REPLICAS = "replicas";
-export const DEPLOYMENT_ATTR_REGION = "region";
-export const DEPLOYMENT_ATTR_BRANCH = "branch";
-export const DEPLOYMENT_ATTR_SECRETS = "secrets";
+export const DEPLOYMENT_ATTR_LOCATIONS = "locations";
+export const DEPLOYMENT_ATTR_MODE = "mode";
+export const MODES = ["activeActive", "activePassive"] as const;
+export type Mode = (typeof MODES)[number];
+
+/** How a resource's copies in more than one region relate. */
+export const TYPE_PROVISION = "provision";
+export const PROVISION_SUBTYPE_RESOURCE = "resource";
+export const PROVISION_ATTR_RESOURCE = "resource";
+export const PROVISION_ATTR_ENVIRONMENT = "environment";
+export const PROVISION_ATTR_LOCATIONS = "locations";
+export const PROVISION_ATTR_REPLICATION = "replication";
+export const PROVISION_ATTR_CONSISTENCY = "consistency";
+export const REPLICATIONS = ["none", "standby", "multiWriter"] as const;
+export type Replication = (typeof REPLICATIONS)[number];
+export const CONSISTENCIES = ["strong", "eventual"] as const;
+export type Consistency = (typeof CONSISTENCIES)[number];
 
 export const TYPE_VALUE = "value";
 export const VALUE_SUBTYPE_LITERAL = "literal";
@@ -57,13 +88,13 @@ export const OUTPUT_PORT = "port";
 export const OUTPUT_PRIVATE_URL = "privateUrl";
 export const OUTPUT_PUBLIC_URL = "publicUrl";
 
-/** Raised when a deployment's @app / @environment or a value.ref's @producedBy names nothing, or the wrong kind of node. */
+/** Raised when a reference of this pack names nothing, or the wrong kind of node: a deployment's @system, @app, @environment or @locations, a provision's @resource, @environment or @locations, an environment's @owner, or a value.ref's @producedBy. */
 export const ERR_DELIVERY_UNRESOLVED_REF = "ERR_DELIVERY_UNRESOLVED_REF";
 
 /** Raised when a deployment holds two values for one @setting. */
 export const ERR_DELIVERY_DUPLICATE_SETTING = "ERR_DELIVERY_DUPLICATE_SETTING";
 
-/** Raised when two deployments target the same (@app, @environment). */
+/** Raised when two platform deployments (`deployment.<platform>`) target the same (@app, @environment). */
 export const ERR_DELIVERY_DUPLICATE_DEPLOYMENT = "ERR_DELIVERY_DUPLICATE_DEPLOYMENT";
 
 /** Raised when a value.ref asks its producer for an output it does not have: `@path` on an output that is not a URL, or an app asked for its url, user or password, or for its port with none declared. */

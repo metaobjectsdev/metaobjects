@@ -15,10 +15,13 @@ them.
 
 | Node | Attributes |
 |---|---|
-| `deployment.railway` | every `deployment.base` attribute (`@app`, `@environment`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets`, and `value.*` children), plus `@project` (required), `@service` (absent: the app's name), `@repo` (GitHub `owner/name`) or `@image` (a container image), and `@checkSuites` (whether a deploy waits for GitHub check suites; absent leaves Railway's setting alone) |
+| `deployment.railway` | `@environment` (from `deployment.base`), its own `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and `value.*` children, plus `@project` (required), `@service` (absent: the app's name), `@repo` (GitHub `owner/name`) or `@image` (a container image), and `@checkSuites` (whether a deploy waits for GitHub check suites; absent leaves Railway's setting alone) |
 
 A `deployment.railway` is held to the delivery pack's references: `@app` must name an `app.*`,
-`@environment` an `environment.*` (`ERR_DELIVERY_UNRESOLVED_REF`).
+`@environment` an `environment.stage` (`ERR_DELIVERY_UNRESOLVED_REF`). It is a platform-named
+subtype carrying platform facts, which ADR-0070 retires in favour of the delivery pack's
+`deployment.system` and `deployment.app` with the platform as a setting; until this pack moves
+onto them it declares those attributes itself.
 
 ## Generators
 

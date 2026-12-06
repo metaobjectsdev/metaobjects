@@ -42,7 +42,7 @@
       { "vault.infisical": { "name": "keys", "children": [
         { "scope.env": { "name": "production", "@project": "acme-game", "@env": "prod" } }
       ]}},
-      { "environment.standing": { "name": "production" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
       { "deployment.railway": {
           "name": "server-production",
           "@app": "Game.server",
@@ -53,7 +53,8 @@
           "@branch": "main",
           "@checkSuites": false,
           "@secrets": "keys"
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

@@ -1,0 +1,271 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "deployment.system": {
+          "name": "parcels-production-eu",
+          "package": "quillhaven::estate",
+          "@environment": "quillhaven::estate::Production",
+          "@locations": [
+            "quillhaven::estate::EU.EuWest"
+          ],
+          "@system": "quillhaven::parcels::Parcels"
+        }
+      },
+      {
+        "deployment.system": {
+          "name": "parcels-production-us",
+          "package": "quillhaven::estate",
+          "@environment": "quillhaven::estate::Production",
+          "@locations": [
+            "quillhaven::estate::US.UsEast",
+            "quillhaven::estate::US.UsWest"
+          ],
+          "@mode": "activeActive",
+          "@system": "quillhaven::parcels::Parcels"
+        }
+      },
+      {
+        "deployment.app": {
+          "name": "parcels-export-us",
+          "package": "quillhaven::estate",
+          "@app": "quillhaven::parcels::Parcels.manifestExport",
+          "@environment": "quillhaven::estate::Production",
+          "@locations": [
+            "quillhaven::estate::US.UsEast.a"
+          ]
+        }
+      },
+      {
+        "provision.resource": {
+          "name": "parcels-db-eu",
+          "package": "quillhaven::estate",
+          "@environment": "quillhaven::estate::Production",
+          "@locations": [
+            "quillhaven::estate::EU.EuWest",
+            "quillhaven::estate::EU.EuCentral"
+          ],
+          "@replication": "standby",
+          "@resource": "quillhaven::parcels::Parcels.db"
+        }
+      },
+      {
+        "provision.resource": {
+          "name": "parcels-events-us",
+          "package": "quillhaven::estate",
+          "@consistency": "eventual",
+          "@environment": "quillhaven::estate::Production",
+          "@locations": [
+            "quillhaven::estate::US.UsEast",
+            "quillhaven::estate::US.UsWest"
+          ],
+          "@replication": "multiWriter",
+          "@resource": "quillhaven::parcels::Parcels.events"
+        }
+      },
+      {
+        "deployment.system": {
+          "name": "parcels-staging-eu",
+          "package": "quillhaven::estate",
+          "@environment": "quillhaven::estate::Staging",
+          "@locations": [
+            "quillhaven::estate::EU.EuWest"
+          ],
+          "@system": "quillhaven::parcels::Parcels"
+        }
+      },
+      {
+        "deployment.system": {
+          "name": "parcels-preview",
+          "package": "quillhaven::estate",
+          "@environment": "quillhaven::estate::Preview",
+          "@locations": [
+            "quillhaven::estate::EU.EuWest"
+          ],
+          "@system": "quillhaven::parcels::Parcels"
+        }
+      },
+      {
+        "deployment.system": {
+          "name": "parcels-development",
+          "package": "quillhaven::estate",
+          "@environment": "quillhaven::estate::Development",
+          "@locations": [
+            "quillhaven::estate::EU.EuWest"
+          ],
+          "@system": "quillhaven::parcels::Parcels"
+        }
+      },
+      {
+        "environment.stage": {
+          "name": "Production",
+          "package": "quillhaven::estate",
+          "@owner": "quillhaven::Quillhaven",
+          "@purpose": "production"
+        }
+      },
+      {
+        "environment.stage": {
+          "name": "Staging",
+          "package": "quillhaven::estate",
+          "@lifespan": "standing",
+          "@owner": "quillhaven::Quillhaven",
+          "@purpose": "staging"
+        }
+      },
+      {
+        "environment.stage": {
+          "name": "Preview",
+          "package": "quillhaven::estate",
+          "@lifespan": "ephemeral",
+          "@owner": "quillhaven::Quillhaven.Platform",
+          "@purpose": "test"
+        }
+      },
+      {
+        "environment.stage": {
+          "name": "Development",
+          "package": "quillhaven::estate",
+          "@owner": "quillhaven::Quillhaven",
+          "@purpose": "development"
+        }
+      },
+      {
+        "location.jurisdiction": {
+          "name": "EU",
+          "package": "quillhaven::estate",
+          "@countries": [
+            "DE",
+            "FR",
+            "IE",
+            "NL"
+          ],
+          "children": [
+            {
+              "location.region": {
+                "name": "EuWest",
+                "children": [
+                  {
+                    "location.zone": {
+                      "name": "a"
+                    }
+                  },
+                  {
+                    "location.zone": {
+                      "name": "b"
+                    }
+                  },
+                  {
+                    "location.zone": {
+                      "name": "c"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "location.region": {
+                "name": "EuCentral",
+                "children": [
+                  {
+                    "location.zone": {
+                      "name": "a"
+                    }
+                  },
+                  {
+                    "location.zone": {
+                      "name": "b"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "location.jurisdiction": {
+          "name": "US",
+          "package": "quillhaven::estate",
+          "@countries": [
+            "US"
+          ],
+          "children": [
+            {
+              "location.region": {
+                "name": "UsEast",
+                "children": [
+                  {
+                    "location.zone": {
+                      "name": "a"
+                    }
+                  },
+                  {
+                    "location.zone": {
+                      "name": "b"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "location.region": {
+                "name": "UsWest"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Quillhaven",
+          "package": "quillhaven",
+          "children": [
+            {
+              "organization.unit": {
+                "name": "ParcelOps"
+              }
+            },
+            {
+              "organization.unit": {
+                "name": "Platform"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "package": "quillhaven::parcels",
+          "@owner": "quillhaven::Quillhaven.ParcelOps",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db",
+                "@residency": "confined"
+              }
+            },
+            {
+              "resource.stream": {
+                "name": "events"
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@public": true
+              }
+            },
+            {
+              "app.job": {
+                "name": "manifestExport",
+                "@schedule": "0 2 * * *"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

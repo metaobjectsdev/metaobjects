@@ -50,7 +50,7 @@ describe("readRailway refuses what Railway cannot do", () => {
   });
 
   test("a vault with no scope for the environment", async () => {
-    const p = await problems(oneService((c) => (deployment(c)["@environment"] = "staging", c.push({ "environment.standing": { name: "staging" } }))));
+    const p = await problems(oneService((c) => (deployment(c)["@environment"] = "staging", c.push({ "environment.stage": { name: "staging", "@owner": "Acme", "@purpose": "staging" } }))));
     expect(p.join("\n")).toContain('no scope.env named "staging"');
   });
 
@@ -106,7 +106,7 @@ describe("readRailway refuses what Railway cannot do", () => {
 
   test("two Railway projects need { project }", async () => {
     const json = oneService((c) => {
-      c.push({ "environment.standing": { name: "staging" } });
+      c.push({ "environment.stage": { name: "staging", "@owner": "Acme", "@purpose": "staging" } });
       c.push({ "vault.infisical": { name: "keys2", children: [{ "scope.env": { name: "staging", "@project": "acme-game" } }] } });
       c.push({ "deployment.railway": { ...deployment(c), name: "server-staging", "@environment": "staging", "@project": "other", "@secrets": "keys2" } });
     });

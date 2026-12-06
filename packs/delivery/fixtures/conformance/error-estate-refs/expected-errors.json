@@ -1,0 +1,75 @@
+{
+  "errors": [
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[4]['environment.stage']"
+      }
+    },
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['deployment.system']"
+      }
+    },
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[6]['deployment.app']"
+      }
+    },
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[6]['deployment.app']"
+      }
+    },
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[7]['provision.resource']"
+      }
+    },
+    {
+      "code": "ERR_DELIVERY_UNRESOLVED_REF",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[7]['provision.resource']"
+      }
+    }
+  ],
+  "warnings": []
+}

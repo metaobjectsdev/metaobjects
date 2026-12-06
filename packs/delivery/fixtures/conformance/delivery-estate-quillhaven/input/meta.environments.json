@@ -1,0 +1,11 @@
+{
+  "metadata.root": {
+    "package": "quillhaven::estate",
+    "children": [
+      { "environment.stage": { "name": "Production", "@owner": "quillhaven::Quillhaven", "@purpose": "production" } },
+      { "environment.stage": { "name": "Staging", "@owner": "quillhaven::Quillhaven", "@purpose": "staging", "@lifespan": "standing" } },
+      { "environment.stage": { "name": "Preview", "@owner": "quillhaven::Quillhaven.Platform", "@purpose": "test", "@lifespan": "ephemeral" } },
+      { "environment.stage": { "name": "Development", "@owner": "quillhaven::Quillhaven", "@purpose": "development" } }
+    ]
+  }
+}

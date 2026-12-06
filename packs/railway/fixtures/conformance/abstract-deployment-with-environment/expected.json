@@ -22,8 +22,10 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "production"
         }
       },
       {
@@ -31,7 +33,7 @@
           "name": "server-base",
           "abstract": true,
           "@app": "Shop.server",
-          "@environment": "production",
+          "@environment": "acme::shop::production",
           "@project": "acme-shop",
           "@repo": "acme/shop"
         }
@@ -41,6 +43,11 @@
           "name": "server-production",
           "extends": "acme::shop::server-base",
           "@branch": "main"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

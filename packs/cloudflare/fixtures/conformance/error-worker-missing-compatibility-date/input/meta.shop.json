@@ -2,7 +2,8 @@
   { "system.internal": { "name": "Shop", "children": [
     { "app.service": { "name": "site", "@needs": ["db"], "children": [ { "build.static": { "name": "assets", "@directory": "public" } } ] } },
     { "resource.database": { "name": "db" } } ] } },
-  { "environment.standing": { "name": "production" } },
+  { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
   { "deployment.worker": { "name": "siteBase", "abstract": true, "@app": "Shop.site", "@tokenSecret": "ACME_WORKERS_TOKEN" } },
-  { "deployment.worker": { "name": "siteProduction", "extends": "siteBase", "@environment": "production" } }
+  { "deployment.worker": { "name": "siteProduction", "extends": "siteBase", "@environment": "production" } },
+      { "organization.company": { "name": "Acme" } }
 ]}}

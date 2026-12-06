@@ -8,7 +8,7 @@
             { "app.service": { "name": "server", "children": [ { "runtime.process": { "name": "web" } } ] } }
           ]
       } },
-      { "environment.standing": { "name": "production" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
       { "deployment.railway": {
           "name": "server-base",
           "abstract": true,
@@ -21,7 +21,8 @@
           "name": "server-production",
           "extends": "server-base",
           "@branch": "main"
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

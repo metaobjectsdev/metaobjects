@@ -2,30 +2,98 @@
   "provider": "metaobjects-delivery",
   "types": [
     {
-      "type": "environment",
-      "subType": "base",
-      "description": "Abstract environment base. Not authored directly: an `environment.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED)."
+      "type": "location",
+      "subType": "jurisdiction",
+      "description": "A legal boundary data may be confined to, in the company's own words (`EU`, `US`). Its regions are its children, so a region belongs to exactly one jurisdiction: jurisdictions do not nest (a jurisdiction holds no jurisdiction). Which platform region or building a region is mapped to is a setting, never a node.",
+      "whenToUse": "Each body of law the estate's data may be confined to. A resource with `@residency: confined` keeps every copy of one provision inside one jurisdiction.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "countries",
+          "isArray": true,
+          "min": 1,
+          "max": 1,
+          "description": "The countries the jurisdiction covers, as ISO 3166-1 alpha-2 codes (`DE`, `US`): two upper-case letters each (ERR_BAD_ATTR_VALUE otherwise). A settings target mapped to a region of this jurisdiction must lie in one of them."
+        },
+        {
+          "type": "location",
+          "subType": "region",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The jurisdiction's regions."
+        }
+      ]
+    },
+    {
+      "type": "location",
+      "subType": "region",
+      "description": "An area far enough from the others that one disaster does not take two, named in the company's own words (`EuWest`). A child of one jurisdiction, addressed `Jurisdiction.Region` (`EU.EuWest`). Naming a region in `@locations` means every zone in it.",
+      "whenToUse": "Each area the business needs to run in or survive the loss of.",
+      "children": [
+        {
+          "type": "location",
+          "subType": "zone",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The region's zones."
+        }
+      ]
+    },
+    {
+      "type": "location",
+      "subType": "zone",
+      "description": "One failure domain inside a region: a building, a power feed. A child of a region, addressed `Jurisdiction.Region.zone` (`EU.EuWest.a`).",
+      "whenToUse": "When a deployment or provision must survive the loss of one building, and so names zones rather than a whole region."
     },
     {
       "type": "environment",
-      "subType": "standing",
-      "extendsBase": true,
-      "description": "A named environment that stays up: production, staging. Deployments name it with @environment; a settings vault maps its secrets to it by the same name.",
-      "whenToUse": "Every environment that exists whether or not anyone is working on it."
-    },
-    {
-      "type": "environment",
-      "subType": "ephemeral",
-      "extendsBase": true,
-      "description": "An environment created for one change and removed after it: a pull-request preview.",
-      "whenToUse": "Per-branch or per-pull-request previews."
-    },
-    {
-      "type": "environment",
-      "subType": "local",
-      "extendsBase": true,
-      "description": "A developer's own machine.",
-      "whenToUse": "The settings and resources a project needs to run on a workstation."
+      "subType": "stage",
+      "description": "A named environment: Production, Staging, a pull-request preview, a developer's own copy. The one kind of environment. Where it runs, a laptop included, is a setting, never the model.",
+      "whenToUse": "Every environment a deployment or provision names with @environment.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "owner",
+          "min": 1,
+          "max": 1,
+          "description": "Who operates the environment: an organization node, or a unit of one, by name (`quillhaven::Quillhaven`). It must resolve to an organization (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "organization",
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "purpose",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "production",
+            "staging",
+            "test",
+            "development"
+          ],
+          "description": "What the environment is for: production, staging, test or development. Settings take defaults by purpose rather than by name, and a rule can say \"never in production\" without comparing names."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "lifespan",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "standing",
+            "ephemeral"
+          ],
+          "default": "standing",
+          "description": "standing (the default): one long-lived copy. ephemeral: a copy made and thrown away, one per branch or pull request."
+        }
+      ]
     },
     {
       "type": "build",
@@ -212,7 +280,78 @@
     {
       "type": "deployment",
       "subType": "base",
-      "description": "Abstract deployment base: an app placed in an environment on a platform. A platform pack registers the concrete subtype (`deployment.<platform>`), which takes these attributes and adds the platform's own. A deployment holds only what differs per environment; what is true everywhere sits under the app. An estate repository adds deployments the app never declared and overrides the ones it did by overlay. Not authored directly: a `deployment.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "description": "Abstract deployment base: something placed in an environment. `deployment.system` and `deployment.app` are its kinds; a platform pack may still register a `deployment.<platform>` subtype (`extendsBase: true`) until it moves onto them. A deployment names no platform, product, size, count, host name or identifier: those are settings, keyed by the deployment's name. Not authored directly: a `deployment.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "environment",
+          "min": 1,
+          "max": 1,
+          "description": "The environment it is placed in: an environment.* node, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "environment",
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
+        }
+      ]
+    },
+    {
+      "type": "deployment",
+      "subType": "system",
+      "extendsBase": true,
+      "description": "Every app of a system runs in this environment at these locations. The common case: one node per system per environment and site, rather than one per app. The system may be in any package, an imported one included.",
+      "whenToUse": "Placing a whole system. Write a deployment.app only where one app differs from its system.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "system",
+          "min": 1,
+          "max": 1,
+          "description": "The system deployed: a system.* node, by name (`Parcels`, `quillhaven::parcels::Parcels`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "system",
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "locations",
+          "isArray": true,
+          "min": 1,
+          "max": 1,
+          "description": "Where it runs: regions or zones, as `Jurisdiction.Region` or `Jurisdiction.Region.zone` (`EU.EuWest`). A region means all of its zones. The order matters when one site leads: under activePassive the first serves. Each must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "location",
+            "targetSubTypes": [
+              "region",
+              "zone"
+            ],
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "mode",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "activeActive",
+            "activePassive"
+          ],
+          "description": "How the sites relate when it spans more than one region: activeActive (every site serves) or activePassive (the first serves, the rest take over). Declared, never guessed: nothing defaults it."
+        }
+      ]
+    },
+    {
+      "type": "deployment",
+      "subType": "app",
+      "extendsBase": true,
+      "description": "One app runs in this environment at these locations, where it differs from its system's deployment. In the regions they share, it replaces the system-level deployment for that app.",
+      "whenToUse": "An app placed apart from the rest of its system: in fewer regions, or in another mode.",
       "children": [
         {
           "type": "attr",
@@ -220,7 +359,60 @@
           "name": "app",
           "min": 1,
           "max": 1,
-          "description": "The app deployed: `System.app` (`Shop.web`), or `pkg::System.app` from another package. It must resolve to an app.* node (ERR_DELIVERY_UNRESOLVED_REF)."
+          "description": "The app deployed: `System.app` (`Parcels.api`), or `pkg::System.app` from another package. It must resolve to an app.* node (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "app",
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "locations",
+          "isArray": true,
+          "min": 1,
+          "max": 1,
+          "description": "Where it runs: regions or zones, as `Jurisdiction.Region` or `Jurisdiction.Region.zone` (`EU.EuWest`). A region means all of its zones. The order matters when one site leads: under activePassive the first serves. Each must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "location",
+            "targetSubTypes": [
+              "region",
+              "zone"
+            ],
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "mode",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "activeActive",
+            "activePassive"
+          ],
+          "description": "How the sites relate when it spans more than one region: activeActive (every site serves) or activePassive (the first serves, the rest take over). Declared, never guessed: nothing defaults it."
+        }
+      ]
+    },
+    {
+      "type": "provision",
+      "subType": "resource",
+      "description": "A resource has copies at these locations in this environment, related this way. Written only for a resource used from more than one region: one used from one region is provisioned there with no node. Names no product, size or replica count: those are settings, keyed by the provision's name.",
+      "whenToUse": "A resource kept in more than one region, to say how its copies relate.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The resource provisioned: `System.resource` (`Parcels.db`), or `pkg::System.resource` from another package. It must resolve to a resource.* node (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "resource",
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
         },
         {
           "type": "attr",
@@ -228,65 +420,60 @@
           "name": "environment",
           "min": 1,
           "max": 1,
-          "description": "The environment.* node it deploys to, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF)."
+          "description": "The environment the copies are kept in: an environment.* node, by name (or `pkg::name`). It must resolve (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "environment",
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
         },
         {
           "type": "attr",
           "subType": "string",
-          "name": "domains",
+          "name": "locations",
           "isArray": true,
-          "min": 0,
+          "min": 1,
           "max": 1,
-          "description": "The public host names that route to the app here."
-        },
-        {
-          "type": "attr",
-          "subType": "int",
-          "name": "replicas",
-          "min": 0,
-          "max": 1,
-          "description": "How many copies run. Absent means the platform's default."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "region",
-          "min": 0,
-          "max": 1,
-          "description": "The platform's region name."
+          "description": "Where the copies are kept: regions or zones, as `Jurisdiction.Region` or `Jurisdiction.Region.zone`. The order matters: under standby the first site accepts writes. Each must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "location",
+            "targetSubTypes": [
+              "region",
+              "zone"
+            ],
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
         },
         {
           "type": "attr",
           "subType": "string",
-          "name": "branch",
+          "name": "replication",
           "min": 0,
           "max": 1,
-          "description": "The repository branch whose pushes deploy here."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "secrets",
-          "min": 0,
-          "max": 1,
-          "description": "The vault the deployment's secret settings come from, by name (a vault.* of the config pack). Recorded by name only: this pack does not require the config pack."
-        },
-        {
-          "type": "value",
-          "subType": [
-            "literal",
-            "ref"
+          "allowedValues": [
+            "none",
+            "standby",
+            "multiWriter"
           ],
-          "name": "*",
+          "description": "How the copies relate: none (each site has its own, nothing moves between them), standby (the first site accepts writes, the others hold a copy and can be promoted) or multiWriter (every site accepts writes). Declared, never guessed: nothing defaults it."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "consistency",
           "min": 0,
-          "max": null
+          "max": 1,
+          "allowedValues": [
+            "strong",
+            "eventual"
+          ],
+          "description": "With multiWriter: strong (a write is visible everywhere before it is acknowledged) or eventual (the sites converge afterwards)."
         }
       ]
     },
     {
       "type": "value",
       "subType": "base",
-      "description": "Abstract value base: how one setting gets its value in one deployment. A child of a deployment. A secret needs no value node: the setting is marked secret and the deployment names its vault. Not authored directly: a `value.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "description": "Abstract value base: how one setting gets its value in one platform deployment (`deployment.<platform>`, which declares value.* children). A `deployment.system` or `deployment.app` holds none: a value that differs per environment is a setting. Kept for the platform packs until they move onto deployment.system and deployment.app. A secret needs no value node: the setting is marked secret. Not authored directly: a `value.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
       "children": [
         {
           "type": "attr",
@@ -364,12 +551,15 @@
       "subType": "root",
       "children": [
         {
+          "type": "location",
+          "subType": "jurisdiction",
+          "name": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "type": "environment",
-          "subType": [
-            "standing",
-            "ephemeral",
-            "local"
-          ],
+          "subType": "stage",
           "name": "*",
           "min": 0,
           "max": null
@@ -377,6 +567,13 @@
         {
           "type": "deployment",
           "subType": "*",
+          "name": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "type": "provision",
+          "subType": "resource",
           "name": "*",
           "min": 0,
           "max": null

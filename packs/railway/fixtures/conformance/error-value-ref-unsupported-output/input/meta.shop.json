@@ -7,7 +7,7 @@
         { "app.service": { "name": "api", "children": [ { "runtime.process": { "name": "main" } } ] } },
         { "resource.database": { "name": "db", "@engine": "postgres" } }
       ] } },
-      { "environment.standing": { "name": "production" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
       { "deployment.railway": {
           "name": "web-production",
           "@app": "Shop.web",
@@ -19,7 +19,8 @@
             { "value.ref": { "name": "apiPrivate", "@setting": "Api.privateUrl", "@producedBy": "Shop.api", "@output": "privateUrl" } },
             { "value.ref": { "name": "apiHost", "@setting": "Api.host", "@producedBy": "Shop.api", "@output": "host" } }
           ]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

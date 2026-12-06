@@ -161,8 +161,10 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::trips::Acme",
+          "@purpose": "production"
         }
       },
       {
@@ -178,7 +180,7 @@
             "trips.example.com",
             "www.trips.example.com"
           ],
-          "@environment": "production",
+          "@environment": "acme::trips::production",
           "@jobs": [
             "Trips.coverCleanup"
           ],
@@ -267,6 +269,11 @@
               }
             }
           ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

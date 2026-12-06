@@ -1,0 +1,13 @@
+{
+  "metadata.root": {
+    "package": "acme::estate",
+    "children": [
+      { "organization.company": { "name": "Acme" } },
+      { "system.software": { "name": "Shop", "children": [ { "resource.rdb": { "name": "db" } }, { "app.service": { "name": "api" } } ] } },
+      { "location.jurisdiction": { "name": "EU", "@countries": ["DE"], "children": [ { "location.region": { "name": "EuWest", "children": [ { "location.zone": { "name": "a" } } ] } } ] } },
+      { "environment.stage": { "name": "Production", "@owner": "Acme", "@purpose": "production" } },
+      { "environment.standing": { "name": "Staging" } },
+      { "deployment.system": { "name": "shop-production", "@system": "Shop", "@environment": "Production", "@locations": ["EU.EuWest"], "@replicas": 2, "@region": "eu-west-1", "@domains": ["shop.example.com"], "@branch": "main", "@secrets": "keys" } }
+    ]
+  }
+}
