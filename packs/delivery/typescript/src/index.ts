@@ -34,7 +34,9 @@ import {
   ERR_DELIVERY_UNRESOLVED_REF,
   ERR_DELIVERY_UNSUPPORTED_OUTPUT,
   COUNTRY_CODE_PATTERN,
+  DEPLOYMENT_SUBTYPE_APP,
   DEPLOYMENT_SUBTYPE_BASE,
+  DEPLOYMENT_SUBTYPE_SYSTEM,
   LOCATION_ATTR_COUNTRIES,
   LOCATION_SUBTYPE_JURISDICTION,
   PORT_OUTPUTS,
@@ -76,7 +78,15 @@ function checkDeploymentUnique(node: MetaData, ctx: ValidationContext): void {
   const root = topLevelNodeOf(node).parent;
   if (mine === undefined || root === undefined) return;
   // ADR-0039: resolving, the deployments the model effectively holds.
-  const deployments = root.children().filter((c) => c.type === TYPE_DEPLOYMENT && !c.isAbstract);
+  const deployments = root
+    .children()
+    .filter(
+      (c) =>
+        c.type === TYPE_DEPLOYMENT &&
+        !c.isAbstract &&
+        c.subType !== DEPLOYMENT_SUBTYPE_SYSTEM &&
+        c.subType !== DEPLOYMENT_SUBTYPE_APP,
+    );
   const first = deployments.find((d) => {
     const t = deploymentTarget(d);
     return t !== undefined && t[0] === mine[0] && t[1] === mine[1];
