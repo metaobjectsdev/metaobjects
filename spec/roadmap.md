@@ -689,9 +689,13 @@ the breaking half at `1.1`.
 - **FR-022 — protobuf emitter** — overlaps the protobuf serializer (shared `wireId`/type
   mapping); do together.
 
-#### 1.4 — Metadata API + runtime-driven UI
+#### 1.4 — Deploys and APIs first, then the metadata API + runtime-driven UI
 
-- **FR-029** — metadata API endpoint (all backends) → browser runtime metadata loader →
+The 1.4.0 work runs in this order: the deploy packs (the estate vocabulary, then the Railway,
+Cloudflare and compose packs that read it, ADR-0070) and the API metadata first; the UI slice
+after them.
+
+- **FR-029 (UI slice, after the deploy and API work)** — metadata API endpoint (all backends) → browser runtime metadata loader →
   runtime-driven dataGrid + create/edit forms → both-ways (codegen vs runtime) demo →
   backend-agnostic verification (the TS UI against all 5 backends).
 
