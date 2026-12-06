@@ -1,0 +1,430 @@
+{
+  "cases": [
+    {
+      "name": "a-grant-rdb-on-a-queue",
+      "about": "A grant.rdb names the system's queue. A grant names a resource of its own kind.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:api",
+            "grant.rdb#0"
+          ],
+          "attr": "resource",
+          "value": "labelJobs"
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "a-source-rdb-on-a-document-store",
+      "about": "Shipment's table is placed in the document store. A source names a resource of its own kind.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "object.entity:Shipment",
+            "source.rdb#0"
+          ],
+          "attr": "resource",
+          "value": "Parcels.tracking"
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "a-grant-on-another-systems-database",
+      "about": "Parcels reaches into Wayfinder's database, which it can see because it imports Corvid's whole package. One system reaches another through an API.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:api",
+            "grant.rdb#0"
+          ],
+          "attr": "resource",
+          "value": "corvid::wayfinder::Wayfinder.db"
+        }
+      ],
+      "expectError": "ERR_GRANT_CROSSES_SYSTEM"
+    },
+    {
+      "name": "a-grant-on-another-systems-kind-mismatch",
+      "about": "A grant.stream on another system's key-value store: the kind is checked before the system.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:indexer"
+          ],
+          "child": {
+            "grant.stream": {
+              "resource": "corvid::wayfinder::Wayfinder.cache",
+              "access": "consume"
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "a-grant-on-a-stream-only-the-contract-shows",
+      "about": "Ledger subscribes to Parcels' stream instead of its ShipmentEvents API. Ledger imports only Parcels' contract package, so the stream does not exist for it.",
+      "repo": "quillhaven-ledger",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.ledger.yaml",
+          "node": [
+            "system.software:Ledger",
+            "role.service:api"
+          ],
+          "child": {
+            "grant.stream": {
+              "resource": "quillhaven::parcels::Parcels.events",
+              "access": "consume"
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "a-grant-on-a-database-only-the-contract-shows",
+      "about": "Parcels names Rates' database. Parcels imports only Rates' contract package.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:api",
+            "grant.rdb#0"
+          ],
+          "attr": "resource",
+          "value": "quillhaven::rates::Rates.db"
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "a-grant-on-a-resource-that-does-not-exist",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:api",
+            "grant.rdb#0"
+          ],
+          "attr": "resource",
+          "value": "warehouse"
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "a-grant-api-on-an-api-the-contract-does-not-declare",
+      "about": "A misspelt API in a dependency's contract package.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:api",
+            "grant.api#0"
+          ],
+          "attr": "api",
+          "value": "quillhaven::rates::api::RatesApi"
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "an-app-running-as-another-systems-role",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.service:labelWorker"
+          ],
+          "attr": "runsAs",
+          "value": "corvid::wayfinder::Wayfinder.solver"
+        }
+      ],
+      "expectError": "ERR_RUNSAS_OTHER_SYSTEM"
+    },
+    {
+      "name": "a-second-node-of-one-type-and-name-in-a-system",
+      "about": "A key-value store named db beside the relational database db.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels"
+          ],
+          "child": {
+            "resource.keyValue": {
+              "name": "db"
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_DUPLICATE_NAME"
+    },
+    {
+      "name": "a-token-held-by-a-resource",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.token:tidewellFeeds"
+          ],
+          "attr": "heldBy",
+          "value": "Parcels.db"
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "a-token-held-by-nobody-known",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.token:ospreyOrders"
+          ],
+          "attr": "heldBy",
+          "value": "osprey::Ospray"
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "a-stream-carrying-a-file-api",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "resource.stream:events"
+          ],
+          "attr": "carries",
+          "value": [
+            "quillhaven::parcels::api::ManifestFeed"
+          ]
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "a-job-extracting-nothing",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:manifestExport"
+          ],
+          "attr": "extracts",
+          "value": "DailyManifest"
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "a-user-member-of-a-resource",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.user:dana"
+          ],
+          "attr": "memberOf",
+          "value": [
+            "db"
+          ]
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "an-owner-that-is-not-an-organization",
+      "repo": "quillhaven-rates",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "attr": "owner",
+          "value": "Rates.db"
+        }
+      ],
+      "expectError": "ERR_REF_WRONG_KIND"
+    },
+    {
+      "name": "an-owner-unit-that-does-not-exist",
+      "repo": "quillhaven-rates",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "attr": "owner",
+          "value": "quillhaven::Quillhaven.Pricing"
+        }
+      ],
+      "expectError": "ERR_REF_UNRESOLVED"
+    },
+    {
+      "name": "a-weekly-export-without-a-day",
+      "about": "The design's own SettlementFeed; a weekly promise names its day.",
+      "repo": "quillhaven-ledger",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.ledger.api.yaml",
+          "node": [
+            "api.batch:SettlementFeed",
+            "operation.export:weeklySettlement"
+          ],
+          "attr": "availableBy",
+          "value": "06:00"
+        }
+      ],
+      "expectError": "ERR_BAD_ATTR_VALUE"
+    },
+    {
+      "name": "an-event-key-that-is-not-a-field",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.api.yaml",
+          "node": [
+            "api.eventing:ShipmentEvents",
+            "operation.event:shipmentPlaced"
+          ],
+          "attr": "key",
+          "value": "parcelId"
+        }
+      ],
+      "expectError": "ERR_BAD_ATTR_VALUE"
+    },
+    {
+      "name": "a-file-name-with-an-unknown-placeholder",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.api.yaml",
+          "node": [
+            "api.batch:ManifestFeed",
+            "operation.export:dailyManifest",
+            "binding.file#0"
+          ],
+          "attr": "fileName",
+          "value": "manifest-{day}.csv"
+        }
+      ],
+      "expectError": "ERR_BAD_ATTR_VALUE"
+    },
+    {
+      "name": "the-stub-refuses-a-publisher-beside-it",
+      "about": "Tidewell starts publishing its package while the stub is still in quillhaven-common. The design expects the load to refuse the stub's nodes in a package a dependency owns.",
+      "repo": "quillhaven-common",
+      "stage": "load",
+      "knownGap": "Main merges a local node with a dependency node of the same name, so ERR_DEPENDENCY_PACKAGE_NOT_OWNED covers only new nodes; this load instead fails with ERR_MERGE_CONFLICT, and only because the stub spells owner: Tidewell where the published form has tidewell::Tidewell. Skipped until the ownership rule is decided.",
+      "changes": [
+        {
+          "op": "addDependency",
+          "dependency": {
+            "name": "tidewell",
+            "path": "../tidewell/shared"
+          },
+          "artifact": "artifacts/tidewell.metaobjects.json"
+        }
+      ],
+      "expectError": "ERR_DEPENDENCY_PACKAGE_NOT_OWNED"
+    },
+    {
+      "name": "the-stub-gives-way",
+      "about": "Tidewell starts publishing its own package and Quillhaven deletes the stub. The model is byte-identical: no reference anywhere changed. The one case with two edits, because the change happens in two places.",
+      "repo": "quillhaven-common",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "addDependency",
+          "dependency": {
+            "name": "tidewell",
+            "path": "../tidewell/shared"
+          },
+          "artifact": "artifacts/tidewell.metaobjects.json"
+        },
+        {
+          "op": "deleteFile",
+          "file": "metaobjects/meta.tidewell.yaml"
+        }
+      ],
+      "expectCanonical": "expected/quillhaven-common.canonical.json"
+    }
+  ]
+}

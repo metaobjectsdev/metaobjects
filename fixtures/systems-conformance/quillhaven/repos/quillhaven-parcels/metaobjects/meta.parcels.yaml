@@ -1,0 +1,344 @@
+# Repository: quillhaven-parcels. The system, its data and who may touch what.
+metadata:
+  package: quillhaven::parcels
+  children:
+
+    - system.software:
+        name: Parcels
+        owner: quillhaven::Quillhaven.ParcelOps
+        children:
+
+          # ---- resources: what kind of thing, never which product ----
+
+          - resource.rdb:
+              name: db
+              residency: confined
+              schemas:
+                - app
+                - reporting
+
+          - resource.keyValue:
+              name: cache
+              volatile: true
+
+          - resource.objectStore:
+              name: documents
+              residency: confined
+
+          - resource.document:
+              name: tracking
+              residency: confined
+
+          - resource.search:
+              name: search
+              residency: confined
+
+          - resource.queue:
+              name: labelJobs
+              deadLetter: true
+
+          - resource.stream:
+              name: events
+              carries:
+                - quillhaven::parcels::api::ShipmentEvents
+
+          - resource.objectStore:
+              name: drops
+              residency: confined
+              carries:
+                - quillhaven::parcels::api::ManifestFeed
+                - quillhaven::parcels::api::ScanIntake
+                - quillhaven::parcels::api::OrderBatchIntake
+
+          # ---- roles: who is acting, and what each may do ----
+
+          - role.service:
+              name: migrator
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: owner
+
+          - role.service:
+              name: api
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: readWrite
+
+                - grant.keyValue:
+                    resource: cache
+                    keyPrefix: "session:"
+                    access: readWrite
+
+                - grant.objectStore:
+                    resource: documents
+                    prefix: labels/
+                    access: read
+
+                - grant.search:
+                    resource: search
+                    index: shipments
+                    access: read
+
+                - grant.queue:
+                    resource: labelJobs
+                    access: publish
+
+                - grant.api:
+                    api: quillhaven::rates::api::RateApi
+
+                - grant.api:
+                    api: quillhaven::ledger::api::LedgerApi
+                    operations:
+                      - recordCharge
+
+          - role.service:
+              name: labelWorker
+              children:
+
+                - grant.queue:
+                    resource: labelJobs
+                    access: consume
+
+                - grant.objectStore:
+                    resource: documents
+                    prefix: labels/
+                    access: write
+
+                - grant.api:
+                    api: corvid::wayfinder::RouteApi
+
+          - role.service:
+              name: indexer
+              children:
+
+                - grant.stream:
+                    resource: events
+                    access: consume
+
+                - grant.search:
+                    resource: search
+                    index: shipments
+                    access: write
+
+                - grant.document:
+                    resource: tracking
+                    collection: scan_events
+                    access: readWrite
+
+          - role.service:
+              name: exporter
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    schema: reporting
+                    access: read
+                    maintain: true
+
+                - grant.api:
+                    api: tidewell::CustomsFilingIntake
+                    credential: keys/TIDEWELL_SFTP
+
+          - role.service:
+              name: importer
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: readWrite
+
+                - grant.document:
+                    resource: tracking
+                    collection: scan_events
+                    access: readWrite
+
+          - role.group:
+              name: support
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: read
+
+                - grant.search:
+                    resource: search
+                    access: read
+
+          - role.user:
+              name: dana
+              memberOf:
+                - support
+
+          # Tokens issued to somebody outside the system. heldBy says who, and is the same fact for every reader.
+
+          - role.token:
+              name: tidewellFeeds
+              heldBy: tidewell::Tidewell
+              children:
+
+                - grant.api:
+                    api: quillhaven::parcels::api::ManifestFeed
+
+                - grant.api:
+                    api: quillhaven::parcels::api::ScanIntake
+
+                - grant.api:
+                    api: quillhaven::parcels::api::ShipmentEvents
+
+          - role.token:
+              name: ospreyOrders
+              heldBy: osprey::Osprey
+              children:
+
+                - grant.api:
+                    api: quillhaven::parcels::api::ShipmentApi
+
+                - grant.api:
+                    api: quillhaven::parcels::api::OrderBatchIntake
+
+          # ---- apps ----
+
+          - app.service:
+              name: api
+              runsAs: api
+              public: true
+              provides:
+                - quillhaven::parcels::api::ShipmentApi
+                - quillhaven::parcels::api::ShipmentEvents
+
+          - app.client:
+              name: tracker
+              shell: browser
+
+          - app.service:
+              name: labelWorker
+              runsAs: labelWorker
+
+          - app.service:
+              name: indexer
+              runsAs: indexer
+
+          - app.job:
+              name: manifestExport
+              runsAs: exporter
+              schedule: "0 2 * * *"
+              extracts: DailyManifestLine
+              provides:
+                - quillhaven::parcels::api::ManifestFeed
+
+          - app.job:
+              name: scanImport
+              runsAs: importer
+              schedule: "15 * * * *"
+              provides:
+                - quillhaven::parcels::api::ScanIntake
+
+          - app.job:
+              name: orderImport
+              runsAs: importer
+              schedule: "0 4 * * *"
+              provides:
+                - quillhaven::parcels::api::OrderBatchIntake
+
+    # ---- data: each source names the resource that holds it, and may only name its own kind ----
+
+    - object.entity:
+        name: Shipment
+        children:
+
+          - source.rdb:
+              resource: Parcels.db
+              schema: app
+              table: shipments
+
+          - field.uuid:
+              name: id
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.string:
+              name: recipientName
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              required: true
+              maxLength: 2
+
+          - field.double:
+              name: weightKg
+
+          - field.date:
+              name: shipDate
+
+          - identity.primary:
+              fields: id
+
+    - object.projection:
+        name: DailyManifestLine
+        children:
+
+          - source.rdb:
+              resource: Parcels.db
+              schema: reporting
+              kind: materializedView
+              materializedView: daily_manifest_line
+
+          - field.string:
+              name: trackingNumber
+
+          - field.string:
+              name: destinationCountry
+
+          - field.double:
+              name: weightKg
+
+          - field.date:
+              name: shipDate
+
+    - object.entity:
+        name: ScanEvent
+        children:
+
+          - source.document:
+              resource: Parcels.tracking
+              collection: scan_events
+
+          - field.uuid:
+              name: id
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.string:
+              name: facility
+
+          - field.timestamp:
+              name: scannedAt
+
+          - identity.primary:
+              fields: id
+
+    - object.projection:
+        name: ShipmentSearchHit
+        children:
+
+          - source.search:
+              resource: Parcels.search
+              index: shipments
+
+          - field.string:
+              name: trackingNumber
+
+          - field.string:
+              name: status

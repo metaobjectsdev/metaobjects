@@ -1,0 +1,259 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "system.software": {
+          "name": "Ledger",
+          "package": "quillhaven::ledger",
+          "@owner": "quillhaven::Quillhaven.Finance",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db",
+                "@residency": "confined",
+                "@schemas": [
+                  "books",
+                  "reporting"
+                ]
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "archive",
+                "@carries": [
+                  "quillhaven::ledger::api::SettlementFeed"
+                ],
+                "@residency": "confined"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "outbox",
+                "@deadLetter": true,
+                "@ordered": true
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "quillhaven::ledger::Ledger.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::ledger::Ledger.db",
+                      "@schema": "books"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@access": "publish",
+                      "@resource": "quillhaven::ledger::Ledger.outbox"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::ShipmentEvents"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "payments",
+                "children": [
+                  {
+                    "grant.queue": {
+                      "@access": "consume",
+                      "@resource": "quillhaven::ledger::Ledger.outbox"
+                    }
+                  },
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::ledger::Ledger.db",
+                      "@schema": "books"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "larkspur::pay::PaymentsApi",
+                      "@credential": "keys/LARKSPUR_API_KEY"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "settlements",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@maintain": true,
+                      "@resource": "quillhaven::ledger::Ledger.db",
+                      "@schema": "reporting"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.group": {
+                "name": "auditors",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "quillhaven::ledger::Ledger.db"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "read",
+                      "@resource": "quillhaven::ledger::Ledger.archive"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.token": {
+                "name": "ospreyFinance",
+                "@heldBy": "osprey::Osprey",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::ledger::api::SettlementFeed"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@provides": [
+                  "quillhaven::ledger::api::LedgerApi"
+                ],
+                "@runsAs": "quillhaven::ledger::Ledger.api"
+              }
+            },
+            {
+              "app.service": {
+                "name": "paymentsSync",
+                "@runsAs": "quillhaven::ledger::Ledger.payments"
+              }
+            },
+            {
+              "app.job": {
+                "name": "settlementExport",
+                "@extracts": "quillhaven::ledger::WeeklySettlement",
+                "@provides": [
+                  "quillhaven::ledger::api::SettlementFeed"
+                ],
+                "@runsAs": "quillhaven::ledger::Ledger.settlements",
+                "@schedule": "0 5 * * 1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LedgerEntry",
+          "package": "quillhaven::ledger",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "quillhaven::ledger::Ledger.db",
+                "@schema": "books",
+                "@table": "ledger_entries"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerReference",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            },
+            {
+              "field.date": {
+                "name": "settledOn"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "primary",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "WeeklySettlement",
+          "package": "quillhaven::ledger",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "materializedView",
+                "@materializedView": "weekly_settlement",
+                "@resource": "quillhaven::ledger::Ledger.db",
+                "@schema": "reporting"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerReference"
+              }
+            },
+            {
+              "field.date": {
+                "name": "settledOn"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "total"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

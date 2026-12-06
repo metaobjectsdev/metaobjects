@@ -1,0 +1,85 @@
+{
+  "publishes": [
+    {
+      "repo": "quillhaven-common",
+      "name": "quillhaven-common",
+      "files": [
+        "metaobjects/meta.org.yaml",
+        "metaobjects/meta.osprey.yaml",
+        "metaobjects/meta.tidewell.yaml"
+      ],
+      "include": [
+        "quillhaven::**",
+        "osprey::**",
+        "tidewell::**"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "repo": "larkspur-pay",
+      "name": "larkspur-pay",
+      "files": [
+        "metaobjects/meta.pay.yaml"
+      ],
+      "include": [
+        "larkspur::pay::**"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "repo": "corvid-wayfinder",
+      "name": "corvid-wayfinder",
+      "files": [
+        "metaobjects/meta.wayfinder.yaml"
+      ],
+      "include": [
+        "corvid::wayfinder::**"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "repo": "quillhaven-rates",
+      "name": "quillhaven-rates-api",
+      "files": [
+        "metaobjects/meta.rates.api.yaml"
+      ],
+      "include": [
+        "quillhaven::rates::api::**"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "repo": "quillhaven-parcels",
+      "name": "quillhaven-parcels-api",
+      "files": [
+        "metaobjects/meta.parcels.api.yaml"
+      ],
+      "include": [
+        "quillhaven::parcels::api::**"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "repo": "quillhaven-ledger",
+      "name": "quillhaven-ledger-api",
+      "files": [
+        "metaobjects/meta.ledger.api.yaml"
+      ],
+      "include": [
+        "quillhaven::ledger::api::**"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "repo": "quillhaven-common",
+      "name": "tidewell",
+      "files": [
+        "metaobjects/meta.tidewell.yaml"
+      ],
+      "include": [
+        "tidewell::**"
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

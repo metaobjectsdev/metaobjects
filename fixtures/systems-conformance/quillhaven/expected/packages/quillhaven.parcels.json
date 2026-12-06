@@ -1,0 +1,524 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.projection": {
+          "name": "DailyManifestLine",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "materializedView",
+                "@materializedView": "daily_manifest_line",
+                "@resource": "quillhaven::parcels::Parcels.db",
+                "@schema": "reporting"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry"
+              }
+            },
+            {
+              "field.double": {
+                "name": "weightKg"
+              }
+            },
+            {
+              "field.date": {
+                "name": "shipDate"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "package": "quillhaven::parcels",
+          "@owner": "quillhaven::Quillhaven.ParcelOps",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db",
+                "@residency": "confined",
+                "@schemas": [
+                  "app",
+                  "reporting"
+                ]
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "documents",
+                "@residency": "confined"
+              }
+            },
+            {
+              "resource.document": {
+                "name": "tracking",
+                "@residency": "confined"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search",
+                "@residency": "confined"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "labelJobs",
+                "@deadLetter": true
+              }
+            },
+            {
+              "resource.stream": {
+                "name": "events",
+                "@carries": [
+                  "quillhaven::parcels::api::ShipmentEvents"
+                ]
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops",
+                "@carries": [
+                  "quillhaven::parcels::api::ManifestFeed",
+                  "quillhaven::parcels::api::ScanIntake",
+                  "quillhaven::parcels::api::OrderBatchIntake"
+                ],
+                "@residency": "confined"
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "quillhaven::parcels::Parcels.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::parcels::Parcels.db",
+                      "@schema": "app"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@access": "readWrite",
+                      "@keyPrefix": "session:",
+                      "@resource": "quillhaven::parcels::Parcels.cache"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "read",
+                      "@prefix": "labels/",
+                      "@resource": "quillhaven::parcels::Parcels.documents"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@access": "read",
+                      "@index": "shipments",
+                      "@resource": "quillhaven::parcels::Parcels.search"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@access": "publish",
+                      "@resource": "quillhaven::parcels::Parcels.labelJobs"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::rates::api::RateApi"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::ledger::api::LedgerApi",
+                      "@operations": [
+                        "recordCharge"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "labelWorker",
+                "children": [
+                  {
+                    "grant.queue": {
+                      "@access": "consume",
+                      "@resource": "quillhaven::parcels::Parcels.labelJobs"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "write",
+                      "@prefix": "labels/",
+                      "@resource": "quillhaven::parcels::Parcels.documents"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "corvid::wayfinder::RouteApi"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "indexer",
+                "children": [
+                  {
+                    "grant.stream": {
+                      "@access": "consume",
+                      "@resource": "quillhaven::parcels::Parcels.events"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@access": "write",
+                      "@index": "shipments",
+                      "@resource": "quillhaven::parcels::Parcels.search"
+                    }
+                  },
+                  {
+                    "grant.document": {
+                      "@access": "readWrite",
+                      "@collection": "scan_events",
+                      "@resource": "quillhaven::parcels::Parcels.tracking"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "exporter",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@maintain": true,
+                      "@resource": "quillhaven::parcels::Parcels.db",
+                      "@schema": "reporting"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "tidewell::CustomsFilingIntake",
+                      "@credential": "keys/TIDEWELL_SFTP"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "importer",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::parcels::Parcels.db",
+                      "@schema": "app"
+                    }
+                  },
+                  {
+                    "grant.document": {
+                      "@access": "readWrite",
+                      "@collection": "scan_events",
+                      "@resource": "quillhaven::parcels::Parcels.tracking"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.group": {
+                "name": "support",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "quillhaven::parcels::Parcels.db",
+                      "@schema": "app"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@access": "read",
+                      "@resource": "quillhaven::parcels::Parcels.search"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.user": {
+                "name": "dana",
+                "@memberOf": [
+                  "quillhaven::parcels::Parcels.support"
+                ]
+              }
+            },
+            {
+              "role.token": {
+                "name": "tidewellFeeds",
+                "@heldBy": "tidewell::Tidewell",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::ManifestFeed"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::ScanIntake"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::ShipmentEvents"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.token": {
+                "name": "ospreyOrders",
+                "@heldBy": "osprey::Osprey",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::ShipmentApi"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::OrderBatchIntake"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@provides": [
+                  "quillhaven::parcels::api::ShipmentApi",
+                  "quillhaven::parcels::api::ShipmentEvents"
+                ],
+                "@public": true,
+                "@runsAs": "quillhaven::parcels::Parcels.api"
+              }
+            },
+            {
+              "app.client": {
+                "name": "tracker",
+                "@shell": "browser"
+              }
+            },
+            {
+              "app.service": {
+                "name": "labelWorker",
+                "@runsAs": "quillhaven::parcels::Parcels.labelWorker"
+              }
+            },
+            {
+              "app.service": {
+                "name": "indexer",
+                "@runsAs": "quillhaven::parcels::Parcels.indexer"
+              }
+            },
+            {
+              "app.job": {
+                "name": "manifestExport",
+                "@extracts": "quillhaven::parcels::DailyManifestLine",
+                "@provides": [
+                  "quillhaven::parcels::api::ManifestFeed"
+                ],
+                "@runsAs": "quillhaven::parcels::Parcels.exporter",
+                "@schedule": "0 2 * * *"
+              }
+            },
+            {
+              "app.job": {
+                "name": "scanImport",
+                "@provides": [
+                  "quillhaven::parcels::api::ScanIntake"
+                ],
+                "@runsAs": "quillhaven::parcels::Parcels.importer",
+                "@schedule": "15 * * * *"
+              }
+            },
+            {
+              "app.job": {
+                "name": "orderImport",
+                "@provides": [
+                  "quillhaven::parcels::api::OrderBatchIntake"
+                ],
+                "@runsAs": "quillhaven::parcels::Parcels.importer",
+                "@schedule": "0 4 * * *"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "ScanEvent",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "source.document": {
+                "@collection": "scan_events",
+                "@resource": "quillhaven::parcels::Parcels.tracking"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "facility"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "scannedAt"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "primary",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "quillhaven::parcels::Parcels.db",
+                "@schema": "app",
+                "@table": "shipments"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "recipientName",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2,
+                "@required": true
+              }
+            },
+            {
+              "field.double": {
+                "name": "weightKg"
+              }
+            },
+            {
+              "field.date": {
+                "name": "shipDate"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "primary",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "ShipmentSearchHit",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "source.search": {
+                "@index": "shipments",
+                "@resource": "quillhaven::parcels::Parcels.search"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.string": {
+                "name": "status"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

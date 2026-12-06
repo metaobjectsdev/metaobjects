@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "sources": [],
+  "dependencies": [
+    {
+      "name": "quillhaven-common",
+      "path": "../quillhaven-common/shared"
+    },
+    {
+      "name": "quillhaven-rates-api",
+      "path": "../quillhaven-rates/shared"
+    },
+    {
+      "name": "quillhaven-ledger-api",
+      "path": "../quillhaven-ledger/shared"
+    },
+    {
+      "name": "corvid-wayfinder",
+      "path": "../corvid-wayfinder/shared"
+    }
+  ]
+}

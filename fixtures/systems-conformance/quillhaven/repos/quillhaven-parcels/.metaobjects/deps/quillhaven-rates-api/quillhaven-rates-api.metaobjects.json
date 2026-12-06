@@ -1,0 +1,74 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "api.operational": {
+          "name": "RateApi",
+          "package": "quillhaven::rates::api",
+          "children": [
+            {
+              "operation.query": {
+                "name": "quote",
+                "@inputRef": "quillhaven::rates::api::RateQuery",
+                "@outputRef": "quillhaven::rates::api::RateQuote",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/quotes"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RateQuery",
+          "package": "quillhaven::rates::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "originCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.double": {
+                "name": "weightKg",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RateQuote",
+          "package": "quillhaven::rates::api",
+          "children": [
+            {
+              "field.currency": {
+                "name": "price",
+                "@required": true
+              }
+            },
+            {
+              "field.int": {
+                "name": "transitDays"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

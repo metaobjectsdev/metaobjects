@@ -1,0 +1,303 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "organization.company": {
+          "name": "Osprey",
+          "package": "osprey"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Quillhaven",
+          "package": "quillhaven",
+          "children": [
+            {
+              "organization.unit": {
+                "name": "ParcelOps"
+              }
+            },
+            {
+              "organization.unit": {
+                "name": "Finance"
+              }
+            },
+            {
+              "organization.unit": {
+                "name": "Platform"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "RateCard",
+          "package": "quillhaven::rates",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "quillhaven::rates::Rates.db",
+                "@table": "rate_cards"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "originCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "pricePerKg",
+                "@required": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "primary",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Rates",
+          "package": "quillhaven::rates",
+          "@owner": "quillhaven::Quillhaven.Platform",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "quillhaven::rates::Rates.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::rates::Rates.db"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::rates::Rates.cache"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.token": {
+                "name": "ci",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "quillhaven::rates::Rates.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@provides": [
+                  "quillhaven::rates::api::RateApi"
+                ],
+                "@runsAs": "quillhaven::rates::Rates.api"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "RateApi",
+          "package": "quillhaven::rates::api",
+          "children": [
+            {
+              "operation.query": {
+                "name": "quote",
+                "@inputRef": "quillhaven::rates::api::RateQuery",
+                "@outputRef": "quillhaven::rates::api::RateQuote",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/quotes"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RateQuery",
+          "package": "quillhaven::rates::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "originCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.double": {
+                "name": "weightKg",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RateQuote",
+          "package": "quillhaven::rates::api",
+          "children": [
+            {
+              "field.currency": {
+                "name": "price",
+                "@required": true
+              }
+            },
+            {
+              "field.int": {
+                "name": "transitDays"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Brokerage",
+          "package": "tidewell",
+          "@owner": "tidewell::Tidewell",
+          "children": [
+            {
+              "app.service": {
+                "name": "intake",
+                "@provides": [
+                  "tidewell::CustomsFilingIntake"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "CustomsFiling",
+          "package": "tidewell",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "commodityCode",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "declaredValue"
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "CustomsFilingIntake",
+          "package": "tidewell",
+          "children": [
+            {
+              "operation.import": {
+                "name": "filings",
+                "@frequency": "daily",
+                "@inputRef": "tidewell::CustomsFiling",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "rename",
+                      "@encryption": "pgp",
+                      "@fileName": "filings-{date}.csv",
+                      "@format": "csv",
+                      "@path": "inbound/quillhaven/",
+                      "@transport": "sftp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Tidewell",
+          "package": "tidewell"
+        }
+      }
+    ]
+  }
+}

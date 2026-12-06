@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **49 shared conformance corpora** under
+The MetaObjects standard ships **50 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -53,6 +53,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ (`scope_conformance.rs`) |
 | [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | ✓ (resolution arm, all 36, ledger included, through the ledger's scan: no requirement gate yet, RS-V2; check arm, all 11, as `verify --deps`) |
 | [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | ✓ (all 15; `shared_model_conformance.rs`) |
+| [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 22 cases (1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | planned (F1-java) | inherits via Java | planned (F1-cs) | planned (F1-py) | planned (F1-rs) |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) (the static agent files each port's `agent-docs` writes; every port runs all 6 stacks, not only its own) | 6 | ✓ (reference) | ✓ (`metaobjects:agent-docs`) | inherits via Java (the same Maven goal) | ✓ (`dotnet meta agent-docs`) | ✓ | ✓ (`cargo meta agent-docs`) |
 | [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/list-query-conformance/`](../fixtures/list-query-conformance/) (how a list route reads its query string: filter tree, search, sort, page, or the named 400) | 95 cases | ✓ (reference; the source of the expected answers) | planned (R-JV) | planned (R-KT) | ✓ (`ListQueryConformanceTests`) | planned (R-PY) | ✓ (`list_query_conformance.rs`, the parser `meta_http` ships) |
@@ -103,6 +104,7 @@ the contracts and the conformance corpora this repository runs against every por
   `validation-conformance/`, `provider-composition-conformance/`,
   `source-resolution-conformance/`, `scope-conformance/`, `dependency-conformance/`,
   `shared-model-conformance/` (the artifact and manifest bytes a consumer verifies),
+  `systems-conformance/` (the systems half of one estate, read the same from every repository),
   `object-model-conformance/`, `render-conformance/`, `template-codegen-conformance/` (the
   Mustache engine), `template-output-render-conformance/`, `output-prompt-conformance/`,
   `extract-conformance/`, `verify-conformance/`, `verify-strict-conformance/`,
@@ -753,6 +755,27 @@ only `KotlinSharedModelGeneratorTest`. **C# runs all 15**, in `SharedModelConfor
 > being excused. The fixtures were committed while three ports were still red, and the red was
 > recorded here rather than in a ledger, because ledgering a fixture the design intends to pass
 > is how a port quietly stays behind.
+
+### `fixtures/systems-conformance/` (6 repositories, 7 publishes, 22 cases, 1 a known gap)
+
+→ [features/metadata-dependencies.md](features/metadata-dependencies.md) and
+[ADR-0070](../spec/decisions/ADR-0070-systems-estates-and-apis.md). One fictional carrier, Quillhaven,
+and the companies around it: six repositories of systems and contracts under `quillhaven/repos/`,
+each with its own `.metaobjects/config.json`, committed dependency snapshots and lock. A port runs
+four arms. **Publish**: each `publish.json` entry, built by the port's shared-model engine from its
+own repository alone, is byte-identical to the snapshot every consumer committed, and to the lock
+entry that pins it; the three contract packages (`…::api`) publish from their own file with nothing
+beside them. **Reader**: each repository loads from its own root with only its own dependencies, to
+`expected/<repo>.canonical.json`. **Packages**: each package, cut from every root that loads it,
+is `expected/packages/<package>.json`, byte for byte. **Cases**: `cases.json` applies one change to
+one repository and names the code the load raises, or the canonical form it still produces (the
+stub of a company that publishes nothing gives way to that company's own package with no reference
+changed). A case marked `knownGap` is one the design asks for and main does not do yet; a runner skips it and reports why. The estate half (locations, environments, deployments) is in the delivery pack, TypeScript
+only (ADR-0069); whole-model `verify` rules join the cases with the rule hook. Format:
+[the corpus README](../fixtures/systems-conformance/README.md).
+
+**TypeScript runs all of it**, in `cli/test/systems-conformance.test.ts`; the other ports' runners
+are planned.
 
 ### `fixtures/naming-conformance/` (8 cases + 23 collection segments)
 
