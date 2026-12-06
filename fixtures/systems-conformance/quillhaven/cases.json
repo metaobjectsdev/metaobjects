@@ -388,6 +388,24 @@
       "expectError": "ERR_BAD_ATTR_VALUE"
     },
     {
+      "name": "the-stub-refuses-a-publisher-beside-it",
+      "about": "Tidewell starts publishing its package while the stub is still in quillhaven-common. The design expects the load to refuse the stub's nodes in a package a dependency owns.",
+      "repo": "quillhaven-common",
+      "stage": "load",
+      "knownGap": "Main merges a local node with a dependency node of the same name, so ERR_DEPENDENCY_PACKAGE_NOT_OWNED covers only new nodes; this load instead fails with ERR_MERGE_CONFLICT, and only because the stub spells owner: Tidewell where the published form has tidewell::Tidewell. Skipped until the ownership rule is decided.",
+      "changes": [
+        {
+          "op": "addDependency",
+          "dependency": {
+            "name": "tidewell",
+            "path": "../tidewell/shared"
+          },
+          "artifact": "artifacts/tidewell.metaobjects.json"
+        }
+      ],
+      "expectError": "ERR_DEPENDENCY_PACKAGE_NOT_OWNED"
+    },
+    {
       "name": "the-stub-gives-way",
       "about": "Tidewell starts publishing its own package and Quillhaven deletes the stub. The model is byte-identical: no reference anywhere changed. The one case with two edits, because the change happens in two places.",
       "repo": "quillhaven-common",

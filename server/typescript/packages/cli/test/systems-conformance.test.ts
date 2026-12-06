@@ -76,6 +76,8 @@ interface Case {
   readonly changes: readonly Change[];
   readonly expectError?: string;
   readonly expectCanonical?: string;
+  /** A case the design asks for that main does not do yet: skipped, with the reason. */
+  readonly knownGap?: string;
 }
 
 const STAGE_LOAD = "load";
@@ -327,6 +329,10 @@ describe("systems conformance (Quillhaven)", () => {
   });
 
   for (const c of cases) {
+    if (c.knownGap !== undefined) {
+      test.skip(`case: ${c.name} (known gap: ${c.knownGap})`, () => {});
+      continue;
+    }
     test(`case: ${c.name}`, async () => {
       expect(c.stage).toBe(STAGE_LOAD);
       const copy = mkdtempSync(join(scratch, "case-"));

@@ -80,7 +80,9 @@ as a project does between syncs. The dependency corpus's check arm is not run he
   "stage": "load",                // which tool must raise it: "load" is every port's loader
   "changes": [ … ],               // usually one; see below
   "expectError": "ERR_*",         // or
-  "expectCanonical": "expected/<repo>.canonical.json"
+  "expectCanonical": "expected/<repo>.canonical.json",
+  "knownGap": "…"                 // OPTIONAL: the design asks for this and main does not do it yet;
+                                  // a runner skips the case and reports the reason
 } ] }
 ```
 
