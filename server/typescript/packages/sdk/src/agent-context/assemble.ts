@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pinDocsRefs } from "@metaobjectsdev/metadata";
-import { JOINED_CAPABILITIES_FILE, joinNames, portDisplayNames, readJoinedCapabilities } from "./capabilities.js";
+import { JOINED_CAPABILITIES_FILE, joinNames, portDisplayNames, readJoinedCapabilities, withoutBlockMarkers } from "./capabilities.js";
 import {
   SKILL_NAMES, SERVER_LANGS, CLIENT_FRAMEWORKS, DEFAULT_SKILLS_DIR, normalizeSkillsDir,
   type AssembledFile, type Stack,
@@ -221,5 +221,5 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
 
   // Stable order: by path.
   out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return out.map((f) => ({ ...f, contents: pinDocsRefs(f.contents, docsRef) }));
+  return out.map((f) => ({ ...f, contents: pinDocsRefs(withoutBlockMarkers(f.contents), docsRef) }));
 }

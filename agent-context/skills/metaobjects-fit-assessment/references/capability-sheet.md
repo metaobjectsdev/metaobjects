@@ -153,8 +153,8 @@ emit per-transport code from the shapes.
   is not shipped.
 - **Business rules** (ADR-0066, experimental vocabulary): a lifecycle is a `transition.action`
   on a status enum, a named action an `operation.command`, a named read an `operation.query`,
-  and each carries a permission point. The vocabulary loads and `verify` checks it in all five
-  ports. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
+  and each carries a permission point. The vocabulary loads and `verify` checks it in every
+  port. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
   Fastify or `service-routes-hono` transport; `meta init --with-services` wires them) generates
   each package's lifecycles, commands, queries and permission points: a command per transition
   that no declared command claims, a shell per declared command and query whose body you write, and at run time the
@@ -195,7 +195,7 @@ means that port does not generate or run it, and the project writes it):
 | Record-admin screens through a UI component map | yes | — | — | — | — | — |
 | Physical-name constants | yes | yes | yes | yes | yes | — |
 | Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | — |
-| Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | — |
+| Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | yes |
 | The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | — | — | — | yes |
 | ORM tables and data-access wiring | yes | yes | yes | yes | — | yes |
 | Publishing a model for other repositories | yes | yes | yes | yes | yes | yes |

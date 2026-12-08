@@ -151,7 +151,7 @@ version across these packages is an intra-port skew finding.
 What C# does not generate or run, from the shared capability list. None of it is an
 adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it).
+- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.

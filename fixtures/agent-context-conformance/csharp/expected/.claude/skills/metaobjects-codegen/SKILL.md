@@ -240,7 +240,6 @@ dependency owns unless `scope.include` names that package
 
 ## Commands per port
 
-<!-- shared:start codegen-commands — generated from agent-context/servers/<port>.meta.json; edit that, not this block -->
 | Port | Generate | Own a generator | List generators and owned copies | Format metadata |
 |---|---|---|---|---|
 | TypeScript | `npx meta gen` | `npx meta eject <name>` | `npx meta eject --list` | `npx meta fmt` |
@@ -248,7 +247,6 @@ dependency owns unless `scope.include` names that package
 | Java / Kotlin | `mvn metaobjects:generate` | `mvn metaobjects:eject -Dnames=<name>` | `mvn metaobjects:eject -Dlist` | `mvn metaobjects:fmt` |
 | Python | `metaobjects gen` | `metaobjects eject <name>` | `metaobjects gen --list` | `metaobjects fmt` |
 | Rust | `cargo meta gen` | `cargo meta eject <name>` | `cargo meta gen --list` | — |
-<!-- shared:end codegen-commands -->
 
 ## You don't have to generate everything
 

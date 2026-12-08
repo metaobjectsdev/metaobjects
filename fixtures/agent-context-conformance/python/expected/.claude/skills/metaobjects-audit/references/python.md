@@ -149,11 +149,10 @@ another) matters.
 
 ## Calibration gaps (do NOT flag these)
 
-<!-- shared:start port-gaps-python — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
 What Python does not generate or run, from the shared capability list. None of it is an
 adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it).
+- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Stored procedures and table functions** (generated in TypeScript, C# and Kotlin). A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
@@ -166,14 +165,13 @@ adopter defect: do NOT flag its absence.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
 - **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (generated in TypeScript).
-- **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (available in TypeScript, C# and Rust). Pending in that port until its 1.3.0 REST-standard work lands; do NOT flag its absence.
+- **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (available in TypeScript, C# and Rust). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 - **ORM tables and data-access wiring** (generated in TypeScript, C#, Java, Kotlin and Rust). Python generates no ORM layer: the `routes` generator emits an `APIRouter` and a repository `Protocol`, and the consumer writes the repository implementation and mounts the router. Those are intentional seams, not defects.
 - **OpenAPI 3.1 and JSON Schema contract documents** (generated in TypeScript). A project on any port runs them through the Node `meta` CLI.
 - **Hand-edit-preserving regeneration by three-way merge** (available in TypeScript). Every port decides whether `gen` may overwrite a file by the committed hash manifest; only TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned generator.
 - **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.
 - **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
 - **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
-<!-- shared:end port-gaps-python -->
 
 Also specific to this port:
 

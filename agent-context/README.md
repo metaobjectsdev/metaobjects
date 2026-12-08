@@ -34,7 +34,8 @@ A page takes a shared fact as a generated block between `<!-- shared:start <name
 `<!-- shared:end <name> -->`. Edit the source and run
 `bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts`; its `--check` (the
 `skills share one source` gate) fails on a stale block, and on hand-written text that names a
-capability with a port status the shared list does not confirm.
+capability with a port status the shared list does not confirm. The assembler drops the marker
+lines from installed skills and keeps the block text.
 
 The **scaffolded** set is exactly the six skills in the SDK's `SKILL_NAMES`
 (`src/agent-context/types.ts`) — the assembler emits only those. `skills/`

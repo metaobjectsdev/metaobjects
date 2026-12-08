@@ -209,15 +209,13 @@ via `metamodelVersion` (see the Phase 0 cross-language consistency item).
 
 ## Calibration gaps (do NOT flag these)
 
-<!-- shared:start port-gaps-typescript — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
 What TypeScript does not generate or run, from the shared capability list. None of it is an
 adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it).
+- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
-<!-- shared:end port-gaps-typescript -->
 
 Also specific to this port:
 

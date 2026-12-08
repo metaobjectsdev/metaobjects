@@ -237,6 +237,7 @@ rows:
     hunt: |-
       **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
       non-functional removed stubs. **Do NOT audit for them and never recommend them.**
+    whenMissing: Removed stubs; never recommend them.
 
   # ── Source ────────────────────────────────────────────────────────────────
   - id: source-rdb
@@ -900,7 +901,7 @@ rows:
     capability: Generated REST routes with the filter, sort and paging grammar
     section: crosscutting
     types: [object.entity, object.projection]
-    generators: [routes, routes-hono, filter-allowlist, spring-config]
+    generators: [routes, routes-hono, service-routes, service-routes-hono, filter-allowlist, spring-config]
     aliases: [filter grammar]
     hunt: |-
       **Filter + sort + pagination REST layer** — hunt hand-written query parsing, `LIMIT`/
@@ -923,7 +924,8 @@ rows:
       `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
       hand-written search and OR-filter handling beside a generated list route.
     whenMissing: >-
-      Pending in that port until its 1.3.0 REST-standard work lands; do NOT flag its absence.
+      Not generated in that port yet; hand-written search or OR-filter handling beside its
+      generated list route is expected there. Do NOT flag its absence.
   - id: orm-wiring
     capability: ORM tables and data-access wiring
     generators: [queries, db-context, repository, exposed-table, relations]

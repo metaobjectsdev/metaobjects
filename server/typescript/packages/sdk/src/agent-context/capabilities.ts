@@ -72,8 +72,6 @@ export interface JoinedRow {
   kind: RowKind;
   /** The ports that have it, in manifest port order. */
   ports: string[];
-  /** For a generator row: per port, the row's generators that port ships. */
-  generatorsByPort?: Record<string, string[]>;
   types: string[];
   generators: string[];
   whenMissing?: string;
@@ -199,17 +197,12 @@ export function joinCapabilities(
     const types = row.types ?? [];
     let kind: RowKind;
     let ports: string[];
-    let generatorsByPort: Record<string, string[]> | undefined;
     if (row.ports !== undefined) {
       kind = "behaviour";
       ports = order.filter((p) => row.ports!.includes(p));
     } else if (gens.length > 0) {
       kind = "generator";
-      generatorsByPort = {};
-      for (const p of order) {
-        generatorsByPort[p] = gens.filter((g) => manifest.generators[g]?.ports.includes(p));
-      }
-      ports = order.filter((p) => generatorsByPort![p]!.length > 0);
+      ports = order.filter((p) => gens.some((g) => manifest.generators[g]?.ports.includes(p)));
     } else {
       kind = "vocabulary";
       ports = order.filter((p) =>
@@ -225,7 +218,6 @@ export function joinCapabilities(
       capability: row.capability,
       kind,
       ports,
-      ...(generatorsByPort ? { generatorsByPort } : {}),
       types,
       generators: gens,
       ...(row.whenMissing ? { whenMissing: row.whenMissing.trim() } : {}),
@@ -298,6 +290,11 @@ const BLOCK_RE = /<!-- shared:start ([\w-]+)[^\n]*-->\n([\s\S]*?)<!-- shared:end
 /** The names of the generated blocks a file carries, in order. */
 export function blockNames(text: string): string[] {
   return [...text.matchAll(BLOCK_RE)].map((m) => m[1]!);
+}
+
+/** Text with the block marker lines removed and each block's body kept (what an adopter installs). */
+export function withoutBlockMarkers(text: string): string {
+  return text.split("\n").filter((l) => !/^<!-- shared:(?:start|end) [^\n]*-->$/.test(l.trim())).join("\n");
 }
 
 /** Text with every generated block's body removed (what the claim lint reads). */

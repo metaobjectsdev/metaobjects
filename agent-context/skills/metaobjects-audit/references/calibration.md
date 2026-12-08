@@ -18,7 +18,7 @@ parser for a responding `template.prompt`).
 <!-- shared:start port-gaps — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
 | Capability | In | Not in | When it is missing |
 |---|---|---|---|
-| The cut field stubs | none | TypeScript, C#, Java, Kotlin, Python, Rust |  |
+| The cut field stubs | none | TypeScript, C#, Java, Kotlin, Python, Rust | Removed stubs; never recommend them. |
 | Stored procedures and table functions | TypeScript, C#, Kotlin | Java, Python, Rust | A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`. |
 | Document-store and search-index sources | none | TypeScript, C#, Java, Kotlin, Python, Rust | No generator writes from these sources yet; a hand-written adapter is expected. |
 | Function-call derived fields | TypeScript, C#, Python | Java, Kotlin, Rust | The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected. |
@@ -40,8 +40,7 @@ parser for a responding `template.prompt`).
 | Record-admin screens through a UI component map | TypeScript | C#, Java, Kotlin, Python, Rust |  |
 | Physical-name constants | TypeScript, C#, Java, Kotlin, Python | Rust | Without the generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle. |
 | Generated constants for every metadata-derived value | TypeScript, C#, Java, Kotlin, Python | Rust |  |
-| Generated REST routes with the filter, sort and paging grammar | TypeScript, C#, Java, Kotlin, Python | Rust | A port with no routes generator serves no REST surface of its own; hand-written routes there are expected. |
-| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | TypeScript, C#, Rust | Java, Kotlin, Python | Pending in that port until its 1.3.0 REST-standard work lands; do NOT flag its absence. |
+| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | TypeScript, C#, Rust | Java, Kotlin, Python | Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence. |
 | ORM tables and data-access wiring | TypeScript, C#, Java, Kotlin, Rust | Python | Python generates no ORM layer: the `routes` generator emits an `APIRouter` and a repository `Protocol`, and the consumer writes the repository implementation and mounts the router. Those are intentional seams, not defects. |
 | OpenAPI 3.1 and JSON Schema contract documents | TypeScript | C#, Java, Kotlin, Python, Rust | A project on any port runs them through the Node `meta` CLI. |
 | A metadata-driven runtime data-access tier (ObjectManager) | TypeScript, Java, Kotlin, Python | C#, Rust | C#'s runtime is EF Core over the generated `AppDbContext`; hand services over it are expected. Rust reads and writes through its generated store crates. |

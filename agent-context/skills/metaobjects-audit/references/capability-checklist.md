@@ -93,7 +93,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   `"@db.indexed": true`.
 - **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
   non-functional removed stubs. **Do NOT audit for them and never recommend them.**
-  - **CALIBRATION — no port generates it.**
+  - **CALIBRATION — no port generates it.** Removed stubs; never recommend them.
 
 ## Source — `source.*`
 
@@ -427,9 +427,8 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   already provides: the `?filter[field][op]` grammar, the generated allowlist and the
   `invalid-field` / `invalid-op` / `in`-over-cap 400s (api-contract corpus, both lanes).
   **Flag hand-rolled filter parsing** in a port that generates routes.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** A port with no routes generator serves no REST surface of its own; hand-written routes there are expected.
 - **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
   hand-written search and OR-filter handling beside a generated list route.
-  - **CALIBRATION — available in TypeScript, C# and Rust; not in Java, Kotlin and Python.** Pending in that port until its 1.3.0 REST-standard work lands; do NOT flag its absence.
+  - **CALIBRATION — available in TypeScript, C# and Rust; not in Java, Kotlin and Python.** Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 <!-- shared:end capability-checklist -->

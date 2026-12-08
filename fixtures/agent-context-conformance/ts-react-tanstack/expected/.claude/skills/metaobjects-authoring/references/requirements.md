@@ -22,7 +22,6 @@ describe. Read the existing requirement nodes before designing anything.
 - `status: planned` locks in work you have not started
 - A requirement's name and package end up in generated test names
 
-<!-- shared:start requirements-rules — generated from agent-context/shared/requirements-rules.md; edit that, not this block -->
 ## Requirement rules (shared)
 
 Facts about `requirement.functional` / `requirement.architectural`, stated once. Match
@@ -139,7 +138,6 @@ A project with writable entities and no `requirement.*` node of its own gets one
 ### Which ports
 
 The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port.
-<!-- shared:end requirements-rules -->
 
 **1. A requirement is PRESCRIPTIVE — it states what should be true, never what happened.**
 `status` is `planned | live | partial | retired`, and every one of them states something

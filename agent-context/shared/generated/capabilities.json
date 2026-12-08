@@ -21,27 +21,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "entity"
-        ],
-        "csharp": [
-          "entity"
-        ],
-        "java": [
-          "entity",
-          "dto"
-        ],
-        "kotlin": [
-          "entity"
-        ],
-        "python": [
-          "entity"
-        ],
-        "rust": [
-          "entity"
-        ]
-      },
       "types": [
         "object.entity"
       ],
@@ -63,27 +42,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "entity"
-        ],
-        "csharp": [
-          "entity"
-        ],
-        "java": [
-          "entity",
-          "value-object"
-        ],
-        "kotlin": [
-          "entity"
-        ],
-        "python": [
-          "entity"
-        ],
-        "rust": [
-          "entity"
-        ]
-      },
       "types": [
         "object.value"
       ],
@@ -105,26 +63,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "entity"
-        ],
-        "csharp": [
-          "entity"
-        ],
-        "java": [
-          "entity"
-        ],
-        "kotlin": [
-          "entity"
-        ],
-        "python": [
-          "entity"
-        ],
-        "rust": [
-          "entity"
-        ]
-      },
       "types": [
         "object.projection"
       ],
@@ -399,6 +337,7 @@
       "ports": [],
       "types": [],
       "generators": [],
+      "whenMissing": "Removed stubs; never recommend them.",
       "notAGap": false
     },
     {
@@ -447,20 +386,6 @@
         "csharp",
         "kotlin"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "callable"
-        ],
-        "csharp": [
-          "callable"
-        ],
-        "java": [],
-        "kotlin": [
-          "stored-proc"
-        ],
-        "python": [],
-        "rust": []
-      },
       "types": [
         "source.rdb"
       ],
@@ -692,16 +617,6 @@
       "ports": [
         "csharp"
       ],
-      "generatorsByPort": {
-        "typescript": [],
-        "csharp": [
-          "expression-indexes"
-        ],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [
         "index.lookup",
         "identity.secondary"
@@ -853,16 +768,6 @@
       "ports": [
         "kotlin"
       ],
-      "generatorsByPort": {
-        "typescript": [],
-        "csharp": [],
-        "java": [],
-        "kotlin": [
-          "validator"
-        ],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "validator"
@@ -921,17 +826,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "grid",
-          "grid-hook"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [
         "layout.dataGrid",
         "layout.base"
@@ -955,38 +849,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "render-helper",
-          "output-parser",
-          "output-prompt"
-        ],
-        "csharp": [
-          "render-helper",
-          "output-parser",
-          "output-prompt"
-        ],
-        "java": [
-          "render-helper",
-          "output-parser",
-          "output-prompt"
-        ],
-        "kotlin": [
-          "render-helper",
-          "output-parser",
-          "output-prompt"
-        ],
-        "python": [
-          "render-helper",
-          "output-parser",
-          "output-prompt"
-        ],
-        "rust": [
-          "render-helper",
-          "output-parser",
-          "output-prompt"
-        ]
-      },
       "types": [
         "template.prompt"
       ],
@@ -1008,24 +870,6 @@
         "kotlin",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "extractor"
-        ],
-        "csharp": [
-          "extractor"
-        ],
-        "java": [
-          "extractor"
-        ],
-        "kotlin": [
-          "extractor"
-        ],
-        "python": [
-          "extractor"
-        ],
-        "rust": []
-      },
       "types": [
         "template.prompt"
       ],
@@ -1046,26 +890,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "render-helper"
-        ],
-        "csharp": [
-          "render-helper"
-        ],
-        "java": [
-          "render-helper"
-        ],
-        "kotlin": [
-          "render-helper"
-        ],
-        "python": [
-          "render-helper"
-        ],
-        "rust": [
-          "render-helper"
-        ]
-      },
       "types": [
         "template.output"
       ],
@@ -1103,22 +927,6 @@
         "java",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "template"
-        ],
-        "csharp": [
-          "template"
-        ],
-        "java": [
-          "template"
-        ],
-        "kotlin": [],
-        "python": [
-          "template"
-        ],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "template"
@@ -1132,16 +940,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "prompt-render"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [
         "template.prompt"
       ],
@@ -1176,20 +974,6 @@
         "java",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "trace-helper"
-        ],
-        "csharp": [],
-        "java": [
-          "trace-helper"
-        ],
-        "kotlin": [],
-        "python": [
-          "trace-helper"
-        ],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "trace-helper"
@@ -1284,21 +1068,6 @@
         "typescript",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "service",
-          "service-routes",
-          "service-routes-hono"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": [
-          "service",
-          "service-routes"
-        ]
-      },
       "types": [
         "transition.action",
         "transition.base",
@@ -1327,23 +1096,6 @@
         "csharp",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "rules-names",
-          "contract-types"
-        ],
-        "csharp": [
-          "rules-names",
-          "contract-types"
-        ],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": [
-          "rules-names",
-          "contract-types"
-        ]
-      },
       "types": [
         "transition.action",
         "operation.command",
@@ -1385,31 +1137,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "entity",
-          "routes"
-        ],
-        "csharp": [
-          "entity",
-          "routes"
-        ],
-        "java": [
-          "entity",
-          "routes"
-        ],
-        "kotlin": [
-          "entity",
-          "routes"
-        ],
-        "python": [
-          "entity",
-          "routes"
-        ],
-        "rust": [
-          "entity"
-        ]
-      },
       "types": [
         "object.report",
         "dimension.attribute",
@@ -1436,24 +1163,6 @@
         "kotlin",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "report-export"
-        ],
-        "csharp": [
-          "report-export"
-        ],
-        "java": [
-          "report-export"
-        ],
-        "kotlin": [
-          "report-export"
-        ],
-        "python": [
-          "report-export"
-        ],
-        "rust": []
-      },
       "types": [
         "object.report"
       ],
@@ -1469,16 +1178,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "cube-model"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [
         "object.report",
         "dimension.attribute",
@@ -1557,26 +1256,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "requirements"
-        ],
-        "csharp": [
-          "requirements"
-        ],
-        "java": [
-          "requirements"
-        ],
-        "kotlin": [
-          "requirements"
-        ],
-        "python": [
-          "requirements"
-        ],
-        "rust": [
-          "requirements"
-        ]
-      },
       "types": [
         "requirement.functional"
       ],
@@ -1615,24 +1294,6 @@
         "kotlin",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "requirement-tests"
-        ],
-        "csharp": [
-          "requirement-tests"
-        ],
-        "java": [
-          "requirement-tests"
-        ],
-        "kotlin": [
-          "requirement-tests"
-        ],
-        "python": [
-          "requirement-tests"
-        ],
-        "rust": []
-      },
       "types": [
         "requirement.functional"
       ],
@@ -1714,37 +1375,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "api-docs",
-          "agent-docs",
-          "docs-site"
-        ],
-        "csharp": [
-          "api-docs",
-          "agent-docs",
-          "docs-site"
-        ],
-        "java": [
-          "api-docs",
-          "agent-docs",
-          "docs-site"
-        ],
-        "kotlin": [
-          "api-docs",
-          "agent-docs",
-          "docs-site"
-        ],
-        "python": [
-          "api-docs",
-          "agent-docs",
-          "docs-site"
-        ],
-        "rust": [
-          "agent-docs",
-          "docs-site"
-        ]
-      },
       "types": [
         "metadata.root"
       ],
@@ -1767,44 +1397,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "requirements",
-          "agent-docs",
-          "metamodel-docs",
-          "docs-site"
-        ],
-        "csharp": [
-          "requirements",
-          "agent-docs",
-          "metamodel-docs",
-          "docs-site"
-        ],
-        "java": [
-          "requirements",
-          "agent-docs",
-          "metamodel-docs",
-          "docs-site"
-        ],
-        "kotlin": [
-          "requirements",
-          "agent-docs",
-          "metamodel-docs",
-          "docs-site"
-        ],
-        "python": [
-          "requirements",
-          "agent-docs",
-          "metamodel-docs",
-          "docs-site"
-        ],
-        "rust": [
-          "requirements",
-          "agent-docs",
-          "metamodel-docs",
-          "docs-site"
-        ]
-      },
       "types": [],
       "generators": [
         "requirements",
@@ -1825,24 +1417,6 @@
         "kotlin",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "api-docs"
-        ],
-        "csharp": [
-          "api-docs"
-        ],
-        "java": [
-          "api-docs"
-        ],
-        "kotlin": [
-          "api-docs"
-        ],
-        "python": [
-          "api-docs"
-        ],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "api-docs"
@@ -1856,19 +1430,6 @@
       "ports": [
         "java"
       ],
-      "generatorsByPort": {
-        "typescript": [],
-        "csharp": [],
-        "java": [
-          "plantuml",
-          "html-docs",
-          "ai-docs",
-          "json-schema"
-        ],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "plantuml",
@@ -1886,19 +1447,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "form",
-          "hooks",
-          "grid",
-          "grid-hook"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [
         "view.base"
       ],
@@ -1918,16 +1466,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "record-admin"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "record-admin"
@@ -1941,17 +1479,6 @@
       "ports": [
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": [
-          "client",
-          "commands"
-        ]
-      },
       "types": [],
       "generators": [
         "client",
@@ -1966,16 +1493,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "barrel"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "barrel"
@@ -1993,24 +1510,6 @@
         "kotlin",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "names"
-        ],
-        "csharp": [
-          "names"
-        ],
-        "java": [
-          "names"
-        ],
-        "kotlin": [
-          "names"
-        ],
-        "python": [
-          "names"
-        ],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "names"
@@ -2049,24 +1548,6 @@
         "kotlin",
         "python"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "names"
-        ],
-        "csharp": [
-          "names"
-        ],
-        "java": [
-          "names"
-        ],
-        "kotlin": [
-          "names"
-        ],
-        "python": [
-          "names"
-        ],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "names"
@@ -2118,32 +1599,9 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "routes",
-          "routes-hono"
-        ],
-        "csharp": [
-          "routes",
-          "filter-allowlist"
-        ],
-        "java": [
-          "routes",
-          "filter-allowlist"
-        ],
-        "kotlin": [
-          "routes",
-          "filter-allowlist",
-          "spring-config"
-        ],
-        "python": [
-          "routes",
-          "filter-allowlist"
-        ],
-        "rust": []
-      },
       "types": [
         "object.entity",
         "object.projection"
@@ -2151,6 +1609,8 @@
       "generators": [
         "routes",
         "routes-hono",
+        "service-routes",
+        "service-routes-hono",
         "filter-allowlist",
         "spring-config"
       ],
@@ -2168,7 +1628,7 @@
       ],
       "types": [],
       "generators": [],
-      "whenMissing": "Pending in that port until its 1.3.0 REST-standard work lands; do NOT flag its absence.",
+      "whenMissing": "Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.",
       "notAGap": false
     },
     {
@@ -2182,26 +1642,6 @@
         "kotlin",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "queries"
-        ],
-        "csharp": [
-          "db-context"
-        ],
-        "java": [
-          "repository"
-        ],
-        "kotlin": [
-          "repository",
-          "exposed-table",
-          "relations"
-        ],
-        "python": [],
-        "rust": [
-          "repository"
-        ]
-      },
       "types": [],
       "generators": [
         "queries",
@@ -2220,16 +1660,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "prisma-schema"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "prisma-schema"
@@ -2243,16 +1673,6 @@
       "ports": [
         "kotlin"
       ],
-      "generatorsByPort": {
-        "typescript": [],
-        "csharp": [],
-        "java": [],
-        "kotlin": [
-          "spring-config"
-        ],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "spring-config"
@@ -2271,26 +1691,6 @@
         "python",
         "rust"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "shared-model"
-        ],
-        "csharp": [
-          "shared-model"
-        ],
-        "java": [
-          "shared-model"
-        ],
-        "kotlin": [
-          "shared-model"
-        ],
-        "python": [
-          "shared-model"
-        ],
-        "rust": [
-          "shared-model"
-        ]
-      },
       "types": [],
       "generators": [
         "shared-model"
@@ -2304,17 +1704,6 @@
       "ports": [
         "typescript"
       ],
-      "generatorsByPort": {
-        "typescript": [
-          "openapi",
-          "contract-schema"
-        ],
-        "csharp": [],
-        "java": [],
-        "kotlin": [],
-        "python": [],
-        "rust": []
-      },
       "types": [],
       "generators": [
         "openapi",

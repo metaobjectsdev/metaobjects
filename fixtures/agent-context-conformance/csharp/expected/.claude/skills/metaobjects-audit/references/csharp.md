@@ -147,11 +147,10 @@ version across these packages is an intra-port skew finding.
 
 ## Calibration gaps (do NOT flag these)
 
-<!-- shared:start port-gaps-csharp — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
 What C# does not generate or run, from the shared capability list. None of it is an
 adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it).
+- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
@@ -171,7 +170,6 @@ adopter defect: do NOT flag its absence.
 - **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
 - **MySQL in the runtime data-access tier** (available in TypeScript, Java and Python).
 - **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
-<!-- shared:end port-gaps-csharp -->
 
 Also specific to this port:
 

@@ -26,6 +26,17 @@ describe("assemble pins guide links", () => {
   });
 });
 
+describe("assemble drops the shared-block markers", () => {
+  test("an installed skill keeps the generated text but not the markers that name the build's source", () => {
+    const source = readFileSync(join(CONTENT_ROOT, "skills/metaobjects-audit/references/calibration.md"), "utf8");
+    expect(source).toContain("<!-- shared:start port-gaps");
+    const files = assemble({ contentRoot: CONTENT_ROOT, stack: makeStack(["typescript"], ["react"]) });
+    const calibration = files.find((f) => f.path.endsWith("metaobjects-audit/references/calibration.md"))!;
+    expect(calibration.contents).toContain("| Capability | In | Not in | When it is missing |");
+    expect(files.filter((f) => /<!-- shared:(?:start|end) /.test(f.contents)).map((f) => f.path)).toEqual([]);
+  });
+});
+
 describe("assemble", () => {
   test("emits one AGENTS.md (no duplicate CLAUDE.md) with the stack line + codegen command substituted", () => {
     const stack = makeStack(["typescript"], ["react"]);

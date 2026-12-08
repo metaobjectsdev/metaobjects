@@ -51,7 +51,7 @@ const PORT_KEYS: Record<string, string[]> = {
   TypeScript: ["typescript"], TS: ["typescript"], Node: ["typescript"], "C#": ["csharp"], Java: ["java"],
   Kotlin: ["kotlin"], Python: ["python"], Rust: ["rust"], JVM: ["java", "kotlin"],
 };
-const EXCLUSIVE = new RegExp(`(?:\\b(${PORT_ALT})[- ]only\\b|\\bonly (?:in|on|for) (${PORT_ALT})\\b)`);
+const EXCLUSIVE = new RegExp(`(?:\\b(${PORT_ALT})[- ]only\\b|\\bonly (?:in|on|for) (${PORT_ALT})(?![\\w#]))`);
 const NEGATIVE = /\bgenerates? nothing\b|\bnot shipped\b|\bnot generated\b|\b(?:do|does) not yet\b|\bnot yet (?:generated|shipped)\b|\bplanned\b/i;
 
 /** Split markdown into blocks: paragraphs, top-level bullets (with their continuation lines) and table rows. */

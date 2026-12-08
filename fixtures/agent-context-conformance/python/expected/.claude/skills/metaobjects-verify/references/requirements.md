@@ -16,7 +16,6 @@ subverb**: requirements are metadata, so they are checked on *every* `verify` ru
 - `verify` does not look at your tests
 - What a green run does NOT prove
 
-<!-- shared:start requirements-rules — generated from agent-context/shared/requirements-rules.md; edit that, not this block -->
 ## Requirement rules (shared)
 
 Facts about `requirement.functional` / `requirement.architectural`, stated once. Match
@@ -133,7 +132,6 @@ A project with writable entities and no `requirement.*` node of its own gets one
 ### Which ports
 
 The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port.
-<!-- shared:end requirements-rules -->
 
 ## Which command runs the gate
 

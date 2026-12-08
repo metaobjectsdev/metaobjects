@@ -1,8 +1,9 @@
 // The shared capability list holds (Part 1), the blocks it writes are current (Part 2), and the
 // requirement codes the shared rules name are exactly the ones the code raises.
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ERROR_CODES } from "@metaobjectsdev/metadata";
 import {
   buildAgentContextShared,
   checkCapabilityList,
@@ -60,7 +61,6 @@ describe("the join", () => {
   test("a generator row reaches the ports that ship one of its generators", () => {
     const j = joinCapabilities(list([{ id: "r", capability: "R", generators: ["a", "b"] }]), manifest, registry);
     expect(j.rows[0]!.ports).toEqual(["typescript", "rust"]);
-    expect(j.rows[0]!.generatorsByPort).toEqual({ typescript: ["a", "b"], csharp: [], rust: ["b"] });
   });
 
   test("a vocabulary row reaches the ports the registry says consume it", () => {
@@ -107,25 +107,21 @@ describe("blocks and tokens", () => {
   });
 });
 
+// Every ERR_/WARN_ requirement code the TypeScript loader and verify export: the loader's error
+// codes, and the code constants of the requirement gate and the requirement authoring lint.
+const REQUIREMENT_CODE = /^(?:ERR|WARN)_REQUIREMENT_[A-Z0-9_]+$/;
+const cliLib = (file: string): Promise<Record<string, unknown>> =>
+  import(join(REPO_ROOT, "server/typescript/packages/cli/src/lib", file));
+const raised = new Set<string>([
+  ...ERROR_CODES.filter((c) => REQUIREMENT_CODE.test(c)),
+  ...[await cliLib("requirement-check.ts"), await cliLib("requirement-lint.ts")].flatMap((mod) =>
+    Object.values(mod).filter((v): v is string => typeof v === "string" && REQUIREMENT_CODE.test(v)),
+  ),
+]);
+
 describe("the shared requirement rules name exactly the codes the code raises", () => {
-  // Every ERR_/WARN_ requirement code the TypeScript loader and verify define.
-  const codeFiles = [
-    "server/typescript/packages/metadata/src",
-    "server/typescript/packages/cli/src/lib",
-  ];
-  const raised = new Set<string>();
-  const walk = (dir: string): void => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (p.endsWith(".ts")) {
-        for (const m of readFileSync(p, "utf8").matchAll(/\b((?:ERR|WARN)_REQUIREMENT_[A-Z_]+)\b/g)) raised.add(m[1]!);
-      }
-    }
-  };
-  for (const d of codeFiles) walk(join(REPO_ROOT, d));
   const named = (text: string): Set<string> =>
-    new Set([...text.matchAll(/\b((?:ERR|WARN)_REQUIREMENT_[A-Z_]+)\b/g)].map((m) => m[1]!));
+    new Set([...text.matchAll(/\b((?:ERR|WARN)_REQUIREMENT_[A-Z0-9_]+)\b/g)].map((m) => m[1]!));
 
   test("the shared rules file", () => {
     const shared = named(readFileSync(join(CONTENT_ROOT, REQUIREMENT_RULES_FILE), "utf8"));
