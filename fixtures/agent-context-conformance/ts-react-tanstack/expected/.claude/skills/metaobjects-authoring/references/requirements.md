@@ -1,10 +1,10 @@
 # Requirements — `requirement.functional` / `requirement.architectural`
 
 Capabilities are **metadata**, declared in the metadata directory beside the entities they
-describe. Read the existing requirement nodes before designing anything. Two rules matter
-more than the rest.
+describe. Read the existing requirement nodes before designing anything.
 
 ## Contents
+- Requirement rules (shared)
 - A requirement is PRESCRIPTIVE — it states what should be true, never what happened
 - Do not delete a retired capability's entry
 - When you add an entity, claim it
@@ -14,14 +14,130 @@ more than the rest.
 - `title` is a LABEL and is chartered here; `summary` is not
 - Never put a catalogue or ticket id in `title`
 - The `name` is an address, so write it as an identifier
-- Hierarchy is nesting, and links live at the bottom
+- A behaviour claim points at behaviour
 - Write an L5 ref as a dotted `pkg::Owner.member` path
 - L1–L3 are levels of abstraction and ownership in the problem domain
 - Architectural requirements are the other kind
 - Record gaps rather than rounding them off
 - `status: planned` locks in work you have not started
-- Which `verify` says what
 - A requirement's name and package end up in generated test names
+
+## Requirement rules (shared)
+
+Facts about `requirement.functional` / `requirement.architectural`, stated once. Match
+diagnostics on the stable `code`, never the message text.
+
+### Levels and what `@implementedBy` may name
+
+| Level | Meaning | `@implementedBy` |
+|---|---|---|
+| L1 solution, L2 segment, L3 service | problem-domain altitude, never code structure | forbidden (`ERR_REQUIREMENT_LINK_ABOVE_FLOOR`) |
+| L4 | binds a declared top-level node | an object (`pkg::Owner`) |
+| L5 | binds a member of one | a dotted member path (`pkg::Owner.member`) |
+
+- A functional requirement MUST carry `@level` (an integer 1-5). On an architectural one `@level`
+  is optional: absent means a flat policy that may name the model directly; present means it joins
+  a levelled tree and the level, nesting and link-floor rules apply to it too.
+- Hierarchy is nesting: there is no `id` or `parent` attribute. A child must sit strictly below its
+  parent (`level > parent level`). Levels MAY be skipped (L1 to L2 to L4 is legal); equal or
+  re-ascending is `ERR_REQUIREMENT_LEVEL_NESTING`.
+- L4 and L5 grain checks (`ERR_REQUIREMENT_L4_NOT_OBJECT`, `ERR_REQUIREMENT_L5_NOT_MEMBER`) apply
+  to functional requirements only. The fix is usually to move the entry to the other level, not
+  to rewrite the ref.
+
+### Behaviour targets
+
+L4 names a root-level node that is not a requirement: an `object.*` or a `template.*` (a declared
+prompt). L5 walks child names from that node, so it may name a field, view, validator, identity,
+a template's child, an operation of an `api.operational` (`<Api>.<operation>`) or a transition
+(`<Entity>.<field>.<transition>`). A claim that names only the entity a rule touches is satisfied
+by a table that exists whether or not the rule is built; name the transition or operation.
+
+### `@status`
+
+| Status | `@implementedBy` | Dangling ref | Implementer checks | Counts for object coverage |
+|---|---|---|---|---|
+| `planned` | allowed, may name nodes that do not exist yet | allowed | skipped | no |
+| `live` | checked | `ERR_REQUIREMENT_DANGLING_REF` | run | yes |
+| `partial` | checked | `ERR_REQUIREMENT_DANGLING_REF` | run | yes |
+| `retired` | refused at load | cannot exist | skipped | no |
+
+- "Implementer checks" are `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` (functional) and
+  `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` (architectural). Both fire on `live` AND `partial`.
+- A functional check is subtree-scoped: it is satisfied when the requirement or anything nested
+  under it names a node. The architectural check skips an organisational L1-L3 node of a levelled tree.
+- `@disposition` (`accepted` | `deferred`) is meaningful on `planned` and `partial` only.
+  `deferred` wants a `@trackedBy` ticket. Absent means undecided, and `verify` counts those.
+- `@supersededBy` names the requirement that replaced a `retired` one. It is legal on `retired`
+  only and is resolved against the ledger.
+
+### Who checks what
+
+- **Loader** (every load, before `verify`): the `@status` and `@disposition` enums, required attrs,
+  child rules, `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS`, `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED`.
+  A load failure makes every other diagnostic in the run untrustworthy; fix it first.
+- **`verify` gate**: everything else, including the level range, nesting, the link floor, the L4/L5
+  grain, reference resolution, both implementer checks, disposition checks and object coverage.
+  Severity depends on `@status` (above).
+- **Authoring lint**: the seven advisory codes below. It judges prose and names, never truth.
+
+### Codes
+
+| Code | Raised by | When it fires | Severity |
+|---|---|---|---|
+| `ERR_REQUIREMENT_BAD_LEVEL` | verify | `@level` is not an integer 1-5, or a functional requirement has none | error |
+| `ERR_REQUIREMENT_LEVEL_NESTING` | verify | a levelled child's level is at or above its parent's | error |
+| `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | verify | `@implementedBy` on a levelled node at L1-L3 (checks after it are skipped for that node) | error |
+| `ERR_REQUIREMENT_L4_NOT_OBJECT` | verify | a functional L4 names a member | error |
+| `ERR_REQUIREMENT_L5_NOT_MEMBER` | verify | a functional L5 names an object | error |
+| `ERR_REQUIREMENT_DANGLING_REF` | verify | an `@implementedBy` ref does not resolve, on `live`/`partial`; or `@supersededBy` names no requirement in the ledger | error |
+| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
+| `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
+| `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` | loader | `@supersededBy` on a status other than `retired` | error (load fails) |
+| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree names no node | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | verify | `@disposition` on a status other than `planned`/`partial` | warn |
+| `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | verify | `@disposition: deferred` with no `@trackedBy` | warn |
+| `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | verify | coverage is measured and no requirement claims a concrete `object.entity` | warn |
+| `WARN_REQUIREMENT_LEDGER_EMPTY` | verify | writable entities and no requirement of the project's own | warn, never an error |
+| `WARN_REQUIREMENT_NAME_NOT_ADDRESSABLE` | lint | the name has a hazard character, is blank, or has leading or trailing whitespace | warn (advisory) |
+| `WARN_REQUIREMENT_NAME_READS_AS_PROSE` | lint | the name is 6 or more words | warn (advisory) |
+| `WARN_REQUIREMENT_NAME_RESTATES_STATEMENT` | lint | the name, snake-cased, equals `@statement` | warn (advisory) |
+| `WARN_REQUIREMENT_PROSE_EMPTY` | lint | `@statement` or `@counterexample` is declared but blank | warn (advisory) |
+| `WARN_REQUIREMENT_PROSE_DUPLICATED` | lint | `description` repeats `@statement` whole or as its opening sentence, or `@counterexample` repeats it | warn (advisory) |
+| `WARN_REQUIREMENT_INERT_DOC_SLOT` | lint | `summary` is set; nothing reads it (`title` is a label and is not flagged) | warn (advisory) |
+| `WARN_REQUIREMENT_TITLE_IS_AN_ID` | lint | `title` holds only a catalogue or ticket id | warn (advisory) |
+
+The lint codes are the authoring lint (see Which ports): they print under their own heading, never
+change the exit code, and fire on exact repeats only, never paraphrase. `--no-requirement-lint` or
+`META_NO_REQUIREMENT_LINT=1` mutes them; the gate still runs.
+
+### Name hazards
+
+A requirement's `name` is an address: a segment of its dotted path and the basis of the generated
+test stub's filename. `WARN_REQUIREMENT_NAME_NOT_ADDRESSABLE` fires on any of these characters:
+`.` (indistinguishable from nesting), `/` and `\` (stub path escape), `:` (also half of `::`),
+`*` `?` `"` `<` `>` `|` (illegal in a Windows filename) and control characters; also on a blank
+name and on leading or trailing whitespace. All of them load. Findings are addressed by dotted
+path, never the bare name.
+
+### Object coverage
+
+`WARN_REQUIREMENT_OBJECT_UNCLAIMED` is measured only when the project authored at least one
+requirement of its own; a library's or a dependency's requirements never volunteer a project for it.
+It is checked at entity grain: concrete `object.entity` only. Abstract entities, `object.value`,
+`object.projection` and members are exempt. A resolving ref from a `live`/`partial` requirement
+claims the object it names (a member ref claims the member's owner). An ARCHITECTURAL claim on a
+base also covers every object whose `extends` chain reaches it; a functional claim does not spread.
+
+### The empty ledger
+
+A project with writable entities and no `requirement.*` node of its own gets one never-failing
+`WARN_REQUIREMENT_LEDGER_EMPTY` advisory in every port. Turn it off with
+`"verify": { "requirements": { "missing": "off" } }` in `.metaobjects/config.json`.
+
+### Which ports
+
+The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port.
 
 **1. A requirement is PRESCRIPTIVE — it states what should be true, never what happened.**
 `status` is `planned | live | partial | retired`, and every one of them states something
@@ -39,23 +155,13 @@ thing this vocabulary does: given a brief for a capability that had been retired
 working from the model alone proposed rebuilding it 24 times out of 24. The entry is what
 stops that, so a retirement is a status change plus a rewritten statement, never a deletion.
 
-Three rules the loader enforces on `retired`:
-
-- **`implementedBy` is REFUSED** — a retired capability has no implementation by definition.
-  What used to implement it goes in `notes`. If deleting the references feels wrong, the
-  capability is probably not retired: an entry whose nodes are still there is `live` or
-  `partial`.
-- **`supersededBy` names the requirement that replaced it**, legal here only, and RESOLVED —
-  so the chain still works when the replacement is itself retired later.
-- It never counts toward object coverage, and is exempt from the architectural universality
-  check.
-
-Leaving a dangling `implementedBy` is **correct only on `planned`**: the entry precedes the
-nodes. On `live` or `partial` the same dangling reference is an error — the model moved and
-the requirement went stale.
+On a retired entry, what used to implement it goes in `notes`, and `supersededBy` names what
+replaced it. If deleting the references feels wrong, the capability is probably not retired:
+an entry whose nodes are still there is `live` or `partial`.
 
 **2. When you add an entity, claim it.** Every `object.entity` should appear in some
-requirement's `implementedBy`, or `verify` says so.
+requirement's `implementedBy`, or `verify` says so. Claim your prompts too: a `template.prompt`
+realises a capability exactly as an entity does, and a removed prompt leaves no table behind.
 
 **A commit that adds, changes or removes behaviour updates the ledger in the same commit.**
 `verify` checks that the ledger's links resolve, never that it is current, so nothing fails
@@ -87,42 +193,30 @@ identifier and its address renders as a dotted camelCase path, so a short noun-p
 what an index shows — the requirement attribute table in `spec/capability-ledger.md` says so by
 name, and the generated requirements page renders it in the heading after the path
 (`## checkout.payment — Payment capture`). `summary` is different: `statement` is already the
-required one-line sentence, so a `summary` can only repeat it and nothing reads it (`verify` warns,
-`WARN_REQUIREMENT_INERT_DOC_SLOT`). `notes` is unrendered on purpose — chartered internal-only.
+required one-line sentence, so a `summary` can only repeat it and nothing reads it (the lint warns). `notes` is unrendered on purpose — chartered internal-only.
 
 **Never put a catalogue or ticket id in `title`.** A title is a noun phrase; an id is not a name.
 `title: "FR-467 — Order recording"` is two things in one slot — put the id in `trackedBy` and
-keep the phrase as the title. `verify` warns (`WARN_REQUIREMENT_TITLE_IS_AN_ID`).
+keep the phrase as the title.
 
 **The `name` is an address, so write it as an identifier.** It is the segment of the dotted
-path (`Ordering.Placement.Recorded`) and the filename of the generated test stub. A `.` in a
-name is indistinguishable from nesting — `Orders.Recorded` and `Orders` containing `Recorded`
-produce the same path — and a sentence for a name puts the claim somewhere nothing reads it.
-Both load; `verify` warns (`WARN_REQUIREMENT_NAME_NOT_ADDRESSABLE`,
-`WARN_REQUIREMENT_NAME_READS_AS_PROSE`, `WARN_REQUIREMENT_NAME_RESTATES_STATEMENT`).
+path (`Ordering.Placement.Recorded`) and the filename of the generated test stub, so keep it a
+short plain identifier: no sentence, no punctuation (see the name hazards above), and put the
+claim in `statement`.
 
 Two failure modes, both of which look like diligence. A `description` that **paraphrases the
 statement** is padding, and it makes every later reader trust the ledger less — leave it off
 instead, it is optional. A `description` that **narrates the evidence** belongs in `notes`;
 the tell is a fact you had to read the implementation to learn. Mechanical test for the last
 line: *would this sentence have to change if the code changed but the model did not?* Then it
-is `notes`. `verify` warns on the exact repeats (`WARN_REQUIREMENT_PROSE_DUPLICATED`), and on
-a `statement` or `counterexample` that is present but blank (`WARN_REQUIREMENT_PROSE_EMPTY`) —
-the loader requires those attrs to exist, never to say anything.
-
-**Hierarchy is nesting, and links live at the bottom.** L1 solution, L2 segment, L3
-service — these never reference the model. **L4** binds a declared top-level node — an
-`object.*` **or a `template.*`** — and **L5** binds a member of one: a field, view,
-validator, identity, a template's child, an operation, or a transition. `implementedBy` above L4 is an error.
-Regrouping *moves* a node; it does not edit a parent string.
+is `notes`. The lint warns on exact repeats and on a blank `statement` or `counterexample`: the loader
+requires those attrs to exist, never to say anything.
 
 **A behaviour claim points at behaviour.** "A request is cancelled only while open" names the
-transition (`<Entity>.<field>.<transition>`, e.g. `acme::orders::Order.status.cancel`); "a
-reviewer decides a request" names the operation (`<Api>.<operation>`, e.g.
-`acme::purchasing::Purchasing.decide`). A claim that names only the entity it touches is
-satisfied by a table that exists whether or not the rule is built. When the transition or
-operation is not declared yet, declare it (`references/business-rules.md`) or
-leave the claim `planned` with the ref it will have.
+transition (e.g. `acme::orders::Order.status.cancel`); "a reviewer decides a request" names
+the operation (e.g. `acme::purchasing::Purchasing.decide`). When the transition or operation
+is not declared yet, declare it (`references/business-rules.md`) or leave the claim `planned`
+with the ref it will have.
 
 **Write an L5 ref as a dotted `pkg::Owner.member` path** — the level and the shape of the
 ref must agree, and this is the single easiest thing to get wrong:
@@ -137,12 +231,10 @@ level: 5
 implementedBy: ["acme::orders::Order.placedAt"]
 ```
 
-Both mismatches are caught and they are symmetric: an L5 whose ref names an object is
-`ERR_REQUIREMENT_L5_NOT_MEMBER`, an L4 whose ref names a member is
-`ERR_REQUIREMENT_L4_NOT_OBJECT`. **In both cases the fix is to move the entry to the other
-level, not to rewrite the ref** — the ref is usually right and the level is usually the
-mistake. The instinct that produces the error is reaching for the object a rule is *about*;
-what L5 wants is the member the rule is *carried by*. Copying an L4 block and changing only
+Both mismatches are caught (see the code table above). **In both cases the fix is to move
+the entry to the other level, not to rewrite the ref**: the ref is usually right and the level
+is usually the mistake. The instinct that produces the error is reaching for the object a
+rule is *about*; what L5 wants is the member the rule is *carried by*. Copying an L4 block and changing only
 `level: 5` produces exactly this failure.
 
 Reach for L5 when the statement is about ONE column and its entity's own requirement could
@@ -150,25 +242,15 @@ not express it — "this lifecycle is `resolvedAt IS NULL` and never `status`", 
 nullable, which is why the parent is `partial`". Do NOT use L5 for a blanket rule that
 happens to touch many fields; that is an architectural requirement.
 
-Claim your prompts. A `template.prompt` is a model node realising a capability exactly as
-an entity is, and it is the node whose retirement is hardest to see later — a removed
-prompt leaves no table behind. A prompt estate with no requirement entries is the same
-blind spot this whole mechanism exists to close.
-
 **L1–L3 are levels of abstraction and ownership in the problem domain** — whose need is
 this, and at what altitude — and are NEVER a directory, package, deployable or module.
 Technical constructs appear only at L4/L5, which is the allocation step. Test every node:
 *if a refactor that changes no behaviour would force it to move, its level is wrong.*
 
 **Architectural requirements are the other kind.** `requirement.architectural` is flat by
-default — a uuid-PK rule, change attribution, tenant scoping. Its check is *universality*
-rather than existence, so one that is `live` and claimed by nothing fails: a policy
-declared and applied to nothing. A `@level` is OPTIONAL here and opts the node into a tree
-(for organising non-functional requirements under a quality taxonomy); once levelled, the
-same nesting and link-floor rules apply as to a functional node.
-
-`@status` is a closed enum enforced by the loader, so a typo fails the load rather than
-silently disabling the entry.
+default: a uuid-PK rule, change attribution, tenant scoping. Use it when the requirement
+exists because every entity here looks like this, not because someone asked for something.
+Put `@level` on it only to organise non-functional requirements under a quality taxonomy.
 
 **Record gaps rather than rounding them off.** `partial` says *this works and here is what
 is wrong with it*, and it is the most useful status in the enum — a ledger with none is
@@ -180,14 +262,11 @@ usually one nobody read carefully. Then say what was DECIDED, which is a separat
 - **absent** — undecided, and that is a real state. `verify` counts these, because
   *"which gaps has nobody ruled on?"* is the question a review exists to answer.
 
-A `partial` nobody intends to finish is `partial` + `@disposition: accepted` — the gap is
-understood and deliberately not being closed. If the capability itself is gone, delete the
-requirement instead.
+A `partial` nobody intends to finish is `partial` + `@disposition: accepted`. If the
+capability itself is gone, mark it `retired` rather than deleting the entry.
 
-**`status: planned` locks in work you have not started.** Its references may dangle (write
-the requirement before the entity), and it never counts toward object coverage — otherwise
-declaring an intention would clear the unclaimed-entity warning and the gate would measure
-ambition rather than work.
+**`status: planned` locks in work you have not started.** Write the requirement before the
+entity; the dangling ref is allowed, and a planned entry never silences the coverage warning.
 
 ```yaml
 - requirement.functional:
@@ -214,19 +293,10 @@ ambition rather than work.
     implementedBy: ["game::turn::Turn", "game::world::Location"]
 ```
 
-**Which `verify` says what.** The gate — dangling references, links above the floor,
-level and nesting errors, an unclaimed entity, a live requirement nothing implements — runs
-in every port's `verify` (`meta verify`, `metaobjects verify`, `mvn metaobjects:verify`,
-`dotnet meta verify`). The authoring warnings named on this page (`WARN_REQUIREMENT_NAME_*`,
-`WARN_REQUIREMENT_PROSE_*`, `WARN_REQUIREMENT_INERT_DOC_SLOT`,
-`WARN_REQUIREMENT_TITLE_IS_AN_ID`) are printed by the Node `meta verify` only, so on another
-port follow these rules without waiting for a warning.
-
-**A requirement's name and package end up in generated test names.** Every port's
-`requirement-tests` generator names a test from the requirement's package and dotted path
-(`acme::shop::Orders.Recorded` becomes `req_acme_shop_Orders_Recorded…`), and two
-requirements whose names differ only in punctuation (`Orders.Recorded` beside
-`Orders_Recorded`) are refused as a collision outside TypeScript. Another reason to keep
+**A requirement's name and package end up in generated test names.** The `requirement-tests`
+generator names a test from the requirement's package and dotted path (`acme::shop::Orders.Recorded`
+becomes `req_acme_shop_Orders_Recorded…`), so two requirements whose names differ only in
+punctuation (`Orders.Recorded` beside `Orders_Recorded`) can collide. Another reason to keep
 names plain identifiers.
 
 There is **no `satisfies:` on a field or entity** — links live on the requirement node, not

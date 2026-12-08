@@ -2,5 +2,12 @@
   "displayName": "C#",
   "install": "install the MetaObjects .NET tool (dotnet tool install) + add the MetaObjects.Codegen package",
   "codegenCommand": "dotnet meta gen",
-  "verifyStep": "`dotnet meta verify --codegen` (the generated code and the requirements)"
+  "verifyStep": "`dotnet meta verify --codegen` (the generated code and the requirements)",
+  "verifyCommand": "dotnet meta verify",
+  "verifyCodegenCommand": "dotnet meta verify --codegen",
+  "verifyTemplatesCommand": "dotnet meta verify --templates",
+  "verifyDepsCommand": "dotnet meta verify --deps",
+  "ejectCommand": "dotnet meta eject <name>",
+  "listCommand": "dotnet meta gen --list",
+  "fmtCommand": "dotnet meta fmt"
 }

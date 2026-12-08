@@ -22,11 +22,11 @@ Nothing below needs a new MetaObjects release, a new metamodel attribute, or per
 
 ```bash
 npx meta gen --list --format json --probe   # every generator: layer, framework, what it emits for YOUR model
-npx meta types --type source --kind subtype # the registered sources: only source.rdb
+npx meta types --type source --kind subtype # the registered sources: source.rdb; source.document and source.search load, nothing generates from them
 ```
 
-The dialects are `postgres`, `sqlite`, `d1` (TypeScript only) and `mysql` (codegen and runtime
-only). The HTTP reference generators are `routes` (Fastify) and `routes-hono` (Hono). The UI
+Codegen's dialects are `postgres`, `sqlite` and `mysql` (TypeScript only); Cloudflare D1 is `sqlite`
+there, and `d1` is a `meta migrate` dialect. The HTTP reference generators are `routes` (Fastify) and `routes-hono` (Hono). The UI
 reference generators target React and TanStack. Anything else is this page.
 
 ## 2. Split the app into layers and decide each one
@@ -34,7 +34,7 @@ reference generators target React and TanStack. Anything else is this page.
 | Layer | Always available | When your target is not built in |
 |---|---|---|
 | **model** — types, create/PATCH validation, filter and sort allowlists | yes, in every port, for every store | — |
-| **persistence** — how rows are read and written | Postgres, SQLite, D1; MySQL (TypeScript, Java); a Prisma schema (TypeScript) | §3 |
+| **persistence** — how rows are read and written | Postgres, SQLite, D1; MySQL (TypeScript codegen; TypeScript, Java and Python runtimes); a Prisma schema (TypeScript) | §3 |
 | **api** — the HTTP surface | Fastify, Hono | §4 |
 | **client** — hooks, forms, grids | React, TanStack | §5 |
 

@@ -256,7 +256,8 @@ describes **the revival**, which is the thing a future reader is about to propos
    they cannot exist. If deleting them feels wrong, that usually means the capability is not
    actually retired — an entry whose nodes are still there is `live` or `partial`. What used
    to implement it goes in `notes`.
-2. **`@supersededBy` names the requirement that replaced it**, and is legal here only. It is
+2. **`@supersededBy` names the requirement that replaced it**, and is legal here only
+   (`ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` on any other status). It is
    RESOLVED, so a dangling one fails the build — which is what keeps a chain walkable when
    the replacement is itself retired later. A prose note points one hop and rots.
 3. **It never counts toward object coverage, and is exempt from architectural universality.**

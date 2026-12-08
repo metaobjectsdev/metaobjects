@@ -25,8 +25,9 @@ Generated files are named `<Entity>.g.cs` and carry an `@generated` guard commen
 ```
 
 The metadata source directory is the first positional arg (`<metadataDir>`); `--out`
-is required (errors if absent, no default). The runner overwrites only files bearing
-this header; it refuses to touch files without it. Locate the output directory from
+is required (errors if absent, no default). The committed hash manifest
+(`.metaobjects/.gen-state/.hashes/`) decides what the runner may overwrite: a file it recorded
+writing is overwritten, and an edited or unrecorded one is refused by name. Locate the output directory from
 how the team invokes `dotnet meta gen` (or a CI script) — the arg is explicit. What is
 generated is the list in `codegen/Generators.cs`; an entry with its own `OutDir`
 (`ApiDocsGenerator`, `RequirementTestsGenerator`) writes there instead of under `--out`.
@@ -139,28 +140,39 @@ dotnet list package --include-transitive | grep -i MetaObjects
 ```
 
 `MetaObjects` (loader), `MetaObjects.Codegen`, `MetaObjects.Render`, and
-`MetaObjects.Cli` all publish in lockstep on the C# `0.x` line. A mixed resolved
+`MetaObjects.Cli` all publish in lockstep on the C# `1.x` line. A mixed resolved
 version across these packages is an intra-port skew finding.
 
 ---
 
 ## Calibration gaps (do NOT flag these)
 
-- **No ObjectManager runtime tier.** C# has no `ObjectManager` equivalent — EF Core
-  (the generated `AppDbContext` + generated entity classes) **is** the runtime persistence
-  layer. Hand-written service classes over the generated `AppDbContext` are the expected
-  pattern, not a defect.
-- **No C# migrate command.** Schema migration is your own tool or the Node `meta migrate`
-  reference helper (ADR-0015 Amendment 2). `dotnet meta` has no migrate subcommand; `meta migrate` is correct.
-- **Core filter-operator codegen ships in C# — do NOT treat it as deferred.** The `routes`
-  generator (`<Entity>Routes.cs`, Minimal API) generates the `?filter[field][op]=value` grammar
-  (all 9 operators `eq/ne/gt/gte/lt/lte/in/like/isNull`) via the runtime `ListQueryParser` +
-  `EfCoreFilterDispatch`, validated against the generated filter allowlist (api-contract corpus,
-  both lanes). **Flag a hand-rolled filter parser as a finding.** The richer list surface
-  (`?search=`, `filter[or][N]` / `filter[and][N]` combinators, leading-wildcard gating; ADR-0068)
-  passes in TypeScript and C#; it is pending in each other port until that port's 1.3.0
-  REST-standard work lands — do NOT flag its absence in a port before then.
-- **Output-parser codegen ships in C#.** `output-parser` / `extractor` / `render-helper`
-  generators are available (list `OutputParserGenerator` in `codegen/Generators.cs`). Absence of
-  wired output parsers where a **responding `template.prompt`** (`@responseRef`) exists IS a
-  finding. ADR-0052: a `template.output` is outbound only and generates no parser.
+What C# does not generate or run, from the shared capability list. None of it is an
+adopter defect: do NOT flag its absence.
+
+- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
+- **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
+- **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
+- **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
+- **Jinja template bodies** (available in TypeScript and Python). The other ports render Mustache and refuse a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
+- **Typed LLM call trace helpers** (generated in TypeScript, Java and Python).
+- **Business rules enforced in a generated service layer** (generated in TypeScript and Rust). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+- **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
+- **Cube data model export** (generated in TypeScript). A project on another port can still run the Node `meta` CLI's generator over the same model.
+- **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
+- **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
+- **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
+- **Record-admin screens through a UI component map** (generated in TypeScript).
+- **OpenAPI 3.1 and JSON Schema contract documents** (generated in TypeScript). A project on any port runs them through the Node `meta` CLI.
+- **A metadata-driven runtime data-access tier (ObjectManager)** (available in TypeScript, Java, Kotlin and Python). C#'s runtime is EF Core over the generated `AppDbContext`; hand services over it are expected. Rust reads and writes through its generated store crates.
+- **Hand-edit-preserving regeneration by three-way merge** (available in TypeScript). Every port decides whether `gen` may overwrite a file by the committed hash manifest; only TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned generator.
+- **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.
+- **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
+- **MySQL in the runtime data-access tier** (available in TypeScript, Java and Python).
+- **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
+
+Also specific to this port:
+
+- **EF Core is the runtime persistence layer.** The generated `AppDbContext` and entity classes
+  stand where another port's `ObjectManager` would; hand-written service classes over the
+  generated `AppDbContext` are the expected pattern, not a defect.

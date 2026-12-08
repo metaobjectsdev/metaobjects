@@ -2,5 +2,12 @@
   "displayName": "Python",
   "install": "pip install metaobjects",
   "codegenCommand": "metaobjects gen",
-  "verifyStep": "`metaobjects verify` (the generated code and the requirements; `--codegen` is its default)"
+  "verifyStep": "`metaobjects verify` (the generated code and the requirements; `--codegen` is its default)",
+  "verifyCommand": "metaobjects verify",
+  "verifyCodegenCommand": "metaobjects verify --codegen",
+  "verifyTemplatesCommand": "metaobjects verify --templates",
+  "verifyDepsCommand": "metaobjects verify --deps",
+  "ejectCommand": "metaobjects eject <name>",
+  "listCommand": "metaobjects gen --list",
+  "fmtCommand": "metaobjects fmt"
 }

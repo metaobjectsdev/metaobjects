@@ -7,17 +7,12 @@ const CHECKLIST = join(ROOT, "agent-context/skills/metaobjects-audit/references/
 const AUDIT_SKILL_ROOT = join(ROOT, "agent-context/skills/metaobjects-audit");
 const REGISTRY = join(ROOT, "fixtures/registry-conformance/expected-registry.json");
 
-// Subtypes the checklist may name as illustrative-but-cut/TS-only/planned — exempt from
-// the "must be in the cross-port registry" rule (the checklist explicitly flags them).
+// Subtypes the checklist may name though they are not registered — exempt from the "must be in
+// the cross-port registry" rule. Which ports carry a registered subtype is the shared capability
+// list's business (test/agent-context/capabilities.test.ts), not an exemption here.
 const EXEMPT_SUBTYPES = new Set<string>([
   // cut stubs (named only to say "do NOT audit for them")
   "field.byte", "field.short", "field.class",
-  // TS-consumed view widgets (every port loads them; not in the cross-port registry)
-  "view.text", "view.textarea", "view.date", "view.month", "view.hotlink", "view.image",
-  "view.dropdown", "view.radio", "view.checkbox", "view.number", "view.password", "view.hidden",
-  "view.web",
-  // planned, not yet registered (flagged "not yet in the registry")
-  "api.base", "api.operational", "operation.query", "operation.command", "binding.rest",
 ]);
 
 // Tokens the audit skill deliberately names because they are anti-patterns it hunts.
@@ -51,6 +46,9 @@ const DELIBERATELY_NAMED_RETIRED_OR_CUT = new Set<string>([
   // These two lines are also the reason ATTR_IN_CODE_SPAN was widened: while the skill wrote
   // them as `@emitRoutes: false`, this very gate could not see them.
   "@emitRoutes", "@emitTanstack", "@emitForm", "@emitGrid", "@emitAngular",
+  // Reserved on the index subtype axis and never registered (ADR-0040): calibration names them
+  // so an auditor never claims one for a project-local type.
+  "index.fulltext", "index.vector", "index.spatial",
   // (Wave 4 — ADR-0038 reverse navigation — shipped as explicit generated FK finders with
   // NO metamodel attribute: the finder name derives from source + FK field, unique by
   // construction. The predicted-but-never-built @reverseName is therefore NOT named by the

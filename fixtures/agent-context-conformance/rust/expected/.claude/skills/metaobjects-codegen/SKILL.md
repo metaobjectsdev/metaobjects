@@ -14,7 +14,7 @@ can vendor or replace.
 ## Essentials
 
 - **MetaObjects is the core; the generators are yours.** The model, loader, registry,
-  `verify`, `migrate` and prompt render are what MetaObjects guarantees. The generators it
+  `verify` and prompt render are what MetaObjects guarantees; `migrate` is a reference helper. The generators it
   ships are reference helpers: run one as shipped, copy it with `eject` to change it, or write
   your own. A generator in this repo is ordinary source you own, and editing or writing one
   needs no permission. A rule against changing MetaObjects itself is about a different
@@ -170,7 +170,7 @@ Every port's minimal generator and two worked examples to copy (JSON Schema and 
 are in "Write your own generator":
 <https://github.com/metaobjectsdev/metaobjects/blob/main/docs/recipes/write-your-own-generator.md>.
 For those two documents themselves, the stock `contract-schema` and `openapi` generators emit
-them from 1.2.1, run through the Node `meta` CLI on any port:
+them since 1.3.0, run through the Node `meta` CLI on any port:
 <https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/contract-emitters.md>.
 
 ## Selecting generators
@@ -237,6 +237,16 @@ dependency's metadata is load-only by default: codegen excludes nodes from a pac
 dependency owns unless `scope.include` names that package
 (`references/dependencies-and-shared-models.md`, which also covers publishing with
 `sharedModelFile()`).
+
+## Commands per port
+
+| Port | Generate | Own a generator | List generators and owned copies | Format metadata |
+|---|---|---|---|---|
+| TypeScript | `npx meta gen` | `npx meta eject <name>` | `npx meta eject --list` | `npx meta fmt` |
+| C# | `dotnet meta gen` | `dotnet meta eject <name>` | `dotnet meta gen --list` | `dotnet meta fmt` |
+| Java / Kotlin | `mvn metaobjects:generate` | `mvn metaobjects:eject -Dnames=<name>` | `mvn metaobjects:eject -Dlist` | `mvn metaobjects:fmt` |
+| Python | `metaobjects gen` | `metaobjects eject <name>` | `metaobjects gen --list` | `metaobjects fmt` |
+| Rust | `cargo meta gen` | `cargo meta eject <name>` | `cargo meta gen --list` | — |
 
 ## You don't have to generate everything
 
@@ -330,9 +340,9 @@ Generated schema targets a SQL dialect, set once in the project's codegen config
 
 - `postgres`: the default, fullest-featured.
 - `sqlite`: supported; rejects non-default DB schemas.
-- `d1` (Cloudflare D1): TypeScript only. It is SQLite at the SQL level.
-- `mysql`: TypeScript codegen and runtime only. `meta migrate` does not own a MySQL schema
-  and refuses `--dialect mysql`; you keep the DDL yourself.
+- Cloudflare D1 is `sqlite` here (`d1` is refused); `d1` is a `meta migrate` dialect (TypeScript).
+- `mysql`: TypeScript codegen only; the TypeScript, Java and Python runtimes read it. `meta
+  migrate` does not own a MySQL schema and refuses `--dialect mysql`; you keep the DDL.
 
 Field subtypes map to the dialect's column types deterministically (`field.string` +
 `@maxLength` → `varchar(N)`, `field.currency` → integer, `field.uuid` → native `uuid` on
@@ -385,9 +395,7 @@ result is wrong. It lists the steps in order and every change that needs action.
   "string", "nullMembers": "omit" }`; see `references/wire-format.md`. A fractional
   validator `@min` or `@max` is refused (write an integer bound).
 - **Resync the generators you own.** An ejected copy keeps the logic it was copied with, and
-  a plain `gen` does not refresh it. `meta eject --list` (TypeScript;
-  `metaobjects gen --list` in Python, which has no `eject --list`; `dotnet meta gen --list`;
-  `mvn metaobjects:eject -Dlist=true` in Java and Kotlin) reports each copy that differs
-  from the reference. `eject <name> --force` takes the new reference for a copy you never
-  edited; a copy you edited is three-way merged. Steps for 1.0.x:
+  a plain `gen` does not refresh it. The list command for your port ("Commands per port", above) reports
+  each copy that differs from the reference. `eject <name> --force` takes the new reference for a copy you never
+  edited; a copy you edited is three-way merged (TypeScript). Steps for 1.0.x:
   https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-within-1.0.md.

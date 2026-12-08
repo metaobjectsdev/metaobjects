@@ -54,7 +54,13 @@ describe("agent-context vocabulary drift", () => {
 
   test("every `object.`, `source.`, and `template.` subtype mentioned is real", () => {
     const objs = new Set<string>(OBJECT_SUBTYPES as readonly string[]);
-    const srcs = new Set<string>(SOURCE_SUBTYPES as readonly string[]);
+    // The core constants hold \`rdb\`; the systems provider registers \`document\` and \`search\`,
+    // which the cross-port registry carries.
+    const registry = JSON.parse(readFileSync(join(CONTENT_ROOT, "../fixtures/registry-conformance/expected-registry.json"), "utf8")) as { types: Array<{ type: string; subType: string }> };
+    const srcs = new Set<string>([
+      ...(SOURCE_SUBTYPES as readonly string[]),
+      ...registry.types.filter((t) => t.type === "source").map((t) => t.subType),
+    ]);
     const tmpls = new Set<string>(TEMPLATE_SUBTYPES as readonly string[]);
     const bad: string[] = [];
     for (const { f, text } of corpus) {

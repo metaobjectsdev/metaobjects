@@ -1,0 +1,1792 @@
+{
+  "$comment": "GENERATED from agent-context/shared/capabilities.yaml joined with fixtures/generator-registry-conformance/registry.json and fixtures/registry-conformance/expected-registry.json. Do not edit: run bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
+  "ports": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+  ],
+  "rows": [
+    {
+      "id": "object-entity",
+      "capability": "Entity classes and their data-transfer shapes",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.entity"
+      ],
+      "generators": [
+        "entity",
+        "dto"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "object-value",
+      "capability": "Value objects",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.value"
+      ],
+      "generators": [
+        "entity",
+        "value-object"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "object-projection",
+      "capability": "Read-only projections",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.projection"
+      ],
+      "generators": [
+        "entity"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "object-base",
+      "capability": "Abstract bases and `extends`",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-string",
+      "capability": "String fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.string"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-numeric",
+      "capability": "Integer and floating-point fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.int",
+        "field.long",
+        "field.double",
+        "field.float"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-decimal",
+      "capability": "Exact decimals",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.decimal"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-boolean",
+      "capability": "Boolean fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.boolean"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-currency",
+      "capability": "Currency amounts",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.currency",
+        "view.currency"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-temporal",
+      "capability": "Dates, times and timestamps",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.date",
+        "field.time",
+        "field.timestamp"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-duration",
+      "capability": "Durations",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.duration"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-enum",
+      "capability": "Enumerations",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.enum"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-uuid",
+      "capability": "UUIDs",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.uuid"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-uri-inet",
+      "capability": "URIs and IP addresses",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.uri",
+        "field.inet"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-object",
+      "capability": "Owned value-object fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.object"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-map",
+      "capability": "Typed maps",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.map"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-common-attrs",
+      "capability": "Common field attributes",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "field-cut-stubs",
+      "capability": "The cut field stubs",
+      "kind": "behaviour",
+      "ports": [],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Removed stubs; never recommend them.",
+      "notAGap": false
+    },
+    {
+      "id": "source-rdb",
+      "capability": "Relational sources and physical names",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "source.rdb",
+        "source.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "source-views",
+      "capability": "Declared views and read-views",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "source.rdb"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "callable-sources",
+      "capability": "Stored procedures and table functions",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "kotlin"
+      ],
+      "types": [
+        "source.rdb"
+      ],
+      "generators": [
+        "callable",
+        "stored-proc"
+      ],
+      "whenMissing": "A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`.",
+      "notAGap": false
+    },
+    {
+      "id": "source-sql-escape",
+      "capability": "Registered SQL bodies and unmanaged objects",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "source.rdb"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "source-write-through",
+      "capability": "Multi-source write-through",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "source.rdb"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "source-document-search",
+      "capability": "Document-store and search-index sources",
+      "kind": "behaviour",
+      "ports": [],
+      "types": [
+        "source.document",
+        "source.search"
+      ],
+      "generators": [],
+      "whenMissing": "No generator writes from these sources yet; a hand-written adapter is expected.",
+      "notAGap": false
+    },
+    {
+      "id": "relationship-fk",
+      "capability": "One-to-many and many-to-one relationships",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "relationship.association",
+        "relationship.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "relationship-m2m",
+      "capability": "Many-to-many relationships",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "relationship.association"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "relationship-self",
+      "capability": "Self-relationships",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "relationship.association"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "relationship-actions",
+      "capability": "Referential actions",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "relationship.association"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "relationship-kinds",
+      "capability": "Association, aggregation and composition",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "relationship.association",
+        "relationship.aggregation",
+        "relationship.composition"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "identity-primary",
+      "capability": "Primary keys",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "identity.primary"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "identity-secondary",
+      "capability": "Unique alternate keys",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "identity.secondary"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "identity-reference",
+      "capability": "Foreign-key references",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "identity.reference"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "index-lookup",
+      "capability": "Lookup indexes",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "index.lookup"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "expression-indexes",
+      "capability": "Expression indexes beside the ORM model",
+      "kind": "generator",
+      "ports": [
+        "csharp"
+      ],
+      "types": [
+        "index.lookup",
+        "identity.secondary"
+      ],
+      "generators": [
+        "expression-indexes"
+      ],
+      "whenMissing": "Only C# writes `@expr` indexes to a companion SQL file; elsewhere they reach the database through `meta migrate` or the project's own migration tool.",
+      "notAGap": true
+    },
+    {
+      "id": "origin-aggregate",
+      "capability": "Aggregate derived fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "origin.aggregate"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "origin-passthrough",
+      "capability": "Passthrough derived fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "origin.passthrough"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "origin-computed",
+      "capability": "Computed derived fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "origin.computed",
+        "attr.expression"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "origin-first",
+      "capability": "First-row derived fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "origin.first"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "origin-function",
+      "capability": "Function-call derived fields",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "python"
+      ],
+      "types": [
+        "origin.function"
+      ],
+      "generators": [],
+      "whenMissing": "The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.",
+      "notAGap": false
+    },
+    {
+      "id": "validator-field",
+      "capability": "Field validators",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "validator.required",
+        "validator.length",
+        "validator.numeric",
+        "validator.array",
+        "validator.regex",
+        "validator.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "validator-cross-field",
+      "capability": "Cross-field validators",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "validator.comparison",
+        "validator.atLeastOne",
+        "validator.exactlyOne",
+        "validator.requiredWhen",
+        "validator.presentIff"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "orm-startup-validator",
+      "capability": "A startup check of the generated ORM tables against the model (not field validation)",
+      "kind": "generator",
+      "ports": [
+        "kotlin"
+      ],
+      "types": [],
+      "generators": [
+        "validator"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "view-currency",
+      "capability": "Currency display",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "view.currency",
+        "view.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "view-widgets",
+      "capability": "Web form widgets",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "view.text",
+        "view.textarea",
+        "view.date",
+        "view.month",
+        "view.hotlink",
+        "view.image",
+        "view.dropdown",
+        "view.radio",
+        "view.checkbox",
+        "view.number",
+        "view.password",
+        "view.hidden",
+        "view.web"
+      ],
+      "generators": [],
+      "whenMissing": "Audit the other widgets only where the web client consumes them.",
+      "notAGap": false
+    },
+    {
+      "id": "layout-data-grid",
+      "capability": "Data grids from a layout",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "layout.dataGrid",
+        "layout.base"
+      ],
+      "generators": [
+        "grid",
+        "grid-hook"
+      ],
+      "whenMissing": "The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.",
+      "notAGap": false
+    },
+    {
+      "id": "template-prompt",
+      "capability": "Prompt render, payload and the reply parser",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "template.prompt"
+      ],
+      "generators": [
+        "render-helper",
+        "output-parser",
+        "output-prompt"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "template-extract",
+      "capability": "The typed extract helper for a raw model reply",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [
+        "template.prompt"
+      ],
+      "generators": [
+        "extractor"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "template-output",
+      "capability": "Document and email rendering",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "template.output"
+      ],
+      "generators": [
+        "render-helper"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "template-toolcall",
+      "capability": "Tool-call schemas",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "template.toolcall",
+        "template.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "template-primitive",
+      "capability": "The generic Mustache walk-and-render generator",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "python"
+      ],
+      "types": [],
+      "generators": [
+        "template"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "prompt-render-module",
+      "capability": "One aggregated prompt render module",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "template.prompt"
+      ],
+      "generators": [
+        "prompt-render"
+      ],
+      "whenMissing": "The other ports emit each prompt's render helper from `render-helper` instead.",
+      "notAGap": true
+    },
+    {
+      "id": "jinja-bodies",
+      "capability": "Jinja template bodies",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "python"
+      ],
+      "types": [
+        "template.prompt",
+        "template.output"
+      ],
+      "generators": [],
+      "whenMissing": "The other ports render Mustache and refuse a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.",
+      "notAGap": false
+    },
+    {
+      "id": "trace-helper",
+      "capability": "Typed LLM call trace helpers",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "java",
+        "python"
+      ],
+      "types": [],
+      "generators": [
+        "trace-helper"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "attr-properties",
+      "capability": "The properties bag",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "attr.properties"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "attr-filter",
+      "capability": "Preset filters",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "attr.filter"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "attr-class",
+      "capability": "Type-binding facets and value-type primitives",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "attr.class",
+        "attr.base",
+        "attr.string",
+        "attr.int",
+        "attr.long",
+        "attr.double",
+        "attr.boolean",
+        "attr.intMap"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "custom-provider",
+      "capability": "Project-registered vocabulary",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "attr.properties",
+        "template.toolcall"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "business-rules-services",
+      "capability": "Business rules enforced in a generated service layer",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "rust"
+      ],
+      "types": [
+        "transition.action",
+        "transition.base",
+        "operation.command",
+        "operation.query",
+        "operation.base",
+        "api.operational",
+        "api.base",
+        "binding.rest",
+        "binding.base"
+      ],
+      "generators": [
+        "service",
+        "service-routes",
+        "service-routes-hono"
+      ],
+      "whenMissing": "The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.",
+      "notAGap": false
+    },
+    {
+      "id": "rules-contract-types",
+      "capability": "Business-rule names and persistence-free contract types",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "rust"
+      ],
+      "types": [
+        "transition.action",
+        "operation.command",
+        "operation.query"
+      ],
+      "generators": [
+        "rules-names",
+        "contract-types"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "eventing-batch",
+      "capability": "Eventing and batch APIs",
+      "kind": "behaviour",
+      "ports": [],
+      "types": [
+        "api.eventing",
+        "api.batch",
+        "operation.event",
+        "operation.export",
+        "operation.import",
+        "binding.messaging",
+        "binding.file"
+      ],
+      "generators": [],
+      "whenMissing": "They load and verify; nothing is generated from them yet.",
+      "notAGap": false
+    },
+    {
+      "id": "reports",
+      "capability": "Declared reports served as read-only list routes",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.report",
+        "dimension.attribute",
+        "dimension.time",
+        "measure.aggregate",
+        "measure.ratio",
+        "measure.derived",
+        "segment.filter"
+      ],
+      "generators": [
+        "entity",
+        "routes"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "report-export",
+      "capability": "CSV, JSON and XML report export",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [
+        "object.report"
+      ],
+      "generators": [
+        "report-export"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "cube-model",
+      "capability": "Cube data model export",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "object.report",
+        "dimension.attribute",
+        "measure.aggregate"
+      ],
+      "generators": [
+        "cube-model"
+      ],
+      "whenMissing": "A project on another port can still run the Node `meta` CLI's generator over the same model.",
+      "notAGap": false
+    },
+    {
+      "id": "requirement-functional",
+      "capability": "Functional requirements",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "requirement.functional"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "requirement-architectural",
+      "capability": "Architectural requirements",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "requirement.architectural"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "requirement-links",
+      "capability": "Implementation links and dispositions",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "requirement.functional",
+        "requirement.architectural"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "requirement-doc-slots",
+      "capability": "Requirement titles and summaries",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "requirement.functional"
+      ],
+      "generators": [
+        "requirements"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "requirement-gate",
+      "capability": "The requirement gate in `verify`",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [
+        "requirement.functional",
+        "requirement.architectural"
+      ],
+      "generators": [],
+      "whenMissing": "Rust's `verify` gives only the empty-ledger advisory; its gate is planned (RS-V2). A Rust project's ledger is still checked when a TypeScript `meta verify` reads the same model.",
+      "notAGap": false
+    },
+    {
+      "id": "requirement-tests",
+      "capability": "One generated test per requirement claim",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [
+        "requirement.functional"
+      ],
+      "generators": [
+        "requirement-tests"
+      ],
+      "whenMissing": "A port without the generator has its claims' witnesses written by hand.",
+      "notAGap": false
+    },
+    {
+      "id": "requirement-authoring-lint",
+      "capability": "The requirement authoring lint",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "requirement.functional",
+        "requirement.architectural"
+      ],
+      "generators": [],
+      "whenMissing": "Its findings are advisories that never fail a build; another port simply does not print them.",
+      "notAGap": false
+    },
+    {
+      "id": "systems-estate",
+      "capability": "Systems, apps, resources, roles and grants",
+      "kind": "behaviour",
+      "ports": [],
+      "types": [
+        "system.software",
+        "system.base",
+        "app.service",
+        "app.job",
+        "app.client",
+        "app.base",
+        "build.image",
+        "build.base",
+        "resource.rdb",
+        "resource.document",
+        "resource.keyValue",
+        "resource.objectStore",
+        "resource.queue",
+        "resource.search",
+        "resource.stream",
+        "resource.volume",
+        "resource.base",
+        "role.user",
+        "role.service",
+        "role.token",
+        "role.group",
+        "role.base",
+        "grant.api",
+        "grant.rdb",
+        "grant.document",
+        "grant.keyValue",
+        "grant.objectStore",
+        "grant.queue",
+        "grant.search",
+        "grant.stream",
+        "grant.base",
+        "organization.company",
+        "organization.unit",
+        "organization.base"
+      ],
+      "generators": [],
+      "whenMissing": "The vocabulary loads and verifies; the core generates no code from it.",
+      "notAGap": false
+    },
+    {
+      "id": "doc-attrs",
+      "capability": "Documentation attributes",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "metadata.root"
+      ],
+      "generators": [
+        "api-docs",
+        "agent-docs",
+        "docs-site"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "docs-generators",
+      "capability": "Documentation pages as generators",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [
+        "requirements",
+        "agent-docs",
+        "metamodel-docs",
+        "docs-site"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "sdk-api-docs",
+      "capability": "Generated-code API reference",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [],
+      "generators": [
+        "api-docs"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "java-metamodel-docs",
+      "capability": "PlantUML, HTML, AI and JSON Schema references of the metamodel",
+      "kind": "generator",
+      "ports": [
+        "java"
+      ],
+      "types": [],
+      "generators": [
+        "plantuml",
+        "html-docs",
+        "ai-docs",
+        "json-schema"
+      ],
+      "whenMissing": "The neutral `metamodel-docs` generator writes the metamodel reference in every port.",
+      "notAGap": true
+    },
+    {
+      "id": "web-forms-grids-hooks",
+      "capability": "Web forms, grids and data hooks",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "view.base"
+      ],
+      "generators": [
+        "form",
+        "hooks",
+        "grid",
+        "grid-hook"
+      ],
+      "whenMissing": "The web client generators run from the Node `meta` CLI for a project on any backend.",
+      "notAGap": false
+    },
+    {
+      "id": "record-admin",
+      "capability": "Record-admin screens through a UI component map",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "record-admin"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "rust-http-client",
+      "capability": "A typed Rust HTTP client and command-line tool",
+      "kind": "generator",
+      "ports": [
+        "rust"
+      ],
+      "types": [],
+      "generators": [
+        "client",
+        "commands"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "entity-barrel",
+      "capability": "One module re-exporting every generated entity",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "barrel"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "physical-names",
+      "capability": "Physical-name constants",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [],
+      "generators": [
+        "names"
+      ],
+      "whenMissing": "Without the generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle.",
+      "notAGap": false
+    },
+    {
+      "id": "json-bag",
+      "capability": "Typed JSON columns instead of open bags",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "field.string",
+        "field.map",
+        "field.object"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "second-spelling",
+      "capability": "Generated constants for every metadata-derived value",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [],
+      "generators": [
+        "names"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "extends-inheritance",
+      "capability": "Inheritance through extends",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.base"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "single-source-config",
+      "capability": "One home for project configuration",
+      "kind": "vocabulary",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "metadata.root"
+      ],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "rest-routes",
+      "capability": "Generated REST routes with the filter, sort and paging grammar",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [
+        "object.entity",
+        "object.projection"
+      ],
+      "generators": [
+        "routes",
+        "routes-hono",
+        "service-routes",
+        "service-routes-hono",
+        "filter-allowlist",
+        "spring-config"
+      ],
+      "whenMissing": "A port with no routes generator serves no REST surface of its own; hand-written routes there are expected.",
+      "notAGap": false
+    },
+    {
+      "id": "list-surface",
+      "capability": "The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.",
+      "notAGap": false
+    },
+    {
+      "id": "orm-wiring",
+      "capability": "ORM tables and data-access wiring",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "rust"
+      ],
+      "types": [],
+      "generators": [
+        "queries",
+        "db-context",
+        "repository",
+        "exposed-table",
+        "relations"
+      ],
+      "whenMissing": "Python generates no ORM layer: the `routes` generator emits an `APIRouter` and a repository `Protocol`, and the consumer writes the repository implementation and mounts the router. Those are intentional seams, not defects.",
+      "notAGap": false
+    },
+    {
+      "id": "prisma-schema",
+      "capability": "A Prisma schema from the model",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "prisma-schema"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "kotlin-spring-startup",
+      "capability": "Spring wiring for the generated surface",
+      "kind": "generator",
+      "ports": [
+        "kotlin"
+      ],
+      "types": [],
+      "generators": [
+        "spring-config"
+      ],
+      "notAGap": true
+    },
+    {
+      "id": "shared-model",
+      "capability": "Publishing a model for other repositories",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [
+        "shared-model"
+      ],
+      "notAGap": false
+    },
+    {
+      "id": "contract-emitters",
+      "capability": "OpenAPI 3.1 and JSON Schema contract documents",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "openapi",
+        "contract-schema"
+      ],
+      "whenMissing": "A project on any port runs them through the Node `meta` CLI.",
+      "notAGap": false
+    },
+    {
+      "id": "object-manager",
+      "capability": "A metadata-driven runtime data-access tier (ObjectManager)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "C#'s runtime is EF Core over the generated `AppDbContext`; hand services over it are expected. Rust reads and writes through its generated store crates.",
+      "notAGap": false
+    },
+    {
+      "id": "three-way-merge",
+      "capability": "Hand-edit-preserving regeneration by three-way merge",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Every port decides whether `gen` may overwrite a file by the committed hash manifest; only TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned generator.",
+      "notAGap": false
+    },
+    {
+      "id": "schema-migrate",
+      "capability": "Schema migrations and live-database drift (`meta migrate`, `verify --db`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.",
+      "notAGap": false
+    },
+    {
+      "id": "mysql-codegen",
+      "capability": "MySQL as a codegen dialect",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "`meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.",
+      "notAGap": false
+    },
+    {
+      "id": "mysql-runtime",
+      "capability": "MySQL in the runtime data-access tier",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "java",
+        "python"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false
+    },
+    {
+      "id": "d1",
+      "capability": "Cloudflare D1 as a migration target",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: \"d1\"` targets it. Do NOT recommend porting D1 support to other languages.",
+      "notAGap": false
+    }
+  ]
+}

@@ -20,7 +20,7 @@ export const API_DEFINITION: ProviderDefinition = {
       "subType": "operational",
       "extendsBase": true,
       "description": "A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (`v1`, `v2`) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package's operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "The application does something beyond derived CRUD: a named command (approve, cancel, import) or a named query (my open requests). Declare it here so its input, output, permission and business errors are part of the model. A plain lifecycle needs no api.operational at all: a transition nobody claims is held to derive its own command once a shell is generated, and no shell is generated yet.",
+      "whenToUse": "The application does something beyond derived CRUD: a named command (approve, cancel, import) or a named query (my open requests). Declare it here so its input, output, permission and business errors are part of the model. A plain lifecycle needs no api.operational at all: where a service generator runs (TypeScript and Rust), a transition nobody claims derives its own command.",
       "rules": "Children are `operation.command` and `operation.query`. Lives at the document root. Declares no fields, sources or identities: shapes are referenced, never defined, by the surface. Operation names are compared without case, are unique across every API of one package, except one operation declared identically in two APIs, such as a versioned API beside its successor (one operation declared twice in one API merges), and may not be create, get, list, update or delete in any case (ERR_TRANSITION_NAME_COLLISION). Two declared bindings of one API may not share a method and path (ERR_BINDING_PATH_MISMATCH).",
       "children": [
         {
@@ -45,7 +45,7 @@ export const API_DEFINITION: ProviderDefinition = {
       "type": "api",
       "subType": "eventing",
       "extendsBase": true,
-      "description": "A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that `provides` it publishes; a role holding `grant.api` on it consumes. It travels on the `resource.stream` or `resource.queue` that `carries` it. Nothing is generated from it yet: every port's API generators skip it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that `provides` it publishes; a role holding `grant.api` on it consumes. It travels on the `resource.stream` or `resource.queue` that `carries` it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Other apps, or another organization, must learn that something happened (a shipment was placed, a payment settled) without asking for it.",
       "rules": "Children are `operation.event`. Lives at the document root. Declares no fields, sources or identities: payloads are referenced, never defined, by the surface. None of api.operational's operation rules apply: an event is not a command or a query, has no target entity, and derives no permission name.",
       "children": [
@@ -63,7 +63,7 @@ export const API_DEFINITION: ProviderDefinition = {
       "type": "api",
       "subType": "batch",
       "extendsBase": true,
-      "description": "A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that `provides` it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the `resource.objectStore` that `carries` it. Nothing is generated from it yet: every port's API generators skip it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that `provides` it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the `resource.objectStore` that `carries` it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A dataset changes hands as a file at an agreed time: a nightly manifest a partner collects, a batch of orders a retailer drops off.",
       "rules": "Children are `operation.export` and `operation.import`. Lives at the document root. Declares no fields, sources or identities: row shapes are referenced, never defined, by the surface. None of api.operational's operation rules apply: an export or import is not a command or a query, has no target entity, and derives no permission name.",
       "children": [
@@ -95,7 +95,7 @@ export const API_DEFINITION: ProviderDefinition = {
       "type": "operation",
       "subType": "command",
       "extendsBase": true,
-      "description": "A named operation that changes state. Takes an `object.value` (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. No shell is generated yet: this vocabulary is registered, loaded and checked, and nothing is generated from it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "A named operation that changes state. Takes an `object.value` (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A business action with its own name, input and rules: approve, cancel, transfer. A command that moves a lifecycle names the transitions it may make in @transitions; its body decides which one applies.",
       "children": [
         {
@@ -136,7 +136,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "name": "permission",
           "min": 0,
           "max": 1,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
+          "description": "The permission name the generated shell asks the project's policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
         },
         {
           "type": "attr",
@@ -144,7 +144,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "name": "public",
           "min": 0,
           "max": 1,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+          "description": "The shell calls no permission check. Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
         },
         {
           "type": "attr",
@@ -162,7 +162,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The business failures the hand-written body may return, each a lower snake case code (`insufficient_funds`). They name the wire error, the OpenAPI document and the typed result; the shell will refuse an undeclared one (no shell is generated yet). A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE."
+          "description": "The business failures the hand-written body may return, each a lower snake case code (`insufficient_funds`). They name the wire error, the OpenAPI document and the typed result; the shell refuses an undeclared one. A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE."
         }
       ]
     },
@@ -211,7 +211,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "name": "permission",
           "min": 0,
           "max": 1,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
+          "description": "The permission name the generated shell asks the project's policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
         },
         {
           "type": "attr",
@@ -219,7 +219,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "name": "public",
           "min": 0,
           "max": 1,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+          "description": "The shell calls no permission check. Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
         },
         {
           "type": "attr",

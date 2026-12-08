@@ -101,8 +101,8 @@ Java, Python or C# backend, say), list every MetaObjects package across every ec
 record each resolved version.
 
 **The version lines differ by ecosystem, so drift cannot be judged by eye.** npm, PyPI and
-NuGet are on `0.x` / `1.x` and Maven on `7.x` / `8.x`: a `0.12` beside a `7.7` looks fine and
-can be badly out of step. Compare instead:
+NuGet are on `1.x` and Maven on `8.x` (the Maven major is always the npm major plus 7): a `1.2`
+beside an `8.1` looks fine and can be out of step. Compare instead:
 
 - **The `metamodelVersion` each port reports** (the shared spec version on the registry
   manifest). A mismatch is real cross-language drift and a finding: the ports disagree on

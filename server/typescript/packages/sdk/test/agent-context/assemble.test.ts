@@ -26,6 +26,17 @@ describe("assemble pins guide links", () => {
   });
 });
 
+describe("assemble drops the shared-block markers", () => {
+  test("an installed skill keeps the generated text but not the markers that name the build's source", () => {
+    const source = readFileSync(join(CONTENT_ROOT, "skills/metaobjects-audit/references/calibration.md"), "utf8");
+    expect(source).toContain("<!-- shared:start port-gaps");
+    const files = assemble({ contentRoot: CONTENT_ROOT, stack: makeStack(["typescript"], ["react"]) });
+    const calibration = files.find((f) => f.path.endsWith("metaobjects-audit/references/calibration.md"))!;
+    expect(calibration.contents).toContain("| Capability | In | Not in | When it is missing |");
+    expect(files.filter((f) => /<!-- shared:(?:start|end) /.test(f.contents)).map((f) => f.path)).toEqual([]);
+  });
+});
+
 describe("assemble", () => {
   test("emits one AGENTS.md (no duplicate CLAUDE.md) with the stack line + codegen command substituted", () => {
     const stack = makeStack(["typescript"], ["react"]);
@@ -53,7 +64,14 @@ describe("assemble", () => {
     expect(node).toContain("### TypeScript: generate with `npx meta gen`");
     expect(node).toContain('import { entityFile, namesFile, barrel } from "@metaobjectsdev/codegen-ts/generators";');
     expect(node).toContain("requirementTests()");
-    expect(node).toContain("`npx meta verify --codegen`");
+    expect(node).toContain("`npx meta verify` (every code gate");
+
+    // What enforces business rules comes from the shared capability list's service row, so a
+    // stack whose ports ship no service generator is never told to wire one.
+    expect(node).toContain("The TypeScript service generators enforce them; `meta init --with-services` wires them.");
+    expect(onAgents(["rust"], [])).toContain("The Rust service generators enforce them.");
+    expect(onAgents(["python"], [])).toContain("No port in this stack generates a service layer");
+    expect(onAgents(["python"], [])).not.toContain("--with-services");
     expect(node).not.toContain("metaobjects.config.yaml");
     expect(node).not.toContain("### Web client");
 

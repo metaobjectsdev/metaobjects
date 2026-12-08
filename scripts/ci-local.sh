@@ -494,6 +494,11 @@ gate_positioning_claims() { bun scripts/check-positioning-claims.ts && bun scrip
 # can quietly lose half the assessment. Offline.
 gate_assess_prompt() { node scripts/build-assess-prompt.mjs --out /dev/null && node scripts/test-build-assess-prompt.mjs; }
 
+# The facts the skills share (port capabilities, requirement rules, per-port commands) come from
+# agent-context/shared/: the generated blocks in the skill pages must match it, and hand-written
+# skill text may not state a port status the shared list does not confirm.
+gate_agent_context_shared() { bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts --check; }
+
 # ── peer ranges must have a finite upper bound ────────────────────────────────
 # An open `>=` peer silently accepts a future breaking major. `@tanstack/react-table:
 # ">=8.20.0"` accepted v9 — a rewrite that deleted useReactTable/getCoreRowModel, both
@@ -1576,6 +1581,7 @@ run_gates_offline() {
 run_gates_bun() {
   if want gates; then step_if bun "peer-range bounds"            gate_peer_ranges;            fi
   if want gates; then step_if bun "owned template copies current" gate_owned_template_copies; fi
+  if want gates; then step_if bun "skills share one source"      gate_agent_context_shared;   fi
   if want gates; then step_if bun "reference templates lint"     gate_reference_templates_lint; fi
   if want gates; then step_if bun "shipped doc examples load"    gate_doc_examples;           fi
   if want gates; then step_if bun "no retired \$apiPrefix"        gate_no_api_prefix;          fi

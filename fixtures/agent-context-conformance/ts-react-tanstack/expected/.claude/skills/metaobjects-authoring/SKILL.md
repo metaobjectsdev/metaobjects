@@ -22,8 +22,8 @@ emits code in each language from it, and the drift gates check everything agains
   nullability. Read `references/adopting-existing-code.md` before modeling anything.
 - **Every node is `{ "<type>.<subType>": { <body> } }`.** Reserved keys (`name`, `isArray`,
   `children`, …) are bare; every attribute is `@`-prefixed in JSON and bare in YAML.
-- **Never invent a subtype or attribute.** The loader is strict, so an unregistered name
-  fails the load. `meta types` says what exists; vocabulary of your own is a provider class,
+- **Never invent a subtype or attribute.** An unregistered type or subtype fails the load;
+  an undeclared attribute fails `meta verify`, which loads strict, though `meta gen` does not. `meta types` says what exists; vocabulary of your own is a provider class,
   shaped by `references/semantic-modelling.md` (what a thing is, never a product or a step).
 - **Choose a field's shape by what the value is, not how it is stored**: a UUID is
   `field.uuid`, money is `field.currency`, a list is `isArray: true`, and a JSON column takes

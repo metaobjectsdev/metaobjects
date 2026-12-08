@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pinDocsRefs } from "@metaobjectsdev/metadata";
+import { JOINED_CAPABILITIES_FILE, joinNames, portDisplayNames, readJoinedCapabilities, withoutBlockMarkers } from "./capabilities.js";
 import {
   SKILL_NAMES, SERVER_LANGS, CLIENT_FRAMEWORKS, DEFAULT_SKILLS_DIR, normalizeSkillsDir,
   type AssembledFile, type Stack,
@@ -83,6 +84,29 @@ function verifySteps(contentRoot: string, stack: Stack): string {
   return lines.join("");
 }
 
+/** The capability row whose ports generate a business-rules service layer. */
+const SERVICE_ROW = "business-rules-services";
+
+/**
+ * What enforces declared business rules in this stack, from the shared capability list's
+ * service row, so a stack whose ports ship no service generator is never told to wire one.
+ */
+function serviceSentence(contentRoot: string, stack: Stack): string {
+  const row = readJoinedCapabilities(contentRoot)?.rows.find((r) => r.id === SERVICE_ROW);
+  if (row === undefined) throw new Error(`agent-context: no capability row ${SERVICE_ROW} in ${JOINED_CAPABILITIES_FILE}`);
+  const names = portDisplayNames(contentRoot);
+  const inStack = stack.servers.length === 0 ? row.ports : row.ports.filter((p) => (stack.servers as readonly string[]).includes(p));
+  if (inStack.length === 0) {
+    return "No port in this stack generates a service layer: the service that enforces them is yours, and `verify` still checks the declarations.";
+  }
+  const wire = !inStack.includes("typescript")
+    ? ""
+    : inStack.length === 1
+      ? "; `meta init --with-services` wires them"
+      : "; `meta init --with-services` wires the TypeScript ones";
+  return `The ${joinNames(inStack.map((p) => names[p] ?? p))} service generators enforce them${wire}.`;
+}
+
 /**
  * Substitute `{{var}}` and the two section forms `{{#name}}…{{/name}}` (render when the
  * flag is true) and `{{^name}}…{{/name}}` (render when it is false).
@@ -158,6 +182,7 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
       stackLine: stackLine(stack),
       stackLoops: stackLoops(contentRoot, stack),
       verifySteps: verifySteps(contentRoot, stack),
+      serviceSentence: serviceSentence(contentRoot, stack),
       skillsDir,
     },
     // The reference migration helper's steps only for a project that chose a `meta migrate`
@@ -196,5 +221,5 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
 
   // Stable order: by path.
   out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return out.map((f) => ({ ...f, contents: pinDocsRefs(f.contents, docsRef) }));
+  return out.map((f) => ({ ...f, contents: pinDocsRefs(withoutBlockMarkers(f.contents), docsRef) }));
 }
