@@ -2,5 +2,12 @@
   "displayName": "Java",
   "install": "add com.metaobjects:metaobjects-metadata + metaobjects-codegen-spring + metaobjects-maven-plugin to your pom.xml",
   "codegenCommand": "mvn metaobjects:generate",
-  "verifyStep": "`mvn metaobjects:verify` (the generated code and the requirements)"
+  "verifyStep": "`mvn metaobjects:verify` (the generated code and the requirements)",
+  "verifyCommand": "mvn metaobjects:verify",
+  "verifyCodegenCommand": "mvn metaobjects:verify -Dmeta.verify.mode=codegen",
+  "verifyTemplatesCommand": "mvn metaobjects:verify -Dmeta.verify.mode=templates",
+  "verifyDepsCommand": "mvn metaobjects:verify -Dmeta.verify.mode=deps",
+  "ejectCommand": "mvn metaobjects:eject -Dnames=<name>",
+  "listCommand": "mvn metaobjects:eject -Dlist",
+  "fmtCommand": "mvn metaobjects:fmt"
 }

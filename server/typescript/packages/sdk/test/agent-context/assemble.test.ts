@@ -53,7 +53,14 @@ describe("assemble", () => {
     expect(node).toContain("### TypeScript: generate with `npx meta gen`");
     expect(node).toContain('import { entityFile, namesFile, barrel } from "@metaobjectsdev/codegen-ts/generators";');
     expect(node).toContain("requirementTests()");
-    expect(node).toContain("`npx meta verify --codegen`");
+    expect(node).toContain("`npx meta verify` (every code gate");
+
+    // What enforces business rules comes from the shared capability list's service row, so a
+    // stack whose ports ship no service generator is never told to wire one.
+    expect(node).toContain("The TypeScript service generators enforce them; `meta init --with-services` wires them.");
+    expect(onAgents(["rust"], [])).toContain("The Rust service generators enforce them.");
+    expect(onAgents(["python"], [])).toContain("No port in this stack generates a service layer");
+    expect(onAgents(["python"], [])).not.toContain("--with-services");
     expect(node).not.toContain("metaobjects.config.yaml");
     expect(node).not.toContain("### Web client");
 

@@ -24,6 +24,8 @@ import { fileURLToPath } from "node:url";
 
 const SKILL_FORM_ONLY_START = "<!-- skill-form-only:start -->";
 const SKILL_FORM_ONLY_END = "<!-- skill-form-only:end -->";
+// The markers around a block generated from agent-context/shared/ (the block's text stays).
+const SHARED_MARKER = /^<!-- shared:(start|end) [^\n]*-->$/;
 const INLINE_MARKER = /<!-- inline: (references\/[A-Za-z0-9._-]+\.md) -->/;
 
 export const DEFAULT_SKILL_DIR = join(
@@ -36,7 +38,7 @@ export const DEFAULT_SKILL_DIR = join(
 
 /** A reference file's body: without its `# Title` line and its `## Contents` list. */
 function referenceBody(text) {
-  const lines = text.split("\n");
+  const lines = text.split("\n").filter((l) => !SHARED_MARKER.test(l.trim()));
   let i = 0;
   if (lines[i]?.startsWith("# ")) i++;
   while (i < lines.length && lines[i].trim() === "") i++;
@@ -74,7 +76,7 @@ export function buildAssessPrompt(skillDir = DEFAULT_SKILL_DIR) {
       if (!skipping) throw new Error(`SKILL.md: ${SKILL_FORM_ONLY_END} with no start`);
       skipping = false;
       afterBlock = true;
-    } else if (!skipping) {
+    } else if (!skipping && !SHARED_MARKER.test(line.trim())) {
       kept.push(line);
     }
   }
