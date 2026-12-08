@@ -1,6 +1,7 @@
 # The shipped agent files
 
-The always-on `.metaobjects/AGENTS.md` and the `metaobjects-*` skills, assembled once at build
+The always-on `.metaobjects/AGENTS.md`, the `metaobjects-*` skills and the per-change conformance
+check (`.metaobjects/conformance-check.sh`, `.metaobjects/conformance-review.md`), assembled once at build
 time for every stack a port's own `agent-docs` command serves. Every non-TypeScript port embeds
 this directory in its package and copies one stack out of it, so a project gets its agent files
 with no Node on the path ([ADR-0033](../spec/decisions/ADR-0033-single-agent-context-assembler.md),
