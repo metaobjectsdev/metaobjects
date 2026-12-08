@@ -1,5 +1,5 @@
 // The model-rules runner's contract checks the shared corpus cannot express (a rule registered
-// outside any provider, malformed findings a typed rule could not return). The corpus,
+// outside any provider, a finding whose severity a typed rule could not return). The corpus,
 // fixtures/model-rules-conformance/, covers the rest.
 import { describe, expect, test } from "bun:test";
 import { MetaDataLoader, InMemoryStringSource, composeRegistry, coreProviders, type ModelRule } from "@metaobjectsdev/metadata";
@@ -37,15 +37,11 @@ describe("checkModelRules", () => {
   });
 
   const breaches: [string, unknown, string][] = [
-    ["not an object", "oops", "returned a finding that is not an object"],
+    ["not an object", "oops", `returned a finding with severity undefined; a finding's severity is "error" or "warn"`],
     ["an unknown severity", { severity: "info", code: "WARN_X", message: "m" }, `returned a finding with severity "info"; a finding's severity is "error" or "warn"`],
-    ["a lower-case code", { severity: "warn", code: "WARN_x", message: "m" }, `returned a finding with code "WARN_x"`],
-    ["no message", { severity: "warn", code: "WARN_X", message: "" }, "returned a finding (WARN_X) with no message"],
-    ["a node and a path", { severity: "warn", code: "WARN_X", message: "m", path: "a", node: {} }, "returned a finding (WARN_X) that gives both a node and a path"],
-    ["a path that is not a string", { severity: "warn", code: "WARN_X", message: "m", path: 3 }, "returned a finding (WARN_X) whose path is not a string"],
   ];
   for (const [what, finding, why] of breaches) {
-    test(`a finding with ${what} fails the rule`, async () => {
+    test(`a finding that is ${what} fails the rule`, async () => {
       const { diagnostics } = await run([failing([finding])], "p");
       expect(diagnostics).toHaveLength(1);
       expect(diagnostics[0]!.code).toBe(ERR_MODEL_RULE_FAILED);

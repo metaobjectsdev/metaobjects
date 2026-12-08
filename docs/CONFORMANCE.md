@@ -65,7 +65,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 53 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2); the `WARN_REQUIREMENT_LEDGER_EMPTY` rows of five cases |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
-| [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 9 cases | ✓ (reference) | planned (H-java) | planned (through Java) | planned (H-cs) | planned (H-py) | planned (H-rs) |
+| [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | planned (H-java) | planned (through Java) | planned (H-cs) | planned (H-py) | planned (H-rs) |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
 | [`fixtures/enum-length-conformance/`](../fixtures/enum-length-conformance/) (a string-stored enum's column length: `@maxLength`, else `enums.maxLength`) | 5 cases + 1 overflow + 5 refusals; run by a port that sizes the column | ✓ | ✓ | inherits via Java (one config reader, one resolver) | ✓ | — (sizes no column: emits no DDL or column type; the config reader accepts and shape-checks the `enums` block) | the config blocks (`enums_block_corpus`) |
@@ -944,11 +944,11 @@ and `server/python/tests/conformance/test_rules_check_conformance.py` and
 `server/rust/metaobjects/tests/rules_check_conformance.rs`. Kotlin inherits the Java
 gate through the shared Maven goal.
 
-### `fixtures/model-rules-conformance/` (9 cases)
+### `fixtures/model-rules-conformance/` (6 cases)
 
 The hook, not any rule: a provider registers whole-model rules (`TypeRegistry.registerModelRule`),
 `verify` runs each once over the loaded model and reports its findings at `error` or `warn`, and a
-rule that throws or returns a malformed finding becomes `ERR_MODEL_RULE_FAILED`. Each case is a
+rule that throws or returns a finding with an unknown severity becomes `ERR_MODEL_RULE_FAILED`. Each case is a
 directory: `input/` metadata, an `options.json` naming rules from the README's probe catalogue and
 the provider each registers under, and an `expected.json` holding the diagnostics (severity, code,
 address, message text) and the summary counts, or `null` when no rule is registered. The

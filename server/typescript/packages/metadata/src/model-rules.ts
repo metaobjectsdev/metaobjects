@@ -17,16 +17,15 @@ import type { MetaRoot } from "./shared/meta-root.js";
 /** What a finding can fail. `error` fails `meta verify`; `warn` is advice and never does. */
 export type ModelRuleSeverity = "error" | "warn";
 
-/** The two severities, for a runner that checks what a rule returned. */
+/** The two severities, for a runner that checks a finding's severity. */
 export const MODEL_RULE_SEVERITIES: readonly ModelRuleSeverity[] = ["error", "warn"];
 
 /**
  * One finding of a model rule.
  *
- * `code` is `ERR_<NAME>` or `WARN_<NAME>`, upper case. An advisory is written `WARN_`, as
- * every other `meta verify` advisory is; there is no `ADV_` prefix. A `WARN_` code may be
- * reported at `error` (a project setting can promote it, as `rules.permissions.names` does);
- * an `ERR_` code is never reported at `warn`.
+ * `code` is `ERR_<NAME>` or `WARN_<NAME>`, upper case, as every other `meta verify` code is. A
+ * `WARN_` code may be reported at `error` (a project setting can promote it, as
+ * `rules.permissions.names` does).
  */
 export interface ModelRuleFinding {
   readonly severity: ModelRuleSeverity;
@@ -34,8 +33,7 @@ export interface ModelRuleFinding {
   readonly message: string;
   /** The node the finding is about. The runner prints its package-qualified address. */
   readonly node?: MetaData;
-  /** The address, when the finding is about something that is not a node (a settings key).
-   *  A finding gives `node` or `path`, never both. */
+  /** The address, when the finding is about something that is not a node (a settings key). */
   readonly path?: string;
 }
 

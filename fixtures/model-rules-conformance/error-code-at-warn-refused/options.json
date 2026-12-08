@@ -1,1 +1,0 @@
-{ "rules": [{ "provider": "probe-a", "rule": "error-code-at-warn" }] }

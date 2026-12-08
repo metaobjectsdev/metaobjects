@@ -25,7 +25,7 @@ interface Options { rules: { provider: string; rule: string }[] }
 
 type Row = readonly [severity: string, code: string, path: string, message: string];
 const row = (d: Finding): Row => [d.severity, d.code, d.path ?? "", d.message];
-const multiset = (ds: readonly Finding[]): string[] => ds.map((d) => JSON.stringify(row(d))).sort();
+const rows = (ds: readonly Finding[]): string[] => ds.map((d) => JSON.stringify(row(d)));
 
 // The README's probe catalogue.
 function lowerCase(root: MetaRoot, severity: ModelRuleFinding["severity"]): ModelRuleFinding[] {
@@ -40,7 +40,6 @@ function lowerCase(root: MetaRoot, severity: ModelRuleFinding["severity"]): Mode
     }));
 }
 const SETTING: ModelRuleFinding = { severity: "warn", code: "WARN_PROBE_SETTING", path: "settings.probe", message: "the probe setting is read" };
-const ADVICE: ModelRuleFinding = { severity: "warn", code: "ADV_PROBE_ADVICE", message: "advice" };
 const PROBES: Record<string, ModelRule["check"]> = {
   none: () => [],
   "objects-without-fields": (root) =>
@@ -54,9 +53,6 @@ const PROBES: Record<string, ModelRule["check"]> = {
   throws: () => {
     throw new Error("probe failure");
   },
-  "advisory-prefix": () => [ADVICE],
-  "setting-then-advisory-prefix": () => [SETTING, ADVICE],
-  "error-code-at-warn": () => [{ severity: "warn", code: "ERR_PROBE_DEMOTED", message: "demoted" }],
 };
 
 function providersFor(options: Options): MetaDataTypeProvider[] {
@@ -101,7 +97,7 @@ describe("model-rules conformance corpus", () => {
       const result = await MetaDataLoader.fromDirectory(join(caseDir, "input"), { strict: true, registry });
       expect(result.errors.map(String)).toEqual([]);
       const { diagnostics, summary } = checkModelRules(result.root);
-      expect(multiset(diagnostics)).toEqual(multiset(expected.diagnostics));
+      expect(rows(diagnostics)).toEqual(rows(expected.diagnostics));
       expect(summary ?? null).toStrictEqual(expected.summary);
     });
   }

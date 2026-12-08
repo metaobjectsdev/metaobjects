@@ -1,6 +1,0 @@
-{
-  "diagnostics": [
-    { "severity": "error", "code": "ERR_MODEL_RULE_FAILED", "message": "model rule \"error-code-at-warn\" of provider \"probe-a\" returned the error code ERR_PROBE_DEMOTED at severity \"warn\"; an advisory is written WARN_. Its findings are not reported; fix the rule or leave its provider out." }
-  ],
-  "summary": { "rules": 1, "providers": 1 }
-}

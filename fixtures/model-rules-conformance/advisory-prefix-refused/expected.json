@@ -1,6 +1,0 @@
-{
-  "diagnostics": [
-    { "severity": "error", "code": "ERR_MODEL_RULE_FAILED", "message": "model rule \"advisory-prefix\" of provider \"probe-a\" returned a finding with code \"ADV_PROBE_ADVICE\"; a code is ERR_<NAME> or WARN_<NAME> in upper case, and an advisory is WARN_, never ADV_. Its findings are not reported; fix the rule or leave its provider out." }
-  ],
-  "summary": { "rules": 1, "providers": 1 }
-}

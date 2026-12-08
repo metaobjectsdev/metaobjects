@@ -22,10 +22,9 @@ A rule belongs to the provider whose registration turn registered it. Rules run 
 order. Each finding has:
 
 - `severity`: `error` (fails `verify`) or `warn` (advice; never fails it);
-- `code`: `ERR_<NAME>` or `WARN_<NAME>`, upper case. An advisory is `WARN_`; there is no `ADV_`
-  prefix. A `WARN_` code may be reported at `error`, because a project setting may promote it. An
-  `ERR_` code is never reported at `warn`;
-- `message`: a non-empty string;
+- `code`: `ERR_<NAME>` or `WARN_<NAME>`, upper case. A `WARN_` code may be reported at `error`,
+  because a project setting may promote it;
+- `message`: a string;
 - at most one of a node and a path. A finding about a node is reported at the node's
   package-qualified dotted address (`acme::shop::Order.status`, the address
   `fixtures/rules-check-conformance/` uses). A finding about something that is not a node (a
@@ -35,7 +34,7 @@ The hook's own diagnostic:
 
 | Code | Severity | When |
 |---|---|---|
-| `ERR_MODEL_RULE_FAILED` | `error` | A rule threw, or returned a finding that breaks the contract above. One diagnostic per rule, with no `path`. The rule's other findings, including those it returned before the bad one, are not reported. The remaining rules still run. |
+| `ERR_MODEL_RULE_FAILED` | `error` | A rule threw, or returned a finding whose severity is not `error` or `warn`. One diagnostic per rule, with no `path`. The rule's other findings, including those it returned before the bad one, are not reported. The remaining rules still run. |
 
 Its message is, exactly:
 
@@ -43,21 +42,12 @@ Its message is, exactly:
 model rule "<rule id>" of provider "<provider id>" <why>. Its findings are not reported; fix the rule or leave its provider out.
 ```
 
-where `<why>` is one of:
+where `<why>` is `threw: <the error's message>` when the rule threw, and otherwise
+`returned a finding with severity <severity as JSON>; a finding's severity is "error" or "warn"`.
+Nothing else about a finding is checked.
 
-| Cause | `<why>` |
-|---|---|
-| The rule threw | `threw: <the error's message>` |
-| `severity` is not `error` or `warn` | `returned a finding with severity <severity as JSON>; a finding's severity is "error" or "warn"` |
-| `code` has the wrong shape | `returned a finding with code <code as JSON>; a code is ERR_<NAME> or WARN_<NAME> in upper case, and an advisory is WARN_, never ADV_` |
-| An `ERR_` code at `warn` | `returned the error code <code> at severity "warn"; an advisory is written WARN_` |
-| No message | `returned a finding (<code>) with no message` |
-| Both a node and a path | `returned a finding (<code>) that gives both a node and a path` |
-| A path that is not a string | `returned a finding (<code>) whose path is not a string` |
-
-The checks run in the order of that table, from severity down. A rule registered outside any
-provider (a hand-built registry) is named `model rule "<rule id>"` with no provider clause; a
-case cannot express that, so no case here covers it.
+A rule registered outside any provider (a hand-built registry) is named `model rule "<rule id>"`
+with no provider clause; a case cannot express that, so no case here covers it.
 
 When no rule is registered, `verify` reports nothing for the hook: no diagnostics, no summary and
 no gate row. Otherwise the summary counts the rules run and the distinct providers that
@@ -77,9 +67,6 @@ model's top-level `object.*` nodes, in load order.
 | `lower-case-objects-promoted` | The same findings as `lower-case-objects`, at `error`. |
 | `settings-path` | One finding: `warn`, `WARN_PROBE_SETTING`, path `settings.probe`, message `the probe setting is read`. |
 | `throws` | Throws an error whose message is `probe failure`. |
-| `advisory-prefix` | One finding: `warn`, `ADV_PROBE_ADVICE`, message `advice`. |
-| `setting-then-advisory-prefix` | The `settings-path` finding, then the `advisory-prefix` finding. |
-| `error-code-at-warn` | One finding: `warn`, `ERR_PROBE_DEMOTED`, message `demoted`. |
 
 ## Cases
 
@@ -91,9 +78,6 @@ model's top-level `object.*` nodes, in load order.
 | `promoted-advisory` | A `WARN_` code reported at `error` is kept as it is. |
 | `path-finding` | A finding about a path rather than a node. |
 | `rule-throws` | A rule that throws becomes `ERR_MODEL_RULE_FAILED`, and the next rule still runs. |
-| `advisory-prefix-refused` | An `ADV_` code is refused. |
-| `error-code-at-warn-refused` | An `ERR_` code at `warn` is refused. |
-| `partial-findings-dropped` | A rule's good findings before a bad one are not reported. |
 
 ## Fixture format
 
@@ -107,9 +91,10 @@ Each case is a directory:
 - `expected.json` holds `{ "diagnostics": [...], "summary": { "rules": n, "providers": n } | null }`.
 
 A runner loads `input/` strict, in ascending file-name order, with those providers, asserts no
-load errors, runs the hook and compares. `diagnostics` is an unordered multiset of
-`(severity, code, path, message)`, where an absent `path` is its own value; `message` is
-compared exactly. `summary` is `null` when no rule is registered.
+load errors, runs the hook and compares. `diagnostics` is compared in order, as a list of
+`(severity, code, path, message)` where an absent `path` is its own value and `message` is
+compared exactly. The order is part of the contract: rules run in registration order, and a
+rule's findings keep the order it returned them. `summary` is `null` when no rule is registered.
 
 `expected.json` is written by hand from the reference. A committed `expected.json` is never
 edited to make a port pass.
