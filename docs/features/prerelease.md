@@ -358,6 +358,10 @@ top of it. Treat a failure as a build break.
 
 `link` installs it into the consumer at `tools/prerelease/detect-prerelease-pins.sh`.
 A copy the consumer already tracks at that path is left as it is, so `unlink` has nothing of it to revert.
+Both `check` and `unlink` take their verdict from the **shipped** copy (the one beside
+`prerelease-link.sh`), never the tracked one, so an older tracked copy can lag the rules
+but cannot decide. CI and the pre-commit hook run the tracked copy, so when it lags, copy the
+shipped one over it.
 **Commit it and run it in CI** (and from a pre-commit hook). It flags:
 
 1. the pre-release registry's host — read from `MO_REGISTRY_BASE`, never a committed
@@ -381,6 +385,9 @@ A copy the consumer already tracks at that path is left as it is, so `unlink` ha
    `<repositories>`/`<pluginRepositories>`/`<distributionManagement>`, a `package.json`
    dependency block or `registry` key, a `[[tool.uv.index]]`/`[[tool.poetry.source]]`
    section, a `*.csproj` `<RestoreSources>`, or a `gradle.properties` key naming a repo.
+   A `bun.lock` is scanned line by line, and only lines naming a vendor package count: the
+   pre-release registry also proxies public packages, so a `bun.lock` line for a
+   third-party package that resolves through it is not a finding;
    This is the same principle the file list already applies *between* files, carried one
    level down into the files where both kinds live together;
 3. a vendor dependency pinned to a pre-release version, in any of the four spellings — the

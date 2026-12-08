@@ -110,7 +110,7 @@ MANIFESTS=(
 RESOLUTION_CONFIG=(
   --include=.npmrc --include=.yarnrc.yml
   --include=package-lock.json --include=npm-shrinkwrap.json --include=yarn.lock
-  --include=pnpm-lock.yaml --include=bun.lock
+  --include=pnpm-lock.yaml
   --include=pip.conf --include=.pypirc --include='requirements*.txt'
   --include='constraints*.txt' --include=uv.lock --include=poetry.lock
   --include=Pipfile --include=Pipfile.lock
@@ -119,6 +119,9 @@ RESOLUTION_CONFIG=(
   --include=settings.xml
 )
 
+# bun.lock is tier A too, but vendor lines only (see only_vendor_bun_lines), so it has its own
+# scan below rather than a place in this list.
+#
 # Tier B — files that carry BOTH package sources and project or application configuration.
 # A host here counts only inside the region that declares a source: a Gradle
 # `repositories { }` / `pluginManagement { }` block, a pom's `<repositories>`, a
@@ -181,6 +184,20 @@ redact() {
     ${sedhost+"${sedhost[@]}"}
 }
 
+# A bun.lock keeps one package per line, name and registry URL together, so a line that
+# names a NON-vendor package says nothing about the pre-release registry: that registry also
+# serves (proxies) public packages, and flagging their lines is the cry-wolf failure. Drop
+# bun.lock lines that do not carry a vendor namespace; every other file passes untouched.
+# Reads `grep -n` output (`path:line:text`) on stdin; with an argument, `line:text` of one
+# known bun.lock (the tier-A extractor's shape, which carries no path).
+only_vendor_bun_lines() {
+  awk -v ns="$NS_RE_AWK" -v single="${1:-}" '
+    single != "" { if (match($0, /^[0-9]+:/) && substr($0, RLENGTH + 1) !~ ns) next; print; next }
+    match($0, /(^|\/)bun\.lock:[0-9]+:/) { if (substr($0, RSTART + RLENGTH) !~ ns) next }
+    { print }
+  '
+}
+
 scan() {  # scan <label> <grep-args...>
   local label="$1"; shift
   local out
@@ -193,7 +210,7 @@ scan() {  # scan <label> <grep-args...>
   # So: capture everything, decide on the full result, and truncate only for DISPLAY --
   # announcing what was withheld, because a guard that silently shows less than it found is
   # indistinguishable from one that found less.
-  out=$(grep -rInE --binary-files=without-match "${MANIFESTS[@]}" "${EXCLUDES[@]}" "$@" "$ROOT" 2>/dev/null) || true
+  out=$(grep -rInE --binary-files=without-match "${MANIFESTS[@]}" "${EXCLUDES[@]}" "$@" "$ROOT" 2>/dev/null | only_vendor_bun_lines) || true
   [ -n "$out" ] || return 0
   hit "$label"
   local n
@@ -328,6 +345,11 @@ fi
 scan_files "project points at a private-network or loopback package registry" \
   "$(grep -rIlE --binary-files=without-match "${RESOLUTION_CONFIG[@]}" "${EXCLUDES[@]}" \
        -- "$PRIVATE_HOST_RE" "$ROOT" 2>/dev/null)" cat_all
+# bun.lock: tier A, restricted to vendor-package lines.
+bun_vendor_lines() { cat_all "$1" | only_vendor_bun_lines single; }
+scan_files "project points at a private-network or loopback package registry" \
+  "$(grep -rIlE --binary-files=without-match --include=bun.lock "${EXCLUDES[@]}" \
+       -- "$PRIVATE_HOST_RE" "$ROOT" 2>/dev/null)" bun_vendor_lines
 # Tier B: only the regions that declare a package source.
 scan_files "project points at a private-network or loopback package registry" \
   "$(grep -rIlE --binary-files=without-match "${MIXED_MANIFESTS[@]}" "${EXCLUDES[@]}" \
