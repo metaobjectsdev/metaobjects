@@ -19,6 +19,11 @@
 #     test, the code. `ports: []` means no port generates anything from it.
 # A typed `ports` on a row that also has `generators` may not name a port none of them ship in.
 #
+# A section's `layers` (the generator registry's `layer` values) say which code a hand-written copy
+# of its rows lives in; a row's layers are those plus its own generators' layers. The per-PR
+# conformance review scopes itself to the layers a change touches. A section with no `layers`
+# (requirements, systems, cross-cutting) applies to every change.
+#
 # Keys: id (stable anchor), capability (plain name), section (checklist section id, when the
 # audit checklist lists it), types, generators, ports, evidence, aliases (plain words the claim
 # lint watches for), hunt (the checklist bullet: the hand-written shape the metadata describes),
@@ -31,42 +36,55 @@
 sections:
   - id: object
     title: "Object — `object.*`"
+    layers: [model, persistence]
   - id: field
     title: "Field — `field.*`"
+    layers: [model, persistence, api, service, client]
   - id: source
     title: "Source — `source.*`"
+    layers: [persistence]
   - id: relationship
     title: "Relationship — `relationship.*`"
+    layers: [model, persistence]
   - id: identity
     title: "Identity — `identity.*`"
+    layers: [model, persistence]
   - id: index
     title: "Index — `index.*` (non-unique retrieval)"
+    layers: [persistence]
   - id: origin
     title: "Origin — `origin.*` (derived fields — on projections AND entity read-views)"
+    layers: [model, persistence]
     outro: |-
       Distinct from the per-aggregate `@filter` above, an **object-level `@filter` on
       `object.projection`** (#207) row-scopes the WHOLE view (outer `WHERE`) — hunt a hand-written
       soft-delete / status / type view it models.
   - id: validator
     title: "Validator — `validator.*`"
+    layers: [model, api, service, client]
   - id: view
     title: "View / Layout — `view.*`, `layout.*`"
+    layers: [client]
   - id: template
     title: "Template — `template.*` (prompt pillar)"
+    layers: [capability]
     intro: |-
       **A template subtype's axis is DIRECTION** (ADR-0052): `template.prompt` owns everything about
       talking to a model — both the request and the reply — while `template.output` renders an
       artifact for a person or a file and generates **no parser**.
   - id: attr
     title: "Attr — `attr.*`"
+    layers: [model, api, client]
   - id: rules
     title: "Business rules — `transition.*`, `api.*`, `operation.*`, `binding.*`"
+    layers: [service, api]
     intro: |-
       Declared lifecycles and named operations (ADR-0066, experimental vocabulary). The vocabulary
       loads and `verify` checks it wherever the requirement and rules gates run; the generated rows
       below say which ports generate from it.
   - id: reporting
     title: "Reporting — `object.report`, `dimension.*`, `measure.*`, `segment.filter`"
+    layers: [persistence, api]
   - id: requirement
     title: "Requirement — `requirement.*` (capability ledger)"
     intro: |-
@@ -83,8 +101,10 @@ sections:
     title: "Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `organization.*`, `build.*`"
   - id: docs
     title: "Common documentation attrs (any node)"
+    layers: [docs]
   - id: client
     title: "Client tier — forms, grids, hooks"
+    layers: [client]
   - id: crosscutting
     title: Cross-cutting
 

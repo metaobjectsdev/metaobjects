@@ -970,3 +970,38 @@ describe("initCommand --refresh-docs output (does what it says)", () => {
     expect(out).toContain("Next steps:");
   });
 });
+
+describe("init writes the per-change conformance check", () => {
+  // A scratch project of its own, under $DEV_SCRATCH (RAM) when the machine has one.
+  let project: string;
+  beforeEach(() => {
+    project = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "metaobjects-init-conformance-"));
+  });
+  afterEach(() => {
+    rmSync(project, { recursive: true, force: true });
+  });
+  const read = (p: string): string => readFileSync(join(project, p), "utf8");
+
+  test("a new TypeScript project gets the gate script and the review section", async () => {
+    expect(await initCommand(["--server", "typescript"], project)).toBe(0);
+    const check = read(".metaobjects/conformance-check.sh");
+    expect(check.startsWith("#!/bin/sh\n")).toBe(true);
+    expect(check).toContain("step 'TypeScript' 'npx meta verify' 'npx meta gen'");
+    const review = read(".metaobjects/conformance-review.md");
+    expect(review).toContain("## 4. Flag a hand-written copy of what this project generates");
+    expect(review).toContain("A commit that adds, changes or removes behaviour updates the ledger in the same commit");
+    // The always-on file points the project's gate at both.
+    expect(read(".metaobjects/AGENTS.md")).toContain("`sh .metaobjects/conformance-check.sh`");
+    // Tracked like every other scaffolded file, so a refresh never overwrites an edited copy.
+    const manifest = JSON.parse(read(".metaobjects/.agent-context.json")) as { files: Record<string, string> };
+    expect(Object.keys(manifest.files)).toEqual(expect.arrayContaining([
+      ".metaobjects/conformance-check.sh", ".metaobjects/conformance-review.md",
+    ]));
+  });
+
+  test("--docs-only for a Python project runs that port's commands", async () => {
+    expect(await initCommand(["--docs-only", "--server", "python"], project)).toBe(0);
+    expect(read(".metaobjects/conformance-check.sh")).toContain("step 'Python' 'metaobjects verify' 'metaobjects gen'");
+    expect(read(".metaobjects/conformance-review.md")).toContain("It covers Python.");
+  });
+});

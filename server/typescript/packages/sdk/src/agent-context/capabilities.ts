@@ -27,6 +27,9 @@ export interface CapabilitySection {
   title: string;
   intro?: string;
   outro?: string;
+  /** The generator registry `layer`s a hand-written copy of this section's rows lives in. Absent:
+   *  the rows apply to every change (the per-PR conformance review scopes itself by layer). */
+  layers?: string[];
 }
 
 export interface CapabilityRow {
@@ -76,6 +79,10 @@ export interface JoinedRow {
   generators: string[];
   whenMissing?: string;
   notAGap: boolean;
+  /** The checklist bullet: the hand-written shape the metadata describes. */
+  hunt?: string;
+  /** The code layers a hand-written copy lives in, in registry order; empty means every layer. */
+  layers: string[];
 }
 
 export interface JoinedCapabilities {
@@ -124,6 +131,10 @@ export function checkCapabilityList(
   const generators = new Set(Object.keys(manifest.generators));
   const ports = new Set(manifest.ports);
   const sections = new Set(list.sections.map((s) => s.id));
+  const layers = new Set(Object.values(manifest.generators).map((g) => g.layer));
+  for (const s of list.sections) {
+    for (const l of s.layers ?? []) if (!layers.has(l)) problems.push(`section ${s.id}: layer ${l} is no generator's layer in ${GENERATOR_MANIFEST_PATH}`);
+  }
   const ids = new Set<string>();
   const claimedGenerators = new Set<string>();
   const claimedTypes = new Set<string>();
@@ -184,6 +195,27 @@ export function checkCapabilityList(
   return problems;
 }
 
+/** The generator registry's layers, in the order they first appear in it. */
+export function manifestLayers(manifest: GeneratorManifest): string[] {
+  return [...new Set(Object.values(manifest.generators).map((g) => g.layer))];
+}
+
+/**
+ * A row's layers: its section's, plus the layers of the generators it names. A row whose section
+ * names no layers (or that has no section) applies to every layer, and says so with `[]`.
+ */
+function rowLayers(
+  row: CapabilityRow,
+  sectionLayers: Map<string, string[] | undefined>,
+  manifest: GeneratorManifest,
+  order: string[],
+): string[] {
+  const own = row.section === undefined ? undefined : sectionLayers.get(row.section);
+  if (own === undefined) return [];
+  const all = new Set([...own, ...(row.generators ?? []).flatMap((g) => manifest.generators[g]?.layer ?? [])]);
+  return order.filter((l) => all.has(l));
+}
+
 /** Join every row's ports from the registries. */
 export function joinCapabilities(
   list: CapabilityList,
@@ -192,6 +224,8 @@ export function joinCapabilities(
 ): JoinedCapabilities {
   const order = manifest.ports;
   const byKey = new Map(registry.map((t) => [typeKey(t), t]));
+  const layerOrder = manifestLayers(manifest);
+  const sectionLayers = new Map(list.sections.map((s) => [s.id, s.layers]));
   const rows = list.rows.map((row): JoinedRow => {
     const gens = row.generators ?? [];
     const types = row.types ?? [];
@@ -222,6 +256,8 @@ export function joinCapabilities(
       generators: gens,
       ...(row.whenMissing ? { whenMissing: row.whenMissing.trim() } : {}),
       notAGap: row.notAGap === true,
+      ...(row.hunt ? { hunt: row.hunt.trim() } : {}),
+      layers: rowLayers(row, sectionLayers, manifest, layerOrder),
     };
   });
   return {

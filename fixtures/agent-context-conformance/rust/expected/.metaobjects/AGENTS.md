@@ -48,6 +48,7 @@ is built (never before), a new node for new behaviour.
 ### Before you call it done
 
 - `cargo meta verify` (the generated crates and the business rules; `--codegen` runs the drift gate alone).
+- In a PR gate: `sh .metaobjects/conformance-check.sh`; its reviewer reads `.metaobjects/conformance-review.md`.
 
 Commit the metadata, the generated code and `.metaobjects/.gen-state/.hashes/`.
 

@@ -10,6 +10,7 @@ install under `.claude/skills/` unless `--skills-dir` names another directory (s
 
 - `servers/<lang>.meta.json` — per-server install, codegen command, the always-on's verify step (`verifyStep`) and the verify, eject, list and format commands the generated command tables read.
 - `templates/always-on.md.mustache` — the slim always-on body: a working loop first (`{{stackLine}}`, `{{stackLoops}}`, `{{verifySteps}}`), the REST conventions agents trip on, then the rules and the skill pointers (`{{skillsDir}}`). The full principles it shortens live in `metaobjects-codegen/references/principles.md`.
+- `templates/conformance-check.sh.mustache`, `templates/conformance-review.md.mustache` — the per-change conformance check (`.metaobjects/conformance-check.sh`, `.metaobjects/conformance-review.md`), rendered per stack from `servers/<lang>.meta.json`, the joined capability list (each row's hunt, ports and layers) and the requirement rules' "The ledger moves with the code" (`sdk/src/agent-context/conformance.ts`).
 - `templates/loops/<server>.md`, `templates/loops/client.md` — the generate steps of that loop, one per declared server (and one for a web client), concatenated by the assembler.
 - `skills/<skill>/SKILL.md` — universal skill body.
 - `skills/<skill>/references/<token>.md` — language/framework fragment; installed iff `<token>` is in the stack (`Stack.tokens`). The requirements pages are universal topic files: they install in every stack, because whether a project declares `requirement.*` nodes changes after `meta init` runs.

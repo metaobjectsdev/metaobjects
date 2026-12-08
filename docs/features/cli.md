@@ -980,6 +980,39 @@ pages the section does not name, so they get no line rather than a wrong one, an
 only agent pages are such gets no section. The section's template is the shipped manifest's
 `agentPagesTemplate`, and `fixtures/agent-pages-pointer/` gates it.
 
+**The per-change conformance check.** The same run writes two files a project's pull-request gate
+uses, rendered for the stack from the capability list the skills share
+(`agent-context/shared/generated/capabilities.json`), so every port writes them:
+
+- `.metaobjects/conformance-check.sh`: for each declared port, its `verify` command and then its
+  generate command, which must leave the working tree as it found it (the generated code is
+  current and committed); the commands come from `agent-context/servers/<lang>.meta.json`. When it
+  knows the change's base (`MO_CONFORMANCE_BASE`, else `origin/HEAD`) it prints the layers the
+  change touches. `MO_CONFORMANCE_SKIP_GEN=1` runs `verify` only. It needs a POSIX shell and git
+  (Git Bash on Windows), and it stops `npx` downloading a package the project has not installed.
+- `.metaobjects/conformance-review.md`: what a reviewer checks that no command can. It scopes the
+  review to the layers of the files the change touches (the generator registry's `layer`: `model`,
+  `persistence`, `api`, `service`, `client`, `capability`, `docs`, matched by path patterns), flags
+  a hand-written copy of anything the project's ports generate (each capability row's hunt), never
+  flags a capability those ports do not generate (the row's `whenMissing`), and holds a
+  requirement's `@status` to the commit that builds its code (the shared requirement rules).
+
+`meta init` writes no CI or gate configuration of its own. To adopt the check in an existing
+project:
+
+1. Upgrade to a MetaObjects release that ships it, and refresh the agent files:
+   `npx meta init --docs-only --refresh-docs`, or the port's `agent-docs` command. Merge any
+   `<file>.new` it leaves beside a file you edited.
+2. Commit `.metaobjects/conformance-check.sh`, `.metaobjects/conformance-review.md` and the
+   refreshed `.metaobjects/AGENTS.md`.
+3. Run `sh .metaobjects/conformance-check.sh` from the project root in the gate (a CI job, or
+   the lint or test command of a pull-request gate), with the port's tooling installed (the
+   MetaObjects CLI or build plugin) and `MO_CONFORMANCE_BASE` set to the pull request's base
+   (for example `origin/main`, with enough history fetched to diff against it).
+4. Make sure the gate's reviewer reads `.metaobjects/conformance-review.md`: the always-on
+   `.metaobjects/AGENTS.md`, which a root `AGENTS.md` or `CLAUDE.md` imports, names it; a reviewer
+   that reads neither needs it named in its own instructions.
+
 The **live staleness check** in `gen`/`verify` stays per-port (it only *reads* the scaffold to
 nudge when it drifts); its message names the port's own command (`dotnet meta agent-docs`,
 `mvn metaobjects:agent-docs`, `metaobjects agent-docs`). In the Node `meta`, `gen`

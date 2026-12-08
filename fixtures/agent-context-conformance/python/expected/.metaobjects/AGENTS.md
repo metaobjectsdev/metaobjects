@@ -51,6 +51,7 @@ is built (never before), a new node for new behaviour.
 ### Before you call it done
 
 - `metaobjects verify` (the generated code and the requirements; `--codegen` is its default).
+- In a PR gate: `sh .metaobjects/conformance-check.sh`; its reviewer reads `.metaobjects/conformance-review.md`.
 
 Commit the metadata, the generated code and `.metaobjects/.gen-state/.hashes/`.
 
