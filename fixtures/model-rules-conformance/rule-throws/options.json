@@ -1,0 +1,1 @@
+{ "rules": [{ "provider": "probe-a", "rule": "throws" }, { "provider": "probe-b", "rule": "objects-without-fields" }] }

@@ -1,0 +1,7 @@
+{
+  "diagnostics": [
+    { "severity": "error", "code": "ERR_PROBE_OBJECT_NO_FIELDS", "path": "acme::Empty", "message": "object \"Empty\" declares no field" },
+    { "severity": "warn", "code": "WARN_PROBE_OBJECT_NAME_CASE", "path": "acme::draft", "message": "object \"draft\" starts with a lower-case letter" }
+  ],
+  "summary": { "rules": 2, "providers": 1 }
+}

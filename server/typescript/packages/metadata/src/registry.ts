@@ -5,6 +5,7 @@ import { type AttrSubType } from "./core/attr/attr-constants.js";
 import type { DataType } from "./data-type.js";
 import type { ReferenceDescriptor, ReferenceFacet, NodeValidator } from "./validation-types.js";
 import { MetaModelError } from "./errors.js";
+import type { ModelRule, RegisteredModelRule } from "./model-rules.js";
 
 export class TypeId {
   constructor(
@@ -191,6 +192,9 @@ export class TypeRegistry {
    */
   private _sealed = false;
 
+  /** Whole-model rules, in registration order (`registerModelRule`). */
+  private readonly _modelRules: RegisteredModelRule[] = [];
+
   /** Seal the registry: every subsequent mutating registration throws
    *  `ERR_REGISTRY_SEALED`. Idempotent. Reads are unaffected. */
   seal(): void {
@@ -304,6 +308,21 @@ export class TypeRegistry {
         { code: "ERR_REGISTRY_SEALED" },
       );
     }
+  }
+
+  /**
+   * Register a whole-model rule (`model-rules.ts`), attributed to the provider whose turn is
+   * running. `meta verify` runs it once over the loaded model; the loader never does. Refused
+   * on a sealed registry, like every other registration.
+   */
+  registerModelRule(rule: ModelRule): void {
+    this.checkNotSealed(`registerModelRule("${rule.id}")`);
+    this._modelRules.push({ rule, providerId: this._currentProviderId });
+  }
+
+  /** The registered model rules, in registration order. */
+  modelRules(): readonly RegisteredModelRule[] {
+    return [...this._modelRules];
   }
 
   register(def: TypeDefinition): void {

@@ -1,0 +1,111 @@
+// `meta verify` runs the whole-model rules a project's providers register (round 2 call 16(a)).
+// The provider here stands in for a pack: it is named in `metaobjects.config.ts`, as a pack's
+// provider is, and registers one rule that reports an error and one that reports an advisory.
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { run } from "../src/index.js";
+
+const dirs: string[] = [];
+afterAll(async () => {
+  for (const d of dirs) await rm(d, { recursive: true, force: true });
+});
+
+const PACK = [
+  `const probePack = {`,
+  `  id: "probe-pack",`,
+  `  dependencies: ["metaobjects-core-types"],`,
+  `  registerTypes(registry) {`,
+  `    registry.registerModelRule({ id: "objects-without-fields", check: (root) => root.objects()`,
+  `      .filter((o) => o.fields().length === 0)`,
+  `      .map((o) => ({ severity: "error", code: "ERR_PROBE_OBJECT_NO_FIELDS", node: o, message: \`object "\${o.name}" declares no field\` })) });`,
+  `    registry.registerModelRule({ id: "lower-case-objects", check: (root) => root.objects()`,
+  `      .filter((o) => /^[a-z]/.test(o.name))`,
+  `      .map((o) => ({ severity: "warn", code: "WARN_PROBE_OBJECT_NAME_CASE", node: o, message: \`object "\${o.name}" starts with a lower-case letter\` })) });`,
+  `  },`,
+  `};`,
+].join("\n");
+
+const config = (providers: string) =>
+  [`import { defineConfig } from "@metaobjectsdev/codegen-ts";`, PACK,
+   `export default defineConfig({ outDir: "out", dialect: "postgres", generators: [], providers: [${providers}] });`].join("\n");
+
+const model = (children: unknown[]) => JSON.stringify({ "metadata.root": { package: "acme", children } });
+const note = { "object.value": { name: "Note", children: [{ "field.string": { name: "text" } }] } };
+const empty = { "object.value": { name: "Empty" } };
+const draft = { "object.value": { name: "draft", children: [{ "field.string": { name: "body" } }] } };
+
+async function project(cfg: string, meta: string): Promise<string> {
+  const root = await mkdtemp(join(process.env.DEV_SCRATCH ?? tmpdir(), "mts-model-rules-"));
+  dirs.push(root);
+  await mkdir(join(root, "metaobjects"), { recursive: true });
+  await writeFile(join(root, "metaobjects", "meta.acme.json"), meta, "utf8");
+  await writeFile(join(root, "metaobjects.config.ts"), cfg, "utf8");
+  return root;
+}
+
+async function verify(root: string, args: string[] = []) {
+  const errs: string[] = [];
+  const outs: string[] = [];
+  const e = spyOn(console, "error").mockImplementation((...a: unknown[]) => { errs.push(a.map(String).join(" ")); });
+  const w = spyOn(console, "warn").mockImplementation((...a: unknown[]) => { errs.push(a.map(String).join(" ")); });
+  const l = spyOn(console, "log").mockImplementation((...a: unknown[]) => { outs.push(a.map(String).join(" ")); });
+  const o = spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => { outs.push(String(chunk)); return true; });
+  try {
+    return { code: await run(["verify", ...args, "--cwd", root, "--no-antipatterns"]), err: errs.join("\n"), out: outs.join("\n") };
+  } finally {
+    e.mockRestore(); w.mockRestore(); l.mockRestore(); o.mockRestore();
+  }
+}
+
+describe("meta verify runs a pack's model rules", () => {
+  test("text: the error fails the run, the advisory is printed and does not", async () => {
+    const root = await project(config("probePack"), model([note, empty, draft]));
+    const { code, err, out } = await verify(root);
+    const text = `${out}\n${err}`;
+    expect(code).toBe(1);
+    expect(text).toContain("meta verify — model rules: 2 rule(s) from 1 provider(s).");
+    expect(text).toContain("ERR_PROBE_OBJECT_NO_FIELDS");
+    expect(text).toContain(`object "Empty" declares no field`);
+    expect(text).toContain("WARN_PROBE_OBJECT_NAME_CASE");
+    expect(text).toContain(`object "draft" starts with a lower-case letter`);
+    expect(text).toContain("meta verify — model rules: 1 error(s).");
+  });
+
+  test("text: an advisory alone leaves the run green", async () => {
+    const root = await project(config("probePack"), model([note, draft]));
+    const { code, err, out } = await verify(root);
+    expect(code).toBe(0);
+    expect(`${out}\n${err}`).toContain("WARN_PROBE_OBJECT_NAME_CASE");
+  });
+
+  test("--format json: the gate row, both findings and the counts", async () => {
+    const root = await project(config("probePack"), model([note, empty, draft]));
+    const { code, out } = await verify(root, ["--format", "json"]);
+    expect(code).toBe(1);
+    const payload = JSON.parse(out) as Record<string, unknown>;
+    expect(payload.verify).toContainEqual({ gate: "model-rules", ran: true, ok: false });
+    expect(payload.modelRulesCounts).toEqual({ rules: 2, providers: 1 });
+    const section = payload.modelRules as { total: number; rows: Record<string, unknown>[] };
+    expect(section.total).toBe(2);
+    expect(section.rows).toContainEqual(expect.objectContaining({
+      severity: "error", code: "ERR_PROBE_OBJECT_NO_FIELDS", path: "acme::Empty", message: `object "Empty" declares no field`,
+    }));
+    expect(section.rows).toContainEqual(expect.objectContaining({
+      severity: "warn", code: "WARN_PROBE_OBJECT_NAME_CASE", path: "acme::draft", message: `object "draft" starts with a lower-case letter`,
+    }));
+    expect(payload.summary).toContain("model-rules");
+  });
+
+  test("no rule-registering provider: no gate row, no section, no line", async () => {
+    const root = await project(config(""), model([note, empty, draft]));
+    const { code, out, err } = await verify(root, ["--format", "json"]);
+    expect(code).toBe(0);
+    expect(`${out}\n${err}`).not.toContain("model rules");
+    const payload = JSON.parse(out) as Record<string, unknown>;
+    expect((payload.verify as { gate: string }[]).map((g) => g.gate)).not.toContain("model-rules");
+    expect(payload).not.toHaveProperty("modelRules");
+    expect(payload).not.toHaveProperty("modelRulesCounts");
+  });
+});
