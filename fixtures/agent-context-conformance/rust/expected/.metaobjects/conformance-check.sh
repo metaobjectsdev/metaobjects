@@ -52,7 +52,7 @@ step 'Rust' 'cargo meta verify' 'cargo meta gen'
 base=${MO_CONFORMANCE_BASE:-}
 if [ -z "$base" ] && git rev-parse --verify --quiet origin/HEAD >/dev/null; then base=origin/HEAD; fi
 if [ -n "$base" ]; then
-  if changed=$(git diff --name-only "$base...HEAD"); then
+  if changed=$(git -c core.quotePath=false diff --name-only "$base...HEAD"); then
     layers=$(printf '%s\n' "$changed" | while IFS= read -r f; do [ -n "$f" ] && mo_layers "$f"; done | tr ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')
     echo "== layers this change touches (since $base): ${layers:-none}"
     echo "   Review the rows for them in .metaobjects/conformance-review.md."

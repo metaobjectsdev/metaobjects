@@ -206,7 +206,9 @@ describe("the gate script, run", () => {
   });
 
   test("npx never downloads a package the project has not installed", () => {
-    expect(render(["typescript"]).check).toContain("npm_config_yes=false\nexport npm_config_yes\n");
+    const r = runScript("echo yes=$npm_config_yes", "true", { npm_config_yes: "true" });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain("yes=false");
   });
 
   test("fails when the generator changes the working tree", () => {
