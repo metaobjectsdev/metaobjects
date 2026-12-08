@@ -56,6 +56,7 @@ import {
 } from "../lib/requirement-check.js";
 import { lintRequirements } from "../lib/requirement-lint.js";
 import { checkRules, type RulesSummary } from "../lib/rules-check.js";
+import { checkModelRules, type ModelRulesSummary } from "../lib/model-rules-check.js";
 import { lintOverlays } from "../lib/overlay-lint.js";
 import { lintNodeNames } from "../lib/name-lint.js";
 import { lintDeprecatedReferences } from "../lib/deprecation-lint.js";
@@ -496,6 +497,10 @@ export async function verifyCommand(
   // gate list and the printed output are exactly what they were before the gate existed.
   let rulesSection: AdvisorySection<AdvisoryDiagnosticRow> | undefined;
   let rulesSummary: RulesSummary | undefined;
+  // The model-rules gate: the whole-model rules providers register. Both stay undefined when
+  // no provider registers a rule, and then nothing about the run changes.
+  let modelRulesSection: AdvisorySection<AdvisoryDiagnosticRow> | undefined;
+  let modelRulesSummary: ModelRulesSummary | undefined;
 
   // Whether the schema gate is selected. `runSchemaVerify` makes this decision
   // internally (it is selected by --db or --dialect d1, not by a subverb flag);
@@ -528,6 +533,8 @@ export async function verifyCommand(
   // Business rules (ADR-0066): operations and lifecycles are metadata too, so this gate
   // also runs on every `meta verify`, and is also opt-in by declaration.
   const rulesExit = runRulesVerify();
+  // Whole-model rules a provider registered: run once over the loaded model, on every run.
+  const modelRulesExit = runModelRulesVerify();
   // #313 — BOTH replay flags select this gate. `--replay-snapshot` implies
   // `--replay`'s work, so a broken chain must fail under it even when `--replay`
   // was not passed; naming only `flags.replay` here is how `--replay-snapshot`
@@ -567,6 +574,7 @@ export async function verifyCommand(
     depsExit,
     requirementExit,
     rulesExit,
+    modelRulesExit,
     replayExit,
     uuidValuesExit,
   );
@@ -584,6 +592,8 @@ export async function verifyCommand(
     // Listed only when the model declares an operation or a transition: a row for a gate
     // with nothing to check would change every existing project's payload.
     ...(rulesSummary !== undefined ? [{ gate: "rules", ran: true, ok: rulesExit === 0 }] : []),
+    // Listed only when a provider registers a model rule, for the same reason.
+    ...(modelRulesSummary !== undefined ? [{ gate: "model-rules", ran: true, ok: modelRulesExit === 0 }] : []),
     { gate: "replay", ran: flags.replay || flags.replaySnapshot, ok: replayExit === 0 },
     // Listed only when selected, like `rules`: a row for an opt-in pre-upgrade scan would
     // change every existing project's payload.
@@ -615,6 +625,8 @@ export async function verifyCommand(
         fields: fieldSection,
         ...(rulesSection !== undefined ? { rules: rulesSection } : {}),
         ...(rulesSummary !== undefined ? { rulesCounts: rulesSummary } : {}),
+        ...(modelRulesSection !== undefined ? { modelRules: modelRulesSection } : {}),
+        ...(modelRulesSummary !== undefined ? { modelRulesCounts: modelRulesSummary } : {}),
         ...(schemaDrift !== undefined ? { schemaDrift } : {}),
         ...(uuidValueResults !== undefined ? { uuidValues: uuidValueResults } : {}),
         errors: [
@@ -995,6 +1007,25 @@ export async function verifyCommand(
     rulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
     if (errors.length > 0) {
       log.error(`meta verify — rules: ${errors.length} error(s).`);
+      return 1;
+    }
+    return 0;
+  }
+
+  // -- model rules (round 2 call 16) -----------------------------------------
+  function runModelRulesVerify(): number {
+    const result = checkModelRules(root);
+    if (result.summary === undefined) return 0;
+    modelRulesSummary = result.summary;
+    const s = result.summary;
+    say(`meta verify — model rules: ${s.rules} rule(s) from ${s.providers} provider(s).`);
+    const errors = result.diagnostics.filter((d) => d.severity === "error");
+    const warns = result.diagnostics.filter((d) => d.severity === "warn");
+    for (const d of errors) log.error(formatDiagnostic(d));
+    warnCapped(warns.map(formatDiagnostic), flags.limit, { structured });
+    modelRulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
+    if (errors.length > 0) {
+      log.error(`meta verify — model rules: ${errors.length} error(s).`);
       return 1;
     }
     return 0;
@@ -2506,6 +2537,9 @@ function buildVerifyPayload(input: {
   /** The business-rules gate (ADR-0066), only when the model declares operations or transitions. */
   rules?: AdvisorySection<AdvisoryDiagnosticRow>;
   rulesCounts?: RulesSummary;
+  /** The model-rules gate, only when a provider registers a whole-model rule. */
+  modelRules?: AdvisorySection<AdvisoryDiagnosticRow>;
+  modelRulesCounts?: ModelRulesSummary;
   /** What the schema gate found, when it compared anything. */
   schemaDrift?: SchemaDriftSection;
   /** What the uuid-values scan found, one row per field.uuid place, when it ran. */
@@ -2550,6 +2584,10 @@ function buildVerifyPayload(input: {
   const rulesTotal = input.rules?.total ?? 0;
   if (rulesTotal > 0) {
     parts.push(`${rulesTotal} rules finding(s)`);
+  }
+  const modelRulesTotal = input.modelRules?.total ?? 0;
+  if (modelRulesTotal > 0) {
+    parts.push(`${modelRulesTotal} model-rules finding(s)`);
   }
 
   const help: string[] = errors.map((e) =>
@@ -2597,11 +2635,17 @@ function buildVerifyPayload(input: {
       `${rulesTotal} business-rules finding(s) — see rules.rows[]; each names a lifecycle state or transition nothing can reach, a lifecycle that cannot move, or a permission name the model derived instead of declaring`,
     );
   }
+  if (modelRulesTotal > 0) {
+    help.push(
+      `${modelRulesTotal} model-rules finding(s) — see modelRules.rows[]; each comes from a whole-model rule a provider registered, and its code says which`,
+    );
+  }
   if (input.requirementTestsAdvice !== undefined) help.push(input.requirementTestsAdvice);
   if (
     failed.length === 0 &&
     input.requirementTestsAdvice === undefined &&
     rulesTotal === 0 &&
+    modelRulesTotal === 0 &&
     input.antiPatterns.total === 0 &&
     input.requirements.total === 0 &&
     input.overlays.total === 0 &&
@@ -2626,6 +2670,8 @@ function buildVerifyPayload(input: {
     fields: input.fields,
     ...(input.rules !== undefined ? { rules: input.rules } : {}),
     ...(input.rulesCounts !== undefined ? { rulesCounts: input.rulesCounts } : {}),
+    ...(input.modelRules !== undefined ? { modelRules: input.modelRules } : {}),
+    ...(input.modelRulesCounts !== undefined ? { modelRulesCounts: input.modelRulesCounts } : {}),
     ...(input.requirementCounts !== undefined ? { requirementCounts: input.requirementCounts } : {}),
     ...(input.requirementLedger !== undefined ? { requirementLedger: input.requirementLedger } : {}),
     ...(input.schemaDrift !== undefined ? { schemaDrift: input.schemaDrift } : {}),

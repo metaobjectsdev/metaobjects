@@ -1,0 +1,15 @@
+metadata.root:
+  package: acme
+  children:
+    - object.value:
+        name: Note
+        children:
+          - field.string:
+              name: text
+    - object.value:
+        name: Empty
+    - object.value:
+        name: draft
+        children:
+          - field.string:
+              name: body

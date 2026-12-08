@@ -1,0 +1,6 @@
+{
+  "diagnostics": [
+    { "severity": "warn", "code": "WARN_PROBE_SETTING", "path": "settings.probe", "message": "the probe setting is read" }
+  ],
+  "summary": { "rules": 1, "providers": 1 }
+}

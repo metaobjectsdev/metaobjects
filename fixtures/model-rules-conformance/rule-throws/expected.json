@@ -1,0 +1,7 @@
+{
+  "diagnostics": [
+    { "severity": "error", "code": "ERR_MODEL_RULE_FAILED", "message": "model rule \"throws\" of provider \"probe-a\" threw: probe failure. Its findings are not reported; fix the rule or leave its provider out." },
+    { "severity": "error", "code": "ERR_PROBE_OBJECT_NO_FIELDS", "path": "acme::Empty", "message": "object \"Empty\" declares no field" }
+  ],
+  "summary": { "rules": 2, "providers": 2 }
+}

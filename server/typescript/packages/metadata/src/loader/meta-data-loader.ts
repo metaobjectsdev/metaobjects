@@ -809,6 +809,9 @@ export class MetaDataLoader {
       this._state = "loaded";
     }
 
+    // The providers' whole-model rules ride on the root, for `meta verify` to run.
+    root.modelRules = this._registry.modelRules();
+
     // Freeze applies to BOTH paths — synthetic-root callers shouldn't get a
     // mutable model just because their inputs failed.
     if (this._freeze) {

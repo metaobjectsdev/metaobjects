@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **50 shared conformance corpora** under
+The MetaObjects standard ships **51 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -65,6 +65,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 53 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2); the `WARN_REQUIREMENT_LEDGER_EMPTY` rows of five cases |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
+| [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 9 cases | ✓ (reference) | planned (H-java) | planned (through Java) | planned (H-cs) | planned (H-py) | planned (H-rs) |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
 | [`fixtures/enum-length-conformance/`](../fixtures/enum-length-conformance/) (a string-stored enum's column length: `@maxLength`, else `enums.maxLength`) | 5 cases + 1 overflow + 5 refusals; run by a port that sizes the column | ✓ | ✓ | inherits via Java (one config reader, one resolver) | ✓ | — (sizes no column: emits no DDL or column type; the config reader accepts and shape-checks the `enums` block) | the config blocks (`enums_block_corpus`) |
@@ -117,7 +118,8 @@ the contracts and the conformance corpora this repository runs against every por
   `model-lint-conformance/` (the advisory overlay, node-name and deprecated-reference lints),
   `requirement-check-conformance/` (the requirement gate every port's `verify` runs; a
   drift gate is core, and it is not ejectable in any port),
-  `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066) and
+  `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
+  `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through) and
   `codegen-skip-conformance/` (ADR-0064: which changes make `gen` render, and what a local `verify --codegen` may answer from the stored key), core for the same reason, and
   `list-query-conformance/` (how a list route reads its query string: the REST wire contract, which is core like the reference-server lane below).
   A red cell here is a MetaObjects bug.
@@ -942,6 +944,21 @@ and `server/python/tests/conformance/test_rules_check_conformance.py` and
 `server/rust/metaobjects/tests/rules_check_conformance.rs`. Kotlin inherits the Java
 gate through the shared Maven goal.
 
+### `fixtures/model-rules-conformance/` (9 cases)
+
+The hook, not any rule: a provider registers whole-model rules (`TypeRegistry.registerModelRule`),
+`verify` runs each once over the loaded model and reports its findings at `error` or `warn`, and a
+rule that throws or returns a malformed finding becomes `ERR_MODEL_RULE_FAILED`. Each case is a
+directory: `input/` metadata, an `options.json` naming rules from the README's probe catalogue and
+the provider each registers under, and an `expected.json` holding the diagnostics (severity, code,
+address, message text) and the summary counts, or `null` when no rule is registered. The
+expectations are hand-written; the contract, the probe rules and the case list are in the
+[corpus README](../fixtures/model-rules-conformance/README.md).
+
+Only TypeScript has the hook today:
+`server/typescript/packages/cli/test/model-rules-conformance.test.ts`. The format names nothing
+TypeScript-specific, so the other ports adopt it with their own hooks.
+
 ### `fixtures/cube-model/` (46 cases)
 
 All 46 cases and the canonical golden → [features/cube-export.md](features/cube-export.md).
@@ -991,7 +1008,7 @@ shared input.
 
 The fixtures in the nine corpora mapped above (metamodel 622 + yaml 19 + verify 45
 + render 26 + persistence 68 + api-contract 191 + source-resolution 30 + scope 10 +
-dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `shared-model-conformance`, the
+dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

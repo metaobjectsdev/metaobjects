@@ -1,0 +1,6 @@
+{
+  "diagnostics": [
+    { "severity": "error", "code": "WARN_PROBE_OBJECT_NAME_CASE", "path": "acme::draft", "message": "object \"draft\" starts with a lower-case letter" }
+  ],
+  "summary": { "rules": 1, "providers": 1 }
+}
