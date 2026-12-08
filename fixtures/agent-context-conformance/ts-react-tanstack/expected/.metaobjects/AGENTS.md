@@ -79,6 +79,7 @@ is built (never before), a new node for new behaviour.
 ### Before you call it done
 
 - `npx meta verify` (every code gate: the generated code and docs pages, the templates and the requirements).
+- In a PR gate: `sh .metaobjects/conformance-check.sh`; its reviewer reads `.metaobjects/conformance-review.md`.
 - `npx meta verify --db <url>` (the live schema matches the metadata).
 
 Commit the metadata, the generated code, `.metaobjects/migrations/` and

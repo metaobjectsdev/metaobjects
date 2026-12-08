@@ -69,6 +69,7 @@ is built (never before), a new node for new behaviour.
 
 - `mvn metaobjects:verify` (the generated code and the requirements).
 - `npx meta verify --codegen` (the generated web client).
+- In a PR gate: `sh .metaobjects/conformance-check.sh`; its reviewer reads `.metaobjects/conformance-review.md`.
 - `npx meta verify --db <url>` (the live schema matches the metadata).
 
 Commit the metadata, the generated code, `.metaobjects/migrations/` and

@@ -35,7 +35,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -111,7 +111,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -215,7 +215,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -223,7 +223,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "d7480e2a7a055612.md"
+          "file": "2b6676cc6e914490.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -257,7 +265,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -333,7 +341,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -437,7 +445,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -445,7 +453,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "547b0eea59e5ac01.md"
+          "file": "9ac25fdc25f30ae2.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -481,7 +497,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -557,7 +573,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -665,7 +681,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -673,7 +689,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "88da2772d80c5984.md"
+          "file": "dd974ce09c3c6c07.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -709,7 +733,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -785,7 +809,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -893,7 +917,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -901,7 +925,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "18bea908e6d051f6.md"
+          "file": "35a9be6b28422bc7.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -938,7 +970,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -1014,7 +1046,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -1126,7 +1158,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -1134,7 +1166,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "00d25e00934727de.md"
+          "file": "a4b3b06a57f7d5cb.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -1171,7 +1211,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -1247,7 +1287,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -1359,7 +1399,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -1367,7 +1407,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "73e323862255767d.md"
+          "file": "29069a6ac04a317e.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -1403,7 +1451,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -1479,7 +1527,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -1583,7 +1631,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -1591,7 +1639,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "5e298c125f803a9b.md"
+          "file": "31d3fc586fa33862.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -1627,7 +1683,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -1703,7 +1759,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -1807,7 +1863,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -1815,7 +1871,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "89c1b265c50bc20f.md"
+          "file": "9eac9139672ec663.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "47e95e665c10ada4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "309c7e42014d5233.md"
         }
       ]
     },
@@ -1853,7 +1917,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -1929,7 +1993,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -2005,7 +2069,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -2013,7 +2077,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "5a64a96f9509e310.md"
+          "file": "56defd46fffe1567.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "e2e360f63fcc0689.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "83f52cb7bfcc1e2a.md"
         }
       ]
     },
@@ -2051,7 +2123,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -2127,7 +2199,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -2203,7 +2275,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -2211,7 +2283,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "807bb0bd71fe5a7b.md"
+          "file": "c90ffee1a3ed82be.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "e2e360f63fcc0689.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "83f52cb7bfcc1e2a.md"
         }
       ]
     },
@@ -2251,7 +2331,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -2327,7 +2407,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -2407,7 +2487,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -2415,7 +2495,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7626b4a03baf010a.md"
+          "file": "7d158967ba9d38f1.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "1883a34154dccf67.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a6afa4b8a3678db0.md"
         }
       ]
     },
@@ -2455,7 +2543,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -2531,7 +2619,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -2611,7 +2699,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -2619,7 +2707,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "cc814b46e0c21b1a.md"
+          "file": "2ce9e9eff368470a.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "1883a34154dccf67.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a6afa4b8a3678db0.md"
         }
       ]
     },
@@ -2660,7 +2756,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -2736,7 +2832,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -2820,7 +2916,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -2828,7 +2924,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "79447988d7f81260.md"
+          "file": "0df99904026329ab.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "1883a34154dccf67.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a6afa4b8a3678db0.md"
         }
       ]
     },
@@ -2869,7 +2973,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -2945,7 +3049,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -3029,7 +3133,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -3037,7 +3141,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3773b6e98ac92617.md"
+          "file": "aeaa001adfac9219.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "1883a34154dccf67.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a6afa4b8a3678db0.md"
         }
       ]
     },
@@ -3077,7 +3189,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -3153,7 +3265,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -3229,7 +3341,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -3237,7 +3349,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "697cd496cf3b0865.md"
+          "file": "31ded9306dd64769.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "1883a34154dccf67.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a6afa4b8a3678db0.md"
         }
       ]
     },
@@ -3277,7 +3397,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -3353,7 +3473,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -3429,7 +3549,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -3437,7 +3557,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2d7c8c31bb89bbbf.md"
+          "file": "fc0ab02393bd3ca6.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "1883a34154dccf67.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a6afa4b8a3678db0.md"
         }
       ]
     },
@@ -3475,7 +3603,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -3551,7 +3679,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -3627,7 +3755,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -3635,7 +3763,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c57710fa2a724e23.md"
+          "file": "b95c76956cec352f.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "09cbc21346c1b22b.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "101f69c574b7fd55.md"
         }
       ]
     },
@@ -3673,7 +3809,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -3749,7 +3885,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -3825,7 +3961,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -3833,7 +3969,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "77d0f6eca243400c.md"
+          "file": "42aa02b0e4e610ac.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "09cbc21346c1b22b.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "101f69c574b7fd55.md"
         }
       ]
     },
@@ -3873,7 +4017,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -3949,7 +4093,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -4029,7 +4173,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -4037,7 +4181,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c3cbc0bab20924a1.md"
+          "file": "8cb1d95b49e93cac.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "992b664dc026f698.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "eefe3515fc7ff5df.md"
         }
       ]
     },
@@ -4077,7 +4229,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -4153,7 +4305,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -4233,7 +4385,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -4241,7 +4393,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6dcfb6c669795695.md"
+          "file": "a3b6e5a243252adb.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "992b664dc026f698.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "eefe3515fc7ff5df.md"
         }
       ]
     },
@@ -4282,7 +4442,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -4358,7 +4518,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -4442,7 +4602,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -4450,7 +4610,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ad594a9f3c448dcb.md"
+          "file": "f0c16b645f41bd46.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "992b664dc026f698.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "eefe3515fc7ff5df.md"
         }
       ]
     },
@@ -4491,7 +4659,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -4567,7 +4735,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -4651,7 +4819,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -4659,7 +4827,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "09054835ec8cb33b.md"
+          "file": "9d87880f0b438fa7.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "992b664dc026f698.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "eefe3515fc7ff5df.md"
         }
       ]
     },
@@ -4699,7 +4875,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -4775,7 +4951,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -4851,7 +5027,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -4859,7 +5035,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e3d4a0910f38f553.md"
+          "file": "60ec1996f3211f86.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "992b664dc026f698.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "eefe3515fc7ff5df.md"
         }
       ]
     },
@@ -4899,7 +5083,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -4975,7 +5159,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -5051,7 +5235,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -5059,7 +5243,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "5939bc8c6e5928aa.md"
+          "file": "73b54c4f5489dd8c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "992b664dc026f698.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "eefe3515fc7ff5df.md"
         }
       ]
     },
@@ -5097,7 +5289,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -5173,7 +5365,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -5249,7 +5441,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -5257,7 +5449,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2e5aceba81e4d44a.md"
+          "file": "d044c4c09f4e61aa.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "827791eb6ad83eca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "62a535bd66537907.md"
         }
       ]
     },
@@ -5295,7 +5495,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -5371,7 +5571,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -5447,7 +5647,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -5455,7 +5655,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "4961324aafda8f39.md"
+          "file": "6c969afc1e217bcf.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "827791eb6ad83eca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "62a535bd66537907.md"
         }
       ]
     },
@@ -5495,7 +5703,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -5571,7 +5779,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -5651,7 +5859,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -5659,7 +5867,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e2ad5e6f90244a4b.md"
+          "file": "8aa09e5ac41ec806.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "edac2f56f0159314.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a20ce92a60e60a32.md"
         }
       ]
     },
@@ -5699,7 +5915,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -5775,7 +5991,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -5855,7 +6071,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -5863,7 +6079,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c81f72f9d6686d8a.md"
+          "file": "1eac5fe44b5888fe.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "edac2f56f0159314.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a20ce92a60e60a32.md"
         }
       ]
     },
@@ -5904,7 +6128,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -5980,7 +6204,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -6064,7 +6288,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -6072,7 +6296,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3b36e50d618b36ec.md"
+          "file": "7ece42e97b36cbc0.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "edac2f56f0159314.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a20ce92a60e60a32.md"
         }
       ]
     },
@@ -6113,7 +6345,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -6189,7 +6421,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -6273,7 +6505,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -6281,7 +6513,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "31c9ad2fec216974.md"
+          "file": "b106bae71795b1f2.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "edac2f56f0159314.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a20ce92a60e60a32.md"
         }
       ]
     },
@@ -6321,7 +6561,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -6397,7 +6637,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -6473,7 +6713,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -6481,7 +6721,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "fe74b5109c18aa35.md"
+          "file": "6f42e7c2a522cc19.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "edac2f56f0159314.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a20ce92a60e60a32.md"
         }
       ]
     },
@@ -6521,7 +6769,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -6597,7 +6845,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -6673,7 +6921,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -6681,7 +6929,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3ee3e05406dcd219.md"
+          "file": "eac82f2576a89a93.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "edac2f56f0159314.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "a20ce92a60e60a32.md"
         }
       ]
     },
@@ -6719,7 +6975,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -6795,7 +7051,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -6871,7 +7127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -6879,7 +7135,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "76ad0adcd9ae961e.md"
+          "file": "df29139951b23133.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "8a1835f7d7854875.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "48ce248257d27c1d.md"
         }
       ]
     },
@@ -6917,7 +7181,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -6993,7 +7257,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -7069,7 +7333,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -7077,7 +7341,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "343fe0beff2e8958.md"
+          "file": "223b1b3c26c340a1.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "8a1835f7d7854875.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "48ce248257d27c1d.md"
         }
       ]
     },
@@ -7117,7 +7389,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -7193,7 +7465,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -7273,7 +7545,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -7281,7 +7553,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "92d2d599a44a8b55.md"
+          "file": "01fe29bc3f8cf427.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "6c399680ec1fe1ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "160344e31c353351.md"
         }
       ]
     },
@@ -7321,7 +7601,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -7397,7 +7677,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -7477,7 +7757,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -7485,7 +7765,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "46a90a9b08bfd890.md"
+          "file": "40b553410d3d2ac8.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "6c399680ec1fe1ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "160344e31c353351.md"
         }
       ]
     },
@@ -7526,7 +7814,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -7602,7 +7890,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -7686,7 +7974,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -7694,7 +7982,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "4a2f09da6074993b.md"
+          "file": "e5d61bb51c136709.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "6c399680ec1fe1ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "160344e31c353351.md"
         }
       ]
     },
@@ -7735,7 +8031,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -7811,7 +8107,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -7895,7 +8191,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -7903,7 +8199,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c4a78f8509188cc8.md"
+          "file": "6c9daab01d8400fa.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "6c399680ec1fe1ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "160344e31c353351.md"
         }
       ]
     },
@@ -7943,7 +8247,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -8019,7 +8323,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -8095,7 +8399,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -8103,7 +8407,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "dcc39f37d5e5e258.md"
+          "file": "4211e8075f2ff427.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "6c399680ec1fe1ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "160344e31c353351.md"
         }
       ]
     },
@@ -8143,7 +8455,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -8219,7 +8531,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -8295,7 +8607,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -8303,7 +8615,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "1fc92c229aa51340.md"
+          "file": "5b7d2d2ed12f292a.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "6c399680ec1fe1ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "160344e31c353351.md"
         }
       ]
     },
@@ -8337,7 +8657,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -8409,7 +8729,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -8473,7 +8793,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -8481,7 +8801,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "89a6a91b9c9d8876.md"
+          "file": "743e335aaeb56f62.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "14682f900ee51fae.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "fee60fff7ccbc1f6.md"
         }
       ]
     },
@@ -8515,7 +8843,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -8587,7 +8915,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -8651,7 +8979,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -8659,7 +8987,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6a76c6a426681b5e.md"
+          "file": "d117dd2969328fee.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "14682f900ee51fae.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "fee60fff7ccbc1f6.md"
         }
       ]
     },
@@ -8695,7 +9031,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -8767,7 +9103,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -8835,7 +9171,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -8843,7 +9179,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ab6f611215a7a19f.md"
+          "file": "99dc3176d4af734e.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "f44d295492ff50d5.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "ca461fd2b8f9a350.md"
         }
       ]
     },
@@ -8879,7 +9223,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -8951,7 +9295,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -9019,7 +9363,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -9027,7 +9371,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e69055942fb11150.md"
+          "file": "f2f8fd78e9e6e0c6.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "f44d295492ff50d5.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "ca461fd2b8f9a350.md"
         }
       ]
     },
@@ -9064,7 +9416,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9136,7 +9488,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -9208,7 +9560,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -9216,7 +9568,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "77cbd9c362552e28.md"
+          "file": "06103bf57b8c32ca.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "f44d295492ff50d5.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "ca461fd2b8f9a350.md"
         }
       ]
     },
@@ -9253,7 +9613,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9325,7 +9685,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -9397,7 +9757,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -9405,7 +9765,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "58550b3208971d48.md"
+          "file": "020ac2829b8f8915.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "f44d295492ff50d5.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "ca461fd2b8f9a350.md"
         }
       ]
     },
@@ -9441,7 +9809,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9513,7 +9881,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -9577,7 +9945,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -9585,7 +9953,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8ef48a4826efbe20.md"
+          "file": "7469a3ab1453e7b0.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "f44d295492ff50d5.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "ca461fd2b8f9a350.md"
         }
       ]
     },
@@ -9621,7 +9997,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9693,7 +10069,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -9757,7 +10133,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -9765,7 +10141,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b2a6f2d1fdc92ce6.md"
+          "file": "b6ec1654e6a6cafe.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "f44d295492ff50d5.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "ca461fd2b8f9a350.md"
         }
       ]
     },
@@ -9808,7 +10192,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9888,7 +10272,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -9976,7 +10360,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -9984,7 +10368,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "818134951561d14c.md"
+          "file": "18d65a2e44e46b6f.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "84e55aeff1d304b4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "30c160f156894a1d.md"
         }
       ]
     },
@@ -10027,7 +10419,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10107,7 +10499,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -10195,7 +10587,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -10203,7 +10595,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "97378e7731e19850.md"
+          "file": "e90e18bffcdb0e60.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "84e55aeff1d304b4.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "30c160f156894a1d.md"
         }
       ]
     },
@@ -10248,7 +10648,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10328,7 +10728,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -10420,7 +10820,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -10428,7 +10828,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "add4d22da3a93e4b.md"
+          "file": "86d3fa08a7dd3516.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "a8facb8cca3ab95c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "8679ea6f175a12aa.md"
         }
       ]
     },
@@ -10473,7 +10881,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10553,7 +10961,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -10645,7 +11053,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -10653,7 +11061,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a0157f3fd5448de4.md"
+          "file": "5f5bb0df15a3eea2.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "a8facb8cca3ab95c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "8679ea6f175a12aa.md"
         }
       ]
     },
@@ -10699,7 +11115,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10779,7 +11195,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -10875,7 +11291,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -10883,7 +11299,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b151d55175f0da19.md"
+          "file": "8f83805500ad4fd1.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "a8facb8cca3ab95c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "8679ea6f175a12aa.md"
         }
       ]
     },
@@ -10929,7 +11353,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -11009,7 +11433,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -11105,7 +11529,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -11113,7 +11537,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "bc5834c14bb66c14.md"
+          "file": "e31394a5a361c291.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "a8facb8cca3ab95c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "8679ea6f175a12aa.md"
         }
       ]
     },
@@ -11158,7 +11590,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -11238,7 +11670,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -11326,7 +11758,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -11334,7 +11766,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "24130043e5fa9a28.md"
+          "file": "92ef8fc2de64b81c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "a8facb8cca3ab95c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "8679ea6f175a12aa.md"
         }
       ]
     },
@@ -11379,7 +11819,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/requirements.md",
-          "file": "874d4c7e8bae9442.md"
+          "file": "514d72098027d0d3.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -11459,7 +11899,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/requirements.md",
-          "file": "2c64cf0a1ca1a0d1.md"
+          "file": "b5c192a61254fe96.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/semantic-modelling.md",
@@ -11547,7 +11987,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/requirements.md",
-          "file": "a4448fc88e9f3966.md"
+          "file": "249d8f9eeabbecdd.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/upgrading.md",
@@ -11555,7 +11995,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "ecb61ba4d7e60f8f.md"
+          "file": "196a4b4754516be2.md"
+        },
+        {
+          "path": ".metaobjects/conformance-check.sh",
+          "file": "a8facb8cca3ab95c.md"
+        },
+        {
+          "path": ".metaobjects/conformance-review.md",
+          "file": "8679ea6f175a12aa.md"
         }
       ]
     }

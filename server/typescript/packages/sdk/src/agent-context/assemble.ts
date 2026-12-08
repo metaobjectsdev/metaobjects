@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { pinDocsRefs } from "@metaobjectsdev/metadata";
 import { JOINED_CAPABILITIES_FILE, joinNames, portDisplayNames, readJoinedCapabilities, withoutBlockMarkers } from "./capabilities.js";
 import {
+  CONFORMANCE_CHECK_PATH, CONFORMANCE_CHECK_TEMPLATE, CONFORMANCE_REVIEW_PATH, CONFORMANCE_REVIEW_TEMPLATE,
+  conformanceVars,
+} from "./conformance.js";
+import {
   SKILL_NAMES, SERVER_LANGS, CLIENT_FRAMEWORKS, DEFAULT_SKILLS_DIR, normalizeSkillsDir,
   type AssembledFile, type Stack,
 } from "./types.js";
@@ -191,7 +195,18 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
   );
   out.push({ path: ALWAYS_ON_PATH, contents: alwaysOn });
 
-  // 2. Skills: body + only the references whose token is in the stack.
+  // 2. The per-change conformance check: the gate script and the review section, both rendered
+  //    for this stack from the shared capability list (conformance.ts).
+  const conformance = conformanceVars(contentRoot, stack);
+  for (const [path, template] of [
+    [CONFORMANCE_CHECK_PATH, CONFORMANCE_CHECK_TEMPLATE],
+    [CONFORMANCE_REVIEW_PATH, CONFORMANCE_REVIEW_TEMPLATE],
+  ] as const) {
+    const t = readFileSync(join(contentRoot, "templates", template), "utf8");
+    out.push({ path, contents: applyTemplate(t, conformance, {}) });
+  }
+
+  // 3. Skills: body + only the references whose token is in the stack.
   for (const skill of SKILL_NAMES) {
     const skillDir = join(contentRoot, "skills", skill);
     const body = readFileSync(join(skillDir, "SKILL.md"), "utf8");

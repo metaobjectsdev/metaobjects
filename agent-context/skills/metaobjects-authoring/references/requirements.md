@@ -72,6 +72,14 @@ by a table that exists whether or not the rule is built; name the transition or 
 - `@supersededBy` names the requirement that replaced a `retired` one. It is legal on `retired`
   only and is resolved against the ledger.
 
+### The ledger moves with the code
+
+A commit that adds, changes or removes behaviour updates the ledger in the same commit: the new
+or changed claim, its `@status` (`planned` to `live` when it lands, `retired` when it is removed)
+and its `@implementedBy`. A commit that should not touch the ledger says why in its message.
+`verify` checks that the links resolve, never that the ledger is current, so this one is a
+reviewer's check: behaviour that lands with no status change beside it is a finding.
+
 ### Who checks what
 
 - **Loader** (every load, before `verify`): the `@status` and `@disposition` enums, required attrs,

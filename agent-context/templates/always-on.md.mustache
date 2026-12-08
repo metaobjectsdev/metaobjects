@@ -51,7 +51,8 @@ is built (never before), a new node for new behaviour.
 
 ### Before you call it done
 
-{{verifySteps}}{{#migration}}
+{{verifySteps}}- In a PR gate: `sh .metaobjects/conformance-check.sh`; its reviewer reads `.metaobjects/conformance-review.md`.
+{{#migration}}
 - `npx meta verify --db <url>` (the live schema matches the metadata).
 
 Commit the metadata, the generated code, `.metaobjects/migrations/` and
