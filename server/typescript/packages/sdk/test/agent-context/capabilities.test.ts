@@ -1,14 +1,18 @@
 // The shared capability list holds (Part 1), the blocks it writes are current (Part 2), and the
 // requirement codes the shared rules name are exactly the ones the code raises.
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { ERROR_CODES } from "@metaobjectsdev/metadata";
 import {
   buildAgentContextShared,
+  CAPABILITIES_FILE,
   checkCapabilityList,
   expandPortTokens,
   fillBlocks,
+  GENERATOR_MANIFEST_PATH,
+  JOINED_CAPABILITIES_FILE,
   joinCapabilities,
   joinNames,
   loadCapabilityList,
@@ -16,6 +20,7 @@ import {
   loadTypeRegistry,
   releaseLine,
   REQUIREMENT_RULES_FILE,
+  TYPE_REGISTRY_PATH,
   type CapabilityList,
   type GeneratorManifest,
   type TypeRegistryEntry,
@@ -142,6 +147,52 @@ describe("the claim lint", () => {
     const { findings, unusedAllowed } = lintClaims(REPO_ROOT, version);
     expect(findings.map((f) => `${f.kind}: ${f.file}: ${f.text.slice(0, 160)}`)).toEqual([]);
     expect(unusedAllowed.map((a) => `${a.file}: ${a.text.slice(0, 160)}`)).toEqual([]);
+  });
+
+  // Oracle: the committed joined capability list (generated from the registries, held current
+  // by "the committed blocks are what the build writes"), not the lint's own matching. A lint that
+  // exempts a port's own page from "only in X", or never fires, fails here.
+  test("a planted false port claim is flagged and a true one passes", () => {
+    const joined = JSON.parse(readFileSync(join(CONTENT_ROOT, JOINED_CAPABILITIES_FILE), "utf8")) as {
+      ports: string[];
+      rows: Array<{ generators: string[]; ports: string[] }>;
+    };
+    const display: Record<string, string> = {
+      typescript: "TypeScript", csharp: "C#", java: "Java", kotlin: "Kotlin", python: "Python", rust: "Rust",
+    };
+    // Every row naming the generator has exactly these ports, so a claim about it has one answer.
+    const exact = (g: string): string[] | undefined => {
+      const rows = joined.rows.filter((r) => r.generators.includes(g));
+      return rows.every((r) => r.ports.join() === rows[0]!.ports.join()) ? rows[0]!.ports : undefined;
+    };
+    const generators = [...new Set(joined.rows.flatMap((r) => r.generators))].filter((g) => exact(g) !== undefined).sort();
+    // A generator in C# and in some other port: "only in C#" is false.
+    const notOnlyCsharp = generators.find((g) => exact(g)!.includes("csharp") && exact(g)!.length > 1)!;
+    // A generator not in every port: "every port" is false.
+    const notEvery = generators.find((g) => exact(g)!.length > 0 && exact(g)!.length < joined.ports.length)!;
+    // A generator in exactly one port: "only in <that port>" is true.
+    const onlyOne = generators.find((g) => exact(g)!.length === 1)!;
+    expect([notOnlyCsharp, notEvery, onlyOne].every((g) => g !== undefined)).toBe(true);
+
+    const falseExclusive = `The \`${notOnlyCsharp}\` generator is only in C# today.`;
+    const falseEvery = `The \`${notEvery}\` generator ships in every port.`;
+    const trueExclusive = `The \`${onlyOne}\` generator is only in ${display[exact(onlyOne)![0]!]} today.`;
+    const scratch = process.env["DEV_SCRATCH"] ?? tmpdir();
+    mkdirSync(scratch, { recursive: true });
+    const root = mkdtempSync(join(scratch, "claim-lint-"));
+    try {
+      for (const rel of [GENERATOR_MANIFEST_PATH, TYPE_REGISTRY_PATH, `agent-context/${CAPABILITIES_FILE}`]) {
+        mkdirSync(dirname(join(root, rel)), { recursive: true });
+        cpSync(join(REPO_ROOT, rel), join(root, rel));
+      }
+      const page = "agent-context/skills/planted/references/csharp.md";
+      mkdirSync(dirname(join(root, page)), { recursive: true });
+      writeFileSync(join(root, page), `${falseExclusive}\n\n${falseEvery}\n\n${trueExclusive}\n`);
+      const flagged = lintClaims(root, version).findings.filter((f) => f.kind === "port-status").map((f) => f.text);
+      expect(flagged.sort()).toEqual([falseEvery, falseExclusive].sort());
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("blocks are paragraphs, bullets and table rows, and fenced code is skipped", () => {

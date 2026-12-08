@@ -204,8 +204,9 @@ export function lintClaims(repoRoot: string, npmVersion: string): { findings: Cl
         ...aliasRows.filter(([a]) => lower.includes(a)).map(([, r]) => r),
       ]);
       if (named.size === 0) continue;
-      if (own !== undefined && !every && !fiveClaim && !others) {
-        // A port's own page saying what its own port does is not a status claim.
+      if (own !== undefined && !every && !fiveClaim && !others && exclusive.length === 0) {
+        // A port's own page saying what its own port does is not a status claim. "Only in X"
+        // is: it says the other ports lack it.
         const mentioned = PORT_NAMES.filter((n) => new RegExp(`(?:^|[^\\w#])${n.replace("#", "\\#")}(?![\\w#])`).test(text));
         if (mentioned.every((n) => PORT_BY_FILE[own]!.includes(n))) continue;
       }
