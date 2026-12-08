@@ -12,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use crate::errors::{MetaError, WARN_LEGACY};
-use crate::loader::split_child_tail;
-use crate::naming::{NamingCtx, collection_name_of};
+use crate::loader::{owner_candidate_keys, split_child_tail};
+use crate::naming::{self, NamingCtx, collection_name_of};
 use crate::node::{NodeId, Tree};
 use crate::source::ErrorSource;
 use crate::validate::field_expr::{
@@ -72,7 +72,6 @@ const CORRELATED_OPS: &[&str] = &[
     "isNotDistinctFrom",
 ];
 const NULL_SAFE_OPS: &[&str] = &["isDistinctFrom", "isNotDistinctFrom"];
-const READ_ONLY_KINDS: &[&str] = &["view", "materializedView", "storedProc", "tableFunction"];
 const FILTER_AND: &str = "and";
 const FILTER_OR: &str = "or";
 
@@ -91,6 +90,23 @@ type Errs = Vec<MetaError>;
 
 fn push(errs: &mut Errs, code: &'static str, msg: String, src: &ErrorSource) {
     errs.push(MetaError::at(code, msg, src.clone()));
+}
+
+/// ADR-0059 §2: a `..::` owner climbing above the root package is `ERR_BAD_ATTR_VALUE`.
+/// Pushes the error and returns true when `owner` over-drops.
+fn report_over_drop(errs: &mut Errs, owner: &str, pkg: &str, at: &str, src: &ErrorSource) -> bool {
+    if owner_candidate_keys(owner, pkg).is_ok() {
+        return false;
+    }
+    push(
+        errs,
+        ERR_BAD_ATTR_VALUE,
+        format!(
+            "{at}: \"{owner}\" climbs above the root package; each \"..::\" drops one segment of the package \"{pkg}\"."
+        ),
+        src,
+    );
+    true
 }
 
 /// `resolvedSource(src, referrer, target)`.
@@ -308,8 +324,9 @@ fn validate_from_path(
     let referrer = format!("{}::{field_name}", h.fqn());
     let pkg = m.pkg(host);
     let rs = || resolved_src(src, referrer.clone(), from);
-    let dot = from.find('.');
-    let Some(dot) = dot.filter(|&d| d >= 1 && d != from.len() - 1) else {
+    let (entity_name, field_tail) = split_child_tail(from);
+    let field_part = field_tail.strip_prefix('.').unwrap_or("");
+    if entity_name.is_empty() || field_part.is_empty() {
         push(
             errs,
             ERR_INVALID_ORIGIN,
@@ -320,8 +337,11 @@ fn validate_from_path(
             &rs(),
         );
         return None;
-    };
-    let (entity_name, field_part) = (&from[..dot], &from[dot + 1..]);
+    }
+    let at = format!("{label} \"{from}\" on {}.{field_name}", h.name);
+    if report_over_drop(errs, entity_name, pkg, &at, &rs()) {
+        return None;
+    }
     let Some(entity) = m.find_object(entity_name, pkg) else {
         push(
             errs,
@@ -381,14 +401,20 @@ fn validate_via_path(
     let referrer = format!("{}::{field_name}", h.fqn());
     let rs = |t: &str| resolved_src(src, referrer.clone(), t);
     let at = format!("origin.@via \"{via}\" on {}.{field_name}", h.name);
-    let segments: Vec<&str> = via.split('.').collect();
-    if segments.len() < 2 {
+    let (via_owner, via_tail) = split_child_tail(via);
+    let segments: Vec<&str> = std::iter::once(via_owner)
+        .chain(via_tail.split('.').skip(1))
+        .collect();
+    if via_owner.is_empty() || segments.len() < 2 {
         push(
             errs,
             ERR_INVALID_ORIGIN,
             format!("{at}: must be of form \"Entity.relationship[.relationship...]\"."),
             &rs(via),
         );
+        return None;
+    }
+    if report_over_drop(errs, segments[0], m.pkg(host), &at, &rs(via)) {
         return None;
     }
     let Some(mut cur) = m.find_object(segments[0], m.pkg(host)) else {
@@ -1883,10 +1909,12 @@ pub fn validate_derived_field_providability(ctx: &Ctx<'_>, out: &mut Findings) {
         if tree.node(obj).sub_type != SUB_ENTITY {
             continue;
         }
-        let has_read = m.kids(obj).iter().any(|&c| {
-            tree.node(c).type_name == T_SOURCE
-                && READ_ONLY_KINDS.contains(&m.attr_str(c, "kind").unwrap_or("table"))
-        });
+        // Only a source.rdb is read-capable: a document or search source is not a
+        // relational source of any kind, as in every other port's isReadOnly.
+        let has_read = m
+            .kids(obj)
+            .iter()
+            .any(|&c| tree.node(c).type_name == T_SOURCE && naming::source_is_read_only(tree, c));
         if has_read {
             continue;
         }
@@ -1939,8 +1967,9 @@ fn origin_related_entity(m: &M<'_>, origin: NodeId, obj: NodeId) -> Option<NodeI
         .map(|t| t.entity);
     }
     let via = m.own(origin, "via")?.as_str()?;
-    let mut parts = via.split('.');
-    let mut cur = m.find_object(parts.next()?, m.pkg(obj));
+    let (via_owner, via_tail) = split_child_tail(via);
+    let parts = via_tail.split('.').skip(1);
+    let mut cur = m.find_object(via_owner, m.pkg(obj));
     for hop in parts {
         let c = cur?;
         let rel = m.kids(c).iter().copied().find(|&k| {

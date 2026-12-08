@@ -1,0 +1,9 @@
+{
+  "metadata.root": {
+    "package": "acme::tidewell",
+    "children": [
+      { "organization.company": { "name": "Tidewell" } },
+      { "system.software": { "name": "Tidewell" } }
+    ]
+  }
+}

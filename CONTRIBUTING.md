@@ -70,6 +70,16 @@ means adding/updating a conformance fixture** so every port verifies it — see
   (TS: `server/typescript/packages/metadata/src/constants.ts`).
 - **No `any` escape hatches** (TS) — use `unknown` and narrow.
 - **No backwards-compat hacks.**
+- **A deliberate break changes a compatibility test; it never deletes it.** When a break makes a
+  test of an older contract obsolete (a legacy-form, compat, owned-copy or extension-seam test),
+  change it to expect the clear failure the old form now gets, and add the upgrade note that names
+  the change. Review refuses a pull request that deletes such a test instead: in 1.3.0, three
+  compatibility tests deleted with their breaks left nothing to flag the upgrade notes they made
+  wrong.
+- **A removed public name needs an upgrade note.** `scripts/check-export-surface.mjs` compares each
+  port's public names with the last release and fails until every removed one is named, in an
+  inline code span beside its package, module or type, in the release's "Upgrading from" list (or a
+  fragment's `Upgrading:` paragraph).
 - Match the surrounding code's style, naming, and idioms.
 - Read an existing generator/port before adding a new one — the patterns are
   intentionally consistent.
@@ -96,6 +106,10 @@ The Stryker mutation gate (`bun run conformance:mutation` in
 `server/typescript/packages/metadata`, via `scripts/run-stryker.sh`) builds its sandbox under
 `$DEV_SCRATCH` when that is set, else the system temp directory, and removes it on exit. Point
 `DEV_SCRATCH` at a RAM-backed directory to keep that scratch off disk.
+`scripts/ci-local.sh` gives each run its own `mo-ci-scratch.<pid>.*` directory under `$DEV_SCRATCH`
+and deletes it at the end. A process that exits without running its exit handler (a `bun test`
+process, or one killed by a signal) leaves its per-process scratch behind; the next run of the same
+user removes it once the process is gone and the directory is 15 minutes old.
 
 In `server/typescript/packages/codegen-ts`, a new test that needs a temp directory uses `makeScratchDir`
 and `removeTree` (`src/scratch-dir.ts`), not `mkdtempSync` and `rmSync(..., { recursive: true })`:
@@ -157,7 +171,13 @@ starts only while the machine has `MO_CI_LANE_MIN_FREE_MB` of memory available (
 8192, plus as much again for each lane started in the last 30 seconds; `0` turns it off), so
 a run on a busy machine queues its lanes. Without that check the run drove the machine down
 to the out-of-memory killer, and a killed test host looked like a test crash.
-`scripts/test-ci-lane-memory.sh` (in the `gates` lane) pins the rule. `--quick` and
+`scripts/test-ci-lane-memory.sh` (in the `gates` lane) pins the rule. One checkout runs one
+`scripts/ci-local.sh` at a time: a second run started while the first is going refuses and
+names the first, because two runs rebuild `server/java` and `server/rust` under each other and
+fail each other's lanes. Sibling worktrees are separate checkouts and run side by side.
+A run killed mid-claim can leave its lock directory `mo-ci-local.claim.lock` in the worktree's
+git directory; remove it by hand if a later run refuses on a lock. `scripts/test-ci-checkout-claim.sh`
+(in the `gates` lane) pins that. `--quick` and
 `--only` run serially. `MO_CI_PY_WORKERS` (default 8), `MO_CI_TS_WORKERS` (default 6) and
 `MO_CI_JVM_FORKS` (default 3) set the worker counts for pytest-xdist, the TypeScript
 integration suite and the TypeScript `codegen-ts` conformance suite, and the JVM

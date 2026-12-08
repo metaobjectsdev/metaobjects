@@ -98,7 +98,8 @@ public final class RulesCheck {
     private static List<MetaData> operations(MetaRoot root) {
         List<MetaData> out = new ArrayList<>();
         for (MetaData api : root.getChildren(MetaData.class, true)) {
-            if (!ApiConstants.TYPE_API.equals(api.getType())) continue;
+            // Only an api.operational's operations are commands and queries; an event, export or import is not.
+            if (!ApiConstants.TYPE_API.equals(api.getType()) || !ApiConstants.API_SUBTYPE_OPERATIONAL.equals(api.getSubType())) continue;
             for (MetaData op : api.getChildren(MetaData.class, true)) {
                 if (ApiConstants.TYPE_OPERATION.equals(op.getType())) out.add(op);
             }

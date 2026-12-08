@@ -60,8 +60,8 @@ public static class InstanceArtifacts
 
     /// <summary>
     /// True iff <paramref name="entity"/> is a record whose store MetaObjects does not
-    /// manage: concrete, with a primary identity and no <c>source.*</c> at all, declared or
-    /// inherited (a MongoDB collection, a Cassandra table, a Neo4j node, a remote API). It
+    /// manage: concrete, with a primary identity and no relational (<c>source.rdb</c>) source,
+    /// declared or inherited (a MongoDB collection, a Cassandra table, a Neo4j node, a remote API). It
     /// gets no EF mapping, DbSet or routes (#248); the adopter owns the data access. It
     /// keeps its wire contract, because the identity makes it addressable: the entity class
     /// and the filter allowlist for the list endpoint the adopter writes.
@@ -69,13 +69,15 @@ public static class InstanceArtifacts
     /// Keyed on the identity rather than the object subtype (#248): ADR-0028 forbids a value
     /// object any identity. The projection exclusion is ADR-0028's own rule — a projection
     /// is read-only because of its subtype. Mirrors TypeScript's <c>isSourcelessEntity</c>.
+    /// A <c>source.document</c> or <c>source.search</c> does not count: no generator writes
+    /// from one yet, so an object whose only sources are those keeps the sourceless output.
     /// </para>
     /// </summary>
     public static bool IsSourcelessEntity(MetaObject entity) =>
         !entity.IsAbstract
         && entity.SubType != OBJECT_SUBTYPE_PROJECTION
         && entity.PrimaryIdentity() is not null
-        && entity.Sources().Count == 0;
+        && !HasAnyRdbSource(entity);
 
     /// <summary>
     /// #484 — a credential is a field that declares (or inherits, ADR-0039) a view.password child.

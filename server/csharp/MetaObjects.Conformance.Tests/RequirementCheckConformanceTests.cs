@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MetaObjects.Config;
 using MetaObjects.Core.Requirement;
 using MetaObjects.Loader;
 using Xunit;
@@ -24,7 +25,7 @@ public class RequirementCheckConformanceTests
     /// string "true", would otherwise run the case without the strict switch and pin the wrong
     /// severity.
     /// </summary>
-    private static readonly string[] OptionKeys = ["libraries", "requireImplementers"];
+    private static readonly string[] OptionKeys = ["libraries", "requireImplementers", "verify"];
 
     /// <summary>A case whose <c>input/</c> must be, file for file and byte for byte, another case's.</summary>
     private static readonly Dictionary<string, string> SameInputAs = new()
@@ -50,7 +51,9 @@ public class RequirementCheckConformanceTests
 
     public static IEnumerable<object[]> Fixtures() => Cases().Select(n => new object[] { n });
 
-    private sealed record Options(string[] Libraries, bool RequireImplementers);
+    private const string Options_Default_Missing = "warn";
+
+    private sealed record Options(string[] Libraries, bool RequireImplementers, string RequirementsMissing = "warn");
 
     private static Options ReadOptions(string caseDir)
     {
@@ -79,7 +82,26 @@ public class RequirementCheckConformanceTests
                 $"{file}: 'requireImplementers' must be a boolean");
             require = req.GetBoolean();
         }
-        return new Options(libraries, require);
+
+        // `verify` is the config block exactly as a project writes it, run through the port's OWN config
+        // reader, so a key that reader does not know fails the case instead of being ignored.
+        var missing = Options_Default_Missing;
+        if (doc.RootElement.TryGetProperty("verify", out var verify))
+        {
+            var cfg = Directory.CreateTempSubdirectory("mo-req-verify-opt-").FullName;
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(cfg, ".metaobjects"));
+                File.WriteAllText(Path.Combine(cfg, ".metaobjects", "config.json"),
+                    "{ \"schema_version\": 1, \"verify\": " + verify.GetRawText() + " }");
+                missing = NeutralConfig.Read(cfg)!.Rules.RequirementsMissing;
+            }
+            finally
+            {
+                Directory.Delete(cfg, recursive: true);
+            }
+        }
+        return new Options(libraries, require, missing);
     }
 
     private static Dictionary<string, string> InputFiles(string name) =>
@@ -249,7 +271,7 @@ public class RequirementCheckConformanceTests
         Assert.Empty(load.Errors.Select(e => e.Code + ": " + e.Message));
 
         // No scope predicate and no forced coverage answer: both are the port's defaults.
-        var scan = RequirementCheck.Scan(load.Root, requireImplementers: options.RequireImplementers);
+        var scan = RequirementCheck.Scan(load.Root, requireImplementers: options.RequireImplementers, requirementsMissing: options.RequirementsMissing);
 
         var actual = RequirementCheck.Check(load.Root, scan)
             .Select(d => (d.Severity, d.Code, d.Path ?? "", d.Message))

@@ -142,4 +142,56 @@ public class RenderTests
         Assert.Equal(a, b);
         Assert.Equal("1|2|3|", a);
     }
+
+    // A dotted name is tried WHOLE against each context, innermost outward (mustache.js). Where the
+    // whole path resolves to a present null, that context wins: it renders empty and is falsy, and
+    // the outer value is NOT reached.
+    [Fact]
+    public void A_dotted_path_resolving_to_a_present_null_stops_at_that_context()
+    {
+        var payload = Obj(
+            ("a", Obj(("b", Obj(("v", 1L))))),
+            ("items", new List<object> { Obj(("a", Obj(("b", Obj(("v", null)))))) }));
+        Assert.Equal("[]none", Render("text", payload, P(),
+            template: "{{#items}}[{{a.b.v}}]{{^a.b.v}}none{{/a.b.v}}{{/items}}"));
+    }
+
+    [Fact]
+    public void A_shadowed_dotted_prefix_falls_through_in_triple_ampersand_and_changed_delimiters()
+    {
+        var payload = Obj(
+            ("a", Obj(("b", "<1>"))),
+            ("items", new List<object> { Obj(("a", Obj(("c", 2L)))) }));
+        Assert.Equal("<1>|<1>|&lt;1&gt;", Render("html", payload, P(),
+            template: "{{#items}}{{{a.b}}}|{{& a.b}}|{{=<% %>=}}<% a.b %><%={{ }}=%>{{/items}}"));
+    }
+
+    // A list index is a property to mustache.js (`"0" in arr`), so a dotted name reads through it;
+    // a non-canonical index (`01`) is not a property, so it is a missing variable, as in TS.
+    [Fact]
+    public void A_dotted_name_reads_a_list_element_by_index()
+    {
+        var payload = Obj(("items", new List<object> { Obj(("name", "x")) }));
+        Assert.Equal("First: x", Render("text", payload, P(),
+            template: "{{#items.0}}First: {{name}}{{/items.0}}"));
+        Assert.Equal("x", Render("text", payload, P(), template: "{{items.0.name}}"));
+        var ex = Assert.Throws<RenderException>(() => Render("text", payload, P(), template: "{{items.01}}"));
+        Assert.Equal("render verify failed: ERR_VAR_NOT_ON_PAYLOAD (items.01)", ex.Message);
+    }
+
+    private sealed class Dynamic : System.Dynamic.DynamicObject
+    {
+        public override IEnumerable<string> GetDynamicMemberNames() => ["x"];
+
+        public override bool TryGetMember(System.Dynamic.GetMemberBinder binder, out object? result)
+        {
+            result = binder.Name == "x" ? "42" : null;
+            return binder.Name == "x";
+        }
+    }
+
+    [Fact]
+    public void A_dotted_name_through_a_dynamic_object_reads_its_member() =>
+        Assert.Equal("42", Render("text", Obj(("obj", Obj(("dyn", new Dynamic())))), P(),
+            template: "{{obj.dyn.x}}"));
 }

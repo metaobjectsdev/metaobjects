@@ -44,7 +44,9 @@ import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
-import { modelHashTree } from "@metaobjectsdev/codegen-ts";
+import { declaredGeneratorNames, modelHashTree, walkRequirements } from "@metaobjectsdev/codegen-ts";
+import { composeCatalog } from "../lib/catalog.js";
+import { requirementTestsAdvice } from "../lib/requirement-tests-advice.js";
 import { hasLegacyDocsBlock, legacyDocsConfigMessage, REMOVED_VERIFY_DOCS } from "../lib/docs-removed.js";
 import { buildAgentSchemaInput } from "../lib/agent-schema.js";
 import { sourceRootsOf } from "./gen.js";
@@ -54,6 +56,7 @@ import {
 } from "../lib/requirement-check.js";
 import { lintRequirements } from "../lib/requirement-lint.js";
 import { checkRules, type RulesSummary } from "../lib/rules-check.js";
+import { checkModelRules, type ModelRulesSummary } from "../lib/model-rules-check.js";
 import { lintOverlays } from "../lib/overlay-lint.js";
 import { lintNodeNames } from "../lib/name-lint.js";
 import { lintDeprecatedReferences } from "../lib/deprecation-lint.js";
@@ -95,6 +98,7 @@ import {
   snapshotPath,
   type SchemaSnapshot,
   introspectD1,
+  parseD1Rows,
   findWranglerConfig,
   parseWranglerConfig,
   resolveD1Binding,
@@ -155,6 +159,10 @@ import {
 } from "@metaobjectsdev/render";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
+import {
+  scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
+} from "../lib/uuid-values-check.js";
+import { sql } from "kysely";
 
 const DEFAULT_PROMPTS_DIR = "prompts";
 
@@ -261,7 +269,8 @@ export async function verifyCommand(
       "meta verify — running --codegen --templates (default). Explicit subverbs: " +
         "--templates (prompt drift), --db/--dialect d1 (schema drift), " +
         "--codegen (drift of everything `generators` declares, documentation included), --deps (dependency drift), " +
-        "--replay/--replay-snapshot (the committed migration chain replays from empty).",
+        "--replay/--replay-snapshot (the committed migration chain replays from empty), " +
+        "--uuid-values with --db/--dialect d1 (stored field.uuid values the 1.3 write check refuses).",
     );
   }
 
@@ -477,6 +486,8 @@ export async function verifyCommand(
   // then omits the block rather than reporting zeroes that would read as an empty
   // ledger instead of no ledger.
   let requirementCounts: RequirementCounts | undefined;
+  // The "requirements and no tests" advisory, when it applies (see the requirement gate).
+  let testsAdvice: string | undefined;
   // One row per requirement: its claim digest, each link as resolved, and the codes
   // reported against its path. Undefined exactly when `requirementCounts` is — same
   // opt-in-by-declaration rule.
@@ -486,12 +497,16 @@ export async function verifyCommand(
   // gate list and the printed output are exactly what they were before the gate existed.
   let rulesSection: AdvisorySection<AdvisoryDiagnosticRow> | undefined;
   let rulesSummary: RulesSummary | undefined;
+  // The model-rules gate: the whole-model rules providers register. Both stay undefined when
+  // no provider registers a rule, and then nothing about the run changes.
+  let modelRulesSection: AdvisorySection<AdvisoryDiagnosticRow> | undefined;
+  let modelRulesSummary: ModelRulesSummary | undefined;
 
   // Whether the schema gate is selected. `runSchemaVerify` makes this decision
   // internally (it is selected by --db or --dialect d1, not by a subverb flag);
   // naming it here lets the structured payload report "ran" from the SAME
   // expression rather than a second guess at it.
-  const ranSchemaGate = (flags.db !== undefined || flags.dialect === "d1") && !flags.skipSchema;
+  const ranSchemaGate = (flags.db !== undefined || flags.dialect === "d1") && !flags.skipSchema && !flags.uuidValues;
 
   // Exit-code composition: the overall result is the MAX across every selected
   // subverb so ANY kind of drift fails CI. Each gate only runs when its mode is
@@ -503,16 +518,23 @@ export async function verifyCommand(
   // The schema gate's findings, for the structured payload: what differs, not only that
   // something does. Left undefined when the gate did not compare anything.
   let schemaDrift: SchemaDriftSection | undefined;
+  // Set when the uuid-values scan could not reach or read the database: a failure, not a finding.
+  let uuidValuesRunError: string | undefined;
   const schemaExit = await runSchemaVerify();
   const codegenExit = runCodegen ? await runCodegenVerify() : 0;
   const depsExit = runDeps ? await runDepsVerify() : 0;
+  // The pre-upgrade uuid scan: what it found, for the structured payload.
+  let uuidValueResults: UuidColumnResult[] | undefined;
+  const uuidValuesExit = flags.uuidValues ? await runUuidValuesVerify() : 0;
   // Requirements have no subverb: `requirement.*` nodes are metadata, so they
   // are checked on every `meta verify`. Opt-in by DECLARATION — a model with no
-  // requirement nodes is silent, not in drift.
+  // requirement nodes is not in drift (it gets at most the absent-ledger advisory).
   const requirementExit = runRequirementVerify();
   // Business rules (ADR-0066): operations and lifecycles are metadata too, so this gate
   // also runs on every `meta verify`, and is also opt-in by declaration.
   const rulesExit = runRulesVerify();
+  // Whole-model rules a provider registered: run once over the loaded model, on every run.
+  const modelRulesExit = runModelRulesVerify();
   // #313 — BOTH replay flags select this gate. `--replay-snapshot` implies
   // `--replay`'s work, so a broken chain must fail under it even when `--replay`
   // was not passed; naming only `flags.replay` here is how `--replay-snapshot`
@@ -552,7 +574,9 @@ export async function verifyCommand(
     depsExit,
     requirementExit,
     rulesExit,
+    modelRulesExit,
     replayExit,
+    uuidValuesExit,
   );
 
   const gates: VerifyGateRow[] = [
@@ -568,7 +592,12 @@ export async function verifyCommand(
     // Listed only when the model declares an operation or a transition: a row for a gate
     // with nothing to check would change every existing project's payload.
     ...(rulesSummary !== undefined ? [{ gate: "rules", ran: true, ok: rulesExit === 0 }] : []),
+    // Listed only when a provider registers a model rule, for the same reason.
+    ...(modelRulesSummary !== undefined ? [{ gate: "model-rules", ran: true, ok: modelRulesExit === 0 }] : []),
     { gate: "replay", ran: flags.replay || flags.replaySnapshot, ok: replayExit === 0 },
+    // Listed only when selected, like `rules`: a row for an opt-in pre-upgrade scan would
+    // change every existing project's payload.
+    ...(flags.uuidValues ? [{ gate: "uuid-values", ran: true, ok: uuidValuesExit === 0 }] : []),
   ];
 
   // Naming a gate runs ONLY the gates named (ADR-0021 D2), so `verify --codegen --db <url>`
@@ -577,7 +606,7 @@ export async function verifyCommand(
   // too, at the END where the verdict is read: its opening note scrolls past, and on a model
   // with no templates the only other line was "nothing to check" over a green exit — easy to
   // wire into CI believing it guards everything. Never changes the exit code.
-  const note = notRunNote(gates, { bare: !flags.anyExplicit });
+  const note = notRunNote(gates, { bare: !flags.anyExplicit, uuidValues: flags.uuidValues });
   if (note !== undefined) say(note);
 
   if (structured) {
@@ -588,6 +617,7 @@ export async function verifyCommand(
         requirements: requirementSection,
         requirementCounts,
         requirementLedger,
+        ...(testsAdvice !== undefined ? { requirementTestsAdvice: testsAdvice } : {}),
         antiPatterns: antiPatternSection,
         overlays: overlaySection,
         names: nameSection,
@@ -595,8 +625,14 @@ export async function verifyCommand(
         fields: fieldSection,
         ...(rulesSection !== undefined ? { rules: rulesSection } : {}),
         ...(rulesSummary !== undefined ? { rulesCounts: rulesSummary } : {}),
+        ...(modelRulesSection !== undefined ? { modelRules: modelRulesSection } : {}),
+        ...(modelRulesSummary !== undefined ? { modelRulesCounts: modelRulesSummary } : {}),
         ...(schemaDrift !== undefined ? { schemaDrift } : {}),
-        errors: schemaRunError !== undefined ? [{ gate: "schema", error: schemaRunError }] : [],
+        ...(uuidValueResults !== undefined ? { uuidValues: uuidValueResults } : {}),
+        errors: [
+          ...(schemaRunError !== undefined ? [{ gate: "schema", error: schemaRunError }] : []),
+          ...(uuidValuesRunError !== undefined ? [{ gate: "uuid-values", error: uuidValuesRunError }] : []),
+        ],
       }),
       fmt,
     );
@@ -828,6 +864,7 @@ export async function verifyCommand(
       inLedger: collection.inLedger,
       imported: collection.imported,
       requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
+      requirementsMissing: collection.rulesSettings.requirementsMissing,
     });
     const diags = [...checkRequirements(root, scan)];
 
@@ -879,6 +916,16 @@ export async function verifyCommand(
       // over what actually loaded, so a reader needs the denominator's provenance to
       // notice a spine that covers half an estate.
       requirementCounts = requirementCountsOf(s, collection.files.length);
+    }
+    // `meta gen`'s advisory, repeated where a run is read for its verdict: requirements and
+    // no generator writing their tests is a ledger nothing checks. Counted and named as `meta
+    // gen` does (the requirement walk, the declared generator names), so the two commands
+    // agree; only a TypeScript project's config declares generators here. Never the exit code.
+    if (forgeConfig !== undefined) {
+      let declared: string[] = [];
+      try { declared = declaredGeneratorNames(forgeConfig, composeCatalog()); } catch { /* the codegen gate reports it */ }
+      testsAdvice = requirementTestsAdvice(declared, walkRequirements(root, collection.inLedger).length);
+      if (testsAdvice !== undefined) log.warn(`meta verify — requirements: ${testsAdvice}`);
     }
 
     const errors = diags.filter((d) => d.severity === "error");
@@ -960,6 +1007,25 @@ export async function verifyCommand(
     rulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
     if (errors.length > 0) {
       log.error(`meta verify — rules: ${errors.length} error(s).`);
+      return 1;
+    }
+    return 0;
+  }
+
+  // -- model rules (round 2 call 16) -----------------------------------------
+  function runModelRulesVerify(): number {
+    const result = checkModelRules(root);
+    if (result.summary === undefined) return 0;
+    modelRulesSummary = result.summary;
+    const s = result.summary;
+    say(`meta verify — model rules: ${s.rules} rule(s) from ${s.providers} provider(s).`);
+    const errors = result.diagnostics.filter((d) => d.severity === "error");
+    const warns = result.diagnostics.filter((d) => d.severity === "warn");
+    for (const d of errors) log.error(formatDiagnostic(d));
+    warnCapped(warns.map(formatDiagnostic), flags.limit, { structured });
+    modelRulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
+    if (errors.length > 0) {
+      log.error(`meta verify — model rules: ${errors.length} error(s).`);
       return 1;
     }
     return 0;
@@ -1422,7 +1488,7 @@ export async function verifyCommand(
   // returning 0 — the DB-free default behavior is unchanged.
   async function runSchemaVerify(): Promise<number> {
     const usingD1 = flags.dialect === "d1";
-    if ((flags.db === undefined && !usingD1) || flags.skipSchema) return 0;
+    if (!ranSchemaGate) return 0;
 
     // A `migrate.scope` matching nothing it could govern is refused, not tolerated —
     // it would make this gate compare zero objects and report "in sync" (see
@@ -1599,6 +1665,47 @@ export async function verifyCommand(
   // computeDriftFromActual and the SAME reportSchemaDrift the sqlite/postgres
   // path uses — no forked reporting/exit-code logic.
   async function runD1SchemaVerify(ledgerDrift: string[]): Promise<number> {
+    const d1 = await openD1();
+    if (typeof d1 === "number") return d1;
+    const { binding, remote, runner: d1Runner, wranglerConfigPath, displayUrl } = d1;
+
+    let actual;
+    try {
+      actual = await introspectD1({ runner: d1Runner, binding: binding.binding, remote, configPath: wranglerConfigPath });
+    } catch (err) {
+      log.error(`verify: failed to introspect D1 binding '${binding.binding}': ${describeError(err)}`);
+      return 1;
+    }
+
+    const allow = tokensToAllowOptions(flags.allow);
+    const expectedViews = buildProjectionViews(root, { dialect: "d1" });
+    let driftResult;
+    try {
+      driftResult = await computeDriftFromActual(actual, "d1", root, {
+        ...schema,
+        allow,
+        views: expectedViews,
+        ...(schemaScope !== undefined ? { inScope: schemaScope } : {}),
+        // Same option bag on the D1 path, for the same reason.
+        ...importedOption(collection),
+      });
+    } catch (err) {
+      log.error(`verify: ${describeError(err)}`);
+      return 1;
+    }
+
+    return reportSchemaDrift(driftResult, ledgerDrift, displayUrl);
+  }
+
+  /**
+   * The D1 database `--dialect d1 [--d1 <binding>] [--remote]` names, reached through the same
+   * wrangler runner `meta migrate` uses — or the exit code when it cannot be resolved (reported).
+   * Shared by the schema gate and the uuid-values scan.
+   */
+  async function openD1(): Promise<
+    | { binding: D1Binding; remote: boolean; runner: D1Runner; wranglerConfigPath: string | undefined; displayUrl: string }
+    | number
+  > {
     const d1Config = await resolveD1Config({ d1Binding: flags.d1, remote: flags.remote }, projectRoot);
 
     const wranglerConfigPath = d1Config.wranglerConfigPath
@@ -1635,34 +1742,92 @@ export async function verifyCommand(
       const { stdout } = await activeWranglerRunner(wranglerArgs, projectRoot);
       return stdout;
     };
-
-    let actual;
-    try {
-      actual = await introspectD1({ runner: d1Runner, binding: binding.binding, remote, configPath: wranglerConfigPath });
-    } catch (err) {
-      log.error(`verify: failed to introspect D1 binding '${binding.binding}': ${describeError(err)}`);
-      return 1;
-    }
-
-    const allow = tokensToAllowOptions(flags.allow);
-    const expectedViews = buildProjectionViews(root, { dialect: "d1" });
-    let driftResult;
-    try {
-      driftResult = await computeDriftFromActual(actual, "d1", root, {
-        ...schema,
-        allow,
-        views: expectedViews,
-        ...(schemaScope !== undefined ? { inScope: schemaScope } : {}),
-        // Same option bag on the D1 path, for the same reason.
-        ...importedOption(collection),
-      });
-    } catch (err) {
-      log.error(`verify: ${describeError(err)}`);
-      return 1;
-    }
-
     const displayUrl = `d1:${binding.binding}${remote ? " (--remote)" : " (local)"}`;
-    return reportSchemaDrift(driftResult, ledgerDrift, displayUrl);
+    return { binding, remote, runner: d1Runner, wranglerConfigPath, displayUrl };
+  }
+
+  // -- uuid values (pre-upgrade data check) ------------------------------------
+  // Reads every place the model types `field.uuid` in the --db / --dialect d1 database and
+  // reports the stored values the 1.3 write check refuses. Read-only; see lib/uuid-values-check.ts.
+  async function runUuidValuesVerify(): Promise<number> {
+    if (flags.dialect === "d1" && flags.db !== undefined) {
+      log.error(`verify: --db is not used for dialect 'd1' — wrangler.toml owns the connection; pass --d1 <binding> instead`);
+      return 2;
+    }
+    // A --db with no recognised scheme (`./app.db`) is a run error, reported like a failed
+    // connection: never an uncaught throw, and the JSON payload still carries it in errors[].
+    let scanDialect: UuidScanDialect;
+    try {
+      scanDialect =
+        flags.dialect !== "d1" && (flags.dialect ?? inferDialect(flags.db as string)) === "postgres" ? "postgres" : "sqlite";
+    } catch (err) {
+      uuidValuesRunError = describeError(err);
+      log.error(`verify: ${uuidValuesRunError}`);
+      return 1;
+    }
+    // Every table the model stores rows in: the write check applies to `@unmanaged` tables and
+    // tables outside migrate.scope too, and reading them changes nothing.
+    const places = uuidPlacesOf(root);
+
+    let report: ReturnType<typeof uuidValuesReport>;
+    if (flags.dialect === "d1") {
+      const d1 = await openD1();
+      if (typeof d1 === "number") return d1;
+      const query = async (q: string): Promise<Record<string, unknown>[]> => parseD1Rows(await d1.runner(q));
+      try {
+        // A database that cannot be reached at all is a run error; anything later is recorded
+        // on the place it belongs to.
+        await query("SELECT 1 AS ok");
+        uuidValueResults = await scanUuidPlaces(places, scanDialect, query);
+      } catch (err) {
+        uuidValuesRunError = `failed to read ${d1.displayUrl}: ${describeError(err)}`;
+        log.error(`verify: ${uuidValuesRunError}`);
+        return 1;
+      }
+      report = uuidValuesReport(uuidValueResults, d1.displayUrl);
+    } else {
+      // #225, as the schema gate warns: a file inside wrangler's local D1 state is the LOCAL
+      // database, so a clean scan of it says nothing about the deployed one.
+      if (isWranglerLocalD1StatePath(flags.db as string)) {
+        log.warn(
+          `verify: --db '${flags.db}' points inside a wrangler local D1 state directory — this ` +
+            `reads the LOCAL database, not the deployed one. Use 'verify --uuid-values --dialect d1 --d1 <binding> --remote' ` +
+            `to read the deployed D1 database.`,
+        );
+      }
+      let kysely;
+      try {
+        kysely = await buildKyselyFromUrl(flags.db as string, flags.dialect as Dialect | undefined);
+      } catch (err) {
+        uuidValuesRunError = describeError(err);
+        log.error(`verify: ${uuidValuesRunError}`);
+        return 1;
+      }
+      try {
+        const db = kysely.db;
+        const query = async (q: string): Promise<Record<string, unknown>[]> =>
+          (await sql.raw<Record<string, unknown>>(q).execute(db)).rows;
+        await query("SELECT 1 AS ok");
+        uuidValueResults = await scanUuidPlaces(places, scanDialect, query);
+        report = uuidValuesReport(uuidValueResults, kysely.displayUrl);
+      } catch (err) {
+        uuidValuesRunError = `failed to read ${kysely.displayUrl}: ${describeError(err)}`;
+        log.error(`verify: ${uuidValuesRunError}`);
+        return 1;
+      } finally {
+        try {
+          await kysely.close();
+        } catch (err) {
+          log.warn(`verify: failed to close DB cleanly: ${describeError(err)}`);
+        }
+      }
+    }
+    for (const line of report.lines) {
+      if (report.failed) log.error(line);
+      else say(line);
+    }
+    if (report.error !== undefined) uuidValuesRunError = report.error;
+    return report.failed ? 1 : 0;
   }
 
   // Shared drift-reporting + exit-code logic for BOTH schema-drift paths (sqlite/
@@ -2301,12 +2466,16 @@ const GATE_SELECTOR: Record<string, string> = {
  */
 export function notRunNote(
   gates: readonly VerifyGateRow[],
-  opts: { bare?: boolean } = {},
+  opts: { bare?: boolean; uuidValues?: boolean } = {},
 ): string | undefined {
   const skipped = gates.filter((g) => !g.ran);
   if (skipped.length === 0) return undefined;
   const named = skipped.map((g) => {
-    const flag = GATE_SELECTOR[g.gate];
+    // Under --uuid-values the --db connection serves that scan alone, so naming --db as the
+    // schema gate's selector would tell the reader to pass a flag they already passed.
+    const flag = opts.uuidValues === true && g.gate === "schema"
+      ? "a separate 'meta verify --db <url>' run"
+      : GATE_SELECTOR[g.gate];
     return flag !== undefined ? `${g.gate} (${flag})` : g.gate;
   });
   const tail = opts.bare === true
@@ -2358,6 +2527,8 @@ function buildVerifyPayload(input: {
   requirements: AdvisorySection<RequirementDiagnosticRow>;
   requirementCounts: RequirementCounts | undefined;
   requirementLedger?: RequirementLedgerRow[] | undefined;
+  /** `meta gen`'s "requirements and no tests" advisory, when it stands. */
+  requirementTestsAdvice?: string;
   antiPatterns: AdvisorySection<AdvisoryFindingRow>;
   overlays: AdvisorySection<AdvisoryDiagnosticRow>;
   names: AdvisorySection<AdvisoryDiagnosticRow>;
@@ -2366,8 +2537,13 @@ function buildVerifyPayload(input: {
   /** The business-rules gate (ADR-0066), only when the model declares operations or transitions. */
   rules?: AdvisorySection<AdvisoryDiagnosticRow>;
   rulesCounts?: RulesSummary;
+  /** The model-rules gate, only when a provider registers a whole-model rule. */
+  modelRules?: AdvisorySection<AdvisoryDiagnosticRow>;
+  modelRulesCounts?: ModelRulesSummary;
   /** What the schema gate found, when it compared anything. */
   schemaDrift?: SchemaDriftSection;
+  /** What the uuid-values scan found, one row per field.uuid place, when it ran. */
+  uuidValues?: readonly UuidColumnResult[];
   /** Gates that could not run at all (an unreachable database) — failures, not drift. */
   errors?: readonly { gate: string; error: string }[];
 }): Record<string, unknown> {
@@ -2409,6 +2585,10 @@ function buildVerifyPayload(input: {
   if (rulesTotal > 0) {
     parts.push(`${rulesTotal} rules finding(s)`);
   }
+  const modelRulesTotal = input.modelRules?.total ?? 0;
+  if (modelRulesTotal > 0) {
+    parts.push(`${modelRulesTotal} model-rules finding(s)`);
+  }
 
   const help: string[] = errors.map((e) =>
     `the ${e.gate} gate could not run, which is not drift: ${e.error} — fix the connection and re-run`);
@@ -2417,7 +2597,12 @@ function buildVerifyPayload(input: {
       `the schema gate's differences are in schemaDrift — changes[] (metadata vs database, one row per change) and findings[] (migration ledger and committed snapshot)`,
     );
   }
-  if (drifted.some((g) => g.gate !== "schema")) {
+  if (drifted.some((g) => g.gate === "uuid-values") && input.uuidValues !== undefined) {
+    help.push(
+      `the uuid-values scan's findings are in uuidValues[] — one row per field.uuid place, with its status, a reason for each place not read, the count of stored values that are not canonical uuids and up to ${UUID_SAMPLE_LIMIT} of them; rewrite them to canonical uuids or declare the field field.string`,
+    );
+  }
+  if (drifted.some((g) => g.gate !== "schema" && g.gate !== "uuid-values")) {
     help.push(
       `the failing gate's drift DETAIL is printed as text on stderr — this payload carries the verdict only`,
     );
@@ -2450,9 +2635,17 @@ function buildVerifyPayload(input: {
       `${rulesTotal} business-rules finding(s) — see rules.rows[]; each names a lifecycle state or transition nothing can reach, a lifecycle that cannot move, or a permission name the model derived instead of declaring`,
     );
   }
+  if (modelRulesTotal > 0) {
+    help.push(
+      `${modelRulesTotal} model-rules finding(s) — see modelRules.rows[]; each comes from a whole-model rule a provider registered, and its code says which`,
+    );
+  }
+  if (input.requirementTestsAdvice !== undefined) help.push(input.requirementTestsAdvice);
   if (
     failed.length === 0 &&
+    input.requirementTestsAdvice === undefined &&
     rulesTotal === 0 &&
+    modelRulesTotal === 0 &&
     input.antiPatterns.total === 0 &&
     input.requirements.total === 0 &&
     input.overlays.total === 0 &&
@@ -2477,9 +2670,12 @@ function buildVerifyPayload(input: {
     fields: input.fields,
     ...(input.rules !== undefined ? { rules: input.rules } : {}),
     ...(input.rulesCounts !== undefined ? { rulesCounts: input.rulesCounts } : {}),
+    ...(input.modelRules !== undefined ? { modelRules: input.modelRules } : {}),
+    ...(input.modelRulesCounts !== undefined ? { modelRulesCounts: input.modelRulesCounts } : {}),
     ...(input.requirementCounts !== undefined ? { requirementCounts: input.requirementCounts } : {}),
     ...(input.requirementLedger !== undefined ? { requirementLedger: input.requirementLedger } : {}),
     ...(input.schemaDrift !== undefined ? { schemaDrift: input.schemaDrift } : {}),
+    ...(input.uuidValues !== undefined ? { uuidValues: input.uuidValues } : {}),
     // The honest boundary. Everything named here is REACHABLE — it is printed as
     // text on stderr — but it is not in this document, and a reader must not have
     // to discover that by its absence.

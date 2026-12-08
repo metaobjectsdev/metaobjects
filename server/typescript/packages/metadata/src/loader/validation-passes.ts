@@ -39,7 +39,7 @@ import { effectiveProjectionFilter } from "../core/object/effective-projection-f
 import type { MetaReferenceIdentity } from "../core/identity/meta-identity.js";
 import { contradictionHint, contradictionsFor } from "../attr-contradictions.js";
 import { ParseError, type ErrorCode } from "../errors.js";
-import { resolveObjectRef, didYouMeanHint, refTarget } from "../naming-refs.js";
+import { resolveObjectRef, didYouMeanHint, refTarget, splitChildTail, ownerCandidateKeys, RefOverDropError } from "../naming-refs.js";
 import { PACKAGE_SEPARATOR, CHILD_REF_SEPARATOR } from "../shared/structural.js";
 import { resolvedSource, type ErrorSource } from "../source.js";
 import {
@@ -84,7 +84,7 @@ import {
 } from "../core/object/object-constants.js";
 import { MetaSource } from "../persistence/source/meta-source.js";
 import { resolveColumnName, resolveFlattenedColumnName } from "../naming.js";
-import { isMetaField, isMetaObject, isMetaRoot } from "../shared/node-guards.js";
+import { isMetaField, isMetaObject, isMetaRoot, isRdbSource } from "../shared/node-guards.js";
 import {
   LAYOUT_SUBTYPE_DATA_GRID,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD,
@@ -266,15 +266,15 @@ function allTemplates(node: MetaData): MetaData[] {
 
 // #210 — a template-level payload target (@payloadRef / @responseRef) is an
 // object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-// persistability contract: no declared/inherited source.* child (a concrete
+// persistability contract: no declared/inherited source.rdb child (a concrete
 // projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
 // concrete projection this is simply "no own source").
 function _isLegalPayloadTarget(obj: MetaData): boolean {
   if (obj.subType === OBJECT_SUBTYPE_VALUE) return true;
   if (obj.subType !== OBJECT_SUBTYPE_PROJECTION) return false;
-  // ADR-0039: resolving — a source anywhere in the extends chain binds the
+  // ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
   // projection to a backing store, which disqualifies it as a payload shape.
-  return !obj.children().some((c) => c.type === TYPE_SOURCE);
+  return !obj.children().some(isRdbSource);
 }
 
 // #210 (carried forward from the #219/ADR-0044 adjudication) — NESTED payload
@@ -644,6 +644,40 @@ function _hopTargetName(hop: MetaData): unknown {
     : hop.attr(RELATIONSHIP_ATTR_OBJECT_REF);
 }
 
+/**
+ * ADR-0059 §2: a parent-relative owner with more `..::` than the referrer's package has
+ * segments is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop.
+ * Pushes the error and returns true when `owner` over-drops.
+ */
+function _reportOverDrop(
+  owner: string,
+  referrerPkg: string,
+  where: string,
+  source: ErrorSource,
+  errors: ParseError[],
+): boolean {
+  try {
+    ownerCandidateKeys(owner, referrerPkg);
+    return false;
+  } catch (err) {
+    if (!(err instanceof RefOverDropError)) throw err;
+    errors.push(new ParseError(
+      `${where}: "${owner}" climbs above the root package — each "..::" drops one segment of the package "${referrerPkg}".`,
+      { code: "ERR_BAD_ATTR_VALUE", source },
+    ));
+    return true;
+  }
+}
+
+/**
+ * Split a `@via` path into its owner and hops. The owner ends at the first `.`
+ * after the last `::` (ADR-0059 §2), so `..::Entity.rel` keeps `..::Entity`.
+ */
+function _splitViaPath(via: string): string[] {
+  const { owner, tail } = splitChildTail(via);
+  return tail === "" ? [owner] : [owner, ...tail.slice(CHILD_REF_SEPARATOR.length).split(CHILD_REF_SEPARATOR)];
+}
+
 /** Resolved `Entity.field` reference target: the entity AND the field node.
  *  FR-024 B5 inference needs the entity; the B6 extends/origin agreement
  *  check compares against the field node identity. */
@@ -674,8 +708,11 @@ function _validateFromPath(
   const referrer = `${projection.fqn()}::${fieldName}`;
   // ADR-0042 — a bare @from/@of head resolves in the projection's package.
   const referrerPkg = projection.package ?? projection.fileDefaultPackage ?? "";
-  const dotIdx = fromAttr.indexOf(".");
-  if (dotIdx < 1 || dotIdx === fromAttr.length - 1) {
+  // ADR-0059 §2: the owner ends at the first `.` after the last `::`, so a
+  // parent-relative `..::Entity.field` keeps its owner whole.
+  const { owner: entityName, tail } = splitChildTail(fromAttr);
+  const targetFieldName = tail.slice(CHILD_REF_SEPARATOR.length);
+  if (entityName === "" || targetFieldName === "") {
     // Malformed shape (not "Entity.field") — not a reference resolution
     // failure per se, but emit format=resolved with target=the bad string
     // so consumers see the same envelope shape across all FR5d sites.
@@ -690,8 +727,9 @@ function _validateFromPath(
     );
     return undefined;
   }
-  const entityName = fromAttr.slice(0, dotIdx);
-  const targetFieldName = fromAttr.slice(dotIdx + 1);
+  if (_reportOverDrop(entityName, referrerPkg, `${label} "${fromAttr}" on ${projectionName}.${fieldName}`, resolvedSource(originSource, referrer, fromAttr), errors)) {
+    return undefined;
+  }
   const sourceObj = _findObject(root, entityName, referrerPkg);
   if (!sourceObj) {
     // FR5d — entity half of the ref didn't resolve. target = full ref.
@@ -776,7 +814,7 @@ function _validateViaPath(
   const referrer = `${projection.fqn()}::${fieldName}`;
   // ADR-0042 — a bare @via HEAD resolves in the projection's package.
   const referrerPkg = projection.package ?? projection.fileDefaultPackage ?? "";
-  const segments = viaAttr.split(".");
+  const segments = _splitViaPath(viaAttr);
   if (segments.length < 2) {
     errors.push(
       new ParseError(
@@ -790,6 +828,9 @@ function _validateViaPath(
     return undefined;
   }
   const [entityName, ...relSegments] = segments as [string, ...string[]];
+  if (_reportOverDrop(entityName, referrerPkg, `origin.@via "${viaAttr}" on ${projectionName}.${fieldName}`, resolvedSource(originSource, referrer, viaAttr), errors)) {
+    return undefined;
+  }
   let currentObj = _findObject(root, entityName, referrerPkg);
   if (!currentObj) {
     errors.push(
@@ -2241,7 +2282,7 @@ function originRelatedEntity(origin: MetaData, obj: MetaData, root: MetaData): M
   const referrerPkg = obj.package ?? obj.fileDefaultPackage ?? "";
   const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA);
   if (typeof via !== "string") return undefined;
-  const [head, ...hops] = via.split(".");
+  const [head, ...hops] = _splitViaPath(via);
   let current = resolveObjectRef(root, head ?? "", referrerPkg).node;
   for (const hop of hops) {
     if (current === undefined) return undefined;
@@ -3374,7 +3415,7 @@ function formatReferenceCandidates(candidates: readonly MetaReferenceIdentity[])
 }
 
 // NOTE: identity.reference @references resolution moved to the validation registry
-// (defaultValidationRegistry → a declarative reference descriptor with dottedFieldPath).
+// (defaultValidationRegistry → a declarative reference descriptor with fieldPath).
 
 // ---------------------------------------------------------------------------
 // Index-key resolution for index.lookup AND identity.secondary (#342)
@@ -3937,7 +3978,9 @@ export function validateRetiredRequirementLinks(root: MetaData): ParseError[] {
 // prefix beside a field of the member's name) collide here. Any other field.object is
 // one jsonb column under its own resolved name.
 // ADR-0039: effective fields, so an inherited field collides like an own one.
-// Exempt: an object whose every source is read-only and at least one is a
+// Only relational (`source.rdb`) sources count: a document or search source has no
+// columns, so an object with none is not checked.
+// Exempt: an object whose every relational source is read-only and at least one is a
 // `source.rdb @kind: view` with an `@sql` body. The author's SQL defines that view's
 // columns and the fields only READ them, so two fields on one column create no
 // duplicate column and nothing can be written. A derived view (no `@sql`) emits a
@@ -3946,7 +3989,7 @@ export function validateRetiredRequirementLinks(root: MetaData): ParseError[] {
 // ---------------------------------------------------------------------------
 
 function readsThroughSqlView(obj: MetaData): boolean {
-  const sources = obj.children().filter((c): c is MetaSource => c instanceof MetaSource);
+  const sources = obj.children().filter((c): c is MetaSource => c instanceof MetaSource && isRdbSource(c));
   return (
     sources.every((s) => s.isReadOnly()) &&
     sources.some((s) => s.effectiveKind === SOURCE_KIND_VIEW && s.sqlBody !== undefined)
@@ -3974,7 +4017,7 @@ function physicalColumnsOf(field: MetaData): PhysicalColumn[] {
   if (field.subType === FIELD_SUBTYPE_OBJECT && field.attr(FIELD_ATTR_STORAGE) === STORAGE_FLATTENED) {
     const target = refTarget(field, FIELD_ATTR_OBJECT_REF);
     if (target === undefined || !isMetaObject(target)) return [];
-    // Every member, as migrate's flattenObjectField expands it.
+    // Every member, as migrate's storedTablesOf expands it.
     return target.fields().map((member) => ({
       column: resolveFlattenedColumnName(field, member),
       label: `${field.name}.${member.name}`,
@@ -3998,7 +4041,7 @@ export function validateColumnNameCollisions(root: MetaData): ParseError[] {
   const errors: ParseError[] = [];
   for (const obj of root.children().filter((c) => c.type === TYPE_OBJECT)) {
     if (obj.isAbstract) continue;
-    if (!obj.children().some((c) => c.type === TYPE_SOURCE)) continue;
+    if (!obj.children().some((c) => isRdbSource(c))) continue;
     if (readsThroughSqlView(obj)) continue;
     const seen = new Map<string, PhysicalColumn>();
     for (const field of obj.children()) {

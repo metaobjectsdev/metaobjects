@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "quillhaven::estate",
+    "children": [
+      { "location.jurisdiction": { "name": "EU", "@countries": ["DE", "FR", "IE", "NL"], "children": [
+        { "location.region": { "name": "EuWest", "children": [
+          { "location.zone": { "name": "a" } },
+          { "location.zone": { "name": "b" } },
+          { "location.zone": { "name": "c" } }
+        ] } },
+        { "location.region": { "name": "EuCentral", "children": [
+          { "location.zone": { "name": "a" } },
+          { "location.zone": { "name": "b" } }
+        ] } }
+      ] } },
+      { "location.jurisdiction": { "name": "US", "@countries": ["US"], "children": [
+        { "location.region": { "name": "UsEast", "children": [
+          { "location.zone": { "name": "a" } },
+          { "location.zone": { "name": "b" } }
+        ] } },
+        { "location.region": { "name": "UsWest" } }
+      ] } }
+    ]
+  }
+}

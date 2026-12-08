@@ -297,7 +297,7 @@ public static class VerifyCommand
     /// <summary>
     /// The requirement (capability) gate: reads the <c>requirement.*</c> nodes of the loaded model and
     /// reports what the loader cannot. <c>requirement.*</c> is metadata, so a model declaring none is
-    /// silent, not in drift: no line is printed and the exit code is unchanged.
+    /// not in drift: the exit code is unchanged and no line is printed but the absent-ledger advisory.
     ///
     /// <para>Prints the summary line on every run that has a requirement, clean or not (a gate that
     /// says nothing when it passes cannot be told apart from one that checked nothing), then every
@@ -319,7 +319,7 @@ public static class VerifyCommand
         {
             if (!loadFailureReported)
             {
-                foreach (var e in load.Errors) output.WriteLine($"  load error: {e.Code}: {e.Message}");
+                foreach (var e in load.Errors) output.WriteLine($"  load error: {e.CodeName}: {e.Message}");
                 if (opts.Strict && load.Errors.Any(e => e.Code == ErrorCode.ERR_UNKNOWN_ATTR))
                     output.WriteLine($"  hint: {UNKNOWN_ATTR_HINT}");
                 output.WriteLine("dotnet meta verify: FAILED (metadata did not load cleanly)");
@@ -328,9 +328,15 @@ public static class VerifyCommand
         }
 
         var scan = RequirementCheck.Scan(
-            load.Root, requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1");
+            load.Root, requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1",
+            requirementsMissing: opts.Rules.RequirementsMissing);
         var summary = RequirementCheck.Summarise(load.Root, scan);
-        if (summary is null) return 0;
+        if (summary is null)
+        {
+            // No requirement: no summary line, but the absent-ledger advisory may still apply.
+            foreach (var d in RequirementCheck.Check(load.Root, scan)) output.WriteLine(FormatRequirementDiagnostic(d));
+            return 0;
+        }
 
         var files = opts.MetadataFiles?.Count ?? new DirectorySource(opts.MetadataDir).Expand().Count();
         output.WriteLine(RequirementPrefix + SummaryText(summary, files));
@@ -435,7 +441,7 @@ public static class VerifyCommand
             {
                 Clean = false,
                 Error = "verify --codegen: metadata did not load cleanly (" +
-                        string.Join("; ", load.Errors.Select(e => e.Code + ": " + e.Message)) + ").",
+                        string.Join("; ", load.Errors.Select(e => e.CodeName + ": " + e.Message)) + ").",
             };
 
         var names = opts.Generators ?? [];
@@ -545,7 +551,7 @@ public static class VerifyCommand
     /// </summary>
     public static Outcome Run(LoadResult load, string templatesRoot)
     {
-        var loadErrors = load.Errors.Select(e => e.Code.ToString()).ToList();
+        var loadErrors = load.Errors.Select(e => e.CodeName).ToList();
 
         var provider = new FilesystemProvider(templatesRoot);
         var errors = new List<Drift>();

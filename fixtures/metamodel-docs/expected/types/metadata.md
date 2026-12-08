@@ -23,7 +23,9 @@ _No subtype-specific attributes._
 - `api.*` — 0..*
 - `field.*` — 0..*
 - `object.*` — 0..*
+- `organization.company` — 0..*
 - `requirement.*` — 0..*
+- `system.software` — 0..*
 - `template.*` — 0..*
 - `validator.*` — 0..*
 

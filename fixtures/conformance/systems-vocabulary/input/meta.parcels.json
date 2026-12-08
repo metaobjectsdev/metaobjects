@@ -1,0 +1,40 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "@owner": "acme::common::Acme.Platform.Parcels",
+          "children": [
+            { "resource.rdb": { "name": "db", "@residency": "confined", "@schemas": ["app", "reporting"] } },
+            { "resource.keyValue": { "name": "cache", "@volatile": true } },
+            { "resource.objectStore": { "name": "documents", "@publicRead": false } },
+            { "resource.document": { "name": "tracking" } },
+            { "resource.search": { "name": "search", "@residency": "free" } },
+            { "resource.queue": { "name": "labelJobs", "@ordered": true, "@deadLetter": true } },
+            { "resource.stream": { "name": "events" } },
+            { "resource.volume": { "name": "scratch" } },
+            { "role.group": { "name": "support" } },
+            { "role.service": { "name": "api" } },
+            { "role.service": { "name": "exporter", "@memberOf": ["support"] } },
+            { "role.user": { "name": "dana", "@memberOf": ["support"] } },
+            { "role.token": { "name": "tidewellFeeds", "@heldBy": "acme::common::Tidewell", "@credential": "keys/TIDEWELL_FEEDS" } },
+            { "app.service": { "name": "api", "@runsAs": "api", "@public": true } },
+            { "app.client": { "name": "tracker", "@shell": "Tracker" } },
+            {
+              "app.job": {
+                "name": "manifestExport",
+                "@runsAs": "exporter",
+                "@schedule": "0 2 * * *",
+                "children": [
+                  { "build.image": { "name": "image", "@repository": "registry.example.com/acme/exporter" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

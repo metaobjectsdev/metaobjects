@@ -3,6 +3,7 @@
 // Binds the metadata package's typed-tree API to the neutral
 // ConformanceAdapter interface from @metaobjectsdev/conformance.
 
+import { systemsCoreProvider } from "../../src/core/systems/systems-provider.js";
 import type {
   ConformanceAdapter,
   ErrorEnvelopeRecord,
@@ -167,6 +168,7 @@ export const PROVIDERS: Readonly<Record<string, MetaDataTypeProvider>> = {
   [viewExpressionsProvider.id]: viewExpressionsProvider, // "metaobjects-view-expressions" (origin.function, @union/@grain)
   [reportingProvider.id]: reportingProvider, // "metaobjects-reporting" (object.report, dimension/measure/segment)
   [requirementsProvider.id]: requirementsProvider, // "metaobjects-requirements" (requirement.*)
+  [systemsCoreProvider.id]: systemsCoreProvider, // "metaobjects-systems-core" (organization/system/app/build/resource/role)
   // Test-only — provider-extension-* fixtures.
   "example-template-briefing": exampleTemplateBriefingProvider,
   "example-custom-vocabulary": exampleCustomVocabularyProvider,

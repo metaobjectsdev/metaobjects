@@ -392,8 +392,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
 
     /**
      * Runs once per {@code execute()}, whichever mode was selected, as soon as the metadata has
-     * loaded, so what it found is printed even when the drift gate then fails the build. A model
-     * that declares no {@code requirement.*} node sees no change at all: nothing is logged.
+     * loaded, so what it found is printed even when the drift gate then fails the build. For a
+     * model that declares no {@code requirement.*} node, the requirement ledger logs at most the
+     * absent-ledger advisory; the business-rules gate run here reports separately.
      *
      * @return the number of errors found; the caller fails the build once its own gate has reported
      */
@@ -439,17 +440,27 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     }
 
     private int runRequirementLedger(MetaDataLoader loader) {
+        RulesSettings settings = RulesSettings.DEFAULT;
+        try {
+            settings = resolveProjectConfig(getSourceDir()).map(NeutralConfig::getRulesSettings)
+                    .orElse(RulesSettings.DEFAULT);
+        } catch (MetaDataException e) {
+            // A bad config is reported once, by the rules gate that runs next.
+        }
         RequirementCheck.Scan scan = RequirementCheck.scan(loader.getRoot(),
                 new RequirementCheck.Options(null,
-                        requireImplementers || "1".equals(getEnv(ENV_REQUIRE_IMPLEMENTERS))));
+                        requireImplementers || "1".equals(getEnv(ENV_REQUIRE_IMPLEMENTERS)),
+                        settings.requirementsMissing()));
         RequirementCheck.Summary summary = RequirementCheck.summarise(loader.getRoot(), scan);
-        if (summary == null) return 0;
 
         // Printed on every run, clean or not: a gate that says nothing when it passes cannot be
-        // told apart from a gate that checked nothing.
-        getLog().info(PREFIX + RequirementCheck.summaryText(summary, sourceFiles(loader).size()));
-        String undecided = RequirementCheck.undecidedText(summary);
-        if (undecided != null) getLog().info(PREFIX + undecided);
+        // told apart from a gate that checked nothing. No requirement: no summary, but the
+        // absent-ledger advisory (WARN_REQUIREMENT_LEDGER_EMPTY) still prints.
+        if (summary != null) {
+            getLog().info(PREFIX + RequirementCheck.summaryText(summary, sourceFiles(loader).size()));
+            String undecided = RequirementCheck.undecidedText(summary);
+            if (undecided != null) getLog().info(PREFIX + undecided);
+        }
 
         // Every error, then every warning, as the reference and the other ports print them: the
         // checks find them interleaved, and an error must not be lost among the warnings.
@@ -712,6 +723,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                         generatedBy(param, gen));
                 gen.execute(loader);
             }
+            capture.assertSyntaxClean();   // ERR_GEN_SYNTAX before anything is compared
             return new HashMap<>(capture.captured());
         }
     }

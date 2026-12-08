@@ -74,7 +74,7 @@ churn. When generated output doesn't match — different names, file layout, imp
 signatures than the existing code — **customize the codegen to match the existing code first**,
 using the à-la-carte layers, `outputPattern`/target layout, naming strategy, template
 customization, and owned/custom generators described here. That is the intended adoption path,
-**not a hack** — the whole point of owned generators + three-way merge is to shape output to
+**not a hack** — the whole point of owned generators (and, in TypeScript, three-way merge) is to shape output to
 your codebase. Reshaping working call sites to fit the generator's defaults is the **last**
 resort, and only for the layer codegen is actually replacing (the hand-rolled CRUD/DTO/mapper
 you're deleting behind a parity gate). If matching the existing shape would require a genuinely

@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.metaobjects.MetaRoot;
+import com.metaobjects.config.NeutralConfig;
+import com.metaobjects.config.RulesSettings;
 import com.metaobjects.library.LibrarySources;
 import com.metaobjects.loader.DirectorySource;
 import com.metaobjects.loader.LoaderOptions;
@@ -49,7 +51,7 @@ public class RequirementCheckConformanceTest {
     private static final Path CORPUS = CorpusRoot.locate().resolveSibling("requirement-check-conformance");
 
     /** The whole of {@code options.json}: a key outside this list is refused, not ignored. */
-    private static final List<String> OPTION_KEYS = List.of("libraries", "requireImplementers");
+    private static final List<String> OPTION_KEYS = List.of("libraries", "requireImplementers", "verify");
 
     /** A case whose {@code input/} must be, file for file, another case's. */
     private static final Map<String, String> SAME_INPUT_AS = Map.of(
@@ -98,6 +100,7 @@ public class RequirementCheckConformanceTest {
 
         List<String> libraries = new ArrayList<>();
         boolean requireImplementers = false;
+        RulesSettings settings = RulesSettings.DEFAULT;
         Path optionsFile = dir.resolve("options.json");
         if (Files.isRegularFile(optionsFile)) {
             JsonObject options = JsonParser.parseString(Files.readString(optionsFile, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -111,6 +114,13 @@ public class RequirementCheckConformanceTest {
                 assertTrue(optionsFile + ": 'requireImplementers' must be a boolean",
                     options.get("requireImplementers").getAsJsonPrimitive().isBoolean());
                 requireImplementers = options.get("requireImplementers").getAsBoolean();
+            }
+            if (options.has("verify")) {
+                // The verify block exactly as a project writes it, through the port's own config reader.
+                JsonObject cfg = new JsonObject();
+                cfg.addProperty("schema_version", 1);
+                cfg.add("verify", options.get("verify"));
+                settings = NeutralConfig.parse(cfg.toString(), optionsFile.toString()).getRulesSettings();
             }
         }
 
@@ -128,7 +138,7 @@ public class RequirementCheckConformanceTest {
 
         // Step 2: no scope predicate, no forced coverage answer.
         MetaRoot root = loader.getRoot();
-        RequirementCheck.Scan scan = RequirementCheck.scan(root, new RequirementCheck.Options(null, requireImplementers));
+        RequirementCheck.Scan scan = RequirementCheck.scan(root, new RequirementCheck.Options(null, requireImplementers, settings.requirementsMissing()));
 
         // Step 3: compare.
         assertEquals(name, multiset(expected.getAsJsonArray("diagnostics")), actualRows(RequirementCheck.check(root, scan)));

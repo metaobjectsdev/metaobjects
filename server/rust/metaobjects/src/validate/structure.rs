@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::errors::{MetaError, WARN_LEGACY};
 use crate::json::{js_display, js_number};
 use crate::node::{NodeId, Tree};
+use crate::parser::TYPE_ATTR;
 use crate::source::ErrorSource;
 use crate::validate::util::error_at;
 use crate::validate::{Ctx, Findings};
@@ -37,6 +38,7 @@ const TYPE_FIELD: &str = "field";
 const SUB_ENTITY: &str = "entity";
 const SUB_VALUE: &str = "value";
 const SUB_PROJECTION: &str = "projection";
+const SUB_RDB: &str = "rdb";
 const SUB_PRIMARY: &str = "primary";
 const SUB_REFERENCE: &str = "reference";
 const ATTR_FIELDS: &str = "fields";
@@ -55,7 +57,7 @@ const SEQUENCE_INT_MAX: f64 = 2_147_483_647.0;
 
 /// Every node under `root` (the root included), each once where it is declared,
 /// parents before children: the shape of the reference's structural walks.
-pub(super) fn preorder(tree: &Tree, root: NodeId) -> Vec<NodeId> {
+pub(crate) fn preorder(tree: &Tree, root: NodeId) -> Vec<NodeId> {
     let mut out = Vec::with_capacity(tree.len());
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
@@ -231,7 +233,7 @@ fn projection_licensing(tree: &Tree, id: NodeId, out: &mut Findings) {
     }
     // ADR-0039: own: OWN sources only; an inherited source is validated where declared.
     for &child in tree.own_children(id) {
-        if !is_type(tree, child, TYPE_SOURCE) {
+        if !is_type(tree, child, TYPE_SOURCE) || tree.node(child).sub_type != SUB_RDB {
             continue;
         }
         let kind = effective_kind(tree, child);
@@ -255,6 +257,7 @@ pub fn max_occurs(ctx: &Ctx<'_>, out: &mut Findings) {
     let tree = ctx.tree;
     let mut limits: HashMap<(&str, &str), Option<i64>> = HashMap::new();
     for id in preorder(tree, ctx.root) {
+        child_rule_max(ctx, id, out);
         // ADR-0039: own: maxOccurs constrains the declared layer; inherited children
         // were counted at their declaring parent.
         let children = tree.own_children(id);
@@ -300,6 +303,73 @@ pub fn max_occurs(ctx: &Ctx<'_>, out: &mut Findings) {
                     ),
                 ));
             }
+        }
+    }
+}
+
+/// A child rule's `max` (an app has at most one `build.*`, of any kind) bounds the
+/// parent's EFFECTIVE children, so a child inherited through `extends` counts:
+/// inherited children are taken first, and each declared child past the bound is
+/// reported.
+fn child_rule_max(ctx: &Ctx<'_>, id: NodeId, out: &mut Findings) {
+    let tree = ctx.tree;
+    let parent = tree.node(id);
+    let Some(def) = ctx.registry.find(&parent.type_name, &parent.sub_type) else {
+        return;
+    };
+    for rule in &def.child_rules {
+        let Some(Some(max)) = rule.max else { continue };
+        if rule.child_type == TYPE_ATTR {
+            continue;
+        }
+        let Ok(limit) = usize::try_from(max) else {
+            continue;
+        };
+        // ADR-0039: resolving, so a child inherited through `extends` counts against the bound.
+        let effective = tree.children(id);
+        let matching: Vec<NodeId> = effective
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let n = tree.node(c);
+                rule.matches(&n.type_name, &n.sub_type, &n.name)
+            })
+            .collect();
+        if matching.len() <= limit {
+            continue;
+        }
+        // ADR-0039: own: the declared children are the ones this node can be blamed for.
+        let own = tree.own_children(id);
+        let ordered: Vec<NodeId> = matching
+            .iter()
+            .copied()
+            .filter(|c| !own.contains(c))
+            .chain(matching.iter().copied().filter(|c| own.contains(c)))
+            .collect();
+        let owner = if parent.name.is_empty() {
+            String::new()
+        } else {
+            format!(" '{}'", parent.name)
+        };
+        for &extra in &ordered[limit..] {
+            if !own.contains(&extra) {
+                continue;
+            }
+            let e = tree.node(extra);
+            out.errors.push(error_at(
+                tree,
+                extra,
+                ERR_TOO_MANY_OCCURRENCES,
+                format!(
+                    "{}.{} '{}' is one too many under {}.{}{owner}: at most {max} {} is allowed",
+                    e.type_name,
+                    e.sub_type,
+                    e.name,
+                    parent.type_name,
+                    parent.sub_type,
+                    rule.child_type
+                ),
+            ));
         }
     }
 }

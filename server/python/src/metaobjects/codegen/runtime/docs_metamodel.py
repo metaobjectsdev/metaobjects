@@ -29,6 +29,7 @@ DEFINITION_FILES: tuple[str, ...] = (
     "field", "object", "attr", "validator", "identity", "index", "relationship",
     "documentation", "origin", "source", "db", "view", "layout", "ui", "ui-web",
     "template", "prompt", "api", "transition", "view-expressions", "reporting", "requirement",
+    "systems",
 )
 
 _WILDCARD = "*"

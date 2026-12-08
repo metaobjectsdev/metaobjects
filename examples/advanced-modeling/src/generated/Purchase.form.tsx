@@ -2,13 +2,13 @@
 // Source metadata: Purchase (Purchase)
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm } from "@metaobjectsdev/react";
+import { CurrencyInput, useEntityForm } from "@metaobjectsdev/react";
 import type { ReactElement } from "react";
-import type { SubmitHandler } from "react-hook-form";
+import { Controller, type SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseUpdateSchema } from "./Purchase";
 
-const BLANK_OPTIONAL_FIELDS = ["amountCents", "status", "purchasedAt"] as const;
+const BLANK_OPTIONAL_FIELDS = ["status", "purchasedAt"] as const;
 
 /**
  * Normalize blank optional inputs on the way out of the form (#223).
@@ -78,7 +78,18 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
       </div>
       <div className="metaobjects-field" key="amountCents">
         <label className="metaobjects-field-label" htmlFor={Purchase.amountCents.name}>{Purchase.amountCents.label}</label>
-        <input className="metaobjects-field-input" {...form.input.amountCents} />
+        <Controller name="amountCents" control={form.control} render={({ field: f }) => (
+          <CurrencyInput
+            id={f.name}
+            name={f.name}
+            value={f.value as number | null | undefined}
+            onChange={f.onChange}
+            onClear={() => f.onChange(props.defaultValues !== undefined ? null : undefined)}
+            currency="USD"
+            locale="en-US"
+            className="metaobjects-field-input"
+          />
+        )} />
         {form.formState.errors.amountCents !== undefined && (
           <span className="metaobjects-field-error" role="alert">
             {String(form.formState.errors.amountCents?.message ?? "")}

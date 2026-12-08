@@ -10,6 +10,10 @@ import { requirementTests } from "../src/generators/requirement-tests.js";
 import type { RequirementTestsOpts } from "../src/generators/requirement-tests.js";
 import type { EmittedFile, GenContext } from "../src/generator.js";
 import type { RequirementTestArgs } from "../src/templates/requirement-test.js";
+import { detectRequirementTestFramework } from "../src/requirement-walk.js";
+import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const MODEL = {
   "metadata.root": {
@@ -268,5 +272,61 @@ describe("requirementTests — an unknown grain", () => {
 
   test("an absent grain is the default, not an error", async () => {
     expect((await emit({})).length).toBe(3);
+  });
+});
+
+describe("requirementTests — the project's test runner", () => {
+  async function emitIn(pkgJson: unknown, opts: RequirementTestsOpts = {}): Promise<EmittedFile[]> {
+    const dir = makeScratchDir("req-framework-");
+    try {
+      if (pkgJson !== undefined) writeFileSync(join(dir, "package.json"), JSON.stringify(pkgJson));
+      const r = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(MODEL))]);
+      const ctx = {
+        entities: [], loadedRoot: r.root, matches: () => true, config: {}, warn: () => {}, projectRoot: dir,
+      } as unknown as GenContext;
+      return (await requirementTests(opts).generate(ctx)) as EmittedFile[];
+    } finally {
+      removeTree(dir);
+    }
+  }
+  const firstStub = (files: EmittedFile[]): string => files[0]?.content ?? "";
+
+  test("no package.json writes bun:test stubs", async () => {
+    const out = firstStub(await emitIn(undefined));
+    expect(out).toContain('import { test, expect } from "bun:test";');
+    expect(out).toContain("expect.unreachable(");
+  });
+
+  test("a project that depends on vitest gets vitest stubs", async () => {
+    const out = firstStub(await emitIn({ devDependencies: { vitest: "^3.0.0" } }));
+    expect(out).toContain('import { test, expect } from "vitest";');
+    expect(out).not.toContain("bun:test");
+    expect(out).toContain("expect.unreachable(");
+  });
+
+  test("a project that depends on jest gets jest stubs that throw", async () => {
+    const out = firstStub(await emitIn({ devDependencies: { jest: "^29.0.0" } }));
+    expect(out).toContain('import { test } from "@jest/globals";');
+    expect(out).toContain("throw new Error(");
+    expect(out).not.toContain("expect.unreachable");
+  });
+
+  test("vitest wins when a project lists both", async () => {
+    const out = firstStub(await emitIn({ dependencies: { jest: "1" }, devDependencies: { vitest: "1" } }));
+    expect(out).toContain('from "vitest"');
+  });
+
+  test("an explicit framework beats package.json", async () => {
+    const out = firstStub(await emitIn({ devDependencies: { vitest: "1" } }, { framework: "bun" }));
+    expect(out).toContain('from "bun:test"');
+  });
+
+  test("an unknown framework is refused when the generator is built", () => {
+    expect(() => requirementTests({ framework: "mocha" as unknown as "bun" })).toThrow(/framework "mocha"/);
+  });
+
+  test("detection reads package.json, defaulting to bun", () => {
+    expect(detectRequirementTestFramework(undefined)).toBe("bun");
+    expect(detectRequirementTestFramework("/nonexistent-dir-for-this-test")).toBe("bun");
   });
 });

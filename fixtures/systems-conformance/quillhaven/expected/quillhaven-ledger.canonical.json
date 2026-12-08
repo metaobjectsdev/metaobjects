@@ -1,0 +1,948 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeLookup",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "field.string": {
+                "name": "chargeId",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeRequest",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "field.string": {
+                "name": "reference",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeResult",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "field.string": {
+                "name": "chargeId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "status",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Larkspur",
+          "package": "larkspur::pay"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Pay",
+          "package": "larkspur::pay",
+          "@owner": "larkspur::pay::Larkspur",
+          "children": [
+            {
+              "app.service": {
+                "name": "gateway",
+                "@provides": [
+                  "larkspur::pay::PaymentsApi"
+                ],
+                "@public": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "PaymentsApi",
+          "package": "larkspur::pay",
+          "children": [
+            {
+              "operation.command": {
+                "name": "createCharge",
+                "@inputRef": "larkspur::pay::ChargeRequest",
+                "@outputRef": "larkspur::pay::ChargeResult",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/v2/charges"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "getCharge",
+                "@inputRef": "larkspur::pay::ChargeLookup",
+                "@outputRef": "larkspur::pay::ChargeResult",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/v2/charges/lookup"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Osprey",
+          "package": "osprey"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Quillhaven",
+          "package": "quillhaven",
+          "children": [
+            {
+              "organization.unit": {
+                "name": "ParcelOps"
+              }
+            },
+            {
+              "organization.unit": {
+                "name": "Finance"
+              }
+            },
+            {
+              "organization.unit": {
+                "name": "Platform"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Ledger",
+          "package": "quillhaven::ledger",
+          "@owner": "quillhaven::Quillhaven.Finance",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db",
+                "@residency": "confined",
+                "@schemas": [
+                  "books",
+                  "reporting"
+                ]
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "archive",
+                "@carries": [
+                  "quillhaven::ledger::api::SettlementFeed"
+                ],
+                "@residency": "confined"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "outbox",
+                "@deadLetter": true,
+                "@ordered": true
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "quillhaven::ledger::Ledger.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::ledger::Ledger.db",
+                      "@schema": "books"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@access": "publish",
+                      "@resource": "quillhaven::ledger::Ledger.outbox"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::api::ShipmentEvents"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "payments",
+                "children": [
+                  {
+                    "grant.queue": {
+                      "@access": "consume",
+                      "@resource": "quillhaven::ledger::Ledger.outbox"
+                    }
+                  },
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::ledger::Ledger.db",
+                      "@schema": "books"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "larkspur::pay::PaymentsApi",
+                      "@credential": "keys/LARKSPUR_API_KEY"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "settlements",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@maintain": true,
+                      "@resource": "quillhaven::ledger::Ledger.db",
+                      "@schema": "reporting"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.group": {
+                "name": "auditors",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "quillhaven::ledger::Ledger.db"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "read",
+                      "@resource": "quillhaven::ledger::Ledger.archive"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.token": {
+                "name": "ospreyFinance",
+                "@heldBy": "osprey::Osprey",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::ledger::api::SettlementFeed"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@provides": [
+                  "quillhaven::ledger::api::LedgerApi"
+                ],
+                "@runsAs": "quillhaven::ledger::Ledger.api"
+              }
+            },
+            {
+              "app.service": {
+                "name": "paymentsSync",
+                "@runsAs": "quillhaven::ledger::Ledger.payments"
+              }
+            },
+            {
+              "app.job": {
+                "name": "settlementExport",
+                "@extracts": "quillhaven::ledger::WeeklySettlement",
+                "@provides": [
+                  "quillhaven::ledger::api::SettlementFeed"
+                ],
+                "@runsAs": "quillhaven::ledger::Ledger.settlements",
+                "@schedule": "0 5 * * 1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LedgerEntry",
+          "package": "quillhaven::ledger",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "quillhaven::ledger::Ledger.db",
+                "@schema": "books",
+                "@table": "ledger_entries"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerReference",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            },
+            {
+              "field.date": {
+                "name": "settledOn"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "primary",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "WeeklySettlement",
+          "package": "quillhaven::ledger",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "materializedView",
+                "@materializedView": "weekly_settlement",
+                "@resource": "quillhaven::ledger::Ledger.db",
+                "@schema": "reporting"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerReference"
+              }
+            },
+            {
+              "field.date": {
+                "name": "settledOn"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "total"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Charge",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeReceipt",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "entryId",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "LedgerApi",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "operation.command": {
+                "name": "recordCharge",
+                "@inputRef": "quillhaven::ledger::api::Charge",
+                "@outputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/charges"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "voidCharge",
+                "@inputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/charges/void"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "SettlementFeed",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "operation.export": {
+                "name": "weeklySettlement",
+                "@availableBy": "Mon 06:00",
+                "@frequency": "weekly",
+                "@outputRef": "quillhaven::ledger::api::SettlementRow",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "marker",
+                      "@fileName": "settlement-{date}.csv",
+                      "@format": "csv",
+                      "@path": "settlements/",
+                      "@transport": "objectStore"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SettlementRow",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "customerReference",
+                "@required": true
+              }
+            },
+            {
+              "field.date": {
+                "name": "settledOn",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "total",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "ManifestFeed",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.export": {
+                "name": "dailyManifest",
+                "@availableBy": "03:00",
+                "@frequency": "daily",
+                "@outputRef": "quillhaven::parcels::api::ManifestLine",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "rename",
+                      "@compression": "gzip",
+                      "@fileName": "manifest-{date}.csv",
+                      "@format": "csv",
+                      "@path": "manifests/",
+                      "@transport": "sftp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ManifestLine",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.double": {
+                "name": "weightKg"
+              }
+            },
+            {
+              "field.date": {
+                "name": "shipDate",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "NewShipment",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "recipientName",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2,
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "OrderBatchIntake",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.import": {
+                "name": "orders",
+                "@frequency": "daily",
+                "@inputRef": "quillhaven::parcels::api::OrderLine",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "marker",
+                      "@fileName": "orders-{date}.parquet",
+                      "@format": "parquet",
+                      "@path": "orders/",
+                      "@transport": "objectStore"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "OrderLine",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "orderReference",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "recipientName",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "ScanIntake",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.import": {
+                "name": "scans",
+                "@frequency": "hourly",
+                "@inputRef": "quillhaven::parcels::api::ScanRecord",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "rename",
+                      "@fileName": "scans-{timestamp}.jsonl",
+                      "@format": "jsonLines",
+                      "@path": "scans/",
+                      "@transport": "sftp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ScanRecord",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "facility",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "scannedAt",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShipmentApi",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.command": {
+                "name": "createShipment",
+                "@inputRef": "quillhaven::parcels::api::NewShipment",
+                "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/shipments"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "trackShipment",
+                "@inputRef": "quillhaven::parcels::api::TrackingLookup",
+                "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "@public": true,
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "GET",
+                      "@path": "/shipments/track"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentDelivered",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "deliveredAt",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.eventing": {
+          "name": "ShipmentEvents",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.event": {
+                "name": "shipmentPlaced",
+                "@key": "trackingNumber",
+                "@outputRef": "quillhaven::parcels::api::ShipmentPlaced",
+                "children": [
+                  {
+                    "binding.messaging": {
+                      "@protocol": "kafka"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.event": {
+                "name": "shipmentDelivered",
+                "@key": "trackingNumber",
+                "@outputRef": "quillhaven::parcels::api::ShipmentDelivered",
+                "children": [
+                  {
+                    "binding.messaging": {
+                      "@protocol": "kafka"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentPlaced",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "placedAt",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentView",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "status",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "TrackingLookup",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Brokerage",
+          "package": "tidewell",
+          "@owner": "tidewell::Tidewell",
+          "children": [
+            {
+              "app.service": {
+                "name": "intake",
+                "@provides": [
+                  "tidewell::CustomsFilingIntake"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "CustomsFiling",
+          "package": "tidewell",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "commodityCode",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "declaredValue"
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "CustomsFilingIntake",
+          "package": "tidewell",
+          "children": [
+            {
+              "operation.import": {
+                "name": "filings",
+                "@frequency": "daily",
+                "@inputRef": "tidewell::CustomsFiling",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "rename",
+                      "@encryption": "pgp",
+                      "@fileName": "filings-{date}.csv",
+                      "@format": "csv",
+                      "@path": "inbound/quillhaven/",
+                      "@transport": "sftp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Tidewell",
+          "package": "tidewell"
+        }
+      }
+    ]
+  }
+}

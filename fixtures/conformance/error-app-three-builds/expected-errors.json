@@ -1,0 +1,25 @@
+{
+  "errors": [
+    {
+      "code": "ERR_TOO_MANY_OCCURRENCES",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.parcels.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['system.software'].children[0]['app.job'].children[1]['build.image']"
+      }
+    },
+    {
+      "code": "ERR_TOO_MANY_OCCURRENCES",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.parcels.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['system.software'].children[0]['app.job'].children[2]['build.image']"
+      }
+    }
+  ],
+  "warnings": []
+}

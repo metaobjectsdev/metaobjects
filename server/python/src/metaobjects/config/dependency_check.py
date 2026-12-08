@@ -215,5 +215,5 @@ def prove_locked_set_loads(config_dir: Path, specs: list[dict[str, str]]) -> str
         [FileSource(Path(d.artifact_path), id=d.source_id) for d in resolved]
     )
     if result.errors:
-        return "; ".join(f"{e.code}: {e.message}" for e in result.errors)
+        return "; ".join(f"{e.code_name}: {e.message}" for e in result.errors)
     return None

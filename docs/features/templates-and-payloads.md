@@ -797,6 +797,11 @@ for payload typing per #270)
 - [`fixtures/conformance/origin-aggregate-sum/`](../../fixtures/conformance/origin-aggregate-sum/) — `origin.aggregate @agg=sum`
 - [`fixtures/conformance/origin-multi-level-via/`](../../fixtures/conformance/origin-multi-level-via/) — dotted-path `@via` traversal across hops
 - [`fixtures/conformance/error-origin-bad-via-path/`](../../fixtures/conformance/error-origin-bad-via-path/) — unresolvable `@via` rejected
+- [`fixtures/conformance/origin-parent-relative-refs/`](../../fixtures/conformance/origin-parent-relative-refs/) — `@from`, `@of` and `@via` written `..::Entity.member` (ADR-0059 §2) load to the same model as their `pkg::` twin
+- [`fixtures/conformance/error-origin-parent-relative-unresolved/`](../../fixtures/conformance/error-origin-parent-relative-unresolved/) — a `..::` `@from` naming no entity is `ERR_INVALID_ORIGIN`
+- [`fixtures/conformance/error-origin-parent-relative-wrong-kind/`](../../fixtures/conformance/error-origin-parent-relative-wrong-kind/) — a `..::` `@via` whose hop names a field, not a relationship or reference, is `ERR_INVALID_ORIGIN`
+- [`fixtures/conformance/error-origin-parent-relative-over-drop/`](../../fixtures/conformance/error-origin-parent-relative-over-drop/) — a `..::` path with more parent steps than the referrer's package has segments is `ERR_BAD_ATTR_VALUE` (ADR-0059 §2)
+- [`fixtures/conformance/error-origin-via-trailing-dot/`](../../fixtures/conformance/error-origin-via-trailing-dot/) — a `@via` ending in `.`, written `..::` or `pkg::`, is `ERR_INVALID_ORIGIN`, one error per origin
 - [`fixtures/conformance/error-origin-bad-aggregate-fn/`](../../fixtures/conformance/error-origin-bad-aggregate-fn/) — unknown `@agg` rejected
 - [`fixtures/conformance/error-origin-passthrough-type-mismatch/`](../../fixtures/conformance/error-origin-passthrough-type-mismatch/) — a `passthrough` field whose `field.<subType>` differs from its `@from` source fails with `ERR_PASSTHROUGH_TYPE_MISMATCH`
 - [`fixtures/conformance/error-origin-passthrough-array-mismatch/`](../../fixtures/conformance/error-origin-passthrough-array-mismatch/) — a `passthrough` field whose array-ness differs from its `@from` source fails with `ERR_PASSTHROUGH_TYPE_MISMATCH`
@@ -834,12 +839,10 @@ via their respective conformance runners (Kotlin on the Java engine), and so doe
 `metaobjects-render` crate. See [`docs/CONFORMANCE.md`](../CONFORMANCE.md)
 for the per-port pass/skip ledger.
 
-Two renderers still drift on a case their engine reads differently, and ledger it rather than
-skip it: C# on `render-shadowed-dotted-prefix` (Stubble stops a dotted name at the first context
-holding its first part), and Rust on that case, `render-list-length` and `render-zero-falsiness`
-(the `mustache-ng` engine's own name lookup, data model and truthiness). A ledgered case must
-still differ from the baseline, so an engine that comes into agreement fails its runner until the
-entry leaves the ledger.
+Every port renders every case the same. The C# and Rust runners keep a drift ledger, empty
+today: a case an engine reads differently is ledgered rather than skipped, and must still differ
+from the baseline, so an engine that comes into agreement fails its runner until the entry leaves
+the ledger.
 
 **Jinja bodies (Python and TypeScript, ADR-0061)**
 

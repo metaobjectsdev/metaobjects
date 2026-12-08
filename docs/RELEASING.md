@@ -687,6 +687,20 @@ default, so a dispatch meant to report cannot write.
 Then verify: `npm dist-tag ls @metaobjectsdev/<pkg>` — authoritative, where `npm view` is
 CDN-cached and lags right after publish.
 
+### 5. Record the export-surface baseline
+
+Once the release is on every registry it went to, record what they published as the baseline the
+next release's public names are compared with, and commit it:
+
+```bash
+node scripts/export-surface/record-published.mjs <version>
+```
+
+Until this lands, `scripts/check-export-surface.mjs` compares the next release with the one before
+this one and reads both releases' upgrade lists, so a name this release's list already gave is
+taken as named again when the next release removes something with the same name. See
+[`scripts/export-surface/README.md`](../scripts/export-surface/README.md).
+
 ## Patch from a maintenance branch (`release/<major>.<minor>`)
 
 **When.** `main` already holds work for the next minor (or major) that must not ship yet, and a
@@ -973,8 +987,9 @@ live in [`scripts/lib/rust-release.mjs`](../scripts/lib/rust-release.mjs) and ar
 3. **Bump**: the workspace version and every sibling crate's version requirement move to the
    release's, then `cargo update --workspace` updates the lockfile. The commit carries them
    with npm's.
-4. **Pack-verify**: `cargo publish --dry-run --workspace` packages each crate and builds it
-   against its siblings' tarballs, so a crate that builds only from a path in the checkout
+4. **Pack-verify**: `scripts/rust-publish-dry-run.sh` runs `cargo publish --dry-run --workspace`
+   after clearing stale unpacked copies and builds of our own crates, so each crate packages and
+   builds against its siblings' tarballs and a crate that builds only from a path in the checkout
    fails before the confirm.
 5. **Publish**, after npm: `cargo publish -p <crate>` in dependency order (`metaobjects`,
    `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`). cargo waits for each crate

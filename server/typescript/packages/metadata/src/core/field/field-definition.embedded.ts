@@ -208,7 +208,11 @@ export const FIELD_DEFINITION: ProviderDefinition = {
           "name": "objectRef",
           "min": 0,
           "max": 1,
-          "description": "Name (or FQN) of the target object an object-typed field nests — drives nested-object (de)serialization."
+          "description": "Name (or FQN) of the target object an object-typed field nests — drives nested-object (de)serialization.",
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_UNRESOLVED_OBJECT_REF"
+          }
         }
       ]
     },
@@ -235,7 +239,11 @@ export const FIELD_DEFINITION: ProviderDefinition = {
           "name": "objectRef",
           "min": 0,
           "max": 1,
-          "description": "Name (or FQN) of the value-object for a value-object-valued map. Mutually exclusive with @valueType; exactly one of the two must be set."
+          "description": "Name (or FQN) of the value-object for a value-object-valued map. Mutually exclusive with @valueType; exactly one of the two must be set.",
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_UNRESOLVED_OBJECT_REF"
+          }
         }
       ]
     },

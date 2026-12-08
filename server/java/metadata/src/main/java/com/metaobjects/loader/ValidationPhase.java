@@ -55,6 +55,7 @@ import com.metaobjects.origin.FunctionOrigin;
 import com.metaobjects.origin.MetaOrigin;
 import com.metaobjects.origin.PassthroughOrigin;
 import com.metaobjects.origin.ViewExpressionsTypesMetaDataProvider;
+import com.metaobjects.systems.SystemsNode;
 import com.metaobjects.relationship.M2MFields;
 import com.metaobjects.relationship.MetaRelationship;
 import com.metaobjects.relationship.RelationshipReferences;
@@ -116,7 +117,7 @@ import java.util.TreeSet;
  * ({@code @through}/{@code @sourceRefField}/{@code @objectRef}/{@code @cardinality}/
  * {@code @symmetric}) and the junction's {@code identity.reference} view, the
  * {@code layout.dataGrid} lookup + its {@code @defaultSortField}/{@code @filter}, and
- * the {@code template.*} attrs ({@code @format}/{@code @promptStyle}/{@code @kind}/
+ * the {@code template.*} attrs ({@code @kind}/
  * part-refs — templates CAN extend) — are flipped to the resolving accessor inline and
  * marked "ADR-0039: resolving" (mirrors the TS reference and the C# ValidationPasses
  * fix). Declaration-layer markers ({@code @isAbstract}, TPH {@code @discriminator}/
@@ -136,14 +137,8 @@ public final class ValidationPhase {
      * <p>Currently runs:</p>
      * <ol>
      *   <li>{@link #validateEnumValues(MetaRoot)} — enum {@code @values} content rules.</li>
-     *   <li>{@link #validateSourceAttrs(MetaRoot)} — {@code source.*} {@code @kind}/{@code @role}
-     *       enum-membership rules.</li>
      *   <li>{@link #validateOnePrimarySource(MetaRoot)} — exactly one {@code role=primary} source
      *       per object that declares any sources.</li>
-     *   <li>{@link #validateRelationshipReferentialActions(MetaRoot)} — {@code relationship.*}
-     *       {@code @onDelete}/{@code @onUpdate} enum-membership rules.</li>
-     *   <li>{@link #validateRequirementStatus(MetaRoot)} — {@code requirement.*}
-     *       {@code @status} enum-membership rules.</li>
      *   <li>{@link #validateOrigins(MetaRoot)} — {@code origin.*} required-attr +
      *       {@code @from}/{@code @of} reference resolution + {@code @via} path traversal
      *       through declared relationships.</li>
@@ -185,10 +180,22 @@ public final class ValidationPhase {
         // of a registered maxOccurs==1 type.subType than allowed fires
         // ERR_TOO_MANY_OCCURRENCES (e.g. two identity.primary on one object).
         pass(collected, () -> validateMaxOccurs(root, loader));
+        validateChildRuleMax(root, loader, collected);
+        // Findings a pass reports several of per node (code + envelope alike), deduped on their
+        // MESSAGE too, so only a true repeat collapses.
+        java.util.Set<MetaDataException> keyedByMessage =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        // Every attribute's registered closed set (the registry manifest's allowedValues):
+        // one finding per offending value.
+        pass(collected, () -> {
+            List<MetaDataException> badValues = new ArrayList<>();
+            validateAllowedValues(root, loader != null ? loader.getTypeRegistry() : null, badValues);
+            keyedByMessage.addAll(badValues);
+            collected.addAll(badValues);
+        });
         pass(collected, () -> validateEnumValues(root));
         pass(collected, () -> validateFieldDefaults(root));
         pass(collected, () -> validateDbColumnType(root));
-        pass(collected, () -> validateSourceAttrs(root));
         pass(collected, () -> validateSourcePhysicalNames(root, loader));
         // FR-013 — field-level @readOnly cross-attribute rules.
         pass(collected, () -> validateFieldMutability(root, loader));
@@ -209,7 +216,6 @@ public final class ValidationPhase {
         // #208 — DDL-ownership escape valves (@sql/@unmanaged on source.rdb).
         // Sibling of the source-role pass above; must run after it.
         pass(collected, () -> validateSourceEscapes(root, loader));
-        pass(collected, () -> validateRelationshipReferentialActions(root));
         // Pass 14 (FR-017): M:N relationship slim-vocabulary validation — collects
         // EVERY violation across the effective relationship set (own + inherited via
         // extends), deduped by the relationship node's own identity (#368 / ADR-0039).
@@ -263,10 +269,11 @@ public final class ValidationPhase {
         if (loader != null && loader.getTypeRegistry() != null) {
             for (com.metaobjects.validation.ValidationError e :
                     com.metaobjects.loader.validation.RegisteredValidation.run(root, loader.getTypeRegistry())) {
-                collected.add(new MetaDataException(e.message(), toErrorCode(e.code()), e.source()));
+                // A provider's own code (a reference facet's errorCode) is kept as it was raised.
+                collected.add(MetaDataException.ofCodeName(e.message(), e.code(), e.source()));
             }
         }
-        pass(collected, () -> validateOrigins(root));
+        validateOrigins(root, collected);
         // FR-024 B6 — derived-field providability (entity origin fields need a read source).
         pass(collected, () -> validateDerivedFieldProvidability(root));
         pass(collected, () -> validateObjectFieldStorage(root));
@@ -276,7 +283,7 @@ public final class ValidationPhase {
             loader != null && loader.getLoaderOptions() != null && loader.getLoaderOptions().isStrict());
         validateDbCheck(root, collected);
         pass(collected, () -> validateFieldMap(root));
-        pass(collected, () -> validateIdentityFieldsAndGeneration(root));
+        pass(collected, () -> validateIdentityFields(root));
         // FR-024 B3/B4a — subtype rules (identity-name, value purity, projection licensing).
         pass(collected, () -> validateSubtypeRules(root));
         // FR-024 B3 — projection identity pass-through + key correspondence.
@@ -295,11 +302,9 @@ public final class ValidationPhase {
         // so its findings are deduped on their MESSAGE too: two distinct reporting failures
         // on one node (two unresolved @dimensions items, two inheritors breaking one
         // inherited dimension) share code + envelope but are two errors in every port.
-        java.util.Set<MetaDataException> reportingFindings =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         pass(collected, () -> {
             List<MetaDataException> reporting = validateReporting(root);
-            reportingFindings.addAll(reporting);
+            keyedByMessage.addAll(reporting);
             collected.addAll(reporting);
         });
         pass(collected, () -> validateTemplates(root));
@@ -312,22 +317,19 @@ public final class ValidationPhase {
         // once); keyed by message like the reporting pass, since they share code + envelope.
         pass(collected, () -> {
             List<MetaDataException> collisions = validateColumnNameCollisions(root);
-            reportingFindings.addAll(collisions);
+            keyedByMessage.addAll(collisions);
             collected.addAll(collisions);
         });
         // FR-039 — a retired requirement carries no @implementedBy (refused, not exempted,
         // so the dangling-ref class is unreachable) and @supersededBy is legal only there.
         pass(collected, () -> validateRetiredRequirementLinks(root));
-        // The capability ledger's closed status enum (requirements-as-metadata
-        // ruling, Amendment 3) — the loader owns what is UNCONDITIONAL.
-        pass(collected, () -> validateRequirementStatus(root));
         warnFilterableWithoutIndex(root, loader); // warnings only — never throws
 
         // The SAME defect can be flagged by more than one pass (e.g. a missing required attr
         // caught by both the generic required-attr pass and a subtype-specific pass) — that is
         // one finding, not two, and the envelope (code + source) is identical. Dedupe on it so
         // a defect is reported once, while genuinely-distinct findings stay separate.
-        java.util.List<MetaDataException> findings = dedupe(collected, reportingFindings);
+        java.util.List<MetaDataException> findings = dedupe(collected, keyedByMessage);
 
         // Surface ALL findings: record every error but the last on the loader (source order),
         // then throw the last so the load still fails. Single error → records nothing, throws
@@ -344,7 +346,7 @@ public final class ValidationPhase {
         // ADR-0059 R5 — after the last validation pass, resolve every reference once: record the
         // bound target and rewrite the value to its canonical spelling. The passes above resolved
         // the AUTHORED strings, so their codes and order are unchanged.
-        References.resolveReferences(root);
+        References.resolveReferences(root, loader != null ? loader.getTypeRegistry() : null);
     }
 
     /** Run one validation pass, catching its finding (if any) into {@code collected} so the
@@ -369,7 +371,7 @@ public final class ValidationPhase {
         java.util.Map<String, MetaDataException> byKey = new java.util.LinkedHashMap<>();
         for (int i = 0; i < in.size(); i++) {
             MetaDataException e = in.get(i);
-            String code = e.getCode().map(Enum::name).orElse("");
+            String code = e.getCodeName().orElse("");
             String env = e.getEnvelope().map(Object::toString).orElse("");
             // No code AND no envelope → nothing to dedupe on; tag with the index so distinct
             // such findings are not collapsed into one.
@@ -380,17 +382,6 @@ public final class ValidationPhase {
             byKey.putIfAbsent(key, e);
         }
         return new java.util.ArrayList<>(byKey.values());
-    }
-
-    /** Map a (possibly downstream) error-code STRING to the {@link ErrorCode} enum, falling back
-     *  to {@link ErrorCode#ERR_UNKNOWN} for a code not in the enum — so a downstream provider's
-     *  custom code never throws out of the validation walk (the message carries the raw code). */
-    private static ErrorCode toErrorCode(String code) {
-        try {
-            return ErrorCode.valueOf(code);
-        } catch (IllegalArgumentException | NullPointerException ex) {
-            return ErrorCode.ERR_UNKNOWN;
-        }
     }
 
     /**
@@ -430,14 +421,14 @@ public final class ValidationPhase {
     //
     // Only requirements whose expectedType is "attr" are enforced here. Other
     // required-child kinds (fields / identities) have their own bespoke checks
-    // already (validateEnumValues, validateIdentityFieldsAndGeneration) that
+    // already (validateEnumValues, validateIdentityFields) that
     // carry semantic context this pass does not.
     //
     // Loader nullness: when the loader handle is unavailable (legacy two-arg
     // entry point that passes null), this pass is a no-op — the registry
     // is reached via the loader, and absent that handle there is nowhere
     // safe to look up TypeDefinitions. The downstream subtype passes
-    // (validateEnumValues, validateIdentityFieldsAndGeneration) continue to
+    // (validateEnumValues, validateIdentityFields) continue to
     // run regardless and catch the previously-enforced cases.
     // =========================================================================
 
@@ -562,6 +553,117 @@ public final class ValidationPhase {
                         + "; at most " + maxOccurs + " is allowed",
                     ErrorCode.ERR_TOO_MANY_OCCURRENCES, child.getSource());
             }
+        }
+    }
+
+    // =========================================================================
+    // Child-rule max validation
+    //
+    // A child rule's max (an app has at most one build.*, of any kind) bounds the
+    // parent's EFFECTIVE children, so a child inherited through extends counts:
+    // inherited children are taken first, and each declared child past the bound
+    // fires ERR_TOO_MANY_OCCURRENCES against that child's source.
+    // =========================================================================
+
+    static void validateChildRuleMax(MetaRoot root, MetaDataLoader loader,
+                                     java.util.List<MetaDataException> collected) {
+        if (loader == null) return;
+        MetaDataRegistry registry = loader.getTypeRegistry();
+        if (registry == null) return;
+        walkChildRuleMax(root, registry, collected);
+    }
+
+    private static void walkChildRuleMax(MetaData node, MetaDataRegistry registry,
+                                         java.util.List<MetaDataException> collected) {
+        validateChildRuleMaxNode(node, registry, collected);
+        for (MetaData child : node.getChildren(MetaData.class, false)) {
+            walkChildRuleMax(child, registry, collected);
+        }
+    }
+
+    private static void validateChildRuleMaxNode(MetaData parent, MetaDataRegistry registry,
+                                                 java.util.List<MetaDataException> collected) {
+        if (parent.getType() == null || parent.getSubType() == null) return;
+        TypeDefinition def = registry.getTypeDefinition(parent.getType(), parent.getSubType());
+        if (def == null) return;
+        Set<String> seen = new java.util.HashSet<>();
+        for (ChildRequirement rule : def.getChildRequirements()) {
+            Integer max = rule.getMax();
+            if (max == null || rule.isPlacementConstraint() || rule.isValidationConstraint()
+                    || MetaAttribute.TYPE_ATTR.equals(rule.getExpectedType())) continue;
+            if (!seen.add(rule.getExpectedType() + " " + rule.getExpectedSubType() + " " + rule.getName())) continue;
+            // ADR-0039: resolving, so a child inherited through extends counts against the bound.
+            List<MetaData> matching = new java.util.ArrayList<>();
+            for (MetaData c : parent.getChildren(MetaData.class, true)) {
+                if (rule.matches(c.getType(), c.getSubType(), c.getName())) matching.add(c);
+            }
+            if (matching.size() <= max) continue;
+            // ADR-0039: own — the declared children are the ones this node can be blamed for.
+            Set<MetaData> own = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            own.addAll(parent.getChildren(MetaData.class, false));
+            List<MetaData> ordered = new java.util.ArrayList<>();
+            for (MetaData c : matching) if (!own.contains(c)) ordered.add(c);
+            for (MetaData c : matching) if (own.contains(c)) ordered.add(c);
+            String owner = parent.getName() != null && !parent.getName().isEmpty()
+                ? " '" + parent.getName() + "'" : "";
+            for (MetaData extra : ordered.subList(max, ordered.size())) {
+                if (!own.contains(extra)) continue;
+                collected.add(new MetaDataException(
+                    ErrorMessageConstants.ERR_TOO_MANY_OCCURRENCES + ": "
+                        + extra.getType() + "." + extra.getSubType() + " '" + extra.getName()
+                        + "' is one too many under " + parent.getType() + "." + parent.getSubType()
+                        + owner + ": at most " + max + " " + rule.getExpectedType() + "."
+                        + rule.getExpectedSubType() + " is allowed",
+                    ErrorCode.ERR_TOO_MANY_OCCURRENCES, extra.getSource()));
+            }
+        }
+    }
+
+    // =========================================================================
+    // Closed attribute value sets (ADR-0036 Wave 1, decision 5)
+    //
+    // For each OWN attribute whose registered definition declares a non-empty closed set
+    // (the registry manifest's allowedValues), the value must be a member; an array attr
+    // checks each element. An inherited value was checked on its declaring node.
+    // @dbColumnType is exempt: its (subtype x value) pairing check reports instead.
+    // Mirrors TS attr-schema-validate Check 3, one ERR_BAD_ATTR_VALUE per offending value.
+    // =========================================================================
+
+    static void validateAllowedValues(MetaRoot root, MetaDataRegistry registry, List<MetaDataException> out) {
+        if (registry != null) walkAllowedValues(root, registry, out);
+    }
+
+    private static void walkAllowedValues(MetaData node, MetaDataRegistry registry, List<MetaDataException> out) {
+        TypeDefinition def = node.getType() == null || node.getSubType() == null
+            ? null : registry.getTypeDefinition(node.getType(), node.getSubType());
+        // ADR-0039: own — an attr is checked on the node that declares it; the walk visits each node once.
+        List<MetaData> own = node.getChildren(MetaData.class, false);
+        if (def != null) {
+            Map<String, List<String>> allowedByName = new java.util.HashMap<>();
+            for (ChildRequirement req : def.getChildRequirements()) {
+                if (!MetaAttribute.TYPE_ATTR.equals(req.getExpectedType()) || req.isWildcard()) continue;
+                List<String> allowed = req.getAllowedValues();
+                if (allowed != null && !allowed.isEmpty()) allowedByName.putIfAbsent(req.getName(), allowed);
+            }
+            for (MetaData c : own) {
+                if (!(c instanceof MetaAttribute attr)) continue;
+                String name = attr.getShortName();
+                List<String> allowed = allowedByName.get(name);
+                if (allowed == null || MetaField.ATTR_DB_COLUMN_TYPE.equals(name)) continue;
+                Object value = attr.getValue();
+                List<?> items = value instanceof java.util.Collection<?> coll ? new ArrayList<>(coll) : java.util.Arrays.asList(value);
+                for (Object item : items) {
+                    String text = String.valueOf(item);
+                    if (allowed.contains(text)) continue;
+                    out.add(new MetaDataException(
+                        ReportingValidation.childLabel(node) + " attribute '@" + name + "' has value '" + text
+                            + "' which is not one of the allowed values: " + String.join(", ", allowed),
+                        ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource()));
+                }
+            }
+        }
+        for (MetaData child : own) {
+            if (!(child instanceof MetaAttribute)) walkAllowedValues(child, registry, out);
         }
     }
 
@@ -1065,8 +1167,6 @@ public final class ValidationPhase {
      * <ul>
      *   <li>{@code @coerceDefault} (own) must be a member of the EFFECTIVE {@code @values}
      *       (own or inherited via {@code extends:}) → {@code ERR_BAD_ATTR_VALUE}.</li>
-     *   <li>{@code @normalize} (own) must be one of {@code none|collapse|strip}
-     *       → {@code ERR_BAD_ATTR_VALUE} (belt-and-braces with the registered withEnum).</li>
      * </ul>
      *
      * <p>Own-only policy: only checks attrs declared on THIS node, matching the {@code @values}
@@ -1099,19 +1199,6 @@ public final class ValidationPhase {
                         + ": field.enum '" + node.getName()
                         + "' @" + EnumField.ATTR_DEFAULT + " '" + def
                         + "' is not one of @" + EnumField.ATTR_VALUES + ": " + effective,
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-            }
-        }
-
-        // @normalize closed-enum membership.
-        if (node.hasMetaAttr(EnumField.ATTR_NORMALIZE, false)) {
-            String mode = node.getMetaAttr(EnumField.ATTR_NORMALIZE, false).getValueAsString();
-            if (mode != null && !EnumField.NORMALIZE_MODES.contains(mode)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": field.enum '" + node.getName()
-                        + "' @" + EnumField.ATTR_NORMALIZE + " '" + mode
-                        + "' is not a valid value; allowed: none, collapse, strip",
                     ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
             }
         }
@@ -1305,86 +1392,6 @@ public final class ValidationPhase {
     }
 
     // =========================================================================
-    // Source @kind / @role enum validation
-    //
-    // Applied to every source.* node after the full tree is built (attrs are set
-    // post-placement, so we cannot validate at addChild time via the constraint
-    // framework — same reason field.enum uses a post-load pass).
-    //
-    //   @kind must be one of: table / view / materializedView / storedProc / tableFunction
-    //   @role must be one of MetaSource.VALID_ROLES: primary / replica
-    //
-    // Missing attrs are fine (defaults apply); only explicitly-set bad values fail.
-    // =========================================================================
-
-    /**
-     * Walk the full tree and validate {@code @kind} and {@code @role} on every
-     * {@code source.*} node.
-     *
-     * @param root the root node to walk
-     * @throws MetaDataException on the first error found
-     */
-    static void validateSourceAttrs(MetaRoot root) {
-        walkSourceAttrs(root);
-    }
-
-    private static void walkSourceAttrs(MetaData node) {
-        validateSourceNode(node);
-        for (MetaData child : node.getChildren(MetaData.class, false)) {
-            walkSourceAttrs(child);
-        }
-    }
-
-    /**
-     * Validate {@code @kind} and {@code @role} on a single node if it is a {@code source.*}.
-     *
-     * @param node the node to inspect
-     * @throws MetaDataException if {@code @kind} or {@code @role} is set to an invalid value
-     */
-    private static void validateSourceNode(MetaData node) {
-        if (!MetaSource.TYPE_SOURCE.equals(node.getType())) {
-            return;
-        }
-        // Only validate on instances of MetaSource (skip the abstract base type itself at
-        // registration time — it will never appear in a loaded document tree).
-        if (!(node instanceof MetaSource)) {
-            return;
-        }
-        MetaSource src = (MetaSource) node;
-
-        // Validate @kind (own attribute only — defaults are fine)
-        if (node.hasMetaAttr(MetaSource.ATTR_KIND, false)) {
-            String kind = src.getEffectiveKind();
-            if (!MetaSource.VALID_KINDS.contains(kind)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": source '" + node.getName()
-                        + "' @kind '" + kind
-                        + "' is not a valid value; allowed: table, view, materializedView,"
-                        + " storedProc, tableFunction",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-            }
-        }
-
-        // Validate @role (own attribute only — defaults are fine)
-        if (node.hasMetaAttr(MetaSource.ATTR_ROLE, false)) {
-            String role = src.getRole();
-            if (!MetaSource.VALID_ROLES.contains(role)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": source '" + node.getName()
-                        + "' @role '" + role
-                        // Derived from the registered set (sorted for a deterministic
-                        // message — Set.of iteration order is unspecified) so the
-                        // diagnostic can never drift from MetaSource.VALID_ROLES again.
-                        + "' is not a valid value; allowed: "
-                        + String.join(", ", new TreeSet<>(MetaSource.VALID_ROLES)),
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-            }
-        }
-    }
-
-    // =========================================================================
     // FR-016 / ADR-0018 — per-kind physical-name alias validation
     //
     // Each source.rdb may declare at most one of @table / @view /
@@ -1544,8 +1551,8 @@ public final class ValidationPhase {
     /**
      * Enforce the one-primary rule on a single {@code MetaObject} node.
      *
-     * <p>Counts own {@code MetaSource} children whose effective role is {@code "primary"}.
-     * Objects with zero source children are exempt.</p>
+     * <p>Counts own {@code source.rdb} children whose effective role is {@code "primary"};
+     * {@code @role} and the rule are rdb-only. Objects with zero such children are exempt.</p>
      *
      * @param obj the object node to inspect
      * @throws MetaDataException if the one-primary rule is violated
@@ -1556,7 +1563,9 @@ public final class ValidationPhase {
         // walked separately, so we count only THIS node's own source children (an
         // inherited primary belongs to the parent's own validation). getSources(false)
         // is the explicit own-only form (the no-arg getSources() now RESOLVES).
-        java.util.Collection<MetaSource> sources = obj.getSources(false);
+        java.util.List<MetaSource> sources = obj.getSources(false).stream()
+            .filter(MetaSource::isRdb)
+            .collect(java.util.stream.Collectors.toList());
 
         if (sources.isEmpty()) {
             // No sources declared — object is not persisted; no rule to enforce.
@@ -1736,126 +1745,6 @@ public final class ValidationPhase {
                         + "@filter lowers to the outer WHERE of a synthesized body; with @sql "
                         + "the author owns the body (and its WHERE), so the two cannot be combined",
                     ErrorCode.ERR_ORIGIN_UNDER_SQL_BODY, obj.getSource());
-            }
-        }
-    }
-
-    // =========================================================================
-    // Relationship @onDelete / @onUpdate enum validation
-    //
-    // Applied to every relationship.* node after the full tree is built.
-    // The .withEnum() constraint registered on relationship.base does not fire
-    // eagerly at addChild time (the CustomConstraint applicability test checks
-    // the container node's own type/subtype, which is attr.string for the attr
-    // child, not relationship.base) — so we use this post-load pass instead,
-    // mirroring the pattern for source @kind/@role.
-    //
-    //   @onDelete must be one of: cascade / set-null / restrict / no-action
-    //   @onUpdate must be one of: cascade / set-null / restrict / no-action
-    //
-    // Missing attrs are fine (defaults apply per subtype in consumer code);
-    // only explicitly-set bad values fail.
-    // =========================================================================
-
-    /**
-     * Walk the full tree and validate {@code @onDelete} and {@code @onUpdate} on every
-     * {@code relationship.*} node.
-     *
-     * @param root the root node to walk
-     * @throws MetaDataException on the first error found
-     */
-    static void validateRelationshipReferentialActions(MetaRoot root) {
-        walkRelationshipReferentialActions(root);
-    }
-
-    private static void walkRelationshipReferentialActions(MetaData node) {
-        validateRelationshipNode(node);
-        validateReferenceIdentityActions(node);
-        for (MetaData child : node.getChildren(MetaData.class, false)) {
-            walkRelationshipReferentialActions(child);
-        }
-    }
-
-    /**
-     * ADR-0047 — validate {@code @onDelete} / {@code @onUpdate} declared directly on an
-     * {@code identity.reference} (the explicit per-FK override). Same closed value set
-     * as the relationship-level attrs ({@link MetaRelationship#REFERENTIAL_ACTIONS});
-     * an out-of-set value throws {@code ERR_BAD_ATTR_VALUE}, matching the other ports'
-     * generic allowedValues enforcement.
-     */
-    private static void validateReferenceIdentityActions(MetaData node) {
-        if (!(node instanceof ReferenceIdentity)) {
-            return;
-        }
-        ReferenceIdentity ref = (ReferenceIdentity) node;
-
-        if (node.hasMetaAttr(MetaIdentity.ATTR_ON_DELETE, false)) {
-            String onDelete = ref.getOnDeleteRaw();
-            if (!MetaRelationship.REFERENTIAL_ACTIONS.contains(onDelete)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": identity.reference '" + node.getName()
-                        + "' @onDelete '" + onDelete
-                        + "' is not a valid value; allowed: cascade, set-null, restrict, no-action",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-            }
-        }
-
-        if (node.hasMetaAttr(MetaIdentity.ATTR_ON_UPDATE, false)) {
-            String onUpdate = ref.getOnUpdateRaw();
-            if (!MetaRelationship.REFERENTIAL_ACTIONS.contains(onUpdate)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": identity.reference '" + node.getName()
-                        + "' @onUpdate '" + onUpdate
-                        + "' is not a valid value; allowed: cascade, set-null, restrict, no-action",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-            }
-        }
-    }
-
-    /**
-     * Validate {@code @onDelete} and {@code @onUpdate} on a single node if it is a
-     * {@code relationship.*} instance.
-     *
-     * @param node the node to inspect
-     * @throws MetaDataException if {@code @onDelete} or {@code @onUpdate} is set to an
-     *         invalid value (not in {@link MetaRelationship#REFERENTIAL_ACTIONS})
-     */
-    private static void validateRelationshipNode(MetaData node) {
-        if (!MetaRelationship.TYPE_RELATIONSHIP.equals(node.getType())) {
-            return;
-        }
-        // Only validate concrete MetaRelationship instances — skip the abstract base type
-        // itself at registration time; it will never appear in a loaded document tree.
-        if (!(node instanceof MetaRelationship)) {
-            return;
-        }
-        MetaRelationship rel = (MetaRelationship) node;
-
-        // Validate @onDelete (own attribute only — absent is fine)
-        if (node.hasMetaAttr(MetaRelationship.ATTR_ON_DELETE, false)) {
-            String onDelete = rel.getOnDeleteRaw();
-            if (!MetaRelationship.REFERENTIAL_ACTIONS.contains(onDelete)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": relationship '" + node.getName()
-                        + "' @onDelete '" + onDelete
-                        + "' is not a valid value; allowed: cascade, set-null, restrict, no-action",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-            }
-        }
-
-        // Validate @onUpdate (own attribute only — absent is fine)
-        if (node.hasMetaAttr(MetaRelationship.ATTR_ON_UPDATE, false)) {
-            String onUpdate = rel.getOnUpdateRaw();
-            if (!MetaRelationship.REFERENTIAL_ACTIONS.contains(onUpdate)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": relationship '" + node.getName()
-                        + "' @onUpdate '" + onUpdate
-                        + "' is not a valid value; allowed: cascade, set-null, restrict, no-action",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
             }
         }
     }
@@ -2406,8 +2295,8 @@ public final class ValidationPhase {
     // =========================================================================
 
     // NOTE: identity.reference @references resolution moved to the validation registry
-    // (RegisteredValidation.defaultRegistry → a declarative reference descriptor with
-    // dottedFieldPath). See the registry run in run(...).
+    // (RegisteredValidation: a declarative reference descriptor whose facet sets
+    // fieldPath). See the registry run in run(...).
 
     // =========================================================================
     // field.object + @storage validation
@@ -3323,13 +3212,14 @@ public final class ValidationPhase {
      * @param root the root node to walk
      * @throws MetaDataException on the first error found (eager-throw)
      */
-    static void validateOrigins(MetaRoot root) {
+    static void validateOrigins(MetaRoot root, java.util.List<MetaDataException> collected) {
         for (MetaData rootChild : root.getChildren(MetaData.class, false)) {
-            walkOriginsOnObject(root, rootChild);
+            walkOriginsOnObject(root, rootChild, collected);
         }
     }
 
-    private static void walkOriginsOnObject(MetaRoot root, MetaData node) {
+    private static void walkOriginsOnObject(MetaRoot root, MetaData node,
+                                            java.util.List<MetaDataException> collected) {
         if (!(node instanceof MetaObject)) return; // only objects carry origins (via their fields)
         MetaObject obj = (MetaObject) node;
         for (MetaData child : obj.getChildren(MetaData.class, false)) {
@@ -3337,11 +3227,12 @@ public final class ValidationPhase {
                 MetaField<?> field = (MetaField<?>) child;
                 for (MetaData originChild : field.getChildren(MetaData.class, false)) {
                     if (originChild instanceof MetaOrigin) {
-                        validateOriginNode(root, obj, field, (MetaOrigin) originChild);
+                        // One finding per origin, so a broken origin does not hide the next one.
+                        pass(collected, () -> validateOriginNode(root, obj, field, (MetaOrigin) originChild));
                     }
                 }
             } else if (child instanceof MetaObject) {
-                walkOriginsOnObject(root, child); // nested object (composition)
+                walkOriginsOnObject(root, child, collected); // nested object (composition)
             }
             // identity/source/attr/etc. children are skipped — they don't carry origins
         }
@@ -3434,17 +3325,11 @@ public final class ValidationPhase {
 
         if (AggregateOrigin.SUBTYPE_AGGREGATE.equals(subType)) {
             com.metaobjects.source.ErrorSource src = origin.getSource();
-            // Re-check @agg vocabulary — the .withEnum constraint on the base
-            // can be subverted by inline attribute parsing paths; mirror the
-            // belt-and-braces approach used for relationship referential actions.
+            // An @agg outside the closed set is reported by the closed-set pass; the
+            // rules below depend on the function, so they are not checked for it.
             String agg = origin.getAgg();
             if (agg != null && !agg.isEmpty() && !MetaOrigin.AGGREGATE_FUNCTIONS.contains(agg)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": origin.aggregate on " + obj.getName() + "." + field.getName()
-                        + " @agg '" + agg + "' is not a valid value; allowed: "
-                        + "count, sum, avg, min, max, any, all, collect",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, src);
+                return;
             }
 
             String of = origin.getOf();
@@ -4133,33 +4018,23 @@ public final class ValidationPhase {
     }
 
     // =========================================================================
-    // Identity @fields (required) + @generation (enum) validation
-    //
-    // The unified registry exposes withEnum() but the runtime doesn't currently
-    // walk those constraints post-load (only validators with side-effect passes
-    // do). For cross-port parity (TS / C# both throw on these shapes) we run a
-    // dedicated pass here.
+    // Identity @fields (required) validation
     //
     //   @fields  is required on every identity.* node → ERR_MISSING_REQUIRED_ATTR
-    //   @generation, if present, must be one of increment / uuid / assigned →
-    //       ERR_BAD_ATTR_VALUE
     // =========================================================================
 
-    static void validateIdentityFieldsAndGeneration(MetaRoot root) {
-        walkIdentityFieldsAndGeneration(root);
+    static void validateIdentityFields(MetaRoot root) {
+        walkIdentityFields(root);
     }
 
-    private static void walkIdentityFieldsAndGeneration(MetaData node) {
+    private static void walkIdentityFields(MetaData node) {
         if (node instanceof MetaIdentity) {
             validateIdentityNode((MetaIdentity) node);
         }
         for (MetaData child : node.getChildren(MetaData.class, false)) {
-            walkIdentityFieldsAndGeneration(child);
+            walkIdentityFields(child);
         }
     }
-
-    private static final java.util.Set<String> VALID_IDENTITY_GENERATIONS =
-        java.util.Set.of("increment", "uuid", "assigned");
 
     private static void validateIdentityNode(MetaIdentity identity) {
         // FR-024 (ADR-0029): an identity with a resolved extends (identity
@@ -4188,18 +4063,6 @@ public final class ValidationPhase {
                     + ": identity '" + identity.getName()
                     + "' is missing required @fields attribute",
                 ErrorCode.ERR_MISSING_REQUIRED_ATTR, identity.getSource());
-        }
-        if (identity.hasMetaAttr(MetaIdentity.ATTR_GENERATION, false)) {
-            Object v = identity.getMetaAttr(MetaIdentity.ATTR_GENERATION, false).getValue();
-            String gen = v == null ? null : v.toString();
-            if (gen != null && !VALID_IDENTITY_GENERATIONS.contains(gen)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": identity '" + identity.getName()
-                        + "' @generation '" + gen + "' is not a valid value;"
-                        + " allowed: increment, uuid, assigned",
-                    ErrorCode.ERR_BAD_ATTR_VALUE, identity.getSource());
-            }
         }
     }
 
@@ -4499,7 +4362,7 @@ public final class ValidationPhase {
         String via = origin.hasMetaAttr(MetaOrigin.ATTR_VIA, false)
             ? origin.getMetaAttr(MetaOrigin.ATTR_VIA, false).getValueAsString() : null;
         if (via == null) return null;
-        String[] parts = via.split("\\.");
+        String[] parts = splitViaPath(via);
         MetaObject current = resolveRootObject(root, parts[0], referrerPkg);
         for (int i = 1; i < parts.length && current != null; i++) {
             MetaRelationship rel = findRelationship(current, parts[i]);
@@ -4880,8 +4743,6 @@ public final class ValidationPhase {
     //       object.value at root → ERR_INVALID_TEMPLATE
     //   R3: template.prompt @requiredSlots members must each be a field on the
     //       resolved payload VO → ERR_INVALID_TEMPLATE
-    //   R4: @format (if present) must be a member of TemplateConstants.ALLOWED_FORMATS
-    //       → ERR_BAD_ATTR_VALUE
     //
     // Templates always live at the document root. We walk root children only.
     // =========================================================================
@@ -4903,64 +4764,8 @@ public final class ValidationPhase {
         String subType = template.getSubType();
         String payloadRef = template.getPayloadRef();
 
-        // R4 — @format (if present) must be in the closed allowed set
-        // (text|html|xml|csv|json|markdown|spreadsheet).
-        // ADR-0039: resolving — a template may inherit @format via extends
-        // (templates CAN extend; consistent with the merged codegen template
-        // decision). TS handles @format via the resolving generic schema pass.
-        if (template.hasMetaAttr(TemplateConstants.ATTR_FORMAT)) {
-            String fmt = template.getMetaAttr(TemplateConstants.ATTR_FORMAT).getValueAsString();
-            if (fmt != null && !TemplateConstants.ALLOWED_FORMATS.contains(fmt)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": template '" + template.getName()
-                        + "' @format '" + fmt
-                        + "' is not a valid value; allowed: "
-                        + TemplateConstants.ALLOWED_FORMATS,
-                    ErrorCode.ERR_BAD_ATTR_VALUE, template.getSource());
-            }
-        }
-
-        // R5 — @promptStyle (template.prompt only since ADR-0052, FR-010) must be in
-        // the closed set (guide|inline|exampleOnly). Absent is fine; default is "guide".
-        // ADR-0039: resolving — a template may inherit @promptStyle via extends.
-        if (template.hasMetaAttr(TemplateConstants.ATTR_PROMPT_STYLE)) {
-            String style = template.getMetaAttr(TemplateConstants.ATTR_PROMPT_STYLE)
-                                   .getValueAsString();
-            if (style != null && !TemplateConstants.ALLOWED_PROMPT_STYLES.contains(style)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": template '" + template.getName()
-                        + "' @promptStyle '" + style
-                        + "' is not a valid value; allowed: "
-                        + TemplateConstants.ALLOWED_PROMPT_STYLES,
-                    ErrorCode.ERR_BAD_ATTR_VALUE, template.getSource());
-            }
-        }
-
-        // R5b — @responseFormat (template.prompt only, ADR-0053) must be in the closed
-        // set (json|xml). Absent is fine; default is "json". Deliberately NOT
-        // ALLOWED_FORMATS: a reply is only ever parsed as JSON or XML, and registering
-        // members nothing dispatches on is what ADR-0007 Amendment 2 forbids.
-        // ADR-0039: resolving — a template may inherit @responseFormat via extends.
-        if (template.hasMetaAttr(TemplateConstants.ATTR_RESPONSE_FORMAT)) {
-            String respFmt = template.getMetaAttr(TemplateConstants.ATTR_RESPONSE_FORMAT)
-                                     .getValueAsString();
-            if (respFmt != null
-                    && !TemplateConstants.ALLOWED_RESPONSE_FORMATS.contains(respFmt)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": template '" + template.getName()
-                        + "' @responseFormat '" + respFmt
-                        + "' is not a valid value; allowed: "
-                        + TemplateConstants.ALLOWED_RESPONSE_FORMATS,
-                    ErrorCode.ERR_BAD_ATTR_VALUE, template.getSource());
-            }
-        }
-
-        // R6 — @kind (template.output only, Task 1) closed-enum + conditional
-        // ref requirements. @kind is a closed set (document|email); an email
-        // requires @subjectRef + @htmlBodyRef; a document (or absent @kind)
+        // R6 — @kind (template.output only, Task 1) conditional ref requirements.
+        // An email requires @subjectRef + @htmlBodyRef; a document (or absent @kind)
         // requires @textRef. template.prompt always requires @textRef (its
         // renderable body). Mirrors TS validateTemplatePayloadRefs.
         if (TemplateConstants.SUBTYPE_OUTPUT.equals(subType)) {
@@ -4970,16 +4775,6 @@ public final class ValidationPhase {
             String kind = template.hasMetaAttr(TemplateConstants.ATTR_KIND)
                 ? template.getMetaAttr(TemplateConstants.ATTR_KIND).getValueAsString()
                 : null;
-            // Closed-enum membership (absent → default "document").
-            if (kind != null && !TemplateConstants.ALLOWED_KINDS.contains(kind)) {
-                throw new MetaDataException(
-                    ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                        + ": template '" + template.getName()
-                        + "' @kind '" + kind
-                        + "' is not a valid value; allowed: "
-                        + TemplateConstants.ALLOWED_KINDS,
-                    ErrorCode.ERR_BAD_ATTR_VALUE, template.getSource());
-            }
             if (TemplateConstants.KIND_EMAIL.equals(kind)) {
                 if (!template.hasMetaAttr(TemplateConstants.ATTR_SUBJECT_REF)) {
                     throw new MetaDataException(
@@ -4997,7 +4792,8 @@ public final class ValidationPhase {
                 }
             } else {
                 // @kind absent or "document" → require @textRef so a document is
-                // never bodyless. (An out-of-enum @kind already threw above.)
+                // never bodyless. (An out-of-enum @kind is reported by the closed-set
+                // pass; @textRef is still required, as in TS.)
                 if (!template.hasMetaAttr(TemplateConstants.ATTR_TEXT_REF)) {
                     throw new MetaDataException(
                         ErrorMessageConstants.ERR_INVALID_TEMPLATE
@@ -5114,7 +4910,7 @@ public final class ValidationPhase {
     /**
      * #210 — a template-level payload target ({@code @payloadRef} / {@code @responseRef})
      * is an {@code object.value} OR a SOURCELESS {@code object.projection}. "Sourceless"
-     * is the #248 persistability contract: no declared/inherited {@code source.*} child
+     * is the #248 persistability contract: no declared/inherited {@code source.rdb} child
      * (a concrete projection cannot inherit one — {@code ERR_PROJECTION_INHERITED_SOURCE}
      * — so for a concrete projection this is simply "no own source"). Mirrors the TS
      * {@code _isLegalPayloadTarget}.
@@ -5126,7 +4922,7 @@ public final class ValidationPhase {
         // extends chain binds the projection to a backing store, which disqualifies
         // it as a payload shape.
         for (MetaData child : obj.getChildren(MetaData.class, true)) {
-            if (child instanceof MetaSource) return false;
+            if (child instanceof MetaSource source && source.isRdb()) return false;
         }
         return true;
     }
@@ -5213,6 +5009,35 @@ public final class ValidationPhase {
         OriginTarget(MetaObject entity, MetaField<?> field) { this.entity = entity; this.field = field; }
     }
 
+    /** Split a {@code @via} path into its owner and hops; the owner ends at the first '.' after
+     *  the last "::" (ADR-0059 section 2), so {@code ..::Entity.rel} keeps {@code ..::Entity}. */
+    private static String[] splitViaPath(String via) {
+        References.Split s = References.splitChildTail(via);
+        if (s.tail().isEmpty()) return new String[] { s.owner() };
+        // Limit -1 keeps a trailing empty hop, so "Entity.rel." is refused as in the other ports.
+        String[] hops = s.tail().substring(1).split("\\.", -1);
+        String[] out = new String[hops.length + 1];
+        out[0] = s.owner();
+        System.arraycopy(hops, 0, out, 1, hops.length);
+        return out;
+    }
+
+    /** ADR-0059 section 2: an owner with more "..::" than the referrer's package has segments
+     *  is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. */
+    private static void rejectOverDrop(String owner, String referrerPkg, String where,
+                                       com.metaobjects.source.ErrorSource envelope,
+                                       String referrer, String authored) {
+        try {
+            References.ownerCandidateKeys(owner, referrerPkg);
+        } catch (References.OverDropException e) {
+            throw new MetaDataException(
+                where + ": \"" + owner + "\" climbs above the root package - each \"..::\" drops one segment of the package \""
+                    + referrerPkg + "\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                ResolvedSource.from(envelope, referrer, authored));
+        }
+    }
+
     private static OriginTarget validateFromOrOfPath(String pathAttr, MetaRoot root,
                                              MetaObject projection, String fieldName,
                                              String label,
@@ -5223,8 +5048,12 @@ public final class ValidationPhase {
         // root-level objects, so the bare entity name is used.
         String projectionName = projection.getName();
         String referrer = projection.getShortName() + "::" + fieldName;
-        int dotIdx = pathAttr.indexOf('.');
-        if (dotIdx < 1 || dotIdx == pathAttr.length() - 1) {
+        // ADR-0059 section 2: the owner ends at the first '.' after the last "::", so a
+        // parent-relative "..::Entity.field" keeps its owner whole.
+        References.Split pathSplit = References.splitChildTail(pathAttr);
+        String entityName = pathSplit.owner();
+        String targetFieldName = pathSplit.tail().isEmpty() ? "" : pathSplit.tail().substring(1);
+        if (entityName.isEmpty() || targetFieldName.isEmpty()) {
             // Malformed shape (not "Entity.field") — not a reference resolution
             // failure per se, but emit format=resolved with target=the bad string
             // so consumers see the same envelope shape across all FR5d sites.
@@ -5236,11 +5065,11 @@ public final class ValidationPhase {
                 ErrorCode.ERR_INVALID_ORIGIN,
                 ResolvedSource.from(envelope, referrer, pathAttr));
         }
-        String entityName = pathAttr.substring(0, dotIdx);
-        String targetFieldName = pathAttr.substring(dotIdx + 1);
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
+        rejectOverDrop(entityName, referrerPkg, label + " \"" + pathAttr + "\" on "
+            + projectionName + "." + fieldName, envelope, referrer, pathAttr);
         MetaObject sourceObj = resolveRootObject(root, entityName, referrerPkg);
         if (sourceObj == null) {
             // FR5d — entity half of the ref didn't resolve. target = full ref.
@@ -5307,7 +5136,7 @@ public final class ValidationPhase {
         String projectionName = projection.getName();
         String referrer = projection.getShortName() + "::" + fieldName;
         java.util.List<MetaData> hops = new java.util.ArrayList<>();
-        String[] segments = viaAttr.split("\\.");
+        String[] segments = splitViaPath(viaAttr);
         if (segments.length < 2) {
             throw new MetaDataException(
                 ErrorMessageConstants.ERR_INVALID_ORIGIN
@@ -5320,6 +5149,8 @@ public final class ValidationPhase {
         // ADR-0042 — a bare @via HEAD resolves in the projection's package.
         String referrerPkg = projection.getPackage() == null ? "" : projection.getPackage();
         String entityName = segments[0];
+        rejectOverDrop(entityName, referrerPkg, "origin.@via \"" + viaAttr + "\" on "
+            + projectionName + "." + fieldName, envelope, referrer, viaAttr);
         MetaObject currentObj = resolveRootObject(root, entityName, referrerPkg);
         if (currentObj == null) {
             throw new MetaDataException(
@@ -5994,6 +5825,7 @@ public final class ValidationPhase {
         for (MetaData child : obj.getChildren(MetaData.class, false)) {
             if (!(child instanceof MetaSource)) continue;
             MetaSource s = (MetaSource) child;
+            if (!s.isRdb()) continue;
             if (!MetaSource.READ_ONLY_KINDS.contains(s.getEffectiveKind())) {
                 throw new MetaDataException(
                     "ERR_PROJECTION_SOURCE_WRITABLE"
@@ -6387,16 +6219,17 @@ public final class ValidationPhase {
     }
 
     /** True when no write path reaches this object: an object.projection, or an
-     *  object whose every source is a read-only {@code @kind}. */
+     *  object whose every relational ({@code source.rdb}) source is a read-only {@code @kind}. */
     private static boolean writeHostIsReadOnly(MetaObject obj) {
         if (MetaObject.SUBTYPE_PROJECTION.equals(obj.getSubType())) return true;
         // ADR-0039: resolving — a source may be inherited via extends.
-        List<MetaSource> sources = obj.getChildren(MetaSource.class, true);
-        if (sources.isEmpty()) return false;
-        for (MetaSource src : sources) {
+        boolean any = false;
+        for (MetaSource src : obj.getChildren(MetaSource.class, true)) {
+            if (!src.isRdb()) continue;
             if (!src.isReadOnly()) return false;
+            any = true;
         }
-        return true;
+        return any;
     }
 
     /** Walk the extends chain for a field with {@code name}; return its declaring
@@ -6741,7 +6574,10 @@ public final class ValidationPhase {
      * it. Any other {@code field.object} is one jsonb column under its own resolved name. ADR-0039: resolving accessors, so an inherited field collides like
      * an own one.</p>
      *
-     * <p>Exempt: an object whose every source is read-only and at least one is a
+     * <p>Only relational ({@code source.rdb}) sources count: a document or search source has no
+     * columns, so an object with none is not checked.</p>
+     *
+     * <p>Exempt: an object whose every relational source is read-only and at least one is a
      * {@code source.rdb @kind: view} with an {@code @sql} body. The author's SQL defines that
      * view's columns and the fields only READ them, so two fields on one column create no
      * duplicate column and nothing can be written. A derived view (no {@code @sql}) emits a
@@ -6751,6 +6587,7 @@ public final class ValidationPhase {
     private static boolean readsThroughSqlView(MetaObject obj) {
         boolean sqlView = false;
         for (MetaSource s : obj.getChildren(MetaSource.class, true)) {
+            if (!s.isRdb()) continue;
             if (!s.isReadOnly()) return false;
             if (MetaSource.KIND_VIEW.equals(s.getEffectiveKind()) && s.getSqlBody() != null) sqlView = true;
         }
@@ -6815,7 +6652,7 @@ public final class ValidationPhase {
         List<MetaDataException> errors = new ArrayList<>();
         for (MetaObject obj : root.getChildren(MetaObject.class, false)) {
             if (isAbstract(obj)) continue;
-            if (obj.getChildren(MetaSource.class, true).isEmpty()) continue;
+            if (obj.getChildren(MetaSource.class, true).stream().noneMatch(MetaSource::isRdb)) continue;
             if (readsThroughSqlView(obj)) continue;
             java.util.Map<String, PhysicalColumn> seen = new java.util.HashMap<>();
             for (MetaField<?> field : obj.getChildren(MetaField.class, true)) {
@@ -6948,62 +6785,6 @@ public final class ValidationPhase {
         if (!node.hasMetaAttr(name, true)) return false;
         String v = node.getMetaAttr(name, true).getValueAsString();
         return v != null && !v.trim().isEmpty();
-    }
-
-    // =========================================================================
-    // requirement.* @status enum validation
-    //
-    // Applied to every requirement.* node after the full tree is built (attrs are
-    // set post-placement, so the registered .withEnum() CustomConstraint cannot
-    // fire at addChild time — its applicability test sees the ATTR node's own
-    // type/subtype, not the container's; same reason source @kind/@role and
-    // relationship @onDelete/@onUpdate use post-load passes).
-    //
-    //   @status must be one of: planned / live / partial
-    //
-    // This is the mechanism the capability ledger was made registered vocabulary
-    // FOR (requirements-as-metadata ruling, Amendment 3): a typo'd status is
-    // refused by the LOADER, not by a hand-written string comparison in one CLI.
-    // ERR_BAD_ATTR_VALUE is the existing cross-port code for an out-of-set
-    // allowedValues member — no new error code.
-    // =========================================================================
-
-    /**
-     * Walk the full tree and validate {@code @status} on every {@code requirement.*} node.
-     *
-     * @param root the root node to walk
-     * @throws MetaDataException when {@code @status} carries a value outside the closed set
-     */
-    static void validateRequirementStatus(MetaRoot root) {
-        walkRequirementStatus(root);
-    }
-
-    private static void walkRequirementStatus(MetaData node) {
-        validateRequirementStatusNode(node);
-        for (MetaData child : node.getChildren(MetaData.class, false)) {
-            walkRequirementStatus(child);
-        }
-    }
-
-    private static void validateRequirementStatusNode(MetaData node) {
-        if (!(node instanceof MetaRequirement)) {
-            return;
-        }
-        // Own attribute only — an inherited @status was already validated on its declaring
-        // node, matching the source @kind/@role and relationship @onDelete/@onUpdate passes.
-        if (!node.hasMetaAttr(MetaRequirement.ATTR_STATUS, false)) {
-            return;
-        }
-        String status = ((MetaRequirement) node).getStatus();
-        if (!MetaRequirement.STATUSES.contains(status)) {
-            throw new MetaDataException(
-                ErrorMessageConstants.ERR_BAD_ATTR_VALUE
-                    + ": requirement '" + node.getName()
-                    + "' @" + MetaRequirement.ATTR_STATUS + " '" + status
-                    + "' is not a valid value; allowed: "
-                    + String.join(", ", MetaRequirement.STATUSES),
-                ErrorCode.ERR_BAD_ATTR_VALUE, node.getSource());
-        }
     }
 
 }

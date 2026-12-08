@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **49 shared conformance corpora** under
+The MetaObjects standard ships **51 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -26,11 +26,11 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 584 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (584 / 584, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 19 | 19 / 19 | 19 / 19 | inherits via Java | 18 / 19 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 19 / 19 | 18 / 19 (1 ledgered: `yaml-ref-root-escape`, the ADR-0059 root-level `::` rules) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 622 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (622 / 622, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 19 | 19 / 19 | 19 / 19 | inherits via Java | 18 / 19 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 19 / 19 | 19 / 19 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
-| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | 25 / 26 (1 ledgered: `render-shadowed-dotted-prefix`, Stubble stops a dotted name at the first context holding its first segment) | ✓ | 23 / 26 (3 ledgered: `render-shadowed-dotted-prefix`, `render-list-length`, `render-zero-falsiness`, `mustache-ng`'s lookup, data model and truthiness) |
+| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 16 | ✓ (nunjucks) | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) | refuses, via Java | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) | ✓ (jinja2) | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) |
 | [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 31 | ✓ | refuses Jinja | refuses, via Java | refuses Jinja | ✓ | refuses Jinja |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 | ✓ | ✓ | inherits the shared JVM engine | ✓ | ✓ | ✓ |
@@ -46,24 +46,26 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/template-codegen-conformance/`](../fixtures/template-codegen-conformance/) | 3 + the `docs-view/` case (16 files: the docs-view scopes, `{path}`, `subDir`, assets and the link check) | ✓ (both) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | — |
 | [`fixtures/template-output-render-conformance/`](../fixtures/template-output-render-conformance/) | 5 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (generated `render-helper` crates) |
 | [`fixtures/generator-registry-conformance/`](../fixtures/generator-registry-conformance/) | 1 canonical manifest | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [`fixtures/provider-composition-conformance/`](../fixtures/provider-composition-conformance/) | 18 (11 error-shape + 4 compose-load + 3 attr-ownership) | ✓ | ✓ | — (JVM registry via Java) | ✓ | ✓ | — |
+| [`fixtures/provider-composition-conformance/`](../fixtures/provider-composition-conformance/) | 18 (11 error-shape + 4 compose-load + 3 attr-ownership) | ✓ | ✓ | — (JVM registry via Java) | ✓ | ✓ | ✓ |
 | [`fixtures/source-resolution-conformance/`](../fixtures/source-resolution-conformance/) | 30 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/reference-source-conformance/`](../fixtures/reference-source-conformance/) | 6 cases | ✓ (reference implementation) | ✓ | inherits via Java (plus its own codegen exclusion test) | ✓ | ✓ | ✓ |
 | [`fixtures/response-verify-conformance/`](../fixtures/response-verify-conformance/) | 7 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
-| [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | — |
-| [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | — |
-| [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | — |
+| [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ (`scope_conformance.rs`) |
+| [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | ✓ (resolution arm, all 36, ledger included, through the ledger's scan: no requirement gate yet, RS-V2; check arm, all 11, as `verify --deps`) |
+| [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | ✓ (all 15; `shared_model_conformance.rs`) |
+| [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 22 cases (1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | planned (F1-java) | inherits via Java | planned (F1-cs) | planned (F1-py) | planned (F1-rs) |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) (the static agent files each port's `agent-docs` writes; every port runs all 6 stacks, not only its own) | 6 | ✓ (reference) | ✓ (`metaobjects:agent-docs`) | inherits via Java (the same Maven goal) | ✓ (`dotnet meta agent-docs`) | ✓ | ✓ (`cargo meta agent-docs`) |
 | [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/list-query-conformance/`](../fixtures/list-query-conformance/) (how a list route reads its query string: filter tree, search, sort, page, or the named 400) | 95 cases | ✓ (reference; the source of the expected answers) | planned (R-JV) | planned (R-KT) | ✓ (`ListQueryConformanceTests`) | planned (R-PY) | ✓ (`list_query_conformance.rs`, the parser `meta_http` ships) |
-| [`fixtures/docs-page-conformance/`](../fixtures/docs-page-conformance/) (the requirement pages and the model-only schema page, built from the docs view: each page's rows, data and bytes) | 4 cases | ✓ (reference; the source of the expected bytes) | ✓ (`DocsPageConformanceTest`) | ✓ (through Java: the Kotlin generators call the JVM page builder) | ✓ | ✓ | ✓ (rows from the view; no requirement ledger, RS-V2) |
+| [`fixtures/docs-page-conformance/`](../fixtures/docs-page-conformance/) (the requirement pages and the model-only schema page, built from the docs view: each page's rows, data and bytes) | 4 cases | ✓ (reference; the source of the expected bytes) | ✓ (`DocsPageConformanceTest`) | ✓ (through Java: the Kotlin generators call the JVM page builder) | ✓ | ✓ | ✓ (rows from the view; requirement ledger not applied yet, RS-V2) |
 | [`fixtures/metamodel-docs/`](../fixtures/metamodel-docs/) (the vocabulary reference pages: each page's data and bytes, shared `templates/metamodel/`) | 1 (23 pages) | ✓ (reference; the source of the expected bytes) | ✓ (`MetamodelDocsCorpusTest`) | ✓ (through Java's builder and emitter) | ✓ (`MetamodelDocsTests`) | ✓ (`test_metamodel_docs_conformance.py`) | ✓ (`tests/metamodel_docs.rs`) |
 | [`fixtures/fmt-conformance/`](../fixtures/fmt-conformance/) (#304 — `meta fmt`) | 13 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — (no `fmt`) |
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
-| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 49 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2) |
+| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 53 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2); the `WARN_REQUIREMENT_LEDGER_EMPTY` rows of five cases |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
+| [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | planned (H-java) | planned (through Java) | planned (H-cs) | planned (H-py) | planned (H-rs) |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
 | [`fixtures/enum-length-conformance/`](../fixtures/enum-length-conformance/) (a string-stored enum's column length: `@maxLength`, else `enums.maxLength`) | 5 cases + 1 overflow + 5 refusals; run by a port that sizes the column | ✓ | ✓ | inherits via Java (one config reader, one resolver) | ✓ | — (sizes no column: emits no DDL or column type; the config reader accepts and shape-checks the `enums` block) | the config blocks (`enums_block_corpus`) |
@@ -82,7 +84,7 @@ and render ledgers; the api-contract runner's list of sub-corpora not built yet)
 shrink, and the corpora without one assert each case outright. A new fixture that fails in
 Rust and is not on the ledger prints a warning and does not fail the lane; it becomes a hard
 failure when ADR-0065 turns the warning off. A regression still fails: the ledger's
-`minPassing` (584) is the number of fixtures known to pass, and the run fails when fewer do.
+`minPassing` (622) is the number of fixtures known to pass, and the run fails when fewer do.
 Beside the corpora it runs the codegen-compile gate (below) with every shipped generator, a
 scale gate over twenty copies of the fitness model, and `examples/rust-service/`'s HTTP test.
 [The Rust port page](ports/rust.md#conformance) has the detail.
@@ -103,6 +105,7 @@ the contracts and the conformance corpora this repository runs against every por
   `validation-conformance/`, `provider-composition-conformance/`,
   `source-resolution-conformance/`, `scope-conformance/`, `dependency-conformance/`,
   `shared-model-conformance/` (the artifact and manifest bytes a consumer verifies),
+  `systems-conformance/` (the systems half of one estate, read the same from every repository),
   `object-model-conformance/`, `render-conformance/`, `template-codegen-conformance/` (the
   Mustache engine), `template-output-render-conformance/`, `output-prompt-conformance/`,
   `extract-conformance/`, `verify-conformance/`, `verify-strict-conformance/`,
@@ -115,7 +118,8 @@ the contracts and the conformance corpora this repository runs against every por
   `model-lint-conformance/` (the advisory overlay, node-name and deprecated-reference lints),
   `requirement-check-conformance/` (the requirement gate every port's `verify` runs; a
   drift gate is core, and it is not ejectable in any port),
-  `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066) and
+  `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
+  `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through) and
   `codegen-skip-conformance/` (ADR-0064: which changes make `gen` render, and what a local `verify --codegen` may answer from the stored key), core for the same reason, and
   `list-query-conformance/` (how a list route reads its query string: the REST wire contract, which is core like the reference-server lane below).
   A red cell here is a MetaObjects bug.
@@ -251,7 +255,7 @@ Amendment 8). A gate, not a corpus: it has no fixtures of its own, and reads
   and emits what the packaged generator emits (depth). TypeScript:
   `cli/test/eject-contract.test.ts`. C#: `EjectContractTests`. Java: `EjectContractTest` in
   `maven-plugin`. Kotlin: `EjectContractTest` in `codegen-kotlin`. Python:
-  `tests/conformance/test_eject_contract.py`. Rust holds its eleven generators to
+  `tests/conformance/test_eject_contract.py`. Rust holds its generators to
   the same assertions: census, completeness and the reference scan in
   `metaobjects-codegen/tests/generator_registry.rs`, and the ejected-alone build in
   `metaobjects-cli/tests/cli.rs`.
@@ -423,7 +427,7 @@ Per-port runners + commands:
 | Kotlin | `cd server/java && mvn -pl codegen-kotlin test` (snapshot suite) | `mvn -f server/java/integration-tests-kotlin/pom.xml test` (needs Docker) | `mvn -f server/java/integration-tests-kotlin/pom.xml test -Dtest=ApiContractConformanceTest` (needs Docker) |
 | C# | `dotnet test` (per project) | `scripts/integration-test.sh csharp` (needs Docker) | `dotnet test server/csharp/MetaObjects.IntegrationTests/MetaObjects.IntegrationTests.csproj --filter "FullyQualifiedName~ApiContractConformanceTest"` (needs Docker) |
 | Python | `pytest` (per package) | `scripts/integration-test.sh python` (needs Docker) | `cd server/python && uv run --extra integration pytest tests/integration/test_api_contract.py` (needs Docker) |
-| Rust | `cd server/rust && cargo test` (registry, metamodel, YAML, source-resolution, reference-source, naming, skip, validation, wire-vector, writer, generator-registry, render, verify, response-verify, extract, output-prompt, template-output-render, list-query, persistence and api-contract corpora, and the `verify --templates` CLI test; the codegen-compile and scale gates, which run `cargo check` on generated crates and drive the generated client over HTTP against a local stub) | — | — |
+| Rust | `cd server/rust && cargo test` (registry, metamodel, YAML, provider-composition, source-resolution, reference-source, scope, dependency, naming, skip, validation, wire-vector, writer, generator-registry, render, verify, response-verify, extract, output-prompt, template-output-render, list-query, persistence and api-contract corpora, and the `verify --templates` CLI test; the codegen-compile and scale gates, which run `cargo check` on generated crates and drive the generated client over HTTP against a local stub) | — | — |
 
 The `persistence-conformance` corpus is intentionally **on-demand** — none of the
 unit-test runners (`bun test`, `dotnet test`, `pytest`, `mvn test`) pull Docker.
@@ -445,7 +449,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (584)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (622)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -468,7 +472,9 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `origin-*`, `error-origin-*` | [features/templates-and-payloads.md](features/templates-and-payloads.md) (payload origins) |
 | `projection-*`, `error-projection-*`, `field-readonly-on-view-projection` | [features/source-kinds.md](features/source-kinds.md) (projections + the object taxonomy, ADR-0028) |
 | `requirement-*`, `error-unknown-attr-requirement` | [features/requirements.md](features/requirements.md) (vocabulary only — the gate has its own corpus, `requirement-check-conformance/`; see "Split coverage" above) |
+| `systems-vocabulary`, `error-ref-wrong-kind-runsas`, `error-ref-unresolved-runsas`, `ref-target-type-list-heldby`, `error-ref-wrong-kind-heldby`, `error-ref-ambiguous-heldby`, `error-resource-residency-bad-value`, `error-app-two-builds`, `error-app-three-builds`, `error-app-build-beside-inherited`, `systems-grants-and-sources`, `error-ref-unresolved-grant-resource`, `error-ref-wrong-kind-grant-rdb-on-queue`, `error-ref-wrong-kind-source-rdb-on-document`, `error-ref-wrong-kind-grant-stream-on-other-system-queue`, `error-grant-crosses-system`, `error-runsas-other-system`, `error-duplicate-name-in-system`, `systems-duplicate-name-overlay-in-system`, `error-ref-ambiguous-heldby-bare-name`, `systems-rdb-with-search-copy`, `systems-role-grants-across-files`, `systems-document-only-lifecycle-inert`, `systems-sql-view-with-search-copy`, `systems-payload-ref-search-only-projection`, `error-ref-wrong-kind-carries-batch-on-stream` | [spec/metamodel-definitions.md](../spec/metamodel-definitions.md) (the systems vocabulary, ADR-0070: the reference facet's worked cases, including the target type list behind `@heldBy`, the closed `@residency` set, an app's one build, counting a build it inherits, the grants and their same-system rule, `@resource` on a source, one name per type within a system, a role redeclared in a second file keeping every grant, a search copy beside a SQL view leaving its columns unchecked, a lifecycle that stays inert when its entity has no relational source, and a projection kept only in a search index still serving as a template payload) |
 | `reporting-*`, `error-dimension-*`, `error-measure-*`, `error-ratio-*`, `error-segment-*`, `error-report-*`, `error-relative-date-*` | [features/reporting.md](features/reporting.md) (the `dimension` / `measure` / `segment` / `object.report` vocabulary and its load-time rules; design in the [FR-044 spec](superpowers/specs/2026-10-02-fr-044-core-reporting-design.md)) |
+| `systems-api-eventing-batch`, `error-api-export-available-by-weekly-no-day`, `error-api-binding-file-unknown-placeholder`, `error-api-event-under-operational`, `error-api-event-key-not-a-field`, `error-api-binding-file-format-fixed-width`, `error-api-export-frequency-unknown` | [features/business-rules.md](features/business-rules.md) ("Eventing and batch APIs": `api.eventing` and `api.batch`, their operations and bindings, what a resource carries and an app provides, and the `@availableBy` and `@fileName` rules D1 and D2, and the event `@key` rule D3) |
 | `rules-*`, `error-rules-*` | [features/business-rules.md](features/business-rules.md) (operations, permission names and lifecycles: the vocabulary and its load-time rules, ADR-0066; the `verify` gate has its own corpus, `rules-check-conformance/`) |
 | `provider-extension-*`, `provider-custom-vocabulary-*` | [features/extending-with-providers.md](features/extending-with-providers.md) (a project's own provider: a new subtype plus attributes on an existing type load with it and are refused without it, every port writing the provider in its own language) |
 | `error-packs-left-out-*` | [features/extending-with-providers.md](features/extending-with-providers.md) ([Where vocabulary lives](features/extending-with-providers.md#where-vocabulary-lives): a model that uses a left-out pack's type fails to load, naming the unknown type or subtype) |
@@ -499,14 +505,12 @@ that must refuse carries `expected-error.txt` in place of `expected.txt`, holdin
 the render must raise (`render verify failed: ERR_VAR_NOT_ON_PAYLOAD (<name>)`). Every port that runs
 this corpus reads that convention; every port requires it to appear in the raised message (Python's jinja runner compares it exactly).
 
-Two engines read a case differently from the shared baseline (the TypeScript renderer on
-mustache.js), and each runner ledgers the case instead of skipping it, asserting it STILL
-differs so the ledger only shrinks. C# (Stubble) ledgers `render-shadowed-dotted-prefix`: it stops
-a dotted name at the first context holding its first segment. Rust (`mustache-ng`) ledgers that
-case, `render-list-length` (a list's `length` is not a property of its data) and
-`render-zero-falsiness` (numbers reach the engine as text, so 0 is truthy). Closing a Rust entry
-means resolving names and truthiness in the crate instead of the engine, which is larger than a
-localized change and is not done here.
+Every port renders every case byte-identical to the shared baseline (the TypeScript renderer on
+mustache.js). The C# and Rust runners keep a drift ledger, empty today: a case an engine reads
+differently is ledgered rather than skipped, and asserted to STILL differ, so the ledger only
+shrinks. C# resolves a dotted name whole against each context through Stubble's value getters;
+the Rust crate renders with its own Mustache engine, which follows the baseline's name lookup,
+truthiness and whitespace rules.
 
 ### `fixtures/jinja-render-conformance/` (16) and `fixtures/jinja-verify-conformance/` (31)
 
@@ -654,7 +658,7 @@ matching is case-sensitive.** These are exactly the rules four independent
 implementations would otherwise each get slightly wrong — the failure mode that
 produced the cross-port `LIKE`/`ILIKE` divergence fixed in 0.21.6.
 
-**TypeScript, Java, Kotlin, C# and Python run it.** The reference implementation is
+**TypeScript, Java, Kotlin, C#, Python and Rust run it.** The reference implementation is
 [`server/typescript/packages/metadata/src/scope.ts`](../server/typescript/packages/metadata/src/scope.ts)
 (`compilePattern` / `compileScope` / `matchesScope`; `@metaobjectsdev/sdk` re-exports
 it unchanged, since it moved there from `sdk` when FR-023 needed it from
@@ -665,7 +669,9 @@ Python's port (`server/python/src/metaobjects/scope.py`, `matches_scope` using
 `-1` limit, because `String.split` would otherwise drop a trailing empty segment and
 let `acme::` compile instead of failing. C#'s (`MetaObjects.Config.Scope`, run by
 `ScopeConformanceTests`) anchors with `\A…\z` rather than `^…$`, since .NET's `$`
-also matches before a trailing newline. Kotlin has no runner of its own: it inherits
+also matches before a trailing newline. Rust's (`metaobjects::scope`, run by
+`tests/scope_conformance.rs`) matches segment by segment with no regular expression,
+and its unit tests pin the invalid-pattern refusals. Kotlin has no runner of its own: it inherits
 the Java loader. Each of those two guards is pinned by a test beside the corpus, since
 the corpus asserts matches only and carries no invalid-pattern case.
 
@@ -680,7 +686,7 @@ no per-port fixture. The corpus has four arms:
 
 - **Resolution (36 cases).** Every case's `expectFiles`/`expectImported`/`expectSelected`/
   `expectMigrateGoverned`/`expectLoadError` assertions. **TypeScript (the reference
-  implementation), Python, Java and C# all run all 36, identically**, with no exemption. The two
+  implementation), Python, Java, C# and Rust all run all 36, identically**, with no exemption. The two
   overlay cases that need a view child as incidental content use `view.currency` (the one
   concrete `view.*` subtype registered cross-port), not `view.text` — a prior revision used
   `view.text`, which Python did not register then, and carried a since-discharged allowlist
@@ -691,6 +697,9 @@ no per-port fixture. The corpus has four arms:
   whether object coverage is measured (never by an imported requirement). Each port asserts it
   through its requirement gate's scan and again through its requirement-tests walk: TypeScript in
   `cli/test/dependency-ledger-conformance.test.ts`, the other ports in their resolution runner.
+  Rust has neither a requirement gate nor a requirement-tests generator yet (RS-V2), so
+  `tests/dependency_conformance.rs` asserts the ledger through the scan they will read
+  (`metaobjects::dependencies::requirement_ledger`).
   An eighth case refuses a new requirement declared into a dependency's package
   (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) on the load-time path.
 - **Check (11 cases, `expectCheck`).** For each declared dependency, `current`, `drifted` or
@@ -698,8 +707,9 @@ no per-port fixture. The corpus has four arms:
   by TypeScript, in `cli/test/dependency-check-conformance.test.ts`, by Java in
   `DependencyCheckConformanceTest` (the engine behind `metaobjects:verify -Dmeta.verify.mode=deps`;
   Kotlin runs the same goal), by **Python**, in `tests/conformance/test_dependency_conformance.py`
-  (`metaobjects deps check` and `verify --deps`), and by **C#**, in `DependencyConformanceTests`
-  (`dotnet meta verify --deps`). The arm exists so that each port's check is written against the
+  (`metaobjects deps check` and `verify --deps`), by **C#**, in `DependencyConformanceTests`
+  (`dotnet meta verify --deps`), and by **Rust**, in `tests/dependency_conformance.rs`
+  (`cargo meta verify --deps`). The arm exists so that each port's check is written against the
   same edge cases (FR-023 Phase 2, #482, shipped).
 - **Transport (32 cases, `transport-cases.json`).** The `npm`, `python`, `maven` and `nuget` transports
   `meta deps sync` uses to find an installed package: npm packages under a temp `node_modules`, Python
@@ -733,6 +743,9 @@ the engine its `shared-model` generator calls.
 **Java runs all 15**, in `metadata`'s `SharedModelConformanceTest` against the `SharedModel` engine
 the `shared-model` generator calls; **Kotlin** runs through that same engine and Maven goals and adds
 only `KotlinSharedModelGeneratorTest`. **C# runs all 15**, in `SharedModelConformanceTests`.
+**Rust runs all 15**, in `metaobjects/tests/shared_model_conformance.rs`, against
+`metaobjects::shared_model`, the engine its `shared-model` generator calls; the codegen crate's
+`tests/shared_model.rs` pins that the generator publishes the same bytes through the run engine.
 
 > **ADR-0055 (deferred overlay application) — SHIPPED in every port.** The nine cases added
 > for it (`overlay-mixed-file-base-in-later-file`, `overlay-mixed-file-base-in-earlier-file`,
@@ -744,6 +757,27 @@ only `KotlinSharedModelGeneratorTest`. **C# runs all 15**, in `SharedModelConfor
 > being excused. The fixtures were committed while three ports were still red, and the red was
 > recorded here rather than in a ledger, because ledgering a fixture the design intends to pass
 > is how a port quietly stays behind.
+
+### `fixtures/systems-conformance/` (6 repositories, 7 publishes, 22 cases, 1 a known gap)
+
+→ [features/metadata-dependencies.md](features/metadata-dependencies.md) and
+[ADR-0070](../spec/decisions/ADR-0070-systems-estates-and-apis.md). One fictional carrier, Quillhaven,
+and the companies around it: six repositories of systems and contracts under `quillhaven/repos/`,
+each with its own `.metaobjects/config.json`, committed dependency snapshots and lock. A port runs
+four arms. **Publish**: each `publish.json` entry, built by the port's shared-model engine from its
+own repository alone, is byte-identical to the snapshot every consumer committed, and to the lock
+entry that pins it; the three contract packages (`…::api`) publish from their own file with nothing
+beside them. **Reader**: each repository loads from its own root with only its own dependencies, to
+`expected/<repo>.canonical.json`. **Packages**: each package, cut from every root that loads it,
+is `expected/packages/<package>.json`, byte for byte. **Cases**: `cases.json` applies one change to
+one repository and names the code the load raises, or the canonical form it still produces (the
+stub of a company that publishes nothing gives way to that company's own package with no reference
+changed). A case marked `knownGap` is one the design asks for and main does not do yet; a runner skips it and reports why. The estate half (locations, environments, deployments) is in the delivery pack, TypeScript
+only (ADR-0069); whole-model `verify` rules join the cases with the rule hook. Format:
+[the corpus README](../fixtures/systems-conformance/README.md).
+
+**TypeScript runs all of it**, in `cli/test/systems-conformance.test.ts`; the other ports' runners
+are planned.
 
 ### `fixtures/naming-conformance/` (8 cases + 23 collection segments)
 
@@ -796,11 +830,11 @@ own those two functions),
 `server/python/tests/unit/test_fr016_source_name_and_kind_aliases.py` (same split), and
 `server/rust/metaobjects/tests/naming_conformance.rs`.
 
-### `fixtures/requirement-check-conformance/` (49 cases)
+### `fixtures/requirement-check-conformance/` (53 cases)
 
-All 49 cases → [features/requirements.md](features/requirements.md) ("The gate in every
+All 53 cases → [features/requirements.md](features/requirements.md) ("The gate in every
 port"). Each case is a directory: `input/` metadata, an optional `options.json`
-(`libraries`, `requireImplementers`) and an `expected.json` holding the gate's diagnostics
+(`libraries`, `requireImplementers`, `verify`) and an `expected.json` holding the gate's diagnostics
 (severity, code, requirement path, message text) and the ledger summary, or `null` for a
 model with no requirement. The expectations are written from the TypeScript reference and
 a port that disagrees with one is wrong. The case list, and what each pins, is in the
@@ -811,7 +845,11 @@ a port that disagrees with one is wrong. The case list, and what each pins, is i
 `server/python/tests/conformance/test_requirement_check_conformance.py`,
 `server/java/metadata/src/test/java/com/metaobjects/conformance/RequirementCheckConformanceTest.java`
 (Kotlin inherits it, through the shared Maven goal) and
-`server/csharp/MetaObjects.Conformance.Tests/RequirementCheckConformanceTests.cs`.
+`server/csharp/MetaObjects.Conformance.Tests/RequirementCheckConformanceTests.cs`. Rust,
+which has no gate, computes the one advisory about an absent ledger
+(`WARN_REQUIREMENT_LEDGER_EMPTY`) on its own, and
+`server/rust/metaobjects/tests/requirement_ledger_conformance.rs` compares that code's rows of
+the four `ledger-empty-*` cases and `no-requirements`.
 
 ### `fixtures/list-query-conformance/` (95 cases)
 
@@ -851,8 +889,8 @@ and what it leaves out.
 `server/java/codegen-base/src/test/java/com/metaobjects/docs/pages/DocsPageConformanceTest.java`
 (Kotlin's generators call the same JVM page builder),
 `server/python/tests/conformance/test_docs_page_conformance.py` and
-`server/rust/metaobjects-codegen/tests/docs_page_conformance.rs`. Rust has no requirement ledger
-of its own (RS-V2), so its pages list every requirement the view carries.
+`server/rust/metaobjects-codegen/tests/docs_page_conformance.rs`. Rust's page generators do not
+apply the requirement ledger yet (RS-V2), so its pages list every requirement the view carries.
 
 ### `fixtures/agent-pages-pointer/` (3 cases)
 
@@ -906,6 +944,21 @@ and `server/python/tests/conformance/test_rules_check_conformance.py` and
 `server/rust/metaobjects/tests/rules_check_conformance.rs`. Kotlin inherits the Java
 gate through the shared Maven goal.
 
+### `fixtures/model-rules-conformance/` (6 cases)
+
+The hook, not any rule: a provider registers whole-model rules (`TypeRegistry.registerModelRule`),
+`verify` runs each once over the loaded model and reports its findings at `error` or `warn`, and a
+rule that throws or returns a finding with an unknown severity becomes `ERR_MODEL_RULE_FAILED`. Each case is a
+directory: `input/` metadata, an `options.json` naming rules from the README's probe catalogue and
+the provider each registers under, and an `expected.json` holding the diagnostics (severity, code,
+address, message text) and the summary counts, or `null` when no rule is registered. The
+expectations are hand-written; the contract, the probe rules and the case list are in the
+[corpus README](../fixtures/model-rules-conformance/README.md).
+
+Only TypeScript has the hook today:
+`server/typescript/packages/cli/test/model-rules-conformance.test.ts`. The format names nothing
+TypeScript-specific, so the other ports adopt it with their own hooks.
+
 ### `fixtures/cube-model/` (46 cases)
 
 All 46 cases and the canonical golden → [features/cube-export.md](features/cube-export.md).
@@ -953,9 +1006,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 584 + yaml 19 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 622 + yaml 19 + verify 45
 + render 26 + persistence 68 + api-contract 191 + source-resolution 30 + scope 10 +
-dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `shared-model-conformance`, the
+dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

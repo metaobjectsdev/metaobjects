@@ -1,0 +1,63 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "system.software": {
+          "name": "Accounts",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "UserView",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@resource": "demo::Accounts.db",
+                "@sql": "SELECT u.id, u.username FROM app_user u",
+                "@view": "user_view"
+              }
+            },
+            {
+              "source.search": {
+                "@index": "users",
+                "@resource": "demo::Accounts.search"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@column": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "userName",
+                "@column": "username"
+              }
+            },
+            {
+              "field.string": {
+                "name": "displayName",
+                "@column": "username"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

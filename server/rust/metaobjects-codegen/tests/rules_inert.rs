@@ -73,6 +73,11 @@ fn pick_of(name: &str) -> Pick {
 
 /// Every file the picked shipped generators write for one variant: path to contents.
 fn emit(variant: &str, pick: Pick) -> BTreeMap<String, String> {
+    emit_where(variant, |name| pick_of(name) == pick)
+}
+
+/// Every file the shipped generators `keep` selects write for one variant: path to contents.
+fn emit_where(variant: &str, keep: impl Fn(&str) -> bool) -> BTreeMap<String, String> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../fixtures/codegen-noop/rules")
         .join(variant)
@@ -94,8 +99,11 @@ fn emit(variant: &str, pick: Pick) -> BTreeMap<String, String> {
         generated_files: None,
     };
     let mut files = BTreeMap::new();
-    for g in shipped_generators() {
-        if pick_of(g.name()) != pick {
+    for g in shipped_generators()
+        .into_iter()
+        .filter(|g| g.name() != "shared-model")
+    {
+        if !keep(g.name()) {
             continue;
         }
         let emitted = g
@@ -248,5 +256,25 @@ fn the_transport_writes_the_same_files_and_changes_only_its_manifest_and_router(
         } else {
             assert_eq!(&with[path], text, "{path}");
         }
+    }
+}
+
+/// 1.4.0: `api.eventing` and `api.batch` (with `operation.event`, `.export` and `.import`, and
+/// `binding.messaging` and `binding.file`) are registered and nothing is generated from them.
+/// `with-delivery` is `with` plus one API of each kind; every generator but the model explorer
+/// writes exactly what it writes for `with`, the service generators included: they read only
+/// `api.operational` and select its `binding.rest` by subtype.
+#[test]
+fn eventing_and_batch_apis_generate_what_the_model_without_them_does() {
+    let every = |name: &str| name != "docs-site";
+    let with = emit_where("with", every);
+    let delivery = emit_where("with-delivery", every);
+    assert!(with.len() > 10, "the model generates something");
+    assert_eq!(
+        delivery.keys().collect::<Vec<_>>(),
+        with.keys().collect::<Vec<_>>()
+    );
+    for (path, text) in &with {
+        assert_eq!(&delivery[path], text, "{path}");
     }
 }

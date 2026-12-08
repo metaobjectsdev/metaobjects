@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      { "object.value": { "name": "SettlementLine", "children": [ { "field.string": { "name": "reference" } } ] } },
+      {
+        "api.batch": {
+          "name": "SettlementFeed",
+          "children": [
+            { "operation.export": { "name": "weeklySettlement", "@outputRef": "SettlementLine", "@frequency": "weekly", "@availableBy": "06:00" } }
+          ]
+        }
+      }
+    ]
+  }
+}

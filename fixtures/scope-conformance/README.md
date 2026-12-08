@@ -70,6 +70,8 @@ segment matcher) as long as every case in this file passes.
 - C#: `server/csharp/MetaObjects.Conformance.Tests/ScopeConformanceTests.cs` (against
   `MetaObjects.Config.Scope`, anchored with `\A…\z` because .NET's `$` also matches
   before a trailing newline).
+- Rust: `server/rust/metaobjects/tests/scope_conformance.rs` (against `metaobjects::scope`,
+  which matches segment by segment; its unit tests pin the invalid-pattern cases).
 - Kotlin inherits the Java loader and has no runner of its own.
 
 The corpus asserts matches only. Each runner pins the invalid-pattern cases

@@ -143,7 +143,11 @@ name = author.field("name")
 3. **Tree-build.** Each parsed file becomes a tree of `MetaData` nodes. Same shape
    across ports.
 4. **Overlay merge.** Nodes sharing the same `package` + object `name` are merged.
-   Last-writer-wins on attribute conflicts; structural children accumulate. A
+   Last-writer-wins on attribute conflicts; structural children accumulate. A child
+   merges only with a child of the same type and name; an unnamed child (a grant, for
+   example) is never merged, so a second one from another file is kept. A
+   redeclaration inside a system with the same name but another subtype is
+   `ERR_DUPLICATE_NAME`. A
    declaration flagged `overlay: true` is applied in a **deferred pass** (ADR-0055),
    after every source has been parsed and before super-resolve — so it can re-open a
    node declared in any other file, or later in its own, and `ERR_OVERLAY_NO_TARGET`

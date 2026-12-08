@@ -276,6 +276,18 @@ still fails everywhere.
   `@object` (ADR-0001) and `@objectAdapter` (ADR-0005) are `["java", "kotlin"]`, the JVM runtime.
   They used to be carved out as `PRESENTATION_ONLY` / `NATIVE_BINDING`; both reasons are retired.
 
+### The reference facet (`ref`)
+
+An attr whose definition entry carries the reference facet (`spec/metamodel-definitions.md`)
+carries `"ref"` in the manifest, after any `ports` and before `description`: `targetType` (a
+string for one type, a sorted list for several, as `role.token @heldBy` writes
+`["organization", "system"]`), then
+`targetSubTypes` (sorted), `fieldPath` and `sameSystem` (only when `true`), `errorCode` and
+`wrongSystemCode` (only when present). An attr with no facet writes no `ref`. In the core
+definitions the facet is on core's four older references (`relationship.* @objectRef`,
+`identity.reference @references`, `field.object` and `field.map @objectRef`), each naming its
+existing error code.
+
 ### EXCLUDED from v1 — deferred follow-ons (documented, not silent)
 
 These were evaluated against the three "open boundary calls" in the design spec

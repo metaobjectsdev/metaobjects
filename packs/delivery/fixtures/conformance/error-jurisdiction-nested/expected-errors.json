@@ -1,0 +1,25 @@
+{
+  "errors": [
+    {
+      "code": "ERR_CHILD_NOT_ALLOWED",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root']"
+      }
+    },
+    {
+      "code": "ERR_CHILD_NOT_ALLOWED",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.estate.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['location.jurisdiction']"
+      }
+    }
+  ],
+  "warnings": []
+}

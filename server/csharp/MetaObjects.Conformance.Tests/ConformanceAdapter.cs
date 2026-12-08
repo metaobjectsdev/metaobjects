@@ -170,6 +170,7 @@ public static class ConformanceAdapter
             ["metaobjects-view-expressions"] = MetaObjects.Persistence.ViewExpressions.ViewExpressionsMetaDataProvider.Instance,
             ["metaobjects-reporting"]     = MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
             ["metaobjects-requirements"]  = MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
+            ["metaobjects-systems-core"]  = MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
             ["metaobjects-prompt"]        = MetaObjects.Template.PromptMetaDataProvider.Instance,
             // Back-compat alias: pre-rename fixtures (and other ports' fixtures) still name the
             // provider "metaobjects-template"; map it to the renamed prompt provider — the same
@@ -251,14 +252,14 @@ public static class ConformanceAdapter
 
         return new LoadOutcome(
             result.Root,
-            result.Errors.Select(e => e.Code.ToString()).ToList(),
+            result.Errors.Select(e => e.CodeName).ToList(),
             result.Warnings.ToList(),
             envelopes,
             warningEnvelopes);
     }
 
     private static ErrorEnvelopeRecord BuildEnvelope(MetaError err, string inputDir) =>
-        BuildEnvelopeFromSource(err.Code.ToString(), err.Envelope, inputDir) with { Message = err.Message };
+        BuildEnvelopeFromSource(err.CodeName, err.Envelope, inputDir) with { Message = err.Message };
 
     private static ErrorEnvelopeRecord BuildWarningEnvelope(LoaderWarning w, string inputDir) =>
         BuildEnvelopeFromSource(w.Code, w.Source, inputDir);

@@ -194,4 +194,46 @@ class CodegenCompileConformanceTest {
             "ProgramBrief.kt", "ProgramVerdict.kt", "WeekLabel.kt",
         ))
     }
+
+    // === ERR_GEN_SYNTAX: generated source that does not parse is refused, and nothing is written ===
+
+    @Test
+    fun `broken kotlin is refused with ERR_GEN_SYNTAX and not written`() {
+        val dir = Files.createTempDirectory("mo-syntax-kt")
+        try {
+            val bad = dir.resolve("gen/Broken.kt")
+            val good = dir.resolve("gen/Fine.kt")
+            val failure = runCatching {
+                GeneratedFileWriter.beginRun().use { run ->
+                    run.attributeTo("kotlin-entity")
+                    GeneratedFileWriter.write(good, "// GENERATED\nclass Fine\n")
+                    assertEquals(GeneratedFileWriter.Outcome.REFUSED,
+                        GeneratedFileWriter.write(bad, "// GENERATED\nclass Broken {\n    fun f( {\n}\n"))
+                    run.assertSyntaxClean()
+                }
+            }.exceptionOrNull()
+            val message = failure?.message ?: ""
+            assertTrue(message.contains("ERR_GEN_SYNTAX") && message.contains("Broken.kt"), message)
+            assertTrue(Regex("""Broken\.kt \(generator 'kotlin-entity'\) \d+:\d+ \S""").containsMatchIn(message), message)
+            assertTrue(!message.contains("Fine.kt"), message)
+            assertTrue(!Files.exists(bad))
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `valid kotlin passes the syntax check`() {
+        val dir = Files.createTempDirectory("mo-syntax-kt-ok")
+        try {
+            GeneratedFileWriter.beginRun().use { run ->
+                val ok = dir.resolve("Ok.kt")
+                assertEquals(GeneratedFileWriter.Outcome.WRITTEN,
+                    GeneratedFileWriter.write(ok, "// GENERATED\npackage a\ndata class Ok(val a: Int = 1)\n"))
+                run.assertSyntaxClean()
+            }
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
 }

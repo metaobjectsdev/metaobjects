@@ -1,0 +1,45 @@
+# Repository: quillhaven-rates. The contract.
+metadata:
+  package: quillhaven::rates::api
+  children:
+
+    - object.value:
+        name: RateQuery
+        children:
+
+          - field.string:
+              name: originCountry
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              required: true
+
+          - field.double:
+              name: weightKg
+              required: true
+
+    - object.value:
+        name: RateQuote
+        children:
+
+          - field.currency:
+              name: price
+              required: true
+
+          - field.int:
+              name: transitDays
+
+    - api.operational:
+        name: RateApi
+        children:
+
+          - operation.query:
+              name: quote
+              inputRef: RateQuery
+              outputRef: RateQuote
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /quotes

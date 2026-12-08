@@ -89,6 +89,53 @@ def test_a_model_with_no_requirements_prints_nothing_and_exits_as_before(
     assert "requirements" not in after.err
 
 
+def _writable_meta_dir(tmp_path: Path, config: dict[str, Any] | None = None) -> str:
+    doc = {
+        "metadata.root": {
+            "package": "app",
+            "children": [
+                {
+                    "object.entity": {
+                        "name": "Order",
+                        "children": [
+                            {"field.long": {"name": "id"}},
+                            _PK,
+                            {"source.rdb": {"name": "src", "@table": "orders"}},
+                        ],
+                    }
+                }
+            ],
+        }
+    }
+    d = tmp_path / "meta"
+    d.mkdir()
+    (d / "meta.app.json").write_text(json.dumps(doc))
+    if config is not None:
+        (tmp_path / ".metaobjects").mkdir()
+        (tmp_path / ".metaobjects" / "config.json").write_text(json.dumps({"schema_version": 1, **config}))
+    return str(d)
+
+
+def test_a_writable_entity_and_no_requirement_prints_the_ledger_advisory_and_exits_0(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta_dir = _writable_meta_dir(tmp_path)
+    capsys.readouterr()
+    assert _verify(tmp_path, meta_dir) == 0
+    err = capsys.readouterr().err
+    assert "  WARN_REQUIREMENT_LEDGER_EMPTY: 1 writable entity and no requirement of the project's own" in err
+    assert "error(s)." not in err
+
+
+def test_the_ledger_advisory_is_silenced_by_verify_requirements_missing_off(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta_dir = _writable_meta_dir(tmp_path, {"verify": {"requirements": {"missing": "off"}}})
+    capsys.readouterr()
+    assert _verify(tmp_path, meta_dir) == 0
+    assert "WARN_REQUIREMENT_LEDGER_EMPTY" not in capsys.readouterr().err
+
+
 def test_a_dangling_live_reference_exits_1_and_prints_the_code_the_path_and_the_summary(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

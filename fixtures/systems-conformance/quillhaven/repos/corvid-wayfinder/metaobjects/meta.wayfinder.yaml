@@ -1,0 +1,94 @@
+# Repository: corvid-wayfinder, owned and published by Corvid. Wayfinder is a route planner that Corvid sells as
+# container images. Corvid does not run it for its customers: whoever buys it deploys it. The model below is the
+# same file for Corvid, for Quillhaven and for any other customer.
+metadata:
+  package: corvid::wayfinder
+  children:
+
+    - organization.company:
+        name: Corvid
+
+    - object.value:
+        name: StopList
+        children:
+
+          - field.string:
+              name: depot
+              required: true
+
+          - field.string[]: stops
+
+    - object.value:
+        name: RoutePlan
+        children:
+
+          - field.string:
+              name: planId
+              required: true
+
+          - field.string[]: orderedStops
+
+    - api.operational:
+        name: RouteApi
+        children:
+
+          - operation.command:
+              name: planRoute
+              inputRef: StopList
+              outputRef: RoutePlan
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /routes
+
+    - system.software:
+        name: Wayfinder
+        owner: Corvid
+        children:
+
+          - resource.rdb:
+              name: db
+
+          - resource.keyValue:
+              name: cache
+              volatile: true
+
+          - role.service:
+              name: planner
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: owner
+
+                - grant.keyValue:
+                    resource: cache
+                    access: readWrite
+
+          - role.service:
+              name: solver
+              children:
+
+                - grant.rdb:
+                    resource: db
+                    access: readWrite
+
+          - app.service:
+              name: planner
+              runsAs: planner
+              provides:
+                - RouteApi
+              children:
+
+                - build.image:
+                    repository: registry.corvid.example/wayfinder/planner
+
+          - app.job:
+              name: nightlySolve
+              runsAs: solver
+              schedule: "30 1 * * *"
+              children:
+
+                - build.image:
+                    repository: registry.corvid.example/wayfinder/solver

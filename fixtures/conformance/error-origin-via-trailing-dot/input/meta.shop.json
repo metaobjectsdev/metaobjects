@@ -1,0 +1,72 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      {
+        "object.projection": {
+          "name": "ProgramSummary",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_program_summary"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "acme::Program.id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "extends": "acme::Program.pk"
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "@from": "..::Program.title"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.long": {
+                "name": "weekCount",
+                "children": [
+                  {
+                    "origin.aggregate": {
+                      "@agg": "count",
+                      "@of": "..::Week.id",
+                      "@via": "..::Program.weeks."
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.long": {
+                "name": "qualifiedWeekCount",
+                "children": [
+                  {
+                    "origin.aggregate": {
+                      "@agg": "count",
+                      "@of": "acme::Week.id",
+                      "@via": "acme::Program.weeks."
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

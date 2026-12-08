@@ -54,6 +54,14 @@ const META_COMMON_JSON = JSON.stringify(
   2,
 ) + "\n";
 
+// The requirement ledger, empty: the same canonical empty root as meta.common.json, so it
+// loads clean and passes `meta fmt --check`. An empty ledger is no requirement: once the project
+// declares a writable entity, `meta verify` advises it (WARN_REQUIREMENT_LEDGER_EMPTY, silenced by
+// `verify.requirements.missing: off`); the project adds its first level-1 node when it opts in. The config names
+// `requirementTests()` without wiring it (ADR-0034 Amendment 2: init wires no generator).
+const META_REQUIREMENTS_FILE = "meta.requirements.json";
+const META_REQUIREMENTS_JSON = META_COMMON_JSON;
+
 // Issue #75 — a multi-target codegen config can route a target's outDir under
 // `.metaobjects/<targetName>/src/generated/`. That output is the regenerable
 // shadow (the canonical output lives at the configured outDir; re-running
@@ -163,6 +171,18 @@ export default defineConfig({
   //
   //   meta gen --list --probe
   //
+  // Requirements are opt-in. To start, add a first level-1 requirement.functional to
+  // metaobjects/meta.requirements.json (empty as scaffolded), nest one functional requirement
+  // per feature under it, and put the @implementedBy claims on level-4 (object) and level-5
+  // (member: a transition or an operation) requirements; see docs/features/requirements.md.
+  // Those claims get one test stub each (skipped while planned, failing once live until it is
+  // written) from
+  //
+  //   import { requirementTests } from "@metaobjectsdev/codegen-ts/generators";
+  //
+  // listed as requirementTests(). Stubs land under ${SCAFFOLD_OUT_DIR}/requirements/ for vitest,
+  // jest or bun:test (read from package.json); your test runner's include pattern must cover them.
+  //
   // The service layers (one transaction per write, the declared rules enforced, a thin transport)
   // are a recommended list of their own: \`meta init --with-services\` writes it, or add
   // ${recommendedServiceListText()}.
@@ -188,7 +208,11 @@ function nextSteps(dialect: InitDialect | undefined): string {
 Next steps:
   0. Everything here is ESM — package.json needs "type": "module" (init sets it
      unless the project has CommonJS sources; without it the first tsc fails).
-  1. Author entities under metaobjects/ (start from the scaffolded meta.common.json)
+  1. Author entities under metaobjects/ (start from the scaffolded meta.common.json).
+     Requirements (opt-in): metaobjects/meta.requirements.json starts empty. Add a
+     first level-1 requirement.functional, nest one per feature under it, put
+     @implementedBy on level-4/5 claims (level 5 for a transition or operation) and
+     wire requirementTests() for their stubs (docs/features/requirements.md).
   2. meta gen --list --probe    # the catalog: every generator, grouped by layer, with
                                 #   how many files each would emit for YOUR model
   3. Wire the ones you want in metaobjects.config.ts: each catalog row prints the
@@ -815,8 +839,9 @@ export async function init(opts: InitOptions): Promise<InitResult> {
 
   if (opts.printOnly) {
     for (const d of dirs) result.created.push(d);
+    result.created.push("metaobjects/meta.common.json");
+    if (!metaobjectsExists) result.created.push(`metaobjects/${META_REQUIREMENTS_FILE}`);
     result.created.push(
-      "metaobjects/meta.common.json",
       ".metaobjects/config.json",
       ".metaobjects/.gitignore",
     );
@@ -841,6 +866,16 @@ export async function init(opts: InitOptions): Promise<InitResult> {
     result.created.push("metaobjects/meta.common.json");
   } else {
     result.preserved.push("metaobjects/meta.common.json");
+  }
+
+  // metaobjects/meta.requirements.json — the empty ledger, only in a NEW metadata directory:
+  // a re-init over a model that already exists never adds a file to it.
+  if (!metaobjectsExists) {
+    const requirementsPath = join(metaobjectsDir, META_REQUIREMENTS_FILE);
+    if (!(await fileExists(requirementsPath))) {
+      await writeFile(requirementsPath, META_REQUIREMENTS_JSON, "utf8");
+      result.created.push(`metaobjects/${META_REQUIREMENTS_FILE}`);
+    }
   }
 
   // .metaobjects/config.json

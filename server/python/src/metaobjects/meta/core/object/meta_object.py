@@ -50,7 +50,7 @@ class MetaObject(MetaData):
                 continue
             if c.is_read_only():
                 has_read_only = True
-            else:
+            if c.is_writable():
                 has_writable = True
         return has_writable and has_read_only
 

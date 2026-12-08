@@ -132,10 +132,16 @@ exists, because the two records live in different stores.
 
 ## Why this is not new vocabulary
 
-ADR-0007 designs `source.document`, `source.graph` and the other paradigm subtypes, but
-only `source.rdb` is registered. The others stay unregistered until a shipping consumer
-dispatches on them. That is the bar ADR-0007 Amendment 2 set for `@role` members, applied to
-paradigms. Registering one today would make `Order` persistable to
-every tier in all five ports, and each tier would then need to learn to skip it. A
-sourceless entity with a property bag gives an adopter everything a store-specific
-generator needs, and it changes nothing in the metamodel.
+ADR-0007 designs `source.document`, `source.graph` and the other paradigm subtypes. The
+systems provider (`metaobjects-systems-core`, ADR-0070) registers `source.document` and
+`source.search`; core's type provider (`metaobjects-core-types`) does not. An object can name its
+document store or search index with them, but no generator writes from them yet. `source.graph`
+and the rest stay unregistered until a shipping consumer dispatches on them. That is the bar
+ADR-0007 Amendment 2 set for `@role` members, applied to paradigms.
+
+Registering a paradigm subtype does not make an object persistable. Every tier in all five ports
+decides that from `source.rdb` alone, so an entity whose only sources are `source.document` or
+`source.search` is treated like a sourceless one: it gets no table, no migration and no
+relational routes, and a lifecycle on it is inert. A sourceless entity with a property bag still
+gives an adopter everything a store-specific generator needs, and it changes nothing in the
+metamodel.

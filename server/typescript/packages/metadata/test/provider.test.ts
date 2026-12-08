@@ -10,6 +10,7 @@ import { rulesProvider } from "../src/core/rules/rules-provider.js";
 import { viewExpressionsProvider } from "../src/persistence/view-expressions/view-expressions-provider.js";
 import { reportingProvider } from "../src/core/reporting/reporting-provider.js";
 import { requirementsProvider } from "../src/core/requirement/requirements-provider.js";
+import { systemsCoreProvider } from "../src/core/systems/systems-provider.js";
 import { TypeRegistry, TypeId } from "../src/registry.js";
 import { MetaField } from "../src/core/field/meta-field.js";
 import {
@@ -101,7 +102,7 @@ describe("coreTypesProvider", () => {
     expect(registry.defaultSubTypeOf(TYPE_METADATA)).toBe(SUBTYPE_ROOT);
   });
 
-  it("coreProviders is a ten-provider bundle: coreTypesProvider + dbProvider + docProvider + promptProvider + uiProvider + uiWebProvider + rulesProvider + viewExpressionsProvider + reportingProvider + requirementsProvider", () => {
+  it("coreProviders is an eleven-provider bundle: coreTypesProvider + dbProvider + docProvider + promptProvider + uiProvider + uiWebProvider + rulesProvider + viewExpressionsProvider + reportingProvider + requirementsProvider + systemsCoreProvider", () => {
     // FR-033 S1-field-A re-homed the field's filter/sort/teaching/extract/storage
     // attrs out of core into the concern providers. promptProvider (renamed from
     // templateProvider; id metaobjects-prompt) carries @xmlText/@example/@instruction
@@ -116,8 +117,9 @@ describe("coreTypesProvider", () => {
     // (metaobjects-view-expressions) are packs split out of core in 1.3.0; they are in
     // the default bundle so no model changes, and each can be composed out. So are
     // reportingProvider (metaobjects-reporting) and requirementsProvider
-    // (metaobjects-requirements), split out the same way.
-    expect(coreProviders).toHaveLength(10);
+    // (metaobjects-requirements), split out the same way. systemsCoreProvider
+    // (metaobjects-systems-core, ADR-0070) is new in 1.4.0, its own provider from the start.
+    expect(coreProviders).toHaveLength(11);
     expect(coreProviders[0]).toBe(coreTypesProvider);
     expect(coreProviders[1]).toBe(dbProvider);
     expect(coreProviders[2]).toBe(docProvider);
@@ -128,6 +130,7 @@ describe("coreTypesProvider", () => {
     expect(coreProviders[7]).toBe(viewExpressionsProvider);
     expect(coreProviders[8]).toBe(reportingProvider);
     expect(coreProviders[9]).toBe(requirementsProvider);
+    expect(coreProviders[10]).toBe(systemsCoreProvider);
   });
 
   it("registerCoreTypes registers the structural types but not the DB-domain attrs", () => {
@@ -140,12 +143,16 @@ describe("coreTypesProvider", () => {
 
     // dbProvider only extends and adds no types, so the only types composeRegistry adds
     // over core alone are the packs' (business rules, origin.function, reporting,
-    // requirements).
-    const packTypes = ["api", "operation", "binding", "transition", "dimension", "measure", "segment", "requirement"];
+    // requirements, systems).
+    const packTypes = [
+      "api", "operation", "binding", "transition", "dimension", "measure", "segment", "requirement",
+      "organization", "system", "app", "build", "resource", "role", "grant",
+    ];
     const coreOnly = viaProviders.allTypes().filter(
       (t) =>
         !packTypes.includes(t.type) &&
         !(t.type === "origin" && t.subType === "function") &&
+        !(t.type === "source" && (t.subType === "document" || t.subType === "search")) &&
         !(t.type === "object" && t.subType === "report"),
     );
     expect(viaWrapper.allTypes().length).toBe(coreOnly.length);

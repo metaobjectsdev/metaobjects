@@ -53,8 +53,8 @@
             { "scope.env": { "name": "dev", "@project": "acme-deploy" } }
           ]
       } },
-      { "environment.standing": { "name": "production" } },
-      { "environment.standing": { "name": "staging" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
+      { "environment.stage": { "name": "staging", "@owner": "Acme", "@purpose": "staging" } },
       { "deployment.worker": {
           "name": "siteBase",
           "abstract": true,
@@ -95,7 +95,8 @@
             { "cloudflare.kv": { "name": "rateLimit", "@namespaceId": "00000000000000000000000000000002" } },
             { "value.literal": { "name": "killSwitch", "@setting": "Limits.killSwitch", "@literal": "on" } }
           ]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

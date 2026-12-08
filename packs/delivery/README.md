@@ -4,64 +4,105 @@
 ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)). Requires
 [`systems`](../systems/README.md).
 
-It answers: **what runs where, and what differs per environment?** Facts true in every
-environment sit under the app (how it is built, how its process runs). A deployment places one app
-in one environment on one platform, and holds only what differs there.
+It answers: **where do systems and apps run, and how are their copies arranged?** Facts true in
+every environment sit under the app (how it is built, how its process runs). The estate words
+(ADR-0070, calls 3 to 6) say where each system or app runs and how a resource's copies relate,
+in the company's own words. They name no platform, product, size, count, host name or
+identifier: those are settings ([docs/features/settings.md](../../docs/features/settings.md)),
+keyed by the node's name.
 
 ## Vocabulary
 
 | Node | Where | What it is | Attributes |
 |---|---|---|---|
-| `environment.standing`, `.ephemeral`, `.local` | document root | A named environment: production, a pull-request preview, a workstation | (documentation only) |
+| `location.jurisdiction` | document root | A legal boundary data may be confined to (`EU`) | `@countries` (ISO 3166-1 alpha-2, required) |
+| `location.region` | under a jurisdiction | An area one disaster does not take two of (`EU.EuWest`) | none |
+| `location.zone` | under a region | One failure domain: a building, a power feed (`EU.EuWest.a`) | none |
+| `environment.stage` | document root | A named environment: Production, Staging, a pull-request preview, a developer's copy | `@owner` (an organization, required), `@purpose` (`production`, `staging`, `test`, `development`, required), `@lifespan` (`standing`, the default, or `ephemeral`) |
+| `deployment.system` | document root | Every app of a system runs in an environment at these locations | `@system`, `@environment`, `@locations` (required), `@mode` |
+| `deployment.app` | document root | One app runs apart from its system's deployment | `@app`, `@environment`, `@locations` (required), `@mode` |
+| `provision.resource` | document root | A resource kept in more than one region, and how its copies relate | `@resource`, `@environment`, `@locations` (required), `@replication`, `@consistency` |
 | `build.dockerfile` | under an `app.*`, at most one build | Built as an image from a Dockerfile | `@path`, `@context`, `@watchInclude`, `@watchExclude` |
 | `build.command` | under an `app.*` | Built by a command the platform's builder runs | `@command`, `@watchInclude`, `@watchExclude` |
 | `build.static` | under an `app.*` | A directory of files served as they are | `@directory`, `@command`, `@watchInclude`, `@watchExclude` |
 | `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`) |
-| `deployment.<platform>` | document root | An app in an environment on a platform. A **platform pack** registers the subtype (the [`railway`](../railway/README.md) pack registers `deployment.railway`) | `@app`, `@environment`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets`, plus the platform's own |
-| `value.literal` | under a deployment | A setting's fixed value there | `@setting`, `@literal` |
-| `value.ref` | under a deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
+| `value.literal` | under a platform deployment | A setting's fixed value there | `@setting`, `@literal` |
+| `value.ref` | under a platform deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
 
-`deployment.base` is the abstract anchor platform packs specialise (`extendsBase: true`); this pack
-registers no concrete deployment, and an authored `deployment.base` fails to load
-(`ERR_ABSTRACT_SUBTYPE_AUTHORED`). A secret needs no value node: the setting is marked secret in
-the config pack and the deployment names its vault in `@secrets`. The full definition is
+- **Jurisdictions do not nest.** A region belongs to exactly one jurisdiction, and a
+  jurisdiction holds only regions (`ERR_CHILD_NOT_ALLOWED` otherwise): `residency: confined`
+  says "one jurisdiction" and not which level.
+- **`@locations`** names regions or zones. A region means all of its zones. The order matters
+  when one site leads: under `activePassive` the first serves, under `standby` the first accepts
+  writes.
+- **`@mode`** is `activeActive` (every site serves) or `activePassive` (the first serves, the rest
+  take over). **`@replication`** is `none`, `standby` or `multiWriter`; **`@consistency`**
+  (`strong` or `eventual`) goes with `multiWriter`. None of them defaults: a deployment or
+  resource in more than one region states them. The rules that require them, and the rest of
+  placement, are `meta verify` rules over the estate, not load errors.
+- **A provision node is written only for more than one region.** A resource used from one region
+  is provisioned there with no node.
+- **Environments.** "Local" is gone: a developer's laptop is a target the `development`
+  environment is placed on by a setting.
+
+The `build.*` subtypes extend core's `build.base` (metamodel 1.4); core also registers
+`build.image`, an image built elsewhere. A build and a runtime process are the same in every
+environment and name no platform, so they stay with the app. `deployment.base` is abstract: an
+authored `deployment.base` fails to load (`ERR_ABSTRACT_SUBTYPE_AUTHORED`). It holds
+`@environment`, which every deployment kind shares.
+
+**Platform deployments, until they move.** The [`railway`](../railway/README.md) and
+[`cloudflare`](../cloudflare/README.md) packs still register `deployment.railway`,
+`deployment.worker` and `deployment.pages` on `deployment.base`. Each declares its own `@app`,
+`@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and `value.*` children; this pack no
+longer registers them on `deployment.base`. ADR-0070 retires those subtypes in favour of
+`deployment.system` and `deployment.app` with the platform as a setting, and the `value.*` kinds
+go with them: a value that differs per environment is a setting, and an address is derived. A
+`deployment.system` or `deployment.app` holds no `value.*`. The full definition is
 [`metamodel/delivery.json`](metamodel/delivery.json).
 
 ## References
 
-- `@app` names an app as `System.app`, or `pkg::System.app` from another package.
-- `@environment` names an `environment.*` node.
-- `value.ref`'s `@producedBy` names a `resource.*` or `app.*` the same way. A deployment sits at the
-  document root, in no system, so these are always written `System.child`: a bare name finds
-  only a top-level node. `@output` says which of its
-  values (`url`, `host`, `port`, `user`, `password`, `privateUrl`, `publicUrl`), for a platform
-  generator to map. This is how an address
-  stays out of a repository: it is named, never written.
+Every reference is declared with the reference facet
+([spec/metamodel-definitions.md](../../spec/metamodel-definitions.md)) and resolved by the
+loader, and raises `ERR_DELIVERY_UNRESOLVED_REF` when it names nothing or the wrong kind of node:
+
+- `@system` names a `system.*`, and `@app` an `app.*` as `System.app` (`pkg::System.app` from
+  another package). A deployment sits at the document root, in no system, so an app or resource
+  is always written `System.child`.
+- `@resource` names a `resource.*` as `System.resource`.
+- `@environment` names an `environment.*`; `@owner` an `organization.*` (a unit as
+  `Company.Unit`).
+- `@locations` names a `location.region` or `location.zone` (`EU.EuWest`, `EU.EuWest.a`); a
+  jurisdiction is refused.
+- `value.ref`'s `@producedBy` names a `resource.*` or `app.*` the same way, and `@output` says which
+  of its values (`url`, `host`, `port`, `user`, `password`, `privateUrl`, `publicUrl`), for a
+  platform generator to map.
+
+A jurisdiction's `@countries` are two upper-case letters each (`ERR_BAD_ATTR_VALUE`). A platform
+pack holds its deployments' `@app` to the same rule by passing `validateDeployment` as its
+subtype's validator. `@setting` (`Group.field` of an `object.settings`) is a name only: this pack
+does not require the config pack.
 
 ## Uniqueness
 
-- A deployment holds at most one `value.*` per `@setting` (`ERR_DELIVERY_DUPLICATE_SETTING`). An estate
+- A platform deployment holds at most one `value.*` per `@setting` (`ERR_DELIVERY_DUPLICATE_SETTING`). An estate
   overlay that overrides a value has to reuse the value node's name so the overlay merges it; a
   second, differently named value for the same setting is an error.
-- A model holds at most one deployment per (`@app`, `@environment`), compared as resolved nodes, so
-  `Game.server` and `acme::game::Game.server` collide (`ERR_DELIVERY_DUPLICATE_DEPLOYMENT`).
+- A model holds at most one platform deployment per (`@app`, `@environment`), compared as resolved
+  nodes, so `Game.server` and `acme::game::Game.server` collide (`ERR_DELIVERY_DUPLICATE_DEPLOYMENT`).
+  Where a `deployment.app` overlaps a `deployment.system` is a placement rule, not a load error.
 
 A `value.ref` asks only for an output its producer has (`ERR_DELIVERY_UNSUPPORTED_OUTPUT`): `@path`
 extends a URL output only (`url`, `privateUrl`, `publicUrl`); an app produces `host`, `port`,
 `privateUrl` and `publicUrl`, and `port` and `privateUrl` need a process that declares `@port`. A
 resource's outputs depend on its engine and are left to the platform pack.
 
-A reference fails the load with `ERR_DELIVERY_UNRESOLVED_REF` when it resolves to nothing or to the wrong
-kind of node. A platform pack holds its deployments to the same rule by passing
-`validateDeployment` as its subtype's validator. `@secrets` (a config pack `vault.*`) and
-`@setting` (`Group.field` of an `object.settings`) are names only: this pack does not require the
-config pack.
-
 ## The estate pattern
 
-The app's repository declares its own deployments. A separate estate repository loads that model,
-adds deployments the app never declared (a staging environment), and overrides the ones it did by
-overlay, using the loader's existing merge:
+Shown here with a platform deployment. The app's repository declares its own deployments. A
+separate estate repository loads that model, adds deployments the app never declared (a staging
+environment), and overrides the ones it did by overlay, using the loader's existing merge:
 
 ```json
 { "metadata.root": { "package": "acme::game", "children": [
@@ -75,9 +116,11 @@ The `railway` pack's `railway-worked-example` fixture is the whole example, both
 
 What is true of every environment (the app, the project, the service, the repository, the values
 that do not change) is written once, in an abstract deployment (`"abstract": true`, which is core's
-structural keyword, not a new attribute). Each environment's deployment `extends` it and holds only
-the differences: its `@environment`, `@branch`, `@domains`, `@replicas` and its own `value.*`
-children. A child value that reuses the base value's name overrides it. An abstract deployment may
+structural keyword, not a new attribute). The base is a platform pack's own `deployment.<platform>`
+subtype, which declares `@app`, `@branch`, `@domains`, `@replicas` and its `value.*` children itself;
+this pack's `deployment.base` holds only `@environment`. Each environment's deployment `extends` it
+and holds only the differences: its `@environment`, `@branch`, `@domains`, `@replicas` and its own
+`value.*` children. A child value that reuses the base value's name overrides it. An abstract deployment may
 omit `@app` and `@environment`, a concrete one must resolve both (its own or inherited), and an
 abstract one is never counted by the one-deployment-per-(`@app`, `@environment`) check or
 deployed. The `railway` pack's `railway-emit-environments` fixture shows it, and

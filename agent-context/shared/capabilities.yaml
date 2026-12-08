@@ -1,0 +1,1004 @@
+# The one capability list the MetaObjects skills share.
+#
+# A row is one capability: what the metamodel can express or what a generator produces. Each skill
+# keeps its own job, steps and report format; the FACTS they share about a capability (which ports
+# generate it, what to hunt when it is hand-written, what to say when a port lacks it) live here
+# once, and `bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts` writes them
+# into the generated blocks of the skill pages. Edit this file, never a generated block.
+#
+# Which ports a row reaches is NOT typed here when it can be derived:
+#   - a row with `generators` reaches the ports that ship at least one of them, read from
+#     fixtures/generator-registry-conformance/registry.json (every port's conformance test holds
+#     that manifest to its real generator list, so the column moves in the commit that changes a
+#     port);
+#   - a row with only `types` reaches the ports the registry says consume those types
+#     (fixtures/registry-conformance/expected-registry.json `ports` / `implementedIn`; absent
+#     means every port);
+#   - a behaviour row (a capability inside a shared generator, a runtime or a command) types
+#     `ports` once and must name the `evidence` that proves it: a conformance sub-corpus, an inert
+#     test, the code. `ports: []` means no port generates anything from it.
+# A typed `ports` on a row that also has `generators` may not name a port none of them ship in.
+#
+# Keys: id (stable anchor), capability (plain name), section (checklist section id, when the
+# audit checklist lists it), types, generators, ports, evidence, aliases (plain words the claim
+# lint watches for), hunt (the checklist bullet: the hand-written shape the metadata describes),
+# whenMissing (what a reader does in a port that lacks it), notAGap (true when a port without it
+# is not missing anything: the row names one port's way of doing what the others do elsewhere).
+#
+# The build test (sdk/test/agent-context/capabilities.test.ts) fails when a registered generator
+# or subtype is in no row and not in `unlisted` / `noCapability` with a reason.
+
+sections:
+  - id: object
+    title: "Object — `object.*`"
+  - id: field
+    title: "Field — `field.*`"
+  - id: source
+    title: "Source — `source.*`"
+  - id: relationship
+    title: "Relationship — `relationship.*`"
+  - id: identity
+    title: "Identity — `identity.*`"
+  - id: index
+    title: "Index — `index.*` (non-unique retrieval)"
+  - id: origin
+    title: "Origin — `origin.*` (derived fields — on projections AND entity read-views)"
+    outro: |-
+      Distinct from the per-aggregate `@filter` above, an **object-level `@filter` on
+      `object.projection`** (#207) row-scopes the WHOLE view (outer `WHERE`) — hunt a hand-written
+      soft-delete / status / type view it models.
+  - id: validator
+    title: "Validator — `validator.*`"
+  - id: view
+    title: "View / Layout — `view.*`, `layout.*`"
+  - id: template
+    title: "Template — `template.*` (prompt pillar)"
+    intro: |-
+      **A template subtype's axis is DIRECTION** (ADR-0052): `template.prompt` owns everything about
+      talking to a model — both the request and the reply — while `template.output` renders an
+      artifact for a person or a file and generates **no parser**.
+  - id: attr
+    title: "Attr — `attr.*`"
+  - id: rules
+    title: "Business rules — `transition.*`, `api.*`, `operation.*`, `binding.*`"
+    intro: |-
+      Declared lifecycles and named operations (ADR-0066, experimental vocabulary). The vocabulary
+      loads and `verify` checks it wherever the requirement and rules gates run; the generated rows
+      below say which ports generate from it.
+  - id: reporting
+    title: "Reporting — `object.report`, `dimension.*`, `measure.*`, `segment.filter`"
+  - id: requirement
+    title: "Requirement — `requirement.*` (capability ledger)"
+    intro: |-
+      The only axis here whose hunt is not "hand-written code the metadata describes" but
+      **hand-written PROSE that claims something about the code and nothing checks.** The rules
+      the gate applies (levels, statuses, codes) are in `requirements.md`, "Requirement rules".
+    outro: |-
+      - **CALIBRATION — an absent ledger is not a defect.** A project that declares no
+        `requirement.*` node gets one never-failing `verify` advisory and nothing else, and object
+        coverage ("entities claimed by nothing") ships as a WARNING deliberately — a real estate
+        carrying one requirement will report most of itself unclaimed on day one. Score the
+        hand-written prose a ledger would replace, never the ledger's absence.
+  - id: systems
+    title: "Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `organization.*`, `build.*`"
+  - id: docs
+    title: "Common documentation attrs (any node)"
+  - id: client
+    title: "Client tier — forms, grids, hooks"
+  - id: crosscutting
+    title: Cross-cutting
+
+rows:
+  # ── Object ────────────────────────────────────────────────────────────────
+  - id: object-entity
+    capability: Entity classes and their data-transfer shapes
+    section: object
+    types: [object.entity]
+    generators: [entity, dto]
+    hunt: |-
+      **`object.entity`** (`@discriminator` / `@discriminatorValue` for STI/TPH) — hunt
+      hand-written entity classes, DTOs, and repositories whose field list duplicates a modeled
+      entity; hand-rolled single-table-inheritance / type-discriminator switches that
+      `@discriminator`+`@discriminatorValue` already model.
+  - id: object-value
+    capability: Value objects
+    section: object
+    types: [object.value]
+    generators: [entity, value-object]
+    hunt: |-
+      **`object.value`** — hunt hand-authored request / command / payload value objects (no
+      identity, no source) that restate a modeled `value` shape.
+  - id: object-projection
+    capability: Read-only projections
+    section: object
+    types: [object.projection]
+    generators: [entity]
+    hunt: |-
+      **`object.projection`** — hunt hand-written read-model DTOs and the SQL views behind them
+      that a derived read-only projection (extends + origin-derived fields) already describes.
+  - id: object-base
+    capability: Abstract bases and `extends`
+    section: object
+    types: [object.base]
+    hunt: |-
+      **`object.base`** — abstract base; hunt copy-pasted shared field blocks that should be an
+      abstract base + `extends` (see cross-cutting).
+
+  # ── Field ─────────────────────────────────────────────────────────────────
+  - id: field-string
+    capability: String fields
+    section: field
+    types: [field.string]
+    hunt: |-
+      **`field.string`** (`@maxLength`) — hunt hand-validated string-length checks the field
+      models.
+  - id: field-numeric
+    capability: Integer and floating-point fields
+    section: field
+    types: [field.int, field.long, field.double, field.float]
+    hunt: |-
+      **`field.int` / `field.long` / `field.double` / `field.float`** — hunt ad-hoc numeric
+      columns / parsing the subtype already types.
+  - id: field-decimal
+    capability: Exact decimals
+    section: field
+    types: [field.decimal]
+    hunt: |-
+      **`field.decimal`** (`@precision` / `@scale`) — hunt money or quantity stored as `float`/
+      `double` (lossy); the decimal subtype carries exact precision/scale.
+  - id: field-boolean
+    capability: Boolean fields
+    section: field
+    types: [field.boolean]
+    hunt: |-
+      **`field.boolean`** — hunt int-or-string flags standing in for a boolean.
+  - id: field-currency
+    capability: Currency amounts
+    section: field
+    types: [field.currency, view.currency]
+    hunt: |-
+      **`field.currency`** (`@currency`, + `view.currency` `@locale`) — hunt money as float,
+      hand `*100` / `/100` minor-unit math, or server-side `Intl.NumberFormat`; storage is
+      integer minor units, formatting is client-side.
+  - id: field-temporal
+    capability: Dates, times and timestamps
+    section: field
+    types: [field.date, field.time, field.timestamp]
+    hunt: |-
+      **`field.date` / `field.time` / `field.timestamp`** (`@autoSet`) — hunt hand-stamped
+      `createdAt` / `updatedAt` assignments and ad-hoc temporal parsing; `@autoSet` stamps them.
+  - id: field-duration
+    capability: Durations
+    section: field
+    types: [field.duration]
+    hunt: |-
+      **`field.duration`** — hunt a span of time stored as a bare count of seconds or
+      milliseconds, or as a hand-parsed string, with the unit living only in the column name.
+  - id: field-enum
+    capability: Enumerations
+    section: field
+    types: [field.enum]
+    hunt: |-
+      **`field.enum`** (`@values`) — hunt hand-written TS unions, language `enum`s, or DB
+      `CHECK ... IN (...)` lists that restate a modeled enum's members. Two more hunts on the same
+      capability: a member or event name typed as a hand string beside the generated constant
+      (`drift-signatures.md`, signature 13), and a status-like enum column written without a
+      condition on its current value (`surface-review-axes.md`, G3: every write conditional, through
+      the port's ORM with generated constants, never raw SQL).
+  - id: field-uuid
+    capability: UUIDs
+    section: field
+    types: [field.uuid]
+    hunt: |-
+      **`field.uuid`** — hunt UUIDs typed as bare strings / hand-validated.
+  - id: field-uri-inet
+    capability: URIs and IP addresses
+    section: field
+    types: [field.uri, field.inet]
+    hunt: |-
+      **`field.uri` / `field.inet`** — hunt URLs and IP addresses kept as bare strings and
+      validated by a hand regex; each subtype binds to the port's native type.
+  - id: field-object
+    capability: Owned value-object fields
+    section: field
+    types: [field.object]
+    hunt: |-
+      **`field.object`** (`@objectRef`, `@storage`) — hunt hand-flattened owned columns or
+      hand-rolled jsonb (de)serialization the `@storage` mode (`flattened`/`jsonb`/`subdocument`)
+      already drives.
+  - id: field-map
+    capability: Typed maps
+    section: field
+    types: [field.map]
+    hunt: |-
+      **`field.map`** (`@valueType`) — hunt ad-hoc open-keyed key/value bags stuffed into a jsonb
+      column by hand.
+  - id: field-common-attrs
+    capability: Common field attributes
+    section: field
+    types: [field.base]
+    hunt: |-
+      **Common field attrs** — `@column` (hand column-name mapping), `@default` (hand default
+      assignment), `@required` (hand presence checks), `@unique` (hand uniqueness),
+      `@mutability` (hand write-guards: `readOnly` for a column the DB/replication owns,
+      `writeOnce` for one set at create and never changed — hunt hand-written
+      "cannot be modified after creation" checks), `@filterable` / `@sortable`
+      (hand filter/sort allowlists),
+      `@dbColumnType` (hand native-type override), `@example` / `@instruction` (hand prompt
+      hints), `@xmlText` (hand XML-text mapping). The `@db.indexed` attr suppresses the
+      *`@filterable`-without-index* Loader warning (you assert the column is indexed by other
+      means); it is a dotted attr name but canonical JSON still authors it WITH the sigil:
+      `"@db.indexed": true`.
+  - id: field-cut-stubs
+    capability: The cut field stubs
+    section: field
+    ports: []
+    evidence: [fixtures/registry-conformance/README.md]
+    hunt: |-
+      **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
+      non-functional removed stubs. **Do NOT audit for them and never recommend them.**
+    whenMissing: Removed stubs; never recommend them.
+
+  # ── Source ────────────────────────────────────────────────────────────────
+  - id: source-rdb
+    capability: Relational sources and physical names
+    section: source
+    types: [source.rdb, source.base]
+    hunt: |-
+      **`source.rdb`** (`@table`, `@schema`) — hunt hard-coded physical table/schema names that
+      diverge from the default naming the source models, AND any physical table/column/schema
+      name spelled as a literal outside its declaration — raw SQL, a hand-written repository, a
+      migration script, a body-to-column map (drift signature 11). The `names` generator emits a
+      per-object names artifact from the declaration (its ports: the physical-names row), so a
+      literal is a second source of truth even when it agrees with the naming strategy today. A
+      typed ORM handle in its place is correct. **Check the artifact is emitted at all before
+      scoring the literals: on every port the selection IS the complete list, documentation
+      included — `generators: [...]` in `metaobjects.config.ts` (TypeScript),
+      `codegen/Generators.cs` (C#), a target's `generators` in `metaobjects.config.yaml`
+      (Python), `<generators>` in the pom (Java, Kotlin) — so an existing project emits none and
+      the un-wired generator is the finding FIRST** (no port ships a default suite; ADR-0034
+      Amendments 2 and 9). **This entry is the physical-name INSTANCE of signature 11.** The rule
+      that generates the rest — and the reason an enum member compared as a bare string is NOT
+      one — is the Cross-cutting entry below. `source.base` is the abstract source base (no audit
+      target of its own).
+  - id: source-views
+    capability: Declared views and read-views
+    section: source
+    types: [source.rdb]
+    hunt: |-
+      **`@kind` = `view` / `materializedView`** — hunt hand-written SQL views where an authored
+      read-only source belongs. Apply the **view-necessity test** (`drift-signatures.md`, signature 8): a
+      hand-written `CREATE VIEW` (or read-only SQL mirroring a read model) is a CODEGEN CANDIDATE when
+      its shape is expressible via `origin.passthrough` / `origin.aggregate` /
+      `origin.computed` / `origin.first` + `extends`. Route by shape: an entity's OWN columns plus an
+      extra (`SELECT o.*, …`) → an **entity read-view** (#214: a `@role: replica` view beside the
+      writable `table`); a subset / renamed / row-filtered exposure → an `object.projection` (row-scope
+      with an object-level `@filter`, #207) — so `meta migrate` emits the view DDL. A genuinely
+      irreducible body (recursive CTE, window function, set op) belongs in the `source.rdb` `@sql`
+      escape (#208), not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
+      so this is audit-only.
+  - id: callable-sources
+    capability: Stored procedures and table functions
+    section: source
+    types: [source.rdb]
+    generators: [callable, stored-proc]
+    hunt: |-
+      **`@kind` = `storedProc` / `tableFunction`** (`@parameterRef`) — hunt hand-called procs /
+      table functions that a modeled callable source with `@parameterRef` already describes.
+    whenMissing: >-
+      A hand-written call wrapper in a port with no callable generator is expected; the
+      declaration still drives the names artifact and `verify`.
+  - id: source-sql-escape
+    capability: Registered SQL bodies and unmanaged objects
+    section: source
+    types: [source.rdb]
+    hunt: |-
+      **`@sql`** (read-only `@kind` only; mutually exclusive with `@unmanaged`) — a hand-written SQL
+      body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses (#208,
+      ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
+      CTE, window function, set op): carry the body here rather than in a hand-edited migration where it
+      goes accidentally unmanaged. Forbids `origin.*` children (two sources of truth); adopt a
+      pre-existing view with `meta migrate --allow adopt-view`. Hunt a hand-written irreducible
+      `CREATE VIEW` in a migration / `.sql` that should be carried in `@sql`.
+      **`@unmanaged`** (any `@kind` incl. `table`; mutually exclusive with `@sql`) marks a DB object
+      whose DDL is owned entirely elsewhere (Flyway / a hand-migration). `meta migrate` never creates,
+      drops, or drift-checks it; `verify --db` reports it as external (declared). Hunt an
+      externally-owned table/view the metadata silently omits instead of declaring `@unmanaged: true`.
+  - id: source-write-through
+    capability: Multi-source write-through
+    section: source
+    types: [source.rdb]
+    hunt: |-
+      **`@role` = `primary`** (multi-source write-through) — hunt manual CQRS / write-through
+      wiring; exactly one `primary` source per object models it.
+  - id: source-document-search
+    capability: Document-store and search-index sources
+    section: source
+    types: [source.document, source.search]
+    ports: []
+    evidence: [spec/metamodel/systems.json]
+    hunt: |-
+      **`source.document` / `source.search`** — the object's records live in a document store or
+      a search index the system declares. Score a hand-written store adapter only against the
+      object's fields; the adapter itself is the project's to write (a generator the project owns,
+      `metaobjects-codegen`, `typescript-document-store.md`).
+    whenMissing: >-
+      No generator writes from these sources yet; a hand-written adapter is expected.
+
+  # ── Relationship ──────────────────────────────────────────────────────────
+  - id: relationship-fk
+    capability: One-to-many and many-to-one relationships
+    section: relationship
+    types: [relationship.association, relationship.base]
+    hunt: |-
+      **1:N / N:1** (`@cardinality`, `@objectRef`) — hunt hand-written FK joins and type-unsafe
+      finders the cardinality + target reference already model.
+  - id: relationship-m2m
+    capability: Many-to-many relationships
+    section: relationship
+    types: [relationship.association]
+    hunt: |-
+      **M:N** (`@through`) — hunt hand junction-table queries where `@through` + the junction's
+      two `identity.reference` children generate the traversal.
+  - id: relationship-self
+    capability: Self-relationships
+    section: relationship
+    types: [relationship.association]
+    hunt: |-
+      **Self-join** (`@symmetric`, `@sourceRefField`) — hunt hand-coded self-join / graph queries
+      that an undirected (`@symmetric`) or directed (`@sourceRefField`) self-relationship models.
+  - id: relationship-actions
+    capability: Referential actions
+    section: relationship
+    types: [relationship.association]
+    hunt: |-
+      **Referential actions** (`@onDelete`, `@onUpdate`) — hunt app-code cascade/null-out logic
+      the relationship's referential actions express.
+  - id: relationship-kinds
+    capability: Association, aggregation and composition
+    section: relationship
+    types: [relationship.association, relationship.aggregation, relationship.composition]
+    hunt: |-
+      **`relationship.association` / `relationship.aggregation` / `relationship.composition`** —
+      hunt ownership/lifecycle semantics (delete-with-parent, shared vs owned) coded by hand
+      instead of by the relationship subtype. `relationship.base` is the abstract base.
+
+  # ── Identity and index ────────────────────────────────────────────────────
+  - id: identity-primary
+    capability: Primary keys
+    section: identity
+    types: [identity.primary]
+    hunt: |-
+      **`identity.primary`** (`@generation`) — hunt hand-assigned primary keys / ID generation
+      the primary identity's `@generation` strategy models.
+  - id: identity-secondary
+    capability: Unique alternate keys
+    section: identity
+    types: [identity.secondary]
+    hunt: |-
+      **`identity.secondary`** (keys off `@fields` XOR `@expr` — exactly one, never both; physical
+      escapes `@using`/`@where`/`@orders`) — a UNIQUE alternate key (uniqueness is the type — the
+      legacy `@unique` attr was removed from it, and the same XOR rule as `index.lookup` applies here
+      because ADR-0040 puts uniqueness in the TYPE: a secondary identity IS a unique index);
+      hunt hand-rolled unique constraints or raw-SQL partial/functional unique indexes it models.
+  - id: identity-reference
+    capability: Foreign-key references
+    section: identity
+    types: [identity.reference]
+    hunt: |-
+      **`identity.reference`** (`@references`, `@enforce`) — hunt hand-written FK constraints /
+      reference enforcement the reference identity already declares.
+  - id: index-lookup
+    capability: Lookup indexes
+    section: index
+    types: [index.lookup]
+    hunt: |-
+      **`index.lookup`** (keys off `@fields` XOR `@expr` — exactly one, never both; physical escapes `@using`/`@where`/`@orders`) —
+      a NON-unique retrieval index (uniqueness is what distinguishes it from `identity.secondary`);
+      hunt hand-created lookup / recency indexes (`CREATE INDEX …`) it models.
+  - id: expression-indexes
+    notAGap: true
+    capability: Expression indexes beside the ORM model
+    types: [index.lookup, identity.secondary]
+    generators: [expression-indexes]
+    whenMissing: >-
+      Only C# writes `@expr` indexes to a companion SQL file; elsewhere they reach the database
+      through `meta migrate` or the project's own migration tool.
+
+  # ── Origin ────────────────────────────────────────────────────────────────
+  - id: origin-aggregate
+    capability: Aggregate derived fields
+    section: origin
+    types: [origin.aggregate]
+    hunt: |-
+      **`origin.aggregate`** (`@agg`, `@of`, `@via`, `@filter`) — `@agg`: `count`/`sum`/`avg`/`min`/`max`
+      (numeric reduces over `@of`), `any`/`all` (predicate quantifiers over `@filter`; `@of` forbidden),
+      `collect` (array rollup of `@of` into an `isArray` field; `@distinct`/`@orderBy` collect-only).
+      Any aggregate may be row-scoped with `@filter`. Hunt hand `COUNT`/`SUM`/`AVG`/`EXISTS`/`array_agg`
+      subqueries or in-app rollups a derived aggregate field models.
+  - id: origin-passthrough
+    capability: Passthrough derived fields
+    section: origin
+    types: [origin.passthrough]
+    hunt: |-
+      **`origin.passthrough`** (`@from`, `@via`, `@convert`) — hunt denormalized-by-hand copied fields
+      that a passthrough origin pulls across a relationship.
+  - id: origin-computed
+    capability: Computed derived fields
+    section: origin
+    types: [origin.computed, attr.expression]
+    hunt: |-
+      **`origin.computed`** (`@expr` — a closed `attr.expression` grammar) — hunt a hand-computed derived
+      scalar (a formula over other fields) a computed origin models.
+  - id: origin-first
+    capability: First-row derived fields
+    section: origin
+    types: [origin.first]
+    hunt: |-
+      **`origin.first`** (`@of`, `@via`, `@orderBy`, `@filter`; `@orderBy` REQUIRED) — hunt a hand
+      argmax-style "one related row's column" projection — a `DISTINCT ON … ORDER BY` or correlated
+      `ORDER BY … LIMIT 1` — a first origin models (nullable). `origin.base` is the abstract base.
+  - id: origin-function
+    capability: Function-call derived fields
+    section: origin
+    types: [origin.function]
+    hunt: |-
+      **`origin.function`** — hunt a derived column computed by a hand-called SQL function that a
+      function origin declares.
+    whenMissing: >-
+      The subtype is registered only in the ports that implement it; a model using it does not
+      load elsewhere, so a hand-written column there is expected.
+
+  # ── Validator ─────────────────────────────────────────────────────────────
+  - id: validator-field
+    capability: Field validators
+    section: validator
+    types: [validator.required, validator.length, validator.numeric, validator.array, validator.regex, validator.base]
+    hunt: |-
+      **`validator.required` / `validator.length` / `validator.numeric` / `validator.array` /
+      `validator.regex`** — hunt hand field-level validation (presence, length, numeric range,
+      array bounds, `@pattern` regex) the validator subtypes model. `validator.base` is the
+      abstract base.
+  - id: validator-cross-field
+    capability: Cross-field validators
+    section: validator
+    types: [validator.comparison, validator.atLeastOne, validator.exactlyOne, validator.requiredWhen, validator.presentIff]
+    hunt: |-
+      **Cross-field validators** — `validator.comparison` (`@left`/`@op`/`@right`, e.g.
+      "end ≥ start"), `validator.atLeastOne` (one-of-N present), `validator.exactlyOne` (exactly one of N
+      present), `validator.requiredWhen`
+      (conditional-required), `validator.presentIff` (mutual presence). Hunt these as hand-coded
+      multi-field rules — they ARE modelable (see "Ratifying constraints before they enter the
+      model" in `SKILL.md` to decide what belongs in shared metadata vs port-local).
+  - id: orm-startup-validator
+    notAGap: true
+    capability: A startup check of the generated ORM tables against the model (not field validation)
+    generators: [validator]
+
+  # ── View / Layout ─────────────────────────────────────────────────────────
+  - id: view-currency
+    capability: Currency display
+    section: view
+    types: [view.currency, view.base]
+    hunt: |-
+      **`view.currency`** (`@locale`) — hunt hand-passed currency locale / `Intl.NumberFormat`
+      options the currency view models. `view.base` is the abstract base.
+  - id: view-widgets
+    capability: Web form widgets
+    section: view
+    types: [view.text, view.textarea, view.date, view.month, view.hotlink, view.image, view.dropdown, view.radio, view.checkbox, view.number, view.password, view.hidden, view.web]
+    aliases: [view widgets]
+    hunt: |-
+      **`view.*` widgets** (`view.text`, `view.textarea`, `view.date`, `view.month`,
+      `view.hotlink`, `view.image`, `view.dropdown`, `view.radio`, `view.checkbox`, `view.number`,
+      `view.password`, `view.hidden`, `view.web`) — hunt hand-picked input components the widget
+      subtype names. Every port LOADS them, so shared metadata that carries them is valid in a
+      backend port. The one exception to "consumed only by the web client" is `view.password`:
+      every port's generated routes read it as a credential, so it is never returned and never
+      written (see "Credentials and excluded fields" in `docs/features/api-contract.md`).
+    whenMissing: >-
+      Audit the other widgets only where the web client consumes them.
+  - id: layout-data-grid
+    capability: Data grids from a layout
+    section: view
+    types: [layout.dataGrid, layout.base]
+    generators: [grid, grid-hook]
+    hunt: |-
+      **`layout.dataGrid`** (`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@pageSize`) —
+      hunt hand-written grid column definitions + data hooks a data-grid layout generates.
+      `layout.base` is the abstract base.
+    whenMissing: >-
+      The declaration is valid metadata everywhere; nothing generates a server-rendered grid from
+      it, so a hand-built grid outside the web client is expected.
+
+  # ── Template / prompt pillar ──────────────────────────────────────────────
+  - id: template-prompt
+    capability: Prompt render, payload and the reply parser
+    section: template
+    types: [template.prompt]
+    generators: [render-helper, output-parser, output-prompt]
+    aliases: [reply parser, output parser]
+    hunt: |-
+      **`template.prompt`** (`@payloadRef`, `@textRef`, `@responseRef`, `@responseFormat`,
+      `@promptStyle`, `@requiredSlots`, `@requiredTags`, `@maxTokens`, `@maxChars`, `@format`,
+      `@model`) — hunt prompt strings assembled inline in services, payloads built ad-hoc,
+      token/char budgets enforced by hand, and **hand-written parse-on-receipt**: a prompt
+      declaring `@responseRef` owns the inbound half, so the strict parser, the tolerant
+      `extract` mapper and the FR-010 output-format fragment are all generated from it. A parse
+      call inside a GENERATED parser file (Jackson `readValue`, kotlinx `decodeFromString`) is that
+      generator's output, not a finding; a hand-rolled parser in a non-generated file is.
+      (`@promptStyle` — the FR-010 output-format presentation, `guide` / `inline` /
+      `exampleOnly` — is on `template.prompt` ONLY; authoring it on `template.output` fails load
+      with `ERR_UNKNOWN_ATTR`.)
+  - id: template-extract
+    notAGap: true
+    capability: The typed extract helper for a raw model reply
+    types: [template.prompt]
+    generators: [extractor]
+  - id: template-output
+    capability: Document and email rendering
+    section: template
+    types: [template.output]
+    generators: [render-helper]
+    hunt: |-
+      **`template.output`** (`@kind` = `document` | `email`; `@textRef`, `@subjectRef`,
+      `@htmlBodyRef`, `@textBodyRef`, `@payloadRef`, `@format`, `@maxChars`, `@requiredTags`) —
+      **outbound only.** Hunt hand-built document/email rendering the output template + generated
+      render helper cover. It parses nothing: a parser here would be reading back text the system
+      just rendered and sent.
+  - id: template-toolcall
+    capability: Tool-call schemas
+    section: template
+    types: [template.toolcall, template.base]
+    hunt: |-
+      **`template.toolcall`** (`@toolName`, `@payloadRef`, `@maxTokens`) — hunt hand-declared LLM
+      tool schemas a modeled tool call describes. `template.base` is the abstract base.
+  - id: template-primitive
+    notAGap: true
+    capability: The generic Mustache walk-and-render generator
+    generators: [template]
+  - id: prompt-render-module
+    notAGap: true
+    capability: One aggregated prompt render module
+    types: [template.prompt]
+    generators: [prompt-render]
+    whenMissing: >-
+      The other ports emit each prompt's render helper from `render-helper` instead.
+  - id: jinja-bodies
+    capability: Jinja template bodies
+    types: [template.prompt, template.output]
+    ports: [typescript, python]
+    evidence: [fixtures/jinja-render-conformance]
+    aliases: [Jinja]
+    whenMissing: >-
+      The other ports render Mustache and refuse a Jinja-only body with
+      `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
+  - id: trace-helper
+    capability: Typed LLM call trace helpers
+    generators: [trace-helper]
+
+  # ── Attr ──────────────────────────────────────────────────────────────────
+  - id: attr-properties
+    capability: The properties bag
+    section: attr
+    types: [attr.properties]
+    hunt: |-
+      **`attr.properties`** — the sanctioned author key/value escape hatch; hunt ad-hoc metadata
+      stuffed into code comments / side-maps that could instead ride the properties bag.
+  - id: attr-filter
+    capability: Preset filters
+    section: attr
+    types: [attr.filter]
+    hunt: |-
+      **`attr.filter`** — hunt hand-maintained preset filter definitions a modeled filter attr
+      holds.
+  - id: attr-class
+    capability: Type-binding facets and value-type primitives
+    section: attr
+    types: [attr.class, attr.base, attr.string, attr.int, attr.long, attr.double, attr.boolean, attr.intMap]
+    hunt: |-
+      **`attr.class`** — binding facet; hunt hand-wired type-binding facets. (`attr.base`,
+      `attr.string`, `attr.int`, `attr.long`, `attr.double`, `attr.boolean`, `attr.intMap` are the
+      value-type primitives behind typed attrs — not direct audit targets.)
+  - id: custom-provider
+    capability: Project-registered vocabulary
+    section: attr
+    types: [attr.properties, template.toolcall]
+    hunt: |-
+      **Custom-provider extension point** (`attr.properties` is the one-off escape hatch;
+      `template.toolcall` is the historical register→extend precedent) — hunt a *recurring,
+      closed* variant set hand-coded as parallel modules (channels / providers / export targets)
+      that a project-registered subtype with a closed variant discriminator + a small owned
+      generator would own. Apply the ADR-0037 ordered test before proposing; advisory (VOCAB
+      CANDIDATE); see `vocabulary-hygiene.md` "New-vocabulary OPPORTUNITY".
+
+  # ── Business rules ────────────────────────────────────────────────────────
+  - id: business-rules-services
+    capability: Business rules enforced in a generated service layer
+    section: rules
+    types: [transition.action, transition.base, operation.command, operation.query, operation.base, api.operational, api.base, binding.rest, binding.base]
+    generators: [service, service-routes, service-routes-hono]
+    aliases: [business rules, service layer, declared command, lifecycle]
+    hunt: |-
+      **Lifecycles and named operations** (`transition.action` under a `field.enum`,
+      `operation.command` / `operation.query` under an `api.operational`, `binding.rest`) — hunt
+      hand-written status checks before a write (`if (order.status !== "paid")`), a status column
+      updated without a condition on its current value, a permission check typed into a route
+      handler, and a hand-written command or query endpoint whose input, output, permission and
+      business errors the model could declare. The generated service checks the permission and the
+      state, runs the hand-written body, and makes the guarded update; a declared command or query
+      is a shell whose body you write. On Cloudflare D1 (`interactiveTransactions: false`) a
+      declared command is refused (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails.
+    whenMissing: >-
+      The vocabulary still loads and `verify` still checks it; a hand-written service is expected
+      in a port with no service generator, and is not an adopter defect. Do NOT audit for the
+      generated shape there.
+  - id: rules-contract-types
+    capability: Business-rule names and persistence-free contract types
+    section: rules
+    types: [transition.action, operation.command, operation.query]
+    generators: [rules-names, contract-types]
+    hunt: |-
+      **Rule names and contract types** — hunt state, transition, permission and error-code names
+      typed as string literals beside the generated constants, and hand-written input/output types
+      for a declared operation.
+  - id: eventing-batch
+    capability: Eventing and batch APIs
+    section: rules
+    types: [api.eventing, api.batch, operation.event, operation.export, operation.import, binding.messaging, binding.file]
+    ports: []
+    evidence: [fixtures/codegen-noop/rules/with-delivery]
+    hunt: |-
+      **`api.eventing` / `api.batch`** (`operation.event`, `operation.export`, `operation.import`,
+      `binding.messaging`, `binding.file`) — hunt a topic name, payload type, file path or schedule
+      written in code and in a runbook that the model could declare once. Score only the second
+      spelling: the publishing and file-handling code stays hand-written.
+    whenMissing: >-
+      They load and verify; nothing is generated from them yet.
+
+  # ── Reporting ─────────────────────────────────────────────────────────────
+  - id: reports
+    capability: Declared reports served as read-only list routes
+    section: reporting
+    types: [object.report, dimension.attribute, dimension.time, measure.aggregate, measure.ratio, measure.derived, segment.filter]
+    generators: [entity, routes]
+    hunt: |-
+      **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
+      `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
+      or view with its own endpoint, a totals table assembled in application code, and a filter
+      restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
+      lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
+      10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
+  - id: report-export
+    capability: CSV, JSON and XML report export
+    section: reporting
+    types: [object.report]
+    generators: [report-export]
+    hunt: |-
+      **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
+      `?format=csv|json|xml` on the generated route replaces.
+  - id: cube-model
+    capability: Cube data model export
+    section: reporting
+    types: [object.report, dimension.attribute, measure.aggregate]
+    generators: [cube-model]
+    hunt: |-
+      **Cube export** — hunt hand-maintained Cube (or other semantic-layer) cube files that restate
+      the declared dimensions and measures.
+    whenMissing: >-
+      A project on another port can still run the Node `meta` CLI's generator over the same model.
+
+  # ── Requirement ───────────────────────────────────────────────────────────
+  - id: requirement-functional
+    capability: Functional requirements
+    section: requirement
+    types: [requirement.functional]
+    hunt: |-
+      `requirement.functional` — `@statement`, `@status`, `@level`, `@counterexample` — hunt a
+      `CAPABILITIES.md`, a features table in a README, a `docs/status/` tree, or a spreadsheet
+      that lists what the system does and how done each item is. Prose goes stale silently; a
+      declared requirement is a node the loader resolves and `meta verify` reports on.
+  - id: requirement-architectural
+    capability: Architectural requirements
+    section: requirement
+    types: [requirement.architectural]
+    hunt: |-
+      `requirement.architectural` — `@statement`, `@status`, `@counterexample`, optional `@level` —
+      hunt a conventions doc, a lint rule with no enforcement, or an ADR whose ruling is
+      restated in review comments ("we always do X"). `@level` is optional here on purpose:
+      absent keeps the flat object-independent form, present opts into a taxonomy.
+  - id: requirement-links
+    capability: Implementation links and dispositions
+    section: requirement
+    types: [requirement.functional, requirement.architectural]
+    hunt: |-
+      `@implementedBy` — hunt the mapping from "capability" to "the code that provides it"
+      living only in someone's head, a wiki table, or a comment. This is the load-bearing
+      attribute: it is a REFERENCE the loader resolves, so a rename or deletion that
+      invalidates the claim is caught, where prose would not be. **L4 binds an object; L5 binds
+      one MEMBER of it, as a dotted `pkg::Owner.member` path** — reach for L5 for a rule about ONE
+      column, the kind currently recorded only as a comment above a field. `@disposition`
+      (`accepted` / `deferred`) + `@trackedBy` — hunt a known-and-tolerated gap recorded as a TODO,
+      or a ticket number in a comment. **ABSENT disposition means UNDECIDED**, which is the point: a
+      gap nobody has ruled on reads differently from one deliberately accepted.
+  - id: requirement-doc-slots
+    capability: Requirement titles and summaries
+    section: requirement
+    types: [requirement.functional]
+    generators: [requirements]
+    hunt: |-
+      **The doc slots behave differently on this node type** — do not audit them by the generic
+      rule below. `title` is CHARTERED here (a requirement's `name` is an identifier, so the label
+      lives in `title`) and is **rendered** by the `requirements` generator, heading each entry
+      after its dotted path; `summary` is INERT (nothing reads it, and `@statement` is already the
+      required one-liner) and `meta verify` warns on one. So an absent `summary` is correct, a
+      populated one is the finding, and a populated `title` is correct.
+  - id: requirement-gate
+    capability: The requirement gate in `verify`
+    types: [requirement.functional, requirement.architectural]
+    ports: [typescript, csharp, java, kotlin, python]
+    evidence: [fixtures/requirement-check-conformance]
+    aliases: [requirement gate]
+    whenMissing: >-
+      Rust's `verify` gives only the empty-ledger advisory; its gate is planned (RS-V2). A Rust
+      project's ledger is still checked when a TypeScript `meta verify` reads the same model.
+  - id: requirement-tests
+    capability: One generated test per requirement claim
+    types: [requirement.functional]
+    generators: [requirement-tests]
+    whenMissing: >-
+      A port without the generator has its claims' witnesses written by hand.
+  - id: requirement-authoring-lint
+    capability: The requirement authoring lint
+    types: [requirement.functional, requirement.architectural]
+    ports: [typescript]
+    evidence: [server/typescript/packages/cli/src/lib/requirement-ledger.ts]
+    aliases: [authoring lint]
+    whenMissing: >-
+      Its findings are advisories that never fail a build; another port simply does not print them.
+
+  # ── Systems and estate ────────────────────────────────────────────────────
+  - id: systems-estate
+    capability: Systems, apps, resources, roles and grants
+    section: systems
+    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.base, organization.company, organization.unit, organization.base]
+    ports: []
+    evidence: [fixtures/systems-conformance]
+    hunt: |-
+      **The estate** (`system.software` with its `app.*`, `resource.*` and `role.*` children,
+      `grant.*` under a role, `organization.*`, `build.image`) — hunt an architecture diagram, a
+      service inventory or a permissions spreadsheet that says which app reads which database or
+      calls which API, kept apart from the code. Score the second copy of the description; the
+      infrastructure code itself stays the project's.
+    whenMissing: >-
+      The vocabulary loads and verifies; the core generates no code from it.
+
+  # ── Documentation ─────────────────────────────────────────────────────────
+  - id: doc-attrs
+    capability: Documentation attributes
+    section: docs
+    types: [metadata.root]
+    generators: [api-docs, agent-docs, docs-site]
+    hunt: |-
+      `@description`, `@title`, `@summary`, `@notes`, `@deprecated`, `@replacedBy`, `@seeAlso`,
+      `@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;
+      these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and
+      `@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the
+      internal-only rationale slot — never emitted to user-facing doc-gen.)
+  - id: docs-generators
+    capability: Documentation pages as generators
+    generators: [requirements, agent-docs, metamodel-docs, docs-site]
+  - id: sdk-api-docs
+    capability: Generated-code API reference
+    generators: [api-docs]
+  - id: java-metamodel-docs
+    notAGap: true
+    capability: PlantUML, HTML, AI and JSON Schema references of the metamodel
+    generators: [plantuml, html-docs, ai-docs, json-schema]
+    whenMissing: >-
+      The neutral `metamodel-docs` generator writes the metamodel reference in every port.
+
+  # ── Client tier ───────────────────────────────────────────────────────────
+  - id: web-forms-grids-hooks
+    capability: Web forms, grids and data hooks
+    section: client
+    types: [view.base]
+    generators: [form, hooks, grid, grid-hook]
+    aliases: [UI codegen]
+    hunt: |-
+      **Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and
+      table column definitions over a modeled entity, whatever the backend: the client tiers are
+      generated from the same model and call any port's generated routes.
+    whenMissing: >-
+      The web client generators run from the Node `meta` CLI for a project on any backend.
+  - id: record-admin
+    capability: Record-admin screens through a UI component map
+    section: client
+    generators: [record-admin]
+    hunt: |-
+      **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
+      the generated form and grid compose through the app's UI component map.
+  - id: rust-http-client
+    notAGap: true
+    capability: A typed Rust HTTP client and command-line tool
+    generators: [client, commands]
+
+  # ── Cross-cutting ─────────────────────────────────────────────────────────
+  - id: entity-barrel
+    notAGap: true
+    capability: One module re-exporting every generated entity
+    generators: [barrel]
+  - id: physical-names
+    capability: Physical-name constants
+    generators: [names]
+    whenMissing: >-
+      Without the generator a physical-name literal has no constant to point at; score it, but
+      route the fix to the port's typed ORM handle.
+  - id: json-bag
+    capability: Typed JSON columns instead of open bags
+    section: crosscutting
+    types: [field.string, field.map, field.object]
+    hunt: |-
+      **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
+      + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
+      gated by `fixtures/api-contract-conformance/jsonb/`) — never a finding on sight. It is a
+      finding only when the code knows the shape. **Check the WRITER first** — the function writing
+      the column declares the type (`related_memory_ids: list[str]`, `vector_scores: list[float]`, a
+      serialized DTO); a reader-only hunt under-counts badly, because raw-SQL JSON paths are the
+      rarest way to consume jsonb. Reader tells second: fixed-key `->>'key'` reads, casts, typed
+      parsing (`model_validate` / `readValue` / `decodeFromString`), a hand validator. **Commonest
+      sub-case, and mechanical: a writer typed `list[str]` / `string[]` / `List<X>` means the base
+      subtype + `isArray: true`, never an object and never an open bag** — a plural name plus a typed
+      collection is the whole test. A `*Json` suffix is a second free tell. Remedy ladder by the writer's
+      type: `list[X]` → base subtype + `isArray`; `dict[str, X]` with a known X → **`field.map` +
+      `@objectRef`** (emits `.$type<Record<string, X>>()` / `z.record`); a serialized DTO → `object.value`
+      + `field.object @objectRef @storage: jsonb`; only `dict[str, Any]` with no key-pinning readers stays
+      open. Every typed rung yields a TYPED HANDLE — Drizzle `.$type<VO>()` + Zod, a Pydantic model, a
+      typed Exposed jsonb codec — never a JSON string the consumer casts. Remedy: an `object.value` +
+      `field.object` `@objectRef` `@storage: jsonb` — the column stays jsonb. Not a finding for a
+      pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
+  - id: second-spelling
+    capability: Generated constants for every metadata-derived value
+    section: crosscutting
+    generators: [names]
+    hunt: |-
+      **A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**
+      A literal in non-generated code or config that must EQUAL a value the metadata declares or a
+      generator derives is a second spelling. The constants to reference: `<Entity>Names` (physical
+      table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
+      `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
+      `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
+      of magic strings — the other four ports answer that surface with a generated typed handle
+      (Pydantic attribute, EF property, Exposed `Column`), already the gold standard. **Hunt VALUE-first**
+      — grep the non-generated tree, config included, for the values those artifacts carry, and trace each
+      hit to its consumer — and **score only a site regeneration would not break.** Resolved references
+      (typed handles, property access, typed filter keys, enum members narrowed by the generated union —
+      332 literals, 0 findings on one estate) and values the metadata does not own (a page route or link —
+      11 apparent hits, 0 real; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
+      constant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and
+      the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
+      cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
+      deferral rule: `drift-signatures.md` signature 11.
+  - id: extends-inheritance
+    capability: Inheritance through extends
+    section: crosscutting
+    types: [object.base]
+    hunt: |-
+      **`extends`** (any depth, cross-package `::`) — hunt copy-pasted base-entity field blocks
+      that should be an abstract base inherited via `extends` (the inheritance mechanism;
+      `origin.*` never inherits).
+  - id: single-source-config
+    capability: One home for project configuration
+    section: crosscutting
+    types: [metadata.root]
+    hunt: |-
+      **Single-source config** — `apiPrefix` (where the generated routes mount; the web client
+      takes its prefix from `baseUrl` on the fetcher provider, so check the two agree), the
+      `naming` block of `.metaobjects/config.json` (column and table rules, read by every port)
+      and per-target output dirs: hunt these values hard-coded in multiple places instead of
+      resolved from config.
+  - id: rest-routes
+    capability: Generated REST routes with the filter, sort and paging grammar
+    section: crosscutting
+    types: [object.entity, object.projection]
+    generators: [routes, routes-hono, service-routes, service-routes-hono, filter-allowlist, spring-config]
+    aliases: [filter grammar]
+    hunt: |-
+      **Filter + sort + pagination REST layer** — hunt hand-written query parsing, `LIMIT`/
+      `OFFSET` pagination, total-count queries, and filter/sort handling the generated CRUD layer
+      (9 filter operators `eq/ne/gt/gte/lt/lte/in/like/isNull` + sort + `?limit=N&offset=N` + count)
+      already provides: the `?filter[field][op]` grammar, the generated allowlist and the
+      `invalid-field` / `invalid-op` / `in`-over-cap 400s (api-contract corpus, both lanes).
+      **Flag hand-rolled filter parsing** in a port that generates routes.
+    whenMissing: >-
+      A port with no routes generator serves no REST surface of its own; hand-written routes
+      there are expected.
+  - id: list-surface
+    capability: The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)
+    section: crosscutting
+    ports: [typescript, csharp, rust]
+    evidence: [fixtures/api-contract-conformance/list-query]
+    aliases: ["?search=", "filter[or]"]
+    hunt: |-
+      **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
+      `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
+      hand-written search and OR-filter handling beside a generated list route.
+    whenMissing: >-
+      Not generated in that port yet; hand-written search or OR-filter handling beside its
+      generated list route is expected there. Do NOT flag its absence.
+  - id: orm-wiring
+    capability: ORM tables and data-access wiring
+    generators: [queries, db-context, repository, exposed-table, relations]
+    whenMissing: >-
+      Python generates no ORM layer: the `routes` generator emits an `APIRouter` and a repository
+      `Protocol`, and the consumer writes the repository implementation and mounts the router.
+      Those are intentional seams, not defects.
+  - id: prisma-schema
+    notAGap: true
+    capability: A Prisma schema from the model
+    generators: [prisma-schema]
+  - id: kotlin-spring-startup
+    notAGap: true
+    capability: Spring wiring for the generated surface
+    generators: [spring-config]
+  - id: shared-model
+    capability: Publishing a model for other repositories
+    generators: [shared-model]
+  - id: contract-emitters
+    capability: OpenAPI 3.1 and JSON Schema contract documents
+    generators: [openapi, contract-schema]
+    aliases: [OpenAPI]
+    whenMissing: >-
+      A project on any port runs them through the Node `meta` CLI.
+  - id: object-manager
+    capability: A metadata-driven runtime data-access tier (ObjectManager)
+    ports: [typescript, java, kotlin, python]
+    evidence: [server/typescript/packages/runtime-ts, server/java/omdb, server/python/src/metaobjects/runtime]
+    aliases: [ObjectManager]
+    whenMissing: >-
+      C#'s runtime is EF Core over the generated `AppDbContext`; hand services over it are
+      expected. Rust reads and writes through its generated store crates.
+  - id: three-way-merge
+    capability: Hand-edit-preserving regeneration by three-way merge
+    ports: [typescript]
+    evidence: [server/typescript/packages/codegen-ts/src/overwrite-policy.ts]
+    aliases: [three-way merge]
+    whenMissing: >-
+      Every port decides whether `gen` may overwrite a file by the committed hash manifest; only
+      TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned
+      generator.
+  - id: schema-migrate
+    capability: Schema migrations and live-database drift (`meta migrate`, `verify --db`)
+    ports: [typescript]
+    evidence: [server/typescript/packages/cli/src/commands/migrate.ts]
+    aliases: [meta migrate]
+    whenMissing: >-
+      The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1);
+      no other port has a migrate command, and the project's own migration tool is equally
+      first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.
+  - id: mysql-codegen
+    capability: MySQL as a codegen dialect
+    ports: [typescript]
+    evidence: [agent-context/skills/metaobjects-codegen/references/typescript-mysql.md]
+    aliases: [MySQL]
+    whenMissing: >-
+      `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
+  - id: mysql-runtime
+    capability: MySQL in the runtime data-access tier
+    ports: [typescript, java, python]
+    evidence: [server/java/omdb/src/main/java/com/metaobjects/manager/db/driver/MySQLDriver.java, server/python/src/metaobjects/runtime/drivers.py]
+  - id: d1
+    capability: Cloudflare D1 as a migration target
+    ports: [typescript]
+    evidence: [server/typescript/packages/cli/src/commands/migrate.ts]
+    aliases: [D1]
+    whenMissing: >-
+      Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"`
+      targets it. Do NOT recommend porting D1 support to other languages.
+
+# Generators no capability row claims, each with the reason.
+unlisted: {}
+
+# Registered subtypes no capability row names, each with the reason.
+noCapability:
+  origin.base: "The abstract root the concrete origins extend; an author never declares it."

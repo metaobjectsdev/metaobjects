@@ -33,7 +33,7 @@ export interface IntrospectD1Options {
 export async function introspectD1(opts: IntrospectD1Options): Promise<SchemaSnapshot> {
   const exec: Exec = async (sql: string) => {
     const stdout = await opts.runner(sql);
-    return parseEnvelope(stdout);
+    return parseD1Rows(stdout);
   };
 
   // sqlite_version() is blocked by workerd's local D1 sandbox, so we fall back
@@ -107,7 +107,8 @@ export async function introspectD1(opts: IntrospectD1Options): Promise<SchemaSna
   return { tables, views, meta };
 }
 
-function parseEnvelope(stdout: string): Record<string, unknown>[] {
+/** The result rows of one `wrangler d1 execute --json` envelope; throws on a failed or unreadable one. */
+export function parseD1Rows(stdout: string): Record<string, unknown>[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);

@@ -116,6 +116,14 @@ MetaObjects, in the way the [`library/`](library/) entries do (see
 - **An attribute promoted from a pack into core keeps its name and meaning.** Promotion moves
   which provider registers the attribute. It does not rename it or change what it does, so a
   model that used the attribute under the pack loads and behaves the same once core owns it.
+- **Recorded exception: the systems vocabulary in 1.4.0.**
+  [ADR-0070](spec/decisions/ADR-0070-systems-estates-and-apis.md) (call 12) moves the `systems`
+  pack's vocabulary into core and renames part of it (`resource.database` to `resource.rdb`,
+  `system.internal` and `.external` to `system.software`, and the rest listed there), without a
+  second independent consumer. The two rules above are waived for that vocabulary only: the
+  pack was never published, so no adopter's model loads under the old names, and an entity file
+  names its resource, so the resource must load in every port. Any other promotion follows the
+  two rules above.
 
 A pack in this repository is one of two kinds
 ([ADR-0069](spec/decisions/ADR-0069-independent-packs.md)). A **bundled pack** (`db`, `rules`,

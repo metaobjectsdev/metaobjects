@@ -65,7 +65,7 @@ adopt, where, and whether any of it is worth the tooling**. Adoption is a spectr
 | **NOT WORTH IT** | nothing | everything |
 | **CONTRACT SPINE** | the shapes that cross a boundary between apps, services or languages (shared entity shapes, API payloads, event and message bodies, prompt payloads), declared once; each side generates only the types, DTOs and validators it compiles against; `verify --codegen` fails the build of any side whose copy is stale | the ORM, the migrations, the routes, all hand-written code |
 | **PARTIAL** | one layer or one subsystem: e.g. the schema drift gate on a set of Postgres tables, the prompt layer, or the whole stack of one new service | everything outside that layer or subsystem |
-| **FULL** | the model: DDL via `meta migrate`, generated entities/ORM wiring, routes, validators, UI tier where the port has one | business logic, auth, irreducible SQL |
+| **FULL** | the model: DDL via `meta migrate`, generated entities/ORM wiring, routes, validators, UI tier where the port has one | the bodies of business rules (their lifecycles, permission points and operations are declared), auth, irreducible SQL |
 
 **The size-and-shape rule** (a product ruling: apply it as given):
 
@@ -381,6 +381,11 @@ generated EF Core entities + `AppDbContext` + minimal-API routes; Python — Pyd
 stock generator emits can still become generated: say "an owned generator can retire this", with
 an honest effort tag.
 
+**P5-c — Per stays-hand-written surface (P6), a plan line, never the verdict:** the
+`requirement.functional` (L4 `@statement`/`@counterexample`, `@implementedBy` the entity or
+operation it acts on, else `planned`) and the test that holds it (the `requirement-tests` stub
+plus a witness calling the code). It names work, not fit: it moves no verdict.
+
 ### P6 — End-state projection
 
 - **Spine size from DDL richness**, not a flat guess: ~25–40 lines per bare table; ~80–120 for
@@ -389,7 +394,7 @@ an honest effort tag.
 - **Generated surface**: files + LOC per the port's generators at the recommended scope.
 - **Leverage ratio** = `generated_lines / (metadata_lines + owned_generator_lines)`, as a band;
   it excludes the drift-gate value, which is the real prize.
-- **Stays-hand-written table**: every surface that stays bespoke, each with a named reason.
+- **Stays-hand-written table**: every surface that stays bespoke, each with a named reason (+ P5-c).
 
 ### P7 — Beyond-the-ask vocabulary hunt (ADR-0037's ordered test for each)
 
@@ -420,7 +425,8 @@ Each suggestion: `metadata_sketch` + honest effort. If a hunt line has hits, it 
 ### P8 — Limits (feeds §R7)
 
 Work § Capability sheet for the target's ports. Always include: the schema pillar is Node-`meta`
-only and Postgres/SQLite/D1 only; business logic, irreducible SQL, auth and bespoke
+only and Postgres/SQLite/D1 only; the bodies of business rules (their lifecycles,
+permission points and operations are declared), irreducible SQL, auth and bespoke
 visualisation stay hand-written; adopting means owning a codegen step; metadata authoring debt
 is real — price it; early `verify --db` runs surface legacy oddities, which are findings, not
 noise. And, explicitly: *this assessment can read your code, not your roadmap* — name who gave
@@ -445,8 +451,8 @@ N divergent right now).
 **§R2 — Census**: the P2-a reconciliation block (with seam shapes), P2-b counts, UI-surface
 counts, and a coverage column (what MetaObjects can model/generate vs what it will never touch).
 
-**§R3 — Migration plan** at the recommended scope (P5-a), plus the labeled ceiling paragraph
-(P5-b).
+**§R3 — Migration plan** at the recommended scope (P5-a) and P5-c, plus the labeled ceiling
+paragraph (P5-b).
 
 **§R4 — End-state projection** (P6).
 
@@ -490,5 +496,5 @@ Read `references/capability-sheet.md` before you state what any port can do; eve
 5. Every drift row: real `file:line`, real commits, a named gate? (>15% false positives is fatal.)
 6. *(Full only)* Disqualifier table worked row by row; reconciliation block present; P2-b run;
    ceiling paragraph labeled `horizon: "later"`; "What you will NOT get" complete; every prose
-   prediction has a JSON twin.
+   prediction has a JSON twin; a P5-c line per stays-hand-written row, cited by no verdict.
 

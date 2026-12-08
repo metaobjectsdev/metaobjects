@@ -7,6 +7,7 @@
  * into `railway variable set --stdin`: no script prints one or puts one on a command line.
  */
 import { RAILWAY_SDK_VERSION } from "./constants.js";
+import { BUILD_SUBTYPE_IMAGE } from "@metaobjectsdev/metadata";
 import { BUILD_SUBTYPE_STATIC } from "@metaobjectsdev/pack-delivery";
 import type { RailwayDeployment, RailwayProject } from "./model.js";
 
@@ -40,6 +41,12 @@ export function unexpressedFacts(d: RailwayDeployment, manageVariables: boolean)
     out.push({
       fact: `Static directory ${md(b.directory)} (build.static)`,
       how: "Railway has no setting that serves a directory of files. Serve it with a process (runtime.process @command), or deploy the app on a static host.",
+    });
+  }
+  if (b?.kind === BUILD_SUBTYPE_IMAGE && b.repository !== undefined) {
+    out.push({
+      fact: `Image ${md(b.repository)} (build.image)`,
+      how: "The file takes the service's source only from deployment.railway @repo or @image, so it does not use the app's build.image. Set @image on the deployment to deploy this image.",
     });
   }
   for (const p of d.processes.slice(1)) {

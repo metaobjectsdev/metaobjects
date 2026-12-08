@@ -20,31 +20,91 @@ export const API_DEFINITION: ProviderDefinition = {
       "subType": "operational",
       "extendsBase": true,
       "description": "A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (`v1`, `v2`) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package's operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "The application does something beyond derived CRUD: a named command (approve, cancel, import) or a named query (my open requests). Declare it here so its input, output, permission and business errors are part of the model. A plain lifecycle needs no api.operational at all: a transition nobody claims is held to derive its own command once a shell is generated, and no shell is generated yet.",
+      "whenToUse": "The application does something beyond derived CRUD: a named command (approve, cancel, import) or a named query (my open requests). Declare it here so its input, output, permission and business errors are part of the model. A plain lifecycle needs no api.operational at all: where a service generator runs (TypeScript and Rust), a transition nobody claims derives its own command.",
       "rules": "Children are `operation.command` and `operation.query`. Lives at the document root. Declares no fields, sources or identities: shapes are referenced, never defined, by the surface. Operation names are compared without case, are unique across every API of one package, except one operation declared identically in two APIs, such as a versioned API beside its successor (one operation declared twice in one API merges), and may not be create, get, list, update or delete in any case (ERR_TRANSITION_NAME_COLLISION). Two declared bindings of one API may not share a method and path (ERR_BINDING_PATH_MISMATCH).",
       "children": [
         {
           "type": "operation",
-          "subType": "*",
+          "subType": "command",
           "name": "*",
           "min": 0,
           "max": null,
-          "description": "The operations this surface exposes."
+          "description": "The commands this surface exposes."
+        },
+        {
+          "type": "operation",
+          "subType": "query",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The queries this surface exposes."
+        }
+      ]
+    },
+    {
+      "type": "api",
+      "subType": "eventing",
+      "extendsBase": true,
+      "description": "A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that `provides` it publishes; a role holding `grant.api` on it consumes. It travels on the `resource.stream` or `resource.queue` that `carries` it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Other apps, or another organization, must learn that something happened (a shipment was placed, a payment settled) without asking for it.",
+      "rules": "Children are `operation.event`. Lives at the document root. Declares no fields, sources or identities: payloads are referenced, never defined, by the surface. None of api.operational's operation rules apply: an event is not a command or a query, has no target entity, and derives no permission name.",
+      "children": [
+        {
+          "type": "operation",
+          "subType": "event",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The events this surface publishes."
+        }
+      ]
+    },
+    {
+      "type": "api",
+      "subType": "batch",
+      "extendsBase": true,
+      "description": "A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that `provides` it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the `resource.objectStore` that `carries` it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A dataset changes hands as a file at an agreed time: a nightly manifest a partner collects, a batch of orders a retailer drops off.",
+      "rules": "Children are `operation.export` and `operation.import`. Lives at the document root. Declares no fields, sources or identities: row shapes are referenced, never defined, by the surface. None of api.operational's operation rules apply: an export or import is not a command or a query, has no target entity, and derives no permission name.",
+      "children": [
+        {
+          "type": "operation",
+          "subType": "export",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The datasets the provider publishes."
+        },
+        {
+          "type": "operation",
+          "subType": "import",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The datasets the provider accepts."
         }
       ]
     },
     {
       "type": "operation",
       "subType": "base",
-      "description": "Registry anchor for the attributes every operation shares (ADR-0054): not authorable.",
+      "description": "Registry anchor for operations (ADR-0054): not authorable. Each operation subtype declares its own attributes.",
+      "children": []
+    },
+    {
+      "type": "operation",
+      "subType": "command",
+      "extendsBase": true,
+      "description": "A named operation that changes state. Takes an `object.value` (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A business action with its own name, input and rules: approve, cancel, transfer. A command that moves a lifecycle names the transitions it may make in @transitions; its body decides which one applies.",
       "children": [
         {
           "type": "binding",
-          "subType": "*",
+          "subType": "rest",
           "name": "*",
           "min": 0,
           "max": null,
-          "description": "Optional protocol bindings. Only needed to override the derived method and path."
+          "description": "Optional HTTP bindings. Only needed to override the derived method and path."
         },
         {
           "type": "attr",
@@ -76,7 +136,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "name": "permission",
           "min": 0,
           "max": 1,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
+          "description": "The permission name the generated shell asks the project's policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
         },
         {
           "type": "attr",
@@ -84,17 +144,8 @@ export const API_DEFINITION: ProviderDefinition = {
           "name": "public",
           "min": 0,
           "max": 1,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
-        }
-      ]
-    },
-    {
-      "type": "operation",
-      "subType": "command",
-      "extendsBase": true,
-      "description": "A named operation that changes state. Takes an `object.value` (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. No shell is generated yet: this vocabulary is registered, loaded and checked, and nothing is generated from it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "A business action with its own name, input and rules: approve, cancel, transfer. A command that moves a lifecycle names the transitions it may make in @transitions; its body decides which one applies.",
-      "children": [
+          "description": "The shell calls no permission check. Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+        },
         {
           "type": "attr",
           "subType": "string",
@@ -111,7 +162,7 @@ export const API_DEFINITION: ProviderDefinition = {
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The business failures the hand-written body may return, each a lower snake case code (`insufficient_funds`). They name the wire error, the OpenAPI document and the typed result; the shell will refuse an undeclared one (no shell is generated yet). A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE."
+          "description": "The business failures the hand-written body may return, each a lower snake case code (`insufficient_funds`). They name the wire error, the OpenAPI document and the typed result; the shell refuses an undeclared one. A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE."
         }
       ]
     },
@@ -123,12 +174,179 @@ export const API_DEFINITION: ProviderDefinition = {
       "whenToUse": "A read with its own name and shape beyond derived get and list: my open requests, the dashboard summary.",
       "children": [
         {
+          "type": "binding",
+          "subType": "rest",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Optional HTTP bindings. Only needed to override the derived method and path."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "inputRef",
+          "min": 0,
+          "max": 1,
+          "description": "The `object.value` this operation takes as its input (ADR-0030). Absent on an operation whose only parameter is the target's borrowed key. Anything other than an `object.value` is ERR_OPERATION_SHAPE."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "outputRef",
+          "min": 0,
+          "max": 1,
+          "description": "The object this operation returns: an `object.projection`, `object.entity` or `object.value`. Which projection a query returns is the author's choice among several over one entity, so it cannot be computed. Anything else is ERR_OPERATION_SHAPE."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "objectRef",
+          "min": 0,
+          "max": 1,
+          "description": "The entity this operation acts on, declared only when it cannot be derived. It is derived from the input value when its fields `extend` every primary key field of exactly one entity, each once, else from the output's base entity; an input that borrows part of a key, one key field twice, or the keys of two entities derives nothing, so declare it. Declared and derivable, the two must agree (ERR_OPERATION_TARGET_MISMATCH). It must name an `object.entity` (ERR_OPERATION_TARGET_UNRESOLVED)."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "permission",
+          "min": 0,
+          "max": 1,
+          "description": "The permission name the generated shell asks the project's policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
+        },
+        {
+          "type": "attr",
+          "subType": "boolean",
+          "name": "public",
+          "min": 0,
+          "max": 1,
+          "description": "The shell calls no permission check. Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+        },
+        {
           "type": "attr",
           "subType": "boolean",
           "name": "many",
           "min": 0,
           "max": 1,
           "description": "The query returns a list and takes the filter, sort and paging contract. Not implied by the projection, so declared. Absent means one row. Legal on a query only."
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "event",
+      "extendsBase": true,
+      "description": "Something that happened, published by the provider: the payload is its `@outputRef`. A child of an `api.eventing`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Each distinct fact a consumer may react to: placed, delivered, cancelled.",
+      "children": [
+        {
+          "type": "binding",
+          "subType": "messaging",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Optional messaging bindings: how the event travels."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "outputRef",
+          "min": 1,
+          "max": 1,
+          "description": "The payload the provider emits: an `object.value`, `object.projection` or `object.entity`. Anything else is ERR_OPERATION_SHAPE."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "key",
+          "min": 0,
+          "max": 1,
+          "description": "The field of the payload whose events must stay in order: two events with the same value of it are read in the order they were published. Absent: no order is promised."
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "export",
+      "extendsBase": true,
+      "description": "A file the provider publishes on a schedule for consumers to collect: each row has the shape of its `@outputRef`, and the file appears this often (`@frequency`), by this time (`@availableBy`). That pair is the promise the consumer plans around; the cron line that keeps it belongs to the job that provides the API (`app.job @schedule`). A child of an `api.batch`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A partner collects a dataset from you at an agreed time: a nightly manifest, a weekly settlement.",
+      "children": [
+        {
+          "type": "binding",
+          "subType": "file",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Optional file bindings: where the file is and how it is written."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "outputRef",
+          "min": 1,
+          "max": 1,
+          "description": "The shape of one row of the file the provider publishes: an `object.value`, `object.projection` or `object.entity`. Anything else is ERR_OPERATION_SHAPE."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "frequency",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "description": "How often a new file appears: hourly, daily, weekly or monthly."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "availableBy",
+          "min": 0,
+          "max": 1,
+          "description": "The time, in UTC, by which each new file is in place. Its form follows @frequency: hourly `:MM` (minutes past each hour, `:15`); daily `HH:MM` (`03:00`); weekly a day and a time, `Ddd HH:MM` with the day one of Mon, Tue, Wed, Thu, Fri, Sat or Sun (`Mon 06:00`); monthly a day of the month from 1 to 28 and a time, `D HH:MM` (`1 06:00`), because every month has those days. Hours run 00 to 23 and minutes 00 to 59, each two digits. Any other form, or one that does not match @frequency, is ERR_BAD_ATTR_VALUE. Absent: no time is promised."
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "import",
+      "extendsBase": true,
+      "description": "A file the provider accepts on a schedule from consumers: each row has the shape of its `@inputRef`, and a new file is expected this often (`@frequency`). The consumer delivers; the provider collects and reads. A child of an `api.batch`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A partner delivers a dataset to you: scanner logs every hour, a retailer's daily orders.",
+      "children": [
+        {
+          "type": "binding",
+          "subType": "file",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "Optional file bindings: where the file is delivered and how it is written."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "inputRef",
+          "min": 1,
+          "max": 1,
+          "description": "The shape of one row of the file the provider accepts: an `object.value`. Anything else is ERR_OPERATION_SHAPE."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "frequency",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "description": "How often a new file is expected: hourly, daily, weekly or monthly."
         }
       ]
     },
@@ -167,6 +385,119 @@ export const API_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "A path template. Its `{name}` placeholders must be exactly the target's primary key fields when the operation is keyed, and there must be none when it is not; two declared bindings of one API may not share the method and path (ERR_BINDING_PATH_MISMATCH)."
+        }
+      ]
+    },
+    {
+      "type": "binding",
+      "subType": "messaging",
+      "extendsBase": true,
+      "description": "How an event travels: on the stream or queue that carries its API. Unpinned, any product may carry it. A protocol is a contract and a product is not, so the binding may pin the wire protocol and never a product. A child of an `operation.event`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Pin the protocol when another organization connects to the stream and must know what it speaks. Otherwise leave it out.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "protocol",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "kafka",
+            "amqp",
+            "mqtt",
+            "sqs"
+          ],
+          "description": "The wire protocol the consumers speak. Absent: whatever protocol the product that carries the API speaks."
+        }
+      ]
+    },
+    {
+      "type": "binding",
+      "subType": "file",
+      "extendsBase": true,
+      "description": "How a file of an export or import is delivered: where it sits, what it is called, how it is written and how a reader knows it is whole. The provider always hosts the files, in the `resource.objectStore` that carries the API; `@transport` says how the other party reaches them. No standard covers these conventions, so they are pinned here. A child of an `operation.export` or `operation.import`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Every export and import whose file conventions two parties must agree on.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "transport",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "sftp",
+            "objectStore"
+          ],
+          "description": "How the other party reaches the files. sftp: over an SFTP server whose storage is the object store, with an account whose home is @path. objectStore: directly, through the interface of whatever product supplies the store (on Amazon, S3). Never a product."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "path",
+          "min": 0,
+          "max": 1,
+          "description": "The folder, within the object store, that holds the files (`manifests/`). Absent: the top of the store."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileName",
+          "min": 1,
+          "max": 1,
+          "description": "The name of each file, with optional placeholders (`manifest-{date}.csv`). `{date}` is the UTC date on which the run that writes the file started, as `YYYY-MM-DD` (`2026-12-03`). `{timestamp}` is the UTC time at which that run started, to the second, as `YYYYMMDDTHHMMSSZ` (`20261203T020000Z`). A run that writes a past day again uses that day's date. Any other placeholder, or an unclosed brace, is ERR_BAD_ATTR_VALUE."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "format",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "csv",
+            "jsonLines",
+            "parquet"
+          ],
+          "description": "How the rows are written. csv: RFC 4180 with a comma between fields and CRLF after every line, in UTF-8 with no byte order mark. The first line is the field names. A field is quoted only when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled. An empty string is the one exception: it is always quoted (`\"\"`), so that it differs from null, which is an empty field. An object, a map and any array is its JSON text, quoted by the same rule. Every other value is written in the canonical form of the REST wire contract (docs/features/api-contract.md and fixtures/persistence-conformance/normalization.md), whatever the project's wire setting. Among that contract's forms: a timestamp ends in `Z` and one with @localTime has no zone suffix; a time or timestamp carries a fraction of a second only when it is nonzero, at millisecond resolution, truncated, with no trailing zeros; a decimal is the canonical string of ADR-0019 Amendment 1 (plain notation, no exponent, no trailing fraction zeros, zero as `0`); a currency amount is an integer in minor units. jsonLines: one JSON object per line, UTF-8, LF after each. parquet: Apache Parquet."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "compression",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "none",
+            "gzip"
+          ],
+          "default": "none",
+          "description": "none (the default): the file is written as it is. gzip: the file is gzip-compressed, and @fileName is the name it has on disk."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "completion",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "rename",
+            "marker",
+            "none"
+          ],
+          "default": "none",
+          "description": "How a reader knows a file is whole. rename: the file appears under its final name only once it is complete. marker: once the file is complete, an empty object named the file's name plus `.done` (`manifest-2026-12-03.csv.done`) is put beside it. none (the default): the reader is told nothing."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "encryption",
+          "min": 0,
+          "max": 1,
+          "allowedValues": [
+            "none",
+            "pgp"
+          ],
+          "default": "none",
+          "description": "none (the default): the file is not encrypted beyond its transport. pgp: the file is encrypted with OpenPGP to the reader's public key."
         }
       ]
     }

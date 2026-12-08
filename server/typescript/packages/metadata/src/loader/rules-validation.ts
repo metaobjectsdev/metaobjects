@@ -15,8 +15,8 @@
 // Rules:
 //   L1 ERR_TRANSITION_NOT_ON_ENTITY   a transition under an enum field not declared on an object.entity
 //   L2 ERR_TRANSITION_NOT_ON_ENTITY   a concrete entity with a lifecycle and a source, none of them writable
-//                                      (on the entity). An entity with no source at all is inert: its
-//                                      lifecycle loads and derives nothing (lifecycleIsLive).
+//                                      (on the entity). An entity with no relational source (none, or
+//                                      only source.document / source.search) is inert: its lifecycle loads and derives nothing (lifecycleIsLive).
 //   L3 ERR_LIFECYCLE_NO_INITIAL       an enum field declaring transitions has no @default
 //   L4 ERR_TRANSITION_UNKNOWN_STATE   a @from or @to value is not one of the enum's @values
 //   L5 ERR_TRANSITION_NAME_COLLISION  a transition named create/get/list/update/delete, in any case
@@ -53,6 +53,15 @@
 //                                      (a keyed operation) or are not empty (an unkeyed one)
 //   B2 ERR_BINDING_PATH_MISMATCH      two binding.rest of one API declaring a @path have the same
 //                                      effective method and the same path once placeholder names are ignored
+//
+// Operations of an api.eventing or api.batch (event, export, import) are not commands or queries:
+// only O1 applies to them, with three rules of their own:
+//   D1 ERR_BAD_ATTR_VALUE             an operation.export @availableBy does not have the form its
+//                                      @frequency gives (AVAILABLE_BY_PATTERNS)
+//   D2 ERR_BAD_ATTR_VALUE             a binding.file @fileName holds a placeholder other than {date} or
+//                                      {timestamp}, or an unclosed brace
+//   D3 ERR_BAD_ATTR_VALUE             an operation.event @key is not an effective field of the
+//                                      object its @outputRef names
 
 import type { MetaData } from "../shared/meta-data.js";
 import type { MetaObject } from "../core/object/meta-object.js";
@@ -69,13 +78,24 @@ import {
 import { FIELD_ATTR_DEFAULT, FIELD_ATTR_VALUES, FIELD_SUBTYPE_ENUM } from "../core/field/field-constants.js";
 import { OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_VALUE } from "../core/object/object-constants.js";
 import {
+  API_SUBTYPE_OPERATIONAL,
+  AVAILABLE_BY_EXAMPLES,
+  AVAILABLE_BY_PATTERNS,
+  BINDING_ATTR_FILE_NAME,
   BINDING_ATTR_METHOD,
   BINDING_ATTR_PATH,
+  BINDING_SUBTYPE_FILE,
   BINDING_SUBTYPE_REST,
+  FILE_NAME_PLACEHOLDERS,
+  FREQUENCIES,
+  type Frequency,
+  OPERATION_ATTR_AVAILABLE_BY,
+  OPERATION_ATTR_FREQUENCY,
   BUSINESS_ERROR_CODE_PATTERN,
   PERMISSION_NAME_PATTERN,
   OPERATION_ATTR_ERRORS,
   OPERATION_ATTR_INPUT_REF,
+  OPERATION_ATTR_KEY,
   OPERATION_ATTR_MANY,
   OPERATION_ATTR_OBJECT_REF,
   OPERATION_ATTR_OUTPUT_REF,
@@ -83,6 +103,7 @@ import {
   OPERATION_ATTR_PUBLIC,
   OPERATION_ATTR_TRANSITIONS,
   OPERATION_SUBTYPE_COMMAND,
+  OPERATION_SUBTYPE_EVENT,
   RESERVED_ERROR_CODES,
   RESERVED_OPERATION_NAMES,
 } from "../core/api/api-constants.js";
@@ -255,7 +276,7 @@ function checkEntityLifecycles(entity: MetaData, sink: Sink): void {
   if (!entity.isAbstract && lifecycleIsLive(entity) &&
       !entity.children().some((c) => c.type === TYPE_SOURCE && isWritableSource(c))) {
     sink.add(entity, "ERR_TRANSITION_NOT_ON_ENTITY",
-      `object.entity "${entity.name}" has a lifecycle (transitions on ${quoteList([...new Set(transitions.map((t) => t.parent?.name ?? ""))])}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no source at all may carry a lifecycle: it is inert until a source is added.)`);
+      `object.entity "${entity.name}" has a lifecycle (transitions on ${quoteList([...new Set(transitions.map((t) => t.parent?.name ?? ""))])}) and a source, but no writable one; a transition is a guarded update of a stored row. (An entity with no relational source may carry a lifecycle: it is inert until a source.rdb is added.)`);
   }
 }
 
@@ -280,27 +301,7 @@ function checkOperation(op: MetaData, sink: Sink): void {
     sink.add(op, "ERR_BAD_ATTR_VALUE", `operation.${op.subType} "${label(op)}" @errors: ${why}.`);
   }
 
-  // O1 — shapes.
-  const inputRef = op.attr(OPERATION_ATTR_INPUT_REF);
-  if (typeof inputRef === "string") {
-    const input = resolveObjectOn(op, inputRef);
-    if (input === undefined || input.subType !== OBJECT_SUBTYPE_VALUE) {
-      sink.add(op, "ERR_OPERATION_SHAPE",
-        `operation.${op.subType} "${label(op)}" @inputRef "${inputRef}" ${input === undefined ? "names no object" : `is an object.${input.subType}`}; an operation's input is an object.value.`);
-      return;
-    }
-  }
-  const outputRef = op.attr(OPERATION_ATTR_OUTPUT_REF);
-  if (typeof outputRef === "string") {
-    const output = resolveObjectOn(op, outputRef);
-    const legal = output !== undefined &&
-      [OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_VALUE].includes(output.subType);
-    if (!legal) {
-      sink.add(op, "ERR_OPERATION_SHAPE",
-        `operation.${op.subType} "${label(op)}" @outputRef "${outputRef}" ${output === undefined ? "names no object" : `is an object.${output.subType}`}; an operation returns an object.entity, object.projection or object.value.`);
-      return;
-    }
-  }
+  if (!checkShapes(op, sink)) return;
 
   // O2, O3 — the target.
   const derived = deriveOperationTarget(op)?.entity;
@@ -357,6 +358,75 @@ function checkOperation(op: MetaData, sink: Sink): void {
   }
 }
 
+/** The checks for one operation of an api.eventing or api.batch: its shapes (O1), the
+ *  form of an export's @availableBy (D1), the placeholders of each binding.file @fileName (D2)
+ *  and an event's @key (D3). */
+function checkDeliveryOperation(op: MetaData, sink: Sink): void {
+  if (!checkShapes(op, sink)) return;
+  const key = op.attr(OPERATION_ATTR_KEY);
+  const outputRef = op.attr(OPERATION_ATTR_OUTPUT_REF);
+  if (op.subType === OPERATION_SUBTYPE_EVENT && typeof key === "string" && typeof outputRef === "string") {
+    const output = resolveObjectOn(op, outputRef);
+    if (output !== undefined && !output.children().some((c) => c.type === TYPE_FIELD && c.name === key)) {
+      sink.add(op, "ERR_BAD_ATTR_VALUE",
+        `operation.event "${label(op)}" @key "${key}" is not a field of "${output.name}"; @key names the payload field whose events stay in order.`);
+    }
+  }
+  const frequency = op.attr(OPERATION_ATTR_FREQUENCY);
+  const availableBy = op.attr(OPERATION_ATTR_AVAILABLE_BY);
+  if (typeof availableBy === "string" && typeof frequency === "string" &&
+      (FREQUENCIES as readonly string[]).includes(frequency) &&
+      !AVAILABLE_BY_PATTERNS[frequency as Frequency].test(availableBy)) {
+    sink.add(op, "ERR_BAD_ATTR_VALUE",
+      `operation.${op.subType} "${label(op)}" @availableBy "${availableBy}" is not a ${frequency} time; a ${frequency} file's @availableBy is written like "${AVAILABLE_BY_EXAMPLES[frequency as Frequency]}" (UTC).`);
+  }
+  // ADR-0039: own — a binding is checked on the operation that declares it.
+  for (const b of op.ownChildren()) {
+    if (b.type !== TYPE_BINDING || b.subType !== BINDING_SUBTYPE_FILE) continue;
+    const fileName = b.attr(BINDING_ATTR_FILE_NAME);
+    if (typeof fileName !== "string") continue;
+    const bad = fileNamePlaceholderProblem(fileName);
+    if (bad !== undefined) {
+      sink.add(b, "ERR_BAD_ATTR_VALUE",
+        `binding.file on "${label(b)}" @fileName "${fileName}" ${bad}; the placeholders are {${FILE_NAME_PLACEHOLDERS.join("} and {")}}.`);
+    }
+  }
+}
+
+/** What is wrong with a @fileName's placeholders, or undefined when nothing is. */
+function fileNamePlaceholderProblem(fileName: string): string | undefined {
+  for (const m of fileName.matchAll(/\{([^{}]*)\}/g)) {
+    const name = m[1] ?? "";
+    if (!(FILE_NAME_PLACEHOLDERS as readonly string[]).includes(name)) return `holds the placeholder {${name}}`;
+  }
+  return /[{}]/.test(fileName.replace(/\{[^{}]*\}/g, "")) ? "has an unmatched brace" : undefined;
+}
+
+/** O1 — an operation's @inputRef and @outputRef shapes. False when one is wrong. */
+function checkShapes(op: MetaData, sink: Sink): boolean {
+  const inputRef = op.attr(OPERATION_ATTR_INPUT_REF);
+  if (typeof inputRef === "string") {
+    const input = resolveObjectOn(op, inputRef);
+    if (input === undefined || input.subType !== OBJECT_SUBTYPE_VALUE) {
+      sink.add(op, "ERR_OPERATION_SHAPE",
+        `operation.${op.subType} "${label(op)}" @inputRef "${inputRef}" ${input === undefined ? "names no object" : `is an object.${input.subType}`}; an operation's input is an object.value.`);
+      return false;
+    }
+  }
+  const outputRef = op.attr(OPERATION_ATTR_OUTPUT_REF);
+  if (typeof outputRef === "string") {
+    const output = resolveObjectOn(op, outputRef);
+    const legal = output !== undefined &&
+      [OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_VALUE].includes(output.subType);
+    if (!legal) {
+      sink.add(op, "ERR_OPERATION_SHAPE",
+        `operation.${op.subType} "${label(op)}" @outputRef "${outputRef}" ${output === undefined ? "names no object" : `is an object.${output.subType}`}; an operation returns an object.entity, object.projection or object.value.`);
+      return false;
+    }
+  }
+  return true;
+}
+
 /** ADR-0066 — the rules pass. Runs after reference-bearing validation, before freeze. */
 export function validateRules(root: MetaData): ParseError[] {
   const sink = new Sink();
@@ -369,6 +439,10 @@ export function validateRules(root: MetaData): ParseError[] {
   for (const api of root.children()) {
     if (api.type !== TYPE_API) continue;
     const ops = api.children().filter((c) => c.type === TYPE_OPERATION);
+    if (api.subType !== API_SUBTYPE_OPERATIONAL) {
+      for (const op of ops) checkDeliveryOperation(op, sink);
+      continue;
+    }
     for (const op of ops) checkOperation(op, sink);
     for (const op of ops) {
       const pkg = effectivePackageOf(api);
@@ -430,7 +504,7 @@ function checkPermissionNames(root: MetaData, sink: Sink): void {
     for (const t of entityTransitions(entity)) register(t, entity, `${entity.name}.${t.name}`);
   }
   for (const api of root.children()) {
-    if (api.type !== TYPE_API) continue;
+    if (api.type !== TYPE_API || api.subType !== API_SUBTYPE_OPERATIONAL) continue;
     for (const op of api.children()) if (op.type === TYPE_OPERATION) register(op, api, op.name);
   }
 }

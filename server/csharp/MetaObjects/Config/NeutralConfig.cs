@@ -653,6 +653,7 @@ public sealed class NeutralConfig
         string create = RulesSettings.Default.LifecycleCreate;
         string commands = RulesSettings.Default.LifecycleCommands;
         string unreachable = RulesSettings.Default.LifecycleUnreachable;
+        string requirementsMissing = RulesSettings.Default.RequirementsMissing;
 
         static JsonElement.ObjectEnumerator Block(JsonElement owner, string name, string path)
         {
@@ -720,7 +721,16 @@ public sealed class NeutralConfig
                     Choice(p.Value, "verify.handEdits", HandEditsPolicies, path);
                     continue;
                 }
-                if (p.Name != "lifecycle") throw Unknown(path, "verify", p.Name, "\"handEdits\" and/or \"lifecycle\"");
+                if (p.Name == "requirements")
+                {
+                    foreach (var q in Block(p.Value, "verify.requirements", path))
+                    {
+                        if (q.Name != "missing") throw Unknown(path, "verify.requirements", q.Name, "\"missing\"");
+                        requirementsMissing = Choice(q.Value, "verify.requirements.missing", RulesSettings.RequirementsMissingValues, path);
+                    }
+                    continue;
+                }
+                if (p.Name != "lifecycle") throw Unknown(path, "verify", p.Name, "\"handEdits\", \"lifecycle\" and/or \"requirements\"");
                 foreach (var q in Block(p.Value, "verify.lifecycle", path))
                 {
                     if (q.Name != "unreachable") throw Unknown(path, "verify.lifecycle", q.Name, "\"unreachable\"");
@@ -728,7 +738,7 @@ public sealed class NeutralConfig
                 }
             }
         }
-        return new RulesSettings(permissionNames, create, commands, unreachable);
+        return new RulesSettings(permissionNames, create, commands, unreachable, requirementsMissing);
     }
 
     /// The `wire` block (ADR-0019 Amendment 2): an unknown key, an unknown value, or a

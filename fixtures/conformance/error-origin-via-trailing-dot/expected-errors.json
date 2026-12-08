@@ -1,0 +1,29 @@
+{
+  "errors": [
+    {
+      "code": "ERR_INVALID_ORIGIN",
+      "source": {
+        "format": "resolved",
+        "files": [
+          "meta.shop.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.projection'].children[4]['field.long'].children[0]['origin.aggregate']",
+        "referrer": "ProgramSummary::weekCount",
+        "target": "..::Program.weeks."
+      }
+    },
+    {
+      "code": "ERR_INVALID_ORIGIN",
+      "source": {
+        "format": "resolved",
+        "files": [
+          "meta.shop.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.projection'].children[5]['field.long'].children[0]['origin.aggregate']",
+        "referrer": "ProgramSummary::qualifiedWeekCount",
+        "target": "acme::Program.weeks."
+      }
+    }
+  ],
+  "warnings": []
+}

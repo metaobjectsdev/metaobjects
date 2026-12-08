@@ -6,6 +6,7 @@
 //! to the fixture.
 
 use std::fmt;
+use std::sync::OnceLock;
 
 use crate::source::ErrorSource;
 
@@ -44,8 +45,35 @@ pub const ERR_SOURCE_KIND_UNSUPPORTED: &str = "ERR_SOURCE_KIND_UNSUPPORTED";
 pub const ERR_COLLECTION_NOT_FOUND: &str = "ERR_COLLECTION_NOT_FOUND";
 pub const ERR_COLLECTION_NAME_COLLISION: &str = "ERR_COLLECTION_NAME_COLLISION";
 pub const ERR_UNKNOWN_LIBRARY: &str = "ERR_UNKNOWN_LIBRARY";
+/// A scope pattern (`scope`, `migrate.scope`, `requirements.inherit`) that does not parse.
+pub const ERR_SCOPE_PATTERN_INVALID: &str = "ERR_SCOPE_PATTERN_INVALID";
+/// The committed dependency snapshot and its lock disagree, or one of them is missing.
+pub const ERR_DEPENDENCY_SNAPSHOT_STALE: &str = "ERR_DEPENDENCY_SNAPSHOT_STALE";
+/// A dependency published against a different metamodel major.
+pub const ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE: &str = "ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE";
+/// Two dependencies export the same fully-qualified node.
+pub const ERR_DEPENDENCY_NODE_COLLISION: &str = "ERR_DEPENDENCY_NODE_COLLISION";
+/// A project declares a new top-level node into a package a dependency owns.
+pub const ERR_DEPENDENCY_PACKAGE_NOT_OWNED: &str = "ERR_DEPENDENCY_PACKAGE_NOT_OWNED";
+/// A publisher's `metaobjects.pkg.json` fails its schema, or names a missing or
+/// hash-mismatched artifact.
+pub const ERR_DEPENDENCY_MANIFEST_INVALID: &str = "ERR_DEPENDENCY_MANIFEST_INVALID";
+/// `verify --deps` found a dependency drifted from, or not comparable with, its lock.
+pub const ERR_DEPENDENCY_UPSTREAM_DRIFT: &str = "ERR_DEPENDENCY_UPSTREAM_DRIFT";
 /// A `template.*` declared only in reference sources.
 pub const ERR_REFERENCE_SOURCE_TEMPLATE: &str = "ERR_REFERENCE_SOURCE_TEMPLATE";
+/// The reference facet's default code for a value that names no node
+/// (`spec/metamodel-definitions.md`).
+pub const ERR_REF_UNRESOLVED: &str = "ERR_REF_UNRESOLVED";
+/// The reference facet's default code for a value that names a node of the wrong type
+/// or subtype.
+pub const ERR_REF_WRONG_KIND: &str = "ERR_REF_WRONG_KIND";
+/// ADR-0070: two children of one system share a type and a name but not a subtype.
+pub const ERR_DUPLICATE_NAME: &str = "ERR_DUPLICATE_NAME";
+/// ADR-0070: a grant names a resource of another system than its role's.
+pub const ERR_GRANT_CROSSES_SYSTEM: &str = "ERR_GRANT_CROSSES_SYSTEM";
+/// ADR-0070: an app's `@runsAs` names a role of another system than its own.
+pub const ERR_RUNSAS_OTHER_SYSTEM: &str = "ERR_RUNSAS_OTHER_SYSTEM";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -82,7 +110,19 @@ pub const ALL_CODES: &[&str] = &[
     ERR_COLLECTION_NOT_FOUND,
     ERR_COLLECTION_NAME_COLLISION,
     ERR_UNKNOWN_LIBRARY,
+    ERR_SCOPE_PATTERN_INVALID,
+    ERR_DEPENDENCY_SNAPSHOT_STALE,
+    ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE,
+    ERR_DEPENDENCY_NODE_COLLISION,
+    ERR_DEPENDENCY_PACKAGE_NOT_OWNED,
+    ERR_DEPENDENCY_MANIFEST_INVALID,
+    ERR_DEPENDENCY_UPSTREAM_DRIFT,
     ERR_REFERENCE_SOURCE_TEMPLATE,
+    ERR_REF_UNRESOLVED,
+    ERR_REF_WRONG_KIND,
+    ERR_DUPLICATE_NAME,
+    ERR_GRANT_CROSSES_SYSTEM,
+    ERR_RUNSAS_OTHER_SYSTEM,
     ERR_UNKNOWN,
 ];
 
@@ -93,6 +133,10 @@ pub struct MetaError {
     pub message: String,
     /// Boxed so a `Result<_, MetaError>` stays small on the happy path.
     pub source: Box<ErrorSource>,
+    /// A loader code a provider named that this crate does not know (a reference facet's
+    /// `errorCode` or `wrongSystemCode`, such as `ERR_GRANT_CROSSES_SYSTEM`). `code` is then
+    /// [`ERR_UNKNOWN`]. `None` for a code this crate knows.
+    pub provider_code: Option<String>,
 }
 
 impl MetaError {
@@ -102,6 +146,7 @@ impl MetaError {
             code,
             message: message.into(),
             source: Box::new(ErrorSource::Code),
+            provider_code: None,
         }
     }
 
@@ -116,13 +161,57 @@ impl MetaError {
             code,
             message: message.into(),
             source: Box::new(source),
+            provider_code: None,
         }
     }
+
+    /// An error located in a document, under a code a provider named: a code in the shared
+    /// catalogue (`ERROR-CODES.json`) is used as is; any other keeps its spelling in
+    /// [`MetaError::provider_code`] and reports [`ERR_UNKNOWN`].
+    pub fn at_provider_code(code: &str, message: impl Into<String>, source: ErrorSource) -> Self {
+        let known = catalogue_code(code);
+        let mut e = Self::at(known.unwrap_or(ERR_UNKNOWN), message, source);
+        if known.is_none() {
+            e.provider_code = Some(code.to_string());
+        }
+        e
+    }
+
+    /// The code as its provider spelled it: [`MetaError::provider_code`] when set, else
+    /// [`MetaError::code`].
+    pub fn code_name(&self) -> &str {
+        self.provider_code.as_deref().unwrap_or(self.code)
+    }
+}
+
+/// `code` as the `&'static str` the shared catalogue spells it, or `None` when the
+/// catalogue does not list it. The catalogue is the embedded `data/ERROR-CODES.json`.
+fn catalogue_code(code: &str) -> Option<&'static str> {
+    static CODES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    CODES
+        .get_or_init(|| {
+            let doc: serde_json::Value =
+                serde_json::from_str(include_str!("../data/ERROR-CODES.json"))
+                    .expect("data/ERROR-CODES.json is valid JSON");
+            doc["codes"]
+                .as_object()
+                .map(|codes| {
+                    codes
+                        .keys()
+                        // Built once per process: the catalogue's keys live as long as it.
+                        .map(|k| &*Box::leak(k.clone().into_boxed_str()))
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .iter()
+        .copied()
+        .find(|c| *c == code)
 }
 
 impl fmt::Display for MetaError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.code, self.message)
+        write!(f, "{}: {}", self.code_name(), self.message)
     }
 }
 

@@ -21,7 +21,6 @@ pub const ERR_READONLY_ASSIGNED_PRIMARY: &str = "ERR_READONLY_ASSIGNED_PRIMARY";
 const TYPE_OBJECT: &str = "object";
 const TYPE_FIELD: &str = "field";
 const TYPE_IDENTITY: &str = "identity";
-const TYPE_SOURCE: &str = "source";
 const SUB_ENUM: &str = "enum";
 const SUB_VALUE: &str = "value";
 const SUB_PROJECTION: &str = "projection";
@@ -215,7 +214,7 @@ fn write_host_read_only(ctx: &Ctx<'_>, obj: NodeId) -> bool {
         .children(obj)
         .iter()
         .copied()
-        .filter(|&c| tree.node(c).type_name == TYPE_SOURCE)
+        .filter(|&c| crate::naming::is_rdb_source(tree, c))
         .collect();
     !sources.is_empty()
         && sources.iter().all(|&s| {

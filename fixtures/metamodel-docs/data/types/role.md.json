@@ -1,0 +1,203 @@
+{
+  "family": "role",
+  "sections": [
+    {
+      "typeSubType": "role.base",
+      "description": "Abstract role base: an identity that can act in its system. Not authored directly: a `role.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": false,
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "credential",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "role.group",
+      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "Several roles that share the same access.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "credential",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "role.service",
+      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "Every identity an app or job of the system acts as.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "credential",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "role.token",
+      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "Access handed to something that is not one of the system's apps.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "credential",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "heldBy",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "Who was handed the token: an organization or a system node, by name (`tidewell::Tidewell`, `tidewell::Feeds`). Optional. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "memberOf",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
+      "hasParents": false
+    },
+    {
+      "typeSubType": "role.user",
+      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it.",
+      "hasOwner": true,
+      "owner": "metaobjects-systems-core",
+      "hasImplementedIn": false,
+      "hasPorts": false,
+      "hasRules": false,
+      "hasWhenToUse": true,
+      "whenToUse": "A person who signs in to a resource directly.",
+      "hasExample": false,
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "credential",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`grant.*` — 0..*"
+      ],
+      "hasParents": false
+    }
+  ]
+}

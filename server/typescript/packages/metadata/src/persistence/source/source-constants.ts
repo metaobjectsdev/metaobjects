@@ -11,11 +11,16 @@ import { SUBTYPE_BASE } from "../../shared/base-types.js";
 
 // --- Source v2 (ADR-0007): paradigm subtype "rdb"; physical name @table; @kind + @role. ---
 export const SOURCE_SUBTYPE_RDB = "rdb";
+/** ADR-0007's document paradigm (ADR-0070, 1.4.0): records kept as documents in a
+ *  `resource.document`. Registered by the systems provider, not core (so it is not in
+ *  SOURCE_SUBTYPES); no generator writes from it yet. */
+export const SOURCE_SUBTYPE_DOCUMENT = "document";
+/** ADR-0007's search paradigm (ADR-0070, 1.4.0): records kept in a `resource.search`.
+ *  Registered by the systems provider, not core; no generator writes from it yet. */
+export const SOURCE_SUBTYPE_SEARCH = "search";
 
-export const SOURCE_SUBTYPES = [
-  SUBTYPE_BASE,
-  SOURCE_SUBTYPE_RDB,
-] as const;
+/** The source subtypes core registers. */
+export const SOURCE_SUBTYPES = [SUBTYPE_BASE, SOURCE_SUBTYPE_RDB] as const;
 export type SourceSubType = (typeof SOURCE_SUBTYPES)[number];
 
 /** Optional DB schema attr on source.rdb. Postgres uses this to namespace
@@ -63,6 +68,14 @@ export const SOURCE_ATTR_ROLE = "role";
  *  (FR-004) — the typed-input pattern reuses object.value rather than minting a
  *  new parameter.* node type. */
 export const SOURCE_ATTR_PARAMETER_REF = "parameterRef";
+
+/** `source.rdb @resource` / `source.document @resource` / `source.search @resource`
+ *  (ADR-0070, 1.4.0): the `resource.*` the data lives in, by name. A reference facet. */
+export const SOURCE_ATTR_RESOURCE = "resource";
+/** `source.document @collection`: the collection that holds the documents. */
+export const SOURCE_ATTR_COLLECTION = "collection";
+/** `source.search @index`: the index that holds the documents. */
+export const SOURCE_ATTR_INDEX = "index";
 
 /** FR-024/#208 escape valve — a hand-written SQL body the tool REGISTERS +
  *  fingerprints + drift-checks but never authors or parses. Legal only on a

@@ -16,6 +16,7 @@ from .shared.base_types import (
     TYPE_FIELD,
     TYPE_METADATA,
     TYPE_OBJECT,
+    TYPE_SYSTEM,
 )
 from .shared.separators import ATTR_PREFIX, FUSED_KEY_SEP, PACKAGE_SEP
 from .shared.structural import (
@@ -493,12 +494,53 @@ def _build(
                     yaml_position=child_yaml_pos,
                 )
                 if child is not None:
-                    node.add_child(child)
+                    clash = _same_name_other_subtype(node, child)
+                    if clash is not None:
+                        result.errors.append(MetaError(
+                            _duplicate_name_message(child, clash),
+                            ErrorCode.ERR_DUPLICATE_NAME,
+                            source,
+                            envelope=_current_envelope(source, builder, child_yaml_pos),
+                        ))
+                    else:
+                        node.add_child(child)
             builder.pop()
             builder.pop()
         builder.pop()
 
     return node
+
+
+def _same_name_other_subtype(parent: MetaData, child: MetaData) -> MetaData | None:
+    """The sibling *child* clashes with: same type and name, another subtype.
+
+    Inside a system a name is used once per type (ADR-0070,
+    spec/metamodel-definitions.md). A same-subtype redeclaration merges; one of another
+    subtype would be folded into the first silently. Unnamed nodes never clash, an
+    overlay on either side takes the overlay path instead (as in every other port), and
+    outside a system the field lint reports a duplicate instead. Mirrors the TS parser's
+    createOrFindMetaData.
+    """
+    if not child.name or child.is_overlay or parent.type != TYPE_SYSTEM:
+        return None
+    # ADR-0039 sanctioned own: the siblings declared in this node, before any merge.
+    for sibling in parent.own_children():
+        if (
+            not sibling.is_overlay
+            and sibling.type == child.type
+            and sibling.name == child.name
+            and sibling.sub_type != child.sub_type
+        ):
+            return sibling
+    return None
+
+
+def _duplicate_name_message(child: MetaData, clash: MetaData) -> str:
+    return (
+        f'{child.type}.{child.sub_type} "{child.name}" shares its name with '
+        f'{clash.type}.{clash.sub_type} "{child.name}" under the same parent: names are '
+        "unique per type within one parent, so rename one of them."
+    )
 
 
 def _parse_attr_child(

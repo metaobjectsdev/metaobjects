@@ -121,6 +121,15 @@ function numberGrammar(shape: LocaleShape): RegExp {
 }
 
 /**
+ * The decimal separator `parseCurrency` accepts for this currency in this locale: the one the
+ * locale writes in a currency amount, which can differ from its plain-number separator
+ * (fr-CH and en-DE write "1,5" but "CHF 1.50"). Write an editable amount with this one.
+ */
+export function currencyDecimalSeparator(currency = "USD", locale = "en-US"): string {
+  return parseSpecFor(currency, locale).shape.decimal;
+}
+
+/**
  * Parse text a person typed or pasted into integer minor units, or `null` when it is not a
  * money amount in this locale. The locale's own separators, grouping and currency spellings
  * come from `Intl.NumberFormat#formatToParts`; the accepted forms are a strict grammar, not

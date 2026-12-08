@@ -51,73 +51,14 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <strong>Allowed children</strong> lists the structural child rules with their cardinality
 (<code>min..max</code>, <code>*</code> = unbounded).</p>
 <h3>operation.base</h3>
-<p>Registry anchor for the attributes every operation shares (ADR-0054): not authorable.</p>
+<p>Registry anchor for operations (ADR-0054): not authorable. Each operation subtype declares its own attributes.</p>
 <p><strong>Owning provider:</strong> metaobjects-rules</p>
 <p><strong>Attributes</strong></p>
-<table>
-<thead>
-<tr>
-<th>Attribute</th>
-<th>Type</th>
-<th>Required</th>
-<th>Default</th>
-<th>Allowed values</th>
-<th>Provider</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>@inputRef</code></td>
-<td>string</td>
-<td>no</td>
-<td></td>
-<td></td>
-<td>metaobjects-rules</td>
-<td>The <code>object.value</code> this operation takes as its input (ADR-0030). Absent on an operation whose only parameter is the target&#39;s borrowed key. Anything other than an <code>object.value</code> is ERR_OPERATION_SHAPE.</td>
-</tr>
-<tr>
-<td><code>@objectRef</code></td>
-<td>string</td>
-<td>no</td>
-<td></td>
-<td></td>
-<td>metaobjects-rules</td>
-<td>The entity this operation acts on, declared only when it cannot be derived. It is derived from the input value when its fields <code>extend</code> every primary key field of exactly one entity, each once, else from the output&#39;s base entity; an input that borrows part of a key, one key field twice, or the keys of two entities derives nothing, so declare it. Declared and derivable, the two must agree (ERR_OPERATION_TARGET_MISMATCH). It must name an <code>object.entity</code> (ERR_OPERATION_TARGET_UNRESOLVED).</td>
-</tr>
-<tr>
-<td><code>@outputRef</code></td>
-<td>string</td>
-<td>no</td>
-<td></td>
-<td></td>
-<td>metaobjects-rules</td>
-<td>The object this operation returns: an <code>object.projection</code>, <code>object.entity</code> or <code>object.value</code>. Which projection a query returns is the author&#39;s choice among several over one entity, so it cannot be computed. Anything else is ERR_OPERATION_SHAPE.</td>
-</tr>
-<tr>
-<td><code>@permission</code></td>
-<td>string</td>
-<td>no</td>
-<td></td>
-<td></td>
-<td>metaobjects-rules</td>
-<td>The permission name the generated shell will ask the project&#39;s policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as <code>purchasing.approve</code>; a package prefix may use <code>::</code> (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name <code>&lt;package&gt;.&lt;operation&gt;</code>, with the package of the operation&#39;s API, and <code>verify</code> advises or requires an explicit one (setting <code>rules.permissions.names</code>). Several operations may share one.</td>
-</tr>
-<tr>
-<td><code>@public</code></td>
-<td>boolean</td>
-<td>no</td>
-<td></td>
-<td></td>
-<td>metaobjects-rules</td>
-<td>The shell will call no permission check (no shell is generated yet). Authentication is the transport&#39;s job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT.</td>
-</tr>
-</tbody></table>
+<p><em>No subtype-specific attributes.</em></p>
 <p><strong>Allowed children</strong></p>
-<ul>
-<li><code>binding.*</code> — 0..*</li>
-</ul>
+<p><em>No structural children.</em></p>
 <h3>operation.command</h3>
-<p>A named operation that changes state. Takes an <code>object.value</code> (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. No shell is generated yet: this vocabulary is registered, loaded and checked, and nothing is generated from it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p>A named operation that changes state. Takes an <code>object.value</code> (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-rules</p>
 <p><strong>When to use:</strong> A business action with its own name, input and rules: approve, cancel, transfer. A command that moves a lifecycle names the transitions it may make in @transitions; its body decides which one applies.</p>
 <p><strong>Attributes</strong></p>
@@ -140,7 +81,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-rules</td>
-<td>The business failures the hand-written body may return, each a lower snake case code (<code>insufficient_funds</code>). They name the wire error, the OpenAPI document and the typed result; the shell will refuse an undeclared one (no shell is generated yet). A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE.</td>
+<td>The business failures the hand-written body may return, each a lower snake case code (<code>insufficient_funds</code>). They name the wire error, the OpenAPI document and the typed result; the shell refuses an undeclared one. A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE.</td>
 </tr>
 <tr>
 <td><code>@inputRef</code></td>
@@ -176,7 +117,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-rules</td>
-<td>The permission name the generated shell will ask the project&#39;s policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as <code>purchasing.approve</code>; a package prefix may use <code>::</code> (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name <code>&lt;package&gt;.&lt;operation&gt;</code>, with the package of the operation&#39;s API, and <code>verify</code> advises or requires an explicit one (setting <code>rules.permissions.names</code>). Several operations may share one.</td>
+<td>The permission name the generated shell asks the project&#39;s policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as <code>purchasing.approve</code>; a package prefix may use <code>::</code> (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name <code>&lt;package&gt;.&lt;operation&gt;</code>, with the package of the operation&#39;s API, and <code>verify</code> advises or requires an explicit one (setting <code>rules.permissions.names</code>). Several operations may share one.</td>
 </tr>
 <tr>
 <td><code>@public</code></td>
@@ -185,7 +126,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-rules</td>
-<td>The shell will call no permission check (no shell is generated yet). Authentication is the transport&#39;s job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT.</td>
+<td>The shell calls no permission check. Authentication is the transport&#39;s job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT.</td>
 </tr>
 <tr>
 <td><code>@transitions</code></td>
@@ -199,7 +140,136 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tbody></table>
 <p><strong>Allowed children</strong></p>
 <ul>
-<li><code>binding.*</code> — 0..*</li>
+<li><code>binding.rest</code> — 0..*</li>
+</ul>
+<h3>operation.event</h3>
+<p>Something that happened, published by the provider: the payload is its <code>@outputRef</code>. A child of an <code>api.eventing</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p><strong>Owning provider:</strong> metaobjects-rules</p>
+<p><strong>When to use:</strong> Each distinct fact a consumer may react to: placed, delivered, cancelled.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@key</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The field of the payload whose events must stay in order: two events with the same value of it are read in the order they were published. Absent: no order is promised.</td>
+</tr>
+<tr>
+<td><code>@outputRef</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The payload the provider emits: an <code>object.value</code>, <code>object.projection</code> or <code>object.entity</code>. Anything else is ERR_OPERATION_SHAPE.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<ul>
+<li><code>binding.messaging</code> — 0..*</li>
+</ul>
+<h3>operation.export</h3>
+<p>A file the provider publishes on a schedule for consumers to collect: each row has the shape of its <code>@outputRef</code>, and the file appears this often (<code>@frequency</code>), by this time (<code>@availableBy</code>). That pair is the promise the consumer plans around; the cron line that keeps it belongs to the job that provides the API (<code>app.job @schedule</code>). A child of an <code>api.batch</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p><strong>Owning provider:</strong> metaobjects-rules</p>
+<p><strong>When to use:</strong> A partner collects a dataset from you at an agreed time: a nightly manifest, a weekly settlement.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@availableBy</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The time, in UTC, by which each new file is in place. Its form follows @frequency: hourly <code>:MM</code> (minutes past each hour, <code>:15</code>); daily <code>HH:MM</code> (<code>03:00</code>); weekly a day and a time, <code>Ddd HH:MM</code> with the day one of Mon, Tue, Wed, Thu, Fri, Sat or Sun (<code>Mon 06:00</code>); monthly a day of the month from 1 to 28 and a time, <code>D HH:MM</code> (<code>1 06:00</code>), because every month has those days. Hours run 00 to 23 and minutes 00 to 59, each two digits. Any other form, or one that does not match @frequency, is ERR_BAD_ATTR_VALUE. Absent: no time is promised.</td>
+</tr>
+<tr>
+<td><code>@frequency</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>hourly</code>, <code>daily</code>, <code>weekly</code>, <code>monthly</code></td>
+<td>metaobjects-rules</td>
+<td>How often a new file appears: hourly, daily, weekly or monthly.</td>
+</tr>
+<tr>
+<td><code>@outputRef</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The shape of one row of the file the provider publishes: an <code>object.value</code>, <code>object.projection</code> or <code>object.entity</code>. Anything else is ERR_OPERATION_SHAPE.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<ul>
+<li><code>binding.file</code> — 0..*</li>
+</ul>
+<h3>operation.import</h3>
+<p>A file the provider accepts on a schedule from consumers: each row has the shape of its <code>@inputRef</code>, and a new file is expected this often (<code>@frequency</code>). The consumer delivers; the provider collects and reads. A child of an <code>api.batch</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p><strong>Owning provider:</strong> metaobjects-rules</p>
+<p><strong>When to use:</strong> A partner delivers a dataset to you: scanner logs every hour, a retailer&#39;s daily orders.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@frequency</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>hourly</code>, <code>daily</code>, <code>weekly</code>, <code>monthly</code></td>
+<td>metaobjects-rules</td>
+<td>How often a new file is expected: hourly, daily, weekly or monthly.</td>
+</tr>
+<tr>
+<td><code>@inputRef</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-rules</td>
+<td>The shape of one row of the file the provider accepts: an <code>object.value</code>. Anything else is ERR_OPERATION_SHAPE.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<ul>
+<li><code>binding.file</code> — 0..*</li>
 </ul>
 <h3>operation.query</h3>
 <p>A named operation that reads. Returns an <code>object.projection</code> (or an entity or value). It changes nothing. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
@@ -261,7 +331,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-rules</td>
-<td>The permission name the generated shell will ask the project&#39;s policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as <code>purchasing.approve</code>; a package prefix may use <code>::</code> (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name <code>&lt;package&gt;.&lt;operation&gt;</code>, with the package of the operation&#39;s API, and <code>verify</code> advises or requires an explicit one (setting <code>rules.permissions.names</code>). Several operations may share one.</td>
+<td>The permission name the generated shell asks the project&#39;s policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as <code>purchasing.approve</code>; a package prefix may use <code>::</code> (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name <code>&lt;package&gt;.&lt;operation&gt;</code>, with the package of the operation&#39;s API, and <code>verify</code> advises or requires an explicit one (setting <code>rules.permissions.names</code>). Several operations may share one.</td>
 </tr>
 <tr>
 <td><code>@public</code></td>
@@ -270,12 +340,12 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-rules</td>
-<td>The shell will call no permission check (no shell is generated yet). Authentication is the transport&#39;s job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT.</td>
+<td>The shell calls no permission check. Authentication is the transport&#39;s job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT.</td>
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
 <ul>
-<li><code>binding.*</code> — 0..*</li>
+<li><code>binding.rest</code> — 0..*</li>
 </ul>
 
   </main>

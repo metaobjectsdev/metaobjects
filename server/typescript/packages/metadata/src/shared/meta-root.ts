@@ -13,6 +13,7 @@ import { DEFAULT_ENUM_DEFAULTS, type EnumDefaults } from "../enum-length.js";
 import type { ApiPagination, UnknownFieldsMode } from "../api-pagination.js";
 import { DEFAULT_RULES_SETTINGS, type RulesSettings } from "../rules-settings.js";
 import { PACKAGE_SEPARATOR } from "./structural.js";
+import type { RegisteredModelRule } from "../model-rules.js";
 import { lookupCanonical } from "../naming-refs.js";
 
 export class MetaRoot extends MetaData {
@@ -55,6 +56,12 @@ export class MetaRoot extends MetaData {
    * `rulesSettingsOfModel`. A tree loaded with no project has the defaults.
    */
   rulesSettings: RulesSettings = DEFAULT_RULES_SETTINGS;
+
+  /**
+   * The whole-model rules the providers of the load registered (`model-rules.ts`), copied
+   * from the loader's registry. `meta verify` runs them; nothing else reads them.
+   */
+  modelRules: readonly RegisteredModelRule[] = [];
 
   /**
    * The resolution keys of the top-level nodes only REFERENCE sources declare

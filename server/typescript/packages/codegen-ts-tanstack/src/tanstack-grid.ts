@@ -26,6 +26,13 @@ export interface TanstackGridOpts {
    */
   tphSubtypeGrids?: (entity: MetaObject) => boolean;
   target?: string;
+  /**
+   * The app's component map module (UI catalog v0, exporting `components`). Set, the
+   * columns module also exports one `<Entity><Grid>DataGrid` component per grid, which
+   * renders the map's `DataGrid` with that grid's columns and config. A relative
+   * specifier is relative to the output root.
+   */
+  componentMap?: string;
 }
 
 /**
@@ -64,7 +71,7 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     return {
       path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.columns.tsx`),
       content: withClientDirective(
-        renderColumnsFile(entity, ctx.renderContext),
+        renderColumnsFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
         ctx.renderContext.clientDirective,
       ),
     };

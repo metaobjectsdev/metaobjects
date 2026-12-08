@@ -65,7 +65,7 @@
       { "vault.infisical": { "name": "keys", "children": [
         { "scope.env": { "name": "production", "@project": "acme-tables", "@env": "prod" } }
       ]}},
-      { "environment.standing": { "name": "production" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
       { "deployment.railway": {
           "name": "arena-production",
           "@app": "Tables.arena",
@@ -94,7 +94,8 @@
           "children": [
             { "value.ref": { "name": "db", "@setting": "Database.url", "@producedBy": "Tables.Postgres", "@output": "url" } }
           ]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

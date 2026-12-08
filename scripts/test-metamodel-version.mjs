@@ -10,7 +10,15 @@
 //
 //   node scripts/test-metamodel-version.mjs
 
-import { classify, requiredBump, satisfies, parseVersion, pickBaselineTag } from "./check-metamodel-version.mjs";
+import {
+  applyExceptions,
+  classify,
+  parseVersion,
+  pickBaselineTag,
+  readExceptions,
+  requiredBump,
+  satisfies,
+} from "./check-metamodel-version.mjs";
 
 let fails = 0;
 const ok = (m) => console.log(`ok:   ${m}`);
@@ -265,6 +273,40 @@ check(
   withAttrs(attr("a", { description: "new" })),
   { prose: 1 },
 );
+
+// ---------------------------------------------------------------------------
+// The exceptions ledger: a breaking finding excused against one baseline tag only
+// ---------------------------------------------------------------------------
+
+{
+  const removed = classify(
+    manifest({ types: [type("thing", "a", { attrs: [attr("x"), attr("y")] })] }),
+    manifest({ types: [type("thing", "a")] }),
+  ).breaking;
+  const ledger = readExceptions({
+    exceptions: [{ baseline: "v1.3.1", finding: "attr removed: thing.a @x", reason: "nobody could set it" }],
+  });
+  const same = applyExceptions(removed, ledger, "v1.3.1");
+  if (same.kept.length === 1 && same.kept[0] === "attr removed: thing.a @y" && same.applied.length === 1) {
+    ok("a listed finding against its baseline is excused, and an unlisted one still breaks");
+  } else {
+    bad(`exceptions against their baseline: ${JSON.stringify(same)}`);
+  }
+  const other = applyExceptions(removed, ledger, "v1.4.0");
+  if (other.kept.length === 2 && other.applied.length === 0) {
+    ok("a listed finding compared against a different baseline still breaks");
+  } else {
+    bad(`exceptions against another baseline: ${JSON.stringify(other)}`);
+  }
+  let refused = false;
+  try {
+    readExceptions({ exceptions: [{ baseline: "v1.3.1", finding: "attr removed: thing.a @x", reason: " " }] });
+  } catch {
+    refused = true;
+  }
+  if (refused) ok("a ledger entry with no reason is refused");
+  else bad("a ledger entry with no reason was accepted");
+}
 
 // ---------------------------------------------------------------------------
 // Required bump + satisfaction

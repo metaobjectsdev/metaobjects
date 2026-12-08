@@ -5,7 +5,6 @@ import type { ErrorSource, LoaderError, NodeContext } from "./source.js";
 /** Stable, language-neutral error codes — mirrors fixtures/conformance/ERROR-CODES.json. */
 // NOTE: The following codes are forward-declared (no emitting site in the current
 // TS parser/loader — the condition is not yet detected):
-//   - ERR_DUPLICATE_NAME: parser silently reuses existing same-name nodes (find-or-create).
 //   - ERR_INVALID_SUBTYPE_CHILD: no child-rule validation pass exists yet.
 // Cross-language conformance consumers should not expect these codes from the TS adapter.
 //
@@ -174,6 +173,14 @@ export const ERROR_CODES = [
   // package-locally (referrer's package, else root-level); FQN refs resolve
   // exactly — a bare cross-package ref no longer binds elsewhere.
   "ERR_UNRESOLVED_OBJECT_REF",
+  // spec/metamodel-definitions.md — the reference facet's default codes: the value
+  // resolves to nothing, or to a node of the wrong type or subtype.
+  "ERR_REF_UNRESOLVED",
+  "ERR_REF_WRONG_KIND",
+  // ADR-0070 — the systems vocabulary's wrong-system codes (the facet's `wrongSystemCode`):
+  // a grant on another system's resource, an app running as another system's role.
+  "ERR_GRANT_CROSSES_SYSTEM",
+  "ERR_RUNSAS_OTHER_SYSTEM",
   // Source v2 (ADR-0007) error codes — enforcement added during the source-v2 rollout.
   "ERR_RESERVED_ATTR",
   "ERR_SOURCE_NO_PRIMARY",

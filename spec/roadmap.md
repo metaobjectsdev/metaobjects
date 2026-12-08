@@ -140,10 +140,10 @@ under **Shipped**; planned FRs under **Planned** + the **Release plan**. ✅ shi
 | — | AI LLM-call trace persistence | 🔵 active | — | — |
 | FR-019 | Shared / externally-provided enums | 📋 | 1.1 | [#5](https://github.com/metaobjectsdev/metaobjects/issues/5) |
 | FR-020 | `@inheritance` joined strategy | 📋 | 1.x | [#6](https://github.com/metaobjectsdev/metaobjects/issues/6) |
-| FR-021 | api metadata + contract projections | 📋 | 1.3 | [#7](https://github.com/metaobjectsdev/metaobjects/issues/7) |
+| FR-021 | api metadata + contract projections | 📋 | 1.4 | [#7](https://github.com/metaobjectsdev/metaobjects/issues/7) |
 | FR-022 | Contract emitters (JSON Schema/OpenAPI/protobuf) | 🔵 JSON Schema and OpenAPI 1.2.1 · protobuf 1.3 | 1.2.1 | [#8](https://github.com/metaobjectsdev/metaobjects/issues/8) |
 | FR-023 | Metadata dependencies (cross-repo sharing: generated shared-model artifact, `meta deps sync`, committed snapshot + lock, default exclusion of imported metadata, consumer extend/overlay across the boundary) | 🟢 Phase 1a (TS + Python) **shipped** per DESIGN §11, Java/Kotlin consume (Phase 2 S3) — the usage-aware breaking-change classifier and the packaged transports (`npm`/`python`/`maven`/`nuget`) in the Python, Java and C# check are deferred (§11.4); C# consumer shipped in Phase 2 S6 | 1.1 | [#9](https://github.com/metaobjectsdev/metaobjects/issues/9) |
-| FR-024 | Entity surfaces (projection/value + declared API) | 🟢 taxonomy + B3/B4a/B4b/B5/B6 validation parity + projection codegen **shipped 5 ports (1.0)**; declared-API surface (`api.operational`/`operation`/`binding.rest`) **registered in 1.3.0** with lifecycles (`transition.action`), loader rules and a `verify` rules gate in all five ports (ADR-0066); TypeScript's service generator enforces them (ADR-0067); the other ports' services are later 1.3.0 work | 1.0 · 1.3 | [#10](https://github.com/metaobjectsdev/metaobjects/issues/10) |
+| FR-024 | Entity surfaces (projection/value + declared API) | 🟢 taxonomy + B3/B4a/B4b/B5/B6 validation parity + projection codegen **shipped 5 ports (1.0)**; declared-API surface (`api.operational`/`operation`/`binding.rest`) **registered in 1.3.0** with lifecycles (`transition.action`), loader rules and a `verify` rules gate in all five ports (ADR-0066); TypeScript's service generator enforces them (ADR-0067); the other ports' services are later 1.4 work | 1.0 · 1.4 | [#10](https://github.com/metaobjectsdev/metaobjects/issues/10) |
 | FR-025 | Cross-port package-binding codegen config | 📋 | 1.1 | [#11](https://github.com/metaobjectsdev/metaobjects/issues/11) |
 | FR-026 | Forms completeness (edit forms + view parity) | 🟢 edit forms + view-kind control dispatch **shipped**; renderer parity / validator wiring / `layout.form` **deferred to a later 1.x** (not in 1.1.0) | 1.x (later) | [#12](https://github.com/metaobjectsdev/metaobjects/issues/12) |
 | FR-027 | DataGrid downloads (CSV/XLSX/PDF/TXT) | 📋 | 1.2 | [#13](https://github.com/metaobjectsdev/metaobjects/issues/13) |
@@ -249,7 +249,8 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
 
 - **`requirement.functional` / `requirement.architectural`** — capabilities as registered
   metamodel vocabulary in all five ports. Opt-in by declaration: a model with no
-  `requirement.*` nodes gets no diagnostics and no generated output. Loader owns the
+  `requirement.*` nodes gets no diagnostics and no generated output (since ADR-0057
+  Amendment 1, 2026-12-05, one with writable entities gets a never-failing advisory). Loader owns the
   `@status` enum and required attrs; `meta verify` (TS CLI) owns `@implementedBy` /
   `@verifiedBy` resolution, whose severity depends on `@status` — a dangling reference is an
   error on `live` and *expected* on `abandoned`. Justified by resurrection, not duplication:
@@ -415,7 +416,8 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
   snapshot + `.metaobjects/deps.lock.json`, and TypeScript's and Python's collection
   resolvers — the two ports that consume dependencies in Phase 1a — load the
   snapshot at every rung of their own source ladder (Java and Kotlin followed in
-  Phase 2 slice S3; C# in slice S6). Imported metadata is load-only by default —
+  Phase 2 slice S3; C# in slice S6; Rust's loader since, without the upstream check
+  yet). Imported metadata is load-only by default —
   excluded from codegen, schema, and the requirements ledger unless the consumer's
   own `scope.include` / `migrate.scope` names the package — with a loud refusal
   (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) rather than a silent drop when a consumer
@@ -423,12 +425,11 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
   across the boundary is expected and documented. **Superseded from the v2 design**
   (§11.3): per-dependency `mode: reference | own`, the usage-aware breaking-change
   classifier + `--accept-breaking`, and node-level (rather than package-level)
-  ownership. **Still deferred** (§11.4): the `npm`/`python`/`maven`/`nuget`
-  transports, a local co-development override, `packageBindings` (cross-boundary
-  codegen imports), a runtime `ObjectManager` scope predicate, and Java/Kotlin/C# as
-  consumers or publishers (Phase 2). Design: `docs/superpowers/specs/2026-09-11-fr-023-metadata-dependencies-design.md`
+  ownership. **Still deferred:** the list is in
+  [`metadata-dependencies.md`](../docs/features/metadata-dependencies.md#deferred).
+  Design: `docs/superpowers/specs/2026-09-11-fr-023-metadata-dependencies-design.md`
   (supersedes the 2026-06-11 sketch). Docs: `docs/features/metadata-dependencies.md`.
-  Corpus: `fixtures/dependency-conformance/` (23 cases, TS + Python).
+  Corpus: `fixtures/dependency-conformance/` (per-port arms: `docs/CONFORMANCE.md`).
 
 - **FR-026 — Forms completeness: edit forms, view-render parity, validator wiring (TS web client).** Builds on what ships today — create forms (`@emitForm` → `formFile` → `useEntityForm` + Zod `InsertSchema`), field display via `view.*` cell renderers (~10 of 13 subtypes), and client form rules (`required`/`length`/`regex`). **Edit forms shipped in `0.19.2` (#227)** — the generated `<Entity>Form` switches its resolver from `InsertSchema` to `UpdateSchema` when `defaultValues` are present, so the one form is both create and edit (previously it validated every submit against `InsertSchema`, whose optionals reject `null`, which blocked editing any row holding a NULL optional column). **View-kind form-control dispatch shipped in `0.18.0`** (enum→`<select>`, `view.textarea`, `view.checkbox`, `view.radio`, plus `@formExclude` registered cross-port) and **`view.image` in `0.19.0`**. Gaps remaining, all **1.1**: (1) **view-render parity** — register `datetime` as a `view.*` subtype (its renderer exists but no metadata path selects it) and add renderers for `hotlink` / `month`; (2) **validator wiring** — `validator.numeric` / `validator.array` are emitted to Zod but NOT to the client form rules (only field attrs are); (3) **view attrs** — `@locale` and the `ui-web` provider's presentation attrs are schema'd; `@placeholder` / `@helpText` / `@step` / `@pattern` are currently ad-hoc; (4) optional `layout.form` (field grouping / sections / conditional visibility). TS-web-only by architecture (the browser is the TS-native UI surface). **Supersedes the Future "Forms codegen revival" note.** Status map from the 2026-06-13 audit, corrected 2026-08-05.
 
@@ -495,7 +496,7 @@ adjudication record it was, not as pending work.
   "4 complete pillars" is a GA marketing bar, else 1.1.
 - **Reference-app coordination (wizardsofodd).** A live adopter reference —
   [wizardsofodd.com](https://wizardsofodd.com), source at
-  [Draagon/wizardsofodd](https://github.com/Draagon/wizardsofodd) — is public: one metadata spine
+  [metaobjectsdev/wizardsofodd](https://github.com/metaobjectsdev/wizardsofodd) — is public: one metadata spine
   drives its Cloudflare D1 schema, API types, LLM prompts, and SSE protocol, drift-gated in CI. As
   part of the 1.0 launch: (1) **bump the reference to the 1.0 packages via a public, drift-gated PR**
   — a green gate publicly demonstrates upgrade safety (the Dependabot `@metaobjectsdev/*` group PR
@@ -688,9 +689,15 @@ the breaking half at `1.1`.
 - **FR-022 — protobuf emitter** — overlaps the protobuf serializer (shared `wireId`/type
   mapping); do together.
 
-#### 1.4 — Metadata API + runtime-driven UI
+#### 1.4 — Deploys and APIs first, then the metadata API + runtime-driven UI
 
-- **FR-029** — metadata API endpoint (all backends) → browser runtime metadata loader →
+The 1.4.0 work runs in this order: the deploy packs (the estate vocabulary, then the Railway,
+Cloudflare and compose packs that read it, ADR-0070) and the API metadata first; the UI slice
+after them. The API metadata is FR-021 (api metadata + contract projections) together with
+FR-024's declared-API port work: the V3 API vocabulary (shipped, PR #713) plus the H1/H2 API
+rules.
+
+- **FR-029 (UI slice, after the deploy and API work)** — metadata API endpoint (all backends) → browser runtime metadata loader →
   runtime-driven dataGrid + create/edit forms → both-ways (codegen vs runtime) demo →
   backend-agnostic verification (the TS UI against all 5 backends).
 

@@ -21,8 +21,10 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "Acme",
+          "@purpose": "production"
         }
       },
       {
@@ -39,6 +41,11 @@
           "@app": "acme::shop::Shop.api",
           "@environment": "production",
           "@project": "shop"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

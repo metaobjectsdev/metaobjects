@@ -1,5 +1,6 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.registry.SharedRegistryTestBase;
@@ -79,5 +80,52 @@ public class SpringSourcelessProjectionTest extends SharedRegistryTestBase {
         // The sourceless projection is excluded too (by the subtype gate).
         assertFalse("a sourceless projection has no table to back a repository",
                 SpringGeneratorSupport.repositoryAppliesTo(payload));
+    }
+
+    private static final String SEARCH_FIXTURE = """
+        {
+          "metadata.root": { "package": "acme::blog", "children": [
+            { "system.software": { "name": "Blog", "children": [
+                { "resource.search": { "name": "search" } }
+            ] } },
+            { "object.entity": { "name": "Author", "children": [
+                { "source.rdb":   { "@table": "authors" } },
+                { "field.long":   { "name": "id" } },
+                { "field.string": { "name": "name" } },
+                { "identity.primary": { "@fields": "id" } }
+            ] } },
+            { "object.projection": { "name": "AuthorView", "children": [
+                { "source.rdb":   { "@kind": "view", "@view": "v_author" } },
+                { "field.string": { "name": "name", "extends": "acme::blog::Author.name" } }
+            ] } },
+            { "object.projection": { "name": "AuthorViewIndexed", "children": [
+                { "source.rdb":    { "@kind": "view", "@view": "v_author_indexed" } },
+                { "source.search": { "@resource": "Blog.search", "@index": "authors" } },
+                { "field.string":  { "name": "name", "extends": "acme::blog::Author.name" } }
+            ] } },
+            { "object.projection": { "name": "AuthorHit", "children": [
+                { "source.search": { "@resource": "Blog.search", "@index": "authors" } },
+                { "field.string":  { "name": "name", "extends": "acme::blog::Author.name" } }
+            ] } }
+          ] }
+        }
+        """;
+
+    /** A search or document source is not relational, so it neither makes a projection a
+     *  stored relation nor takes a view projection off the read-only surface. */
+    @Test
+    public void searchSourceIsNotARelationalSource() throws Exception {
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(
+                tempFolder.newFolder().toPath(), "search-projection", SEARCH_FIXTURE);
+        MetaObject view = loader.getMetaObjectByName("acme::blog::AuthorView");
+        MetaObject indexed = loader.getMetaObjectByName("acme::blog::AuthorViewIndexed");
+        MetaObject hit = loader.getMetaObjectByName("acme::blog::AuthorHit");
+
+        assertTrue("a search-only projection is a payload shape", SpringNaming.isLegalPayloadTarget(hit));
+        assertFalse("a view projection is not", SpringNaming.isLegalPayloadTarget(view));
+
+        assertTrue(RestSurfaceGate.isReadOnly(view));
+        assertTrue("a search copy keeps the view's read-only surface", RestSurfaceGate.isReadOnly(indexed));
+        assertFalse("a search-only projection has no relational surface", RestSurfaceGate.isReadOnly(hit));
     }
 }

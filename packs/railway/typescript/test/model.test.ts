@@ -50,7 +50,7 @@ describe("readRailway refuses what Railway cannot do", () => {
   });
 
   test("a vault with no scope for the environment", async () => {
-    const p = await problems(oneService((c) => (deployment(c)["@environment"] = "staging", c.push({ "environment.standing": { name: "staging" } }))));
+    const p = await problems(oneService((c) => (deployment(c)["@environment"] = "staging", c.push({ "environment.stage": { name: "staging", "@owner": "Acme", "@purpose": "staging" } }))));
     expect(p.join("\n")).toContain('no scope.env named "staging"');
   });
 
@@ -106,7 +106,7 @@ describe("readRailway refuses what Railway cannot do", () => {
 
   test("two Railway projects need { project }", async () => {
     const json = oneService((c) => {
-      c.push({ "environment.standing": { name: "staging" } });
+      c.push({ "environment.stage": { name: "staging", "@owner": "Acme", "@purpose": "staging" } });
       c.push({ "vault.infisical": { name: "keys2", children: [{ "scope.env": { name: "staging", "@project": "acme-game" } }] } });
       c.push({ "deployment.railway": { ...deployment(c), name: "server-staging", "@environment": "staging", "@project": "other", "@secrets": "keys2" } });
     });
@@ -205,6 +205,20 @@ describe("a declared fact the file cannot hold is listed, not dropped", () => {
     const project = await readFixture("railway-emit-one-service");
     const facts = unexpressedFacts(project.deployments[0]!, project.manageVariables).map((f) => f.fact);
     expect(facts.some((f) => f.includes("8080") && f.includes("@port"))).toBe(true);
+  });
+
+  test("an app's build.image, which the file never deploys from", async () => {
+    const project = await readFixture("railway-emit-one-service", (c) => {
+      const system = c.find((n) => "system.internal" in n)!["system.internal"]!;
+      const app = (system["children"] as Record<string, Record<string, unknown>>[])[0]!["app.service"]!;
+      (app["children"] as Record<string, unknown>[])[0] = {
+        "build.image": { name: "image", "@repository": "registry.example.com/acme/game" },
+      };
+    });
+    const d = project.deployments[0]!;
+    expect(d.repo).toBe("acme/game");
+    const facts = unexpressedFacts(d, project.manageVariables).map((f) => f.fact);
+    expect(facts.filter((f) => f.includes("build.image"))).toEqual(["Image `registry.example.com/acme/game` (build.image)"]);
   });
 
   test("no port row when a domain carries the port, and no branch row on a repository source", async () => {

@@ -6,6 +6,10 @@
 //! compile time (`tests/vendored_data_parity.rs` holds them to the source) and
 //! lowers them exactly as the TypeScript reference does (`provider-data.ts`,
 //! `core-types.ts`).
+//!
+//! An attr entry may carry the reference facet (`ref`, `spec/metamodel-definitions.md`).
+//! The reader refuses a facet the format does not allow, or one on a structural child,
+//! and lowers a valid one onto [`AttrSchema::reference`] for the loader to enforce.
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -17,7 +21,7 @@ use crate::errors::{
     MetaError,
 };
 use crate::registry::{
-    AttrSchema, ChildRule, ChildSubType, ReferenceDescriptor, SUBTYPE_BASE, TypeDefinition,
+    AttrSchema, ChildRule, ChildSubType, ReferenceFacet, SUBTYPE_BASE, TypeDefinition,
     TypeRegistry, WILDCARD,
 };
 
@@ -26,6 +30,7 @@ pub const DB_ID: &str = "metaobjects-db";
 pub const DOCUMENTATION_ID: &str = "metaobjects-documentation";
 pub const REPORTING_ID: &str = "metaobjects-reporting";
 pub const REQUIREMENTS_ID: &str = "metaobjects-requirements";
+pub const SYSTEMS_CORE_ID: &str = "metaobjects-systems-core";
 pub const RULES_ID: &str = "metaobjects-rules";
 pub const VIEW_EXPRESSIONS_ID: &str = "metaobjects-view-expressions";
 pub const PROMPT_ID: &str = "metaobjects-prompt";
@@ -96,6 +101,7 @@ const CORE_FAMILIES: &[(&str, &str)] = &[
 const RULES_FAMILIES: &[(&str, &str)] = &[spec!("api"), spec!("transition")];
 const REPORTING_SPEC: (&str, &str) = spec!("reporting");
 const REQUIREMENT_SPEC: (&str, &str) = spec!("requirement");
+const SYSTEMS_SPEC: (&str, &str) = spec!("systems");
 const VIEW_EXPRESSIONS_SPEC: (&str, &str) = spec!("view-expressions");
 const DB_SPEC: (&str, &str) = spec!("db");
 const DOCUMENTATION_SPEC: (&str, &str) = spec!("documentation");
@@ -129,6 +135,7 @@ pub const DEFINITION_SOURCES: &[(&str, &str)] = &[
     spec!("view-expressions"),
     spec!("reporting"),
     spec!("requirement"),
+    spec!("systems"),
 ];
 
 /// One child entry of a provider definition: an attr, or a structural child rule.
@@ -149,6 +156,8 @@ struct ChildDef {
     is_array: Option<bool>,
     ports: Option<Vec<String>>,
     implemented_in: Option<Vec<String>>,
+    /// The raw `ref` facet, checked when the child is lowered.
+    reference: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -226,6 +235,7 @@ fn parse_child(v: &Value) -> ChildDef {
         is_array: v.get("isArray").and_then(Value::as_bool),
         ports: strings(v, "ports"),
         implemented_in: strings(v, "implementedIn"),
+        reference: v.get(REF_KEY).cloned(),
     }
 }
 
@@ -295,6 +305,7 @@ struct Definitions {
     view_expressions: ProviderDefinition,
     reporting: ProviderDefinition,
     requirements: ProviderDefinition,
+    systems: ProviderDefinition,
     db: ProviderDefinition,
     documentation: ProviderDefinition,
     prompt: ProviderDefinition,
@@ -312,6 +323,7 @@ fn definitions() -> &'static Definitions {
             view_expressions: p(VIEW_EXPRESSIONS_SPEC),
             reporting: p(REPORTING_SPEC),
             requirements: p(REQUIREMENT_SPEC),
+            systems: p(SYSTEMS_SPEC),
             db: p(DB_SPEC),
             documentation: p(DOCUMENTATION_SPEC),
             prompt: p(PROMPT_SPEC),
@@ -324,6 +336,155 @@ fn definitions() -> &'static Definitions {
 // --- lowering -------------------------------------------------------------------
 
 const ATTR_CHILD_TYPE: &str = "attr";
+
+/// The child-entry key that carries the reference facet.
+const REF_KEY: &str = "ref";
+/// The only attr value type a reference may have.
+const STRING_VALUE_TYPE: &str = "string";
+/// The facet's keys, in the format's order.
+const FACET_KEYS: &[&str] = &[
+    "targetType",
+    "targetSubTypes",
+    "fieldPath",
+    "sameSystem",
+    "errorCode",
+    "wrongSystemCode",
+];
+const TARGET_TYPE_RULE: &str =
+    "targetType must name one type, or list two or more distinct types, never \"*\"";
+const SUB_TYPES_RULE: &str =
+    "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";
+
+fn facet_error(provider: &str, kind: &str, name: &str, key: &str, why: &str) -> MetaError {
+    MetaError::unknown(format!(
+        "provider definition ({provider}): {kind} \"{name}\" on \"{key}\" has an invalid reference facet: {why}."
+    ))
+}
+
+/// A loader error code, as a facet names one: `ERR_` then upper case, digits and `_`.
+fn is_loader_code(code: &str) -> bool {
+    code.strip_prefix("ERR_").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    })
+}
+
+/// Read an attr entry's reference facet, refusing a facet the format does not allow
+/// (`spec/metamodel-definitions.md`, "The reference facet"; the JSON schema states the
+/// same rules). Mirrors the TypeScript `toReferenceFacet`.
+fn to_reference_facet(
+    provider: &str,
+    key: &str,
+    child: &ChildDef,
+    raw: &Value,
+) -> Result<ReferenceFacet, MetaError> {
+    let fail = |why: &str| facet_error(provider, ATTR_CHILD_TYPE, &child.name, key, why);
+    let Value::Object(r) = raw else {
+        return Err(fail("ref must be an object"));
+    };
+    if let Some(unknown) = r.keys().find(|k| !FACET_KEYS.contains(&k.as_str())) {
+        return Err(fail(&format!("unknown key \"{unknown}\"")));
+    }
+    let value_type = match &child.sub_type {
+        Some(ChildSubType::One(t)) => Some(t.as_str()),
+        _ => None,
+    };
+    if value_type != Some(STRING_VALUE_TYPE) {
+        return Err(fail(&format!(
+            "only a string attr may be a reference (this one is \"{}\")",
+            value_type.unwrap_or("")
+        )));
+    }
+    let target_types = match r.get("targetType") {
+        Some(Value::String(t)) if !t.is_empty() && t != WILDCARD => vec![t.clone()],
+        Some(Value::Array(items)) if items.len() >= 2 => {
+            let mut list: Vec<String> = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(t) if !t.is_empty() && t != WILDCARD && !list.iter().any(|l| l == t) => {
+                        list.push(t.to_string());
+                    }
+                    _ => return Err(fail(TARGET_TYPE_RULE)),
+                }
+            }
+            list
+        }
+        _ => return Err(fail(TARGET_TYPE_RULE)),
+    };
+    let target_sub_types = match r.get("targetSubTypes") {
+        None => None,
+        Some(Value::Array(items)) => {
+            let mut list: Vec<String> = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(sub)
+                        if !sub.is_empty() && sub != WILDCARD && !list.iter().any(|l| l == sub) =>
+                    {
+                        list.push(sub.to_string());
+                    }
+                    _ => return Err(fail(SUB_TYPES_RULE)),
+                }
+            }
+            if list.is_empty() {
+                return Err(fail(SUB_TYPES_RULE));
+            }
+            Some(list)
+        }
+        Some(_) => return Err(fail(SUB_TYPES_RULE)),
+    };
+    let opt_bool = |k: &str| -> Result<bool, MetaError> {
+        match r.get(k) {
+            None => Ok(false),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(fail(&format!("{k} must be a boolean"))),
+        }
+    };
+    let field_path = opt_bool("fieldPath")?;
+    let same_system = opt_bool("sameSystem")?;
+    if field_path && same_system {
+        return Err(fail("fieldPath and sameSystem cannot both be true"));
+    }
+    let opt_code = |k: &str| -> Result<Option<String>, MetaError> {
+        match r.get(k) {
+            None => Ok(None),
+            Some(Value::String(c)) if is_loader_code(c) => Ok(Some(c.clone())),
+            Some(_) => Err(fail(&format!(
+                "{k} must be a loader code (ERR_ and upper case)"
+            ))),
+        }
+    };
+    let error_code = opt_code("errorCode")?;
+    let wrong_system_code = opt_code("wrongSystemCode")?;
+    if same_system != wrong_system_code.is_some() {
+        return Err(fail(
+            "wrongSystemCode is present exactly when sameSystem is true",
+        ));
+    }
+    Ok(ReferenceFacet {
+        target_types,
+        target_sub_types,
+        field_path,
+        same_system,
+        error_code,
+        wrong_system_code,
+    })
+}
+
+/// Refuse a structural child that carries `ref`: only an attr may be a reference.
+fn refuse_structural_ref(provider: &str, key: &str, child: &ChildDef) -> Result<(), MetaError> {
+    if child.reference.is_some() {
+        return Err(facet_error(
+            provider,
+            "child",
+            &child.name,
+            key,
+            "only an attr may be a reference",
+        ));
+    }
+    Ok(())
+}
 
 fn is_universal(t: &TypeDef) -> bool {
     t.type_name == WILDCARD && t.sub_type == WILDCARD
@@ -364,6 +525,11 @@ fn to_attr_schema(provider: &str, key: &str, child: &ChildDef) -> Result<AttrSch
             )));
         }
     };
+    let reference = child
+        .reference
+        .as_ref()
+        .map(|raw| to_reference_facet(provider, key, child, raw))
+        .transpose()?;
     Ok(AttrSchema {
         name: child.name.clone(),
         value_type,
@@ -377,6 +543,7 @@ fn to_attr_schema(provider: &str, key: &str, child: &ChildDef) -> Result<AttrSch
         rules: child.rules.clone(),
         example: child.example.clone(),
         when_to_use: child.when_to_use.clone(),
+        reference,
     })
 }
 
@@ -436,6 +603,7 @@ fn define_from_data(
             if child.type_name == ATTR_CHILD_TYPE {
                 attrs.push(to_attr_schema(&data.provider, &key, child)?);
             } else {
+                refuse_structural_ref(&data.provider, &key, child)?;
                 rules.push(to_child_rule(child));
             }
         }
@@ -534,6 +702,7 @@ fn apply_definition(
             if child.type_name == ATTR_CHILD_TYPE {
                 attributes.push(to_attr_schema(&data.provider, &ext.type_name, child)?);
             } else {
+                refuse_structural_ref(&data.provider, &ext.type_name, child)?;
                 child_rules.push(to_child_rule(child));
             }
         }
@@ -568,25 +737,10 @@ fn register_core(registry: &mut TypeRegistry) -> Result<(), MetaError> {
             registry.register(def)?;
         }
     }
-    let reference = |attr: &str, dotted: bool, code: &str| ReferenceDescriptor {
-        attr: attr.to_string(),
-        target_type: "object".to_string(),
-        dotted_field_path: dotted,
-        error_code: code.to_string(),
-    };
-    for sub in registry.all_sub_types_of("relationship") {
-        if let Some(def) = registry.find_mut("relationship", &sub) {
-            def.references = vec![reference("objectRef", false, "ERR_INVALID_RELATIONSHIP")];
-        }
-    }
-    if let Some(def) = registry.find_mut("identity", "reference") {
-        def.references = vec![reference("references", true, "ERR_INVALID_REFERENCE")];
-    }
-    for sub in ["object", "map"] {
-        if let Some(def) = registry.find_mut("field", sub) {
-            def.references = vec![reference("objectRef", false, "ERR_UNRESOLVED_OBJECT_REF")];
-        }
-    }
+    // The core references (relationship.* @objectRef, identity.reference @references,
+    // field.object / field.map @objectRef) are reference facets in the vendored
+    // data/metamodel definition files, each naming its existing code
+    // (spec/metamodel-definitions.md, "Existing references keep their codes").
     registry.set_default_sub_type("metadata", "root")?;
     registry.set_default_sub_type("object", "entity")?;
     Ok(())
@@ -635,6 +789,16 @@ pub fn requirements_provider() -> Provider {
         &[CORE_TYPES_ID],
         "Requirements: requirement.functional and requirement.architectural, declared at the document root and checked by verify.",
         |r| apply_definition(r, &definitions().requirements),
+    )
+}
+
+/// The systems pack (ADR-0070): organization, system, app, build, resource and role.
+pub fn systems_core_provider() -> Provider {
+    Provider::new(
+        SYSTEMS_CORE_ID,
+        &[CORE_TYPES_ID],
+        "Systems: organization, system, app, build, resource and role, declared at the document root with reference-checked owner, runsAs, memberOf and heldBy.",
+        |r| apply_definition(r, &definitions().systems),
     )
 }
 
@@ -706,6 +870,7 @@ pub fn core_providers() -> Vec<Provider> {
         ui_web_provider(),
         reporting_provider(),
         requirements_provider(),
+        systems_core_provider(),
     ]
 }
 

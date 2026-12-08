@@ -8,65 +8,19 @@
 
 import type { MetaData } from "../shared/meta-data.js";
 import { ParseError } from "../errors.js";
+import { declaringNodeFor, didYouMeanHint, effectivePackageOf, topLevelNodeOf } from "../naming-refs.js";
+import { TYPE_OBJECT, TYPE_SYSTEM } from "../shared/base-types.js";
+import type { TypeDefinition, TypeRegistry } from "../registry.js";
 import {
-  didYouMeanHint,
-  ownerCandidateKeys,
-  referrerPackageFor,
-  RefOverDropError,
-} from "../naming-refs.js";
-import { TYPE_OBJECT } from "../shared/base-types.js";
-import type { TypeRegistry } from "../registry.js";
-import type { LoaderCode, SymbolTable, ValidationContext } from "../validation-types.js";
-
-/** A symbol table of every top-level node, built once per load (the binder analogue).
- *  Indexed PER TYPE so a reference descriptor can target a non-`object` node kind (its
- *  `targetType` is a free string) and so a template and an object sharing `pkg::Name`
- *  never collide. */
-class SymbolTableImpl implements SymbolTable {
-  private readonly byType = new Map<string, Map<string, MetaData>>();
-
-  static build(root: MetaData): SymbolTableImpl {
-    const t = new SymbolTableImpl();
-    // ADR-0039: root has no super; children()==ownChildren() but resolving is the default.
-    for (const child of root.children()) {
-      let bucket = t.byType.get(child.type);
-      if (bucket === undefined) {
-        bucket = new Map<string, MetaData>();
-        t.byType.set(child.type, bucket);
-      }
-      // ADR-0042: key by the canonical resolution key ONLY (the FQN, or the bare
-      // name for a root-level/empty-package object) — NO bare-name fallback, so a
-      // bare ref never binds a same-named node in another package.
-      bucket.set(child.resolutionKey(), child);
-    }
-    return t;
-  }
-
-  /** ADR-0059 R2 resolution within the `type` bucket: `::Rest` root-absolute,
-   *  `..::Rest` parent-relative, `pkg::Name` exact, bare `Name` in the referrer's own
-   *  package then root-level. Exact keys only. An over-dropping `..::` resolves to
-   *  nothing here; the walk reports it as ERR_BAD_ATTR_VALUE. */
-  resolve(type: string, ref: string, referrerPkg: string): MetaData | undefined {
-    const bucket = this.byType.get(type);
-    if (bucket === undefined) return undefined;
-    let keys: readonly string[];
-    try {
-      keys = ownerCandidateKeys(ref, referrerPkg);
-    } catch (e) {
-      if (e instanceof RefOverDropError) return undefined;
-      throw e;
-    }
-    for (const key of keys) {
-      const hit = bucket.get(key);
-      if (hit !== undefined) return hit;
-    }
-    return undefined;
-  }
-
-  resolveObject(ref: string, referrerPkg: string): MetaData | undefined {
-    return this.resolve(TYPE_OBJECT, ref, referrerPkg);
-  }
-}
+  REF_UNRESOLVED_CODE,
+  referenceTargetTypes,
+  REF_WRONG_KIND_CODE,
+  type LoaderCode,
+  type ReferenceDescriptor,
+  type SymbolTable,
+  type ValidationContext,
+} from "../validation-types.js";
+import { SymbolTableImpl } from "./symbol-table.js";
 
 class ValidationContextImpl implements ValidationContext {
   readonly errors: ParseError[] = [];
@@ -83,8 +37,117 @@ class ValidationContextImpl implements ValidationContext {
  */
 export function runRegisteredValidation(root: MetaData, registry: TypeRegistry): ParseError[] {
   const ctx = new ValidationContextImpl(SymbolTableImpl.build(root));
+  const descriptorCache = new Map<TypeDefinition, readonly ReferenceDescriptor[]>();
   walk(root, "", false);
   return ctx.errors;
+
+  /** A type's references: the descriptors set in code plus every attribute (its own
+   *  and the common ones) whose schema carries the reference facet. */
+  function descriptorsOf(def: TypeDefinition): readonly ReferenceDescriptor[] {
+    let out = descriptorCache.get(def);
+    if (out === undefined) {
+      out = [...(def.references ?? []), ...referenceAttrDescriptors(def, registry)];
+      descriptorCache.set(def, out);
+    }
+    return out;
+  }
+
+  /** Enforce one reference attribute on `node`, every value of it when it is a list
+   *  (spec/metamodel-definitions.md, "What the loader checks, in order"). */
+  function checkReference(node: MetaData, desc: ReferenceDescriptor): void {
+    // ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be
+    // inherited via extends; read the effective value.
+    const raw = node.attr(desc.attr);
+    const values =
+      typeof raw === "string"
+        ? [raw]
+        : Array.isArray(raw)
+          ? raw.filter((v): v is string => typeof v === "string")
+          : [];
+    // ADR-0059 R3 and rule 5: an inherited reference is looked up from the node that
+    // physically declares it, in that node's package, not from the inheritor.
+    const declarer = declaringNodeFor(node, desc.attr);
+    const refPkg = effectivePackageOf(topLevelNodeOf(declarer));
+    // Qualify the node name with its owning entity (e.g. "Order.items") so the error is
+    // locatable from the message alone, not just the source envelope.
+    const qname = node.parent?.name ? `${node.parent.name}.${node.name}` : node.name;
+    const label = (value: string): string => `${node.type}.${node.subType} "${qname}" @${desc.attr} "${value}"`;
+    const targetTypes = referenceTargetTypes(desc);
+    const article = (t: string): string => `${/^[aeiou]/i.test(t) ? "an" : "a"} ${t}`;
+    const wantKind =
+      desc.targetSubTypes === undefined
+        ? targetTypes.map(article).join(" or ")
+        : targetTypes.length === 1
+          ? desc.targetSubTypes.map((s) => `${targetTypes[0]}.${s}`).join(" or ")
+          : `${targetTypes.map(article).join(" or ")} of subtype ${desc.targetSubTypes.join(" or ")}`;
+    for (const value of values) {
+      if (value === "") continue; // absence is the required-attr pass's job
+      const found = ctx.symbols.lookup(declarer, value, desc, refPkg);
+      if (found.overDrop === true) {
+        ctx.error(
+          "ERR_BAD_ATTR_VALUE",
+          node,
+          `${label(value)} climbs above the root package — each '..::' drops one segment of the declaring package.`,
+        );
+        continue;
+      }
+      if (found.ambiguous !== undefined) {
+        const names = found.ambiguous.map((n) => `${n.type}.${n.subType} "${n.name}"`).join(" and ");
+        ctx.error(
+          desc.errorCode ?? REF_UNRESOLVED_CODE,
+          node,
+          `${label(value)} is ambiguous: it names both ${names}. Rename one of them.`,
+        );
+        continue;
+      }
+      const path = found.path;
+      if (path === undefined) {
+        // `did-you-mean` is object-scoped (its candidate scan is over objects), so only
+        // append it for object targets; a non-object target names its own kind.
+        const hint = targetTypes.includes(TYPE_OBJECT) ? didYouMeanHint(root, value) : "";
+        if (found.wrongKind !== undefined) {
+          const w = found.wrongKind;
+          ctx.error(
+            desc.errorCode ?? REF_WRONG_KIND_CODE,
+            node,
+            `${label(value)} names ${w.type}.${w.subType} "${w.name}", not ${wantKind}.${hint}`,
+          );
+          continue;
+        }
+        ctx.error(
+          desc.errorCode ?? REF_UNRESOLVED_CODE,
+          node,
+          `${label(value)} does not resolve to ${wantKind}.${hint}`,
+        );
+        continue;
+      }
+      const target = path[path.length - 1]!;
+      const theirs = path.findLast((n) => n.type === TYPE_SYSTEM);
+      const where = theirs === undefined ? "no system" : `system "${theirs.resolutionKey()}"`;
+      const resolved = `${label(value)} resolves to ${target.type}.${target.subType} "${target.name}" in ${where}`;
+      if (desc.targetSubTypes !== undefined && !desc.targetSubTypes.includes(target.subType)) {
+        // The typed lookup already guarantees target.type is a listed type; only the
+        // subType can still mismatch.
+        ctx.error(
+          desc.errorCode ?? REF_WRONG_KIND_CODE,
+          node,
+          `${resolved}, not ${wantKind}.`,
+        );
+        continue;
+      }
+      if (desc.sameSystem === true) {
+        const mine = systemOf(declarer);
+        if (mine === undefined || mine !== theirs) {
+          const from = mine === undefined ? "a node outside any system" : `system "${mine.resolutionKey()}"`;
+          ctx.error(
+            desc.wrongSystemCode ?? REF_WRONG_KIND_CODE,
+            node,
+            `${resolved}, but it must be in the same system as the node that declares it, which is in ${from}.`,
+          );
+        }
+      }
+    }
+  }
 
   function walk(node: MetaData, referrerPkg: string, isTopLevel: boolean): void {
     // ADR-0042: a TOP-LEVEL node establishes the package context for its subtree;
@@ -102,52 +165,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         : referrerPkg;
     const def = registry.find(node.type, node.subType);
     if (def) {
-      for (const desc of def.references ?? []) {
-        // ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be
-        // inherited via extends; read the effective value.
-        const raw = node.attr(desc.attr);
-        if (typeof raw !== "string" || raw === "") continue; // absence is the required-attr pass's job
-        const entityRef = desc.dottedFieldPath ? (raw.split(".")[0] ?? raw) : raw;
-        // ADR-0059 R3: an inherited reference resolves in the package of the
-        // top-level node that physically declares it, not the inheritor's.
-        const refPkg = referrerPackageFor(node, desc.attr);
-        try {
-          ownerCandidateKeys(entityRef, refPkg);
-        } catch (e) {
-          if (!(e instanceof RefOverDropError)) throw e;
-          ctx.error(
-            "ERR_BAD_ATTR_VALUE",
-            node,
-            `${node.type}.${node.subType} "${node.name}" @${desc.attr} "${raw}" climbs above the root package — each '..::' drops one segment of the declaring package.`,
-          );
-          continue;
-        }
-        const target = ctx.symbols.resolve(desc.targetType, entityRef, refPkg);
-        // Qualify the node name with its owning entity (e.g. "Order.items") so the error is
-        // locatable from the message alone, not just the source envelope.
-        const qname = node.parent?.name ? `${node.parent.name}.${node.name}` : node.name;
-        if (!target) {
-          // `did-you-mean` is object-scoped (its candidate scan is over objects), so only
-          // append it for object targets; a non-object target names its own kind.
-          const wantKind = desc.targetType === TYPE_OBJECT ? "an object" : `a ${desc.targetType}`;
-          const hint = desc.targetType === TYPE_OBJECT ? didYouMeanHint(root, entityRef) : "";
-          ctx.error(
-            desc.errorCode,
-            node,
-            `${node.type}.${node.subType} "${qname}" @${desc.attr} "${raw}" does not resolve to ${wantKind}.${hint}`,
-          );
-        } else if (desc.targetSubType !== undefined && target.subType !== desc.targetSubType) {
-          // `resolve` already guarantees target.type === desc.targetType; only the
-          // subType can still mismatch.
-          const want = `${desc.targetType}.${desc.targetSubType}`;
-          ctx.error(
-            desc.errorCode,
-            node,
-            `${node.type}.${node.subType} "${qname}" @${desc.attr} "${raw}" resolves to ` +
-              `${target.type}.${target.subType}, not a ${want}.`,
-          );
-        }
-      }
+      for (const desc of descriptorsOf(def)) checkReference(node, desc);
       def.validate?.(node, ctx);
     }
     // ADR-0039: own — structural walk visiting every physical node once at its
@@ -157,4 +175,25 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
     const childrenAreTopLevel = node === root;
     for (const child of node.ownChildren()) walk(child, pkg, childrenAreTopLevel);
   }
+}
+
+/** Reference descriptors for every attribute of `def` (and every common attribute)
+ *  whose schema carries the reference facet (spec/metamodel-definitions.md). */
+function referenceAttrDescriptors(def: TypeDefinition, registry: TypeRegistry): ReferenceDescriptor[] {
+  const out: ReferenceDescriptor[] = [];
+  const seen = new Set<string>();
+  for (const attr of [...def.attributes, ...registry.getCommonAttrs()]) {
+    if (attr.ref === undefined || seen.has(attr.name)) continue;
+    seen.add(attr.name);
+    out.push({ attr: attr.name, ...attr.ref });
+  }
+  return out;
+}
+
+/** The system of a node: its nearest ancestor, or itself, of type `system`. */
+function systemOf(node: MetaData): MetaData | undefined {
+  for (let n: MetaData | undefined = node; n !== undefined; n = n.parent) {
+    if (n.type === TYPE_SYSTEM) return n;
+  }
+  return undefined;
 }

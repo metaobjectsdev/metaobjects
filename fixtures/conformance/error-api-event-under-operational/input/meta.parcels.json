@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      { "object.value": { "name": "ShipmentPlaced", "children": [ { "field.string": { "name": "trackingNumber" } } ] } },
+      {
+        "api.operational": {
+          "name": "ShipmentApi",
+          "children": [
+            { "operation.event": { "name": "shipmentPlaced", "@outputRef": "ShipmentPlaced" } }
+          ]
+        }
+      }
+    ]
+  }
+}

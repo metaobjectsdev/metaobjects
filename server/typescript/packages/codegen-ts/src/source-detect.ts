@@ -18,18 +18,12 @@ import {
   OBJECT_SUBTYPE_PROJECTION,
   OBJECT_SUBTYPE_REPORT,
   SOURCE_KIND_VIEW,
-  SOURCE_SUBTYPE_RDB,
-  isMetaSource,
+  isRdbSource,
   isWritableSource,
   reportReadModel,
   reportReadSource,
 } from "@metaobjectsdev/metadata";
-import type { MetaData, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-
-/** True when the child is a source.rdb node (subType-scoped — the rdb paradigm only). */
-function isRdbSource(child: MetaData): boolean {
-  return isMetaSource(child) && child.subType === SOURCE_SUBTYPE_RDB;
-}
+import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 
 /**
  * True when the entity declares at least one writable source.rdb child.
@@ -68,7 +62,7 @@ export function hasAnyRdbSource(entity: MetaObject): boolean {
 
 /**
  * True for a record whose store MetaObjects does not manage: a concrete object with a primary
- * identity and no `source.*` at all, declared or inherited. A MongoDB collection, a Cassandra
+ * identity and no relational source (`source.rdb`), declared or inherited. A MongoDB collection, a Cassandra
  * table, a Neo4j node or a remote API is modelled this way. #248 gives it no table, queries,
  * routes or migration; the adopter owns its data access.
  *
@@ -81,12 +75,15 @@ export function hasAnyRdbSource(entity: MetaObject): boolean {
  * construction. The one subtype read is the projection exclusion, and it is ADR-0028's own
  * rule: a projection is read-only because of its subtype, so it has no PATCH surface even when
  * it borrows an identity.
+ *
+ * A `source.document` or `source.search` does not count: no generator writes from one yet, so
+ * an object whose only sources are those keeps the same output as one with no source.
  */
 export function isSourcelessEntity(obj: MetaObject): boolean {
   if (obj.isAbstract === true || obj.subType === OBJECT_SUBTYPE_PROJECTION) return false;
   if (obj.primaryIdentity() === undefined) return false;
-  // ADR-0039: resolving — a source inherited through extends makes the object persistable.
-  return !obj.children().some(isMetaSource);
+  // ADR-0039: resolving — a source.rdb inherited through extends makes the object persistable.
+  return !obj.children().some(isRdbSource);
 }
 
 /**

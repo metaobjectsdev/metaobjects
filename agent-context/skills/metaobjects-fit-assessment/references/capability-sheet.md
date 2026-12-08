@@ -1,13 +1,18 @@
-# Capability sheet — what each port ships at 1.2.0 / Maven 8.2.0 (never promise across these lines)
+# Capability sheet — what each port ships (never promise across these lines)
 
 ## Contents
 - Contract-only generation, per port
 - What contract-only does not do
 - Full-stack caps per port
 - Reporting, requirements and the wire setting (1.1)
+- Per-port capability table
 - Not shipped, never promise
 
 Paths are relative to the MetaObjects repository on GitHub.
+
+<!-- shared:start release-line — generated from agent-context/servers (the CLI package version); edit that, not this block -->
+Written for MetaObjects 1.3.1 / Maven 8.3.1.
+<!-- shared:end release-line -->
 
 **Contract-only generation (types, DTOs, validators; no ORM, no routes)** — the CONTRACT SPINE
 building block. Every generator is a reference helper an adopter selects, ejects and owns
@@ -36,18 +41,19 @@ building block. Every generator is a reference helper an adopter selects, ejects
 - **Sharing a model** (`docs/features/metadata-dependencies.md`): in one repository, every port
   reads the same metadata directory (`sources`), so a TS service and a Java, C# or Python
   service can generate from one declaration today. **Across repositories**, a published model
-  with a hash-locked snapshot works in every port: **TypeScript, Java, Kotlin and C# publish** it
-  (`sharedModelFile()`, or the `shared-model` generator through `metaobjects:generate` and
-  `dotnet meta gen`, all ejectable); **TypeScript, Python, Java, Kotlin and C# consume** it at
+  with a hash-locked snapshot works in every port: **TypeScript, Python, Java, Kotlin, C# and Rust
+  publish** it (`sharedModelFile()`, or the `shared-model` generator through `metaobjects gen`,
+  `metaobjects:generate`, `dotnet meta gen` and `cargo meta gen`, all ejectable); **TypeScript,
+  Python, Java, Kotlin, C# and Rust consume** it at
   build time (a committed `.metaobjects/deps/` snapshot loaded ahead of the project's own files;
   `extends`/overlay onto a dependency's node resolves; imported nodes are not generated unless
   `scope.include` names their package), and the Spring runtime auto-loads the snapshot. Every port
   can check drift (`meta deps check`, `metaobjects deps check`, `mvn metaobjects:verify
-  -Dmeta.verify.mode=deps`, `dotnet meta verify --deps`). The Node `meta deps sync` is the only
-  writer of the lock and snapshot, so a Java, Kotlin, C# or Python consumer needs Node to sync.
+  -Dmeta.verify.mode=deps`, `dotnet meta verify --deps`, `cargo meta verify --deps`). The Node `meta deps sync` is the only
+  writer of the lock and snapshot, so a Java, Kotlin, C#, Python or Rust consumer needs Node to sync.
   Dependencies come from a `path`, an npm or Python package, a Maven artifact (a JAR in the local
-  repository) or a NuGet package; only Node resolves the package transports in `check`. Python
-  cannot publish, and a JVM classpath read with no committed snapshot is not built. Plain vendoring (`docs/features/metadata-sources.md`, "Vendoring") still works and
+  repository) or a NuGet package; only Node resolves the package transports in `check`.
+  A JVM classpath read with no committed snapshot is not built. Plain vendoring (`docs/features/metadata-sources.md`, "Vendoring") still works and
   carries no upstream hash check. Source: `docs/features/metadata-dependencies.md`, "Phase 2".
 - **Libraries** (`docs/features/libraries.md`): `iam` (preview) and `ai` (stable) ship as
   declared designs; the core layer is sourceless and adds no tables. Mention one only when the
@@ -64,7 +70,7 @@ building block. Every generator is a reference helper an adopter selects, ejects
 - ship an AsyncAPI generator;
 - reach a consumer outside the five published ports (Go, Ruby, PHP, Swift…) directly. **Rust is a
   sixth port, a full language of 1.3.0, with its crates ready to publish but not yet published**
-  (`docs/ports/rust.md`): `cargo meta gen` runs the `entity`, `client` and `commands` generators from
+  (`docs/ports/rust.md`): `cargo meta gen` runs the generators the per-port table below marks for Rust from
   a checkout of this repository, and there is no crate on crates.io yet, so a Rust estate works from
   a checkout until the first release.
 
@@ -74,18 +80,19 @@ a workaround: a generator is a function from the loaded model to files, a few do
 TypeScript; `docs/recipes/write-your-own-generator.md` shows every port. Price it in the wedge (a
 day or two for a first generator), and do not report it as impossible.
 
-**OpenAPI and JSON Schema are stock generators, unreleased, targeting 1.2.1.** `openapi` writes one
+**OpenAPI and JSON Schema are stock TypeScript generators since 1.3.0.** `openapi` writes one
 OpenAPI 3.1 document for the generated REST surface, and `contract-schema` writes JSON Schema 2020-12
 for each object's read, create and update shapes, plus a strict structured-output subset. A project
 on any port runs them through the Node `meta` CLI. They reach the languages outside the five published
 ports through those languages' own OpenAPI tooling, and oasdiff over two emitted documents checks a change
-against the last release (`docs/features/contract-emitters.md`). Until 1.2.1 ships, an assessment of
-a released version counts these as generators the project writes, from the examples in
+against the last release (`docs/features/contract-emitters.md`). An assessment of an estate pinned
+before 1.3.0 counts these as generators the project writes, from the examples in
 `docs/recipes/write-your-own-generator.md`.
 
 **Contract-only cannot** bind a shape to a queue, topic or transport as declared vocabulary
-(the declared-API vocabulary is experimental, its only protocol binding is `binding.rest`, and a
-messaging binding is reserved); a generator can still emit per-transport code from the shapes.
+(the declared-API vocabulary is experimental, and only `binding.rest` generates anything:
+`binding.messaging` and `binding.file` load and verify but generate nothing); a generator can still
+emit per-transport code from the shapes.
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
   routes*, gated by `fixtures/api-contract-conformance/`). Check it in the wedge.
@@ -101,6 +108,9 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   load in all five ports and the `verify` gate runs in each. The strict form is
   `--require-implementers` (TS, Python, C#), `-Dmeta.verify.requireImplementers=true` (Java/Kotlin),
   or `META_REQUIRE_IMPLEMENTERS=1`. A green run proves links resolve, not that a claim is true.
+  Every port's `requirement-tests` generator scaffolds one test per claim, which a hand-written
+  witness fills. A project with writable entities and no requirement gets one `verify` warning
+  (`WARN_REQUIREMENT_LEDGER_EMPTY`; off with `"verify": { "requirements": { "missing": "off" } }`).
 - **Wire setting**: `"wire": {"decimals", "nullMembers"}` in `.metaobjects/config.json`, read by every
   port's codegen. Default `native`: each language's standard JSON (C#/Java/Kotlin decimals as numbers,
   Python/TypeScript as strings). `decimals: "string"` + `nullMembers: "omit"` gives the identical
@@ -124,8 +134,9 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   codegen + runtime, migrations. The only port with UI codegen + runtime.
 - **Java/Spring**: DTO records, controllers (full filter grammar via the generated allowlist +
   `FilterParser`), filter/sort allowlists, repository *interfaces* (the consumer implements them;
-  the existing ORM sits behind unchanged), payload records, output parsers. Entities stay
-  hand-written on this lane. `mvn metaobjects:generate` / `:verify` (no live-DB mode).
+  the existing ORM sits behind unchanged), payload records, output parsers. The `entity`
+  generator (`JavaObjectCodeGenerator`, in `metaobjects-codegen-base`) writes entity classes
+  when the project wires it; the Spring lane does not need them. `mvn metaobjects:generate` / `:verify` (no live-DB mode).
 - **Kotlin/JVM**: entity + Exposed table + Spring controller + payload + relations + filter
   allowlist + a startup validator that checks the Exposed tables against the model (not field validation) + output parsers.
 - **C#**: EF Core entities + `AppDbContext` + CRUD minimal-API routes + render/payload/verify via
@@ -140,6 +151,71 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
   a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools
   is not shipped.
-- **Not shipped, never promise**: the `api.*`/`operation.*`/`binding.*` declared-API surface,
-  which is registered but experimental (ADR-0066) and generates nothing yet; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums
-  and int-backed enums.
+- **Business rules** (ADR-0066, experimental vocabulary): a lifecycle is a `transition.action`
+  on a status enum, a named action an `operation.command`, a named read an `operation.query`,
+  and each carries a permission point. The vocabulary loads and `verify` checks it in every
+  port. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
+  Fastify or `service-routes-hono` transport; `meta init --with-services` wires them) generates
+  each package's lifecycles, commands, queries and permission points: a command per transition
+  that no declared command claims, a shell per declared command and query whose body you write, and at run time the
+  permission check, the state check and the guarded update. Which ports ship the service generators
+  is in the per-port table below; elsewhere a service layer is a generator the project writes. On Cloudflare D1
+  (`serviceFile({ interactiveTransactions: false })`) a declared command is refused
+  (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails; a package with no declared command still
+  generates its transitions and queries.
+**Per-port capability table** (generated from the shared capability list: each row's ports are
+read from every port's real generator list, or from the conformance corpus that proves it; "—"
+means that port does not generate or run it, and the project writes it):
+
+<!-- shared:start port-matrix — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
+| Capability | TypeScript | C# | Java | Kotlin | Python | Rust |
+|---|---|---|---|---|---|---|
+| Entity classes and their data-transfer shapes | yes | yes | yes | yes | yes | yes |
+| Value objects | yes | yes | yes | yes | yes | yes |
+| Read-only projections | yes | yes | yes | yes | yes | yes |
+| Stored procedures and table functions | yes | yes | — | yes | — | — |
+| Data grids from a layout | yes | — | — | — | — | — |
+| Prompt render, payload and the reply parser | yes | yes | yes | yes | yes | yes |
+| Document and email rendering | yes | yes | yes | yes | yes | yes |
+| Jinja template bodies | yes | — | — | — | yes | — |
+| Typed LLM call trace helpers | yes | — | yes | — | yes | — |
+| Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
+| Business-rule names and persistence-free contract types | yes | yes | — | — | — | yes |
+| Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
+| CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
+| Cube data model export | yes | — | — | — | — | — |
+| Requirement titles and summaries | yes | yes | yes | yes | yes | yes |
+| The requirement gate in `verify` | yes | yes | yes | yes | yes | — |
+| One generated test per requirement claim | yes | yes | yes | yes | yes | — |
+| The requirement authoring lint | yes | — | — | — | — | — |
+| Documentation attributes | yes | yes | yes | yes | yes | yes |
+| Documentation pages as generators | yes | yes | yes | yes | yes | yes |
+| Generated-code API reference | yes | yes | yes | yes | yes | — |
+| Web forms, grids and data hooks | yes | — | — | — | — | — |
+| Record-admin screens through a UI component map | yes | — | — | — | — | — |
+| Physical-name constants | yes | yes | yes | yes | yes | — |
+| Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | — |
+| Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | yes |
+| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | — | — | — | yes |
+| ORM tables and data-access wiring | yes | yes | yes | yes | — | yes |
+| Publishing a model for other repositories | yes | yes | yes | yes | yes | yes |
+| OpenAPI 3.1 and JSON Schema contract documents | yes | — | — | — | — | — |
+| A metadata-driven runtime data-access tier (ObjectManager) | yes | — | yes | yes | yes | — |
+| Hand-edit-preserving regeneration by three-way merge | yes | — | — | — | — | — |
+| Schema migrations and live-database drift (`meta migrate`, `verify --db`) | yes | — | — | — | — | — |
+| MySQL as a codegen dialect | yes | — | — | — | — | — |
+| MySQL in the runtime data-access tier | yes | — | yes | — | yes | — |
+| Cloudflare D1 as a migration target | yes | — | — | — | — | — |
+<!-- shared:end port-matrix -->
+
+**Not shipped, never promise.** Declared, loaded and checked in every port, generated in none:
+
+<!-- shared:start not-generated — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
+- **Document-store and search-index sources** (`source.document`, `source.search`). No generator writes from these sources yet; a hand-written adapter is expected.
+- **Eventing and batch APIs** (`api.eventing`, `api.batch`, `operation.event`, `operation.export`, `operation.import`, `binding.messaging`, `binding.file`). They load and verify; nothing is generated from them yet.
+- **Systems, apps, resources, roles and grants** (`system.software`, `app.service`, `app.job`, `app.client`, `build.image`, `resource.rdb`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.search`, `resource.stream`, `resource.volume`, `role.user`, `role.service`, `role.token`, `role.group`, `grant.api`, `grant.rdb`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.search`, `grant.stream`, `organization.company`, `organization.unit`). The vocabulary loads and verifies; the core generates no code from it.
+<!-- shared:end not-generated -->
+
+Also never promise: the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`
+(reserved names, not registered); native Postgres enums (an enum is a `varchar` with a `CHECK`, or an
+`integer` with `@intValueMap`).

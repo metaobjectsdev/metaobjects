@@ -33,6 +33,42 @@ public final class ApiConstants {
     public static final String OPERATION_SUBTYPE_QUERY = "query";
     public static final String BINDING_SUBTYPE_REST = "rest";
 
+    public static final String API_SUBTYPE_EVENTING = "eventing";
+    public static final String API_SUBTYPE_BATCH = "batch";
+    public static final String OPERATION_SUBTYPE_EVENT = "event";
+    public static final String OPERATION_SUBTYPE_EXPORT = "export";
+    public static final String OPERATION_SUBTYPE_IMPORT = "import";
+    public static final String BINDING_SUBTYPE_MESSAGING = "messaging";
+    public static final String BINDING_SUBTYPE_FILE = "file";
+
+    public static final String ATTR_KEY = "key";
+    public static final String ATTR_FREQUENCY = "frequency";
+    public static final String ATTR_AVAILABLE_BY = "availableBy";
+    public static final String ATTR_PROTOCOL = "protocol";
+    public static final String ATTR_TRANSPORT = "transport";
+    public static final String ATTR_FILE_NAME = "fileName";
+    public static final String ATTR_FORMAT = "format";
+    public static final String ATTR_COMPRESSION = "compression";
+    public static final String ATTR_COMPLETION = "completion";
+    public static final String ATTR_ENCRYPTION = "encryption";
+
+    /** How often an export or import file appears; the order is the order a message names them. */
+    public static final List<String> FREQUENCIES = List.of("hourly", "daily", "weekly", "monthly");
+
+    /** What an export's {@code @availableBy} looks like for each frequency (UTC). */
+    public static final java.util.Map<String, Pattern> AVAILABLE_BY_PATTERNS = java.util.Map.of(
+        "hourly", Pattern.compile("^:[0-5][0-9]$"),
+        "daily", Pattern.compile("^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"),
+        "weekly", Pattern.compile("^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:[01][0-9]|2[0-3]):[0-5][0-9]$"),
+        "monthly", Pattern.compile("^(?:[1-9]|1[0-9]|2[0-8]) (?:[01][0-9]|2[0-3]):[0-5][0-9]$"));
+
+    /** One well-formed {@code @availableBy} per frequency, for a message. */
+    public static final java.util.Map<String, String> AVAILABLE_BY_EXAMPLES = java.util.Map.of(
+        "hourly", ":15", "daily", "03:00", "weekly", "Mon 06:00", "monthly", "1 06:00");
+
+    /** The placeholders a {@code binding.file @fileName} may hold. */
+    public static final List<String> FILE_NAME_PLACEHOLDERS = List.of("date", "timestamp");
+
     public static final String ATTR_INPUT_REF = "inputRef";
     public static final String ATTR_OUTPUT_REF = "outputRef";
     public static final String ATTR_OBJECT_REF = "objectRef";

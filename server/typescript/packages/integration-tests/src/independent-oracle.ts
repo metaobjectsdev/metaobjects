@@ -48,7 +48,7 @@ import {
   CARDINALITY_ONE,
   DEFAULT_COLUMN_NAMING_STRATEGY,
   isMetaObject,
-  isMetaSource,
+  isRdbSource,
   isWritableSource,
   resolveColumnName,
   resolveTableName,
@@ -232,10 +232,10 @@ function isPgTable(value: unknown): value is PgTable {
   return is(value, PgTable);
 }
 
-/** Every concrete object with a source (declared or inherited) — the objects an API serves. */
+/** Every concrete object with a `source.rdb` (declared or inherited) — the objects an API serves. */
 export function servedObjects(root: MetaRoot): MetaObject[] {
   // ADR-0039: resolving — a subtype inherits its base's source.
-  return root.objects().filter((obj) => !obj.isAbstract && obj.children().some(isMetaSource));
+  return root.objects().filter((obj) => !obj.isAbstract && obj.children().some(isRdbSource));
 }
 
 /** One route the generated API must mount. */

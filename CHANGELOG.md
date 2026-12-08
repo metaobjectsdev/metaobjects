@@ -10,10 +10,113 @@ here.**
 
 ## [Unreleased]
 
-## [1.3.0] — unreleased
+## [1.3.1] — 2026-12-02
+
+_npm `1.3.1` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+
+- **Spec: ADR-0070 records the 1.4.0 design for systems, estates and APIs, and the provider
+  definition format gains a reference facet.** ADR-0070 records the seventeen accepted calls
+  (one `system.software` kind with an owner, organizations, locations, `environment.stage`,
+  deployment and provision nodes with no platform, product or size, grants that stay inside
+  their system, the eventing and batch API vocabulary, and core versus pack placement), and
+  GOVERNANCE.md records the exception for promoting the systems vocabulary into core.
+  `spec/metamodel-definitions.md` specifies the `ref` facet a reference attribute carries
+  (`targetType`, `targetSubTypes`, `fieldPath`, `sameSystem`, `errorCode`, `wrongSystemCode`)
+  and the kind-typed `Parent.child` lookup, and `spec/metamodel-definition.schema.json` is the
+  format's JSON Schema, which every core definition file validates against unchanged.
+  Specification only: no port reads the facet yet, and `metamodelVersion` does not move.
+
+- **Every public name a release removes is in its upgrade list, and a candidate carries that
+  list.** In 1.3.0 five estates followed the CHANGELOG and hit removed names it did not give, and
+  one read a stale copy because the candidate's packages carried none. A new check,
+  `scripts/check-export-surface.mjs`, lists each port's public names (TypeScript package entries,
+  Python modules, Java and Kotlin classes and their public and protected members, C# types and
+  members), compares them with what the last release published (`scripts/export-surface/baseline/`,
+  recorded from the registries by `scripts/export-surface/record-published.mjs`), and fails until
+  every removed one is named in the "Upgrading from" list or a fragment's `Upgrading:` paragraph.
+  It runs in each port's lane of `scripts/ci-local.sh` and before a pre-release candidate
+  publishes anything; its first run, against 1.2.3, added 31 missing names to the 1.3.0 upgrade
+  list. Every package of a candidate now carries `CHANGELOG.md`: the unreleased sections and a
+  link to the released history. It is in each npm package, at each NuGet package's root, in the
+  PyPI sdist and the wheel (`metaobjects/CHANGELOG.md`), in each Maven jar
+  (`META-INF/CHANGELOG.md`) and in each Cargo crate.
+
+- **C#, Java and Kotlin: `gen` and `verify` refuse generated output that does not parse.** As the
+  TypeScript and Python ports already do, every emitted `.cs`, `.java` and `.kt` file is parsed
+  (Roslyn's `CSharpSyntaxTree.ParseText`, the JDK's `javac` parser, the Kotlin compiler's PSI
+  parser; no compilation and no classpath) before it is written or compared, and a file that does
+  not parse fails the run with `ERR_GEN_SYNTAX`, naming the file, the generator and the first
+  error's line and column. In C# nothing from the run is written; in Java and Kotlin the broken
+  file is not written and the run fails before the hash manifest is. Valid output is unchanged.
+  `MetaObjects.Codegen` (and so the `dotnet meta` tool) now depends on `Microsoft.CodeAnalysis.CSharp`,
+  and `metaobjects-codegen-kotlin` on `kotlin-compiler-embeddable`. On a bare JRE, which has no Java
+  parser, `gen` and `verify` fail with `ERR_GEN_SYNTAX` naming the missing JDK: run the build on a
+  JDK.
+
+- **TypeScript: a settings file for platform, product, size and secret store (ADR-0070, calls 5
+  and 13).** `.metaobjects/settings.json` sits beside `config.json`, and only TypeScript reads
+  it, so no port's config reader changes. It carries `targets`, `platforms`,
+  `resourceDefaults` (keyed by platform, then resource kind), `purposes`, `environments` and
+  `secrets.stores`, and may `extends` a shared estate file (a relative path or a package),
+  merged key by key with the nearer file winning. `@metaobjectsdev/sdk` adds `loadSettings` and
+  a resolver (`resolveTarget`, `resolveResource`, `resolveApp`, `resolveGeneratedStore`,
+  `resolveAdoptedStore`) that answers which target, product, size and store a node gets and
+  which layer and file each value came from. Experimental; no generator reads it yet, and a
+  project with no settings file sees no change. `metamodelVersion` does not move.
+  See `docs/features/settings.md`.
+
+- **`meta verify --uuid-values` lists the stored uuids that 1.3.0's write check refuses.** It is
+  a read-only check to run before upgrading. With `--db <url>` (SQLite, libSQL or Postgres), or with
+  `--dialect d1 [--d1 <binding>] [--remote]`, it reads every place the model types `field.uuid`, in
+  every table the model stores rows in, `@unmanaged` tables and tables outside `migrate.scope`
+  included: keys, foreign keys, each element of an `isArray` list (a JSON `null` element counts as
+  not canonical), and inside a value object stored as JSON each `field.uuid` member, through nested
+  value objects, lists of value objects and the values of a `field.map` of value objects. A
+  flattened value object's members are read in their own columns, and a member that is itself an
+  object or a map is read inside its JSON column. Which column holds which field comes from the same
+  code `meta migrate` lays out its columns with, so a TPH subtype's flattened value object is read in
+  the one JSON column migrate gives it. TPH sibling subtypes that declare different fields on one
+  column are each read, in the rows whose discriminator names a subtype declaring that field, so a
+  `field.string` sibling's values are not reported; a subtype that redeclares a base field is read
+  the same way, its field in its own rows and the base's field in every other row. Each place is named by its column and JSON path
+  (`claims.meta $.memberId`); for each one holding values that are not canonical 8-4-4-4-12 uuids,
+  such as `"mbr1"` on SQLite or D1, it gives the count and up to five samples, and it exits 1 when it
+  finds any. A native Postgres `uuid` or `uuid[]` column is reported as native: the database
+  already stores only canonical uuids, so there is nothing to scan.
+  Every place ends as scanned, native, missing (the table or column is not in this database) or
+  unreadable (the read failed, the column type cannot hold the value, the stored text is not JSON,
+  or a value object that holds a `field.uuid` contains itself), and the check passes only when
+  every place was read: any missing or unreadable place makes the run incomplete, names the place
+  and its reason, and exits 1.
+  It does not read a `field.map @valueType: uuid` or an object with no `@objectRef` (the write check
+  does not check either as a uuid), or views. The SQLite and D1 queries stay inside D1's limits
+  (a GLOB pattern of 50 bytes, one JSON path per run of member keys). The check never writes. A
+  `--db` file inside wrangler's local D1 state gets the same warning as the schema gate. With
+  `--uuid-values`, `--db` is used for this check only, not for the schema gate, and `--format json`
+  carries one row per place in `uuidValues[]`. It is in the Node CLI only, like the other checks that
+  read a live database. See `docs/features/migrations-and-drift.md`, "`meta verify --uuid-values`".
+- **C# and Rust render dotted names, a list's `length` and `0` as TypeScript does.** C# resolves a
+  dotted name whole against each context, innermost outward, so a context holding only the first
+  segment no longer hides an outer match (`render-shadowed-dotted-prefix`). The Rust
+  `metaobjects-render` crate now renders with its own Mustache engine in place of `mustache-ng`:
+  the same whole-path lookup, a list's `length` as a number, and `0` falsy for a section while it
+  still prints as `0` (`render-list-length`, `render-zero-falsiness`). Both render-conformance
+  drift ledgers are empty. A Rust template that printed a list or an object now writes it as
+  JavaScript does (`1,2` / `[object Object]`) instead of nothing, and the U+FDD0 / U+FDD1
+  characters are no longer refused.
+
+## [1.3.0] — 2026-12-01
 
 
 _npm `1.3.0` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+
+- **Pre-release candidates publish the four Rust crates.** `bun run prerelease:publish --only rust`
+  (alias `cargo`, and part of `--only all`) publishes `metaobjects`, `metaobjects-render`,
+  `metaobjects-codegen` and `metaobjects-cli` to the private registry's Cargo index in dependency
+  order, so the sibling-crate publish path is proven before the crates.io cut. Sibling dependencies
+  are pinned to the private registry for the publish and restored afterwards. A Rust consumer adds
+  the registry in `.cargo/config.toml` (see `docs/features/prerelease.md`, "Rust"); candidates
+  before `1.3.0-rc.6` still pin a commit.
 
 **New metamodel vocabulary, experimental: `api.*`, `operation.*`, `binding.*` and `transition.*`
 (ADR-0066).** It is additive: nothing that loaded before stops loading. This vocabulary ships in
@@ -248,6 +351,8 @@ there is described in full here. This list is where to start.
     `{ routes: { framework: "fastify", expose, filter } }`, `emitsApiDocs` →
     `{ apiDocs: { subDir } }`, and `emitsModelDocs` is dropped with nothing in its place (the docs
     Markdown generator it marked is removed). The refusal prints the declaration for each.
+    The name-based fallbacks that treated a copy named like a shipped generator as providing its
+    tier are removed with them, and so is their export, `UI_TIER_GENERATOR_NAMES`.
   - **`formatTs` and the ts-poet printer** go; write through `TsWriter`:
 
   ```ts
@@ -319,6 +424,11 @@ there is described in full here. This list is where to start.
   that called `@metaobjectsdev/docs-site`'s `generateSite({ sourceDirs })` loads the model itself
   now and calls `buildDocsView` and `generateExplorerSite({ ..., output: "static" })`:
   [docs-are-generators](docs/features/migrations/docs-are-generators.md#since-130-generatesite-is-removed).
+  `@metaobjectsdev/docs-site` no longer exports `DEFAULT_ASSET_BASE` either, and the page builders
+  of the removed Markdown generator leave `@metaobjectsdev/codegen-ts` and
+  `@metaobjectsdev/codegen-ts/generators`: `buildEntityDocData`, `buildTemplateDocData` and
+  `renderMermaidErBlock`. An owned generator that built pages from them reads the model through
+  `buildDocsView` instead.
 - **`requirementsFile()` no longer writes `requirements.md`** (every port). The `requirements`
   generator writes only `requirements.toon`; people read the ledger in the explorer and agents in
   `agent/requirements.md`. The next `gen` deletes the generated `requirements.md` without a
@@ -346,7 +456,9 @@ there is described in full here. This list is where to start.
   201 or 200. Check seed scripts, fixtures, imported rows and hand-inserted ids before you
   upgrade: a row already stored with such an id still reads, and `GET /<plural>/<id>` on SQLite
   still answers it, but no client can write that value again. Rewrite the ids to canonical
-  uuids, or declare the field `field.string` if it was never a uuid.
+  uuids, or declare the field `field.string` if it was never a uuid. Since 1.3.1,
+  `meta verify --uuid-values --db <url>` (or `--dialect d1`) lists those stored values for you,
+  with a count and samples per column, without writing anything.
 - **By hand for owned generators, every port: the code writer refuses text that starts with
   whitespace.** `line`, `open` and `close` (and TypeScript's and Kotlin's `reopen`) throw
   `ERR_WRITER_LEADING_WHITESPACE` when handed indented text, because the writer indents from the
@@ -422,8 +534,18 @@ there is described in full here. This list is where to start.
   one of `output-parser` and `extractor` you own; delete
   `codegen/runtime/extract_schema_emitter.py` and re-eject `trace-helper` (eject never overwrites
   an existing `codegen/runtime/` copy, even with `--force`). The module aliases added in 1.1.0
-  (`metaobjects.codegen.extract_delegate_emitter` and the others listed under Changed) are removed:
-  import from `metaobjects.codegen.runtime.*`.
+  are removed. Import each from its new path:
+  `metaobjects.codegen.extract_delegate_emitter`, `metaobjects.codegen.extract_schema_emitter`,
+  `metaobjects.codegen.fr010_field_mapping`, `metaobjects.codegen.output_format_spec_emitter`,
+  `metaobjects.codegen.generators.fr019_shared_enum` and `metaobjects.codegen.generators.m2m_codegen`
+  keep their module name under `metaobjects.codegen.runtime`; `metaobjects.apidocs.api_model`,
+  `metaobjects.apidocs.builder`, `metaobjects.apidocs.renderer` and `metaobjects.apidocs.paths` are
+  `metaobjects.codegen.runtime.api_docs_model`, `api_docs_builder`, `api_docs_renderer` and
+  `api_docs_paths` (`metaobjects.apidocs.naming` stays). In `metaobjects.codegen.runtime.extract_delegate_emitter`, `nested_mirror_dataclasses`,
+  `nested_mappers` and `delegate_helpers` are `write_nested_mirror_dataclasses`,
+  `write_nested_mappers` and `write_delegate_helpers`, which take the writer; in
+  `extract_schema_emitter`, `mirror_dataclass` and `mirror_initializer` are removed with no
+  replacement (no generator called them; the nested writers above write the mirrors).
 - **Java: the `mustache` generator is removed.** Replace a `MustacheTemplateGenerator`
   `<generator>` with `com.metaobjects.generator.template.TemplateScopeGenerator` and its args
   `templatesDir`, `template`, `scope` and `outputPattern` (docs/features/codegen-concepts.md), and
@@ -481,13 +603,35 @@ there is described in full here. This list is where to start.
   which send none unless the caller passes one:
   [default-list-page-of-fifty](docs/features/migrations/default-list-page-of-fifty.md).
 - **C#: the route helpers are the `MetaObjects.AspNetCore` package.** `MetaObjects.Codegen` and the
-  `dotnet meta` tool no longer carry EF Core or ASP.NET Core, and the helpers (`FilterParser`,
-  `FilterPredicate`, `ValueObjectValidator` and the rest) moved to the new package. Add
+  `dotnet meta` tool no longer carry EF Core or ASP.NET Core, and the helpers moved from namespace
+  `MetaObjects.Codegen.Runtime` to the new package's namespace `MetaObjects.AspNetCore`:
+  `FilterParser`, `FilterParseResult`, `FilterPredicate`, `EfCoreFilterDispatch`,
+  `ValueObjectValidator`, `ConstraintErrors` (with `ConstraintFailure` and `ConstraintKind`),
+  `ValidationIssues`, `UnknownFieldCheck`, `Iso8601TimestampConverter`, `DecimalWire`,
+  `DurationWire`, `DecimalRangeEndpointFilter`, `ReportExportHttp` and `SerializerKeys`. Change a
+  hand-written `using MetaObjects.Codegen.Runtime;` that names one to `using MetaObjects.AspNetCore;`. Add
   `<PackageReference Include="MetaObjects.AspNetCore" Version="1.3.0" />` to the project that compiles the
   generated routes; the next `dotnet meta gen` moves the `using` line. Generated list routes also speak the
   REST standard (`?search`, `filter[or]`, `filter[and]`), answer `400 {"error": "invalid_json"}` for a body
   that is not JSON and `400 {"error": "invalid_id"}` for a path id the key cannot hold, and an owned copy
   that sets `routes` and not `filter-allowlist` re-ejects both together.
+- **C#: an owned or subclassed generator writes through `CsWriter`, under new names.** On
+  `EntityGenerator`, the property emitters `ScalarProperty`, `EnumProperty`, `ObjectNavProperty`,
+  `MapProperty`, `TphSubtypeScalarProperty` and `TphSubtypeEnumProperty` are now
+  `WriteScalarProperty` and so on, and take a `CsWriter`; the static `M2mNavProperty` is
+  `WriteM2mNavProperty(CsWriter, ...)`; `AppendStringValidatorAttributes`,
+  `AppendNumericValidatorAttributes` and `AppendArrayValidatorAttributes` are
+  `WriteStringValidatorAttributes` and its pair; and `EmitSharedEnumsFile`, which returned one
+  file, is `EmitSharedEnumFiles`, which returns one file per shared enum. On `ExtractDelegateEmitter`,
+  `DelegatingMembers` is `WriteDelegatingMembers(CsWriter, ...)`. The `Emit*` class hooks take a
+  `CsWriter` in place of the `StringBuilder`. `CSharpNaming.AssertNoCollectionNameCollisions` is
+  removed: the generators claim each name through `GenContext.Claim`, and two entities with one
+  DbSet name fail with `ERR_COLLECTION_NAME_COLLISION`. Rename the override, or re-eject.
+- **C#: two members of the public metadata API are removed.** `ErrorCode.ERR_ENUM_INT_VALUE_MAP_ARRAY`
+  is gone, because an int-backed enum array now loads (under Added); drop a check for it.
+  `RegistryManifest.ExclusionReason` loses `PresentationOnly` and `NativeBinding`: the view
+  controls and `@object` are in the registry manifest now, marked with the ports that implement
+  them (`implementedIn`), so nothing is excluded for either reason.
 - **C#: a missing design-time services line is a generation error.** A project that declares
   `@sequenceStart`, whose `ModelSnapshot.cs` `dotnet meta gen` can see in another project, and whose
   migrations project does not carry `[assembly: DesignTimeServicesReference]` now fails with
@@ -495,14 +639,22 @@ there is described in full here. This list is where to start.
   next `dotnet ef migrations add` would have scaffolded `RESTART WITH n`.
 - **Python: `ObjectManager` is the abstract contract, and the class you constructed is
   `ObjectManagerDb` (breaking, by hand).** Constructing `ObjectManager(root, driver)` raises a `TypeError`
-  that names the replacement; there is no alias. Find every site with `grep -rn "ObjectManager(" .`:
+  that names the replacement; there is no alias. Find every site with `grep -rn "ObjectManager(" .`.
+  `DbApiDriver`, `PostgresDriver` and `SelectResult` are no longer importable from
+  `metaobjects.runtime.object_manager`; import them from `metaobjects.runtime` or
+  `metaobjects.runtime.drivers`:
   [python-object-manager-split](docs/features/migrations/python-object-manager-split.md).
 - **`@metaobjectsdev/ai-runtime` is no longer published.** The `trace-helper` generator writes its call loop
   (`llm-call.ts`) into the project, so remove the dependency and regenerate:
   [ai-runtime-unpublished](docs/features/migrations/ai-runtime-unpublished.md).
 - **react: `<ImageUpload>` is imported from `@metaobjectsdev/react/image-upload`, and `react-easy-crop` is
-  an optional peer.** Only a project that uses the component installs it:
+  an optional peer.** `cropToBlob` moves with it, to the same subpath. Only a project that uses the
+  component installs it:
   [react-image-upload-subpath](docs/features/migrations/react-image-upload-subpath.md).
+- **`@metaobjectsdev/sdk` no longer exports `CONCERN_TOKENS` or `detectConcerns`** (from the root
+  or `@metaobjectsdev/sdk/agent-context`). The agent-context skills stopped gating their reference
+  pages on concerns observed in the project, so the requirements pages install in every stack
+  and there is nothing left to detect; drop the import.
 - **The empty `@metaobjectsdev/forge` package is removed.** It exported nothing and had no importer; the
   forge vocabulary is unchanged and ships in `@metaobjectsdev/sdk` as `forgeTypesProvider`.
 - **A business-rules refusal is new at load.** Two operations or transitions whose permission names

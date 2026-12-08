@@ -94,6 +94,10 @@ attribute `secretHandling` of type string, not required).
   that the Kotlin generator publishes the same bytes.
 - **C#** — all of it, in `MetaObjects.Conformance.Tests` (`SharedModelConformanceTests`, against
   `MetaObjects.Config.SharedModel`).
+- **Rust** — all of it, in `server/rust/metaobjects/tests/shared_model_conformance.rs`, against
+  `metaobjects::shared_model` (`build_shared_model`, `render_shared_model_files`), the engine the
+  `shared-model` generator in `metaobjects-codegen` calls. The test registers the `secret-handling`
+  provider itself; `metaobjects-codegen/tests/shared_model.rs` runs the generator through the engine.
 
 ## Reference implementation
 

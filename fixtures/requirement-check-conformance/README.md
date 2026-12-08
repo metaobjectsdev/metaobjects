@@ -14,8 +14,11 @@ Each case is a directory:
 
 - `input/` holds one or more metadata documents (`.yaml` or `.json`).
 - `options.json` is optional. Its keys are `libraries` (a string array: the shipped
-  libraries to load beside `input/`) and `requireImplementers` (a boolean: the strict
-  switch, `verify --require-implementers`). No other key is legal.
+  libraries to load beside `input/`), `requireImplementers` (a boolean: the strict
+  switch, `verify --require-implementers`) and `verify` (the `verify` block of
+  `.metaobjects/config.json` exactly as a project writes it, run through the port's own config
+  reader, so a key that reader does not know fails the case; the gate reads
+  `verify.requirements.missing`). No other key is legal.
 - `expected.json` holds `{ "diagnostics": [...], "summary": {...} | null }`.
 
 A runner does three things, in this order:
@@ -23,7 +26,7 @@ A runner does three things, in this order:
 1. Load `input/` with the port's loader, **strict**, with the libraries `options.json`
    names, and assert **no load errors**. Load the files in ascending file-name order.
 2. Run the gate over the loaded model, with the strict switch `options.json` sets
-   (default off), and compute the summary from the same run. Pass **no scope predicate**:
+   (default off) and `verify.requirements.missing` (default `warn`), and compute the summary from the same run. Pass **no scope predicate**:
    every non-abstract entity in the loaded model is coverable. Do **not force the coverage
    answer**: whether coverage is measured is derived from the requirements' packages, which
    is what the `coverage-library-*` cases test. (In the reference these are the
@@ -57,6 +60,15 @@ A committed `expected.json` is never edited to make a port pass. A port that dis
 it is wrong, unless the reference is shown to be wrong first.
 
 ## Things the cases pin that are easy to miss
+
+- **An absent ledger is reported once, and only for a project that stores data.**
+  `WARN_REQUIREMENT_LEDGER_EMPTY` (always `warn`; `verify.requirements.missing: off` skips it)
+  is reported when coverage is not measured (no requirement of the project's own, the same
+  rule as object coverage) and at least one coverable entity is concrete, has a writable
+  source (declared or inherited through `extends`) and is not in a shipped library's package.
+  It has no `path`. The count in its message is that number of entities. An empty ledger file
+  and a library's ledger both count as no requirement (`ledger-empty-file`,
+  `ledger-empty-library-only`). Entities with no source report nothing (`no-requirements`).
 
 - **A rejected claim still counts toward coverage.** The claim set is built from every
   requirement that is not `planned`, whatever its level and whatever the gate says about
@@ -92,7 +104,11 @@ it is wrong, unless the reference is shown to be wrong first.
 
 | Case | What it pins |
 |---|---|
-| `no-requirements` | Entities and no requirement: no diagnostics, and `summary` is `null`. |
+| `no-requirements` | Entities with no source and no requirement: no diagnostics, and `summary` is `null`. |
+| `ledger-empty-writable-entities` | Writable entities and no requirement: one `WARN_REQUIREMENT_LEDGER_EMPTY` counting the two concrete entities with a writable source (one inherits it through `extends`), not the abstract base or the sourceless entity; `summary` is `null`. |
+| `ledger-empty-off` | The same input with `verify.requirements.missing: off`: nothing. |
+| `ledger-empty-file` | An empty ledger file (what `meta init` scaffolds) beside a writable entity: the advisory, as if the file were absent. |
+| `ledger-empty-library-only` | The `iam` library's ledger and a writable project entity: the advisory, and the library's summary. A library's ledger is not the project's. |
 | `clean-fully-claimed` | An L1 to L5 tree that claims every entity: no diagnostics, and the full summary with both coverage counts. |
 | `dangling-object-live` | `ERR_REQUIREMENT_DANGLING_REF` on a `live` requirement naming an object that does not exist. No object has that short name, so there is no hint. |
 | `dangling-object-partial` | The same on `partial`. The message carries the status. |

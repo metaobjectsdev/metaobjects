@@ -6,6 +6,16 @@ export const CLOUDFLARE_PROVIDER_ID = "metaobjects-cloudflare";
 export const DEPLOYMENT_SUBTYPE_WORKER = "worker";
 export const DEPLOYMENT_SUBTYPE_PAGES = "pages";
 
+// The platform attributes of this pack's deployment subtypes. The delivery pack registered
+// them on deployment.base until its estate vocabulary (deployment.system, deployment.app)
+// replaced them; a platform-named deployment declares them itself until this pack moves
+// onto that vocabulary (ADR-0070).
+export const DEPLOYMENT_ATTR_DOMAINS = "domains";
+export const DEPLOYMENT_ATTR_REPLICAS = "replicas";
+export const DEPLOYMENT_ATTR_REGION = "region";
+export const DEPLOYMENT_ATTR_BRANCH = "branch";
+export const DEPLOYMENT_ATTR_SECRETS = "secrets";
+
 /** The two environments a Pages project has, each with its own variables: what `pages secret put|list --env` takes. */
 export const PAGES_ENV_PRODUCTION = "production";
 export const PAGES_ENV_PREVIEW = "preview";

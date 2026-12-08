@@ -154,4 +154,48 @@ public class RulesInertTests
         var files = Emit(Load("with"), [Build(GeneratorRegistry.Entries["api-docs"])]);
         Assert.Contains(files.Keys, k => k.StartsWith("api/", StringComparison.Ordinal));
     }
+
+    // 1.4.0 — api.eventing and api.batch (operation.event / .export / .import, binding.messaging / .file) are
+    // registered and nothing is generated from them yet. with-delivery/ is with/ plus one API of each kind. Every
+    // generator but the model explorer (it lists every node) writes for it exactly what it writes for with/,
+    // the rules-layer and service generators included: they read only api.operational and pick the binding.rest
+    // by subtype.
+    private static IEnumerable<KeyValuePair<string, GeneratorRegistryEntry>> AllButExplorer() =>
+        GeneratorRegistry.Entries.Where(e => e.Key != "docs-site");
+
+    public static TheoryData<string> DeliveryGeneratorNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in AllButExplorer().Select(e => e.Key).Where(n => n != SharedModelTestSupport.Name)) data.Add(name);
+        return data;
+    }
+
+    [Fact]
+    public void The_with_delivery_model_really_carries_an_eventing_and_a_batch_api()
+    {
+        var kinds = Load("with-delivery").Root().Children()
+            .Where(c => c.Type == TYPE_API).Select(c => c.SubType).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.Equal(new List<string> { "batch", "eventing", "operational" }, kinds);
+    }
+
+    [Theory]
+    [MemberData(nameof(DeliveryGeneratorNames))]
+    public void Generator_emits_the_same_files_with_and_without_the_delivery_apis(string name)
+    {
+        var entry = GeneratorRegistry.Entries[name];
+        AssertSame(Emit(Load("with"), [Build(entry)]), Emit(Load("with-delivery"), [Build(entry)]), name);
+    }
+
+    [Fact]
+    public void Every_runnable_generator_in_one_run_emits_the_same_files_with_the_delivery_apis()
+    {
+        var runnable = AllButExplorer()
+            .Where(e => !Emit(Load("without"), [Build(e.Value)]).ContainsKey("<threw>"))
+            .ToList();
+        var expected = Emit(Load("with"), runnable.Select(e => Build(e.Value)).ToList());
+        var actual = Emit(Load("with-delivery"), runnable.Select(e => Build(e.Value)).ToList());
+        Assert.False(actual.ContainsKey("<threw>"), actual.GetValueOrDefault("<threw>"));
+        Assert.True(expected.Count > 10, $"only {expected.Count} files — the suite barely ran");
+        AssertSame(expected, actual, "one run");
+    }
 }

@@ -13,6 +13,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dotnet-meta</ToolCommandName>
     <PackageId>MetaObjects.Cli</PackageId>
+    <!-- English only: the C# parser that checks generated output (Microsoft.CodeAnalysis) would
+         otherwise ship 26 localized resource assemblies inside the tool. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Title>MetaObjects CLI (dotnet meta)</Title>
     <Description>The MetaObjects .NET command-line tool, installed as `dotnet meta`. Runs C# code generation (`gen`), codegen-drift verification (`verify`), and agent-context docs (`agent-docs`) from typed metadata. Schema migrations run in EF Core Migrations or the Node `meta` reference helper (ADR-0015).</Description>
     <PackageTags>metaobjects;dotnet-tool;codegen;cli;metadata</PackageTags>

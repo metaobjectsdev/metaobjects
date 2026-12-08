@@ -4,6 +4,48 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **The estate vocabulary (ADR-0070, calls 3 to 6): where systems and apps run.**
+  `location.jurisdiction` (`@countries`, ISO 3166-1 alpha-2, required) holds `location.region`,
+  which holds `location.zone`; jurisdictions do not nest, so a region belongs to exactly one.
+  `environment.stage` is the one kind of environment, with `@owner` (an organization, required),
+  `@purpose` (`production`, `staging`, `test` or `development`, required) and `@lifespan`
+  (`standing`, the default, or `ephemeral`). `deployment.system` (`@system`) and
+  `deployment.app` (`@app`) place a system or one app in an environment at `@locations`
+  (regions or zones, required) with an optional `@mode` (`activeActive`, `activePassive`).
+  `provision.resource` (`@resource`, `@environment`, `@locations`) says how a resource's copies
+  in more than one region relate: `@replication` (`none`, `standby`, `multiWriter`) and
+  `@consistency` (`strong`, `eventual`). None of `@mode`, `@replication` or `@consistency`
+  defaults. Every reference is declared with the reference facet, so the loader resolves it and
+  raises `ERR_DELIVERY_UNRESOLVED_REF`; a misspelt country is `ERR_BAD_ATTR_VALUE`. Fixtures
+  `delivery-estate-quillhaven` (a cut of the Quillhaven estate: two jurisdictions, four
+  environments, system, app and provision nodes) and five error cases. The placement and
+  residency rules over these words are `meta verify` rules and come later.
+
+  Retired: `environment.standing`, `.ephemeral` and `.local` (an environment is
+  `environment.stage`; "local" is where an environment is placed, which is a setting), and
+  `deployment.base`'s `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and its
+  `value.*` children. `deployment.base` keeps only `@environment`. A platform, product, size,
+  count, host name or identifier is a setting keyed by the node's name, not an attribute. The
+  `railway` and `cloudflare` packs declare those attributes and `value.*` children on their own
+  `deployment.<platform>` subtypes until they move onto `deployment.system` and
+  `deployment.app`. The `DEPLOYMENT_ATTR_DOMAINS`, `_REPLICAS`, `_REGION`, `_BRANCH` and
+  `_SECRETS` and `ENVIRONMENT_SUBTYPE_STANDING`, `_EPHEMERAL` and `_LOCAL` exports are gone.
+
+  How the pack's other kinds stand under ADR-0070's test: `build.dockerfile`, `.command` and
+  `.static` stay here, extending core's `build.base`; `runtime.process` stays, since how a
+  process starts and is checked is the same in every environment and names no platform;
+  `value.literal` and `value.ref` stay only as children of the platform deployments, and go
+  with them: on the new deployments a value that differs per environment is a setting and an
+  address is derived.
+
+- **`build.base` is core's from metamodel 1.4.** Core registers `build.base` and `build.image`
+  and lets an app hold one build (ADR-0070), so this pack's `build.dockerfile`, `.command` and
+  `.static` extend core's base and the pack requires metamodel 1.4. Each still declares
+  `@watchInclude` and `@watchExclude`, and an app still has at most one build of any kind: core's
+  loader now enforces that bound (`ERR_TOO_MANY_OCCURRENCES`, counting a build the app inherits
+  through `extends`), so the pack no longer checks it itself. `readBuild` also reads
+  `build.image @repository`.
+
 - **First version.** `environment.standing`, `.ephemeral`, `.local`; `build.dockerfile`,
   `.command`, `.static` (at most one per app); `runtime.process`; the abstract `deployment.base`
   a platform pack specialises; `value.literal` and `value.ref`. A deployment's `@app` and

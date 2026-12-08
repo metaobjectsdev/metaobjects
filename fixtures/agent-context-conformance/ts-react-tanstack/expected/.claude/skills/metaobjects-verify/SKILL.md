@@ -141,12 +141,13 @@ and narration on stderr (`--format json` for JSON). A pass that did not run repo
   diff, then `meta deps sync`. It is not in the bare default because it needs the publisher's
   path reachable, which a CI checkout of only your repo may not have.
 
-| Port | Codegen drift | Template drift | Dependency drift | Schema drift |
-|---|---|---|---|---|
-| TS | `meta verify --codegen` | `meta verify --templates` | `meta verify --deps`, `meta deps check` | `meta verify --db <url>` |
-| Java / Kotlin | `mvn metaobjects:verify -Dmeta.verify.mode=codegen` | `mvn metaobjects:verify -Dmeta.verify.mode=templates` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | Node `meta verify --db` |
-| C# | `dotnet meta verify --codegen` | `dotnet meta verify --templates` | `dotnet meta verify --deps` | Node `meta verify --db` |
-| Python | `metaobjects verify` (codegen is in the default) | n/a | `metaobjects verify --deps`, `metaobjects deps check` | Node `meta verify --db` |
+| Port | Every gate | Codegen drift | Template drift | Dependency drift | Schema drift |
+|---|---|---|---|---|---|
+| TypeScript | `npx meta verify` | `npx meta verify --codegen` | `npx meta verify --templates` | `npx meta verify --deps` | `npx meta verify --db <url>` (Node) |
+| C# | `dotnet meta verify` | `dotnet meta verify --codegen` | `dotnet meta verify --templates` | `dotnet meta verify --deps` | `npx meta verify --db <url>` (Node) |
+| Java / Kotlin | `mvn metaobjects:verify` | `mvn metaobjects:verify -Dmeta.verify.mode=codegen` | `mvn metaobjects:verify -Dmeta.verify.mode=templates` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | `npx meta verify --db <url>` (Node) |
+| Python | `metaobjects verify` | `metaobjects verify --codegen` | `metaobjects verify --templates` | `metaobjects verify --deps` | `npx meta verify --db <url>` (Node) |
+| Rust | `cargo meta verify` | `cargo meta verify --codegen` | `cargo meta verify --templates` | `cargo meta verify --deps` | `npx meta verify --db <url>` (Node) |
 
 A clean run is silent. A failure names the entity or template, the drifted artifact and, for
 templates, the missing reference.

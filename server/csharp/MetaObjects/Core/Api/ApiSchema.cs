@@ -17,7 +17,13 @@ public static class ApiSchema
     private static AttrSchema Bool(string name) =>
         new(Name: name, ValueType: AttrConstants.ATTR_SUBTYPE_BOOLEAN, Required: false);
 
-    /// <summary>The attrs every operation shares (operation.base).</summary>
+    private static AttrSchema Req(string name, IReadOnlyList<object>? allowed = null) =>
+        new(Name: name, ValueType: AttrConstants.ATTR_SUBTYPE_STRING, Required: true, AllowedValues: allowed);
+
+    private static AttrSchema Choice(string name, string dflt, params object[] allowed) =>
+        new(Name: name, ValueType: AttrConstants.ATTR_SUBTYPE_STRING, Required: false, Default: dflt, AllowedValues: allowed);
+
+    /// <summary>The attrs operation.command and operation.query share. operation.base itself declares none.</summary>
     public static readonly IReadOnlyList<AttrSchema> OperationBaseAttrs =
     [
         Str(ApiConstants.OPERATION_ATTR_INPUT_REF),
@@ -40,9 +46,46 @@ public static class ApiSchema
         Bool(ApiConstants.OPERATION_ATTR_MANY),
     ];
 
+    private static readonly IReadOnlyList<object> FrequencyValues = [.. ApiConstants.FREQUENCIES];
+
+    public static readonly IReadOnlyList<AttrSchema> EventAttrs =
+    [
+        Req(ApiConstants.OPERATION_ATTR_OUTPUT_REF),
+        Str(ApiConstants.OPERATION_ATTR_KEY),
+    ];
+
+    public static readonly IReadOnlyList<AttrSchema> ExportAttrs =
+    [
+        Req(ApiConstants.OPERATION_ATTR_OUTPUT_REF),
+        Req(ApiConstants.OPERATION_ATTR_FREQUENCY, FrequencyValues),
+        Str(ApiConstants.OPERATION_ATTR_AVAILABLE_BY),
+    ];
+
+    public static readonly IReadOnlyList<AttrSchema> ImportAttrs =
+    [
+        Req(ApiConstants.OPERATION_ATTR_INPUT_REF),
+        Req(ApiConstants.OPERATION_ATTR_FREQUENCY, FrequencyValues),
+    ];
+
     public static readonly IReadOnlyList<AttrSchema> RestBindingAttrs =
     [
         Str(ApiConstants.BINDING_ATTR_METHOD, allowed: [.. ApiConstants.HTTP_METHODS]),
         Str(ApiConstants.BINDING_ATTR_PATH),
+    ];
+
+    public static readonly IReadOnlyList<AttrSchema> MessagingBindingAttrs =
+    [
+        Str(ApiConstants.BINDING_ATTR_PROTOCOL, allowed: ["kafka", "amqp", "mqtt", "sqs"]),
+    ];
+
+    public static readonly IReadOnlyList<AttrSchema> FileBindingAttrs =
+    [
+        Req(ApiConstants.BINDING_ATTR_TRANSPORT, ["sftp", "objectStore"]),
+        Str(ApiConstants.BINDING_ATTR_PATH),
+        Req(ApiConstants.BINDING_ATTR_FILE_NAME),
+        Req(ApiConstants.BINDING_ATTR_FORMAT, ["csv", "jsonLines", "parquet"]),
+        Choice(ApiConstants.BINDING_ATTR_COMPRESSION, "none", "none", "gzip"),
+        Choice(ApiConstants.BINDING_ATTR_COMPLETION, "none", "rename", "marker", "none"),
+        Choice(ApiConstants.BINDING_ATTR_ENCRYPTION, "none", "none", "pgp"),
     ];
 }

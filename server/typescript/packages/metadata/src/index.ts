@@ -168,6 +168,7 @@ export {
   isMetaObject,
   isMetaField,
   isMetaSource,
+  isRdbSource,
   isWritableSource,
   isReadOnlySource,
 } from "./shared/node-guards.js";
@@ -276,6 +277,8 @@ export type AnyMeta =
 
 // Registry
 export { TypeId, TypeRegistry, childRuleMatches } from "./registry.js";
+export { MODEL_RULE_SEVERITIES, modelRulesOf } from "./model-rules.js";
+export type { ModelRule, ModelRuleFinding, ModelRuleSeverity, RegisteredModelRule } from "./model-rules.js";
 export type { AttrSchema, ChildRule, TypeDefinition } from "./registry.js";
 export { registerCoreTypes, coreTypesProvider, coreProviders } from "./core-types.js";
 // The vocabulary packs in the default bundle, by id, so an embedder can leave one out:
@@ -286,6 +289,9 @@ export {
   VIEW_EXPRESSIONS_PROVIDER_ID,
 } from "./persistence/view-expressions/view-expressions-provider.js";
 export { reportingProvider, REPORTING_PROVIDER_ID } from "./core/reporting/reporting-provider.js";
+export { systemsCoreProvider, SYSTEMS_CORE_PROVIDER_ID } from "./core/systems/systems-provider.js";
+export { MetaSystemsNode } from "./core/systems/meta-system-node.js";
+export * from "./core/systems/systems-constants.js";
 export { requirementsProvider, REQUIREMENTS_PROVIDER_ID } from "./core/requirement/requirements-provider.js";
 
 // FR-033 — the constraint engine: additive merge + the contradiction validator.
@@ -317,7 +323,7 @@ export {
   METAMODEL_TYPE_PAGE_REF,
 } from "./metamodel-docs/index.js";
 export type { MetamodelDocsPage } from "./metamodel-docs/index.js";
-export type { RegistryManifest, ManifestType, ManifestAttr, ManifestChild } from "./registry-manifest.js";
+export type { RegistryManifest, ManifestType, ManifestAttr, ManifestChild, ManifestRef } from "./registry-manifest.js";
 
 // Registry coverage (SP-G Unit 5) — untested-vocabulary report (manifest vs
 // fixture corpora). NODE-ONLY: registry-coverage.ts statically imports node:fs
@@ -341,7 +347,16 @@ export type { MetaDataTypeProvider } from "./provider.js";
 export { applyProviderDefinition } from "./provider-data.js";
 export type { ProviderDefinition, TypeDef, ChildDef, ExtendDef, FactoryMap, ValidatorMap } from "./provider-data.js";
 // The validation hook a provider's TypeDefinition may carry (`validate`).
-export type { NodeValidator, ValidationContext, SymbolTable, LoaderCode } from "./validation-types.js";
+export type {
+  NodeValidator,
+  ValidationContext,
+  SymbolTable,
+  LoaderCode,
+  ReferenceFacet,
+  ReferenceDescriptor,
+  ReferenceMatch,
+} from "./validation-types.js";
+export { REF_UNRESOLVED_CODE, REF_WRONG_KIND_CODE, referenceTargetTypes } from "./validation-types.js";
 
 // DataType classification
 export {
@@ -498,12 +513,12 @@ export type { WireFormat, WireDecimals, WireNullMembers, WireDurations } from ".
 
 // ADR-0066: the `rules` and `verify` blocks of .metaobjects/config.json.
 export {
-  RULES_PERMISSION_NAMES, RULES_LIFECYCLE_CREATE, RULES_LIFECYCLE_COMMANDS, VERIFY_LIFECYCLE_UNREACHABLE,
+  RULES_PERMISSION_NAMES, RULES_LIFECYCLE_CREATE, RULES_LIFECYCLE_COMMANDS, VERIFY_LIFECYCLE_UNREACHABLE, VERIFY_REQUIREMENTS_MISSING,
   DEFAULT_RULES_SETTINGS, rulesSettingsOf, rulesSettingsOfModel,
 } from "./rules-settings.js";
 export type {
   RulesSettings, RulesConfigBlocks, RulesPermissionNames, RulesLifecycleCreate, RulesLifecycleCommands,
-  VerifyLifecycleUnreachable,
+  VerifyLifecycleUnreachable, VerifyRequirementsMissing,
 } from "./rules-settings.js";
 
 // Retired vocabulary: the map the loader reads to explain a retirement, and the raw-document

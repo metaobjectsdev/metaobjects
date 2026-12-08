@@ -1,0 +1,292 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeInput",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "LedgerApi",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "operation.command": {
+                "name": "charge",
+                "@inputRef": "acme::ledger::ChargeInput"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops"
+              }
+            },
+            {
+              "resource.document": {
+                "name": "tracking"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            },
+            {
+              "resource.stream": {
+                "name": "events"
+              }
+            },
+            {
+              "role.group": {
+                "name": "support",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "acme::parcels::Parcels.db",
+                      "@schema": "app"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "acme::parcels::Parcels.db",
+                      "@schema": "app"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@access": "readWrite",
+                      "@keyPrefix": "session:",
+                      "@resource": "acme::parcels::Parcels.cache"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "write",
+                      "@prefix": "manifests/",
+                      "@resource": "acme::parcels::Parcels.drops"
+                    }
+                  },
+                  {
+                    "grant.document": {
+                      "@access": "readWrite",
+                      "@collection": "scans",
+                      "@resource": "acme::parcels::Parcels.tracking"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@access": "write",
+                      "@index": "shipments",
+                      "@resource": "acme::parcels::Parcels.search"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@access": "publish",
+                      "@resource": "acme::parcels::Parcels.labelJobs"
+                    }
+                  },
+                  {
+                    "grant.stream": {
+                      "@access": "publish",
+                      "@resource": "acme::parcels::Parcels.events"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::LedgerApi",
+                      "@credential": "keys/LEDGER_API_KEY",
+                      "@operations": [
+                        "charge"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "acme::parcels::Parcels.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "exporter",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@maintain": true,
+                      "@resource": "acme::parcels::Parcels.db",
+                      "@schema": "reporting"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@runsAs": "acme::parcels::Parcels.api"
+              }
+            },
+            {
+              "app.job": {
+                "name": "manifestExport",
+                "@runsAs": "acme::parcels::Parcels.exporter",
+                "@schedule": "0 2 * * *"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "acme::parcels::Parcels.db",
+                "@schema": "app",
+                "@table": "shipments"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TrackingScan",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "source.document": {
+                "@collection": "scans",
+                "@resource": "acme::parcels::Parcels.tracking"
+              }
+            },
+            {
+              "field.string": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "ShipmentHit",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "source.search": {
+                "@index": "shipments",
+                "@resource": "acme::parcels::Parcels.search"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

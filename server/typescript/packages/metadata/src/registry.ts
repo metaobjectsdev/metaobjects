@@ -3,8 +3,9 @@ import { SUBTYPE_BASE, TYPE_ATTR } from "./shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "./shared/structural.js";
 import { type AttrSubType } from "./core/attr/attr-constants.js";
 import type { DataType } from "./data-type.js";
-import type { ReferenceDescriptor, NodeValidator } from "./validation-types.js";
+import type { ReferenceDescriptor, ReferenceFacet, NodeValidator } from "./validation-types.js";
 import { MetaModelError } from "./errors.js";
+import type { ModelRule, RegisteredModelRule } from "./model-rules.js";
 
 export class TypeId {
   constructor(
@@ -97,6 +98,11 @@ export interface AttrSchema {
   example?: string;
   /** FR-033 — guidance on when to reach for this attribute. Optional. */
   whenToUse?: string;
+  /**
+   * The reference facet (spec/metamodel-definitions.md): present when the attribute's
+   * value names another node, and says what that node must be. The loader enforces it.
+   */
+  ref?: ReferenceFacet;
 }
 
 export interface TypeDefinition {
@@ -185,6 +191,9 @@ export class TypeRegistry {
    * attributes post-bootstrap. A downstream app composes its own (unsealed) registry.
    */
   private _sealed = false;
+
+  /** Whole-model rules, in registration order (`registerModelRule`). */
+  private readonly _modelRules: RegisteredModelRule[] = [];
 
   /** Seal the registry: every subsequent mutating registration throws
    *  `ERR_REGISTRY_SEALED`. Idempotent. Reads are unaffected. */
@@ -299,6 +308,21 @@ export class TypeRegistry {
         { code: "ERR_REGISTRY_SEALED" },
       );
     }
+  }
+
+  /**
+   * Register a whole-model rule (`model-rules.ts`), attributed to the provider whose turn is
+   * running. `meta verify` runs it once over the loaded model; the loader never does. Refused
+   * on a sealed registry, like every other registration.
+   */
+  registerModelRule(rule: ModelRule): void {
+    this.checkNotSealed(`registerModelRule("${rule.id}")`);
+    this._modelRules.push({ rule, providerId: this._currentProviderId });
+  }
+
+  /** The registered model rules, in registration order. */
+  modelRules(): readonly RegisteredModelRule[] {
+    return [...this._modelRules];
   }
 
   register(def: TypeDefinition): void {

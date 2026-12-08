@@ -1,0 +1,125 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.entity": {
+          "name": "RateCard",
+          "package": "quillhaven::rates",
+          "children": [
+            {
+              "source.rdb": {
+                "@resource": "quillhaven::rates::Rates.db",
+                "@table": "rate_cards"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "originCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.currency": {
+                "name": "pricePerKg",
+                "@required": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "primary",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Rates",
+          "package": "quillhaven::rates",
+          "@owner": "quillhaven::Quillhaven.Platform",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "role.service": {
+                "name": "migrator",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "owner",
+                      "@resource": "quillhaven::rates::Rates.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "api",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::rates::Rates.db"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@access": "readWrite",
+                      "@resource": "quillhaven::rates::Rates.cache"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.token": {
+                "name": "ci",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "read",
+                      "@resource": "quillhaven::rates::Rates.db"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@provides": [
+                  "quillhaven::rates::api::RateApi"
+                ],
+                "@runsAs": "quillhaven::rates::Rates.api"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -58,10 +58,8 @@ public class ReferenceIdentity extends MetaIdentity {
             // @fields + @references are REQUIRED on identity.reference (cross-port canonical).
             def.requiredAttributeWithConstraints(ATTR_FIELDS).ofType(StringAttribute.SUBTYPE_STRING).asArray();
             def.requiredAttributeWithConstraints(ATTR_REFERENCES).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
-            // @references is a cross-reference to a real object (FK target) — the loader's
-            // registry-derived validation resolves it; "Entity.field" forms resolve the entity.
-            def.reference(new com.metaobjects.validation.ReferenceDescriptor(
-                ATTR_REFERENCES, com.metaobjects.object.MetaObject.TYPE_OBJECT, null, true, "ERR_INVALID_REFERENCE"));
+            // @references's reference facet (fieldPath, ERR_INVALID_REFERENCE) is declared in
+            // spec/metamodel/identity.json and applied by the spec reader.
             def.optionalAttributeWithConstraints(ATTR_ENFORCE).ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
             // RDB-physical FK constraint-name override contributed by the db provider
             // (db.json extends identity.reference). Description sourced from the embedded
@@ -73,9 +71,8 @@ public class ReferenceIdentity extends MetaIdentity {
             // correlated relationship's action / subtype default). RDB-physical, contributed
             // by the db provider (db.json extends identity.reference); descriptions +
             // allowedValues sourced from spec/metamodel/db.json by applySpecDescriptions.
-            // Value-set enforcement (ERR_BAD_ATTR_VALUE) lives in
-            // ValidationPhase.validateRelationshipReferentialActions, which also walks
-            // identity.reference nodes. (These were removed in SP-G Unit 6a to match the
+            // Value-set enforcement (ERR_BAD_ATTR_VALUE) is ValidationPhase's generic
+            // closed-set pass over those allowedValues. (These were removed in SP-G Unit 6a to match the
             // then-canonical; ADR-0047 registers them cross-port.)
             def.optionalAttributeWithConstraints(ATTR_ON_DELETE).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
             def.optionalAttributeWithConstraints(ATTR_ON_UPDATE).ofType(StringAttribute.SUBTYPE_STRING).asSingle();

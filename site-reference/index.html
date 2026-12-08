@@ -66,9 +66,39 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/api.html#apibase">types/api.md#apibase</a></td>
 </tr>
 <tr>
+<td><code>api.batch</code></td>
+<td>A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that <code>provides</code> it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the <code>resource.objectStore</code> that <code>carries</code> it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/api.html#apibatch">types/api.md#apibatch</a></td>
+</tr>
+<tr>
+<td><code>api.eventing</code></td>
+<td>A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that <code>provides</code> it publishes; a role holding <code>grant.api</code> on it consumes. It travels on the <code>resource.stream</code> or <code>resource.queue</code> that <code>carries</code> it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/api.html#apieventing">types/api.md#apieventing</a></td>
+</tr>
+<tr>
 <td><code>api.operational</code></td>
 <td>A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (<code>v1</code>, <code>v2</code>) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package&#39;s operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/api.html#apioperational">types/api.md#apioperational</a></td>
+</tr>
+<tr>
+<td><code>app.base</code></td>
+<td>Abstract app base: the attributes every app.* shares. Not authored directly: an <code>app.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/app.html#appbase">types/app.md#appbase</a></td>
+</tr>
+<tr>
+<td><code>app.client</code></td>
+<td>Code that runs on the user&#39;s device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.</td>
+<td><a href="types/app.html#appclient">types/app.md#appclient</a></td>
+</tr>
+<tr>
+<td><code>app.job</code></td>
+<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.</td>
+<td><a href="types/app.html#appjob">types/app.md#appjob</a></td>
+</tr>
+<tr>
+<td><code>app.service</code></td>
+<td>A long-running process that answers requests: a web server, an API, a socket server.</td>
+<td><a href="types/app.html#appservice">types/app.md#appservice</a></td>
 </tr>
 <tr>
 <td><code>attr.base</code></td>
@@ -131,9 +161,29 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/binding.html#bindingbase">types/binding.md#bindingbase</a></td>
 </tr>
 <tr>
+<td><code>binding.file</code></td>
+<td>How a file of an export or import is delivered: where it sits, what it is called, how it is written and how a reader knows it is whole. The provider always hosts the files, in the <code>resource.objectStore</code> that carries the API; <code>@transport</code> says how the other party reaches them. No standard covers these conventions, so they are pinned here. A child of an <code>operation.export</code> or <code>operation.import</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/binding.html#bindingfile">types/binding.md#bindingfile</a></td>
+</tr>
+<tr>
+<td><code>binding.messaging</code></td>
+<td>How an event travels: on the stream or queue that carries its API. Unpinned, any product may carry it. A protocol is a contract and a product is not, so the binding may pin the wire protocol and never a product. A child of an <code>operation.event</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/binding.html#bindingmessaging">types/binding.md#bindingmessaging</a></td>
+</tr>
+<tr>
 <td><code>binding.rest</code></td>
 <td>The HTTP method and path of an operation, declared only to override the derived ones. A query is <code>GET</code>, a command <code>POST</code>; the path is <code>/&lt;collection&gt;/{id}/&lt;operation-kebab&gt;</code> for an operation with a target key and <code>/&lt;collection&gt;/&lt;operation-kebab&gt;</code> without one. Most models never write it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/binding.html#bindingrest">types/binding.md#bindingrest</a></td>
+</tr>
+<tr>
+<td><code>build.base</code></td>
+<td>Abstract build base: how an app&#39;s deployable is made, the same in every environment. A build is a child of an app. Not authored directly: a <code>build.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/build.html#buildbase">types/build.md#buildbase</a></td>
+</tr>
+<tr>
+<td><code>build.image</code></td>
+<td>The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.</td>
+<td><a href="types/build.html#buildimage">types/build.md#buildimage</a></td>
 </tr>
 <tr>
 <td><code>dimension.attribute</code></td>
@@ -241,6 +291,51 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/field.html#fielduuid">types/field.md#fielduuid</a></td>
 </tr>
 <tr>
+<td><code>grant.api</code></td>
+<td>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written.</td>
+<td><a href="types/grant.html#grantapi">types/grant.md#grantapi</a></td>
+</tr>
+<tr>
+<td><code>grant.base</code></td>
+<td>Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a <code>grant.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/grant.html#grantbase">types/grant.md#grantbase</a></td>
+</tr>
+<tr>
+<td><code>grant.document</code></td>
+<td>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection.</td>
+<td><a href="types/grant.html#grantdocument">types/grant.md#grantdocument</a></td>
+</tr>
+<tr>
+<td><code>grant.keyValue</code></td>
+<td>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix.</td>
+<td><a href="types/grant.html#grantkeyvalue">types/grant.md#grantkeyvalue</a></td>
+</tr>
+<tr>
+<td><code>grant.objectStore</code></td>
+<td>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix.</td>
+<td><a href="types/grant.html#grantobjectstore">types/grant.md#grantobjectstore</a></td>
+</tr>
+<tr>
+<td><code>grant.queue</code></td>
+<td>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>).</td>
+<td><a href="types/grant.html#grantqueue">types/grant.md#grantqueue</a></td>
+</tr>
+<tr>
+<td><code>grant.rdb</code></td>
+<td>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema.</td>
+<td><a href="types/grant.html#grantrdb">types/grant.md#grantrdb</a></td>
+</tr>
+<tr>
+<td><code>grant.search</code></td>
+<td>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index.</td>
+<td><a href="types/grant.html#grantsearch">types/grant.md#grantsearch</a></td>
+</tr>
+<tr>
+<td><code>grant.stream</code></td>
+<td>Access to a stream of the role&#39;s own system (<code>resource.stream</code>).</td>
+<td><a href="types/grant.html#grantstream">types/grant.md#grantstream</a></td>
+</tr>
+<tr>
 <td><code>identity.primary</code></td>
 <td>The primary key — one per entity; @fields names its column(s), @generation the value strategy.</td>
 <td><a href="types/identity.html#identityprimary">types/identity.md#identityprimary</a></td>
@@ -317,18 +412,48 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>operation.base</code></td>
-<td>Registry anchor for the attributes every operation shares (ADR-0054): not authorable.</td>
+<td>Registry anchor for operations (ADR-0054): not authorable. Each operation subtype declares its own attributes.</td>
 <td><a href="types/operation.html#operationbase">types/operation.md#operationbase</a></td>
 </tr>
 <tr>
 <td><code>operation.command</code></td>
-<td>A named operation that changes state. Takes an <code>object.value</code> (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. No shell is generated yet: this vocabulary is registered, loaded and checked, and nothing is generated from it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td>A named operation that changes state. Takes an <code>object.value</code> (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/operation.html#operationcommand">types/operation.md#operationcommand</a></td>
+</tr>
+<tr>
+<td><code>operation.event</code></td>
+<td>Something that happened, published by the provider: the payload is its <code>@outputRef</code>. A child of an <code>api.eventing</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/operation.html#operationevent">types/operation.md#operationevent</a></td>
+</tr>
+<tr>
+<td><code>operation.export</code></td>
+<td>A file the provider publishes on a schedule for consumers to collect: each row has the shape of its <code>@outputRef</code>, and the file appears this often (<code>@frequency</code>), by this time (<code>@availableBy</code>). That pair is the promise the consumer plans around; the cron line that keeps it belongs to the job that provides the API (<code>app.job @schedule</code>). A child of an <code>api.batch</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/operation.html#operationexport">types/operation.md#operationexport</a></td>
+</tr>
+<tr>
+<td><code>operation.import</code></td>
+<td>A file the provider accepts on a schedule from consumers: each row has the shape of its <code>@inputRef</code>, and a new file is expected this often (<code>@frequency</code>). The consumer delivers; the provider collects and reads. A child of an <code>api.batch</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/operation.html#operationimport">types/operation.md#operationimport</a></td>
 </tr>
 <tr>
 <td><code>operation.query</code></td>
 <td>A named operation that reads. Returns an <code>object.projection</code> (or an entity or value). It changes nothing. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/operation.html#operationquery">types/operation.md#operationquery</a></td>
+</tr>
+<tr>
+<td><code>organization.base</code></td>
+<td>Abstract organization base: the shared root of organization.company and organization.unit (ADR-0070, call 2). Not authored directly: an <code>organization.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/organization.html#organizationbase">types/organization.md#organizationbase</a></td>
+</tr>
+<tr>
+<td><code>organization.company</code></td>
+<td>A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.</td>
+<td><a href="types/organization.html#organizationcompany">types/organization.md#organizationcompany</a></td>
+</tr>
+<tr>
+<td><code>organization.unit</code></td>
+<td>A team or division inside a company. Units nest: a unit is a child of a company or of another unit.</td>
+<td><a href="types/organization.html#organizationunit">types/organization.md#organizationunit</a></td>
 </tr>
 <tr>
 <td><code>origin.aggregate</code></td>
@@ -391,6 +516,76 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/requirement.html#requirementfunctional">types/requirement.md#requirementfunctional</a></td>
 </tr>
 <tr>
+<td><code>resource.base</code></td>
+<td>Abstract resource base: the attributes every resource.* shares. A resource holds state or carries messages for the system&#39;s apps, and somebody has to run it. Its kind says what it is for an app, never which product supplies it: the product is a setting. Not authored directly: a <code>resource.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/resource.html#resourcebase">types/resource.md#resourcebase</a></td>
+</tr>
+<tr>
+<td><code>resource.document</code></td>
+<td>A document store: records kept and fetched as whole documents.</td>
+<td><a href="types/resource.html#resourcedocument">types/resource.md#resourcedocument</a></td>
+</tr>
+<tr>
+<td><code>resource.keyValue</code></td>
+<td>A store of values fetched by key.</td>
+<td><a href="types/resource.html#resourcekeyvalue">types/resource.md#resourcekeyvalue</a></td>
+</tr>
+<tr>
+<td><code>resource.objectStore</code></td>
+<td>Files and blobs addressed by key.</td>
+<td><a href="types/resource.html#resourceobjectstore">types/resource.md#resourceobjectstore</a></td>
+</tr>
+<tr>
+<td><code>resource.queue</code></td>
+<td>A message queue: each message is handed to one consumer and gone once it is handled.</td>
+<td><a href="types/resource.html#resourcequeue">types/resource.md#resourcequeue</a></td>
+</tr>
+<tr>
+<td><code>resource.rdb</code></td>
+<td>A relational database: tables queried with SQL, the store of record.</td>
+<td><a href="types/resource.html#resourcerdb">types/resource.md#resourcerdb</a></td>
+</tr>
+<tr>
+<td><code>resource.search</code></td>
+<td>A search index: documents found by text and filters.</td>
+<td><a href="types/resource.html#resourcesearch">types/resource.md#resourcesearch</a></td>
+</tr>
+<tr>
+<td><code>resource.stream</code></td>
+<td>A retained, ordered log that many consumers read, each at its own position. A message can be read again.</td>
+<td><a href="types/resource.html#resourcestream">types/resource.md#resourcestream</a></td>
+</tr>
+<tr>
+<td><code>resource.volume</code></td>
+<td>A disk attached to an app that survives a restart.</td>
+<td><a href="types/resource.html#resourcevolume">types/resource.md#resourcevolume</a></td>
+</tr>
+<tr>
+<td><code>role.base</code></td>
+<td>Abstract role base: an identity that can act in its system. Not authored directly: a <code>role.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/role.html#rolebase">types/role.md#rolebase</a></td>
+</tr>
+<tr>
+<td><code>role.group</code></td>
+<td>Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.</td>
+<td><a href="types/role.html#rolegroup">types/role.md#rolegroup</a></td>
+</tr>
+<tr>
+<td><code>role.service</code></td>
+<td>A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).</td>
+<td><a href="types/role.html#roleservice">types/role.md#roleservice</a></td>
+</tr>
+<tr>
+<td><code>role.token</code></td>
+<td>Automation outside the system&#39;s own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.</td>
+<td><a href="types/role.html#roletoken">types/role.md#roletoken</a></td>
+</tr>
+<tr>
+<td><code>role.user</code></td>
+<td>A named person, or an agent acting for one. No shared secret is generated or stored for it.</td>
+<td><a href="types/role.html#roleuser">types/role.md#roleuser</a></td>
+</tr>
+<tr>
 <td><code>segment.filter</code></td>
 <td>A named, reusable row filter on the declaring entity (FR-044). Measures and reports reference it by name; exporters emit it as a named segment.</td>
 <td><a href="types/segment.html#segmentfilter">types/segment.md#segmentfilter</a></td>
@@ -401,9 +596,29 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/source.html#sourcebase">types/source.md#sourcebase</a></td>
 </tr>
 <tr>
+<td><code>source.document</code></td>
+<td>The document-store paradigm source (ADR-0007&#39;s <code>document</code>): the object&#39;s records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.</td>
+<td><a href="types/source.html#sourcedocument">types/source.md#sourcedocument</a></td>
+</tr>
+<tr>
 <td><code>source.rdb</code></td>
-<td>The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural <code>name</code>), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.</td>
+<td>The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural <code>name</code>), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, and @resource by the systems provider (metaobjects-systems-core), not by core-types.</td>
 <td><a href="types/source.html#sourcerdb">types/source.md#sourcerdb</a></td>
+</tr>
+<tr>
+<td><code>source.search</code></td>
+<td>The search-index paradigm source (ADR-0007&#39;s <code>search</code>): the object&#39;s records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.</td>
+<td><a href="types/source.html#sourcesearch">types/source.md#sourcesearch</a></td>
+</tr>
+<tr>
+<td><code>system.base</code></td>
+<td>Abstract system base: the attributes every system.* shares (ADR-0070, call 1). Not authored directly: a <code>system.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/system.html#systembase">types/system.md#systembase</a></td>
+</tr>
+<tr>
+<td><code>system.software</code></td>
+<td>A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as <code>System.child</code> (<code>Parcels.db</code>), or <code>pkg::System.child</code> from another package.</td>
+<td><a href="types/system.html#systemsoftware">types/system.md#systemsoftware</a></td>
 </tr>
 <tr>
 <td><code>template.base</code></td>
@@ -427,7 +642,7 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>transition.action</code></td>
-<td>An allowed move between two values of a <code>field.enum</code>, made by an operation (ADR-0066). A <code>field.enum</code> with at least one is a lifecycle, named after the field. Its states are the enum&#39;s @values, its initial state the enum&#39;s @default, its terminal states the members no transition leaves; none of them has vocabulary of its own. Each transition is held to become a guarded update (<code>... WHERE id = ? AND &lt;field&gt; IN (@from) [AND @condition]</code>), its own command when no declared operation claims it, its own permission point and its own wire error. No shell is generated yet: nothing is generated from this vocabulary, and the loader and <code>verify</code> only check it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td>An allowed move between two values of a <code>field.enum</code>, made by an operation (ADR-0066). A <code>field.enum</code> with at least one is a lifecycle, named after the field. Its states are the enum&#39;s @values, its initial state the enum&#39;s @default, its terminal states the members no transition leaves; none of them has vocabulary of its own. Where a service generator runs (TypeScript and Rust), each transition is a guarded update (<code>... WHERE id = ? AND &lt;field&gt; IN (@from) [AND @condition]</code>), its own command when no declared operation claims it, its own permission point and its own wire error. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/transition.html#transitionaction">types/transition.md#transitionaction</a></td>
 </tr>
 <tr>

@@ -180,17 +180,17 @@ pub fn cargo(dir: &Path, args: &[&str]) -> std::process::Output {
         .expect("cargo runs")
 }
 
-/// The shipped generators that write crates: every one but the docs generators,
-/// `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, whose pages are not a crate.
-/// Each is held to its own corpus (`tests/metamodel_docs.rs`, `tests/docs_page_conformance.rs`,
-/// `tests/docs_site.rs`).
+/// The shipped generators that write crates: every one but the `shared-model` publisher and the
+/// docs generators, `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, whose pages
+/// are not a crate. Each is held to its own corpus (`tests/shared_model.rs`,
+/// `tests/metamodel_docs.rs`, `tests/docs_page_conformance.rs`, `tests/docs_site.rs`).
 pub fn crate_generators() -> Vec<Box<dyn metaobjects_codegen::Generator>> {
     shipped_generators()
         .into_iter()
         .filter(|g| {
             !matches!(
                 g.name(),
-                "metamodel-docs" | "requirements" | "agent-docs" | "docs-site"
+                "shared-model" | "metamodel-docs" | "requirements" | "agent-docs" | "docs-site"
             )
         })
         .collect()
@@ -221,7 +221,7 @@ pub fn copy_tree(from: &Path, to: &Path) {
             copy_tree(&entry.path(), &to.join(entry.file_name()));
         }
     } else {
-        std::fs::copy(from, to).unwrap();
+        std::fs::write(to, std::fs::read(from).unwrap()).unwrap();
     }
 }
 
@@ -235,11 +235,53 @@ pub fn gen_lock() -> PathBuf {
 
 const UPDATE_GEN_LOCK: &str = "UPDATE_GEN_LOCK";
 
+/// A [`generated_workspace`]: a [`Scratch`] that holds the [`target_dir`] lock while it lives.
+///
+/// Every generated workspace builds into the one shared target directory, and cargo names a
+/// path crate's build by its path RELATIVE to the workspace root. So `out/acme_purchasing_http`
+/// in one workspace and `out/acme_purchasing_http` in another are the same build to cargo,
+/// and so is every workspace's `probe`; a build is then judged fresh when the workspace's own
+/// sources are older than it. Two workspaces alive at once — two tests of one binary, which
+/// run on parallel threads, or two `cargo test` processes in one checkout — therefore link
+/// and run each other's code: a probe built from one model answers another model's requests
+/// (a `404` on a route the other model never declared). Holding an exclusive lock on the
+/// target directory from creation to drop makes the workspaces take turns, so each build and
+/// each run sees only its own sources. The lock is released when the workspace drops, also
+/// on a panic, and by the OS when the process dies.
+pub struct Workspace {
+    scratch: Scratch,
+    _lock: std::fs::File,
+}
+
+impl std::ops::Deref for Workspace {
+    type Target = Scratch;
+
+    fn deref(&self) -> &Scratch {
+        &self.scratch
+    }
+}
+
+/// Wait for, and take, the exclusive lock on the shared [`target_dir`].
+fn lock_target_dir() -> std::fs::File {
+    let dir = target_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("generated-workspace.lock"))
+        .unwrap();
+    lock.lock().expect("the generated-workspace lock");
+    lock
+}
+
 /// A scratch Cargo workspace holding a copy of the project's `generated` tree under `out/`,
 /// plus a `probe` crate when one is given (its manifest's dependencies and its `main.rs`).
 /// The workspace starts from [`gen_lock`], so cargo resolves the versions that file names.
-/// Cargo is not run offline: a fresh machine has not downloaded them yet.
-pub fn generated_workspace(tag: &str, project: &Scratch, probe: Option<(&str, &str)>) -> Scratch {
+/// Cargo is not run offline: a fresh machine has not downloaded them yet. It holds the
+/// target-directory lock until it drops ([`Workspace`] says why).
+pub fn generated_workspace(tag: &str, project: &Scratch, probe: Option<(&str, &str)>) -> Workspace {
+    let lock = lock_target_dir();
     let ws = Scratch::new(tag);
     copy_tree(&project.path().join("generated"), &ws.path().join("out"));
     let members = if probe.is_some() {
@@ -269,7 +311,10 @@ pub fn generated_workspace(tag: &str, project: &Scratch, probe: Option<(&str, &s
         );
         ws.write("probe/src/main.rs", main);
     }
-    ws
+    Workspace {
+        scratch: ws,
+        _lock: lock,
+    }
 }
 
 /// Every generated crate of the workspace is already in rustfmt's output form under the

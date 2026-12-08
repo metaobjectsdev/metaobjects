@@ -34,21 +34,15 @@ public class CommandOperation extends MetaOperation {
             def.type(ApiConstants.TYPE_OPERATION).subType(MetaData.SUBTYPE_BASE)
                .description("Registry anchor for the attributes every operation shares")
                .inheritsFrom(MetaData.TYPE_METADATA, MetaData.SUBTYPE_BASE)
-               .optionalChild(ApiConstants.TYPE_BINDING, "*", "*")
                // Like template.base: the any-attr wildcard lets an undeclared attr reach the
                // strict-load ERR_UNKNOWN_ATTR diagnostic instead of failing placement.
                .optionalChild(com.metaobjects.attr.MetaAttribute.TYPE_ATTR, "*", "*");
-            for (String ref : new String[] {ApiConstants.ATTR_INPUT_REF, ApiConstants.ATTR_OUTPUT_REF,
-                    ApiConstants.ATTR_OBJECT_REF, ApiConstants.ATTR_PERMISSION}) {
-                def.optionalAttributeWithConstraints(ref).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
-            }
-            def.optionalAttributeWithConstraints(ApiConstants.ATTR_PUBLIC)
-               .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
         });
         registry.registerType(CommandOperation.class, def -> {
             def.type(ApiConstants.TYPE_OPERATION).subType(ApiConstants.OPERATION_SUBTYPE_COMMAND)
                .description("A named operation that changes state.")
                .inheritsFrom(ApiConstants.TYPE_OPERATION, MetaData.SUBTYPE_BASE);
+            sharedAttrs(def);
             def.optionalAttributeWithConstraints(ApiConstants.ATTR_TRANSITIONS)
                .ofType(StringAttribute.SUBTYPE_STRING).asArray();
             def.optionalAttributeWithConstraints(ApiConstants.ATTR_ERRORS)
@@ -58,8 +52,20 @@ public class CommandOperation extends MetaOperation {
             def.type(ApiConstants.TYPE_OPERATION).subType(ApiConstants.OPERATION_SUBTYPE_QUERY)
                .description("A named operation that reads.")
                .inheritsFrom(ApiConstants.TYPE_OPERATION, MetaData.SUBTYPE_BASE);
+            sharedAttrs(def);
             def.optionalAttributeWithConstraints(ApiConstants.ATTR_MANY)
                .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
         });
+    }
+
+    /** What a command and a query share (ADR-0030): the rest bindings, the shapes, the target and the permission. operation.base declares none. */
+    private static void sharedAttrs(com.metaobjects.registry.TypeDefinitionBuilder def) {
+        def.optionalChild(ApiConstants.TYPE_BINDING, ApiConstants.BINDING_SUBTYPE_REST, "*");
+        for (String ref : new String[] {ApiConstants.ATTR_INPUT_REF, ApiConstants.ATTR_OUTPUT_REF,
+                ApiConstants.ATTR_OBJECT_REF, ApiConstants.ATTR_PERMISSION}) {
+            def.optionalAttributeWithConstraints(ref).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+        }
+        def.optionalAttributeWithConstraints(ApiConstants.ATTR_PUBLIC)
+           .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
     }
 }

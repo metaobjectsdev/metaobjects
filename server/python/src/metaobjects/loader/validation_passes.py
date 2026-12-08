@@ -87,6 +87,7 @@ from ..meta.persistence.source.source_constants import (
     SOURCE_KIND_VIEW,
     SOURCE_READ_ONLY_KINDS,
     SOURCE_ROLE_PRIMARY,
+    SOURCE_SUBTYPE_RDB,
 )
 from ..meta.core.attr.attr_constants import (
     ATTR_SUBTYPE_INT_MAP,
@@ -95,6 +96,7 @@ from ..meta.core.attr.attr_constants import (
 )
 from ..registry import AttrSchema, ChildRule, TypeRegistry
 from ..shared.base_types import (
+    TYPE_ATTR,
     TYPE_FIELD,
     TYPE_IDENTITY,
     TYPE_INDEX,
@@ -179,7 +181,7 @@ from ..meta.persistence.db.db_constants import (
     IDENTITY_SECONDARY_ATTR_EXPR as IDENTITY_ATTR_EXPR,
 )
 from ..source import resolved_source
-from ..naming_refs import did_you_mean_hint, resolve_object_ref, referrer_package_of
+from ..naming_refs import did_you_mean_hint, resolve_object_ref, referrer_package_of, split_child_tail, owner_candidate_keys, RefOverDropError
 from ..naming_refs import ref_target as bound_ref_target
 from ..meta.core.field.flattened_member import resolve_flattened_member
 from ..meta.core.object.effective_projection_filter import effective_projection_filter
@@ -2297,8 +2299,11 @@ def _validate_entity_field_ref(
     (``<projection-FQN>::<fieldName>``) attached to the FR5d ResolvedSource
     envelope so consumers know which node declared the broken reference.
     """
-    parts = ref.split(".", 1)
-    if len(parts) != 2:
+    # ADR-0059 §2: the owner ends at the first '.' AFTER the last '::', so a
+    # parent-relative '..::Entity.field' owner keeps its dots.
+    _owner, _tail = split_child_tail(ref)
+    parts = (_owner, _tail[1:])
+    if not _owner or not _tail[1:]:
         # Malformed shape — not a reference-resolution failure per se, but TS
         # emits format=resolved here too (with target=the bad string) so every
         # FR5d site is shape-consistent across the four ports.
@@ -2311,6 +2316,8 @@ def _validate_entity_field_ref(
         )
         return None
     entity_name, field_name = parts
+    if _report_over_drop(entity_name, referrer_pkg, context, attr_name, ref, origin_node, referrer, errors):
+        return None
     # ADR-0042 — a bare @from/@of entity head resolves in the host/projection's package.
     entity = resolve_object_ref(root, entity_name, referrer_pkg)
     if entity is None:
@@ -2376,6 +2383,25 @@ class WalkedViaPath(NamedTuple):
     reverse: Mapping[int, str] | None = None
 
 
+def _report_over_drop(owner: str, referrer_pkg: str, where: str, attr_name: str, ref: str,
+                      origin_node: MetaData, referrer: str, errors: list[MetaError]) -> bool:
+    """ADR-0059 §2: a ``..::`` owner climbing above the root package is
+    ERR_BAD_ATTR_VALUE. Appends the error and returns True on over-drop."""
+    try:
+        owner_candidate_keys(owner, referrer_pkg)
+        return False
+    except RefOverDropError:
+        errors.append(
+            MetaError(
+                f"{where} @{attr_name}='{ref}': \"{owner}\" climbs above the root package — "
+                f"each \"..::\" drops one segment of the package \"{referrer_pkg}\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                envelope=resolved_source(origin_node.source, referrer, ref),
+            )
+        )
+        return True
+
+
 def _validate_via_path(
     via: str,
     context: str,
@@ -2402,8 +2428,9 @@ def _validate_via_path(
     message on a hop failure (mirrors TS reference at validation-passes.ts
     L304-L325).
     """
-    segments = via.split(".")
-    if len(segments) < 2:
+    _owner, _tail = split_child_tail(via)
+    segments = [_owner, *_tail[1:].split(".")] if _tail else [_owner]
+    if not _owner or len(segments) < 2:
         errors.append(
             MetaError(
                 f"{context} @via='{via}' must be in 'EntityName.relName[.relName...]' format",
@@ -2416,6 +2443,8 @@ def _validate_via_path(
     # First segment: starting entity. ADR-0042 — a bare @via HEAD resolves in the
     # host/projection's package.
     current_name = segments[0]
+    if _report_over_drop(current_name, referrer_pkg, context, "via", via, origin_node, referrer, errors):
+        return None
     current_entity = resolve_object_ref(root, current_name, referrer_pkg)
     if current_entity is None:
         errors.append(
@@ -3973,15 +4002,16 @@ def _format_reference_candidates(candidates: list[MetaData]) -> str:
 
 
 # NOTE: identity.reference @references resolution moved to the validation registry
-# (a declarative ReferenceDescriptor with dotted_field_path on the identity.reference
+# (a declarative ReferenceDescriptor with field_path on the identity.reference
 # TypeDefinition, resolved by registered_validation).
 
 
 # ---------------------------------------------------------------------------
 # Pass: one-primary multi-source rule (ADR-0007 source v2)
 # ---------------------------------------------------------------------------
-# Walks every object.entity / object.value; counts source own-children with
-# role == "primary" (using the default-aware MetaSource.role() getter):
+# Walks every object.entity / object.value; counts source.rdb own-children with
+# role == "primary" (using the default-aware MetaSource.role() getter). @role and the
+# rule are rdb-only: a document or search source is never a relational primary.
 #   - 0 sources total → skip (object is not persisted).
 #   - exactly 1 primary → OK.
 #   - 0 primaries → ERR_SOURCE_NO_PRIMARY.
@@ -4000,7 +4030,9 @@ def _validate_one_primary_source(
 
         # ADR-0039 sanctioned own: the one-primary rule validates the sources THIS
         # object DECLARES (own) — mirrors the TS validate-source-roles `ownChildren`.
-        sources = [c for c in node.own_children() if c.type == TYPE_SOURCE]
+        sources = [
+            c for c in node.own_children() if c.type == TYPE_SOURCE and c.sub_type == SOURCE_SUBTYPE_RDB
+        ]
         if not sources:
             continue
 
@@ -4355,6 +4387,44 @@ def _validate_max_occurs(
                         envelope=offender.source,
                     )
                 )
+        _check_child_rule_max(node, registry, errors)
+
+
+def _check_child_rule_max(
+    node: MetaData,
+    registry: TypeRegistry,
+    errors: list[MetaError],
+) -> None:
+    """Enforce a child rule's ``max`` (an app has at most one ``build.*``, of any
+    kind). The bound is on the parent's EFFECTIVE children, so a child inherited
+    through ``extends`` counts: inherited children are taken first, and each
+    declared child past the bound is reported."""
+    definition = registry.find(node.type, node.sub_type)
+    if definition is None:
+        return
+    for rule in definition.child_rules:
+        if rule.max is None or rule.child_type == TYPE_ATTR:
+            continue
+        # ADR-0039: resolving, so a child inherited through extends counts against the bound.
+        matching = [c for c in node.children() if _child_rule_admits(rule, c)]
+        if len(matching) <= rule.max:
+            continue
+        # ADR-0039 sanctioned own: the declared children are the ones this node can be blamed for.
+        own = {id(c) for c in node.own_children()}
+        ordered = [c for c in matching if id(c) not in own] + [c for c in matching if id(c) in own]
+        owner = f" '{node.name}'" if node.name else ""
+        for extra in ordered[rule.max:]:
+            if id(extra) not in own:
+                continue
+            errors.append(
+                MetaError(
+                    f"{extra.type}.{extra.sub_type} '{extra.name}' is one too many under "
+                    f"{node.type}.{node.sub_type}{owner}: at most {rule.max} "
+                    f"{rule.child_type}.{rule.child_sub_type} is allowed",
+                    ErrorCode.ERR_TOO_MANY_OCCURRENCES,
+                    envelope=extra.source,
+                )
+            )
 
 
 # FR-024 value purity (ADR-0028): a value object owns NO identity and NO source.
@@ -4461,7 +4531,7 @@ def _validate_projection_licensing(node: MetaObject, errors: list[MetaError]) ->
     # super is unreachable without first tripping the extends rule above. Mirrors the
     # TS validateProjectionLicensing (`model.ownChildren()` + `child.effectiveKind`).
     for child in node.own_children():
-        if child.type != TYPE_SOURCE:
+        if child.type != TYPE_SOURCE or child.sub_type != SOURCE_SUBTYPE_RDB:
             continue
         kind = child.effective_kind() if isinstance(child, MetaSource) else child.sub_type
         if kind not in SOURCE_READ_ONLY_KINDS:
@@ -5389,7 +5459,7 @@ def _validate_field_map(root: MetaData, errors: list[MetaError]) -> None:
 def _is_legal_payload_target(obj: MetaData) -> bool:
     """#210 — a template-level payload target (@payloadRef / @responseRef) is an
     object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-    persistability contract: no declared/inherited ``source.*`` child (a concrete
+    persistability contract: no declared/inherited ``source.rdb`` child (a concrete
     projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
     concrete projection this is simply "no own source"). Mirrors the TS
     ``_isLegalPayloadTarget``."""
@@ -5397,9 +5467,9 @@ def _is_legal_payload_target(obj: MetaData) -> bool:
         return True
     if obj.sub_type != OBJECT_SUBTYPE_PROJECTION:
         return False
-    # ADR-0039: resolving — a source anywhere in the extends chain binds the
+    # ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
     # projection to a backing store, which disqualifies it as a payload shape.
-    return not any(c.type == TYPE_SOURCE for c in obj.children())
+    return not any(isinstance(c, MetaSource) and c.is_rdb() for c in obj.children())
 
 
 def _check_nested_payload_refs_value_only(
@@ -5814,7 +5884,10 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
     other ``field.object`` is one column under its own resolved name.
     ADR-0039: effective children (inherited fields count).
 
-    Exempt: an object whose every source is read-only and at least one is a
+    Only relational (``source.rdb``) sources count: a document or search source has no
+    columns, so an object with none is not checked.
+
+    Exempt: an object whose every relational source is read-only and at least one is a
     ``source.rdb @kind: view`` with an ``@sql`` body. The author's SQL defines that view's
     columns and the fields only READ them, so two fields on one column create no duplicate
     column and nothing can be written. A derived view (no ``@sql``) emits a select list
@@ -5825,9 +5898,9 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
     for obj in (c for c in root.children() if c.type == TYPE_OBJECT):
         if obj.is_abstract:
             continue
-        if not any(c.type == TYPE_SOURCE for c in obj.children()):
+        sources = [c for c in obj.children() if isinstance(c, MetaSource) and c.sub_type == SOURCE_SUBTYPE_RDB]
+        if not sources:
             continue
-        sources = [c for c in obj.children() if isinstance(c, MetaSource)]
         if all(s.is_read_only() for s in sources) and any(
             s.effective_kind() == SOURCE_KIND_VIEW and s.sql_body() is not None
             for s in sources

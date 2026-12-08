@@ -8,7 +8,7 @@
   -->
 
   <PropertyGroup>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <Authors>Doug Mealing</Authors>
     <Company>Doug Mealing LLC</Company>
     <Product>MetaObjects</Product>
@@ -41,6 +41,12 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <!-- A pre-release candidate carries the CHANGELOG it was built with (scripts/prerelease.mjs passes
+       -p:CandidateChangelog=<file>), so an adopter testing it reads the matching upgrade list. -->
+  <ItemGroup Condition="'$(IsPackable)' != 'false' And '$(CandidateChangelog)' != ''">
+    <None Include="$(CandidateChangelog)" Pack="true" PackagePath="CHANGELOG.md" Visible="false" />
   </ItemGroup>
 
 </Project>

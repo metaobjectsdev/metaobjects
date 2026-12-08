@@ -34,7 +34,7 @@
             { "system.external": { "name": "Payments" } }
           ]
       } },
-      { "environment.standing": { "name": "production" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
       { "deployment.railway": {
           "name": "server-production",
           "@app": "Game.server",
@@ -48,7 +48,8 @@
             { "value.ref": { "name": "dbUrl", "@setting": "Database.url", "@producedBy": "Game.db", "@output": "url" } },
             { "value.literal": { "name": "profile", "@setting": "Spring.profile", "@literal": "prod" } }
           ]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

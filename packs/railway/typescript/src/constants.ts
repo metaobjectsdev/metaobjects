@@ -11,6 +11,16 @@ export const RAILWAY_ATTR_REPO = "repo";
 export const RAILWAY_ATTR_IMAGE = "image";
 export const RAILWAY_ATTR_CHECK_SUITES = "checkSuites";
 
+// The platform attributes of this pack's deployment subtypes. The delivery pack registered
+// them on deployment.base until its estate vocabulary (deployment.system, deployment.app)
+// replaced them; a platform-named deployment declares them itself until this pack moves
+// onto that vocabulary (ADR-0070).
+export const DEPLOYMENT_ATTR_DOMAINS = "domains";
+export const DEPLOYMENT_ATTR_REPLICAS = "replicas";
+export const DEPLOYMENT_ATTR_REGION = "region";
+export const DEPLOYMENT_ATTR_BRANCH = "branch";
+export const DEPLOYMENT_ATTR_SECRETS = "secrets";
+
 /** The `railway` npm package version the generated file and scripts were written against. */
 export const RAILWAY_SDK_VERSION = "3.17.0";
 

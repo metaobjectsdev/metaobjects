@@ -18,7 +18,8 @@ import type { AttrValue, MetaData } from "./shared/meta-data.js";
 import type { DataType } from "./data-type.js";
 import { CHILD_RULE_WILDCARD } from "./shared/structural.js";
 import { SUBTYPE_BASE } from "./shared/base-types.js";
-import type { NodeValidator } from "./validation-types.js";
+import type { NodeValidator, ReferenceFacet } from "./validation-types.js";
+import { ATTR_SUBTYPE_STRING } from "./core/attr/attr-constants.js";
 
 /**
  * A UNIFIED child requirement (spec §3.1). Every constraint on a type — both its
@@ -73,6 +74,8 @@ export interface ChildDef {
   ports?: readonly string[];
   /** The ports that implement this cross-port attr so far (`["java"]`); absent = every port. */
   implementedIn?: readonly string[];
+  /** The reference facet: what a reference attr's value may name (spec/metamodel-definitions.md). */
+  ref?: ReferenceFacet;
 }
 
 /**
@@ -263,7 +266,7 @@ export function defineProviderFromData(
       if (isAttrChild(child)) {
         attributes.push(toAttrSchema(data.provider, key, child));
       } else {
-        childRules.push(toChildRule(child));
+        childRules.push(toChildRule(data.provider, key, child));
       }
     }
     lowered.set(key, { attributes, childRules });
@@ -351,7 +354,7 @@ function applyExtends(registry: TypeRegistry, data: ProviderDefinition): void {
       if (isAttrChild(child)) {
         attributes.push(toAttrSchema(data.provider, ext.type, child));
       } else {
-        childRules.push(toChildRule(child));
+        childRules.push(toChildRule(data.provider, ext.type, child));
       }
     }
     for (const subType of resolveExtendSubTypes(registry, ext)) {
@@ -496,6 +499,7 @@ function toAttrSchema(provider: string, typeKey: string, child: ChildDef): AttrS
       : {}),
     ...(child.ports !== undefined ? { ports: child.ports } : {}),
     ...(child.implementedIn !== undefined ? { implementedIn: child.implementedIn } : {}),
+    ...(child.ref !== undefined ? { ref: toReferenceFacet(provider, typeKey, child) } : {}),
     description: child.description ?? "",
     ...(child.rules !== undefined ? { rules: child.rules } : {}),
     ...(child.example !== undefined ? { example: child.example } : {}),
@@ -503,8 +507,77 @@ function toAttrSchema(provider: string, typeKey: string, child: ChildDef): AttrS
   };
 }
 
+/** A loader error code, as a facet names one. */
+const LOADER_CODE = /^ERR_[A-Z0-9_]+$/;
+
+/**
+ * Read an attr entry's reference facet, refusing a facet the format does not allow
+ * (spec/metamodel-definitions.md, "The reference facet"; the JSON schema states the
+ * same rules). Copies only the keys the format defines, in its order.
+ */
+function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): ReferenceFacet {
+  const ref = child.ref as unknown;
+  const where = `defineProviderFromData(${provider}): attr "${child.name}" on "${typeKey}"`;
+  const fail = (why: string): never => {
+    throw new Error(`${where} has an invalid reference facet: ${why}.`);
+  };
+  if (typeof ref !== "object" || ref === null || Array.isArray(ref)) return fail("ref must be an object");
+  const r = ref as Record<string, unknown>;
+  const known = new Set(["targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode"]);
+  for (const key of Object.keys(r)) if (!known.has(key)) fail(`unknown key "${key}"`);
+  if (child.subType !== ATTR_SUBTYPE_STRING) fail(`only a string attr may be a reference (this one is "${String(child.subType)}")`);
+  const { targetType, targetSubTypes, fieldPath, sameSystem, errorCode, wrongSystemCode } = r;
+  const isTypeName = (t: unknown): boolean => typeof t === "string" && t !== "" && t !== CHILD_RULE_WILDCARD;
+  if (
+    !isTypeName(targetType) &&
+    !(
+      Array.isArray(targetType) &&
+      targetType.length >= 2 &&
+      targetType.every(isTypeName) &&
+      new Set(targetType).size === targetType.length
+    )
+  ) {
+    fail("targetType must name one type, or list two or more distinct types, never \"*\"");
+  }
+  if (targetSubTypes !== undefined) {
+    if (
+      !Array.isArray(targetSubTypes) ||
+      targetSubTypes.length === 0 ||
+      targetSubTypes.some((s) => typeof s !== "string" || s === "" || s === CHILD_RULE_WILDCARD) ||
+      new Set(targetSubTypes).size !== targetSubTypes.length
+    ) {
+      fail("targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"");
+    }
+  }
+  if (fieldPath !== undefined && typeof fieldPath !== "boolean") fail("fieldPath must be a boolean");
+  if (sameSystem !== undefined && typeof sameSystem !== "boolean") fail("sameSystem must be a boolean");
+  if (fieldPath === true && sameSystem === true) fail("fieldPath and sameSystem cannot both be true");
+  for (const [key, code] of [["errorCode", errorCode], ["wrongSystemCode", wrongSystemCode]] as const) {
+    if (code !== undefined && (typeof code !== "string" || !LOADER_CODE.test(code))) {
+      fail(`${key} must be a loader code (ERR_ and upper case)`);
+    }
+  }
+  if ((sameSystem === true) !== (wrongSystemCode !== undefined)) {
+    fail("wrongSystemCode is present exactly when sameSystem is true");
+  }
+  return {
+    targetType: typeof targetType === "string" ? targetType : [...(targetType as string[])],
+    ...(targetSubTypes !== undefined ? { targetSubTypes: [...(targetSubTypes as string[])] } : {}),
+    ...(fieldPath !== undefined ? { fieldPath: fieldPath as boolean } : {}),
+    ...(sameSystem !== undefined ? { sameSystem: sameSystem as boolean } : {}),
+    ...(errorCode !== undefined ? { errorCode: errorCode as string } : {}),
+    ...(wrongSystemCode !== undefined ? { wrongSystemCode: wrongSystemCode as string } : {}),
+  };
+}
+
 /** A structural (`type !== "attr"`) child entry IS a `ChildRule`. */
-function toChildRule(child: ChildDef): ChildRule {
+function toChildRule(provider: string, typeKey: string, child: ChildDef): ChildRule {
+  if (child.ref !== undefined) {
+    throw new Error(
+      `defineProviderFromData(${provider}): child "${child.name}" on "${typeKey}" has an invalid reference facet: ` +
+        `only an attr may be a reference.`,
+    );
+  }
   return {
     childType: child.type,
     // A structural child always supplies a subType; default to the `"*"`

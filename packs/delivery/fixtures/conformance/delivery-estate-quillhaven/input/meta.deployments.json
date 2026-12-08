@@ -1,0 +1,15 @@
+{
+  "metadata.root": {
+    "package": "quillhaven::estate",
+    "children": [
+      { "deployment.system": { "name": "parcels-production-eu", "@system": "quillhaven::parcels::Parcels", "@environment": "Production", "@locations": ["EU.EuWest"] } },
+      { "deployment.system": { "name": "parcels-production-us", "@system": "quillhaven::parcels::Parcels", "@environment": "Production", "@mode": "activeActive", "@locations": ["US.UsEast", "US.UsWest"] } },
+      { "deployment.app": { "name": "parcels-export-us", "@app": "quillhaven::parcels::Parcels.manifestExport", "@environment": "Production", "@locations": ["US.UsEast.a"] } },
+      { "provision.resource": { "name": "parcels-db-eu", "@resource": "quillhaven::parcels::Parcels.db", "@environment": "Production", "@replication": "standby", "@locations": ["EU.EuWest", "EU.EuCentral"] } },
+      { "provision.resource": { "name": "parcels-events-us", "@resource": "quillhaven::parcels::Parcels.events", "@environment": "Production", "@replication": "multiWriter", "@consistency": "eventual", "@locations": ["US.UsEast", "US.UsWest"] } },
+      { "deployment.system": { "name": "parcels-staging-eu", "@system": "quillhaven::parcels::Parcels", "@environment": "Staging", "@locations": ["EU.EuWest"] } },
+      { "deployment.system": { "name": "parcels-preview", "@system": "quillhaven::parcels::Parcels", "@environment": "Preview", "@locations": ["EU.EuWest"] } },
+      { "deployment.system": { "name": "parcels-development", "@system": "quillhaven::parcels::Parcels", "@environment": "Development", "@locations": ["EU.EuWest"] } }
+    ]
+  }
+}

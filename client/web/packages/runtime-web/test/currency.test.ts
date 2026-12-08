@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { formatCurrency, parseCurrency, minorUnitsFor } from "../src/currency.js";
+import { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator } from "../src/currency.js";
 
 describe("minorUnitsFor", () => {
   test("USD has 2 minor units", () => {
@@ -141,5 +141,15 @@ describe("parseCurrency memoisation", () => {
       Intl.NumberFormat = Original;
     }
     expect(constructed).toBe(0);
+  });
+});
+
+describe("currencyDecimalSeparator", () => {
+  test("is the separator of a currency amount, which parseCurrency reads", () => {
+    expect(currencyDecimalSeparator("USD", "en-US")).toBe(".");
+    expect(currencyDecimalSeparator("EUR", "de-DE")).toBe(",");
+    // fr-CH writes a plain number with "," but money with "."
+    expect(currencyDecimalSeparator("CHF", "fr-CH")).toBe(".");
+    expect(parseCurrency(`12${currencyDecimalSeparator("CHF", "fr-CH")}50`, "CHF", "fr-CH")).toBe(1250);
   });
 });

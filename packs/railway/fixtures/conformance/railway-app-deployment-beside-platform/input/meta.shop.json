@@ -1,0 +1,32 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      { "system.internal": {
+          "name": "Shop",
+          "children": [
+            { "app.service": { "name": "server", "children": [ { "runtime.process": { "name": "web" } } ] } }
+          ]
+      } },
+      { "location.jurisdiction": {
+          "name": "EU",
+          "@countries": ["DE"],
+          "children": [ { "location.region": { "name": "EuWest" } } ]
+      } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
+      { "deployment.app": {
+          "name": "server-placement",
+          "@app": "Shop.server",
+          "@environment": "production",
+          "@locations": ["EU.EuWest"]
+      } },
+      { "deployment.railway": {
+          "name": "server-production",
+          "@app": "Shop.server",
+          "@environment": "production",
+          "@project": "acme-shop"
+      } },
+      { "organization.company": { "name": "Acme" } }
+    ]
+  }
+}

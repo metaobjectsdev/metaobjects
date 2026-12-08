@@ -77,6 +77,13 @@
         "metadata.root"
       ]
     },
+    "metaobjects-systems-core": {
+      "declaresTypes": true,
+      "projectsOnto": [
+        "metadata.root",
+        "source.rdb"
+      ]
+    },
     "metaobjects-ui": {
       "declaresTypes": false,
       "projectsOnto": [

@@ -25,7 +25,7 @@ export const reactGeneratorRegistry: Record<string, GeneratorRegistryEntry> = {
     tier: "native",
     factory: () => formFile(),
     factoryExport: "formFile",
-    options: "filter?, target?",
+    options: "filter?, target?, componentMap?",
     // `react`, not "the client framework": `@metaobjectsdev/tanstack` declares `react`
     // as a peer, so form (react) + hooks/grid (tanstack) is the intended composition,
     // NOT a conflict. Framework exclusivity is advisory and only on the `api` layer.

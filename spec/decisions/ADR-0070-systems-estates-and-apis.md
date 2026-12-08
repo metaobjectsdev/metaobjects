@@ -1,0 +1,213 @@
+# ADR-0070: Systems, estates and APIs
+
+## Status
+
+**Accepted** (2026-11-25), for release 1.4.0. This record registers no vocabulary:
+`metamodelVersion` and `expected-registry.json` are unchanged by it. The vocabulary it decides
+lands in later changes, each of which moves the manifest itself.
+
+It revises two decisions of the earlier semantic-infrastructure design ("round 1"), which was
+never recorded as an ADR and never built in core: the per-environment node as the last settings
+layer (call 5 below), and one role reading two other systems' databases (call 9). It amends
+[GOVERNANCE.md](../../GOVERNANCE.md#extension-packs-and-the-core-metamodel) for one promotion
+(below). It builds on ADR-0007 (the source catalog), ADR-0023 (no attribute a generator could
+compute), ADR-0030 (the API surface and the organization tier), ADR-0037 (subtype, attribute or
+nothing), ADR-0042 and ADR-0059 (how references resolve), ADR-0066 (the API vocabulary) and
+ADR-0069 (independent packs).
+
+## Context
+
+Since 1.3.0 an estate is described by independent packs (`packs/systems`, `delivery`, `config`,
+`railway`, `cloudflare`). They are TypeScript only, unpublished (`"publish": false`), and some of
+their vocabulary does not hold up when a second organization reads the same file:
+
+- `system.internal` and `system.external` describe the reader, not the system. A vendor's
+  product is internal in the vendor's repository and external in its customer's.
+- Product and platform names are subtypes (`deployment.railway`, `deployment.worker`,
+  `vault.infisical`, `cloudflare.d1`). Moving a system to another platform would change the
+  model.
+- Region codes, replica counts and sizes sit on deployment nodes, though they differ between
+  production and a preview of the same system.
+- Nothing in the provider definition format can say what a reference may point at, so
+  `System.child` references are resolved by hand-written code in one pack
+  (`packs/systems/typescript/src/refs.ts`), in TypeScript only.
+- Core's API vocabulary (ADR-0066) has request and response only. Events and file feeds between
+  systems have no words.
+
+A design for systems, organizations, locations, environments, deployments and APIs was written
+against a fictional five-organization estate (six systems, every resource kind, all three API
+styles, data confined to Europe and the US) and three ways to deploy it with only the settings
+changing. It put seventeen calls to the captain, who accepted every recommendation on
+2026-11-25.
+
+## The test every subtype and attribute passes
+
+Asked in order; the first "no" decides.
+
+| # | Question | If no |
+|---|---|---|
+| 1 | **Reader.** If another organization loaded this file, would it still be true, word for word? | Not metadata. Derive it from relationships that are true for everyone (owner, deployment, grant). |
+| 2 | **Platform.** If every product and platform underneath were replaced, would it still be true? | A setting. |
+| 3 | **Choice.** Must it be the same in every environment the system runs in? | A setting. |
+| 4 | **Kind** (ADR-0037). Does the thing have attributes, children or rules of its own? | An attribute, or nothing when it can be computed. |
+
+Words that fail question 1 on sight: internal, external, ours, theirs, local, remote, upstream,
+downstream, vendor, customer, partner, third-party.
+
+## Decision
+
+The seventeen calls, as accepted. Names in `code` are the vocabulary each later change
+registers.
+
+### A. The model
+
+1. **One kind of system.** `system.software`, with `@owner` naming an organization. Whether a
+   model deploys a system is derived from the `deployment` nodes in its own sources, never
+   declared. A party that publishes no metadata is written down by whoever depends on it, under
+   the party's own package name, so that nothing changes but a deleted file when the party
+   publishes.
+2. **Organizations.** `organization.company` and `organization.unit` (a unit is a child of a
+   company or of another unit). No `vendor` or `customer` kind: both fail the reader test.
+3. **Jurisdictions.** `location.jurisdiction` is a node, with `location.region` as its children
+   and `location.zone` under a region. Jurisdictions do not nest in 1.4.0, so a region belongs to
+   exactly one jurisdiction.
+4. **Environments.** One kind, `environment.stage`, with `@owner`, `@purpose` (`production`,
+   `staging`, `test`, `development`) and `@lifespan` (`standing`, `ephemeral`). Where an
+   environment runs, a laptop included, is a setting.
+5. **Deployment and provision nodes carry no platform, product or size. Revises round 1.** A
+   `deployment.system`, `deployment.app` or `provision.resource` says what runs or is kept, in
+   which environment, at which locations, and `@mode`, `@replication` and `@consistency`.
+   Platform, product, size, counts, host names and identifiers move to the settings, keyed by the
+   node's name. Round 1 made the node the last settings layer, able to carry sizes and platform
+   values; that is withdrawn. `ERR_SETTING_NAMES_NOTHING` guards the name key and ships with the
+   first settings change that reads it.
+6. **More than one region.** `@mode`: `activeActive`, `activePassive`. `@replication`: `none`,
+   `standby`, `multiWriter`. `@consistency`: `strong`, `eventual`. A deployment or resource in
+   more than one region must state them; nothing defaults. A consumer reaches the provider copy in
+   its own region, else in its own jurisdiction, else the only one, and is given each address
+   when several remain. That last rule is tried on the fixture before it is fixed.
+
+### B. Resources, grants and APIs
+
+7. **A grant points with `@resource`**, the same word `source.rdb` uses, and `grant.api` points
+   with `@api`. Round 1's `on` is not used (a YAML 1.1 parser reads it as `true`).
+8. **Queues and streams are two kinds**, `resource.queue` and `resource.stream`, with
+   `grant.queue` and `grant.stream`. Whether a message can be read again changes how the
+   consumer is written.
+9. **Another system's data. Reverses round 1's example of one role reading two other systems'
+   databases.** A grant on a resource names a resource of the role's own system
+   (`ERR_GRANT_CROSSES_SYSTEM`); another system's data is reached through an API it provides.
+   The one exception is declared by the owner: the system that owns the data may declare a
+   `role.token` carrying the grant, with `@heldBy` naming the system that uses it. **`@heldBy`
+   is widened** to accept a system as well as an organization. Nobody can grant themselves access
+   from their own repository.
+10. **The API vocabulary goes into core's experimental API provider** (`spec/metamodel/api.json`,
+    provider `metaobjects-rules`, ADR-0066): `api.eventing` with `operation.event` and
+    `binding.messaging` (an optional `@protocol` pin, a protocol and never a product);
+    `api.batch` with `operation.export`, `operation.import` and `binding.file`; `app @provides`;
+    `resource @carries`; `grant.api`. `@availableBy` takes a day for weekly and monthly feeds.
+    The `binding.file` attributes stay experimental until one real feed has been modelled.
+
+### C. Enforcement and where things live
+
+11. **Reference restrictions are data, read by every port.** The provider definition format
+    gains a reference facet on an attribute: the target type, the admitted subtypes, and whether
+    the target must be in the same system, with the codes to raise. Every port's spec reader
+    reads it and every loader enforces it; the loader resolves `System.child` with a lookup typed
+    by the attribute, so a role and an app in one system may share a name. The format is
+    [`spec/metamodel-definitions.md`](../metamodel-definitions.md), "The reference facet".
+12. **Where the vocabulary lives: split by what another repository can import.** Core carries
+    `organization`, `system`, `app` (`service @public`, `client @shell`, `job @schedule`
+    `@extracts`, `@runsAs`), `build.image`, every `resource` kind (`rdb`, `keyValue`,
+    `objectStore`, `document`, `search`, `queue`, `stream`, `volume`) with `@residency` and
+    `@carries`, the four `role` kinds with `@memberOf`, `@heldBy` and `@credential`, a `grant`
+    per kind and `grant.api`, `source.document`, `source.search`, `source.rdb @resource`, and the
+    API vocabulary. The delivery pack carries `location`, `environment`, `deployment` and
+    `provision`. An entity file names its resource, so the resource and its system must load in
+    every port; nobody imports another company's estate, so the estate words stay in a pack
+    beside the generators that read them.
+13. **Secret stores are a setting** (`secrets.stores`). `vault.infisical` stops being a subtype.
+    `@secret` on a setting and `@credential` on a grant stay in the model.
+
+### D. Testing
+
+14. **The fictional estate becomes a conformance fixture in step with the work.** Its systems
+    half and cases land with the core vocabulary, its estate half with the model rules, and each
+    setup's expected output with the emitter that writes it.
+16. **Which ports run the model rules.** References and closed values run in every loader. The
+    whole-model rules run in `meta verify` through a new hook that lets a provider register rules
+    over the loaded model. The cases file is written so any port can run it.
+17. **The doctor reports and never writes. Revises a detail of round 1.** A missing generated
+    credential is created by the provisioning step or the secret-copy script, never by the
+    doctor.
+
+### E. Delivery
+
+15. **The order of work.** References and vocabulary; then the model rules with the fixture;
+    then Compose for every kind of resource on one site; then Railway; then the doctor.
+
+### Rulings on how the calls apply
+
+Made when the calls were split into changes for 1.4.0:
+
+- **Parity.** Whatever is core runs in every port at full parity: TypeScript, C#, Java (and
+  Kotlin through it), Python and Rust. Rust is never preview or exempt for core. This covers the
+  reference facet, the core vocabulary, the rule hook and the rules over core vocabulary (API,
+  reference and extract rules), which every port's `verify` runs. Call 16's "TypeScript first"
+  applies only to rules over vocabulary in an independent pack (placement, residency, settings),
+  which ADR-0069 §6 lets run where the pack is carried.
+- **Settings live in a separate settings file that only TypeScript reads.** They are not new keys
+  in `.metaobjects/config.json`, so no other port's config reader changes.
+- **Terraform targets AWS. Cloudflare stays on wrangler.** The existing Cloudflare emitter keeps
+  writing `wrangler.jsonc`; the Terraform work starts with Amazon. This replaces the design's
+  "Terraform starts with Cloudflare", which call 15 above therefore does not list.
+
+## The promotion into core, and GOVERNANCE.md
+
+Call 12 moves vocabulary that the `systems` pack registers today into core, and renames some of
+it on the way: `resource.database` becomes `resource.rdb`, `resource.bucket` becomes
+`resource.objectStore`, `resource.keyvalue` and `resource.cache` become `resource.keyValue`, and
+`system.internal` and `.external` become `system.software`. GOVERNANCE.md says
+core vocabulary needs a second independent consumer and that a promoted attribute keeps its name
+and meaning. This promotion is a recorded exception to both, for three reasons:
+
+- every pack involved is `"publish": false`, so no adopter's model loads under the old names;
+- the renames are what the reader and platform tests require, so keeping the old names would
+  keep vocabulary this record rules out;
+- the second-consumer rule protects core from vocabulary one adopter needs; here the need is
+  structural, because an entity file in every port names its resource.
+
+The exception covers the vocabulary named in call 12 only. The change that registers it in core
+removes the overlapping types from the pack in the same pull request and states the mapping from
+each old name to its new one.
+
+## Consequences
+
+- Wave by wave, 1.4.0 adds the reference facet to every port's spec reader, then the core
+  vocabulary (moving `metamodelVersion` to 1.4), then the fixture, the rule hook, the pack moves
+  and the emitters. Each change follows this record; none of them needs a new decision for what
+  is settled here.
+- The existing reference codes stay (`ERR_INVALID_RELATIONSHIP`, `ERR_INVALID_REFERENCE`,
+  `ERR_UNRESOLVED_OBJECT_REF`). `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND` apply only to
+  references that are new with the facet.
+- The estate packs lose their product-named subtypes and their platform attributes. Because they
+  are unpublished, the move needs no migration guide for adopters, only a changelog entry.
+- A setting is tied to a model node by name. The guard (`ERR_SETTING_NAMES_NOTHING`) is what
+  keeps a rename from silently orphaning it.
+- Deferred past 1.4.0: Compose across sites, Terraform beyond its first cut, a generator for
+  file-feed jobs, a stand-in server generated from a contract, jurisdictions that nest, webhooks
+  and gRPC, grants that name entities or rows, and hosts and networks.
+
+## Related
+
+- [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names
+  with.
+- [ADR-0030](ADR-0030-declared-api-surface-and-org-tier-boundary.md) and
+  [ADR-0066](ADR-0066-business-rules-operations-and-lifecycles.md) — the API vocabulary this
+  extends.
+- [ADR-0037](ADR-0037-metamodel-vocabulary-expansion-decision-framework.md) — question 4 of the
+  test.
+- [ADR-0059](ADR-0059-references-resolve-once-after-the-tree.md) — the resolver the facet's
+  lookup builds on.
+- [ADR-0069](ADR-0069-independent-packs.md) — where the estate vocabulary lives.
+- [`spec/metamodel-definitions.md`](../metamodel-definitions.md) — the reference facet.

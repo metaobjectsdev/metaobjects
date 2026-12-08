@@ -79,23 +79,37 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "production"
         }
       },
       {
-        "environment.standing": {
-          "name": "staging"
+        "environment.stage": {
+          "name": "staging",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "staging"
         }
       },
       {
-        "environment.ephemeral": {
-          "name": "preview"
+        "environment.stage": {
+          "name": "preview",
+          "@lifespan": "ephemeral",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "test"
         }
       },
       {
-        "environment.local": {
-          "name": "workstation"
+        "environment.stage": {
+          "name": "workstation",
+          "@owner": "acme::shop::Acme",
+          "@purpose": "development"
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

@@ -605,9 +605,15 @@ pub fn source_role(tree: &Tree, source: NodeId) -> &str {
     str_attr(tree, source, ATTR_ROLE).unwrap_or(DEFAULT_SOURCE_ROLE)
 }
 
-/// True when the source's effective kind is read-only.
+/// True when the source is a `source.rdb` whose effective kind is read-only. A document
+/// or search source is neither read-only nor writable: writability is rdb-only.
 pub fn source_is_read_only(tree: &Tree, source: NodeId) -> bool {
-    READ_ONLY_KINDS.contains(&source_effective_kind(tree, source))
+    is_rdb_source(tree, source) && READ_ONLY_KINDS.contains(&source_effective_kind(tree, source))
+}
+
+/// True when the source is a `source.rdb` whose effective kind is writable (`table`).
+pub fn source_is_writable(tree: &Tree, source: NodeId) -> bool {
+    is_rdb_source(tree, source) && !READ_ONLY_KINDS.contains(&source_effective_kind(tree, source))
 }
 
 /// Resolved physical SQL name of a source, by the four-step rule (FR-016, ADR-0018):

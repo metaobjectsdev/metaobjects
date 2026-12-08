@@ -1,0 +1,18 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      { "object.value": { "name": "ParcelEvent", "abstract": true, "children": [ { "field.string": { "name": "trackingNumber" } } ] } },
+      { "object.value": { "name": "ParcelScanned", "extends": "ParcelEvent", "children": [ { "field.string": { "name": "depot" } } ] } },
+      {
+        "api.eventing": {
+          "name": "ParcelEvents",
+          "children": [
+            { "operation.event": { "name": "parcelScanned", "@outputRef": "ParcelScanned", "@key": "trackingNumber" } },
+            { "operation.event": { "name": "parcelRescanned", "@outputRef": "ParcelScanned", "@key": "trackingNumbr" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,15 +1,15 @@
 {
   "registries": {
-    "npm": "1.3.0",
-    "pypi": "1.3.0",
-    "nuget": "1.3.0",
-    "maven": "8.3.0",
-    "metamodel": "1.3"
+    "npm": "1.3.1",
+    "pypi": "1.3.1",
+    "nuget": "1.3.1",
+    "maven": "8.3.1",
+    "metamodel": "1.4"
   },
   "counts": {
-    "fixtures": 584,
-    "corpora": 49,
-    "baseTypes": 21
+    "fixtures": 622,
+    "corpora": 51,
+    "baseTypes": 28
   },
   "snippets": {
     "showcase-model": {

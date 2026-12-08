@@ -2,5 +2,12 @@
   "displayName": "TypeScript",
   "install": "npm install -D @metaobjectsdev/cli @metaobjectsdev/codegen-ts",
   "codegenCommand": "npx meta gen",
-  "verifyStep": "`npx meta verify --codegen` (the generated code and docs pages; the requirement gate runs on every `meta verify`)"
+  "verifyStep": "`npx meta verify` (every code gate: the generated code and docs pages, the templates and the requirements)",
+  "verifyCommand": "npx meta verify",
+  "verifyCodegenCommand": "npx meta verify --codegen",
+  "verifyTemplatesCommand": "npx meta verify --templates",
+  "verifyDepsCommand": "npx meta verify --deps",
+  "ejectCommand": "npx meta eject <name>",
+  "listCommand": "npx meta eject --list",
+  "fmtCommand": "npx meta fmt"
 }

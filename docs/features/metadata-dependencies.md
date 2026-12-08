@@ -218,8 +218,8 @@ owned packages — with no resolution at all; it just reads
 
 ## Every dependency-aware port loads the committed snapshot, never the live path
 
-Once synced, TypeScript's, Python's and Java's collection resolvers (Kotlin loads through
-Java's; a Spring app's runtime loader reads the same snapshot off the classpath) load dependency artifacts from the committed
+Once synced, TypeScript's, Python's, Java's, C#'s and Rust's collection resolvers (Kotlin loads
+through Java's; a Spring app's runtime loader reads the same snapshot off the classpath) load dependency artifacts from the committed
 snapshot **first**, then your own project files, offline, with no transport
 involved. At load time it checks the snapshot against the lock and refuses
 (`ERR_DEPENDENCY_SNAPSHOT_STALE`) when they disagree — a missing lock for a declared
@@ -356,7 +356,8 @@ So `scope.include` narrows a Python project's *own* codegen output not at all �
 only ever widens which imported package is let back in. **Java and Kotlin follow Python**
 (`DependencySet.inScope`, read by `GeneratorUtil`'s selection points and `RestSurfaceGate`):
 the import-exclusion conjunct only, because those generators have never scoped the project's
-own objects either. Do not read the TypeScript formula above as describing every port.
+own objects either. **Rust follows Python too** (`Collection::in_scope`, read by `cargo meta`'s
+project load). Do not read the TypeScript formula above as describing every port.
 
 `migrate`, `verify --db`, and offline generate compose the schema-side twin, which
 also removes an excluded import from the *expected* schema before drift is computed
@@ -408,7 +409,8 @@ with its model: an overlay of one resolves, and `meta verify` can see it. By def
 stay the **publisher's** ledger, not yours. The requirement gate does not check, count,
 summarise or lint them, the `requirement-tests` generator writes no test for them, and the
 requirements pages (`requirementsFile()`'s `requirements.toon`, the agent docs' `agent/requirements.md`, an entity page's
-"Required by") do not list them.
+"Required by") do not list them. (Rust has no requirement gate or `requirement-tests`
+generator yet, and its pages do not apply the ledger: [Rust port](../ports/rust.md).)
 That is the same default as an imported entity's code generation, for the same reason:
 you did not declare them.
 
@@ -472,11 +474,12 @@ classifies those as breaking automatically — see [Deferred](#deferred).
 ## What fails at `meta deps check` / `verify --deps`
 
 The check ships in TypeScript (`meta deps check`, `meta verify --deps`), Python (`metaobjects deps
-check`, `metaobjects verify --deps`) and C# (`dotnet meta verify --deps`), against the same corpus
-and with the same three states and the same `ERR_DEPENDENCY_UPSTREAM_DRIFT`. The Python and C#
-check resolve the `path` transport only (see [Deferred](#deferred)). Python's `deps check`, like
+check`, `metaobjects verify --deps`), C# (`dotnet meta verify --deps`) and Rust (`cargo meta
+verify --deps`), against the same corpus and with the same three states and the same
+`ERR_DEPENDENCY_UPSTREAM_DRIFT`. The Python, C# and Rust checks resolve the `path` transport only
+(see [Deferred](#deferred)). Python's `deps check`, like
 TypeScript's, also loads the locked snapshots together once the hashes match; `verify --deps` is
-the comparison alone in all three. Run `verify --deps` before `verify`'s own load: C# runs it
+the comparison alone in every port. Run `verify --deps` before `verify`'s own load: C# runs it
 first, so a dependency that is declared but not yet synced is reported as `unresolved` (the
 check exits 1). The load that follows still refuses the missing or stale snapshot with
 `ERR_DEPENDENCY_SNAPSHOT_STALE` and exit 2.
@@ -504,7 +507,7 @@ publisher reachable.
 
 ## Publishing a dependency: `sharedModelFile()`
 
-A publisher wires the `shared-model` generator (TypeScript, Java, Kotlin, C# and Python) to select a subset of its own metadata by the same include/exclude scope-pattern
+A publisher wires the `shared-model` generator (TypeScript, Java, Kotlin, C#, Python and Rust) to select a subset of its own metadata by the same include/exclude scope-pattern
 grammar `scope` already uses, and emit it as one canonical-JSON artifact plus a
 manifest:
 
@@ -692,14 +695,14 @@ Then `meta deps sync` as for any other installed package. Nothing about the regi
 reaches `.metaobjects/`: the lock records the transport (`npm`/`python` + `dir`), never a
 URL.
 
-**TypeScript, Python, Java, Kotlin and C# publish and consume.**
-TypeScript, Python, Java, Kotlin and C# can *consume* a dependency (load its snapshot, extend
+**TypeScript, Python, Java, Kotlin, C# and Rust publish and consume.**
+TypeScript, Python, Java, Kotlin, C# and Rust can *consume* a dependency (load its snapshot, extend
 it, overlay it). Java reads it at every rung of the Maven plugin's source ladder
 (`<sourceDir>`/`<sources>`, the neutral config, the default directory), and Kotlin inherits that
 through the same plugin and loader, so a Spring or Kotlin build consumes a shared model with no
-extra configuration. Java, Kotlin, C# and Python can also *publish*: each ships a `shared-model`
+extra configuration. Java, Kotlin, C#, Python and Rust can also *publish*: each ships a `shared-model`
 generator (Java and Kotlin through the Maven plugin's `metaobjects:generate`, C# through
-`dotnet meta gen`, Python through `metaobjects gen`; all four ejectable) that writes the artifact
+`dotnet meta gen`, Python through `metaobjects gen`, Rust through `cargo meta gen`; all five ejectable) that writes the artifact
 and manifest, byte-identical to the TypeScript one and gated by `fixtures/shared-model-conformance/`.
 The Node `meta deps sync` stays the only writer of the lock and the snapshot, in every port.
 
@@ -759,18 +762,19 @@ every port reads. What it added is each port *loading* the snapshot, *checking* 
 Kotlin and C#) *publishing* one. A port that does not read the lock still fails loudly on a model
 that references a node a dependency would supply (`ERR_UNRESOLVED_OBJECT_REF`), never silently.
 
-| | TypeScript | Python | Java | Kotlin | C# |
-|---|---|---|---|---|---|
-| **Consume** (load the snapshot, scope, extend, overlay) | ✓ | ✓ | ✓ every rung of the Maven plugin's source ladder | ✓ through Java's loader and plugin | ✓ every rung of `dotnet meta`'s source ladder |
-| **Runtime load** | Node reads it | n/a (build-time) | ✓ Spring loads `.metaobjects/deps.lock.json` and `deps/**` from the classpath | ✓ same | n/a (build-time) |
-| **Check** | `meta deps check`, `meta verify --deps` | `metaobjects deps check`, `verify --deps` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | same goal | `dotnet meta verify --deps` |
-| **Publish** (`shared-model`, ejectable) | `sharedModelFile()` | no | ✓ `SharedModelGenerator` via `metaobjects:generate` | ✓ `KotlinSharedModelGenerator` | ✓ `SharedModelGenerator` via `dotnet meta gen` |
-| **Transports `sync` reads** | `path`, `npm`, `python`, `maven`, `nuget` (Node `meta deps sync` is the only writer, for every port) | | | | |
-| **Transports `check` resolves** | all five | `path` | `path` | `path` | `path` |
+| | TypeScript | Python | Java | Kotlin | C# | Rust |
+|---|---|---|---|---|---|---|
+| **Consume** (load the snapshot, scope, extend, overlay) | ✓ | ✓ | ✓ every rung of the Maven plugin's source ladder | ✓ through Java's loader and plugin | ✓ every rung of `dotnet meta`'s source ladder | ✓ through `cargo meta`'s project load |
+| **Runtime load** | Node reads it | n/a (build-time) | ✓ Spring loads `.metaobjects/deps.lock.json` and `deps/**` from the classpath | ✓ same | n/a (build-time) | n/a (build-time) |
+| **Check** | `meta deps check`, `meta verify --deps` | `metaobjects deps check`, `verify --deps` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | same goal | `dotnet meta verify --deps` | `cargo meta verify --deps` |
+| **Publish** (`shared-model`, ejectable) | `sharedModelFile()` | ✓ via `metaobjects gen` | ✓ `SharedModelGenerator` via `metaobjects:generate` | ✓ `KotlinSharedModelGenerator` | ✓ `SharedModelGenerator` via `dotnet meta gen` | ✓ `shared-model` via `cargo meta gen` |
+| **Transports `sync` reads** | `path`, `npm`, `python`, `maven`, `nuget` (Node `meta deps sync` is the only writer, for every port) | | | | | |
+| **Transports `check` resolves** | all five | `path` | `path` | `path` | `path` | `path` |
 
-Publishers in all three ports write the same artifact and manifest bytes as `sharedModelFile()`,
+Publishers in every port write the same artifact and manifest bytes as `sharedModelFile()`,
 gated by `fixtures/shared-model-conformance/`. See the port pages: [Java](../ports/java.md#consuming-a-shared-model-dependencies),
-[Kotlin](../ports/kotlin.md), [C#](../ports/csharp.md#publishing-a-shared-model-shared-model).
+[Kotlin](../ports/kotlin.md), [C#](../ports/csharp.md#publishing-a-shared-model-shared-model),
+[Rust](../ports/rust.md#shared-model-publishing-a-shared-model).
 
 Two rulings shape it:
 
@@ -840,7 +844,7 @@ but **not** built yet — do not assume any of the following exists:
 - **A JVM classpath read with `"commit": false`** — a Java or Kotlin build reading a dependency's
   artifact straight off the classpath with no committed snapshot. The committed snapshot is the only
   shipped path.
-- **`npm`, `python`, `maven` and `nuget` transports in the Python, Java and C# check.** Those
+- **`npm`, `python`, `maven` and `nuget` transports in the Python, Java, C# and Rust check.** Those
   ports' check resolves `path` only; any other dependency reports `unresolved` and names the Node
   `meta deps check`, because resolving it needs the consumer's installed packages or local package
   caches (a check that cannot check must not pass).
@@ -851,24 +855,14 @@ but **not** built yet — do not assume any of the following exists:
   cases. 36 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
   committed snapshot with nothing installed), the exhaustive `imported`/`inScope`/`inMigrateScope` sets,
   overlay/extends/reference behavior against a synced snapshot, and every load- and
-  resolution-time error above, run by TypeScript (the reference implementation),
-  Python and Java (Kotlin loads through the Java loader and Maven plugin, so it inherits the
-  corpus run and adds a codegen test that an imported entity emits nothing). 11 pin the upstream
-  check (`current`, `drifted`, `unresolved`), run by TypeScript, Java (Kotlin through the same
-  `metaobjects:verify` goal), Python (`metaobjects deps check`, `verify --deps`) and C#
-  (`dotnet meta verify --deps`).
+  resolution-time error above. 11 pin the upstream check (`current`, `drifted`, `unresolved`).
   Four artifacts under `fixtures/dependency-conformance/artifacts/` are
   pinned by sha256 in the README so the corpus itself can never silently drift.
-  Python's runner asserts all 36 resolution cases identically to TypeScript's, with no
-  exemptions — the two overlay cases that need a view child as incidental content
-  use `view.currency` (the one concrete `view.*` subtype registered cross-port,
-  per `fixtures/registry-conformance/expected-registry.json`), not `view.text`,
-  so they exercise the full imported/selected/governed assertions like every
-  other case. Seven resolution cases also pin the ledger (`expectLedger`, `expectCoverageMeasured`):
-  which requirements are the project's own and whether coverage is measured, asserted in
-  TypeScript, Python, Java and C# through each port's requirement gate and through its
-  `requirement-tests` identities walk, and in TypeScript through the rows the requirements
-  pages list (only the TypeScript runner checks those rows). `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
+  Seven resolution cases also pin the ledger (`expectLedger`, `expectCoverageMeasured`):
+  which requirements are the project's own and whether coverage is measured. Which ports run
+  which arm, and how each asserts the ledger:
+  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-47-cases--32-transport-cases).
+  `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
   themselves (32 cases: packages laid out under a temp `node_modules`, on a temp
   Python import path, as a jar in a temp local Maven repository and as a package in a temp NuGet
   cache, the directory each resolves to, the exact lock `sync` writes, and

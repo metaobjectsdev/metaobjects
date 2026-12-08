@@ -10,6 +10,13 @@ Publishing the candidate is `bun run prerelease:candidate`
 ([docs/features/prerelease.md](../../docs/features/prerelease.md), "Staged candidates"); the commit
 each candidate was built from is in [candidates.md](candidates.md).
 
+**Read the upgrade list that ships with the candidate**, never one from a `main` checkout or the
+last release. Every package of the candidate carries it as `CHANGELOG.md`: each npm package
+(`node_modules/@metaobjectsdev/cli/CHANGELOG.md` once linked), each NuGet package at its root, the
+Python wheel as `metaobjects/CHANGELOG.md` in site-packages, each Maven jar as
+`META-INF/CHANGELOG.md`, and each Cargo crate beside its `Cargo.toml`. An item reported as undocumented is checked against
+that copy before it is filed.
+
 ## The mechanical part: `estate-run.sh`
 
 ```bash

@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::errors::{
-    ERR_BAD_ATTR_VALUE, ERR_EXTENDS_TARGET_MISMATCH, ERR_MALFORMED_JSON, ERR_MERGE_CONFLICT,
-    ERR_OVERLAY_NO_TARGET, ERR_UNKNOWN, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE,
+    ERR_BAD_ATTR_VALUE, ERR_DUPLICATE_NAME, ERR_EXTENDS_TARGET_MISMATCH, ERR_MALFORMED_JSON,
+    ERR_MERGE_CONFLICT, ERR_OVERLAY_NO_TARGET, ERR_UNKNOWN, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE,
     ERR_UNRESOLVED_SUPER, MetaError, WARN_DUPLICATE_DECLARATION,
 };
 use crate::naming::{NamingCtx, NamingRegistry, PhysicalNaming};
@@ -32,6 +32,8 @@ use crate::timing::{
     LoadTimings, PHASE_FREEZE, PHASE_JSON, PHASE_MERGE, PHASE_READ, PHASE_REFS, PHASE_SUPERS,
     PHASE_TREE, PHASE_YAML,
 };
+use crate::validate::refs::{RefMatch, SymbolTable, facet_of};
+use crate::validate::structure::preorder;
 use crate::validate::util::{ObjectIndex, find_hop};
 use crate::validate::{self, Ctx, Findings};
 use crate::yaml::parse_yaml;
@@ -290,7 +292,9 @@ impl<'r> Loader<'r> {
             validate::run(&ctx, &mut findings, &mut timings);
             errors.append(&mut findings.errors);
             warnings.append(&mut findings.warnings);
-            timings.phase(PHASE_REFS, || resolve_references(&mut tree, root, &top));
+            timings.phase(PHASE_REFS, || {
+                resolve_references(&mut tree, root, &top, self.registry);
+            });
             root
         };
         // The terminal phase: the tree is complete, so it becomes read-only and its
@@ -317,7 +321,7 @@ struct MergeOut {
 
 /// The package-qualified identity of a root-level node for merge matching: its own
 /// package, else its file's (never the merged root's).
-fn root_child_key(tree: &Tree, id: NodeId) -> String {
+pub(crate) fn root_child_key(tree: &Tree, id: NodeId) -> String {
     let n = tree.node(id);
     let pkg = n
         .package
@@ -419,6 +423,12 @@ fn merge_child_into(
             }
             None => apply_overlay(tree, target, sc, out),
         };
+    }
+    if let Some(message) = crate::parser::duplicate_name_clash(tree, target, sc) {
+        let source = tree.node(sc).source.clone();
+        out.errors
+            .push(MetaError::at(ERR_DUPLICATE_NAME, message, source));
+        return false;
     }
     match find_merge_match(tree, target, sc) {
         Some(tc) => merge_into(tree, tc, sc, out, pending),
@@ -954,8 +964,12 @@ impl TopLevel {
 
 /// ADR-0059 R5: rewrite every resolved `extends` and reference attribute to its
 /// canonical spelling, keeping the authored value beside it. A reference that does
-/// not resolve is left as written.
-fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel) {
+/// not resolve is left as written. An attribute whose schema carries the reference
+/// facet is resolved by the facet's typed lookup ([`facet_rewrites`]).
+fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel, registry: &TypeRegistry) {
+    for (id, name, value) in facet_rewrites(tree, root, registry) {
+        set_canonical_attr(tree, id, &name, value);
+    }
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
         if id != root {
@@ -966,6 +980,10 @@ fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel) {
                 // ADR-0039: own — reference resolution rewrites the value this node declares, not an inherited one.
                 .own_attrs(id)
                 .filter(|(k, _)| is_ref_bearing_attr(type_name, k))
+                .filter(|(k, _)| {
+                    let n = tree.node(id);
+                    facet_of(registry, &n.type_name, &n.sub_type, k).is_none()
+                })
                 .map(|(k, _)| k.clone())
                 .collect();
             for name in names {
@@ -976,6 +994,74 @@ fn resolve_references(tree: &mut Tree, root: NodeId, top: &TopLevel) {
         // ADR-0039: own — a whole-tree walk visits each physical node once; inherited children are visited where they are declared.
         stack.extend(tree.own_children(id).iter().rev().copied());
     }
+}
+
+/// The canonical value of every facet reference attribute a node declares itself
+/// (`spec/metamodel-definitions.md`, rule 7): the target the typed lookup finds, spelled
+/// as the top-level owner it was reached through plus the child names walked; a
+/// `fieldPath` value keeps its field segment. A spelling that would not look up the
+/// same target again keeps the value as written. Only values that change are returned.
+fn facet_rewrites(
+    tree: &Tree,
+    root: NodeId,
+    registry: &TypeRegistry,
+) -> Vec<(NodeId, String, Value)> {
+    let mut out = Vec::new();
+    let mut symbols: Option<SymbolTable<'_>> = None;
+    for id in preorder(tree, root) {
+        if id == root {
+            continue;
+        }
+        let n = tree.node(id);
+        // ADR-0039: own — reference resolution rewrites the value this node declares, not an inherited one.
+        for (name, attr) in tree.own_attrs(id) {
+            let Some(facet) = facet_of(registry, &n.type_name, &n.sub_type, name) else {
+                continue;
+            };
+            let symbols = symbols.get_or_insert_with(|| SymbolTable::build(tree, root));
+            let decl_pkg = tree.effective_package(tree.top_level_of(id));
+            let canonical = |value: &str| -> Option<String> {
+                let RefMatch::Found(path) = symbols.lookup(id, value, facet, &decl_pkg) else {
+                    return None;
+                };
+                let target = path[path.len() - 1];
+                let tail: String = if facet.field_path {
+                    split_child_tail(value).1.to_string()
+                } else {
+                    path[1..]
+                        .iter()
+                        .map(|&p| format!("{CHILD_REF_SEP}{}", tree.node(p).name))
+                        .collect()
+                };
+                let spelled = spell_ref(tree, path[0], &decl_pkg, &tail);
+                let again = symbols.lookup(id, &spelled, facet, &decl_pkg);
+                Some(match again {
+                    RefMatch::Found(p) if p[p.len() - 1] == target => spelled,
+                    _ => value.to_string(),
+                })
+            };
+            let new_value = match &attr.value {
+                Value::String(s) if !s.is_empty() => canonical(s).map(Value::String),
+                Value::Array(items) if items.iter().all(Value::is_string) => Some(Value::Array(
+                    items
+                        .iter()
+                        .map(|v| {
+                            let s = v.as_str().unwrap_or_default();
+                            (!s.is_empty())
+                                .then(|| canonical(s))
+                                .flatten()
+                                .map_or_else(|| v.clone(), Value::String)
+                        })
+                        .collect(),
+                )),
+                _ => None,
+            };
+            if let Some(v) = new_value.filter(|v| *v != attr.value) {
+                out.push((id, name.clone(), v));
+            }
+        }
+    }
+    out
 }
 
 fn resolve_one(
@@ -1121,9 +1207,13 @@ fn resolve_attr(
         }
         _ => None,
     };
-    let Some(new_value) = new_value else {
-        return;
-    };
+    if let Some(new_value) = new_value {
+        set_canonical_attr(tree, id, name, new_value);
+    }
+}
+
+/// Rewrite an own reference attribute to its canonical value, keeping the authored one.
+fn set_canonical_attr(tree: &mut Tree, id: NodeId, name: &str, new_value: Value) {
     // ADR-0039: own — reference resolution rewrites the value this node declares, not an inherited one.
     if let Some(attr) = tree.own_attr_mut(id, name)
         && attr.value != new_value

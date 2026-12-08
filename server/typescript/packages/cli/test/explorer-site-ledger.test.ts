@@ -9,7 +9,11 @@ import { buildDocsView } from "@metaobjectsdev/metadata";
 import { loadMemory } from "@metaobjectsdev/sdk";
 import { generateExplorerSite } from "@metaobjectsdev/docs-site";
 import { requirementPayload } from "../src/lib/requirement-payload.js";
-import { ERR_REQUIREMENT_DANGLING_REF, WARN_REQUIREMENT_NOTHING_IMPLEMENTS } from "../src/lib/requirement-check.js";
+import {
+  ERR_REQUIREMENT_DANGLING_REF,
+  WARN_REQUIREMENT_LEDGER_EMPTY,
+  WARN_REQUIREMENT_NOTHING_IMPLEMENTS,
+} from "../src/lib/requirement-check.js";
 import { WARN_REQUIREMENT_TITLE_IS_AN_ID } from "../src/lib/requirement-lint.js";
 
 const dirs: string[] = [];
@@ -105,6 +109,25 @@ metadata:
 `;
 
 describe("explorer requirement views follow the gate's ledger", () => {
+  test("verify.requirements.missing: off keeps the empty-ledger advisory out of the payload", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "explorer-ledger-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "metaobjects"));
+    writeFileSync(join(dir, "metaobjects", "meta.a.yaml"), billing("a", "acme::a::Invoice"));
+    const root = await loadMemory(dir, { strict: true });
+    // Every requirement is a dependency's, so the project has a ledger to show and none of its own.
+    const codes = (requirementsMissing: "warn" | "off"): string[] | undefined =>
+      requirementPayload(root, {
+        inCoverage: () => true,
+        imported: () => true,
+        rulesSettings: { requirementsMissing },
+        files: ["meta.a.yaml"],
+      })?.requirements.rows.map((r) => r.code);
+    expect(codes("warn")).toContain(WARN_REQUIREMENT_LEDGER_EMPTY);
+    expect(codes("off")).not.toContain(WARN_REQUIREMENT_LEDGER_EMPTY);
+    expect(codes("off")).toBeDefined();
+  });
+
   test("two packages' requirements at one path each show only their own findings", async () => {
     const s = await site({ "meta.a.yaml": billing("a", "acme::a::Invoice"), "meta.b.yaml": billing("b", "acme::b::Receipt") });
     const a = s.page("requirements/acme/a/Billing.Invoicing.html");

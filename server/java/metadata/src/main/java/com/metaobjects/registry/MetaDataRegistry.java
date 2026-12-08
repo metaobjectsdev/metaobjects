@@ -521,6 +521,10 @@ public class MetaDataRegistry {
             } else {
                 atb.asSingle();
             }
+            // The reference facet (spec/metamodel-definitions.md) rides the requirement.
+            if (a.ref() != null) {
+                builder.attrRef(a.name(), a.ref());
+            }
         }
         // ADR-0062: register() only checks names new to the slot's full requirement set, so
         // a name this slot inherits and the directive re-declares is checked here.
@@ -1055,6 +1059,10 @@ public class MetaDataRegistry {
                     if (attrDoc != null && attrDoc.allowedValues() != null) {
                         rebuilt = rebuilt.withAllowedValues(attrDoc.allowedValues());
                     }
+                    // The reference facet comes from the definition when it states one.
+                    if (attrDoc != null && attrDoc.ref() != null) {
+                        rebuilt = rebuilt.withRef(attrDoc.ref());
+                    }
                 }
                 String key = rebuilt.getName();
                 if (key == null || "*".equals(key)) {
@@ -1104,6 +1112,9 @@ public class MetaDataRegistry {
             if (doc != null && doc.description() != null) {
                 commonAttributes.put(e.getKey(), e.getValue().withDescription(doc.description()));
             }
+            if (doc != null && doc.ref() != null) {
+                commonAttributes.put(e.getKey(), commonAttributes.get(e.getKey()).withRef(doc.ref()));
+            }
         }
 
         // Pass 4 (FR-033 B2a) — REPLACE each declared type's STRUCTURAL child
@@ -1137,6 +1148,10 @@ public class MetaDataRegistry {
         // @maxLength on field.boolean) now → ERR_UNKNOWN_ATTR. Types NOT declared in
         // the JSON keep their attrs untouched (no JSON-sourced strict set exists).
         applyStrictAttrScoping(reader);
+
+        // Pass 6 — the reference facets, the same step the core bootstrap runs, so an extension
+        // subtype inherits its ancestor's reference check whatever order Pass 2 re-inherited in.
+        applySpecReferences(reader);
     }
 
     /**
@@ -1617,6 +1632,91 @@ public class MetaDataRegistry {
     }
 
     /**
+     * Put the reference facet and the closed value set the spec definitions declare onto each
+     * attr requirement, direct and inherited, of every registered type — and nothing else. The
+     * core bootstrap runs this so a registry that never goes through {@link #applySpecDescriptions}
+     * (the SPI singleton, {@link #createWithCoreProviders()}) still enforces the core references
+     * and closed sets, and
+     * {@link #applySpecDescriptions} runs it last so every path ends the same.
+     *
+     * <p>An extension subtype the spec does not declare inherits its parent's definition data,
+     * so an inherited requirement takes the facet of the nearest declared ancestor: a custom
+     * subtype inheriting {@code relationship.base} gets {@code @objectRef}'s
+     * {@code ERR_INVALID_RELATIONSHIP} check, as in the TypeScript reference. The lookup walks
+     * the parent chain rather than trusting the inherited copy, because a subtype an SPI provider
+     * registers during bootstrap took that copy before this pass applied the facet.</p>
+     */
+    private void applySpecReferences(com.metaobjects.registry.spec.SpecMetamodelReader reader) {
+        for (Map.Entry<MetaDataTypeId, TypeDefinition> entry : new ArrayList<>(typeDefinitions.entrySet())) {
+            MetaDataTypeId id = entry.getKey();
+            TypeDefinition def = entry.getValue();
+            boolean directChanged = false;
+            Map<String, ChildRequirement> directReqs = new LinkedHashMap<>();
+            for (ChildRequirement req : def.getDirectChildRequirements()) {
+                ChildRequirement withRef = withSpecRef(req, id, reader);
+                directChanged |= withRef != req;
+                directReqs.put(directKey(req), withRef);
+            }
+            Map<String, ChildRequirement> inherited = new LinkedHashMap<>();
+            for (Map.Entry<String, ChildRequirement> e : def.getInheritedChildRequirements().entrySet()) {
+                inherited.put(e.getKey(), withInheritedSpecRef(e.getValue(), id, def, reader));
+            }
+            TypeDefinition target = def;
+            if (directChanged) {
+                target = new TypeDefinition(
+                        def.getImplementationClass(), id.type(), id.subType(), def.getDescription(),
+                        directReqs, def.getParentType(), def.getParentSubType(),
+                        def.getRules(), def.getExample(), def.getWhenToUse(), def.getParents());
+                target.setMaxOccurs(def.getMaxOccurs());
+                target.setDefaultName(def.getDefaultName());
+                target.setReferences(def.getReferences());
+                target.setValidator(def.getValidator());
+                typeDefinitions.put(id, target);
+            }
+            target.populateInheritedRequirements(inherited);
+        }
+    }
+
+    /**
+     * As {@link #withSpecRef} for an inherited requirement: a type the spec declares is judged
+     * by its own definition only; an undeclared extension subtype takes the facet of its nearest
+     * declared ancestor.
+     */
+    private ChildRequirement withInheritedSpecRef(ChildRequirement req, MetaDataTypeId id, TypeDefinition def,
+                                                  com.metaobjects.registry.spec.SpecMetamodelReader reader) {
+        MetaDataTypeId owner = id;
+        TypeDefinition current = def;
+        java.util.Set<MetaDataTypeId> seen = new java.util.HashSet<>();
+        while (!reader.isDeclared(owner.type(), owner.subType()) && current != null && current.hasParent()
+                && seen.add(owner)) {
+            owner = new MetaDataTypeId(current.getParentType(), current.getParentSubType());
+            current = typeDefinitions.get(owner);
+        }
+        return withSpecRef(req, owner, reader);
+    }
+
+    private static ChildRequirement withSpecRef(ChildRequirement req, MetaDataTypeId id,
+                                                com.metaobjects.registry.spec.SpecMetamodelReader reader) {
+        if (!MetaAttribute.TYPE_ATTR.equals(req.getExpectedType())
+                || req.getName() == null || "*".equals(req.getName())) {
+            return req;
+        }
+        com.metaobjects.registry.spec.SpecMetamodelReader.AttrEntry doc =
+                reader.attrDoc(id.type(), id.subType(), req.getName());
+        if (doc == null) {
+            return req;
+        }
+        ChildRequirement out = req;
+        if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
+            out = out.withRef(doc.ref());
+        }
+        if (doc.allowedValues() != null && !doc.allowedValues().equals(req.getAllowedValues())) {
+            out = out.withAllowedValues(doc.allowedValues());
+        }
+        return out;
+    }
+
+    /**
      * FR-033 (sub-step B1) — re-describe a definition's INHERITED attr requirements
      * against the definition's OWN {@code (type, subType)}, so a JSON description that
      * the spec scopes to a concrete subtype lands on the inherited copy where the
@@ -1654,6 +1754,11 @@ public class MetaDataRegistry {
             // subtype) so the manifest emits it on every subtype the golden carries.
             if (doc.allowedValues() != null && !doc.allowedValues().equals(req.getAllowedValues())) {
                 rebuilt = rebuilt.withAllowedValues(doc.allowedValues());
+                reqChanged = true;
+            }
+            // The reference facet comes from the definition when it states one.
+            if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
+                rebuilt = rebuilt.withRef(doc.ref());
                 reqChanged = true;
             }
             if (reqChanged) {
@@ -1902,6 +2007,7 @@ public class MetaDataRegistry {
             synchronized (this) {
                 if (!initialized) {
                     loadServiceProviders();
+                    applySpecReferences(com.metaobjects.registry.spec.SpecMetamodelReader.load());
                     initialized = true;
                 }
             }

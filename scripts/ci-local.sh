@@ -247,6 +247,26 @@ have() { command -v "$1" >/dev/null 2>&1; }
 CI_T0=$SECONDS
 CI_TMP="$(mktemp -d "${TMPDIR:-/tmp}/mo-ci-local.XXXXXX")"
 CI_RESULTS="$CI_TMP/main.tsv"; : > "$CI_RESULTS"
+# Everything this run's tools write under $DEV_SCRATCH (a RAM tmpfs shared by every checkout,
+# agent and CI job on the machine) goes in a directory of this run's own, which ci_cleanup
+# deletes. Tools clean up after themselves only when they exit normally, and they do not
+# always: a `bun test` process never fires `exit`, and a cancelled CI job is killed. Before
+# this, those leftovers filled the 16 GiB scratch area and the CI runners failed on ENOSPC.
+# The directory is named for this script's PID, so the directory of a run that was itself
+# killed (a cancelled job past its grace period) is removed by a later run of the same user,
+# once its process is gone and it has not changed for 15 minutes.
+CI_SCRATCH=""
+if [ -n "${DEV_SCRATCH:-}" ] && [ -d "$DEV_SCRATCH" ]; then
+  for ci_d in "${DEV_SCRATCH%/}"/mo-ci-scratch.*; do
+    ci_p="${ci_d##*/mo-ci-scratch.}"; ci_p="${ci_p%%.*}"
+    case "$ci_p" in ''|*[!0-9]*) continue ;; esac
+    ps -p "$ci_p" >/dev/null 2>&1 && continue
+    [ -n "$(find "$ci_d" -maxdepth 0 -type d -user "$(id -u)" -mmin +15 2>/dev/null)" ] && rm -rf "$ci_d" 2>/dev/null
+  done
+  CI_SCRATCH="$(mktemp -d "${DEV_SCRATCH%/}/mo-ci-scratch.$$.XXXXXX")" || {
+    echo "cannot create a scratch directory under DEV_SCRATCH ($DEV_SCRATCH)" >&2; rm -rf "$CI_TMP"; exit 1; }
+  export DEV_SCRATCH="$CI_SCRATCH"
+fi
 record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$CI_RESULTS"; }  # record <verdict> <secs> <name>
 fmt_dur() { if [ "$1" -ge 60 ]; then printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); else printf '%ds' "$1"; fi; }
 step_passed() { # step_passed "<name>" — true when a step of that name has PASSED in this run
@@ -271,7 +291,7 @@ step_passed() { # step_passed "<name>" — true when a step of that name has PAS
 . "$(dirname "${BASH_SOURCE[0]}")/lib/maven-private-repo.sh"
 mo_maven_private_repo
 CI_M2_OWNED="$MO_M2_OWNED"
-trap 'rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"}' EXIT  # replaced by ci_cleanup below
+trap 'rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"} ${CI_SCRATCH:+"$CI_SCRATCH"}' EXIT  # replaced by ci_cleanup below
 
 # bun exits 1 when an OPTIONAL native dep fails its install script (the
 # ssh2/cpu-features chain needs node-gyp on the machine — `npm i -g node-gyp`
@@ -396,7 +416,7 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
   scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
-    && scripts/test-ci-lane-memory.sh
+    && scripts/test-ci-lane-memory.sh && scripts/test-ci-checkout-claim.sh
 }
 
 # ── the no-magic-physical-names gate is wired in all five ports ───────────────
@@ -434,6 +454,18 @@ gate_no_prerelease_versions() { scripts/check-no-prerelease-versions.sh; }
 # have moved by at least that much. Offline; git + one JSON file.
 gate_metamodel_version() { node scripts/check-metamodel-version.mjs && node scripts/test-metamodel-version.mjs; }
 
+# ── export surface: a removed public name is in the upgrade list ──────────────
+# Every public name removed since the last release is named in the CHANGELOG upgrade list
+# (scripts/check-export-surface.mjs; baselines in scripts/export-surface/baseline/). TypeScript is
+# listed from source, so it runs here; Python, C# and the JVM run in their own lanes, after the
+# build that lane already does. The matching rules' own tests run here once.
+gate_export_surface_ts() { bun_install && node scripts/test-check-export-surface.mjs && node scripts/check-export-surface.mjs --port ts; }
+gate_export_surface_python() { node scripts/check-export-surface.mjs --port python; }
+# --build builds the library assemblies first (Release; a no-op when they are current).
+gate_export_surface_csharp() { node scripts/check-export-surface.mjs --port csharp --build; }
+# Reads the classes java-reactor compiled (server/java/*/target/classes).
+gate_export_surface_jvm() { node scripts/check-export-surface.mjs --port jvm; }
+
 # ── a migration guide must not tell you to delete vocabulary that came back ───
 # `verified-by-retirement.md` told adopters to DELETE every `@supersededBy` and every
 # `abandoned`/`superseded` requirement. `0.24.2` re-registered `@supersededBy` and gave
@@ -461,6 +493,11 @@ gate_positioning_claims() { bun scripts/check-positioning-claims.ts && bun scrip
 # not inline, or a marker naming a missing file, fails the build here, before the hosted form
 # can quietly lose half the assessment. Offline.
 gate_assess_prompt() { node scripts/build-assess-prompt.mjs --out /dev/null && node scripts/test-build-assess-prompt.mjs; }
+
+# The facts the skills share (port capabilities, requirement rules, per-port commands) come from
+# agent-context/shared/: the generated blocks in the skill pages must match it, and hand-written
+# skill text may not state a port status the shared list does not confirm.
+gate_agent_context_shared() { bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts --check; }
 
 # ── peer ranges must have a finite upper bound ────────────────────────────────
 # An open `>=` peer silently accepts a future breaking major. `@tanstack/react-table:
@@ -981,14 +1018,13 @@ gate_rust_example() {
       cargo test --locked -q --manifest-path examples/rust-service/Cargo.toml
 }
 # The crates are publishable (ADR-0065 Amendment 3), so a change that would make `cargo publish`
-# refuse them fails here, not on the day somebody publishes: package all three, build each
+# refuse them fails here, not on the day somebody publishes: package all four, build each
 # from its packaged copy, and stop short of uploading. --allow-dirty because this checks the
 # packaging, not the working tree; nothing is uploaded, ever, by this gate. Stale unpacked
-# copies of our own crates are cleared first: cargo reuses them for the same version and would
-# verify against old source (scripts/rust-clear-stale-publish-sources.sh says how).
+# copies and stale builds of our own crates are cleared first: cargo reuses both for the same
+# version and would verify against old source (scripts/rust-publish-dry-run.sh says how).
 gate_rust_publish_dry_run() {
-  "$ROOT/scripts/rust-clear-stale-publish-sources.sh" "$PWD" \
-    && cargo publish --dry-run --workspace --locked --allow-dirty
+  "$ROOT/scripts/rust-publish-dry-run.sh" "$PWD"
 }
 # Load time per phase and per validation pass on the 20x fitness model. Record only:
 # it prints a table and never fails on a number, so a slowdown is read in the log and
@@ -1507,7 +1543,8 @@ kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c";
 ci_cleanup() {
   local p; for p in "${LANE_PID[@]:-}"; do [ -n "$p" ] && kill -0 "$p" 2>/dev/null && kill_tree "$p"; done
   stop_pg_sidecar
-  rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"}
+  [ -n "${CI_CLAIM:-}" ] && rm -f "$CI_CLAIM"
+  rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"} ${CI_SCRATCH:+"$CI_SCRATCH"}
 }
 trap ci_cleanup EXIT
 trap 'exit 130' INT TERM
@@ -1544,12 +1581,14 @@ run_gates_offline() {
 run_gates_bun() {
   if want gates; then step_if bun "peer-range bounds"            gate_peer_ranges;            fi
   if want gates; then step_if bun "owned template copies current" gate_owned_template_copies; fi
+  if want gates; then step_if bun "skills share one source"      gate_agent_context_shared;   fi
   if want gates; then step_if bun "reference templates lint"     gate_reference_templates_lint; fi
   if want gates; then step_if bun "shipped doc examples load"    gate_doc_examples;           fi
   if want gates; then step_if bun "no retired \$apiPrefix"        gate_no_api_prefix;          fi
   if want gates; then step_if bun "site payload is true"         gate_site_payload;           fi
   if want gates; then step_if bun "site reference is fresh"     gate_site_reference;         fi
   if want gates; then step_if bun "release tag gate"             gate_release_tag;            fi
+  if want gates; then step_if bun "export surface (ts)"          gate_export_surface_ts;      fi
   if want gates; then step_if bun "scripts/ typecheck"        gate_scripts_typecheck;      fi
   if want gates; then step_if bun "requirements ledger verifies" gate_requirements_ledger;    fi
   if want gates; then step_if bun "requirements cover vocabulary" gate_requirements_vocabulary; fi
@@ -1605,10 +1644,12 @@ lane_ts_integ() {
 lane_cube() { [ "$NO_INTEG" -eq 0 ] && run_cube_lane; return 0; }
 lane_csharp() {
   if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi
+  if want csharp; then step_if dotnet "export surface (csharp)" gate_export_surface_csharp; fi
   if integ_ready; then use_pg_sidecar; step "integration-tests (csharp)" gate_integration_port csharp; fi
 }
 lane_python() {
   if want python; then step_if uv "conformance: python" gate_conf_python; fi
+  if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
   if integ_ready; then use_pg_sidecar; step "integration-tests (python)" gate_integration_port python; fi
 }
 # NOT run here: `conformance: java` and `conformance: kotlin`. Every test class those two
@@ -1619,6 +1660,7 @@ lane_java() {
   if want java; then
     echo "  (conformance: java / kotlin run inside java-reactor — every class they name is in a reactor module)"
     step_if mvn "java-reactor" gate_java_reactor
+    step_if mvn "export surface (jvm)" gate_export_surface_jvm
     # The reactor installs nothing, so the integration lanes get their jars HERE, whether
     # the reactor passed or not: a red module still leaves them their own verdict.
     if [ "${MO_CI_LIST_ONLY:-0}" != "1" ] && integ_ready && have mvn; then
@@ -1718,10 +1760,21 @@ run_ts_serial_steps() {
 # The packs build against the dist/ the ts steps write, so in a parallel run they share its lane.
 run_ts_then_packs() { run_ts_serial_steps; run_packs_steps; }
 # One function per other port, shared by the serial heavy tier and the parallel --affected lanes.
-run_csharp_steps()  { if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi; }
-run_python_steps()  { if want python; then step_if uv "conformance: python" gate_conf_python; fi; }
+run_csharp_steps()  {
+  if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi
+  if want csharp; then step_if dotnet "export surface (csharp)" gate_export_surface_csharp; fi
+}
+run_python_steps()  {
+  if want python; then step_if uv "conformance: python" gate_conf_python; fi
+  if want python; then step_if uv "export surface (python)" gate_export_surface_python; fi
+}
 run_rust_steps()    { if want rust; then step_if cargo "conformance: rust" gate_conf_rust; fi; }
-run_java_reactor_steps() { if want_any java java-slow; then step_if mvn "java-reactor" gate_java_reactor; fi; }
+run_java_reactor_steps() {
+  if want_any java java-slow; then
+    step_if mvn "java-reactor" gate_java_reactor
+    step_if mvn "export surface (jvm)" gate_export_surface_jvm
+  fi
+}
 
 # ── --affected, several ports: run their lanes side by side ───────────────────
 # Run one after another, a change touching every port would take the SUM of the ports'
@@ -1767,6 +1820,64 @@ if [ "${MO_CI_LIST_ONLY:-0}" = "1" ]; then
   use_pg_sidecar() { :; }
   echo "Steps that would run:"
 fi
+
+# ── One run per checkout ──────────────────────────────────────────────────────
+# Two runs in ONE checkout share every build directory a lane writes, and each corrupts the
+# other: `mvn clean verify` in server/java deletes the classes the other run's tests are
+# loading (NoClassDefFoundError across the metadata module), and the Rust codegen tests in
+# both build their generated crates into server/rust/target, where cargo takes one run's
+# build of a crate for the other's (the api_contract `rules` probe answering 404 on a route
+# its model declares). Found 2026-12-01, when two --affected runs started in the same second
+# in one gate worktree: java-reactor and conformance: rust went red, and each was green run
+# alone, so it read as a flake under load. A run therefore claims its checkout, and a second
+# one refuses, naming the first, instead of running beside it.
+#
+# The claim is a file in this worktree's own git directory (every worktree has its own, so
+# sibling worktrees never contend) holding the claiming run's pid and that process's start
+# time, read in one fixed locale and time zone so that two callers read the same text. A
+# claim is judged and written only while holding the claim's lock directory, so one run at
+# a time can find it free or left over. A run that cannot take the lock refuses; a run
+# killed while holding it leaves the directory for a person to remove. A claim whose process
+# is gone, or whose pid now belongs to a process that started at another time, is left over
+# from a run that was killed, and is replaced. MO_CI_LIST_ONLY runs nothing and claims
+# nothing. ci_cleanup releases the claim.
+#
+# A run started BY the claiming run is not a second run: the integration suite's
+# reaper-kill test starts `ci-local.sh --integration-only --only python` to kill it, and
+# refusing it there fails that test on every full run. The claimant exports its claim as
+# MO_CI_CLAIM_HOLDER; a run that inherited exactly the live claim runs inside it, neither
+# taking nor releasing it. A run started anywhere else does not carry the variable.
+ci_proc_start() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
+CI_CLAIM=""
+claim_checkout() {
+  local gitdir file lock holder hpid hstart
+  gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  file="$gitdir/mo-ci-local.claim"
+  lock="$file.lock"
+  holder="$(cat "$file" 2>/dev/null)"
+  if [ -n "${MO_CI_CLAIM_HOLDER:-}" ] && [ "$holder" = "$MO_CI_CLAIM_HOLDER" ]; then return 0; fi
+  if ! mkdir "$lock" 2>/dev/null; then
+    echo "" >&2
+    echo "✖ could not claim this checkout: another scripts/ci-local.sh run is claiming it." >&2
+    echo "  If no run is going, remove $lock and start again." >&2
+    exit 2
+  fi
+  holder="$(cat "$file" 2>/dev/null)"
+  hpid="${holder%% *}"; hstart="${holder#* }"
+  if [ -n "$hpid" ] && [ -n "$hstart" ] && [ "$(ci_proc_start "$hpid")" = "$hstart" ]; then
+    rmdir "$lock"
+    echo "" >&2
+    echo "✖ another scripts/ci-local.sh run (pid $hpid, started $hstart UTC) is using this checkout." >&2
+    echo "  Two runs in one checkout rebuild the same server/java and server/rust trees under" >&2
+    echo "  each other and fail each other's lanes. Wait for that run to finish, or stop it." >&2
+    exit 2
+  fi
+  MO_CI_CLAIM_HOLDER="$$ $(ci_proc_start "$$")"
+  printf '%s\n' "$MO_CI_CLAIM_HOLDER" > "$file"
+  rmdir "$lock"
+  CI_CLAIM="$file"; export MO_CI_CLAIM_HOLDER
+}
+[ "${MO_CI_LIST_ONLY:-0}" = "1" ] || claim_checkout
 
 # ── Step invocations ──────────────────────────────────────────────────────────
 run_or_list_lanes() {

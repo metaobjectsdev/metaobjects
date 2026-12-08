@@ -8,6 +8,8 @@
 
 pub mod collection;
 pub mod config;
+pub mod dependencies;
+pub mod dependency_check;
 pub mod docs_view;
 pub mod errors;
 pub mod json;
@@ -23,9 +25,13 @@ pub mod providers;
 pub mod reference;
 pub mod registry;
 pub mod report_shape;
+pub mod requirement_check;
 pub mod rules_check;
 pub mod rules_names;
+pub mod scope;
 pub mod serializer;
+pub mod sha256;
+pub mod shared_model;
 pub mod source;
 pub mod sources;
 pub mod timing;

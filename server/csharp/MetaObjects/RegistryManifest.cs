@@ -158,6 +158,7 @@ public static class RegistryManifest
         IReadOnlyList<string>? AllowedValues,
         IReadOnlyList<string>? ImplementedIn,
         IReadOnlyList<string>? Ports,
+        MetaObjects.Validation.ReferenceFacet? Ref,
         string Description,
         string? Rules,
         string? Example,
@@ -288,7 +289,7 @@ public static class RegistryManifest
         IReadOnlyList<string>? implementedIn = a.ImplementedIn is { Count: > 0 } k
             ? k.OrderBy(x => x, StringComparer.Ordinal).ToList()
             : null;
-        return new ManifestAttr(a.Name, valueType, isArray, a.Required, allowedValues, implementedIn, ports, a.Description, a.Rules, a.Example, a.WhenToUse);
+        return new ManifestAttr(a.Name, valueType, isArray, a.Required, allowedValues, implementedIn, ports, a.Ref, a.Description, a.Rules, a.Example, a.WhenToUse);
     }
 
     // ------------------------------------------------------------------
@@ -376,7 +377,7 @@ public static class RegistryManifest
     /// unstable (semver major-0). The 1.0 cut flips this to <c>"1.0"</c>.
     /// Emitted as the FIRST top-level key in the registry manifest (C4).
     /// </summary>
-    public const string MetamodelVersion = "1.3";
+    public const string MetamodelVersion = "1.4";
 
     /// <summary>
     /// Emit the canonical registry manifest as a byte-stable JSON string.
@@ -532,12 +533,43 @@ public static class RegistryManifest
         // act on a language-specific attr); each sorted, only when named.
         WriteStringArrayIfAny(writer, "implementedIn", a.ImplementedIn);
         WriteStringArrayIfAny(writer, "ports", a.Ports);
+        // The reference facet (spec/metamodel-definitions.md), ONLY when the attr has one.
+        if (a.Ref is not null) WriteRef(writer, a.Ref);
         // FR-033 — description (required) then the optional docs facets, each
         // emitted ONLY when present.
         writer.WriteString("description", a.Description);
         if (a.Rules is not null) writer.WriteString("rules", a.Rules);
         if (a.Example is not null) writer.WriteString("example", a.Example);
         if (a.WhenToUse is not null) writer.WriteString("whenToUse", a.WhenToUse);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Write an attr's reference facet. Key order is fixed: <c>targetType</c> (a string for one type, a sorted list for several), then
+    /// <c>targetSubTypes</c> (sorted), <c>fieldPath</c> and <c>sameSystem</c> (each only when
+    /// true), <c>errorCode</c>, <c>wrongSystemCode</c> (each only when present). An absent key is
+    /// the facet's default, so two ports that read the same facet write the same bytes.
+    /// </summary>
+    private static void WriteRef(Utf8JsonWriter writer, MetaObjects.Validation.ReferenceFacet r)
+    {
+        writer.WriteStartObject("ref");
+        if (r.TargetTypes.Count == 1) writer.WriteString("targetType", r.TargetTypes[0]);
+        else
+        {
+            writer.WriteStartArray("targetType");
+            foreach (string t in r.TargetTypes.OrderBy(x => x, StringComparer.Ordinal)) writer.WriteStringValue(t);
+            writer.WriteEndArray();
+        }
+        if (r.TargetSubTypes is not null)
+        {
+            writer.WriteStartArray("targetSubTypes");
+            foreach (string s in r.TargetSubTypes.OrderBy(x => x, StringComparer.Ordinal)) writer.WriteStringValue(s);
+            writer.WriteEndArray();
+        }
+        if (r.FieldPath) writer.WriteBoolean("fieldPath", true);
+        if (r.SameSystem) writer.WriteBoolean("sameSystem", true);
+        if (r.ErrorCode is not null) writer.WriteString("errorCode", r.ErrorCode);
+        if (r.WrongSystemCode is not null) writer.WriteString("wrongSystemCode", r.WrongSystemCode);
         writer.WriteEndObject();
     }
 

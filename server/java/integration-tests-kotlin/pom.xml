@@ -7,7 +7,7 @@
   <parent>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects</artifactId>
-    <version>8.3.0</version>
+    <version>8.3.1</version>
   </parent>
 
   <artifactId>metaobjects-integration-tests-kotlin</artifactId>
@@ -86,6 +86,14 @@
       <artifactId>metaobjects-codegen-kotlin</artifactId>
       <version>${project.version}</version>
       <scope>test</scope>
+      <!-- codegen-kotlin's parse check brings kotlin-compiler-embeddable 1.9.24; the generated-code
+           compiles here (kctfork) need kctfork's own 2.0.x compiler, and the nearer 1.9.24 would win. -->
+      <exclusions>
+        <exclusion>
+          <groupId>org.jetbrains.kotlin</groupId>
+          <artifactId>kotlin-compiler-embeddable</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <!-- The parser tier's generated code imports com.metaobjects.object.extract, which an adopter
          gets from metaobjects-om. GeneratorRequiresCompileTest compiles that tier's output. -->

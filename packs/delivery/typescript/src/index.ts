@@ -1,12 +1,15 @@
-// @metaobjectsdev/pack-delivery: what runs where, and what differs per environment
-// (ADR-0069 independent pack). The vocabulary is metamodel/delivery.json; this module
-// registers it and checks the references the data cannot: a deployment's @app and
-// @environment, and a value.ref's @producedBy.
+// @metaobjectsdev/pack-delivery: where systems and apps run (ADR-0069 independent pack,
+// ADR-0070 estate vocabulary). The vocabulary is metamodel/delivery.json: locations
+// (jurisdiction, region, zone), environment.stage, deployment.system and deployment.app,
+// provision.resource, and the per-app build.* and runtime.process. Its references to
+// organizations, systems, apps, resources, environments and locations are declared with
+// the reference facet, so the loader resolves them; this module checks what the data
+// cannot say: country codes, and a platform deployment's @app and uniqueness.
 //
-// The pack registers `deployment.base` and no concrete deployment: the platform is the
-// subtype, and a platform pack registers it (`deployment.<platform>`, `extendsBase: true`).
-// Such a pack passes `validateDeployment` as that subtype's validator, so its
-// deployments are held to the same references.
+// A platform pack may still register a `deployment.<platform>` subtype (`extendsBase:
+// true`) that declares its own platform attributes, and passes `validateDeployment` as
+// its validator; ADR-0070 retires those subtypes in favour of deployment.system and
+// deployment.app with the platform as a setting.
 
 import {
   applyProviderDefinition,
@@ -30,10 +33,16 @@ import {
   ERR_DELIVERY_DUPLICATE_SETTING,
   ERR_DELIVERY_UNRESOLVED_REF,
   ERR_DELIVERY_UNSUPPORTED_OUTPUT,
+  COUNTRY_CODE_PATTERN,
+  DEPLOYMENT_SUBTYPE_APP,
+  DEPLOYMENT_SUBTYPE_BASE,
+  DEPLOYMENT_SUBTYPE_SYSTEM,
+  LOCATION_ATTR_COUNTRIES,
+  LOCATION_SUBTYPE_JURISDICTION,
   PORT_OUTPUTS,
-  TYPE_BUILD,
   TYPE_DEPLOYMENT,
   TYPE_ENVIRONMENT,
+  TYPE_LOCATION,
   TYPE_VALUE,
   URL_OUTPUTS,
   VALUE_ATTR_OUTPUT,
@@ -69,7 +78,15 @@ function checkDeploymentUnique(node: MetaData, ctx: ValidationContext): void {
   const root = topLevelNodeOf(node).parent;
   if (mine === undefined || root === undefined) return;
   // ADR-0039: resolving, the deployments the model effectively holds.
-  const deployments = root.children().filter((c) => c.type === TYPE_DEPLOYMENT && !c.isAbstract);
+  const deployments = root
+    .children()
+    .filter(
+      (c) =>
+        c.type === TYPE_DEPLOYMENT &&
+        !c.isAbstract &&
+        c.subType !== DEPLOYMENT_SUBTYPE_SYSTEM &&
+        c.subType !== DEPLOYMENT_SUBTYPE_APP,
+    );
   const first = deployments.find((d) => {
     const t = deploymentTarget(d);
     return t !== undefined && t[0] === mine[0] && t[1] === mine[1];
@@ -83,45 +100,38 @@ function checkDeploymentUnique(node: MetaData, ctx: ValidationContext): void {
   }
 }
 
-/** The validator a platform pack attaches to its `deployment.<platform>` subtype. */
+/**
+ * The validator a platform pack attaches to its `deployment.<platform>` subtype: the @app it
+ * declares itself, and one deployment per (@app, @environment). @environment is
+ * deployment.base's, and the loader resolves it through the reference facet.
+ */
 export const validateDeployment: NodeValidator = (node, ctx) => {
   checkRefs(node, DEPLOYMENT_ATTR_APP, [TYPE_APP], ERR_DELIVERY_UNRESOLVED_REF, ctx);
-  checkRefs(node, DEPLOYMENT_ATTR_ENVIRONMENT, [TYPE_ENVIRONMENT], ERR_DELIVERY_UNRESOLVED_REF, ctx);
   checkDeploymentUnique(node, ctx);
 };
 
-// `deployment.base` is abstract, but the parser treats a `<type>.base` as abstract only
-// once a concrete sibling is registered, and none is until a platform pack is composed.
-// Refuse it here too, with the parser's code, so it never loads either way.
+// A jurisdiction's countries are ISO 3166-1 alpha-2 codes, which a settings target's country
+// is compared against; a misspelt one would match nothing.
+const validateJurisdiction: NodeValidator = (node, ctx) => {
+  for (const c of refList(node, LOCATION_ATTR_COUNTRIES)) {
+    if (!COUNTRY_CODE_PATTERN.test(c)) {
+      ctx.error(
+        "ERR_BAD_ATTR_VALUE",
+        node,
+        `location.jurisdiction "${node.name}" @${LOCATION_ATTR_COUNTRIES} "${c}" is not an ISO 3166-1 alpha-2 code (two upper-case letters, such as DE or US).`,
+      );
+    }
+  }
+};
+
+// `deployment.base` is abstract. Refuse it here too, with the parser's code, so it never
+// loads whichever concrete siblings are registered.
 const refuseAbstractDeployment: NodeValidator = (node, ctx) => {
   ctx.error(
     "ERR_ABSTRACT_SUBTYPE_AUTHORED",
     node,
-    `deployment.base "${node.name}" is abstract: declare the platform's own subtype (deployment.<platform>), which a platform pack registers.`,
+    `deployment.base "${node.name}" is abstract: declare a deployment.system or a deployment.app.`,
   );
-};
-
-// An app has at most one build. The registry enforces a child rule's upper bound only per
-// subtype (`maxOccurs`), and a dockerfile beside a build command is two subtypes, so the
-// bound across build.* is checked here. The bound is on the app's effective builds: one it
-// declares beside one it inherits through `extends` is two. The error lands on the declared
-// build that makes the second: the later of two declared here, or one declared beside an
-// inherited build.
-const validateBuild: NodeValidator = (node, ctx) => {
-  const app = node.parent;
-  if (app === undefined) return;
-  // ADR-0039: resolving, so a build inherited through `extends` counts.
-  const others = app.children().filter((c) => c.type === TYPE_BUILD && c !== node);
-  // ADR-0039: own: the builds this app declares, to find the first of them.
-  const declared = app.ownChildren().filter((c) => c.type === TYPE_BUILD);
-  const inherited = others.some((c) => !declared.includes(c));
-  if (inherited || declared[0] !== node) {
-    ctx.error(
-      "ERR_TOO_MANY_OCCURRENCES",
-      node,
-      `${node.type}.${node.subType} "${node.name}" is a second build of ${app.type}.${app.subType} "${app.name}": an app has at most one build.`,
-    );
-  }
 };
 
 // A deployment sets each setting once. An estate overlay that overrides a value must reuse
@@ -169,12 +179,12 @@ export const provider: MetaDataTypeProvider = {
   id: DELIVERY_PROVIDER_ID,
   dependencies: ["metaobjects-core-types", SYSTEMS_PROVIDER_ID],
   description:
-    "Delivery: environment.*, build.*, runtime.process, deployment.base (a platform pack adds the concrete subtype) and value.literal / value.ref.",
+    "Delivery: location.jurisdiction / .region / .zone, environment.stage, deployment.system / .app, provision.resource, build.*, runtime.process, and value.literal / value.ref for the platform deployments.",
   registerTypes(registry: TypeRegistry): void {
     const { factories, validators } = packTypeMaps(DELIVERY_DEFINITION, {
-      [TYPE_BUILD]: validateBuild,
       [TYPE_VALUE]: validateValue,
-      [TYPE_DEPLOYMENT]: refuseAbstractDeployment,
+      [`${TYPE_DEPLOYMENT}.${DEPLOYMENT_SUBTYPE_BASE}`]: refuseAbstractDeployment,
+      [`${TYPE_LOCATION}.${LOCATION_SUBTYPE_JURISDICTION}`]: validateJurisdiction,
     });
     applyProviderDefinition(registry, DELIVERY_DEFINITION, factories, validators);
   },

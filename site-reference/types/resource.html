@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metamodel — `resource` types | MetaObjects</title>
+  <meta name="description" content="The MetaObjects metamodel reference — every type, subtype and attribute the loader accepts, generated from the strict registry.">
+  <link rel="icon" href="/images/mo-logo-only.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    /* Page-scoped — do not touch the shared landing styles. */
+    .reference { max-width: 68rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+    .reference h1 { font-size: 2.2rem; line-height: 1.15; color: var(--primary-blue); margin: 0 0 1rem; }
+    .reference h2 { font-size: 1.4rem; margin: 2.5rem 0 0.75rem; color: var(--primary-blue); }
+    .reference h3 { font-size: 1.1rem; margin: 2rem 0 0.5rem; font-family: var(--font-mono); }
+    .reference table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; font-size: 0.9rem; display: block; overflow-x: auto; }
+    .reference th, .reference td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--light-gray, #e5e7eb); vertical-align: top; }
+    .reference th { font-weight: 600; white-space: nowrap; }
+    .reference code { font-family: var(--font-mono); font-size: 0.875em; }
+    .reference a { color: var(--royal-blue); }
+    .reference-breadcrumb { font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--medium-gray); margin: 0 0 0.75rem; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a href="/" class="brand">
+      <img src="/images/mo-logo-only.png" alt="" class="brand-mark">
+      <span class="brand-name">MetaObjects</span>
+    </a>
+    <nav>
+      <a href="/getting-started.html" class="nav-link">Get started</a>
+      <a href="/story.html" class="nav-link">Story</a>
+      <a href="/videos.html" class="nav-link">Videos</a>
+      <a href="/reference/" class="nav-link">Reference</a>
+      <a href="https://github.com/metaobjectsdev/metaobjects" class="nav-link">GitHub</a>
+      <a href="https://github.com/metaobjectsdev/metaobjects/tree/main/spec" class="nav-link nav-cta">Spec</a>
+    </nav>
+  </header>
+  <main class="reference">
+    <p class="reference-breadcrumb"><a href="/reference/">Metamodel reference</a></p>
+<!-- @generated — DO NOT EDIT.
+     Metamodel reference for the `resource` type family — each subtype's composed attributes, allowed children, and cardinality.
+     Regenerate with your port's gen command (the metamodel-docs generator) --><h1>Metamodel — <code>resource</code> types</h1>
+<p>Each section below is one <code>resource.&lt;subType&gt;</code>. The <strong>Attributes</strong> table lists
+the subtype&#39;s own + concern-contributed attributes (provider-tagged); universal
+documentation attributes are omitted here (see <a href="../providers.html">providers.md</a>).
+<strong>Allowed children</strong> lists the structural child rules with their cardinality
+(<code>min..max</code>, <code>*</code> = unbounded).</p>
+<h3>resource.base</h3>
+<p>Abstract resource base: the attributes every resource.* shares. A resource holds state or carries messages for the system&#39;s apps, and somebody has to run it. Its kind says what it is for an app, never which product supplies it: the product is a setting. Not authored directly: a <code>resource.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.document</h3>
+<p>A document store: records kept and fetched as whole documents.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> Records whose shape is a document rather than a row.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.keyValue</h3>
+<p>A store of values fetched by key.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> A key-value store that is the source of its data, or a cache (@volatile).</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+<tr>
+<td><code>@volatile</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The contents may be lost at any moment without losing data: a cache. Absent means the store is durable.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.objectStore</h3>
+<p>Files and blobs addressed by key.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> Uploaded images, exports, static assets kept outside the app.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@carries</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The batch APIs whose files sit in this store, by name (<code>ManifestFeed</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an <code>api.batch</code>, is ERR_REF_WRONG_KIND: an eventing API travels on a <code>resource.stream</code> or <code>resource.queue</code>.</td>
+</tr>
+<tr>
+<td><code>@publicRead</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>Anyone may read the objects without a credential. Absent means every read needs a grant.</td>
+</tr>
+<tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.queue</h3>
+<p>A message queue: each message is handed to one consumer and gone once it is handled.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> Work handed from one app to another to run later.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@carries</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The eventing APIs whose events travel on this queue, by name (<code>ShipmentEvents</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an <code>api.eventing</code>, is ERR_REF_WRONG_KIND: a batch API travels on a <code>resource.objectStore</code>.</td>
+</tr>
+<tr>
+<td><code>@deadLetter</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>A message that keeps failing is set aside rather than dropped. How many attempts come first is a setting.</td>
+</tr>
+<tr>
+<td><code>@ordered</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>Messages with the same key are delivered in the order they were sent. Absent means no order is promised.</td>
+</tr>
+<tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.rdb</h3>
+<p>A relational database: tables queried with SQL, the store of record.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> Any store an app queries with SQL, whatever the product.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+<tr>
+<td><code>@schemas</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The schema names the database holds. Optional and usually absent: the set can be computed from the entities&#39; source.rdb @schema. Declaring it closes the list.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.search</h3>
+<p>A search index: documents found by text and filters.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> Full-text search over records kept elsewhere.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.stream</h3>
+<p>A retained, ordered log that many consumers read, each at its own position. A message can be read again.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> Events several consumers read independently, or read again.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@carries</code></td>
+<td>string[]</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The eventing APIs whose events travel on this stream, by name (<code>ShipmentEvents</code>). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an <code>api.eventing</code>, is ERR_REF_WRONG_KIND: a batch API travels on a <code>resource.objectStore</code>.</td>
+</tr>
+<tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+<h3>resource.volume</h3>
+<p>A disk attached to an app that survives a restart.</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>When to use:</strong> A file system path an app writes to and must keep.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@residency</code></td>
+<td>string</td>
+<td>no</td>
+<td><code>free</code></td>
+<td><code>free</code>, <code>confined</code></td>
+<td>metaobjects-systems-core</td>
+<td>Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit.</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <p>
+        <strong>MetaObjects</strong> · <a href="https://github.com/metaobjectsdev/metaobjects">GitHub</a> · <a href="https://github.com/metaobjectsdev/metaobjects/blob/main/LICENSE">Apache 2.0</a> · <a href="https://github.com/metaobjectsdev/metaobjects/blob/main/spec/roadmap.md">Roadmap</a> · <a href="/llms.txt">llms.txt</a>
+      </p>
+      <p class="site-footer-meta">
+        Generated from the strict registry by <code>meta gen</code> (<code>metamodelDocsFile()</code>). Do not edit by hand.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

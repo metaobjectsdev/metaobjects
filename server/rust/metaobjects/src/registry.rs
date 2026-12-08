@@ -35,6 +35,9 @@ pub struct AttrSchema {
     pub rules: Option<String>,
     pub example: Option<String>,
     pub when_to_use: Option<String>,
+    /// The reference facet (`ref`, `spec/metamodel-definitions.md`): what node the
+    /// attribute's value must name. `None` for an attribute that is not a reference.
+    pub reference: Option<ReferenceFacet>,
 }
 
 impl AttrSchema {
@@ -53,6 +56,42 @@ impl AttrSchema {
             rules: None,
             example: None,
             when_to_use: None,
+            reference: None,
+        }
+    }
+}
+
+/// The reference facet (`spec/metamodel-definitions.md`, "The reference facet"): what a
+/// reference attribute may point at. A provider definition carries it as `ref` on a
+/// `type: "attr"` child, and the loader enforces it with no code per provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferenceFacet {
+    /// The types the value may resolve to: one, or two or more distinct ones when the
+    /// facet declares a list. Never empty, never `*`.
+    pub target_types: Vec<String>,
+    /// The subtypes of whichever listed type the value resolves to. `None`: any. Never empty.
+    pub target_sub_types: Option<Vec<String>>,
+    /// The value is `Target.field`: only the top-level `Target` is resolved.
+    pub field_path: bool,
+    /// The target must be in the same system as the node that declares the attribute.
+    pub same_system: bool,
+    /// Raised when the value does not resolve or resolves to the wrong kind. `None`:
+    /// `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`.
+    pub error_code: Option<String>,
+    /// Raised when `same_system` fails. Present exactly when `same_system` is true.
+    pub wrong_system_code: Option<String>,
+}
+
+impl ReferenceFacet {
+    /// A facet that targets `target_type` and reports `error_code` for every failure.
+    pub fn of(target_type: &str, error_code: &str) -> Self {
+        Self {
+            target_types: vec![target_type.to_string()],
+            target_sub_types: None,
+            field_path: false,
+            same_system: false,
+            error_code: Some(error_code.to_string()),
+            wrong_system_code: None,
         }
     }
 }
@@ -105,14 +144,13 @@ impl ChildRule {
     }
 }
 
-/// An attribute whose value names another node, and the code reported when it
-/// does not resolve. Recorded now; the reference pass that reads it is later work.
+/// An attribute whose value names another node, and its reference facet. A provider
+/// attaches these to a type definition in code; an attribute whose schema carries
+/// [`AttrSchema::reference`] is enforced the same way without one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReferenceDescriptor {
     pub attr: String,
-    pub target_type: String,
-    pub dotted_field_path: bool,
-    pub error_code: String,
+    pub facet: ReferenceFacet,
 }
 
 /// Everything the registry knows about one `type.subType`.

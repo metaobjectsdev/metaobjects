@@ -38,6 +38,7 @@ def attr_schema_from_entry(entry: AttrEntry) -> AttrSchema:
         allowed_values=entry.allowed_values,
         default=entry.default,
         is_array=entry.is_array,
+        ref=entry.ref,
     )
 
 
@@ -58,8 +59,14 @@ def register_extends(
     ``registry.extend`` is additive and raises ``ERR_PROVIDER_ATTR_CONFLICT`` if an
     attr is already declared on the target — the double-registration guard. Because
     FR-033 removed the re-homed attrs from ``core_types``, no conflict occurs."""
-    expansion = field_subtype_expansion or {}
-    for target in load_provider_extends(file_name):
+    _register_targets(registry, load_provider_extends(file_name), field_subtype_expansion or {})
+
+
+def _register_targets(
+    registry: TypeRegistry, targets: list[ExtendsTarget], expansion: dict[str, tuple[str, ...]]
+) -> None:
+    """``registry.extend`` each parsed ``extends`` directive onto its target types."""
+    for target in targets:
         sub_types = _expand_subtypes(target, expansion)
         schemas = [attr_schema_from_entry(a) for a in target.attrs]
         rules = [

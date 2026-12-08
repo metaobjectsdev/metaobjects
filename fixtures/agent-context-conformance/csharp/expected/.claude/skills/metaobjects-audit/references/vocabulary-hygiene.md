@@ -95,7 +95,7 @@ attribute; one-off author-supplied properties → the `attr.properties` bag. Onl
 with its own behavior/attributes earns a subtype, and transport/protocol is never the
 subtype axis (keep the node protocol- and address-free; variants behind the discriminator).
 **Converge before inventing** — check shipped vocabulary AND the planned/chartered names
-(see `calibration.md`, "Planned, not shipped"); never claim a chartered name for a project-local
+(see `calibration.md`, "Never in any port"); never claim a chartered name for a project-local
 type. **Recommendation:** propose a project-registered provider (explicit loader wiring,
 ADR-0023 — never a loosened `strict` free-ride), a `metadata_sketch` of the node, and the
 owned generator that retires the duplication; a second independent consumer needing the

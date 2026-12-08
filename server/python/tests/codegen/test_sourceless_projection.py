@@ -110,3 +110,39 @@ def test_sourced_entity_still_resolves_its_source():
     src = primary_rdb_source(author)
     assert src is not None
     assert src.physical_name() == "authors"
+
+
+def test_search_only_projection_is_a_payload_shape_and_a_view_projection_is_not():
+    """A source.search is not relational: a projection kept only in a search index is a
+    payload shape, exactly as one with no source; a source.rdb view still disqualifies."""
+    from metaobjects.codegen.value_objects import is_legal_payload_target
+
+    meta = {
+        "metadata.root": {
+            "package": "acme::blog",
+            "children": [
+                {"system.software": {"name": "Blog", "children": [
+                    {"resource.search": {"name": "search"}},
+                ]}},
+                _META["metadata.root"]["children"][0],
+                {"object.projection": {"name": "AuthorView", "children": [
+                    {"source.rdb": {"@kind": "view", "@view": "v_author"}},
+                    {"field.string": {"name": "name", "extends": "acme::blog::Author.name"}},
+                ]}},
+                {"object.projection": {"name": "AuthorHit", "children": [
+                    {"source.search": {"@resource": "Blog.search", "@index": "authors"}},
+                    {"field.string": {"name": "name", "extends": "acme::blog::Author.name"}},
+                ]}},
+            ],
+        }
+    }
+    tmp = Path(tempfile.mkdtemp(prefix="search-projection-"))
+    try:
+        (tmp / "meta.json").write_text(json.dumps(meta))
+        result = MetaDataLoader.from_directory(str(tmp))
+        assert not result.errors, "; ".join(f"{e.code}: {e.message}" for e in result.errors)
+        objects = {c.name: c for c in result.root.children() if isinstance(c, MetaObject)}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    assert is_legal_payload_target(objects["AuthorHit"]) is True
+    assert is_legal_payload_target(objects["AuthorView"]) is False

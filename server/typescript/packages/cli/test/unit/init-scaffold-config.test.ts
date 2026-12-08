@@ -117,3 +117,34 @@ describe("meta init scaffolds the owned-codegen tier, empty (ADR-0034 Amendment 
     expect(readFileSync(entityPath, "utf-8")).toContain("HAND-EDIT-SENTINEL");
   });
 });
+
+// An empty requirement ledger, so a project that opts in has the file to add its first node to.
+// It is metadata only: the config names requirementTests() but wires nothing (ADR-0034 Amendment 2).
+describe("meta init scaffolds an empty requirement ledger", () => {
+  test("a new metadata directory gets a ledger with no requirement in it", async () => {
+    const result = await init({ cwd: tmp, quiet: true });
+    const path = join(tmp, "metaobjects", "meta.requirements.json");
+    expect(result.created).toContain("metaobjects/meta.requirements.json");
+    expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual({ "metadata.root": {} });
+  });
+
+  test("the config names requirementTests() and its import, and wires nothing", async () => {
+    await init({ cwd: tmp, quiet: true });
+    const body = readFileSync(join(tmp, "metaobjects.config.ts"), "utf-8");
+    expect(body).toMatch(/^\s*\/\/\s+import \{ requirementTests \} from "@metaobjectsdev\/codegen-ts\/generators";$/m);
+    expect(body).toMatch(/^\s*generators:\s*\[\],/m);
+  });
+
+  test("an existing metadata directory gets no ledger", async () => {
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(join(tmp, "metaobjects"), { recursive: true });
+    await init({ cwd: tmp, quiet: true, force: true });
+    expect(existsSync(join(tmp, "metaobjects", "meta.requirements.json"))).toBe(false);
+  });
+
+  test("--print-only forecasts the ledger", async () => {
+    const result = await init({ cwd: tmp, quiet: true, printOnly: true });
+    expect(result.created).toContain("metaobjects/meta.requirements.json");
+    expect(existsSync(join(tmp, "metaobjects", "meta.requirements.json"))).toBe(false);
+  });
+});

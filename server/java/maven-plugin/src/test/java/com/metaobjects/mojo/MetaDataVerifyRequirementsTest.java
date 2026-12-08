@@ -2,6 +2,7 @@ package com.metaobjects.mojo;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.metaobjects.config.Dependencies;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.SystemStreamLog;
 import org.junit.Test;
@@ -135,6 +136,73 @@ public class MetaDataVerifyRequirementsTest {
                 run.log().all().stream().filter(l -> l.contains("requirements:") || l.contains("_REQUIREMENT_")).count());
             assertTrue(mode + ": " + run.log().errors, run.log().errors.isEmpty());
         }
+    }
+
+    private static final String STORED_ORDER_ENTITY = """
+        { "object.entity": { "name": "Order", "children": [
+            { "source.rdb": { "name": "src", "@table": "orders" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } } ] } }""";
+
+    private static final String LEDGER_EMPTY_MESSAGE = "  WARN_REQUIREMENT_LEDGER_EMPTY: 1 writable entity and no requirement "
+        + "of the project's own, so nothing records what the software is for. Declare a requirement.functional for "
+        + "each feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json.";
+
+    @Test
+    public void aWritableEntityWithNoRequirementPrintsTheLedgerEmptyAdvisoryAndDoesNotFail() throws Exception {
+        Run run = run(model(STORED_ORDER_ENTITY), "templates", false, NO_ENV);
+        assertNull(run.failure());
+        assertTrue(run.log().warnings.toString(), run.log().warnings.contains(LEDGER_EMPTY_MESSAGE));
+        assertTrue(run.log().errors.toString(), run.log().errors.isEmpty());
+    }
+
+    @Test
+    public void verifyRequirementsMissingOffSilencesTheLedgerEmptyAdvisory() throws Exception {
+        Path dir = model(STORED_ORDER_ENTITY);
+        Files.createDirectories(dir.resolve(".metaobjects"));
+        Files.writeString(dir.resolve(".metaobjects/config.json"),
+            "{ \"schema_version\": 1, \"verify\": { \"requirements\": { \"missing\": \"off\" } } }", StandardCharsets.UTF_8);
+        Run run = run(dir, "templates", false, NO_ENV);
+        assertNull(run.failure());
+        assertEquals(run.log().all().toString(), 0, run.log().count("WARN_REQUIREMENT_LEDGER_EMPTY"));
+    }
+
+    @Test
+    public void aDependencysWritableEntityIsNotCountedByTheLedgerEmptyAdvisory() throws Exception {
+        byte[] shared = """
+            { "metadata.root": { "package": "acme::common", "children": [
+                { "object.entity": { "name": "Account", "children": [
+                    { "source.rdb": { "name": "src", "@table": "accounts" } },
+                    { "field.long": { "name": "id" } },
+                    { "identity.primary": { "name": "pk", "@fields": ["id"] } } ] } } ] } }"""
+            .getBytes(StandardCharsets.UTF_8);
+
+        Path importsOnly = model();
+        importShared(importsOnly, shared);
+        Run none = run(importsOnly, "templates", false, NO_ENV);
+        assertNull(none.failure());
+        assertEquals(none.log().all().toString(), 0, none.log().count("WARN_REQUIREMENT_LEDGER_EMPTY"));
+
+        Path withOwn = model(STORED_ORDER_ENTITY);
+        importShared(withOwn, shared);
+        Run own = run(withOwn, "templates", false, NO_ENV);
+        assertNull(own.failure());
+        assertTrue(own.log().warnings.toString(), own.log().warnings.contains(LEDGER_EMPTY_MESSAGE));
+    }
+
+    private static void importShared(Path project, byte[] artifact) throws IOException {
+        Path snapshot = project.resolve(".metaobjects/deps/acme-common/acme-common.metaobjects.json");
+        Files.createDirectories(snapshot.getParent());
+        Files.write(snapshot, artifact);
+        Files.writeString(project.resolve(".metaobjects/config.json"),
+            "{ \"schema_version\": 1, \"dependencies\": [ { \"name\": \"acme-common\", \"path\": \"../acme-common\" } ] }",
+            StandardCharsets.UTF_8);
+        Files.writeString(project.resolve(".metaobjects/deps.lock.json"),
+            "{ \"schema_version\": 1, \"dependencies\": { \"acme-common\": { \"version\": \"1.0.0\", "
+                + "\"metamodelVersion\": \"1.0\", \"resolvedFrom\": { \"path\": \"../acme-common\" }, "
+                + "\"artifact\": \"acme-common.metaobjects.json\", \"integrity\": \"" + Dependencies.sha256Integrity(artifact)
+                + "\", \"packages\": [\"acme::common\"], \"nodes\": [\"acme::common::Account\"] } } }",
+            StandardCharsets.UTF_8);
     }
 
     @Test

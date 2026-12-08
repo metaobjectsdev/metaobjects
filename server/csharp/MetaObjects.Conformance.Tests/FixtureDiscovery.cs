@@ -100,6 +100,7 @@ public static class FixtureDiscovery
             "metaobjects-view-expressions",
             "metaobjects-reporting",
             "metaobjects-requirements",
+            "metaobjects-systems-core",
         };
 
     /// <summary>

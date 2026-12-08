@@ -55,7 +55,7 @@
             { "scope.env": { "name": "dev", "@project": "acme-deploy" } }
           ]
       } },
-      { "environment.standing": { "name": "production" } },
+      { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },
       { "deployment.worker": {
           "name": "webProduction",
           "@app": "Trips.web",
@@ -85,7 +85,8 @@
             { "value.literal": { "name": "aud", "@setting": "Access.aud", "@literal": "0000000000000000000000000000000000000000000000000000000000000000" } },
             { "value.literal": { "name": "notifyEmail", "@setting": "Notify.email", "@literal": "host@example.com" } }
           ]
-      } }
+      } },
+      { "organization.company": { "name": "Acme" } }
     ]
   }
 }

@@ -31,6 +31,7 @@ internal static class FullCoreRegistry
         MetaObjects.Persistence.ViewExpressions.ViewExpressionsMetaDataProvider.Instance,
         MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
         MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
+        MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
     };
 
     /// <summary>Compose a fresh registry from the full core bundle.</summary>

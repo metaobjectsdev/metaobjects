@@ -228,7 +228,7 @@ public static partial class ValidationPasses
         // unreachable without first tripping the extends rule above.
         foreach (var child in model.OwnChildren())
         {
-            if (child.Type != TYPE_SOURCE) continue;
+            if (child.Type != TYPE_SOURCE || child.SubType != SOURCE_SUBTYPE_RDB) continue;
             string kind = child is MetaSource ms ? ms.EffectiveKind : child.SubType;
             if (!SOURCE_READ_ONLY_KINDS.Contains(kind))
             {
@@ -1127,6 +1127,22 @@ public static partial class ValidationPasses
     /// against the field node identity.
     private readonly record struct ResolvedFromTarget(MetaData Entity, MetaData Field);
 
+    /// ADR-0059 §2: a `..::` owner with more parent steps than the referrer's package has segments
+    /// is ERR_BAD_ATTR_VALUE, the code every reference reader uses for an over-drop. Pushes the
+    /// error and returns true when the owner over-drops.
+    private static bool ReportOverDrop(string owner, string referrerPkg, string where, ErrorSource source, List<MetaError> errors)
+    {
+        try { NamingRefs.OwnerCandidateKeys(owner, referrerPkg); return false; }
+        catch (RefOverDropException)
+        {
+            errors.Add(new MetaError(
+                $"{where}: \"{owner}\" climbs above the root package — each \"..::\" drops one segment of the package \"{referrerPkg}\".",
+                ErrorCode.ERR_BAD_ATTR_VALUE,
+                Envelope: source));
+            return true;
+        }
+    }
+
     /// Validate a passthrough `@from` / aggregate `@of` "Entity.field" reference.
     /// Returns the resolved (entity, field) on full success, or null when any
     /// error was pushed (malformed shape / unknown entity / unknown field).
@@ -1144,8 +1160,11 @@ public static partial class ValidationPasses
         // "where the broken reference lives" identifier).
         string referrer = $"{projection.Fqn()}::{fieldName}";
 
-        int dotIdx = fromAttr.IndexOf('.', StringComparison.Ordinal);
-        if (dotIdx < 1 || dotIdx == fromAttr.Length - 1)
+        // ADR-0059 §2: the owner ends at the first '.' after the last '::', so a
+        // parent-relative `..::Entity.field` keeps its owner whole.
+        var (entityName, fieldTail) = NamingRefs.SplitChildTail(fromAttr);
+        string targetFieldName = fieldTail.Length == 0 ? "" : fieldTail[CHILD_REF_SEPARATOR.Length..];
+        if (entityName.Length == 0 || targetFieldName.Length == 0)
         {
             // Malformed shape (not "Entity.field") — not a reference resolution
             // failure per se, but emit format=resolved with target=the bad string
@@ -1158,8 +1177,9 @@ public static partial class ValidationPasses
             return null;
         }
 
-        string entityName = fromAttr[..dotIdx];
-        string targetFieldName = fromAttr[(dotIdx + 1)..];
+        if (ReportOverDrop(entityName, NamingRefs.EffectivePackage(projection),
+                $"{label} \"{fromAttr}\" on {projectionName}.{fieldName}", ResolvedSource.From(originSource, referrer, fromAttr), errors))
+            return null;
 
         // ADR-0042 — a bare @from/@of head resolves in the projection's package.
         var sourceObj = FindObject(root, entityName, NamingRefs.EffectivePackage(projection));
@@ -1230,7 +1250,7 @@ public static partial class ValidationPasses
         // FR5d — referrer is `<projection-FQN>::<fieldName>`.
         string referrer = $"{projection.Fqn()}::{fieldName}";
 
-        var segments = viaAttr.Split('.');
+        var segments = NamingRefs.SplitViaPath(viaAttr);
         if (segments.Length < 2)
         {
             errors.Add(new MetaError(
@@ -1243,6 +1263,10 @@ public static partial class ValidationPasses
 
         string entityName = segments[0];
         var relSegments = segments.Skip(1).ToArray();
+
+        if (ReportOverDrop(entityName, NamingRefs.EffectivePackage(projection),
+                $"origin.@via \"{viaAttr}\" on {projectionName}.{fieldName}", ResolvedSource.From(originSource, referrer, viaAttr), errors))
+            return null;
 
         // ADR-0042 — a bare @via HEAD resolves in the projection's package.
         var currentObj = FindObject(root, entityName, NamingRefs.EffectivePackage(projection));
@@ -2133,7 +2157,7 @@ public static partial class ValidationPasses
             return ValidateFromPath(of, root, obj, origin.Parent?.Name ?? "", [], "", origin.Source)?.Entity;
         if (origin.OwnAttr(ORIGIN_AGGREGATE_ATTR_VIA) is not string via) return null;
         var pkg = NamingRefs.EffectivePackage(obj);
-        var segments = via.Split('.');
+        var segments = NamingRefs.SplitViaPath(via);
         var current = NamingRefs.ResolveObjectRef(root, segments[0], pkg);
         foreach (var hop in segments.Skip(1))
         {
@@ -2305,9 +2329,42 @@ public static partial class ValidationPasses
                     Envelope: child.Source));
             }
         }
+        CheckChildRuleMax(node, registry, errors);
         foreach (var child in node.OwnChildren())
         {
             WalkMaxOccurs(child, registry, errors);
+        }
+    }
+
+    // A child rule's Max (an app has at most one build.*, of any kind) bounds the
+    // parent's EFFECTIVE children, so a child inherited through extends counts:
+    // inherited children are taken first, and each declared child past the bound
+    // is reported.
+    private static void CheckChildRuleMax(MetaData node, TypeRegistry registry, List<MetaError> errors)
+    {
+        TypeDefinition? def = registry.Find(node.Type, node.SubType);
+        if (def is null) return;
+        foreach (ChildRule rule in def.ChildRules)
+        {
+            if (rule.Max is not int max || rule.ChildType == MetaObjects.Shared.BaseTypes.TYPE_ATTR) continue;
+            // ADR-0039: resolving, so a child inherited through extends counts against the bound.
+            var matching = node.Children()
+                .Where(c => ChildRuleHelper.ChildRuleMatches(rule, c.Type, c.SubType, c.Name))
+                .ToList();
+            if (matching.Count <= max) continue;
+            // ADR-0039: own — the declared children are the ones this node can be blamed for.
+            var own = new HashSet<MetaData>(node.OwnChildren(), ReferenceEqualityComparer.Instance);
+            var ordered = matching.Where(c => !own.Contains(c)).Concat(matching.Where(own.Contains)).ToList();
+            string owner = node.Name != "" ? $" '{node.Name}'" : "";
+            foreach (MetaData extra in ordered.Skip(max))
+            {
+                if (!own.Contains(extra)) continue;
+                errors.Add(new MetaError(
+                    $"{extra.Type}.{extra.SubType} '{extra.Name}' is one too many under " +
+                    $"{node.Type}.{node.SubType}{owner}: at most {max} {rule.ChildType}.{rule.ChildSubType} is allowed",
+                    ErrorCode.ERR_TOO_MANY_OCCURRENCES,
+                    Envelope: extra.Source));
+            }
         }
     }
 
@@ -3300,6 +3357,8 @@ public static partial class ValidationPasses
     // Pass: ValidateOnePrimarySource (source-v2, ADR-0007)
     //   An object that declares ≥1 source children MUST have exactly one whose
     //   effective role is "primary":
+    //   Counts source.rdb children only; a document or search source is never a
+    //   relational primary.
     //     0 sources           → OK (object is not persisted; no rule to enforce).
     //     1+ sources, 1 primary → OK
     //     1+ sources, 0 primary → ERR_SOURCE_NO_PRIMARY
@@ -3335,8 +3394,8 @@ public static partial class ValidationPasses
 
     private static void ValidateObjectPrimarySource(MetaObject obj, List<MetaError> errors)
     {
-        // Own-only MetaSource children.
-        var sources = obj.OwnSources();
+        // Own-only source.rdb children: @role and the one-primary rule are rdb-only.
+        var sources = obj.OwnSources().Where(s => s.IsRdb).ToList();
         if (sources.Count == 0)
         {
             // No sources declared — object is not persisted; rule does not apply.
@@ -4819,7 +4878,7 @@ public static partial class ValidationPasses
     /// <summary>
     /// #210 — a template-level payload target (@payloadRef / @responseRef) is an
     /// object.value OR a SOURCELESS object.projection. "Sourceless" is the #248
-    /// persistability contract: no declared/inherited source.* child (a concrete
+    /// persistability contract: no declared/inherited source.rdb child (a concrete
     /// projection cannot inherit one — ERR_PROJECTION_INHERITED_SOURCE — so for a
     /// concrete projection this is simply "no own source"). Mirrors the TS
     /// _isLegalPayloadTarget.
@@ -4828,9 +4887,9 @@ public static partial class ValidationPasses
     {
         if (obj.SubType == OBJECT_SUBTYPE_VALUE) return true;
         if (obj.SubType != OBJECT_SUBTYPE_PROJECTION) return false;
-        // ADR-0039: resolving — a source anywhere in the extends chain binds the
+        // ADR-0039: resolving — a source.rdb anywhere in the extends chain binds the
         // projection to a backing store, which disqualifies it as a payload shape.
-        return !obj.Children().Any(c => c.Type == TYPE_SOURCE);
+        return !obj.Children().Any(c => c is MetaSource { IsRdb: true });
     }
 
     /// <summary>
@@ -5245,12 +5304,12 @@ public static partial class ValidationPasses
     }
 
     /// <summary>True when no write path reaches this object: an object.projection, or
-    /// an object whose every source is a read-only @kind.</summary>
+    /// an object whose every relational (source.rdb) source is a read-only @kind.</summary>
     private static bool IsWriteHostReadOnly(MetaData obj)
     {
         if (obj.SubType == OBJECT_SUBTYPE_PROJECTION) return true;
         // ADR-0039: resolving — a source may be inherited via extends.
-        var sources = obj.Children().OfType<MetaSource>().ToList();
+        var sources = obj.Children().OfType<MetaSource>().Where(s => s.SubType == SOURCE_SUBTYPE_RDB).ToList();
         return sources.Count > 0 && sources.All(src => src.IsReadOnly());
     }
 
@@ -5617,7 +5676,9 @@ public static partial class ValidationPasses
     // fields are skipped. A flattened field.object contributes one column per member of its
     // value object (PhysicalColumnsOf below); any other field.object is one jsonb column.
     // ADR-0039: effective children, so an inherited field collides like an own one.
-    // Exempt: an object whose every source is read-only and at least one is a
+    // Only relational (source.rdb) sources count: a document or search source has no columns,
+    // so an object with none is not checked.
+    // Exempt: an object whose every relational source is read-only and at least one is a
     // source.rdb @kind: view with an @sql body. The author's SQL defines that view's columns
     // and the fields only READ them, so two fields on one column create no duplicate column
     // and nothing can be written. A derived view (no @sql) emits a select list from its
@@ -5625,7 +5686,7 @@ public static partial class ValidationPasses
     // MetaObjects creates; both stay checked.
     private static bool ReadsThroughSqlView(MetaData obj)
     {
-        var sources = obj.Children().OfType<MetaSource>().ToList();
+        var sources = obj.Children().OfType<MetaSource>().Where(s => s.SubType == SOURCE_SUBTYPE_RDB).ToList();
         return sources.All(s => s.IsReadOnly()) &&
             sources.Any(s => s.EffectiveKind == SourceConstants.SOURCE_KIND_VIEW && s.SqlBody is not null);
     }
@@ -5665,7 +5726,7 @@ public static partial class ValidationPasses
         foreach (var obj in root.OwnChildren().Where(c => c.Type == TYPE_OBJECT))
         {
             if (obj.IsAbstract) continue;
-            if (!obj.Children().Any(c => c.Type == TYPE_SOURCE)) continue;
+            if (!obj.Children().Any(c => c.Type == TYPE_SOURCE && c.SubType == SOURCE_SUBTYPE_RDB)) continue;
             if (ReadsThroughSqlView(obj)) continue;
             var seen = new Dictionary<string, PhysicalColumn>(StringComparer.Ordinal);
             foreach (var field in obj.Children().OfType<MetaField>())

@@ -1,38 +1,30 @@
 //! The render pipeline for `template.*` (FR-004).
 //!
 //! Resolve the body (inline, or by reference through a [`Provider`]), expand partials ahead
-//! of time (cycle-guarded, at most [`MAX_DEPTH`] deep), render the result with the
-//! `mustache-ng` engine over the payload and its derived accessors, escaping every
-//! `{{value}}` for the template's format, then apply the `maxChars` budget, which fails
-//! rather than truncates.
+//! of time (cycle-guarded, at most [`MAX_DEPTH`] deep), render the result with this
+//! crate's Mustache engine ([`crate::mustache`]) over the payload and its derived accessors,
+//! escaping every `{{value}}` for the template's format, then apply the `maxChars` budget,
+//! which fails rather than truncates.
 //!
 //! Expanding partials first gives the same whitespace in every port and keeps cycle
-//! detection here. The engine's own HTML escaping is never used: each escaped tag is
-//! rewritten to a raw one between two marker characters, and the text between the markers
-//! is escaped for the format once the engine has finished. Set-delimiter tags are refused,
-//! as the Python and C# renderers refuse them.
+//! detection here. Set-delimiter tags are refused, as the Python renderer refuses them (the C#
+//! renderer refuses them only in a template that also uses partials).
 
 use std::collections::HashMap;
 use std::fmt;
 
-use mustache::Data;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::accessors::with_derived_accessors;
 use crate::escapers::{self, FORMAT_TEXT};
+use crate::mustache;
 use crate::presence::{ERR_VAR_NOT_ON_PAYLOAD, first_missing};
 use crate::tags::{self, TagKind};
 use crate::verify::{self, PayloadField, VerifyOptions};
 
 /// How deep partials may nest before the render fails.
 pub const MAX_DEPTH: usize = 32;
-
-/// Opens an escaped value in the engine's output. U+FDD0 and U+FDD1 are Unicode
-/// noncharacters, reserved for exactly this kind of internal use.
-const OPEN_MARK: char = '\u{FDD0}';
-/// Closes an escaped value in the engine's output.
-const CLOSE_MARK: char = '\u{FDD1}';
 
 /// File extensions of Jinja templates (ADR-0061), which this renderer does not run.
 const JINJA_EXTENSIONS: [&str; 2] = [".jinja", ".j2"];
@@ -153,9 +145,8 @@ impl<'a> RenderRequest<'a> {
 ///
 /// # Errors
 /// An unknown format, an unresolved body or partial, a partial cycle or one nested deeper
-/// than [`MAX_DEPTH`], a Jinja partial, a template syntax error, a set-delimiter tag, a
-/// marker character in the template or payload, an interpolated name the payload does
-/// not carry (`ERR_VAR_NOT_ON_PAYLOAD`), or output over the `maxChars` budget.
+/// than [`MAX_DEPTH`], a Jinja partial, a template syntax error, a set-delimiter tag, an
+/// interpolated name the payload does not carry (`ERR_VAR_NOT_ON_PAYLOAD`), or output over the `maxChars` budget.
 pub fn render(request: &RenderRequest<'_>) -> Result<String, RenderError> {
     if !escapers::is_format(request.format) {
         return err(format!("unknown render format \"{}\"", request.format));
@@ -181,14 +172,7 @@ pub fn render(request: &RenderRequest<'_>) -> Result<String, RenderError> {
             "render verify failed: {ERR_VAR_NOT_ON_PAYLOAD} ({name})"
         ));
     }
-    let source = mark_escaped_tags(&expanded, request.format)?;
-    let data = to_data(&payload)?;
-    let template = mustache::compile_str(&source)
-        .map_err(|e| RenderError(format!("template syntax error: {e}")))?;
-    let raw = template
-        .render_data_to_string(&data)
-        .map_err(|e| RenderError(format!("render failed: {e}")))?;
-    let out = escape_marked(&raw, request.format)?;
+    let out = mustache::render(&expanded, &found, &payload, request.format).map_err(RenderError)?;
     check_budget(out, request.max_chars)
 }
 
@@ -344,92 +328,6 @@ fn pre_expand_partials(
     Ok(out)
 }
 
-/// Rewrite every escaped `{{name}}` as a raw `{{&name}}`, between the markers unless the
-/// format escapes nothing. Raw tags stay as they are.
-fn mark_escaped_tags(text: &str, format: &str) -> Result<String, RenderError> {
-    if text.contains([OPEN_MARK, CLOSE_MARK]) {
-        return err("template contains a reserved character (U+FDD0 or U+FDD1)");
-    }
-    let found = tags::scan(text).map_err(|e| syntax(&e))?;
-    let identity = escapers::is_identity(format);
-    let mut out = String::with_capacity(text.len() + 16);
-    let mut pos = 0;
-    for tag in found.iter().filter(|t| t.kind == TagKind::Name) {
-        out.push_str(&text[pos..tag.start]);
-        if identity {
-            out.push_str(&format!("{{{{&{}}}}}", tag.value));
-        } else {
-            out.push(OPEN_MARK);
-            out.push_str(&format!("{{{{&{}}}}}", tag.value));
-            out.push(CLOSE_MARK);
-        }
-        pos = tag.end;
-    }
-    out.push_str(&text[pos..]);
-    Ok(out)
-}
-
-fn escape_marked(raw: &str, format: &str) -> Result<String, RenderError> {
-    if escapers::is_identity(format) {
-        return Ok(raw.to_string());
-    }
-    let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
-    while let Some(open) = rest.find(OPEN_MARK) {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + OPEN_MARK.len_utf8()..];
-        let Some(close) = after.find(CLOSE_MARK) else {
-            return err("internal: unterminated escape marker");
-        };
-        let escaped = escapers::escape(format, &after[..close])
-            .ok_or_else(|| RenderError(format!("unknown render format \"{format}\"")))?;
-        out.push_str(&escaped);
-        rest = &after[close + CLOSE_MARK.len_utf8()..];
-    }
-    out.push_str(rest);
-    Ok(out)
-}
-
-/// The payload as the engine's data. Numbers become their shortest text, with a whole
-/// float written as an integer (`2.0` -> `2`), as the other ports write them.
-fn to_data(value: &Value) -> Result<Data, RenderError> {
-    Ok(match value {
-        Value::Null => Data::Null,
-        Value::Bool(b) => Data::Bool(*b),
-        Value::Number(n) => Data::String(number_text(n)),
-        Value::String(s) => {
-            if s.contains([OPEN_MARK, CLOSE_MARK]) {
-                return err("payload contains a reserved character (U+FDD0 or U+FDD1)");
-            }
-            // An empty string is falsy for a section AND for an inverted section. The
-            // engine skips `{{#x}}` over "" but also skips `{{^x}}`, so "" goes in as
-            // null, which renders the same in every other position.
-            if s.is_empty() {
-                Data::Null
-            } else {
-                Data::String(s.clone())
-            }
-        }
-        Value::Array(items) => Data::Vec(items.iter().map(to_data).collect::<Result<_, _>>()?),
-        Value::Object(map) => Data::Map(
-            map.iter()
-                .map(|(k, v)| Ok((k.clone(), to_data(v)?)))
-                .collect::<Result<_, RenderError>>()?,
-        ),
-    })
-}
-
-fn number_text(n: &serde_json::Number) -> String {
-    if n.is_i64() || n.is_u64() {
-        return n.to_string();
-    }
-    match n.as_f64() {
-        Some(f) if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e21 => format!("{f:.0}"),
-        Some(f) => f.to_string(),
-        None => n.to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,11 +380,29 @@ mod tests {
     }
 
     #[test]
+    fn the_missing_variable_check_reads_names_as_the_engine_does() {
+        let p = json!({ "ys": ["a", "b"], "s": "hello" });
+        assert_eq!(
+            run("{{ys.01}}", &p, "text").unwrap_err().0,
+            "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (ys.01)"
+        );
+        assert_eq!(
+            run("{{ys.1}} {{s.length}} {{s.0}}", &p, "text").unwrap(),
+            "b 5 h"
+        );
+        assert_eq!(
+            run("{{#s.length}}{{missing}}{{/s.length}}", &p, "text")
+                .unwrap_err()
+                .0,
+            "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (missing)"
+        );
+    }
+
+    #[test]
     fn refuses_what_it_does_not_run() {
         let p = json!({});
         assert!(run("{{=<% %>=}}", &p, "text").is_err());
         assert!(run("x", &p, "yaml").is_err());
-        assert!(run("\u{FDD0}", &p, "text").is_err());
         let provider = InMemoryProvider::default();
         assert!(render(&RenderRequest::new(Body::Ref("t.jinja"), &p, &provider)).is_err());
     }

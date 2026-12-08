@@ -6,7 +6,7 @@ shells that act on them are later work, so until they land a model that USES the
 must generate exactly what the same model without it generates, byte for byte, through every
 registered generator and every documentation generator.
 
-The model pair is ``fixtures/codegen-noop/rules/{with,without}`` (see its README), shared with
+The model set is ``fixtures/codegen-noop/rules/{with,without,with-delivery}`` (see its README), shared with
 the other ports' copies of this test. A generator that started reading an operation or a
 transition by accident would emit something half-built; this test is what notices.
 
@@ -159,3 +159,50 @@ def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -
         if THREW in _emit("without", [e], tmp_path / f"probe-{i}")
     )
     assert threw == []
+
+
+# 1.4.0 — ``api.eventing`` and ``api.batch`` (``operation.event`` / ``.export`` / ``.import``,
+# ``binding.messaging`` / ``.file``) are registered and nothing is generated from them yet. The
+# ``with-delivery`` model is ``with`` plus one API of each kind; every generator but the model
+# explorer must write for it exactly what it writes for ``with``.
+def test_the_with_delivery_model_really_carries_an_eventing_and_a_batch_api() -> None:
+    kinds = sorted(c.sub_type for c in _load("with-delivery").children() if c.type == TYPE_API)
+    assert kinds == ["batch", "eventing", "operational"]
+
+
+@pytest.mark.parametrize("entry", _inert_generators(), ids=lambda e: e.name)
+def test_generator_emits_the_same_files_for_with_delivery_as_for_with(
+    entry: GeneratorEntry, tmp_path: Path
+) -> None:
+    expected = _emit("with", [entry], tmp_path / "a")
+    actual = _emit("with-delivery", [entry], tmp_path / "b")
+    assert actual == expected
+
+
+def test_every_runnable_generator_in_one_run_emits_the_same_files_for_with_delivery(tmp_path: Path) -> None:
+    runnable = [
+        e for i, e in enumerate(_inert_generators())
+        if THREW not in _emit("with", [e], tmp_path / f"probe-{i}")
+    ]
+    expected = _emit("with", runnable, tmp_path / "a")
+    actual = _emit("with-delivery", runnable, tmp_path / "b")
+    assert THREW not in expected, expected.get(THREW)
+    assert actual == expected
+
+
+def test_api_docs_are_byte_identical_for_with_delivery() -> None:
+    assert _api_docs("with-delivery") == _api_docs("with")
+
+
+def test_the_rules_check_sees_the_same_operations_for_with_delivery_as_for_with() -> None:
+    # `verify`'s rules check walks every operation; only an api.operational's are commands or
+    # queries, so an event, export or import must add no summary count and no diagnostic.
+    from metaobjects.rules_check import check_rules
+    from metaobjects.rules_settings import RulesSettings
+
+    settings = RulesSettings(permission_names="require")
+    expected = check_rules(_load("with"), settings)
+    actual = check_rules(_load("with-delivery"), settings)
+    assert expected.summary is not None and expected.summary.operations > 0
+    assert actual.summary == expected.summary
+    assert [d.message for d in actual.diagnostics] == [d.message for d in expected.diagnostics]

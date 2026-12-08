@@ -71,6 +71,18 @@ public static class NamingRefs
         return dot == -1 ? (raw, "") : (raw[..dot], raw[dot..]);
     }
 
+    /// <summary>
+    /// Split an origin <c>@via</c> path into its owner and hop names (ADR-0059 §2): the owner ends
+    /// at the first <c>.</c> after the last <c>::</c>, so <c>..::Entity.rel</c> keeps <c>..::Entity</c> whole.
+    /// </summary>
+    public static string[] SplitViaPath(string via)
+    {
+        var (owner, tail) = SplitChildTail(via);
+        return tail.Length == 0
+            ? [owner]
+            : [owner, .. tail[CHILD_REF_SEPARATOR.Length..].Split(CHILD_REF_SEPARATOR)];
+    }
+
     /// <summary>Expand the two relative forms against a package; throws on over-drop.</summary>
     private static string ExpandOwner(string owner, string packageContext)
     {
@@ -243,14 +255,20 @@ public static class NamingRefs
     /// of the top-level node that PHYSICALLY declares the attribute (walks the super chain to the
     /// layer that owns it), so an inherited reference means what it meant where it was written.
     /// </summary>
-    public static string ReferrerPackageFor(MetaData node, string attrName)
+    public static string ReferrerPackageFor(MetaData node, string attrName) =>
+        EffectivePackageOf(TopLevelNodeOf(DeclaringNodeFor(node, attrName)));
+
+    /// <summary>The node that physically declares <paramref name="attrName"/> for
+    /// <paramref name="node"/>: <paramref name="node"/> itself, or the ancestor along its
+    /// <c>extends</c> chain that wrote it (<paramref name="node"/> when none does).</summary>
+    internal static MetaData DeclaringNodeFor(MetaData node, string attrName)
     {
         MetaData? declarer = node;
         var seen = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
         // ADR-0039: own — locating the layer that physically declares the attr.
         while (declarer is not null && !declarer.OwnHasAttr(attrName) && seen.Add(declarer))
             declarer = declarer.SuperData;
-        return EffectivePackageOf(TopLevelNodeOf(declarer ?? node));
+        return declarer ?? node;
     }
 
     /// <summary>
@@ -318,9 +336,9 @@ public static class NamingRefs
 
     private static (string ShortName, List<string> Candidates)? SameNamedObjects(MetaData root, string reference)
     {
-        // Owner = everything before a dotted child tail (FR-024 `Owner.child`).
-        int dot = reference.IndexOf(CHILD_REF_SEPARATOR, StringComparison.Ordinal);
-        string owner = dot == -1 ? reference : reference[..dot];
+        // Owner = everything before a dotted child tail (FR-024 `Owner.child`); the tail starts
+        // after the last `::`, so a parent-relative `..::Address.id` keeps `..::Address`.
+        string owner = SplitChildTail(reference).Owner;
         int sep = owner.LastIndexOf(PACKAGE_SEPARATOR, StringComparison.Ordinal);
         string shortName = sep == -1 ? owner : owner[(sep + PACKAGE_SEPARATOR.Length)..];
         var candidates = root.Children()

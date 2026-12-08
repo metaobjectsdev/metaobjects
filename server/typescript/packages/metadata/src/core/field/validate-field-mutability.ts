@@ -34,7 +34,6 @@ import {
   TYPE_OBJECT,
   TYPE_FIELD,
   TYPE_IDENTITY,
-  TYPE_SOURCE,
 } from "../../shared/base-types.js";
 import { OBJECT_SUBTYPE_VALUE, OBJECT_SUBTYPE_PROJECTION } from "../object/object-constants.js";
 import {
@@ -52,7 +51,7 @@ import {
   MUTABILITY_MODES,
   type MutabilityMode,
 } from "./field-constants.js";
-import { isReadOnlySource } from "../../shared/node-guards.js";
+import { isRdbSource, isReadOnlySource } from "../../shared/node-guards.js";
 
 export interface FieldMutabilityValidationResult {
   errors: ParseError[];
@@ -213,11 +212,11 @@ function declaredMode(field: MetaData): MutabilityMode | undefined {
 }
 
 /** True when no write path reaches this object: an object.projection, or an
- *  object whose every source is a read-only `@kind`. */
+ *  object whose every relational (`source.rdb`) source is a read-only `@kind`. */
 function isWriteHostReadOnly(obj: MetaData): boolean {
   if (obj.subType === OBJECT_SUBTYPE_PROJECTION) return true;
   // ADR-0039: resolving — a source may be inherited via extends.
-  const sources = obj.children().filter((c) => c.type === TYPE_SOURCE);
+  const sources = obj.children().filter((c) => isRdbSource(c));
   if (sources.length === 0) return false;
   return sources.every((s) => isReadOnlySource(s));
 }

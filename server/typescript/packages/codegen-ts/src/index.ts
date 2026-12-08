@@ -465,6 +465,9 @@ export {
   // keeps importing from here.
   defaultRequirementTestFilter,
   assertRequirementTestGrain,
+  assertRequirementTestFramework,
+  detectRequirementTestFramework,
+  REQUIREMENT_TEST_FRAMEWORKS,
   requirementDigest,
   witnessKeyOf,
   requirementTestUnits,
@@ -479,6 +482,7 @@ export type {
   WalkedRequirement,
   RequirementTestGrain,
   RequirementTestIdentity,
+  RequirementTestFramework,
 } from "./requirement-walk.js";
 export { renderRequirementTest } from "./templates/requirement-test.js";
 export type { RequirementTestArgs } from "./templates/requirement-test.js";

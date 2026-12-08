@@ -1,7 +1,9 @@
 // The requirements vocabulary is its own pack (`metaobjects-requirements`), composed by
 // default. The verify gate's ledger reads requirement nodes the pack registered, so with
-// the pack left out of an embedder's registry the gate has nothing to read and reports
-// nothing, and a model that declares a requirement fails to load instead.
+// the pack left out of an embedder's registry the gate has nothing to read: it reports only
+// the absent-ledger advisory (the model stores data and declares no requirement; an embedder
+// that left the pack out on purpose passes `requirementsMissing: "off"`), and a model that
+// declares a requirement fails to load instead.
 import { describe, test, expect } from "bun:test";
 import {
   MetaDataLoader,
@@ -10,7 +12,12 @@ import {
   coreProviders,
   REQUIREMENTS_PROVIDER_ID,
 } from "@metaobjectsdev/metadata";
-import { checkRequirements, scanRequirements, summariseRequirements } from "../src/lib/requirement-check.js";
+import {
+  checkRequirements,
+  scanRequirements,
+  summariseRequirements,
+  WARN_REQUIREMENT_LEDGER_EMPTY,
+} from "../src/lib/requirement-check.js";
 
 const ORDER = {
   "object.entity": {
@@ -40,13 +47,14 @@ function model(children: unknown[]): string {
 const withoutPack = () => composeRegistry(coreProviders.filter((p) => p.id !== REQUIREMENTS_PROVIDER_ID));
 
 describe("requirements pack left out", () => {
-  test("a model with no requirements loads and the gate reports nothing", async () => {
+  test("a model with no requirements loads and the gate reports only the absent-ledger advisory", async () => {
     const result = await new MetaDataLoader({ registry: withoutPack(), strict: true }).load([
       new InMemoryStringSource(model([ORDER]), { format: "json" }),
     ]);
     expect(result.errors).toEqual([]);
     const scan = scanRequirements(result.root);
-    expect(checkRequirements(result.root, scan)).toEqual([]);
+    expect(checkRequirements(result.root, scan).map((d) => d.code)).toEqual([WARN_REQUIREMENT_LEDGER_EMPTY]);
+    expect(checkRequirements(result.root, scanRequirements(result.root, { requirementsMissing: "off" }))).toEqual([]);
     expect(summariseRequirements(result.root, scan)).toBeUndefined();
   });
 

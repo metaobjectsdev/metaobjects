@@ -1,0 +1,224 @@
+# Repository: quillhaven-parcels. This package is the contract. It names no resource, no role and no app, so it
+# can be published on its own (the shared-model generator refuses a selection that is not closed).
+metadata:
+  package: quillhaven::parcels::api
+  children:
+
+    - object.value:
+        name: ShipmentView
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.string:
+              name: status
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              maxLength: 2
+
+    - object.value:
+        name: NewShipment
+        children:
+
+          - field.string:
+              name: recipientName
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              required: true
+              maxLength: 2
+
+    - object.value:
+        name: ShipmentPlaced
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.timestamp:
+              name: placedAt
+              required: true
+
+    - object.value:
+        name: ShipmentDelivered
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.timestamp:
+              name: deliveredAt
+              required: true
+
+    - object.value:
+        name: ManifestLine
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              required: true
+
+          - field.double:
+              name: weightKg
+
+          - field.date:
+              name: shipDate
+              required: true
+
+    - object.value:
+        name: ScanRecord
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+          - field.string:
+              name: facility
+              required: true
+
+          - field.timestamp:
+              name: scannedAt
+              required: true
+
+    - object.value:
+        name: OrderLine
+        children:
+
+          - field.string:
+              name: orderReference
+              required: true
+
+          - field.string:
+              name: recipientName
+              required: true
+
+          - field.string:
+              name: destinationCountry
+              required: true
+
+    # A key-addressed path needs a keyed target entity on main (ERR_BINDING_PATH_MISMATCH), and a
+    # contract package names no entity, so the tracking number travels as the query's input.
+    - object.value:
+        name: TrackingLookup
+        children:
+
+          - field.string:
+              name: trackingNumber
+              required: true
+
+    # Web: request and response over HTTP.
+    - api.operational:
+        name: ShipmentApi
+        children:
+
+          - operation.command:
+              name: createShipment
+              inputRef: NewShipment
+              outputRef: ShipmentView
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /shipments
+
+          - operation.query:
+              name: trackShipment
+              inputRef: TrackingLookup
+              outputRef: ShipmentView
+              public: true
+              children:
+
+                - binding.rest:
+                    method: GET
+                    path: /shipments/track
+
+    # Events: something happened; any number of subscribers, each at its own pace.
+    - api.eventing:
+        name: ShipmentEvents
+        children:
+
+          - operation.event:
+              name: shipmentPlaced
+              outputRef: ShipmentPlaced
+              key: trackingNumber
+              children:
+
+                - binding.messaging:
+                    protocol: kafka
+
+          - operation.event:
+              name: shipmentDelivered
+              outputRef: ShipmentDelivered
+              key: trackingNumber
+              children:
+
+                - binding.messaging:
+                    protocol: kafka
+
+    # Flat file out, over SFTP: the brokers collect a manifest every morning.
+    - api.batch:
+        name: ManifestFeed
+        children:
+
+          - operation.export:
+              name: dailyManifest
+              outputRef: ManifestLine
+              frequency: daily
+              availableBy: "03:00"
+              children:
+
+                - binding.file:
+                    transport: sftp
+                    path: manifests/
+                    fileName: "manifest-{date}.csv"
+                    format: csv
+                    compression: gzip
+                    completion: rename
+
+    # Flat file in, over SFTP: depots push their scanner logs.
+    - api.batch:
+        name: ScanIntake
+        children:
+
+          - operation.import:
+              name: scans
+              inputRef: ScanRecord
+              frequency: hourly
+              children:
+
+                - binding.file:
+                    transport: sftp
+                    path: scans/
+                    fileName: "scans-{timestamp}.jsonl"
+                    format: jsonLines
+                    completion: rename
+
+    # Flat file in, into an object store: a retailer drops its order batch.
+    - api.batch:
+        name: OrderBatchIntake
+        children:
+
+          - operation.import:
+              name: orders
+              inputRef: OrderLine
+              frequency: daily
+              children:
+
+                - binding.file:
+                    transport: objectStore
+                    path: orders/
+                    fileName: "orders-{date}.parquet"
+                    format: parquet
+                    completion: marker

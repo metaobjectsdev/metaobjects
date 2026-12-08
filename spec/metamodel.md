@@ -51,5 +51,12 @@ complete, loadable node — the name is optional. This is a generic registry rul
 per-type loader special-case, and is gated cross-port by the
 `identity-primary-default-name` / `error-too-many-primary` conformance fixtures.
 
+**A child rule's `max`.** A child rule may bound how many children it admits (`app.*`
+admits at most one `build.*`, of any kind). The bound is on the parent's effective
+children, so a child inherited through `extends` counts: inherited children are taken
+first, and each declared child past the bound is an `ERR_TOO_MANY_OCCURRENCES` error.
+Gated cross-port by the `error-app-two-builds` / `error-app-three-builds` /
+`error-app-build-beside-inherited` conformance fixtures.
+
 See `typescript/packages/metadata/src/constants.ts` for the canonical vocabulary
 (type names, subtype names, structural keys, separators).

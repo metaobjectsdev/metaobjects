@@ -305,6 +305,7 @@ describe("ConfigSchema — rules and verify blocks (ADR-0066)", () => {
   test("absent keys take the defaults, which behave as before the blocks existed", () => {
     expect(rulesSettingsFromConfig(ConfigSchema.parse({ schema_version: 1 }))).toEqual({
       permissionNames: "derive", lifecycleCreate: "initial", lifecycleCommands: "unclaimed", lifecycleUnreachable: "warn",
+      requirementsMissing: "warn",
     });
   });
 
@@ -312,10 +313,11 @@ describe("ConfigSchema — rules and verify blocks (ADR-0066)", () => {
     const cfg = ConfigSchema.parse({
       schema_version: 1,
       rules: { permissions: { names: "require" }, lifecycle: { create: "any", commands: "none" } },
-      verify: { handEdits: "fail", lifecycle: { unreachable: "error" } },
+      verify: { handEdits: "fail", lifecycle: { unreachable: "error" }, requirements: { missing: "off" } },
     });
     expect(rulesSettingsFromConfig(cfg)).toEqual({
       permissionNames: "require", lifecycleCreate: "any", lifecycleCommands: "none", lifecycleUnreachable: "error",
+      requirementsMissing: "off",
     });
   });
 
@@ -328,6 +330,9 @@ describe("ConfigSchema — rules and verify blocks (ADR-0066)", () => {
     [{ verify: { lifecycle: { unreachable: "fail" } } }],
     [{ verify: { lifecycles: {} } }],
     [{ verify: { handEdits: "warn" } }],
+    // The advisory never fails a build, so `error` is not a value it takes.
+    [{ verify: { requirements: { missing: "error" } } }],
+    [{ verify: { requirements: { absent: "off" } } }],
   ])("a mistake is refused, not defaulted: %j", (extra) => {
     expect(ConfigSchema.safeParse({ schema_version: 1, ...extra }).success).toBe(false);
   });

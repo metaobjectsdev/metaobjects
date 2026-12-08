@@ -7,7 +7,7 @@
   <parent>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects</artifactId>
-    <version>8.3.0</version>
+    <version>8.3.1</version>
   </parent>
 
   <artifactId>metaobjects-codegen-kotlin-exposed1x-check</artifactId>
@@ -94,6 +94,14 @@
       <artifactId>metaobjects-codegen-kotlin</artifactId>
       <version>${project.version}</version>
       <scope>test</scope>
+      <!-- codegen-kotlin's parse check brings kotlin-compiler-embeddable 1.9.24; this module's
+           dynamic compile (kctfork) needs its own 2.2.21, and the nearer 1.9.24 would win. -->
+      <exclusions>
+        <exclusion>
+          <groupId>org.jetbrains.kotlin</groupId>
+          <artifactId>kotlin-compiler-embeddable</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>com.metaobjects</groupId>

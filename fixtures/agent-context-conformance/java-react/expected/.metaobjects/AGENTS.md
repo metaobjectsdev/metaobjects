@@ -10,6 +10,20 @@ truth. Code, schema and migrations are generated from it and are regenerated out
 
 ## Start here: the whole loop, in order
 
+### 0. Requirements first, when the project keeps a ledger
+
+Requirements are opt-in, and a ledger is what makes "is it built?" checkable. When the project
+keeps one (`requirement.*` nodes; `meta init` writes `metaobjects/meta.requirements.json` empty):
+
+- Before building a feature, declare one `requirement.functional` node for it, `@status: planned`,
+  nested under the ledger's level-1 node (add one first), at `@level: 2` or `3`. It carries no link.
+- Put each claim on an `@level: 4` (an object) or `@level: 5` (a member) child; only these
+  carry `@implementedBy`. A behaviour claim is L5 and points at the transition or operation
+  that does it, not only at the entity it touches: a table exists whether or not the rule is built.
+- Wire the `requirement-tests` generator: every functional L4/L5 claim gets a test stub,
+  skipped while it is `planned` and failing once it is `live` until you write it.
+- Update `@status` in the same commit that builds the claim (`live` once built, never before).
+
 ### Java: generate with `mvn metaobjects:generate`
 
 1. **Config.** The `metaobjects-maven-plugin`'s `<generators>` in `pom.xml` is the generator
@@ -80,11 +94,15 @@ When the project serves the generated routes (any port):
 ## Rules
 
 - What the metadata describes is generated, never hand-written (tables, types, validators,
-  foreign keys, schema, migrations). Hand-write only what it cannot describe, on top.
+  foreign keys, schema, migrations). Hand-write only what it cannot describe, on top (or a one-off not worth modeling).
 - Never hand-edit generated output: change the metadata and regenerate. Output wrong for you, or
   broken? Fix the generator: eject it and it is yours, no permission needed, nothing to wait on.
 - Never spell a table or column name as a string; use the generated table or names constants.
 - Wire a generator only for output you will import.
+- Business rules are declared, and only their bodies are hand-written: a status enum with
+  allowed moves is a `transition.action` lifecycle on that field, a named action is an
+  `operation.command` (a named read an `operation.query`), each with its permission point
+  (`metaobjects-authoring`). No port in this stack generates a service layer: the service that enforces them is yours, and `verify` still checks the declarations.
 - An LLM prompt in a project that declares `template.prompt` is a declared template
   (`metaobjects-prompts`); a grouped total or report view is an `object.report`
   (`metaobjects-authoring`). Open the skill before writing either by hand.

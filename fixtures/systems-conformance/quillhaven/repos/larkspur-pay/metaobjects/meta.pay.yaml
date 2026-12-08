@@ -1,0 +1,77 @@
+# Repository: larkspur-pay, owned and published by Larkspur. Quillhaven imports it as the dependency "larkspur-pay".
+# Larkspur deploys this system itself; nobody else's model ever contains a deployment for it.
+metadata:
+  package: larkspur::pay
+  children:
+
+    - organization.company:
+        name: Larkspur
+
+    - system.software:
+        name: Pay
+        owner: Larkspur
+        children:
+
+          - app.service:
+              name: gateway
+              public: true
+              provides:
+                - PaymentsApi
+
+    - object.value:
+        name: ChargeRequest
+        children:
+
+          - field.string:
+              name: reference
+              required: true
+
+          - field.currency:
+              name: amount
+              required: true
+
+    - object.value:
+        name: ChargeResult
+        children:
+
+          - field.string:
+              name: chargeId
+              required: true
+
+          - field.string:
+              name: status
+              required: true
+
+    # A key-addressed path needs a keyed target entity on main (ERR_BINDING_PATH_MISMATCH). Pay
+    # publishes no entity, so the charge id travels in the request body instead of the path.
+    - object.value:
+        name: ChargeLookup
+        children:
+
+          - field.string:
+              name: chargeId
+              required: true
+
+    - api.operational:
+        name: PaymentsApi
+        children:
+
+          - operation.command:
+              name: createCharge
+              inputRef: ChargeRequest
+              outputRef: ChargeResult
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /v2/charges
+
+          - operation.query:
+              name: getCharge
+              inputRef: ChargeLookup
+              outputRef: ChargeResult
+              children:
+
+                - binding.rest:
+                    method: POST
+                    path: /v2/charges/lookup

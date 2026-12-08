@@ -287,6 +287,14 @@ class ErrorCode(str, Enum):
     # retired ADR-0041 ERR_AMBIGUOUS_REF (bare = package-local ⇒ ambiguity is
     # unreachable, so every unresolved ref fails closed with its per-attr code).
     ERR_UNRESOLVED_OBJECT_REF = "ERR_UNRESOLVED_OBJECT_REF"
+    # spec/metamodel-definitions.md — the reference facet's default codes: the value
+    # resolves to nothing, or to a node of the wrong type or subtype.
+    ERR_REF_UNRESOLVED = "ERR_REF_UNRESOLVED"
+    ERR_REF_WRONG_KIND = "ERR_REF_WRONG_KIND"
+    # ADR-0070 — the systems vocabulary's wrong-system codes: a grant on another
+    # system's resource, an app running as another system's role.
+    ERR_GRANT_CROSSES_SYSTEM = "ERR_GRANT_CROSSES_SYSTEM"
+    ERR_RUNSAS_OTHER_SYSTEM = "ERR_RUNSAS_OTHER_SYSTEM"
     # FR-033 — strict structural-placement vocabulary. ERR_CHILD_NOT_ALLOWED: a
     # structural child (field/identity/source/validator/… — not an attr) is placed
     # under a parent whose registered childRules do not admit it (the structural
@@ -340,15 +348,27 @@ class MetaError:
         source: str | None = None,
         path: str | None = None,
         envelope: Optional[ErrorSource] = None,
+        provider_code: str | None = None,
     ) -> None:
         self.message = message
         self.code = code
         self.source = source
         self.path = path
         self.envelope = envelope
+        # A loader code a provider named that is not an ``ErrorCode`` member (a reference
+        # facet's ``errorCode`` or ``wrongSystemCode``, such as ``ERR_GRANT_CROSSES_SYSTEM``).
+        # ``code`` is then ``ERR_UNKNOWN``. ``None`` for a built-in code.
+        self.provider_code = provider_code
+
+    @property
+    def code_name(self) -> str:
+        """The code as the provider spelled it: ``provider_code`` when set, else ``code``'s name."""
+        if self.provider_code is not None:
+            return self.provider_code
+        return str(getattr(self.code, "value", self.code))
 
     def __repr__(self) -> str:
-        return f"MetaError({self.code.name}: {self.message!r})"
+        return f"MetaError({self.code_name}: {self.message!r})"
 
 
 class ParseError(Exception):

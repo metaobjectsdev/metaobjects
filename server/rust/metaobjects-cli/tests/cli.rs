@@ -278,7 +278,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
         "{out}"
     );
     assert_eq!(out.matches("[configured]").count(), 10, "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 5, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 6, "{out}");
     assert!(
         out.contains("(layer: docs) [not configured] [package-only]"),
         "docs-site is listed as package-only: {out}"
@@ -295,7 +295,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
     );
     let out = ok(&p.run(&["meta", "gen", "--list"]));
     assert!(out.contains("runs: entity\n"), "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 14, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 15, "{out}");
 }
 
 #[test]
@@ -598,7 +598,7 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
     assert_eq!(r.status.code(), Some(2));
     assert!(
         text(&r.stderr).contains(
-            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, metamodel-docs, requirements, agent-docs"
+            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, shared-model, metamodel-docs, requirements, agent-docs"
         ),
         "{}",
         text(&r.stderr)
@@ -923,6 +923,39 @@ fn verify_runs_the_rules_gate_and_a_setting_decides_whether_a_finding_fails_it()
         !err.contains("rules:") && !err.contains("WARN_LIFECYCLE"),
         "{err}"
     );
+}
+
+#[test]
+fn verify_advises_an_absent_requirement_ledger_and_a_setting_turns_it_off() {
+    // The default model has a writable entity and no requirement: advised, exit 0.
+    let p = Project::new("ledger-empty");
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "a warning never fails: {err}");
+    assert!(
+        err.contains("WARN_REQUIREMENT_LEDGER_EMPTY: 1 writable entity and no requirement of the project's own"),
+        "{err}"
+    );
+
+    // `verify.requirements.missing: off` silences it.
+    std::fs::write(
+        p.0.join(".metaobjects/config.json"),
+        r#"{ "schema_version": 1, "verify": { "requirements": { "missing": "off" } } }"#,
+    )
+    .unwrap();
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(!err.contains("WARN_REQUIREMENT_LEDGER_EMPTY"), "{err}");
+
+    // `error` is not a value: the config is refused.
+    std::fs::write(
+        p.0.join(".metaobjects/config.json"),
+        r#"{ "schema_version": 1, "verify": { "requirements": { "missing": "error" } } }"#,
+    )
+    .unwrap();
+    assert_ne!(p.run(&["meta", "verify"]).status.code(), Some(0));
 }
 
 /// A prompt over a payload value object, replying with a typed answer in xml.

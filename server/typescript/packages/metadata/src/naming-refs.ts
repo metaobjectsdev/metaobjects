@@ -329,6 +329,12 @@ export function topLevelNodeOf(node: MetaData): MetaData {
  * so an inherited reference means what it meant where it was written.
  */
 export function referrerPackageFor(node: MetaData, attrName: string): string {
+  return effectivePackageOf(topLevelNodeOf(declaringNodeFor(node, attrName)));
+}
+
+/** The node that physically declares `attrName` for `node`: `node` itself, or the
+ *  ancestor along its `extends` chain that wrote it (`node` when none does). */
+export function declaringNodeFor(node: MetaData, attrName: string): MetaData {
   let declarer: MetaData | undefined = node;
   const seen = new Set<MetaData>();
   // ADR-0039: own — locating the layer that physically declares the attr.
@@ -336,7 +342,7 @@ export function referrerPackageFor(node: MetaData, attrName: string): string {
     seen.add(declarer);
     declarer = declarer.superResolved;
   }
-  return effectivePackageOf(topLevelNodeOf(declarer ?? node));
+  return declarer ?? node;
 }
 
 /**
@@ -382,10 +388,12 @@ function sameNamedObjects(
  * ADR-0059 R7 — the object a reference attribute on `node` names: the owner the loader
  * bound once (`MetaAttr.resolvedTarget`), read RESOLVING so an inherited attribute
  * works (ADR-0039). For a dotted ref (`Week.id`, `Program.weeks`) it is the owner
- * object, not the tail. A tree built without the loader has no recorded target, so the
- * value is resolved here from the package of the node that declared it. Undefined when
- * the attribute is absent, is a list, or names nothing. Consumers use this instead of
- * comparing a reference value to a short name.
+ * object, not the tail. For an attribute with the reference facet, the loader records
+ * the node the whole path names, of the facet's target type (the `Target` of a
+ * `fieldPath` value). A tree built without the loader has no recorded target, so the
+ * value is resolved here, as an object reference, from the package of the node that
+ * declared it. Undefined when the attribute is absent, is a list, or names nothing.
+ * Consumers use this instead of comparing a reference value to a short name.
  */
 export function refTarget(node: MetaData, attrName: string): MetaData | undefined {
   const seen = new Set<MetaData>();

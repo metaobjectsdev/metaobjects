@@ -49,15 +49,9 @@ fn generate(project: &Scratch) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Every probe workspace builds into the one shared target directory, and each names its
-/// binary `probe`: two built at once would run each other's.
-static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Generate `project`, build it with `probe` and return what the probe printed.
+/// Generate `project`, build it with `probe` and return what the probe printed. Every probe
+/// names its binary `probe`; the workspace's lock keeps two from running each other's.
 fn render(tag: &str, project: &Scratch, dependencies: &str, main: &str) -> String {
-    let _serial = BUILD
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     generate(project).unwrap_or_else(|e| panic!("{tag}: gen failed: {e}"));
     let ws = generated_workspace(tag, project, Some((dependencies, main)));
     assert_formatted(&ws);

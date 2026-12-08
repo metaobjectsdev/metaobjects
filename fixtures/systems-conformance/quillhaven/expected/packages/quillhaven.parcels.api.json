@@ -1,0 +1,345 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "api.batch": {
+          "name": "ManifestFeed",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.export": {
+                "name": "dailyManifest",
+                "@availableBy": "03:00",
+                "@frequency": "daily",
+                "@outputRef": "quillhaven::parcels::api::ManifestLine",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "rename",
+                      "@compression": "gzip",
+                      "@fileName": "manifest-{date}.csv",
+                      "@format": "csv",
+                      "@path": "manifests/",
+                      "@transport": "sftp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ManifestLine",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            },
+            {
+              "field.double": {
+                "name": "weightKg"
+              }
+            },
+            {
+              "field.date": {
+                "name": "shipDate",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "NewShipment",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "recipientName",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2,
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "OrderBatchIntake",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.import": {
+                "name": "orders",
+                "@frequency": "daily",
+                "@inputRef": "quillhaven::parcels::api::OrderLine",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "marker",
+                      "@fileName": "orders-{date}.parquet",
+                      "@format": "parquet",
+                      "@path": "orders/",
+                      "@transport": "objectStore"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "OrderLine",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "orderReference",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "recipientName",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.batch": {
+          "name": "ScanIntake",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.import": {
+                "name": "scans",
+                "@frequency": "hourly",
+                "@inputRef": "quillhaven::parcels::api::ScanRecord",
+                "children": [
+                  {
+                    "binding.file": {
+                      "@completion": "rename",
+                      "@fileName": "scans-{timestamp}.jsonl",
+                      "@format": "jsonLines",
+                      "@path": "scans/",
+                      "@transport": "sftp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ScanRecord",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "facility",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "scannedAt",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShipmentApi",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.command": {
+                "name": "createShipment",
+                "@inputRef": "quillhaven::parcels::api::NewShipment",
+                "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/shipments"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "trackShipment",
+                "@inputRef": "quillhaven::parcels::api::TrackingLookup",
+                "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "@public": true,
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "GET",
+                      "@path": "/shipments/track"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentDelivered",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "deliveredAt",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.eventing": {
+          "name": "ShipmentEvents",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "operation.event": {
+                "name": "shipmentPlaced",
+                "@key": "trackingNumber",
+                "@outputRef": "quillhaven::parcels::api::ShipmentPlaced",
+                "children": [
+                  {
+                    "binding.messaging": {
+                      "@protocol": "kafka"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.event": {
+                "name": "shipmentDelivered",
+                "@key": "trackingNumber",
+                "@outputRef": "quillhaven::parcels::api::ShipmentDelivered",
+                "children": [
+                  {
+                    "binding.messaging": {
+                      "@protocol": "kafka"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentPlaced",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "placedAt",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ShipmentView",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "status",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "destinationCountry",
+                "@maxLength": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "TrackingLookup",
+          "package": "quillhaven::parcels::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber",
+                "@required": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

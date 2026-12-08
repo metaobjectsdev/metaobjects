@@ -44,10 +44,12 @@ public static class Lifecycles
     public static IReadOnlyList<MetaData> TransitionsOf(MetaData field) =>
         field.Children().Where(c => c.Type == TYPE_TRANSITION && c.SubType == TRANSITION_SUBTYPE_ACTION).ToList();
 
-    /// <summary>Whether an entity's lifecycles are live: it declares or inherits a source. A lifecycle on an
-    /// entity with no source loads and is inert (it derives no command); the writable-source check applies
-    /// once a source is added (ADR-0066 section 2). Read through the resolving accessor.</summary>
-    public static bool LifecycleIsLive(MetaData entity) => entity.Children().Any(c => c.Type == TYPE_SOURCE);
+    /// <summary>Whether an entity's lifecycles are live: it declares or inherits a relational (<c>source.rdb</c>)
+    /// source. A lifecycle on an entity with no relational source loads and is inert (it derives no command);
+    /// the writable-source check applies once a relational source is added (ADR-0066 section 2). A document
+    /// or search source alone does not make one live. Read through the resolving accessor.</summary>
+    public static bool LifecycleIsLive(MetaData entity) =>
+        entity.Children().Any(c => c.Type == TYPE_SOURCE && c.SubType == SOURCE_SUBTYPE_RDB);
 
     /// <summary>An entity and every entity it extends, nearest first.</summary>
     public static IReadOnlyList<MetaData> EntityLineage(MetaData entity)

@@ -141,13 +141,17 @@
         }
       },
       {
-        "environment.standing": {
-          "name": "production"
+        "environment.stage": {
+          "name": "production",
+          "@owner": "acme::quiz::Acme",
+          "@purpose": "production"
         }
       },
       {
-        "environment.standing": {
-          "name": "staging"
+        "environment.stage": {
+          "name": "staging",
+          "@owner": "acme::quiz::Acme",
+          "@purpose": "staging"
         }
       },
       {
@@ -205,7 +209,7 @@
             "quiz.example.com",
             "www.quiz.example.com"
           ],
-          "@environment": "production"
+          "@environment": "acme::quiz::production"
         }
       },
       {
@@ -217,7 +221,7 @@
           "@domains": [
             "staging.quiz.example.com"
           ],
-          "@environment": "staging",
+          "@environment": "acme::quiz::staging",
           "children": [
             {
               "cloudflare.d1": {
@@ -241,6 +245,11 @@
               }
             }
           ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Acme"
         }
       }
     ]

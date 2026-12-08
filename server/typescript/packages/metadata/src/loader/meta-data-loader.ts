@@ -797,7 +797,7 @@ export class MetaDataLoader {
 
       // ADR-0059 R5 — after the last validation pass, before freeze: resolve every
       // reference once, record its target and rewrite it to its canonical spelling.
-      resolveReferences(root);
+      resolveReferences(root, this._registry);
     }
 
     // If nothing parsed successfully, synthesize an empty root so callers
@@ -808,6 +808,9 @@ export class MetaDataLoader {
     } else {
       this._state = "loaded";
     }
+
+    // The providers' whole-model rules ride on the root, for `meta verify` to run.
+    root.modelRules = this._registry.modelRules();
 
     // Freeze applies to BOTH paths — synthetic-root callers shouldn't get a
     // mutable model just because their inputs failed.

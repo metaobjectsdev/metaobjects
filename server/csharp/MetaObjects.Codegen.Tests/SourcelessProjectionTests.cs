@@ -86,4 +86,35 @@ public class SourcelessProjectionTests
         Assert.Contains("DbSet<Author>", src);       // the sourced entity is mapped
         Assert.DoesNotContain("AuthorPayload", src); // the sourceless projection is not
     }
+
+    private const string SearchModel = """
+    { "metadata.root": { "package": "acme", "children": [
+      { "system.software": { "name": "Blog", "children": [
+        { "resource.search": { "name": "search" } }
+      ]}},
+      { "object.entity": { "name": "Author", "children": [
+        { "source.rdb": { "@kind": "table", "@table": "authors" } },
+        { "field.long":   { "name": "id" } },
+        { "field.string": { "name": "name" } },
+        { "identity.primary": { "name": "pk", "@fields": "id" } }
+      ]}},
+      { "object.projection": { "name": "AuthorView", "children": [
+        { "source.rdb": { "@kind": "view", "@view": "v_author" } },
+        { "field.string": { "name": "name", "extends": "acme::Author.name" } }
+      ]}},
+      { "object.projection": { "name": "AuthorHit", "children": [
+        { "source.search": { "@resource": "Blog.search", "@index": "authors" } },
+        { "field.string": { "name": "name", "extends": "acme::Author.name" } }
+      ]}}
+    ]}}
+    """;
+
+    [Fact]
+    public void A_search_only_projection_is_a_value_shape_and_a_view_projection_is_not()
+    {
+        var r = new MetaDataLoader().Load([new InMemoryStringSource(SearchModel, id: "search.json")]);
+        Assert.Empty(r.Errors);
+        Assert.True(ValueObjectNames.IsValueShape(r.Root.FindObject("AuthorHit")!));
+        Assert.False(ValueObjectNames.IsValueShape(r.Root.FindObject("AuthorView")!));
+    }
 }

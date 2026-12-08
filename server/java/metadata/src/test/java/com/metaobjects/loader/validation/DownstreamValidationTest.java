@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -31,20 +30,23 @@ public class DownstreamValidationTest extends SharedRegistryTestBase {
     }
 
     @Test
-    public void coreCrossReferencesLiveOnTheirTypeDefinitions() {
-        // The descriptors are carried by the type's registration, not hardcoded in a pass.
-        TypeDefinition rel = getSharedRegistry().getTypeDefinition("relationship", "composition");
+    public void coreCrossReferencesLiveOnTheirDefinitionAttributes() {
+        // The core references are reference facets in spec/metamodel/*.json, carried by the
+        // attribute's requirement on the type's registration — not hardcoded in a pass.
+        com.metaobjects.registry.MetaDataRegistry loaderRegistry =
+            com.metaobjects.registry.RegistryManifest.defaultLoaderRegistry();
+        TypeDefinition rel = loaderRegistry.getTypeDefinition("relationship", "composition");
         assertNotNull("relationship.composition is registered", rel);
-        assertFalse("relationship.composition declares its @objectRef cross-reference",
-            rel.getReferences().isEmpty());
-        assertEquals("objectRef", rel.getReferences().get(0).attr());
+        assertNotNull("relationship.composition declares its @objectRef cross-reference",
+            rel.getChildRequirement("objectRef").getRef());
+        assertEquals("ERR_INVALID_RELATIONSHIP", rel.getChildRequirement("objectRef").getRef().errorCode());
 
-        TypeDefinition idRef = getSharedRegistry().getTypeDefinition("identity", "reference");
+        TypeDefinition idRef = loaderRegistry.getTypeDefinition("identity", "reference");
         assertNotNull("identity.reference is registered", idRef);
-        assertFalse("identity.reference declares its @references cross-reference",
-            idRef.getReferences().isEmpty());
+        assertNotNull("identity.reference declares its @references cross-reference",
+            idRef.getChildRequirement("references").getRef());
         assertTrue("identity.reference resolves the entity segment of a dotted path",
-            idRef.getReferences().get(0).dottedFieldPath());
+            idRef.getChildRequirement("references").getRef().fieldPath());
     }
 
     @Test

@@ -238,6 +238,20 @@ pub const REFERENCES: &[Reference] = &[
         source: include_str!("output_prompt.rs"),
     },
     Reference {
+        name: "shared-model",
+        tier: "native",
+        opt_in: true,
+        package_only: false,
+        layer: "capability",
+        module: "shared_model",
+        type_name: "SharedModelGenerator",
+        needs: &[],
+        summary: "the FR-023 shared-model artifact and its manifest (metaobjects.pkg.json), \
+                  the pair a consumer's `meta deps sync` copies; options name, include, \
+                  exclude, requirements, files, version",
+        source: include_str!("shared_model.rs"),
+    },
+    Reference {
         name: "metamodel-docs",
         tier: "neutral",
         opt_in: true,

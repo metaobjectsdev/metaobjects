@@ -22,12 +22,15 @@ import {
 import type { Generator, EmittedFile, GenContext } from "../generator.js";
 import {
   walkRequirements,
+  assertRequirementTestFramework,
   assertRequirementTestGrain,
   defaultRequirementTestFilter,
+  detectRequirementTestFramework,
   requirementTestUnits,
   requirementTestIdentity,
   NO_CONCERN,
   type RequirementTestArgs,
+  type RequirementTestFramework,
   type RequirementTestGrain,
   type RequirementTestRenderer,
   type RequirementView,
@@ -56,8 +59,15 @@ export interface RequirementTestsOpts {
    *  concern, or under `grain: "member"` the reference exactly as authored — which
    *  may hold `::`, so mangle it before it reaches a filename. */
   path?: (view: RequirementView, concern: string) => string;
-  /** Named output target (registry key). */
+  /** Named output target (registry key). The stubs land in its output directory, under
+   *  `requirements/`: the test runner's include pattern must cover that folder. */
   target?: string;
+  /**
+   * The test runner the default renderer writes for: `"bun"`, `"vitest"` or `"jest"`.
+   * Absent, it is read from the project's `package.json`: vitest when the project depends
+   * on it, else jest, else bun.
+   */
+  framework?: RequirementTestFramework;
   /** Name requirements no filter covered. Default true; never fails the build. */
   warnUncovered?: boolean;
   /**
@@ -134,6 +144,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
   // Refused here, when the generator is built, rather than on the first requirement:
   // an unknown grain is a mistake in the config whatever the model holds.
   assertRequirementTestGrain(grain);
+  if (opts.framework !== undefined) assertRequirementTestFramework(opts.framework);
   const toPath = opts.path ?? (grain === "member" ? defaultMemberPath : defaultPath);
   // A custom `path` with no custom `owns` leaves the default namespace pointing
   // somewhere the generator no longer writes, so the policy claims nothing. The
@@ -147,6 +158,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
     generate: (ctx: GenContext): EmittedFile[] => {
       const files: EmittedFile[] = [];
       const uncovered: string[] = [];
+      const framework = opts.framework ?? detectRequirementTestFramework(ctx.inputRoot ?? ctx.projectRoot);
 
       if (namespaceUnknown && opts.reconcileOrphans === false) {
         ctx.warn(
@@ -179,6 +191,7 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
             witnessKey: identity.witnessKey,
             skip: identity.skip,
             digest: identity.digest,
+            framework,
           };
           // The renderer is chosen by what the stub's target IS, in both grains. Under
           // the concern grain that is the unit itself; under the member grain the unit

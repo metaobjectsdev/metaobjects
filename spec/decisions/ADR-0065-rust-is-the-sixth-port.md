@@ -151,7 +151,8 @@ so they are not re-derived.
    bare `verify` runs it. *(Gates superseded by Amendment 6: the port now ships `verify --templates`
    too, and a bare `verify` runs the codegen, template and rules gates.)* `--db`, `--templates` and
    `--deps` exit 2 and say where that check lives. *(The `--templates` refusal is superseded by
-   Amendment 6; `--db` and `--deps` still exit 2.)*
+   Amendment 6; `--db` and `--deps` still exit 2. The `--deps` half is superseded by
+   Amendment 9.)*
    This corrects Decision 6, which listed `fmt`: the command today is `init`, `gen`, `verify
    --codegen` and `eject`. `fmt` and the template gate come with the phases that need them.
    *(The template gate has arrived — Amendment 6; there is still no `fmt`.)*
@@ -275,8 +276,8 @@ generator list fixed are replaced. Three things change.
 1. **The crates are publishable.** `publish = false` is removed from `metaobjects`,
    `metaobjects-codegen` and `metaobjects-cli`, and each carries a description, a README, the
    licence text, keywords, categories, a homepage and authors. Decision 4 and Owner ruling 3 are
-   rewritten to say so. The `rust` lane runs `cargo publish --dry-run --workspace` (the
-   `gate_rust_publish_dry_run` step of `scripts/ci-local.sh`): it packages all three crates and
+   rewritten to say so. The `rust` lane runs `scripts/rust-publish-dry-run.sh` (the
+   `gate_rust_publish_dry_run` step of `scripts/ci-local.sh`), which runs `cargo publish --dry-run --workspace` with stale state cleared: it packages all three crates and
    builds each from its package, so a change that would make publishing refuse them fails in
    review. **Nothing is published.** Publishing, reserving a crate name and the renumbering of
    the workspace onto the shared 1.3.0 line each wait for the owner's go; the one crates.io name
@@ -339,7 +340,8 @@ without a template *generator*: `cargo meta
 verify --templates` checks every `template.*` body (Mustache, under `prompts/` or `--prompts <dir>`)
 against its payload value object and checks each prompt's `@responseRef` reply, through the new
 `verify` module of `metaobjects-render`. A bare `verify` runs the codegen, template and rules gates;
-`--codegen` or `--templates` alone runs that one gate. `--db` and `--deps` still exit 2, and there is
+`--codegen` or `--templates` alone runs that one gate. `--db` and `--deps` still exit 2 (the
+`--deps` half is superseded by Amendment 9), and there is
 still no `fmt`, no `migrate`, no `verify --db` (ADR-0015) and no template generator. A Jinja body is
 refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`), as ruling 6 already stated. The port runs
 `fixtures/verify-conformance/` (all 45 cases), `fixtures/response-verify-conformance/` (all 7) and
@@ -387,3 +389,33 @@ to infer it.
    with a lifecycle and a policy. The `rust` lane checks its committed generated crates with a
    forced `verify` and runs its HTTP test. It stands in for an adopter estate until one runs the
    Rust port; it is not one, and G3d (ADR-0035 Amendment 3) is not met by it.
+
+## Amendment 8: the render engine is the crate's own (2026-12-02)
+
+Decision 2 says `metaobjects-render` renders "over the `mustache-ng` crate". It no longer does. The
+crate renders with its own Mustache engine, `server/rust/metaobjects-render/src/mustache.rs`, and
+depends on no Mustache crate. The `mustache-ng` dependency is gone; `mustache.rs` is the only
+engine in the crate.
+
+Why the crate owns the engine: cross-port render parity with the TypeScript reference, which is the
+render output of record. `mustache-ng`'s lookup, its text-only number data model and its truthiness
+could not match TypeScript on three points, and the render conformance ledger carried each one as a
+difference:
+
+- dotted-name lookup: a dotted name is tried whole against each context before it is split, as the
+  TypeScript renderer does (`{{#items.0}}`, `{{a.b}}` where `a.b` is a key);
+- zero falsiness: a numeric `0` is falsy in a section, as in TypeScript, where `mustache-ng` received
+  numbers as text and treated `0` as truthy;
+- a list's `length`, readable from a dotted path.
+
+Decision 2's layout is otherwise unchanged. The `render-shadowed-dotted-prefix`, `render-list-length`
+and `render-zero-falsiness` fixtures run in Rust without a ledger entry (`docs/CONFORMANCE.md`).
+
+## Amendment 9: the dependency check shipped (2026-12-03)
+
+The 1.4.0 wave-0 Rust dependency check (Wave 0 row R1b) supersedes the `--deps` refusal of Ruling 4
+and Amendment 6. `cargo meta verify --deps` now runs the FR-023 dependency check, over the `path`
+transport only, as the Python, C#, Java and Kotlin checks do. It exits 1 when a dependency is
+drifted or unresolved (`ERR_DEPENDENCY_UPSTREAM_DRIFT`), and 2 only when the config or the lock
+cannot be read or the directory it is pointed at is not a project (a check that found nothing to
+read must not pass). The check is opt-in and never part of a bare `verify`. `--db` still exits 2.

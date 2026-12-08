@@ -1,5 +1,5 @@
 {
-  "metamodelVersion": "1.3",
+  "metamodelVersion": "1.4",
   "types": [
     {
       "type": "api",
@@ -10,18 +10,248 @@
     },
     {
       "type": "api",
-      "subType": "operational",
-      "description": "A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (`v1`, `v2`) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package's operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "rules": "Children are `operation.command` and `operation.query`. Lives at the document root. Declares no fields, sources or identities: shapes are referenced, never defined, by the surface. Operation names are compared without case, are unique across every API of one package, except one operation declared identically in two APIs, such as a versioned API beside its successor (one operation declared twice in one API merges), and may not be create, get, list, update or delete in any case (ERR_TRANSITION_NAME_COLLISION). Two declared bindings of one API may not share a method and path (ERR_BINDING_PATH_MISMATCH).",
-      "whenToUse": "The application does something beyond derived CRUD: a named command (approve, cancel, import) or a named query (my open requests). Declare it here so its input, output, permission and business errors are part of the model. A plain lifecycle needs no api.operational at all: a transition nobody claims is held to derive its own command once a shell is generated, and no shell is generated yet.",
+      "subType": "batch",
+      "description": "A named, packaged surface of datasets delivered as files on a schedule (ADR-0030). The app that `provides` it hosts the files: it publishes an export for consumers to collect, and accepts an import consumers deliver. It travels on the `resource.objectStore` that `carries` it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "Children are `operation.export` and `operation.import`. Lives at the document root. Declares no fields, sources or identities: row shapes are referenced, never defined, by the surface. None of api.operational's operation rules apply: an export or import is not a command or a query, has no target entity, and derives no permission name.",
+      "whenToUse": "A dataset changes hands as a file at an agreed time: a nightly manifest a partner collects, a batch of orders a retailer drops off.",
       "attrs": [],
       "children": [
         {
           "childType": "operation",
-          "childSubType": "*",
+          "childSubType": "export",
           "childName": "*",
           "min": 0,
           "max": null
+        },
+        {
+          "childType": "operation",
+          "childSubType": "import",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "api",
+      "subType": "eventing",
+      "description": "A named, packaged surface of events: the provider says something happened, and any number of consumers each read it at their own pace (ADR-0030; the names ADR-0007 Amendment 1 reserved). The app that `provides` it publishes; a role holding `grant.api` on it consumes. It travels on the `resource.stream` or `resource.queue` that `carries` it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "Children are `operation.event`. Lives at the document root. Declares no fields, sources or identities: payloads are referenced, never defined, by the surface. None of api.operational's operation rules apply: an event is not a command or a query, has no target entity, and derives no permission name.",
+      "whenToUse": "Other apps, or another organization, must learn that something happened (a shipment was placed, a payment settled) without asking for it.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "operation",
+          "childSubType": "event",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "api",
+      "subType": "operational",
+      "description": "A named, packaged request/response surface whose children are operations (ADR-0030). It is a wire contract: two of them (`v1`, `v2`) may declare the same operation side by side. The code behind it is one service per metadata package, whose surface is the package's operations (ADR-0067). Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "Children are `operation.command` and `operation.query`. Lives at the document root. Declares no fields, sources or identities: shapes are referenced, never defined, by the surface. Operation names are compared without case, are unique across every API of one package, except one operation declared identically in two APIs, such as a versioned API beside its successor (one operation declared twice in one API merges), and may not be create, get, list, update or delete in any case (ERR_TRANSITION_NAME_COLLISION). Two declared bindings of one API may not share a method and path (ERR_BINDING_PATH_MISMATCH).",
+      "whenToUse": "The application does something beyond derived CRUD: a named command (approve, cancel, import) or a named query (my open requests). Declare it here so its input, output, permission and business errors are part of the model. A plain lifecycle needs no api.operational at all: where a service generator runs (TypeScript and Rust), a transition nobody claims derives its own command.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "operation",
+          "childSubType": "command",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "operation",
+          "childSubType": "query",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "base",
+      "description": "Abstract app base: the attributes every app.* shares. Not authored directly: an `app.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM"
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system)."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "client",
+      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.",
+      "whenToUse": "A front end built and shipped as files, whatever serves them.",
+      "attrs": [
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM"
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system)."
+        },
+        {
+          "name": "shell",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The UI frame (a nav.shell of a UI pack) this client presents, by name. Recorded by name only: no UI pack is required, so the name is not resolved here."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "job",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.",
+      "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
+      "attrs": [
+        {
+          "name": "extracts",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "entity",
+              "projection"
+            ]
+          },
+          "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object."
+        },
+        {
+          "name": "provides",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api"
+          },
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM"
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system)."
+        },
+        {
+          "name": "schedule",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "type": "app",
+      "subType": "service",
+      "description": "A long-running process that answers requests: a web server, an API, a socket server.",
+      "whenToUse": "Anything that listens on a port and stays up.",
+      "attrs": [
+        {
+          "name": "provides",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api"
+          },
+          "description": "The APIs this app provides, by name (`ShipmentEvents`, `pkg::ManifestFeed`): any `api` node. The provider hosts: a service answers an operational API, publishes an eventing API's events, and a job or service hosts a batch API's files. A client serves nothing, so it provides nothing. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "public",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "The service is meant to be reached from outside every system: from browsers or from parties holding no role in the model. Absent means it is reached only by the apps and roles the model names."
+        },
+        {
+          "name": "runsAs",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "service"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_RUNSAS_OTHER_SYSTEM"
+          },
+          "description": "The service role this app acts as: a `role.service`, by name. A bare name is a role of the app's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a service role, is ERR_REF_WRONG_KIND; a service role of another system is ERR_RUNSAS_OTHER_SYSTEM (an app acts only as a role of its own system)."
+        }
+      ],
+      "children": [
+        {
+          "childType": "build",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": 1
         }
       ]
     },
@@ -111,6 +341,108 @@
     },
     {
       "type": "binding",
+      "subType": "file",
+      "description": "How a file of an export or import is delivered: where it sits, what it is called, how it is written and how a reader knows it is whole. The provider always hosts the files, in the `resource.objectStore` that carries the API; `@transport` says how the other party reaches them. No standard covers these conventions, so they are pinned here. A child of an `operation.export` or `operation.import`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Every export and import whose file conventions two parties must agree on.",
+      "attrs": [
+        {
+          "name": "completion",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "rename",
+            "marker",
+            "none"
+          ],
+          "description": "How a reader knows a file is whole. rename: the file appears under its final name only once it is complete. marker: once the file is complete, an empty object named the file's name plus `.done` (`manifest-2026-12-03.csv.done`) is put beside it. none (the default): the reader is told nothing."
+        },
+        {
+          "name": "compression",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "none",
+            "gzip"
+          ],
+          "description": "none (the default): the file is written as it is. gzip: the file is gzip-compressed, and @fileName is the name it has on disk."
+        },
+        {
+          "name": "encryption",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "none",
+            "pgp"
+          ],
+          "description": "none (the default): the file is not encrypted beyond its transport. pgp: the file is encrypted with OpenPGP to the reader's public key."
+        },
+        {
+          "name": "fileName",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The name of each file, with optional placeholders (`manifest-{date}.csv`). `{date}` is the UTC date on which the run that writes the file started, as `YYYY-MM-DD` (`2026-12-03`). `{timestamp}` is the UTC time at which that run started, to the second, as `YYYYMMDDTHHMMSSZ` (`20261203T020000Z`). A run that writes a past day again uses that day's date. Any other placeholder, or an unclosed brace, is ERR_BAD_ATTR_VALUE."
+        },
+        {
+          "name": "format",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "csv",
+            "jsonLines",
+            "parquet"
+          ],
+          "description": "How the rows are written. csv: RFC 4180 with a comma between fields and CRLF after every line, in UTF-8 with no byte order mark. The first line is the field names. A field is quoted only when it holds a comma, a quote, CR or LF, and a quote inside a quoted field is doubled. An empty string is the one exception: it is always quoted (`\"\"`), so that it differs from null, which is an empty field. An object, a map and any array is its JSON text, quoted by the same rule. Every other value is written in the canonical form of the REST wire contract (docs/features/api-contract.md and fixtures/persistence-conformance/normalization.md), whatever the project's wire setting. Among that contract's forms: a timestamp ends in `Z` and one with @localTime has no zone suffix; a time or timestamp carries a fraction of a second only when it is nonzero, at millisecond resolution, truncated, with no trailing zeros; a decimal is the canonical string of ADR-0019 Amendment 1 (plain notation, no exponent, no trailing fraction zeros, zero as `0`); a currency amount is an integer in minor units. jsonLines: one JSON object per line, UTF-8, LF after each. parquet: Apache Parquet."
+        },
+        {
+          "name": "path",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The folder, within the object store, that holds the files (`manifests/`). Absent: the top of the store."
+        },
+        {
+          "name": "transport",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "sftp",
+            "objectStore"
+          ],
+          "description": "How the other party reaches the files. sftp: over an SFTP server whose storage is the object store, with an account whose home is @path. objectStore: directly, through the interface of whatever product supplies the store (on Amazon, S3). Never a product."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "binding",
+      "subType": "messaging",
+      "description": "How an event travels: on the stream or queue that carries its API. Unpinned, any product may carry it. A protocol is a contract and a product is not, so the binding may pin the wire protocol and never a product. A child of an `operation.event`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Pin the protocol when another organization connects to the stream and must know what it speaks. Otherwise leave it out.",
+      "attrs": [
+        {
+          "name": "protocol",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "kafka",
+            "amqp",
+            "mqtt",
+            "sqs"
+          ],
+          "description": "The wire protocol the consumers speak. Absent: whatever protocol the product that carries the API speaks."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "binding",
       "subType": "rest",
       "description": "The HTTP method and path of an operation, declared only to override the derived ones. A query is `GET`, a command `POST`; the path is `/<collection>/{id}/<operation-kebab>` for an operation with a target key and `/<collection>/<operation-kebab>` without one. Most models never write it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "An operation must keep a method or path the derived one would not give it, such as an existing public URL.",
@@ -135,6 +467,29 @@
           "isArray": false,
           "required": false,
           "description": "A path template. Its `{name}` placeholders must be exactly the target's primary key fields when the operation is keyed, and there must be none when it is not; two declared bindings of one API may not share the method and path (ERR_BINDING_PATH_MISMATCH)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "build",
+      "subType": "base",
+      "description": "Abstract build base: how an app's deployable is made, the same in every environment. A build is a child of an app. Not authored directly: a `build.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [],
+      "children": []
+    },
+    {
+      "type": "build",
+      "subType": "image",
+      "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.",
+      "whenToUse": "An app whose image someone else builds: a product sold as images that the buyer deploys.",
+      "attrs": [
+        {
+          "name": "repository",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "Where the publisher keeps the image, without a tag (`registry.example.com/team/app`)."
         }
       ],
       "children": []
@@ -2065,6 +2420,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_UNRESOLVED_OBJECT_REF"
+          },
           "description": "Name (or FQN) of the value-object for a value-object-valued map. Mutually exclusive with @valueType; exactly one of the two must be set."
         },
         {
@@ -2225,6 +2584,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_UNRESOLVED_OBJECT_REF"
+          },
           "description": "Name (or FQN) of the target object an object-typed field nests — drives nested-object (de)serialization."
         },
         {
@@ -3047,6 +3410,344 @@
       ]
     },
     {
+      "type": "grant",
+      "subType": "api",
+      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.",
+      "whenToUse": "A role whose app calls another system's API, or an outside party's token that consumes one of ours.",
+      "attrs": [
+        {
+          "name": "api",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "api"
+          },
+          "description": "The API, by name (`pkg::ShipmentApi`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this grant uses (`keys/LARKSPUR_API_KEY`). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name."
+        },
+        {
+          "name": "operations",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "The operations of the API the role may call, by name. Absent: all of them."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "base",
+      "description": "Abstract grant base: what a role may do to one resource of its own system, or to one API. A grant is a child of a role. Its kind is the kind of thing it is on, so a grant.rdb names a resource.rdb. Not authored directly: a `grant.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "document",
+      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.",
+      "rules": "@resource names a resource.document of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that reads or writes documents.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: reads and writes documents. read: reads documents."
+        },
+        {
+          "name": "collection",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The one collection the grant covers. Absent: every collection."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "document"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The document store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "keyValue",
+      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.",
+      "rules": "@resource names a resource.keyValue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that reads or writes a cache or a key-value store.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: reads and writes values. read: reads values."
+        },
+        {
+          "name": "keyPrefix",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The key prefix the grant covers. Absent: every key."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "keyValue"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The key-value store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "objectStore",
+      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.",
+      "rules": "@resource names a resource.objectStore of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that uploads, downloads or manages files and blobs.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "read",
+            "write",
+            "readWrite",
+            "manage"
+          ],
+          "description": "read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store's settings."
+        },
+        {
+          "name": "prefix",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The object key prefix the grant covers. Absent: every object."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "objectStore"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The object store this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a store of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "queue",
+      "description": "Access to a message queue of the role's own system (`resource.queue`).",
+      "rules": "@resource names a resource.queue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that sends work to a queue or takes work from it.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "publish",
+            "consume"
+          ],
+          "description": "publish: sends messages. consume: receives and acknowledges them."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "queue"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The queue this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a queue of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "rdb",
+      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.",
+      "rules": "@resource names a resource.rdb of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that connects to the database: the app's service role, a reporting job, the role migrations run as (`access: owner`).",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "owner",
+            "readWrite",
+            "read"
+          ],
+          "description": "owner: creates and changes the schema's tables (the role migrations run as). readWrite: reads and writes rows. read: reads rows."
+        },
+        {
+          "name": "maintain",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "The role may also refresh materialized views and run maintenance on the tables it covers (PostgreSQL's MAINTAIN privilege). Absent means it may not."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "rdb"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The relational database this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a database of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        },
+        {
+          "name": "schema",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The one schema the grant covers. Absent: every schema of the database."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "search",
+      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index.",
+      "rules": "@resource names a resource.search of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that queries an index or keeps it up to date.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "read",
+            "write",
+            "manage"
+          ],
+          "description": "read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes."
+        },
+        {
+          "name": "index",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The one index the grant covers. Absent: every index."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "search"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The search index this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; an index of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "grant",
+      "subType": "stream",
+      "description": "Access to a stream of the role's own system (`resource.stream`).",
+      "rules": "@resource names a resource.stream of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
+      "whenToUse": "A role that appends to a stream or reads it.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "publish",
+            "consume"
+          ],
+          "description": "publish: appends messages. consume: reads them, in a consumer group of its own."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "stream"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The stream this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a stream of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
       "type": "identity",
       "subType": "primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
@@ -3146,6 +3847,11 @@
           "valueType": "string",
           "isArray": false,
           "required": true,
+          "ref": {
+            "targetType": "object",
+            "fieldPath": true,
+            "errorCode": "ERR_INVALID_REFERENCE"
+          },
           "description": "Target of the reference. Bare entity name (e.g. 'Program') resolves to that entity's primary identity. Dotted forms ('Program.id' or 'Program.fieldA,fieldB') target an explicit field set on the entity."
         }
       ],
@@ -3438,8 +4144,22 @@
           "childName": "*"
         },
         {
+          "childType": "organization",
+          "childSubType": "company",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "requirement",
           "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "system",
+          "childSubType": "software",
           "childName": "*",
           "min": 0,
           "max": null
@@ -4017,58 +4737,14 @@
     {
       "type": "operation",
       "subType": "base",
-      "description": "Registry anchor for the attributes every operation shares (ADR-0054): not authorable.",
-      "attrs": [
-        {
-          "name": "inputRef",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The `object.value` this operation takes as its input (ADR-0030). Absent on an operation whose only parameter is the target's borrowed key. Anything other than an `object.value` is ERR_OPERATION_SHAPE."
-        },
-        {
-          "name": "objectRef",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The entity this operation acts on, declared only when it cannot be derived. It is derived from the input value when its fields `extend` every primary key field of exactly one entity, each once, else from the output's base entity; an input that borrows part of a key, one key field twice, or the keys of two entities derives nothing, so declare it. Declared and derivable, the two must agree (ERR_OPERATION_TARGET_MISMATCH). It must name an `object.entity` (ERR_OPERATION_TARGET_UNRESOLVED)."
-        },
-        {
-          "name": "outputRef",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The object this operation returns: an `object.projection`, `object.entity` or `object.value`. Which projection a query returns is the author's choice among several over one entity, so it cannot be computed. Anything else is ERR_OPERATION_SHAPE."
-        },
-        {
-          "name": "permission",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
-        },
-        {
-          "name": "public",
-          "valueType": "boolean",
-          "isArray": false,
-          "required": false,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
-        }
-      ],
-      "children": [
-        {
-          "childType": "binding",
-          "childSubType": "*",
-          "childName": "*",
-          "min": 0,
-          "max": null
-        }
-      ]
+      "description": "Registry anchor for operations (ADR-0054): not authorable. Each operation subtype declares its own attributes.",
+      "attrs": [],
+      "children": []
     },
     {
       "type": "operation",
       "subType": "command",
-      "description": "A named operation that changes state. Takes an `object.value` (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. No shell is generated yet: this vocabulary is registered, loaded and checked, and nothing is generated from it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "A named operation that changes state. Takes an `object.value` (ADR-0030). Its body is hand-written. The contract (ADR-0066) is that a generated shell around it loads the row, checks the permission and the current state, runs the body, and makes the guarded update in one transaction. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A business action with its own name, input and rules: approve, cancel, transfer. A command that moves a lifecycle names the transitions it may make in @transitions; its body decides which one applies.",
       "attrs": [
         {
@@ -4076,7 +4752,7 @@
           "valueType": "string",
           "isArray": true,
           "required": false,
-          "description": "The business failures the hand-written body may return, each a lower snake case code (`insufficient_funds`). They name the wire error, the OpenAPI document and the typed result; the shell will refuse an undeclared one (no shell is generated yet). A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE."
+          "description": "The business failures the hand-written body may return, each a lower snake case code (`insufficient_funds`). They name the wire error, the OpenAPI document and the typed result; the shell refuses an undeclared one. A code that is not lower snake case, appears twice, or is one the route answers itself (not_found, forbidden, invalid_transition, transition_condition_failed, state_managed, validation, invalid_json, invalid_id, method_not_allowed, constraint_violation, internal) is ERR_BAD_ATTR_VALUE."
         },
         {
           "name": "inputRef",
@@ -4104,14 +4780,14 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
+          "description": "The permission name the generated shell asks the project's policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
         },
         {
           "name": "public",
           "valueType": "boolean",
           "isArray": false,
           "required": false,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+          "description": "The shell calls no permission check. Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
         },
         {
           "name": "transitions",
@@ -4124,7 +4800,119 @@
       "children": [
         {
           "childType": "binding",
-          "childSubType": "*",
+          "childSubType": "rest",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "event",
+      "description": "Something that happened, published by the provider: the payload is its `@outputRef`. A child of an `api.eventing`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Each distinct fact a consumer may react to: placed, delivered, cancelled.",
+      "attrs": [
+        {
+          "name": "key",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The field of the payload whose events must stay in order: two events with the same value of it are read in the order they were published. Absent: no order is promised."
+        },
+        {
+          "name": "outputRef",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The payload the provider emits: an `object.value`, `object.projection` or `object.entity`. Anything else is ERR_OPERATION_SHAPE."
+        }
+      ],
+      "children": [
+        {
+          "childType": "binding",
+          "childSubType": "messaging",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "export",
+      "description": "A file the provider publishes on a schedule for consumers to collect: each row has the shape of its `@outputRef`, and the file appears this often (`@frequency`), by this time (`@availableBy`). That pair is the promise the consumer plans around; the cron line that keeps it belongs to the job that provides the API (`app.job @schedule`). A child of an `api.batch`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A partner collects a dataset from you at an agreed time: a nightly manifest, a weekly settlement.",
+      "attrs": [
+        {
+          "name": "availableBy",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The time, in UTC, by which each new file is in place. Its form follows @frequency: hourly `:MM` (minutes past each hour, `:15`); daily `HH:MM` (`03:00`); weekly a day and a time, `Ddd HH:MM` with the day one of Mon, Tue, Wed, Thu, Fri, Sat or Sun (`Mon 06:00`); monthly a day of the month from 1 to 28 and a time, `D HH:MM` (`1 06:00`), because every month has those days. Hours run 00 to 23 and minutes 00 to 59, each two digits. Any other form, or one that does not match @frequency, is ERR_BAD_ATTR_VALUE. Absent: no time is promised."
+        },
+        {
+          "name": "frequency",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "description": "How often a new file appears: hourly, daily, weekly or monthly."
+        },
+        {
+          "name": "outputRef",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The shape of one row of the file the provider publishes: an `object.value`, `object.projection` or `object.entity`. Anything else is ERR_OPERATION_SHAPE."
+        }
+      ],
+      "children": [
+        {
+          "childType": "binding",
+          "childSubType": "file",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "operation",
+      "subType": "import",
+      "description": "A file the provider accepts on a schedule from consumers: each row has the shape of its `@inputRef`, and a new file is expected this often (`@frequency`). The consumer delivers; the provider collects and reads. A child of an `api.batch`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A partner delivers a dataset to you: scanner logs every hour, a retailer's daily orders.",
+      "attrs": [
+        {
+          "name": "frequency",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "hourly",
+            "daily",
+            "weekly",
+            "monthly"
+          ],
+          "description": "How often a new file is expected: hourly, daily, weekly or monthly."
+        },
+        {
+          "name": "inputRef",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "description": "The shape of one row of the file the provider accepts: an `object.value`. Anything else is ERR_OPERATION_SHAPE."
+        }
+      ],
+      "children": [
+        {
+          "childType": "binding",
+          "childSubType": "file",
           "childName": "*",
           "min": 0,
           "max": null
@@ -4170,20 +4958,60 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
-          "description": "The permission name the generated shell will ask the project's policy about before anything is written (no shell is generated yet). A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell will use the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
+          "description": "The permission name the generated shell asks the project's policy about before anything is written. A key into grant data (who holds it is data, what the policy decides is code), so an explicit name is stable: a derived name moves when the operation is renamed. A dotted identifier path such as `purchasing.approve`; a package prefix may use `::` (ERR_BAD_ATTR_VALUE otherwise). Absent and not @public: the shell uses the derived name `<package>.<operation>`, with the package of the operation's API, and `verify` advises or requires an explicit one (setting `rules.permissions.names`). Several operations may share one."
         },
         {
           "name": "public",
           "valueType": "boolean",
           "isArray": false,
           "required": false,
-          "description": "The shell will call no permission check (no shell is generated yet). Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+          "description": "The shell calls no permission check. Authentication is the transport's job and is unaffected. Absent means checked. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
         }
       ],
       "children": [
         {
           "childType": "binding",
-          "childSubType": "*",
+          "childSubType": "rest",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "organization",
+      "subType": "base",
+      "description": "Abstract organization base: the shared root of organization.company and organization.unit (ADR-0070, call 2). Not authored directly: an `organization.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [],
+      "children": []
+    },
+    {
+      "type": "organization",
+      "subType": "company",
+      "description": "A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.",
+      "rules": "Lives at the document root. Its units are its children, addressed `Company.unit` (`pkg::Company.unit` from another package).",
+      "whenToUse": "Every party that owns a system or holds a token. A party that publishes no metadata is written down by whoever depends on it, under the party's own package name.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "organization",
+          "childSubType": "unit",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "organization",
+      "subType": "unit",
+      "description": "A team or division inside a company. Units nest: a unit is a child of a company or of another unit.",
+      "whenToUse": "When a system's owner is a team rather than the whole company.",
+      "attrs": [],
+      "children": [
+        {
+          "childType": "organization",
+          "childSubType": "unit",
           "childName": "*",
           "min": 0,
           "max": null
@@ -4425,6 +5253,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4496,6 +5328,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4566,6 +5402,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4637,6 +5477,10 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "ref": {
+            "targetType": "object",
+            "errorCode": "ERR_INVALID_RELATIONSHIP"
+          },
           "description": "Name or fully-qualified name of the target object the relationship points to (e.g. 'Week' or 'acme::vehicle::Car')."
         },
         {
@@ -4856,6 +5700,456 @@
       ]
     },
     {
+      "type": "resource",
+      "subType": "base",
+      "description": "Abstract resource base: the attributes every resource.* shares. A resource holds state or carries messages for the system's apps, and somebody has to run it. Its kind says what it is for an app, never which product supplies it: the product is a setting. Not authored directly: a `resource.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "document",
+      "description": "A document store: records kept and fetched as whole documents.",
+      "whenToUse": "Records whose shape is a document rather than a row.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "keyValue",
+      "description": "A store of values fetched by key.",
+      "whenToUse": "A key-value store that is the source of its data, or a cache (@volatile).",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        },
+        {
+          "name": "volatile",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "The contents may be lost at any moment without losing data: a cache. Absent means the store is durable."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "objectStore",
+      "description": "Files and blobs addressed by key.",
+      "whenToUse": "Uploaded images, exports, static assets kept outside the app.",
+      "attrs": [
+        {
+          "name": "carries",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "batch"
+            ]
+          },
+          "description": "The batch APIs whose files sit in this store, by name (`ManifestFeed`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.batch`, is ERR_REF_WRONG_KIND: an eventing API travels on a `resource.stream` or `resource.queue`."
+        },
+        {
+          "name": "publicRead",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Anyone may read the objects without a credential. Absent means every read needs a grant."
+        },
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "queue",
+      "description": "A message queue: each message is handed to one consumer and gone once it is handled.",
+      "whenToUse": "Work handed from one app to another to run later.",
+      "attrs": [
+        {
+          "name": "carries",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          },
+          "description": "The eventing APIs whose events travel on this queue, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`."
+        },
+        {
+          "name": "deadLetter",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "A message that keeps failing is set aside rather than dropped. How many attempts come first is a setting."
+        },
+        {
+          "name": "ordered",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Messages with the same key are delivered in the order they were sent. Absent means no order is promised."
+        },
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "rdb",
+      "description": "A relational database: tables queried with SQL, the store of record.",
+      "whenToUse": "Any store an app queries with SQL, whatever the product.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        },
+        {
+          "name": "schemas",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "The schema names the database holds. Optional and usually absent: the set can be computed from the entities' source.rdb @schema. Declaring it closes the list."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "search",
+      "description": "A search index: documents found by text and filters.",
+      "whenToUse": "Full-text search over records kept elsewhere.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "stream",
+      "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
+      "whenToUse": "Events several consumers read independently, or read again.",
+      "attrs": [
+        {
+          "name": "carries",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "api",
+            "targetSubTypes": [
+              "eventing"
+            ]
+          },
+          "description": "The eventing APIs whose events travel on this stream, by name (`ShipmentEvents`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an API that is not an `api.eventing`, is ERR_REF_WRONG_KIND: a batch API travels on a `resource.objectStore`."
+        },
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "resource",
+      "subType": "volume",
+      "description": "A disk attached to an app that survives a restart.",
+      "whenToUse": "A file system path an app writes to and must keep.",
+      "attrs": [
+        {
+          "name": "residency",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "free",
+            "confined"
+          ],
+          "description": "Where the data may be kept. confined: every copy of this data, in any one provision, stays inside one jurisdiction, and only apps running inside it may reach it directly. free (the default): no such limit."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "role",
+      "subType": "base",
+      "description": "Abstract role base: an identity that can act in its system. Not authored directly: a `role.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "grant",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "role",
+      "subType": "group",
+      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.",
+      "whenToUse": "Several roles that share the same access.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "grant",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "role",
+      "subType": "service",
+      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).",
+      "whenToUse": "Every identity an app or job of the system acts as.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "grant",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "role",
+      "subType": "token",
+      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.",
+      "whenToUse": "Access handed to something that is not one of the system's apps.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "heldBy",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": [
+              "organization",
+              "system"
+            ]
+          },
+          "description": "Who was handed the token: an organization or a system node, by name (`tidewell::Tidewell`, `tidewell::Feeds`). Optional. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "grant",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
+      "type": "role",
+      "subType": "user",
+      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it.",
+      "whenToUse": "A person who signs in to a resource directly.",
+      "attrs": [
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+        },
+        {
+          "name": "memberOf",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "group"
+            ]
+          },
+          "description": "The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": [
+        {
+          "childType": "grant",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
+    },
+    {
       "type": "segment",
       "subType": "filter",
       "description": "A named, reusable row filter on the declaring entity (FR-044). Measures and reports reference it by name; exporters emit it as a named segment.",
@@ -4880,8 +6174,37 @@
     },
     {
       "type": "source",
+      "subType": "document",
+      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "whenToUse": "An object kept as documents in a document store.",
+      "attrs": [
+        {
+          "name": "collection",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The collection that holds the documents. Absent: derived from the object's name."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "document"
+            ]
+          },
+          "description": "The document store, by name (`Parcels.docs`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a document store, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "source",
       "subType": "rdb",
-      "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, not by core-types.",
+      "description": "The relational-database paradigm source (ADR-0007): binds an object to a physical relational object. Its physical name is the @table attr (not the structural `name`), and read-only-ness is DERIVED from @kind — table is writable; view, materializedView, storedProc, and tableFunction are read-only. The @table/@kind/@role/@schema/@parameterRef attrs are contributed by the db domain provider, and @resource by the systems provider (metaobjects-systems-core), not by core-types.",
       "rules": "ADR-0007: source declares where an object's data lives; rdb is the relational paradigm subtype. An object may declare multiple sources, distinguished by @role, with exactly ONE @role: \"primary\" per object (write-through CQRS: a writable table for writes plus a read-only view for reads). The physical name is the @table attr (or the @kind-matching alias), never the structural `name`. Read-only-ness is derived from @kind (table → writable; view / materializedView / storedProc / tableFunction → read-only). The pre-v2 dbTable / dbView subtypes are retired.",
       "whenToUse": "The entity is backed by a relational table or view. Set @table/@kind — the default persistence source for any entity.",
       "attrs": [
@@ -4926,6 +6249,19 @@
           "isArray": false,
           "required": false,
           "description": "Physical SQL stored-procedure name for source.rdb @kind: \"storedProc\". Same internal slot as @table."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "rdb"
+            ]
+          },
+          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND."
         },
         {
           "name": "role",
@@ -4975,6 +6311,95 @@
         }
       ],
       "children": []
+    },
+    {
+      "type": "source",
+      "subType": "search",
+      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "whenToUse": "An object searched by text and filters.",
+      "attrs": [
+        {
+          "name": "index",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The index that holds the documents. Absent: derived from the object's name."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "search"
+            ]
+          },
+          "description": "The search index resource, by name (`Parcels.search`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a search index, is ERR_REF_WRONG_KIND."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "system",
+      "subType": "base",
+      "description": "Abstract system base: the attributes every system.* shares (ADR-0070, call 1). Not authored directly: a `system.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "attrs": [
+        {
+          "name": "owner",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "organization"
+          },
+          "description": "The organization, or a unit of one, that owns the system: an organization node, by name (`Quillhaven`, `quillhaven::Quillhaven.ParcelOps`). Optional. Whether this model deploys the system is never declared: it is derived from the deployment nodes in the model's own sources."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "system",
+      "subType": "software",
+      "description": "A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package.",
+      "rules": "Lives at the document root. Names are unique per type within the system, so an app and a role may share a name: every reference names the type it wants.",
+      "whenToUse": "Every product or service, including one somebody else runs that an app calls: write it down under its owner's package name.",
+      "attrs": [
+        {
+          "name": "owner",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "organization"
+          },
+          "description": "The organization, or a unit of one, that owns the system: an organization node, by name (`Quillhaven`, `quillhaven::Quillhaven.ParcelOps`). Optional. Whether this model deploys the system is never declared: it is derived from the deployment nodes in the model's own sources."
+        }
+      ],
+      "children": [
+        {
+          "childType": "app",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "resource",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "role",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "template",
@@ -5250,16 +6675,16 @@
     {
       "type": "transition",
       "subType": "action",
-      "description": "An allowed move between two values of a `field.enum`, made by an operation (ADR-0066). A `field.enum` with at least one is a lifecycle, named after the field. Its states are the enum's @values, its initial state the enum's @default, its terminal states the members no transition leaves; none of them has vocabulary of its own. Each transition is held to become a guarded update (`... WHERE id = ? AND <field> IN (@from) [AND @condition]`), its own command when no declared operation claims it, its own permission point and its own wire error. No shell is generated yet: nothing is generated from this vocabulary, and the loader and `verify` only check it. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "An allowed move between two values of a `field.enum`, made by an operation (ADR-0066). A `field.enum` with at least one is a lifecycle, named after the field. Its states are the enum's @values, its initial state the enum's @default, its terminal states the members no transition leaves; none of them has vocabulary of its own. Where a service generator runs (TypeScript and Rust), each transition is a guarded update (`... WHERE id = ? AND <field> IN (@from) [AND @condition]`), its own command when no declared operation claims it, its own permission point and its own wire error. Experimental since 1.3.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "rules": "Legal only under a `field.enum` of an `object.entity` (ERR_TRANSITION_NOT_ON_ENTITY). A concrete entity with a lifecycle and a source needs a writable one (ERR_TRANSITION_NOT_ON_ENTITY); on an entity with no source the lifecycle loads and is inert, deriving no command until a source is added. The field must declare @default (ERR_LIFECYCLE_NO_INITIAL). The field is not an array, and @from names at least one state (ERR_BAD_ATTR_VALUE). Names are unique across every lifecycle of the entity, compared without case, and may not be create, get, list, update or delete in any case (ERR_TRANSITION_NAME_COLLISION). A transition belongs to the entity that declares its field and to every entity extending it, never to an entity whose field merely `extends` that field; an inheritor that redeclares the field without extending it is ERR_LIFECYCLE_REDECLARED.",
-      "whenToUse": "A status field whose values may only change in certain ways: a request is submitted from draft, approved or rejected from submitted. Declare each allowed move here; once a shell is generated, the generic update path will no longer write the field. A move that leaves the state where it was (from submitted to submitted) records an action that changes nothing but still happened, such as a first approval of two.",
+      "whenToUse": "A status field whose values may only change in certain ways: a request is submitted from draft, approved or rejected from submitted. Declare each allowed move here; where a service generator runs (TypeScript and Rust), the generic update path does not write the field. A move that leaves the state where it was (from submitted to submitted) records an action that changes nothing but still happened, such as a first approval of two.",
       "attrs": [
         {
           "name": "condition",
           "valueType": "expression",
           "isArray": false,
           "required": false,
-          "description": "A guard over the entity's own fields, in the attr.expression grammar: the same name, grammar and meaning as on the cross-field validators. The shell will evaluate it against the loaded row and also put it into the guarded update's WHERE (no shell is generated yet). It cannot read the actor; that is the policy's job. A field the entity does not have, or an expression that is not boolean, is ERR_BAD_ATTR_VALUE."
+          "description": "A guard over the entity's own fields, in the attr.expression grammar: the same name, grammar and meaning as on the cross-field validators. The shell evaluates it against the loaded row and also puts it into the guarded update's WHERE. It cannot read the actor; that is the policy's job. A field the entity does not have, or an expression that is not boolean, is ERR_BAD_ATTR_VALUE."
         },
         {
           "name": "from",
@@ -5273,14 +6698,14 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
-          "description": "As on an operation: the permission name the derived command for this transition will ask the policy about (no command is derived yet). A dotted identifier path, as on an operation. Absent and not @public: the derived name `<package>.<Entity>.<transition>`, naming the concrete entity, so two entities' transitions of one name ask about different permissions. Read only when the transition derives its own command; a declared operation that claims it uses its own, and verify warns that this one is never read (WARN_TRANSITION_PERMISSION_SHADOWED)."
+          "description": "As on an operation: the permission name the derived command for this transition asks the policy about. A dotted identifier path, as on an operation. Absent and not @public: the derived name `<package>.<Entity>.<transition>`, naming the concrete entity, so two entities' transitions of one name ask about different permissions. Read only when the transition derives its own command; a declared operation that claims it uses its own, and verify warns that this one is never read (WARN_TRANSITION_PERMISSION_SHADOWED)."
         },
         {
           "name": "public",
           "valueType": "boolean",
           "isArray": false,
           "required": false,
-          "description": "As on an operation: the derived command will call no permission check (no command is derived yet). Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+          "description": "As on an operation: the derived command calls no permission check. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
         },
         {
           "name": "to",
@@ -5302,14 +6727,14 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
-          "description": "As on an operation: the permission name the derived command for this transition will ask the policy about (no command is derived yet). A dotted identifier path, as on an operation. Absent and not @public: the derived name `<package>.<Entity>.<transition>`, naming the concrete entity, so two entities' transitions of one name ask about different permissions. Read only when the transition derives its own command; a declared operation that claims it uses its own, and verify warns that this one is never read (WARN_TRANSITION_PERMISSION_SHADOWED)."
+          "description": "As on an operation: the permission name the derived command for this transition asks the policy about. A dotted identifier path, as on an operation. Absent and not @public: the derived name `<package>.<Entity>.<transition>`, naming the concrete entity, so two entities' transitions of one name ask about different permissions. Read only when the transition derives its own command; a declared operation that claims it uses its own, and verify warns that this one is never read (WARN_TRANSITION_PERMISSION_SHADOWED)."
         },
         {
           "name": "public",
           "valueType": "boolean",
           "isArray": false,
           "required": false,
-          "description": "As on an operation: the derived command will call no permission check (no command is derived yet). Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
+          "description": "As on an operation: the derived command calls no permission check. Declaring it with @permission is ERR_PERMISSION_PUBLIC_CONFLICT."
         }
       ],
       "children": []

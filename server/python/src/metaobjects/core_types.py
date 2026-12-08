@@ -175,7 +175,6 @@ from .meta.presentation.view.view_constants import (
 )
 from .provider import Provider
 from .registry import AttrSchema, ChildRule, NodeFactory, TypeDefinition, TypeRegistry
-from .validation_types import ReferenceDescriptor
 from .shared.base_types import (
     SUBTYPE_BASE,
     SUBTYPE_ROOT,
@@ -223,7 +222,6 @@ def _register_subtypes(
     factory: NodeFactory,
     child_rules: list[ChildRule] | None = None,
     attrs: list[AttrSchema] | None = None,
-    references: list[ReferenceDescriptor] | None = None,
 ) -> None:
     """Register one TypeDefinition per subtype. Centralises loop boilerplate only —
     all type knowledge (subtypes tuple, node class, child rules) stays with the caller."""
@@ -235,7 +233,6 @@ def _register_subtypes(
                 factory=factory,
                 child_rules=list(child_rules) if child_rules else [],
                 attrs=list(attrs) if attrs else [],
-                references=list(references) if references else [],
             )
         )
 
@@ -488,21 +485,10 @@ for _def in core_provider._defs:  # noqa: SLF001 (provider build-time enrichment
         )
         break
 
-# ADR-0042 — a field.object / field.map @objectRef must RESOLVE (a dangling target
-# fails the load, closing the gap #191 surfaced as a misleading downstream error).
-# The required-attr pass owns absence (ERR_OBJECT_FIELD_WITHOUT_OBJECT_REF); this
-# reference descriptor fires only when @objectRef is present but resolves to nothing
-# → ERR_UNRESOLVED_OBJECT_REF. Mirrors the TS core-types.ts registerCoreTypeDefs.
-for _def in core_provider._defs:  # noqa: SLF001 (provider build-time enrichment)
-    if _def.type == TYPE_FIELD and _def.sub_type in (
-        fc.FIELD_SUBTYPE_OBJECT,
-        fc.FIELD_SUBTYPE_MAP,
-    ):
-        _def.references.append(
-            ReferenceDescriptor(
-                FIELD_ATTR_OBJECT_REF, TYPE_OBJECT, None, False, "ERR_UNRESOLVED_OBJECT_REF"
-            )
-        )
+# ADR-0042 — a field.object / field.map @objectRef must RESOLVE: its reference facet
+# (ERR_UNRESOLVED_OBJECT_REF) is declared in spec/metamodel/field.json and applied by
+# the spec reader, as are identity.reference @references (ERR_INVALID_REFERENCE) and
+# relationship.* @objectRef (ERR_INVALID_RELATIONSHIP).
 
 # field.enum — dedicated registration with required @values attr.
 # Inherits every common field attr (column / required / unique / default /
@@ -624,10 +610,6 @@ core_provider.add(
             AttrSchema(name=IDENTITY_REFERENCE_ATTR_ENFORCE, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
         ],
         child_rules=[ChildRule(TYPE_ATTR, "*")],
-        # @references is a cross-reference to a real object (FK target) — the loader's
-        # registry-derived validation resolves it; "Entity.field" resolves the entity head.
-        references=[ReferenceDescriptor(
-            IDENTITY_REFERENCE_ATTR_REFERENCES, TYPE_OBJECT, None, True, "ERR_INVALID_REFERENCE")],
     )
 )
 
@@ -686,10 +668,6 @@ _register_subtypes(
     factory=MetaRelationship,
     child_rules=[ChildRule(TYPE_ATTR, "*")],
     attrs=_RELATIONSHIP_ATTRS,
-    # @objectRef is a cross-reference to a real object (the relationship target); the
-    # loader's registry-derived validation resolves it (dangling target = load error).
-    references=[ReferenceDescriptor(
-        RELATIONSHIP_ATTR_OBJECT_REF, TYPE_OBJECT, None, False, "ERR_INVALID_RELATIONSHIP")],
 )
 
 # source.* — base (no attrs) + rdb (paradigm subtype with @table/@kind/@role/@schema).
@@ -746,7 +724,6 @@ core_provider.add(
         child_rules=[ChildRule(TYPE_ATTR, "*")],
     )
 )
-
 # origin.base — no schema (pass-through container)
 core_provider.add(
     TypeDefinition(
@@ -1053,6 +1030,7 @@ from .meta.persistence.view_expressions.view_expressions_provider import (  # no
 )
 from .meta.core.reporting.reporting_provider import reporting_provider  # noqa: E402
 from .meta.core.requirement.requirements_provider import requirements_provider  # noqa: E402
+from .meta.core.systems.systems_provider import systems_provider  # noqa: E402
 
 core_providers: list[Provider] = [
     core_provider,
@@ -1070,6 +1048,8 @@ core_providers: list[Provider] = [
     # Reporting (FR-044) and requirements are their own packs too, in the default bundle.
     reporting_provider,
     requirements_provider,
+    # Systems (ADR-0070): organization, system, app, build, resource, role, grant -- appended last.
+    systems_provider,
 ]
 
 # #265 — the ids of the LIBRARY providers above, as a frozen set. Consulted by

@@ -92,7 +92,7 @@ import { tanstackQuery, tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack
 
 export default defineConfig({
   outDir: "src/generated",
-  dialect: "postgres",                 // "postgres" | "sqlite" | "d1" | "mysql" (mysql: codegen + runtime; migrate does not own it)
+  dialect: "postgres",                 // "postgres" | "sqlite" | "mysql" (D1 is "sqlite" here; mysql: migrate does not own it)
   // orm: "prisma",                    // keep Prisma: contract-only targets + prismaSchemaFile(); see `typescript-prisma.md`
   extStyle: "js",                      // "js" (default) for Node ESM / plain tsc; "none" for a bundler-resolution toolchain — see `owning-generators.md` "Your framework isn't the default"
   apiPrefix: "/api",                   // where the generated routes mount; the web client sets `baseUrl` on its fetcher provider
@@ -179,7 +179,11 @@ you write its assertion (the three-way merge keeps it), a `planned` or `retired`
 skipped stub. Options: `filter` (a predicate over `subType`, `level`, `status`, `path`,
 `package`, `implementedByTypes` that REPLACES the default of functional L4/L5), `grain`
 (`"concern"`, the default, or `"member"`; anything else is refused), `warnUncovered`,
-`renderers` / `resolveRenderer`. `meta eject requirement-tests` copies the generator and
+`renderers` / `resolveRenderer`, and `framework` (`"bun"`, `"vitest"` or `"jest"`; absent, it
+is read from `package.json`: vitest, else jest, else bun). The stubs land in
+`<outDir>/requirements/`, so the test runner's include pattern must cover that folder, or
+point `target` at a directory it reads; a stub the runner never collects proves nothing.
+`meta eject requirement-tests` copies the generator and
 its default stub renderer into `codegen/generators/requirement-tests.ts`; the requirement
 walk, each test's identity and the claim digest are engine and stay in the package. The requirement
 checks in `meta verify` are core and are not ejectable.
@@ -233,7 +237,7 @@ report hook until you resync it (`meta eject`). On SQLite a decimal field of a r
 mount. A report with no view source, or an abstract one, generates nothing. The route and
 contract: `references/reporting.md` in the `metaobjects-authoring` skill.
 
-**Contract emitters (`jsonSchemaFile()`, `openApiFile()`), from 1.2.1.** Reference helpers that
+**Contract emitters (`jsonSchemaFile()`, `openApiFile()`), since 1.3.0.** Reference helpers that
 write the REST contract as standard documents. `contract-schema` writes JSON Schema 2020-12 for each
 object's read, create and update shapes (`profile: "strict"` for a structured-output subset), and
 `openapi` writes one OpenAPI 3.1 document. Opt-in: import them from
