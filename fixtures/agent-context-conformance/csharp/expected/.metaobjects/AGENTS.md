@@ -73,7 +73,7 @@ When the project serves the generated routes (any port):
 ## Rules
 
 - What the metadata describes is generated, never hand-written (tables, types, validators,
-  foreign keys, schema, migrations). Hand-write only what it cannot describe, on top.
+  foreign keys, schema, migrations). Hand-write only what it cannot describe, on top (or a one-off not worth modeling).
 - Never hand-edit generated output: change the metadata and regenerate. Output wrong for you, or
   broken? Fix the generator: eject it and it is yours, no permission needed, nothing to wait on.
 - Never spell a table or column name as a string; use the generated table or names constants.
@@ -81,8 +81,7 @@ When the project serves the generated routes (any port):
 - Business rules are declared, and only their bodies are hand-written: a status enum with
   allowed moves is a `transition.action` lifecycle on that field, a named action is an
   `operation.command` (a named read an `operation.query`), each with its permission point
-  (`metaobjects-authoring`). The TypeScript service generators enforce them;
-  `meta init --with-services` wires them.
+  (`metaobjects-authoring`). No port in this stack generates a service layer: the service that enforces them is yours, and `verify` still checks the declarations.
 - An LLM prompt in a project that declares `template.prompt` is a declared template
   (`metaobjects-prompts`); a grouped total or report view is an `object.report`
   (`metaobjects-authoring`). Open the skill before writing either by hand.

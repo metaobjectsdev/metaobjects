@@ -137,15 +137,44 @@ or the resolved dependency tree, not the declared `${metaobjects.version}` prope
 mvn dependency:list -Dincludes="com.metaobjects:*"
 ```
 
-All `com.metaobjects:*` artifacts publish in lockstep on the Java `7.x` Maven
+All `com.metaobjects:*` artifacts publish in lockstep on the Java `8.x` Maven
 line. A mixed resolved version across `metaobjects-metadata`, `metaobjects-omdb`,
 `metaobjects-codegen-spring`, and `metaobjects-maven-plugin` is an intra-port skew
-finding. The Java `7.x` line vs TS/C#/Python `0.x` is intentional cross-port
+finding. The Java `8.x` line vs TS/C#/Python `1.x` is intentional cross-port
 versioning — **do not flag it** (only intra-port skew matters).
 
 ---
 
 ## Calibration gaps (do NOT flag these)
+
+<!-- shared:start port-gaps-java — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
+What Java does not generate or run, from the shared capability list. None of it is an
+adopter defect: do NOT flag its absence.
+
+- **The cut field stubs** (no port has it).
+- **Stored procedures and table functions** (generated in TypeScript, C# and Kotlin). A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`.
+- **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
+- **Function-call derived fields** (read in TypeScript, C# and Python). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
+- **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
+- **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
+- **Jinja template bodies** (available in TypeScript and Python). The other ports render Mustache and refuse a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
+- **Business rules enforced in a generated service layer** (generated in TypeScript and Rust). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+- **Business-rule names and persistence-free contract types** (generated in TypeScript, C# and Rust).
+- **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
+- **Cube data model export** (generated in TypeScript). A project on another port can still run the Node `meta` CLI's generator over the same model.
+- **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
+- **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
+- **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
+- **Record-admin screens through a UI component map** (generated in TypeScript).
+- **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (available in TypeScript, C# and Rust). Pending in that port until its 1.3.0 REST-standard work lands; do NOT flag its absence.
+- **OpenAPI 3.1 and JSON Schema contract documents** (generated in TypeScript). A project on any port runs them through the Node `meta` CLI.
+- **Hand-edit-preserving regeneration by three-way merge** (available in TypeScript). Every port decides whether `gen` may overwrite a file by the committed hash manifest; only TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned generator.
+- **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.
+- **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
+- **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
+<!-- shared:end port-gaps-java -->
+
+Also specific to this port:
 
 - **Jackson `readValue` inside a generated parser is expected.** `SpringOutputParserGenerator`
   *generates* the typed `<Name>Parser` class; the Jackson `readValue` call lives inside that
@@ -153,17 +182,7 @@ versioning — **do not flag it** (only intra-port skew matters).
   file. **Do not flag Jackson `readValue` calls in generated `*Parser.java` files.** DO flag a
   hand-rolled parser in a *non*-generated file where a responding `template.prompt`
   (`@responseRef`) exists — per ADR-0052 a `template.output` emits no parser.
-- **Core filter-operator codegen ships in Java — do NOT treat it as deferred.**
-  `SpringControllerGenerator` generates the `?filter[field][op]=value` grammar (all 9 operators
-  `eq/ne/gt/gte/lt/lte/in/like/isNull`): it parses via the runtime `FilterParser`, validates
-  against the generated `<Entity>FilterAllowlist`, and 400s on unknown field / disallowed op /
-  over-cap `in`-list (api-contract corpus, both lanes). **Flag a hand-rolled filter parser as a
-  finding.** The *richer* list surface — `?search=`, `filter[or][N]` / `filter[and][N]`
-  combinators, leading-wildcard gating (ADR-0068) — passes in TypeScript and C#, and is pending in
-  Java until the Java port's 1.3.0 REST-standard work lands — do NOT flag its absence in Java until then.
 - **Repository interface is a hand-implemented stub.** `SpringRepositoryGenerator`
   emits `<Entity>Repository.java` as a stub `interface`; the consumer hand-writes the
   implementation against OMDB (or any persistence layer). Hand-written repository
   implementations that match the generated interface exactly are expected.
-- **No Java migrate goal.** Schema migration is your own tool or the Node `meta migrate`
-  reference helper (ADR-0015 Amendment 2). The Maven plugin has no migrate goal; `meta migrate` is correct.

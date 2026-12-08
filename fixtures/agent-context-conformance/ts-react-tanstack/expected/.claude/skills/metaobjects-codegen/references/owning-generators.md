@@ -175,8 +175,8 @@ own read that drops inheritance. When you review or port a generator, check the 
 convention, not the method name.
 
 **Close but not exact?** You don't always need a new generator — a generated file is
-a normal source file. Copy it and customize the copy (three-way merge preserves your
-edits on regen), or customize the template a built-in renders from. Reach for a
+a normal source file. Copy it and customize the copy (in TypeScript, three-way merge
+preserves your edits on regen; elsewhere an edited generated file is refused, not merged), or customize the template a built-in renders from. Reach for a
 custom generator when you want the change applied **consistently across every
 entity** and it passes the cost test above; a one-off edit when it's genuinely one file.
 

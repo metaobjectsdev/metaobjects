@@ -4,56 +4,156 @@ This project declares `requirement.*` nodes, so the ledger is an auditable surfa
 for **truthfulness**, not volume. A large ledger that lies is worse than a small one that
 does not, because every later reader trusts it.
 
-Run `verify` first — the project's own: `meta verify`, `metaobjects verify`,
-`mvn metaobjects:verify` or `dotnet meta verify`. Every port runs the same requirement
-gate. It settles referential integrity mechanically — do not spend audit effort re-deriving
-what a green run already proves.
+Run `verify` first: the project's own `meta verify`, `metaobjects verify`,
+`mvn metaobjects:verify` or `dotnet meta verify`. It settles referential integrity
+mechanically; do not spend audit effort re-deriving what a green run already proves.
 
 ## Contents
+- Requirement rules (shared)
 - What verify has already proven (do not re-check by hand)
 - Currency checks — run these before sampling
 - What only a human or an agent reading the code can catch
 - Scope — do NOT flag these as defects
 - Reporting
 
+<!-- shared:start requirements-rules — generated from agent-context/shared/requirements-rules.md; edit that, not this block -->
+## Requirement rules (shared)
+
+Facts about `requirement.functional` / `requirement.architectural`, stated once. Match
+diagnostics on the stable `code`, never the message text.
+
+### Levels and what `@implementedBy` may name
+
+| Level | Meaning | `@implementedBy` |
+|---|---|---|
+| L1 solution, L2 segment, L3 service | problem-domain altitude, never code structure | forbidden (`ERR_REQUIREMENT_LINK_ABOVE_FLOOR`) |
+| L4 | binds a declared top-level node | an object (`pkg::Owner`) |
+| L5 | binds a member of one | a dotted member path (`pkg::Owner.member`) |
+
+- A functional requirement MUST carry `@level` (an integer 1-5). On an architectural one `@level`
+  is optional: absent means a flat policy that may name the model directly; present means it joins
+  a levelled tree and the level, nesting and link-floor rules apply to it too.
+- Hierarchy is nesting: there is no `id` or `parent` attribute. A child must sit strictly below its
+  parent (`level > parent level`). Levels MAY be skipped (L1 to L2 to L4 is legal); equal or
+  re-ascending is `ERR_REQUIREMENT_LEVEL_NESTING`.
+- L4 and L5 grain checks (`ERR_REQUIREMENT_L4_NOT_OBJECT`, `ERR_REQUIREMENT_L5_NOT_MEMBER`) apply
+  to functional requirements only. The fix is usually to move the entry to the other level, not
+  to rewrite the ref.
+
+### Behaviour targets
+
+L4 names a root-level node that is not a requirement: an `object.*` or a `template.*` (a declared
+prompt). L5 walks child names from that node, so it may name a field, view, validator, identity,
+a template's child, an operation of an `api.operational` (`<Api>.<operation>`) or a transition
+(`<Entity>.<field>.<transition>`). A claim that names only the entity a rule touches is satisfied
+by a table that exists whether or not the rule is built; name the transition or operation.
+
+### `@status`
+
+| Status | `@implementedBy` | Dangling ref | Implementer checks | Counts for object coverage |
+|---|---|---|---|---|
+| `planned` | allowed, may name nodes that do not exist yet | allowed | skipped | no |
+| `live` | checked | `ERR_REQUIREMENT_DANGLING_REF` | run | yes |
+| `partial` | checked | `ERR_REQUIREMENT_DANGLING_REF` | run | yes |
+| `retired` | refused at load | cannot exist | skipped | no |
+
+- "Implementer checks" are `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` (functional) and
+  `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` (architectural). Both fire on `live` AND `partial`.
+- A functional check is subtree-scoped: it is satisfied when the requirement or anything nested
+  under it names a node. The architectural check skips an organisational L1-L3 node of a levelled tree.
+- `@disposition` (`accepted` | `deferred`) is meaningful on `planned` and `partial` only.
+  `deferred` wants a `@trackedBy` ticket. Absent means undecided, and `verify` counts those.
+- `@supersededBy` names the requirement that replaced a `retired` one. It is legal on `retired`
+  only and is resolved against the ledger.
+
+### Who checks what
+
+- **Loader** (every load, before `verify`): the `@status` and `@disposition` enums, required attrs,
+  child rules, `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS`, `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED`.
+  A load failure makes every other diagnostic in the run untrustworthy; fix it first.
+- **`verify` gate**: everything else, including the level range, nesting, the link floor, the L4/L5
+  grain, reference resolution, both implementer checks, disposition checks and object coverage.
+  Severity depends on `@status` (above).
+- **Authoring lint**: the seven advisory codes below. It judges prose and names, never truth.
+
+### Codes
+
+| Code | Raised by | When it fires | Severity |
+|---|---|---|---|
+| `ERR_REQUIREMENT_BAD_LEVEL` | verify | `@level` is not an integer 1-5, or a functional requirement has none | error |
+| `ERR_REQUIREMENT_LEVEL_NESTING` | verify | a levelled child's level is at or above its parent's | error |
+| `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | verify | `@implementedBy` on a levelled node at L1-L3 (checks after it are skipped for that node) | error |
+| `ERR_REQUIREMENT_L4_NOT_OBJECT` | verify | a functional L4 names a member | error |
+| `ERR_REQUIREMENT_L5_NOT_MEMBER` | verify | a functional L5 names an object | error |
+| `ERR_REQUIREMENT_DANGLING_REF` | verify | an `@implementedBy` ref does not resolve, on `live`/`partial`; or `@supersededBy` names no requirement in the ledger | error |
+| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
+| `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
+| `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` | loader | `@supersededBy` on a status other than `retired` | error (load fails) |
+| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree names no node | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | verify | `@disposition` on a status other than `planned`/`partial` | warn |
+| `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | verify | `@disposition: deferred` with no `@trackedBy` | warn |
+| `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | verify | coverage is measured and no requirement claims a concrete `object.entity` | warn |
+| `WARN_REQUIREMENT_LEDGER_EMPTY` | verify | writable entities and no requirement of the project's own | warn, never an error |
+| `WARN_REQUIREMENT_NAME_NOT_ADDRESSABLE` | lint | the name has a hazard character, is blank, or has leading or trailing whitespace | warn (advisory) |
+| `WARN_REQUIREMENT_NAME_READS_AS_PROSE` | lint | the name is 6 or more words | warn (advisory) |
+| `WARN_REQUIREMENT_NAME_RESTATES_STATEMENT` | lint | the name, snake-cased, equals `@statement` | warn (advisory) |
+| `WARN_REQUIREMENT_PROSE_EMPTY` | lint | `@statement` or `@counterexample` is declared but blank | warn (advisory) |
+| `WARN_REQUIREMENT_PROSE_DUPLICATED` | lint | `description` repeats `@statement` whole or as its opening sentence, or `@counterexample` repeats it | warn (advisory) |
+| `WARN_REQUIREMENT_INERT_DOC_SLOT` | lint | `summary` is set; nothing reads it (`title` is a label and is not flagged) | warn (advisory) |
+| `WARN_REQUIREMENT_TITLE_IS_AN_ID` | lint | `title` holds only a catalogue or ticket id | warn (advisory) |
+
+The lint codes are the authoring lint (see Which ports): they print under their own heading, never
+change the exit code, and fire on exact repeats only, never paraphrase. `--no-requirement-lint` or
+`META_NO_REQUIREMENT_LINT=1` mutes them; the gate still runs.
+
+### Name hazards
+
+A requirement's `name` is an address: a segment of its dotted path and the basis of the generated
+test stub's filename. `WARN_REQUIREMENT_NAME_NOT_ADDRESSABLE` fires on any of these characters:
+`.` (indistinguishable from nesting), `/` and `\` (stub path escape), `:` (also half of `::`),
+`*` `?` `"` `<` `>` `|` (illegal in a Windows filename) and control characters; also on a blank
+name and on leading or trailing whitespace. All of them load. Findings are addressed by dotted
+path, never the bare name.
+
+### Object coverage
+
+`WARN_REQUIREMENT_OBJECT_UNCLAIMED` is measured only when the project authored at least one
+requirement of its own; a library's or a dependency's requirements never volunteer a project for it.
+It is checked at entity grain: concrete `object.entity` only. Abstract entities, `object.value`,
+`object.projection` and members are exempt. A resolving ref from a `live`/`partial` requirement
+claims the object it names (a member ref claims the member's owner). An ARCHITECTURAL claim on a
+base also covers every object whose `extends` chain reaches it; a functional claim does not spread.
+
+### The empty ledger
+
+A project with writable entities and no `requirement.*` node of its own gets one never-failing
+`WARN_REQUIREMENT_LEDGER_EMPTY` advisory in every port. Turn it off with
+`"verify": { "requirements": { "missing": "off" } }` in `.metaobjects/config.json`.
+
+### Which ports
+
+The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port.
+<!-- shared:end requirements-rules -->
+
 ## What verify has already proven (do not re-check by hand)
 
 A run answers two different questions in two separate sections. Both are already-proven
-ground; neither is worth an auditor's time.
-
-**The gate** settles referential integrity: links sit at or below the L4 floor, nesting
-agrees with levels, `@status` values are legal, and references resolve (with dangling allowed
-on `planned`, whose nodes do not exist yet).
-
-**The authoring lint** — printed under its own heading, advisory, and unable to change the
-exit code — settles the naming and prose defects you would otherwise find by reading every
-entry. **Only the Node `meta verify` prints it.** On a Python, Java, Kotlin or C# project
-whose pipeline runs that port's `verify` alone, nothing below has been proven: run
-the Node `meta verify` over the same metadata, or audit these by hand.
-
-| code | what a clean run has already proven |
-|---|---|
-| `WARN_REQUIREMENT_NAME_NOT_ADDRESSABLE` | no `name` is blank, space-padded, or carries a `.` / `/` / `:` that breaks the dotted path or the generated stub's filename |
-| `WARN_REQUIREMENT_NAME_READS_AS_PROSE` | no `name` is a sentence sitting in the address slot |
-| `WARN_REQUIREMENT_NAME_RESTATES_STATEMENT` | no `name` and `@statement` are the same sentence written twice |
-| `WARN_REQUIREMENT_PROSE_EMPTY` | no `@statement` / `@counterexample` is declared-but-blank (the loader enforces presence, never content) |
-| `WARN_REQUIREMENT_PROSE_DUPLICATED` | no `description` repeats `@statement` whole or as its opening sentence, and no `@counterexample` repeats it |
-| `WARN_REQUIREMENT_INERT_DOC_SLOT` | no `summary` is set — nothing reads it, and `@statement` is already the required one-liner |
-| `WARN_REQUIREMENT_TITLE_IS_AN_ID` | no `title` leads with a catalogue or ticket id |
+ground (see Requirement rules above for the codes): the **gate** settles referential
+integrity, and the **authoring lint** settles the naming and prose defects you would
+otherwise find by reading every entry.
 
 Three limits, and each puts something back on your list:
 
-- **It is one port's.** See above: establish which `verify` the project's CI runs before
-  crediting a green pipeline with the table.
-- **The lint is mutable.** `--no-requirement-lint` / `META_NO_REQUIREMENT_LINT=1` silences the
-  advisory half while the gate still runs. **Establish whether the project mutes it** (§F of
-  the checklist asks this) — against a muted lint the whole table above proves nothing.
-- **It reports only EXACT repeats.** A paraphrase — `description` restating `@statement` in
-  different words, a `@counterexample` that merely negates it — is invisible to the tool and
+- **The lint is one port's.** Establish which `verify` the project's CI runs before
+  crediting a green pipeline with the lint's findings; if it is not the port that runs the
+  lint, run that one over the same metadata or audit names and prose by hand.
+- **The lint is mutable.** Establish whether the project mutes it (§F of the checklist
+  asks this); against a muted lint a clean run proves nothing about names and prose.
+- **It reports only EXACT repeats.** A paraphrase (`description` restating `@statement` in
+  different words, a `@counterexample` that merely negates it) is invisible to the tool and
   is a legitimate hand finding.
 
-`title` is deliberately NOT flagged as an inert slot; it is chartered as the entry's label and
-is rendered (see item 6). Do not report a populated `title` as a defect.
+A populated `title` is a label and is rendered (see item 6); do not report it as a defect.
 
 ## Currency checks — run these before sampling
 
@@ -73,8 +173,8 @@ built and check that a requirement says so with a true status.
 **(b) Nothing implements a live claim.** Run the project's verify with the strict switch:
 `meta verify --require-implementers`, `metaobjects verify --require-implementers`,
 `mvn metaobjects:verify -Dmeta.verify.requireImplementers=true` or
-`dotnet meta verify --require-implementers` (all ports also read
-`META_REQUIRE_IMPLEMENTERS=1`). Each `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` on a `live` entry
+`dotnet meta verify --require-implementers` (each also reads
+`META_REQUIRE_IMPLEMENTERS=1`). Each `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` on a `live` or `partial` entry
 is a finding (`live-claim-unimplemented`) naming the entry. State whether the project's own
 gate passes the switch; if it does not and the ledger has no such entries, recommend adding
 it so the ledger cannot fall behind again.
@@ -113,9 +213,8 @@ exist because someone asked for something (functional), or because every entity 
 like this (architectural)? An architectural entry with one claimant is usually a misfiled
 functional one.
 
-**5. Levels used as decoration.** L1–L3 are organisational and must never reference the
-model. If the tree is flat, or every entry is L3, the levels are carrying no information and
-should be simplified rather than defended.
+**5. Levels used as decoration.** If the tree is flat, or every entry is L3, the levels are
+carrying no information and should be simplified rather than defended.
 
 **6. Titles that are not labels.** `title` is now **rendered** — `meta gen`'s
 `requirementsFile()` heads each entry `## checkout.payment — Payment capture`, the path
@@ -127,7 +226,7 @@ a heading rather than a private authoring habit. An absent `title` is NOT a find
 entry heads by its path alone, which is what every sibling surface addresses it by.
 
 **7. Witnesses that do not test the claim.** Where the project generates requirement tests
-(the `requirement-tests` generator, in any port), a passing generated test proves only that
+(the `requirement-tests` generator), a passing generated test proves only that
 its witness — or, in TypeScript, the hand-filled stub — ran. Sample the witnesses and read
 them against the counterexample each generated test carries: one that asserts nothing, or asserts
 something else, is the same defect `@verifiedBy` had. Check also for witnesses that have
@@ -137,17 +236,9 @@ deleted, and nothing reports them.
 
 ## Scope — do NOT flag these as defects
 
-- **Unclaimed `object.value` / `object.projection`.** Exempt by design: a value is a shape, a
-  projection derives from a claimable entity.
-- **Fields, views, validators and identities without their own requirement.** Member-grain
-  coverage is explicitly rejected — plumbing members are covered by architectural
-  requirements with high fan-out. L5 exists so a member claim *can* be made where it means
-  something, never so every member must carry one.
-- **Dangling links on `planned`.** Correct — the plan precedes the nodes.
-- **A project with no requirements at all.** The feature is opt-in by declaration; absence is
-  not a finding of this audit. `verify` already says it once, as `WARN_REQUIREMENT_LEDGER_EMPTY`
-  when the project has writable entities, and `"verify": { "requirements": { "missing": "off" } }`
-  is how a project records that it chose not to keep a ledger.
+- **Anything the shared rules exempt** (see Requirement rules above): unclaimed values,
+  projections and members, dangling links on `planned`, and a project with no requirements
+  at all (the feature is opt-in; absence is not a finding of this audit).
 
 ## Reporting
 

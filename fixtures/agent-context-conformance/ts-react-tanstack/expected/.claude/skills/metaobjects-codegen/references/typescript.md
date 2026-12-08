@@ -92,7 +92,7 @@ import { tanstackQuery, tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack
 
 export default defineConfig({
   outDir: "src/generated",
-  dialect: "postgres",                 // "postgres" | "sqlite" | "d1" | "mysql" (mysql: codegen + runtime; migrate does not own it)
+  dialect: "postgres",                 // "postgres" | "sqlite" | "mysql" (D1 is "sqlite" here; mysql: migrate does not own it)
   // orm: "prisma",                    // keep Prisma: contract-only targets + prismaSchemaFile(); see `typescript-prisma.md`
   extStyle: "js",                      // "js" (default) for Node ESM / plain tsc; "none" for a bundler-resolution toolchain — see `owning-generators.md` "Your framework isn't the default"
   apiPrefix: "/api",                   // where the generated routes mount; the web client sets `baseUrl` on its fetcher provider
@@ -237,7 +237,7 @@ report hook until you resync it (`meta eject`). On SQLite a decimal field of a r
 mount. A report with no view source, or an abstract one, generates nothing. The route and
 contract: `references/reporting.md` in the `metaobjects-authoring` skill.
 
-**Contract emitters (`jsonSchemaFile()`, `openApiFile()`), from 1.2.1.** Reference helpers that
+**Contract emitters (`jsonSchemaFile()`, `openApiFile()`), since 1.3.0.** Reference helpers that
 write the REST contract as standard documents. `contract-schema` writes JSON Schema 2020-12 for each
 object's read, create and update shapes (`profile: "strict"` for a structured-output subset), and
 `openapi` writes one OpenAPI 3.1 document. Opt-in: import them from
