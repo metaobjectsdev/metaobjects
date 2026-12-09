@@ -20,23 +20,30 @@ keeps one (`requirement.*` nodes; `meta init` writes `metaobjects/meta.requireme
 - Put each claim on an `@level: 4` (an object) or `@level: 5` (a member) child; only these
   carry `@implementedBy`. A behaviour claim is L5 and points at the transition or operation
   that does it, not only at the entity it touches: a table exists whether or not the rule is built.
-- Wire the `requirement-tests` generator: every functional L4/L5 claim gets a test stub,
-  skipped while it is `planned` and failing once it is `live` until you write it.
+- No port in this stack generates requirement tests: write one test per functional L4/L5
+  claim yourself, skipped while it is `planned`.
 - Update `@status` in the same commit that builds the claim (`live` once built, never before).
 
 ### Rust: generate with `cargo meta gen`
 
-1. **Config.** `metaobjects.config.json` at the project root (written by `cargo meta init`) is the
-   generator list. Nothing is generated until it is listed:
+1. **Config.** `metaobjects.config.json` at the project root is the generator list, by name.
+   `cargo meta init` writes it with every shipped generator but the opt-in ones; edit the list to
+   drop what you will not use:
 
    ```json
-   { "generators": ["entity", "client", "commands"] }
+   { "generators": ["entity", "rules-names", "contract-types", "repository", "service", "client", "commands",
+                   "render-helper", "output-parser", "output-prompt"] }
    ```
 
-   `entity` writes the model crate, `client` a typed client for the REST API the model implies,
-   and `commands` command-line commands over that client (`client` needs `entity`; `commands`
-   needs both). There is no server-side route or ORM generator for Rust yet. `cargo meta gen
-   --list` is the catalog.
+   `entity` writes the model crate. The server side builds on it: `repository` a store crate per
+   package over sqlx (Postgres and SQLite), `rules-names` and `contract-types` the rules and
+   operation contract crates, and `service` the service crate that runs each operation in one
+   transaction with the declared rules (it needs the other three). `service-routes`, an axum
+   router over the service, is opt-in (`cargo meta init --transport` lists it). `client` writes a
+   typed client for the REST API and `commands` command-line commands over it. `render-helper`,
+   `output-parser` and `output-prompt` are the prompt tier: render, reply parser and output-format
+   fragment.
+   `cargo meta gen --list` is the catalog, and names what each generator needs.
 2. **Generate.** `cargo meta gen`. `cargo meta eject <name>` copies a generator into the repo
    to change what it emits.
 

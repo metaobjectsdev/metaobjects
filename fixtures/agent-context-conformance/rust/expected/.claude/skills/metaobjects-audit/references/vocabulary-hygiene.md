@@ -57,8 +57,8 @@ ever be, or things flattened into list attributes (the `metaobjects-authoring` s
 **Hand-rolled reverse-query repository methods (ADR-0038) → recommend the generated reverse
 FK finder.** Reverse navigation — *"find all the rows that reference this one"* — is now
 codegen. Flag a hand-written reverse-query method (a `findByParentId` / `findBy<Parent>`
-repository finder, or a manual `WHERE fk = ?` query helper — exactly what a JVM adopter
-hand-writes in its `SceneRepository`) and recommend the **generated reverse FK finder**
+repository finder, or a manual `WHERE fk = ?` query helper, such as a hand-written
+`OrderLineRepository.findByOrderId`) and recommend the **generated reverse FK finder**
 instead: codegen now emits `find<Source>By<FkField>` plus a batched `…In(ids)` variant from
 the FK metadata, idiomatic per port (Spring repository finder / EF query method / Python or
 TS query function). It is **performant** (one indexed query, no N+1) and **framework-free**

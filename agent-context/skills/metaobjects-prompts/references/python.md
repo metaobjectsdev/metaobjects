@@ -13,7 +13,7 @@ silently drift.
 ## Contents
 - Wire the generators
 - What it emits
-- The output-format prompt fragment (FR-010)
+- The output-format prompt fragment
 - The three-step consumer pattern
 - Recommended LLM caller (bring-your-own)
 - Consumer dependency
@@ -69,7 +69,7 @@ The STRICT `parse_*` is JSON-only (ADR-0053): an `@responseFormat: xml` reply ge
 tolerant path and no `parse_*` at all, because strict all-or-nothing semantics layered
 over a REPAIRING XML reader would raise or accept based on how much repair happened.
 
-## The response-format prompt fragment (FR-010)
+## The response-format prompt fragment
 
 For every responding `template.prompt`, the `output-prompt` generator (run via
 `metaobjects gen`) emits one `<template_name>_response_format.py` module exposing
@@ -84,10 +84,9 @@ model:
 `@promptStyle` on the `template.prompt` (`guide` default / `inline` / `exampleOnly`)
 controls the fragment's presentation; guidance is never emitted as comments. Skipped for
 `template.output` nodes and an unresolved `@responseRef` — the same skip contract as the
-`output-parser` generator. There is NO format gate: the old `@format ∈ {json,xml}` test
-read the syntax of the outbound body to decide whether to describe the reply, so a
-text-bodied prompt asking for a JSON answer got no fragment. The baked spec's root name
-is the response value object's short name, as in every port.
+`output-parser` generator. There is no format gate: a text-bodied prompt asking for a JSON
+answer gets the fragment too. The baked spec's root name is the response value object's
+short name.
 
 ## The three-step consumer pattern
 
@@ -116,7 +115,7 @@ Python library:
 from litellm import completion   # LiteLLM — recommended
 
 resp = completion(
-    model="anthropic/claude-3-5-sonnet",
+    model="anthropic/claude-sonnet-5-5",
     messages=[{"role": "system", "content": system_text},
               {"role": "user", "content": prompt_text}],
 )
@@ -210,6 +209,6 @@ to `RenderRequest` / `verify` directly.
   refused at runtime with `RenderError("render verify failed: ERR_… (path)")`.
 - A Pydantic payload renders as its JSON-mode dump, as with Mustache. Printed values follow
   the Mustache renderer: `true` / `false`, a whole float as an integer, `None` as empty.
-- To render the same in TypeScript (nunjucks), stay inside the shared vocabulary in
-  `fixtures/jinja-render-conformance/`: test a list with `| length`, avoid `{% with %}`,
+- To render the same in TypeScript (nunjucks), stay inside the Jinja vocabulary both
+  renderers share: test a list with `| length`, avoid `{% with %}`,
   Python methods and printing whole lists or dicts.

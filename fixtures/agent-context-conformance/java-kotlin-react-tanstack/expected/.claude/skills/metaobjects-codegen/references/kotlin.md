@@ -217,10 +217,10 @@ All live in `metaobjects-codegen-kotlin` under
 | `KotlinExposedTableGenerator` | `<Entity>Table.kt` — Exposed `Table` object (PK + FK + `@storage` columns) for entities with `source.rdb`. A TPH `@discriminator` base emits ONE `Table` for the whole hierarchy — every subtype-only column folded in `.nullable()` (a row of another subtype stores null there) — single-table inheritance; subtype entities emit no table of their own. |
 | `KotlinRelationsGenerator` | `<Entity>Relations.kt` — extension fns for `@cardinality="many"` query helpers (`<relation>Query`). The controller's traversal routes call them, so wire it whenever you wire the controller. |
 | `KotlinSpringControllerGenerator` | `<Entity>Controller.kt` — Spring `@RestController`, five CRUD endpoints on the cross-port REST contract, for writable entities (`source.rdb` `@kind="table"`). Needs `KotlinEntityGenerator`, `KotlinExposedTableGenerator`, `KotlinFilterAllowlistGenerator` and `KotlinRelationsGenerator` in the same list. A TPH `@discriminator` base emits ONE controller: polymorphic `GET /<base>(+/{id})` plus a per-subtype CRUD set at `/<base>/<discriminatorValue lowercased>` — create injects the discriminator from the URL (never the body); get/update/delete are scoped to the subtype (cross-subtype → 404); the discriminator is immutable. |
-| `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — an `open class` consumer persistence seam per writable entity (the Kotlin peer of Java's `SpringRepositoryGenerator`, but with method bodies). Carries the #203 `@autoSet` CRUD stamping: `onCreate` columns stamped once at insert, `onUpdate` columns re-stamped on every write, both excluded from the caller-supplied set. |
+| `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — an `open class` consumer persistence seam per writable entity (the Kotlin peer of Java's `SpringRepositoryGenerator`, but with method bodies). Carries the `@autoSet` CRUD stamping: `onCreate` columns stamped once at insert, `onUpdate` columns re-stamped on every write, both excluded from the caller-supplied set. |
 | `KotlinOutputParserGenerator` | the strict parser-on-receipt for a **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: INBOUND; a `template.output` emits no parser). See the prompts reference. |
-| `KotlinExtractorGenerator` | the FR-010 strict `extract` for a responding `template.prompt` (the value object's all-nullable `<Vo>Extracted` mirror → its data class). Needs `KotlinOutputParserGenerator` and `KotlinEntityGenerator` in the same list: it calls the parser and its mirror. |
-| `KotlinOutputPromptGenerator` | the FR-010 output-format prompt fragment for a responding `template.prompt` (presentation via `@promptStyle: guide`/`inline`/`exampleOnly`) |
+| `KotlinExtractorGenerator` | the strict `extract` for a responding `template.prompt` (the value object's all-nullable `<Vo>Extracted` mirror → its data class). Needs `KotlinOutputParserGenerator` and `KotlinEntityGenerator` in the same list: it calls the parser and its mirror. |
+| `KotlinOutputPromptGenerator` | the output-format prompt fragment for a responding `template.prompt` (presentation via `@promptStyle: guide`/`inline`/`exampleOnly`) |
 | `KotlinRenderHelperGenerator` | the typed render helper for a `template.prompt` payload |
 | `KotlinValidatorGenerator` | `MetadataStartupValidator.kt` + `ExposedTableValidator.kt` (once per project) |
 | `KotlinSpringConfigGenerator` | `MetadataExposedConfig.kt` — `@Configuration` wiring `Database.connect()` + the startup validator (once per project) |
@@ -257,18 +257,18 @@ with no view source, or an abstract one, generates nothing. The route and contra
 
 The `CREATE VIEW` DDL is emitted by the
 Node `meta migrate` from the projection's `origin.*` children — `origin.passthrough`,
-`origin.aggregate` (`@agg` `count`/`sum`/`avg`/`min`/`max`, plus the #195 `any`/`all`
+`origin.aggregate` (`@agg` `count`/`sum`/`avg`/`min`/`max`, plus the `any`/`all`
 quantifiers over a `@filter` and `collect` array-rollup with `@distinct`/`@orderBy`),
 `origin.computed` (`@expr`), `origin.first`; an object-level
-`@filter` scopes the whole view's rows (#207 — lowers to the outer `WHERE`). Never
+`@filter` scopes the whole view's rows (lowers to the outer `WHERE`). Never
 hand-author the view SQL for a shape origins can express (an unmodeled view is unmanaged
 and drifts silently); carry a genuinely irreducible body (recursive CTE, window function,
-set op) in the `source.rdb` **`@sql`** escape (#208) so the tool still owns it, or mark a
+set op) in the `source.rdb` **`@sql`** escape so the tool still owns it, or mark a
 Flyway-owned object `@unmanaged: true`.
 
 **Entity read-view (write-through).** An `object.entity` that keeps its writable `table`
 primary source and adds a `@role: replica` `@kind: view` source is a write-through
-read-view (#214): reads route through the replica view and writes to the table (derived
+read-view: reads route through the replica view and writes to the table (derived
 `origin.*` fields excluded); a create/update re-reads the row via the view by primary key
 (read-your-writes). The replica view's DDL is emitted by `meta migrate` from the same
 origin assembly as a projection view.
@@ -322,5 +322,5 @@ the union of subtype columns; `KotlinFilterAllowlistGenerator` unions the
 subtypes' filterable columns; `KotlinSpringControllerGenerator` mounts the
 polymorphic reads + per-subtype CRUD scoped by the discriminator (inject on create,
 subtype-scope + cross-subtype 404 on get/update/delete, immutable discriminator).
-Conformance-gated by `fixtures/api-contract-conformance/tph` (HTTP wire shape) and
-`fixtures/persistence-conformance/tph-*` (single-table runtime semantics).
+The cross-port conformance tests gate both the HTTP wire shape and the
+single-table runtime semantics.

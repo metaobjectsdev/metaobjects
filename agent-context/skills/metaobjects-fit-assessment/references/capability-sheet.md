@@ -27,7 +27,7 @@ building block. Every generator is a reference helper an adopter selects, ejects
 | Python | the `entity` generator | Pydantic models (no ORM of any kind) | `server/python/src/metaobjects/codegen/generator_registry.py` |
 
 - **A sourceless object is shape only.** Declared without a `source.rdb`, an object generates its
-  type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
+  type and nothing else: no table, no migration, no routes (`docs/features/libraries.md`).
   A TypeScript model of only value objects and sourceless projections needs no `dialect`
   (`server/typescript/packages/codegen-ts/src/db-emitting.ts`).
 - **The drift gate per port** — regenerate in memory and diff: `meta verify --codegen`
@@ -95,22 +95,25 @@ before 1.3.0 counts these as generators the project writes, from the examples in
 emit per-transport code from the shapes.
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
-  routes*, gated by `fixtures/api-contract-conformance/`). Check it in the wedge.
+  routes*, gated by every port's API-contract conformance tests). Check it in the wedge.
 
 - **Reporting** (`docs/features/reporting.md`, metamodel 1.1; relative `startOf` windows 1.2): `dimension.*`,
-  `measure.*`, `segment.filter` and `object.report` load and validate in all five ports. A report with
+  `measure.*`, `segment.filter` and `object.report` load and validate in every port. A report with
   a read-only `source.rdb @kind: view` is lowered to a SQL view by `meta migrate` (Postgres, SQLite,
-  D1; MySQL SQL from `buildReportViews`) and every port's generators serve it as one read-only list
-  route (rows past a 10,000 cap answer `report_too_large`); the `report-export` generator adds
-  `?format=csv|json|xml` in every port (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
+  D1; MySQL SQL from `buildReportViews`), and the TypeScript, C#, Java, Kotlin and Python generators
+  serve it as one read-only list route (rows past a 10,000 cap answer `report_too_large`). The
+  `report-export` generator adds `?format=csv|json|xml` in the same five; Rust has neither
+  (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
   generator exports it to Cube. TanStack gets a list hook only: no grid or form for a report.
 - **Requirements** (`docs/features/requirements.md`): `requirement.functional` / `.architectural`
-  load in all five ports and the `verify` gate runs in each. The strict form is
+  load in every port. The `verify` requirement gate runs in TypeScript, C#, Java, Kotlin and
+  Python; Rust's `verify` gives only the empty-ledger warning. The strict form is
   `--require-implementers` (TS, Python, C#), `-Dmeta.verify.requireImplementers=true` (Java/Kotlin),
   or `META_REQUIRE_IMPLEMENTERS=1`. A green run proves links resolve, not that a claim is true.
-  Every port's `requirement-tests` generator scaffolds one test per claim, which a hand-written
-  witness fills. A project with writable entities and no requirement gets one `verify` warning
-  (`WARN_REQUIREMENT_LEDGER_EMPTY`; off with `"verify": { "requirements": { "missing": "off" } }`).
+  The `requirement-tests` generator (TypeScript, C#, Java, Kotlin and Python) scaffolds one test
+  per claim, which a hand-written witness fills. A project with writable entities and no
+  requirement gets one `verify` warning (`WARN_REQUIREMENT_LEDGER_EMPTY`; off with
+  `"verify": { "requirements": { "missing": "off" } }`).
 - **Wire setting**: `"wire": {"decimals", "nullMembers"}` in `.metaobjects/config.json`, read by every
   port's codegen. Default `native`: each language's standard JSON (C#/Java/Kotlin decimals as numbers,
   Python/TypeScript as strings). `decimals: "string"` + `nullMembers: "omit"` gives the identical
@@ -145,27 +148,31 @@ emit per-transport code from the shapes.
   `Acme.Billing`), and `csharp.namespace` forces one flat namespace (`docs/ports/csharp.md`).
 - **Python**: Pydantic + router + payload/parsers + `ObjectManager` runtime; the consumer wires the
   FastAPI router and repository; `metaobjects gen`/`verify` (no migrate).
-- **Prompt pillar** (all five ports): render + payload codegen + `verify` templates + the reply
-  parser for a responding `template.prompt` (`@responseRef`) + the output-format fragment and
-  tolerant `extract`. `template.output` emits no parser. A template body may be Jinja (`.jinja`,
+- **Prompt pillar**: render + payload codegen + `verify` templates + the reply parser for a
+  responding `template.prompt` (`@responseRef`) + the tolerant `extract` + the output-format
+  fragment, in TypeScript, C#, Java, Kotlin, Python and Rust (Rust writes the `extract` inside
+  `output-parser`, the other ports in a separate `extractor` generator).
+  `template.output` emits no parser. A template body may be Jinja (`.jinja`,
   `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
   a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools
   is not shipped.
 - **Business rules** (ADR-0066, experimental vocabulary): a lifecycle is a `transition.action`
   on a status enum, a named action an `operation.command`, a named read an `operation.query`,
-  and each carries a permission point. The vocabulary loads and `verify` checks it in every
-  port. The TypeScript `service` generator (`serviceFile()`, behind the `service-routes`
-  Fastify or `service-routes-hono` transport; `meta init --with-services` wires them) generates
+  and each carries a permission point. The vocabulary loads, and the rules gate of `verify` checks
+  it, in TypeScript, C#, Java, Kotlin, Python and Rust. The TypeScript `service` generator
+  (`serviceFile()`, behind the `service-routes` Fastify or `service-routes-hono` transport;
+  `meta init --with-services` wires them) generates
   each package's lifecycles, commands, queries and permission points: a command per transition
   that no declared command claims, a shell per declared command and query whose body you write, and at run time the
-  permission check, the state check and the guarded update. Which ports ship the service generators
-  is in the per-port table below; elsewhere a service layer is a generator the project writes. On Cloudflare D1
+  permission check, the state check and the guarded update. Rust's `service` generator does the
+  same over its `repository` store crates. Elsewhere a service layer is a generator the project
+  writes. On Cloudflare D1
   (`serviceFile({ interactiveTransactions: false })`) a declared command is refused
   (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails; a package with no declared command still
   generates its transitions and queries.
-**Per-port capability table** (generated from the shared capability list: each row's ports are
-read from every port's real generator list, or from the conformance corpus that proves it; "—"
-means that port does not generate or run it, and the project writes it):
+**Per-port capability table** (each row's ports are derived from each port's real generator list,
+or from the conformance tests that prove the behaviour; "—" means that port does not generate or
+run it, and the project writes it):
 
 <!-- shared:start port-matrix — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
 | Capability | TypeScript | C# | Java | Kotlin | Python | Rust |
@@ -204,7 +211,7 @@ means that port does not generate or run it, and the project writes it):
 | Hand-edit-preserving regeneration by three-way merge | yes | — | — | — | — | — |
 | Schema migrations and live-database drift (`meta migrate`, `verify --db`) | yes | — | — | — | — | — |
 | MySQL as a codegen dialect | yes | — | — | — | — | — |
-| MySQL in the runtime data-access tier | yes | — | yes | — | yes | — |
+| MySQL in the runtime data-access tier | yes | — | yes | yes | yes | — |
 | Cloudflare D1 as a migration target | yes | — | — | — | — | — |
 <!-- shared:end port-matrix -->
 

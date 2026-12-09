@@ -117,15 +117,15 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hand-written `CREATE VIEW` (or read-only SQL mirroring a read model) is a CODEGEN CANDIDATE when
   its shape is expressible via `origin.passthrough` / `origin.aggregate` /
   `origin.computed` / `origin.first` + `extends`. Route by shape: an entity's OWN columns plus an
-  extra (`SELECT o.*, …`) → an **entity read-view** (#214: a `@role: replica` view beside the
+  extra (`SELECT o.*, …`) → an **entity read-view** (a `@role: replica` view beside the
   writable `table`); a subset / renamed / row-filtered exposure → an `object.projection` (row-scope
-  with an object-level `@filter`, #207) — so `meta migrate` emits the view DDL. A genuinely
+  with an object-level `@filter`) — so `meta migrate` emits the view DDL. A genuinely
   irreducible body (recursive CTE, window function, set op) belongs in the `source.rdb` `@sql`
-  escape (#208), not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
+  escape, not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
   so this is audit-only.
 - *Layers: persistence.* **`@sql`** (read-only `@kind` only; mutually exclusive with `@unmanaged`) — a hand-written SQL
-  body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses (#208,
-  ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
+  body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses
+  (ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
   CTE, window function, set op): carry the body here rather than in a hand-edited migration where it
   goes accidentally unmanaged. Forbids `origin.*` children (two sources of truth); adopt a
   pre-existing view with `meta migrate --allow adopt-view`. Hunt a hand-written irreducible
@@ -188,10 +188,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@model`) — hunt prompt strings assembled inline in services, payloads built ad-hoc,
   token/char budgets enforced by hand, and **hand-written parse-on-receipt**: a prompt
   declaring `@responseRef` owns the inbound half, so the strict parser, the tolerant
-  `extract` mapper and the FR-010 output-format fragment are all generated from it. A parse
+  `extract` mapper and the output-format fragment are all generated from it. A parse
   call inside a GENERATED parser file (Jackson `readValue`, kotlinx `decodeFromString`) is that
   generator's output, not a finding; a hand-rolled parser in a non-generated file is.
-  (`@promptStyle` — the FR-010 output-format presentation, `guide` / `inline` /
+  (`@promptStyle` — the output-format presentation, `guide` / `inline` /
   `exampleOnly` — is on `template.prompt` ONLY; authoring it on `template.output` fails load
   with `ERR_UNKNOWN_ATTR`.)
 - *Layers: capability.* **`template.output`** (`@kind` = `document` | `email`; `@textRef`, `@subjectRef`,
@@ -262,7 +262,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   internal-only rationale slot — never emitted to user-facing doc-gen.)
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
-  gated by `fixtures/api-contract-conformance/jsonb/`) — never a finding on sight. It is a
+  gated by every port's API-contract conformance tests) — never a finding on sight. It is a
   finding only when the code knows the shape. **Check the WRITER first** — the function writing
   the column declares the type (`related_memory_ids: list[str]`, `vector_scores: list[float]`, a
   serialized DTO); a reader-only hunt under-counts badly, because raw-SQL JSON paths are the
@@ -301,17 +301,16 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 No port of this project generates them (each says where it is generated). Neither their absence nor hand-written code doing the same
 job is a finding.
 
-- **The cut field stubs** (in no port). Removed stubs; never recommend them.
 - **Stored procedures and table functions** (in TypeScript, C# and Kotlin only). A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`.
 - **Document-store and search-index sources** (in no port). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Function-call derived fields** (in TypeScript, C# and Python only). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
-- **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). Not an adopter defect: hand-written code doing it is expected here.
+- **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). A port without the generator serves no report route either; a hand-written export there is expected.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
 - **Web forms, grids and data hooks** (in TypeScript only). The web client generators run from the Node `meta` CLI for a project on any backend.
-- **Record-admin screens through a UI component map** (in TypeScript only). Not an adopter defect: hand-written code doing it is expected here.
-- **Generated constants for every metadata-derived value** (in TypeScript, C#, Java, Kotlin and Python only). Not an adopter defect: hand-written code doing it is expected here.
+- **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+- **Generated constants for every metadata-derived value** (in TypeScript, C#, Java, Kotlin and Python only). Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 

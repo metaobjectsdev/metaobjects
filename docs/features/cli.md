@@ -986,10 +986,13 @@ uses, rendered for the stack from the capability list the skills share
 
 - `.metaobjects/conformance-check.sh`: for each declared port, its `verify` command and then its
   generate command, which must leave the working tree as it found it (the generated code is
-  current and committed); the commands come from `agent-context/servers/<lang>.meta.json`. When it
-  knows the change's base (`MO_CONFORMANCE_BASE`, else `origin/HEAD`) it prints the layers the
-  change touches. `MO_CONFORMANCE_SKIP_GEN=1` runs `verify` only. It needs a POSIX shell and git
-  (Git Bash on Windows), and it stops `npx` downloading a package the project has not installed.
+  current and committed); the commands come from `agent-context/servers/<lang>.meta.json`. A tree
+  with uncommitted changes fails the check, because it cannot show the generated code committed.
+  When it knows the change's base (`MO_CONFORMANCE_BASE`, else `origin/HEAD`) it prints the layers
+  the change touches; with neither, it says `origin/HEAD` is not set and how to set it.
+  `MO_CONFORMANCE_SKIP_GEN=1` runs `verify` only, and does not require a clean tree. It needs a
+  POSIX shell and git (Git Bash on Windows), and it stops `npx` downloading a package the project
+  has not installed.
 - `.metaobjects/conformance-review.md`: what a reviewer checks that no command can. It scopes the
   review to the layers of the files the change touches (the generator registry's `layer`: `model`,
   `persistence`, `api`, `service`, `client`, `capability`, `docs`, matched by path patterns), flags

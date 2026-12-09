@@ -117,17 +117,17 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hand-written `CREATE VIEW` (or read-only SQL mirroring a read model) is a CODEGEN CANDIDATE when
   its shape is expressible via `origin.passthrough` / `origin.aggregate` /
   `origin.computed` / `origin.first` + `extends`. Route by shape: an entity's OWN columns plus an
-  extra (`SELECT o.*, …`) → an **entity read-view** (#214: a `@role: replica` view beside the
+  extra (`SELECT o.*, …`) → an **entity read-view** (a `@role: replica` view beside the
   writable `table`); a subset / renamed / row-filtered exposure → an `object.projection` (row-scope
-  with an object-level `@filter`, #207) — so `meta migrate` emits the view DDL. A genuinely
+  with an object-level `@filter`) — so `meta migrate` emits the view DDL. A genuinely
   irreducible body (recursive CTE, window function, set op) belongs in the `source.rdb` `@sql`
-  escape (#208), not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
+  escape, not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
   so this is audit-only.
 - *Layers: capability, persistence.* **`@kind` = `storedProc` / `tableFunction`** (`@parameterRef`) — hunt hand-called procs /
   table functions that a modeled callable source with `@parameterRef` already describes.
 - *Layers: persistence.* **`@sql`** (read-only `@kind` only; mutually exclusive with `@unmanaged`) — a hand-written SQL
-  body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses (#208,
-  ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
+  body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses
+  (ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
   CTE, window function, set op): carry the body here rather than in a hand-edited migration where it
   goes accidentally unmanaged. Forbids `origin.*` children (two sources of truth); adopt a
   pre-existing view with `meta migrate --allow adopt-view`. Hunt a hand-written irreducible
@@ -202,10 +202,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@model`) — hunt prompt strings assembled inline in services, payloads built ad-hoc,
   token/char budgets enforced by hand, and **hand-written parse-on-receipt**: a prompt
   declaring `@responseRef` owns the inbound half, so the strict parser, the tolerant
-  `extract` mapper and the FR-010 output-format fragment are all generated from it. A parse
+  `extract` mapper and the output-format fragment are all generated from it. A parse
   call inside a GENERATED parser file (Jackson `readValue`, kotlinx `decodeFromString`) is that
   generator's output, not a finding; a hand-rolled parser in a non-generated file is.
-  (`@promptStyle` — the FR-010 output-format presentation, `guide` / `inline` /
+  (`@promptStyle` — the output-format presentation, `guide` / `inline` /
   `exampleOnly` — is on `template.prompt` ONLY; authoring it on `template.output` fails load
   with `ERR_UNKNOWN_ATTR`.)
 - *Layers: capability.* **`template.output`** (`@kind` = `document` | `email`; `@textRef`, `@subjectRef`,
@@ -285,7 +285,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   the generated form and grid compose through the app's UI component map.
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
-  gated by `fixtures/api-contract-conformance/jsonb/`) — never a finding on sight. It is a
+  gated by every port's API-contract conformance tests) — never a finding on sight. It is a
   finding only when the code knows the shape. **Check the WRITER first** — the function writing
   the column declares the type (`related_memory_ids: list[str]`, `vector_scores: list[float]`, a
   serialized DTO); a reader-only hunt under-counts badly, because raw-SQL JSON paths are the
@@ -307,13 +307,13 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
-  of magic strings — the other four ports answer that surface with a generated typed handle
-  (Pydantic attribute, EF property, Exposed `Column`), already the gold standard. **Hunt VALUE-first**
+  of magic strings. A port with a generated ORM answers the physical-name surface with a typed
+  handle (an EF property, an Exposed `Column`), already the gold standard; Python generates no
+  ORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**
   — grep the non-generated tree, config included, for the values those artifacts carry, and trace each
   hit to its consumer — and **score only a site regeneration would not break.** Resolved references
-  (typed handles, property access, typed filter keys, enum members narrowed by the generated union —
-  332 literals, 0 findings on one estate) and values the metadata does not own (a page route or link —
-  11 apparent hits, 0 real; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
+  (typed handles, property access, typed filter keys, enum members narrowed by the generated union)
+  and values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
   constant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and
   the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
   cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
@@ -341,7 +341,6 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 No port of this project generates them (each says where it is generated). Neither their absence nor hand-written code doing the same
 job is a finding.
 
-- **The cut field stubs** (in no port). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (in no port). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.

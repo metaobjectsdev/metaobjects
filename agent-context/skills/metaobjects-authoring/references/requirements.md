@@ -5,6 +5,7 @@ describe. Read the existing requirement nodes before designing anything.
 
 ## Contents
 - Requirement rules (shared)
+- Writing requirements
 - A requirement is PRESCRIPTIVE — it states what should be true, never what happened
 - Do not delete a retired capability's entry
 - When you add an entity, claim it
@@ -146,8 +147,14 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port.
+The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+
+### End of the shared rules
+
+The rest of this page is specific to this skill.
 <!-- shared:end requirements-rules -->
+
+## Writing requirements
 
 **1. A requirement is PRESCRIPTIVE — it states what should be true, never what happened.**
 `status` is `planned | live | partial | retired`, and every one of them states something
@@ -174,12 +181,7 @@ requirement's `implementedBy`, or `verify` says so. Claim your prompts too: a `t
 realises a capability exactly as an entity does, and a removed prompt leaves no table behind.
 
 **A commit that adds, changes or removes behaviour updates the ledger in the same commit.**
-`verify` checks that the ledger's links resolve, never that it is current, so nothing fails
-when a feature ships and its requirement does not move. In the same commit, write the new or
-changed claim, set its `@status` (`planned` to `live` when it lands, `retired` when it is
-removed) and keep its `@implementedBy` pointing at the real nodes (a retired entry carries
-none). If the commit should not
-touch the ledger, say why in the commit message.
+The rule is "The ledger moves with the code" above; nothing in `verify` enforces it.
 
 **Every requirement states its counterexample.** One sentence: what breaking it looks like.
 *"Every entity has a uuid primary key"* is violable — point at one with a composite string

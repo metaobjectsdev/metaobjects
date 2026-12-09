@@ -121,4 +121,8 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in {{ports:requirement-gate}}; the `requirement-tests` generator ships in {{ports:requirement-tests}}; the authoring lint runs in {{ports:requirement-authoring-lint}}. The vocabulary loads in every port.
+The requirement gate runs in {{ports:requirement-gate}}; the `requirement-tests` generator ships in {{ports:requirement-tests}}; the authoring lint runs in {{ports:requirement-authoring-lint}}. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+
+### End of the shared rules
+
+The rest of this page is specific to this skill.

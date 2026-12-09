@@ -60,7 +60,7 @@ om.delete("Author", author["id"])                             # bool
 
 `create()` stamps `@autoSet` timestamps (`createdAt` / `updatedAt`) with a shared `now()`,
 **overriding** any caller-supplied value, and `update()` strips `onCreate`-only columns. For
-a data import/restore that must preserve original timestamps, use `insert_preserving()` (#203).
+a data import/restore that must preserve original timestamps, use `insert_preserving()`.
 
 The Filter dict is `{field: value}` (equality shortcut), `{field: {op: value}}` (typed
 ops), or `{"and": [filter, ...]}` (combinator). The operator set is the closed cross-port
@@ -103,8 +103,8 @@ Two shape notes (do **not** hand-edit generated files around them): the generate
 assumes a **single-field** PK (a composite PK takes `@fields[0]`), and the PK's type is
 **derived from its field subtype** — a `field.uuid` PK binds `uuid.UUID` on the route and
 Protocol, not `int`. The PATCH body is typed `dict[str, Any]` **deliberately**: the generated
-`<Entity>Create` / `<Entity>Patch` Pydantic models already validate constraints over HTTP
-(FR-036), and the `dict` seam preserves the FR-035 present-key PATCH tristate (absent ≠
+`<Entity>Create` / `<Entity>Patch` Pydantic models already validate constraints over HTTP,
+and the `dict` seam preserves the present-key PATCH tristate (absent ≠
 explicit-null) — retyping the PATCH parameter to the model would collapse that tristate.
 
 ## Physical names in your repository implementation

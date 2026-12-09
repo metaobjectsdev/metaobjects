@@ -50,7 +50,7 @@ is built (never before), a new node for new behaviour.
 
 ### Before you call it done
 
-- `metaobjects verify` (the generated code and the requirements; `--codegen` is its default).
+- `metaobjects verify` (the generated code, the prompt templates, the requirements and the business rules; `--codegen` runs the drift gate alone).
 - In a PR gate: `sh .metaobjects/conformance-check.sh`; its reviewer reads `.metaobjects/conformance-review.md`.
 
 Commit the metadata, the generated code and `.metaobjects/.gen-state/.hashes/`.

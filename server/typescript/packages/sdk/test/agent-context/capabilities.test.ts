@@ -172,11 +172,17 @@ describe("the claim lint", () => {
     const notEvery = generators.find((g) => exact(g)!.length > 0 && exact(g)!.length < joined.ports.length)!;
     // A generator in exactly one port: "only in <that port>" is true.
     const onlyOne = generators.find((g) => exact(g)!.length === 1)!;
-    expect([notOnlyCsharp, notEvery, onlyOne].every((g) => g !== undefined)).toBe(true);
+    // A generator in every port: "every port" is true of it alone.
+    const inEvery = generators.find((g) => exact(g)!.length === joined.ports.length)!;
+    expect([notOnlyCsharp, notEvery, onlyOne, inEvery].every((g) => g !== undefined)).toBe(true);
 
     const falseExclusive = `The \`${notOnlyCsharp}\` generator is only in C# today.`;
     const falseEvery = `The \`${notEvery}\` generator ships in every port.`;
     const trueExclusive = `The \`${onlyOne}\` generator is only in ${display[exact(onlyOne)![0]!]} today.`;
+    const trueEvery = `The \`${inEvery}\` generator ships in every port.`;
+    // Two capabilities named in one block: the true one cannot carry the false one.
+    const mixedEvery = `The \`${inEvery}\` and \`${notEvery}\` generators ship in every port.`;
+    const mixedExclusive = `The \`${onlyOne}\` and \`${inEvery}\` generators are only in ${display[exact(onlyOne)![0]!]} today.`;
     const scratch = process.env["DEV_SCRATCH"] ?? tmpdir();
     mkdirSync(scratch, { recursive: true });
     const root = mkdtempSync(join(scratch, "claim-lint-"));
@@ -187,9 +193,9 @@ describe("the claim lint", () => {
       }
       const page = "agent-context/skills/planted/references/csharp.md";
       mkdirSync(dirname(join(root, page)), { recursive: true });
-      writeFileSync(join(root, page), `${falseExclusive}\n\n${falseEvery}\n\n${trueExclusive}\n`);
+      writeFileSync(join(root, page), `${falseExclusive}\n\n${falseEvery}\n\n${trueExclusive}\n\n${trueEvery}\n\n${mixedEvery}\n\n${mixedExclusive}\n`);
       const flagged = lintClaims(root, version).findings.filter((f) => f.kind === "port-status").map((f) => f.text);
-      expect(flagged.sort()).toEqual([falseEvery, falseExclusive].sort());
+      expect(flagged.sort()).toEqual([falseEvery, falseExclusive, mixedEvery, mixedExclusive].sort());
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

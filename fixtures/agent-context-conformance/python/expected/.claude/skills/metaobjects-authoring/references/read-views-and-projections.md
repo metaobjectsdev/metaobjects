@@ -20,7 +20,7 @@
 Two things genuinely force a projection: **renamed base columns** (a field carries one
 `@column` per paradigm) and **row-filtered views** (soft-delete / `WHERE status='active'`
 — an entity read-view exposes the whole entity; only a projection carries a row-scope
-`@filter`, #207).
+`@filter`).
 
 Choosing a projection when a read-view would do costs a second URL, a second type, a
 second identity declaration, and re-stating every passthrough column — for no gain.
@@ -28,7 +28,7 @@ second identity declaration, and re-stating every passthrough column — for no 
 ## Projections
 
 A derived read model that IS an independent exposure is an **`object.projection`**
-(FR-024): its fields `extends` entity fields (`extends: "Author.id"` — dotted
+: its fields `extends` entity fields (`extends: "Author.id"` — dotted
 child traversal, package only on the root segment) and/or carry `origin.*`
 children (`passthrough` / `aggregate` / `computed` / `first`)
 declaring assembly; its identity passes through via `extends` (`identity.primary:
@@ -75,11 +75,11 @@ own view — so a versioned successor (`CustomersV2 extends CustomersV1`) declar
 `@MappedSuperclass` and Django documents as the `db_table`-on-abstract trap; ADR-0028
 amendment 2026-08-06.)
 
-**Origin vocabulary (#195).** `origin.aggregate @agg` takes `count`/`sum`/`avg`/`min`/`max`
+**Origin vocabulary.** `origin.aggregate @agg` takes `count`/`sum`/`avg`/`min`/`max`
 (numeric reduces over `@of`), `any`/`all` (predicate quantifiers over a `@filter`; `@of`
 forbidden; empty set → `any=false`, `all=true`), and `collect` (an array rollup
 into an `isArray` field, with optional `@distinct` / `@orderBy`). **`collect` is the one
-`@agg` where `@of` is OPTIONAL (#335):** name a column with `@of` to collect scalars, or
+`@agg` where `@of` is OPTIONAL:** name a column with `@of` to collect scalars, or
 omit `@of` on a `field.object @objectRef` to collect each related row as that declared
 value object — a **whole-object rollup**, lowered to `jsonb_agg(jsonb_build_object(…))`
 on Postgres. The whole-object form requires an explicit `@via`, refuses `@distinct` (it is
@@ -110,7 +110,7 @@ body fails the load:
   { "@filter": { "status": { "ne": "archived" } } }
   ```
 
-**Projection row-scope `@filter` (#207).** An object-level `@filter` on `object.projection`
+**Projection row-scope `@filter`.** An object-level `@filter` on `object.projection`
 (the same `attr.filter` object shown above) scopes the WHOLE view's rows — it lowers to
 the view's outer `WHERE`. This is the metadata-managed way to author a soft-delete /
 status / type view without hand-writing SQL. It may reference **only declared,
@@ -128,14 +128,14 @@ non-aggregate-derived** projection fields: naming an undeclared field fails the 
 view is *unmanaged*, so `meta verify --db` can't even catch the drift). **An `@sql` body that
 `GROUP BY`s: check `declaring-reports.md` first** (`object.report`, `@spine`, `@default`).
 For a genuinely irreducible body (recursive CTE, window function, set operation) that origins can't express,
-carry it in the `source.rdb` **`@sql`** escape (#208, ADR-0043) — a hand-written body the
+carry it in the `source.rdb` **`@sql`** escape (ADR-0043) — a hand-written body the
 tool registers, fingerprints, and drift-checks (adopt a pre-existing view with
 `meta migrate --allow adopt-view`) — rather than a hand-edited migration file where it goes
 accidentally unmanaged. For a DB object owned entirely elsewhere (Flyway), mark its source
 **`@unmanaged: true`** (view or table); migrate/verify then never touch it.
 
 **`@sql` fail-closed rules — an `@sql` body is a *second* source of truth, so the loader
-walls it off (#208).** Author an `@sql` source under these constraints or the load fails:
+walls it off.** Author an `@sql` source under these constraints or the load fails:
 
 - `@sql` is legal **only on a read-only `@kind`** (view / materializedView / storedProc /
   tableFunction) — never on a writable `@kind: table` (`ERR_SQL_BODY_ON_WRITABLE_KIND`).
@@ -144,7 +144,7 @@ walls it off (#208).** Author an `@sql` source under these constraints or the lo
   (`ERR_ORIGIN_UNDER_SQL_BODY`). If you add an `@sql` body to a projection, **move its
   derived fields out** (into plain declared fields the body computes) rather than keeping
   their `origin.*` children.
-- The object-level `@filter` (#207) is **mutually exclusive with `@sql`** (same error) —
+- The object-level `@filter` is **mutually exclusive with `@sql`** (same error) —
   fold the predicate into the `@sql` body's own `WHERE`.
 - `@sql` and `@unmanaged` are **mutually exclusive** (`ERR_SQL_BODY_WITH_UNMANAGED`); an
   empty/whitespace `@sql` is rejected (`ERR_BAD_ATTR_VALUE`).

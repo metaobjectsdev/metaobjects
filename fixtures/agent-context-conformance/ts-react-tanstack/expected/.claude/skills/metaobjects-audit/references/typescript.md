@@ -72,7 +72,7 @@ here — the table is its second pass, not its definition.
 | a form label or a validation limit/message re-typed in hand JSX or a hand validator (`maxLength={255}`, `"Email is required"`) | derived from `@title` and the field's validator children into `label` / `rules`; the hand copy is a second source of truth |
 | a member of a generated enum typed as a hand string where the file already imports its constant (`status: "error"` beside `CouncilStatusEnum.enum.complete`), in a string-typed position, raw SQL, a JSON payload or an event name | **signature 13.** Value-first: grep the non-generated tree for each enum's `@values`. Check the declared type at the site first: a position narrowed by the generated `export type <Entity><Field>` union is resolved and exempt; a `Record<string, unknown>`, a `string` parameter or a `sql` fragment is compared and scores |
 | a status-like column written with `.set({ status })` and no condition on the current value, or a `sql` `UPDATE ... SET status` | **axis G3.** Guard it through Drizzle / Kysely: `.where(and(eq(t.id, id), eq(t.status, <from>)))` with the generated constant, and check the affected-row count. Never raw SQL |
-| **NOT a finding — the rule's consequences, not a list:** anything RESOLVED (a typed handle, a typed property access, a typed filter key, an enum member narrowed by the generated `export type <Entity><Field>` union — measured: 332 such literals on one estate, 0 real) and anything the metadata does not OWN (a page route or link, `<Route path="/programs">` / `<a href="/programs">` — 11 apparent `$path` hits on another estate, 0 real; the deployment prefix above) | rewriting a resolved reference to a string lookup is a regression; converting a page route couples the site's URL structure to the API's. Emitted `options: [...] as const` populates a dropdown, not replaces checked literals. A shape that is neither resolved nor unowned and has a constant → score it, whatever it is |
+| **NOT a finding — the rule's consequences, not a list:** anything RESOLVED (a typed handle, a typed property access, a typed filter key, an enum member narrowed by the generated `export type <Entity><Field>` union) and anything the metadata does not OWN (a page route or link, `<Route path="/programs">` / `<a href="/programs">`; the deployment prefix above) | rewriting a resolved reference to a string lookup is a regression; converting a page route couples the site's URL structure to the API's. Emitted `options: [...] as const` populates a dropdown, not replaces checked literals. A shape that is neither resolved nor unowned and has a constant → score it, whatever it is |
 
 ---
 
@@ -209,10 +209,9 @@ via `metamodelVersion` (see the Phase 0 cross-language consistency item).
 
 ## Calibration gaps (do NOT flag these)
 
-What TypeScript does not generate or run, from the shared capability list. None of it is an
-adopter defect: do NOT flag its absence.
+What TypeScript does not generate or run, derived from each port's real generator list. None
+of it is an adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.

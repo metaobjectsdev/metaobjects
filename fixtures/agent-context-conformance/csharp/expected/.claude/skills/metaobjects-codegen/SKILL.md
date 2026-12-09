@@ -37,10 +37,19 @@ can vendor or replace.
 
 ## Reference files — open only the one your task needs
 
-Your server language's file (`references/typescript.md`, `references/java.md`,
-`references/kotlin.md`, `references/csharp.md` or `references/python.md`) has the exact
-config, generator names and commands for this project; only the ones for this project's
-stack are installed. The other files are topics: open one when its row matches the task.
+Your server language's file has the exact config, generator names and commands for this
+project; only the stack's are installed, and a Rust project reads `cargo meta gen --list`
+instead:
+
+| Server | Page |
+|---|---|
+| TypeScript | `references/typescript.md` |
+| Java | `references/java.md` |
+| Kotlin | `references/kotlin.md` |
+| C# | `references/csharp.md` |
+| Python | `references/python.md` |
+
+The other files are topics: open one when its row matches the task.
 
 | File | Open it when |
 |---|---|
@@ -375,27 +384,15 @@ credential stripping all read it, so they agree. A subclass hook
 (`EntityGenerator.PropertyName`, `DbContextGenerator.PropertyName`) that disagrees with the
 resolver is refused.
 
-## Upgrading a project from 1.0 to 1.1
+## Upgrading
 
-Read the upgrade guide,
-https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-1.0-to-1.1.md,
-before the first `gen`, for every port the project uses: the build can stay green while the
-result is wrong. It lists the steps in order and every change that needs action.
+Before the first `gen` on a new release, read the upgrade guide for every port the project
+uses (the `metaobjects-verify` skill, `references/upgrading.md`, says which): the build can
+stay green while the result is wrong. A project still on 1.0 starts with
+https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-1.0-to-1.1.md
+(snake_case default names, documentation as generators, the `wire` setting).
 
-- Default column and table names are `snake_case` in every port (C#, Java, Kotlin's runtime
-  and Python used to default to the field names). A database whose columns are named like
-  its fields needs `"naming": { "columns": "literal" }` in `.metaobjects/config.json`, or
-  regenerated code queries columns that do not exist. The per-port naming flags and
-  generator args are removed.
-- Documentation is a generator in the project's list, and the docs commands are removed. C#
-  and Python also need a generator list (`dotnet meta init`; `metaobjects.config.yaml`).
-- Upgrade to 1.1.2 or later. With no `wire` setting, each port writes its language's
-  standard JSON (C#, Java and Kotlin keep their 1.0.x decimals and null members). A project
-  whose clients expect 1.1.0's canonical decimal strings declares `"wire": { "decimals":
-  "string", "nullMembers": "omit" }`; see `references/wire-format.md`. A fractional
-  validator `@min` or `@max` is refused (write an integer bound).
-- **Resync the generators you own.** An ejected copy keeps the logic it was copied with, and
-  a plain `gen` does not refresh it. The list command for your port ("Commands per port", above) reports
-  each copy that differs from the reference. `eject <name> --force` takes the new reference for a copy you never
-  edited; a copy you edited is three-way merged (TypeScript). Steps for 1.0.x:
-  https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-within-1.0.md.
+**Resync the generators you own.** An ejected copy keeps the logic it was copied with, and a
+plain `gen` does not refresh it. The list command for your port ("Commands per port", above)
+reports each copy that differs from the reference. `eject <name> --force` takes the new
+reference for a copy you never edited; a copy you edited is three-way merged (TypeScript).

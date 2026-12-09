@@ -2,9 +2,9 @@
 
 > Part of the `metaobjects-authoring` skill. Read it for an M:N link, a self-join, or before writing any "find the rows that reference this one" query.
 
-## Many-to-many (FR-018)
+## Many-to-many
 
-**Many-to-many (FR-018) — `@through` a junction entity.** Model an M:N link with
+**Many-to-many — `@through` a junction entity.** Model an M:N link with
 `@cardinality: "many"` + `@objectRef` (the target) + **`@through`** (the junction
 entity). The junction MUST declare **two `identity.reference` children**, one per FK
 side; the relationship's FK fields are **derived** from those references — never

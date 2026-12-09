@@ -70,9 +70,10 @@ The 1.0 form `metaobjects gen <metadata_dir> --out <dir> --generators <names>` i
 `--templates` only where the config declares no `templates` (a flag that disagrees with the
 config is refused). `verify --templates` reads
 `metadata` and `templates` from the same config (`--prompts` overrides only when the config
-names no `templates`). `metaobjects verify` defaults to `--codegen` (it shares the exact
-`gen` code path so the two can't diverge). `--templates` is the prompt/template drift gate
-(see the prompts reference). Schema migration + live-DB drift are **not** `metaobjects` —
+names no `templates`). A bare `metaobjects verify` runs `--codegen` (it shares the exact
+`gen` code path so the two can't diverge) and `--templates`, the prompt/template drift gate
+(see the prompts reference), which it skips with a note when there is no template root to
+resolve against; it also runs the requirement and business-rules gates. Schema migration + live-DB drift are **not** `metaobjects` —
 they run through the Node `meta` tool (see the migration reference).
 
 ## Docs — one more entry in a target's `generators`
@@ -99,10 +100,10 @@ directory: another port's generated pages count as foreign files, and in a share
 directory each port's `verify --codegen` reports the other ports' pages as drift. Migrating a project that ran
 `metaobjects docs`: <https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/docs-are-generators.md>, section "Python".
 
-**There are no neutral Markdown model pages.** `meta docs`'s language-neutral model surface was
-retired in 1.1.0 (ADR-0034 Amendment 9) and the TypeScript `docsFile()` that replaced it was
-removed in 1.3.0; people read the model in the explorer (`docs-site`). This port's `api-docs` writes only
-its own api reference.
+The other documentation generators are entries in the same list: `docs-site` writes the model
+explorer (a browser app under `site/`), `agent-docs` writes `agent/requirements.md` and
+`agent/schema.md` for a coding agent, `requirements` writes the ledger as `requirements.toon`
+for tools, and `metamodel-docs` writes the reference of the built-in metamodel.
 
 ## Write your own generator
 
@@ -144,20 +145,24 @@ which is OWN-ONLY in Python and drops what a field inherits. Output can be any f
 
 ## Generators
 
-List generators by their stable name in a target's `generators`. There is no default set
-(ADR-0034 Amendment 2): a target whose list is empty writes nothing and says so.
-`metaobjects gen --list` is the catalog. `verify --codegen` regenerates the same list and diffs.
-Output lands under the target's `outDir` (with the `@generated` guard header). Metadata is the same
-canonical JSON every port reads (fused-key form, `source.rdb` + `@table`, `@column` for
-a renamed physical column).
+List generators by their stable name in a target's `generators`. There is no default set:
+a target whose list is empty writes nothing and says so. `metaobjects gen --list` is the
+catalog. `verify --codegen` regenerates the same list and diffs. Output lands under the
+target's `outDir`, each file with an `@generated` header; whether a run may overwrite a file is
+decided by the committed hash manifest, not by the header. Metadata is the shared canonical
+JSON (fused-key form, `source.rdb` + `@table`, `@column` for a renamed physical column).
 
 | Stable name | Output |
 |---|---|
 | `entity` | one **Pydantic model** per top-level object — entity, value object and projection (the `entity-model` generator), as `<Name>.py`: typed fields from the metadata, nullability from `@required`, `@maxLength`/validators, enum fields → a Python `Enum`. This is the typed data model, and a value object's model IS the template tier's payload/response type (ADR-0056). The package is flat, so a value object whose short name another object shares is package-qualified (`AcmeAlphaNote.py`). A TPH concrete subtype (`@discriminatorValue`) pins the inherited `@discriminator` field to a `Literal[...]` so the model rejects a foreign-subtype tag. |
 | `routes` | a **FastAPI `APIRouter`** per writable entity (`source.rdb @kind="table"`) on the cross-port REST contract (`?filter[field][op]=`, `?sort=field:asc`, `?limit`/`?offset`, `?withCount=1` envelope, 400/404 envelopes). The router declares a repository **`Protocol`** you implement and inject. A TPH `@discriminator` base emits ONE polymorphic router: `GET /<base>(+/{id})` plus a per-subtype CRUD set at `/<base>/<discriminatorValue lowercased>` — create injects the discriminator from the URL (never the body); get/update/delete scoped to the subtype (cross-subtype → 404); discriminator immutable. Its repository `Protocol` is subtype-keyed (`subtype=None` for the polymorphic base) so your implementation applies the single-table discriminator scope. |
-| `filter-allowlist` | per-entity filter allowlist (FR-009 — the server-side field+operator allowlist the routes validate against). |
+| `filter-allowlist` | per-entity filter allowlist (the server-side field+operator allowlist the routes validate against). |
 | `output-parser` / `output-prompt` / `extractor` / `render-helper` / `trace-helper` | the prompt-pillar artifacts for a **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: these tiers are INBOUND; `template.output` is outbound only and emits no parser) — plus the render helper for a `template.output`. The strict parser (`<template>_response_parser`), the **output-format prompt fragment** (`<template>_response_format`; presentation via `@promptStyle: guide`/`inline`/`exampleOnly`), the tolerant `extract`, the typed render helper, and the LLM-trace helper. They import the value objects' `entity` models and declare none of their own, so `output-parser` / `extractor` / `render-helper` need `entity` in the run (`--list` marks them). See the **prompts** reference. |
 | `names` | `<entity_snake>_names.py` — module-level `Final` constants mirroring the object's metadata tree. Every node carries its own `_TYPE`/`_SUB_TYPE`/`_NAME`; `<ENTITY>_NAME` is the OBJECT's name, and a physical name sits under the member naming what it is: `<ENTITY>_SOURCE_<ROLE>_{TABLE,VIEW,MATERIALIZED_VIEW,PROC,FUNCTION}` (`<ROLE>` is `PRIMARY` or `REPLICA`, so a write-through entity's read view has a slot), plus `<ENTITY>_SOURCE_<ROLE>_{KIND,SCHEMA}`, a `<ENTITY>_<FIELD>_FIELD`/`_COLUMN` pair each (a derived `origin.*` field of an entity read from its table has neither, since it is no column of that table, and is not in `<ENTITY>_COLUMNS_BY_FIELD`; a projection's or write-through entity's derived field is a column of its view and keeps both), `<ENTITY>_IDENTITY_<NAME>_*` / `<ENTITY>_INDEX_<NAME>_*` carrying `_INDEX` (the database index name) for `identity.secondary` and `index.lookup`, and a complete `<ENTITY>_COLUMNS_BY_FIELD`. No `_READ_ONLY` — it was derived from `@kind`, never declared; ask `_SOURCE_<ROLE>_KIND`. Emitted for every object with a declared or inherited primary source, PLUS a fragment for any abstract base such an object extends (columns and keys only, no `_SOURCE_*` — it has no table and must never acquire one). Python has no static inheritance, so a module whose object extends another **imports and re-exports** the parent's constants (`AUTHOR_CREATED_AT_COLUMN: Final[str] = BASEENTITY_CREATED_AT_COLUMN`) instead of restating the literal; a TPH subtype re-exports `_SOURCE_PRIMARY_*` too, since it shares its base's table. **This port generates no SQL**, so nothing generated consumes these — they exist for the repository `Protocol` implementation you write. |
+| `report-export` | per-report CSV and XML export writers over a served `object.report`, plus one shared writer module; adds the `?format=csv\|json\|xml` branch to the report list routes (options `maxRows`, `xmlNulls`, `csvBom`). |
+| `shared-model` | a publisher's flattened shared-model artifact plus the manifest that pins it, for a consumer's `deps sync`. |
+| `requirement-tests` | one pytest file per package of requirements (below). |
+| `api-docs`, `docs-site`, `agent-docs`, `requirements`, `metamodel-docs` | the documentation generators (see "Docs" above). |
 | `template` | the generic Mustache `template` primitive. |
 
 **Requirement tests (`requirement-tests`).** A recommended approach, not a contract. For a
@@ -206,7 +211,7 @@ Its `CREATE VIEW` DDL is emitted by the Node `meta migrate` from the projection'
 children (`passthrough` / `aggregate` / `computed` / `first`) — never
 hand-write the view SQL for a shape origins can express. An `object.entity` that adds a
 `@role: replica` `@kind: view` source alongside its writable `table` is a write-through
-**entity read-view** (#214): the generated read model carries the derived `origin.*`
+**entity read-view**: the generated read model carries the derived `origin.*`
 fields and writes exclude them — reads route to the view, writes to the table (your
 repository implements the split).
 
@@ -222,9 +227,8 @@ emits the polymorphic router + per-subtype CRUD scoped by the discriminator (inj
 on create, subtype-scope + cross-subtype 404 on get/update/delete, immutable
 discriminator). Because Python owns no ORM (see below), your repository — keyed by
 subtype — applies the single-table discriminator scope (idiomatically a
-SQLAlchemy polymorphic/single-table mapping). Conformance-gated by
-`fixtures/api-contract-conformance/tph` (HTTP wire shape) and
-`fixtures/persistence-conformance/tph-*` (single-table runtime semantics).
+SQLAlchemy polymorphic/single-table mapping). The cross-port conformance tests gate both the HTTP wire shape and the
+single-table runtime semantics.
 
 ## No ORM — you own persistence (unlike the C# port)
 
@@ -264,7 +268,7 @@ rather than editing `render_wire(..., _WIRE)` in a router. `metaobjects verify` 
   `dto: dict[str, Any]` and responses return `Any`; the repository `Protocol` uses `Any`
   for the row type. This does **not** mean constraints are unenforced — the router
   validates the body against the generated `<Entity>Create` / `<Entity>Patch` Pydantic
-  models before the repository call (FR-036: field constraints run on POST/PATCH over
+  models before the repository call (field constraints run on POST/PATCH over
   HTTP). You can further tighten the router signatures to the typed model by hand.
 
 ## Re-scaffold this context

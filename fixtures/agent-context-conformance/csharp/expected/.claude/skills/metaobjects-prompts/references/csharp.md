@@ -12,7 +12,7 @@ naming convention, and the parser and the record can't silently drift.
 ## Contents
 - Wire the generator
 - What it emits
-- The response-format prompt fragment (FR-010)
+- The response-format prompt fragment
 - The three-step consumer pattern
 - Recommended LLM caller (bring-your-own)
 - Consumer dependency
@@ -66,7 +66,7 @@ enforced by a generated `JsonTypeInfo` modifier. The generator also emits a tole
 with the nullable `<Vo>Extracted` mirror — its own file, once per value object per run —
 for a classified per-field report rather than a throw.
 
-## The response-format prompt fragment (FR-010)
+## The response-format prompt fragment
 
 For every responding `template.prompt`, `MetaObjects.Codegen`'s `OutputPromptGenerator`
 (stable name `output-prompt-generator`) emits a `<PromptName>.responseFormat.cs`

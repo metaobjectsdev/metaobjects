@@ -33,7 +33,7 @@ Only the files for the servers and clients in this project's stack are installed
 
 | File | Open it when |
 |---|---|
-| `references/typescript.md`, `references/java.md`, `references/kotlin.md`, `references/csharp.md`, `references/python.md` | the project's server language is that one: the runtime and REST specifics |
+| TypeScript `references/typescript.md`, Java `references/java.md`, Kotlin `references/kotlin.md`, C# `references/csharp.md`, Python `references/python.md` (only the stack's are installed; Rust has none) | the project's server language is that one: the runtime and REST specifics |
 | `references/react.md` | the web client is React |
 | `references/tanstack.md` | the web client uses TanStack Query or Table (grids, hooks, filters) |
 
@@ -106,9 +106,8 @@ is the entity name `snake_case`d and then pluralized, derived from the name and 
 An `object.projection` and a view-backed `object.report` use the same rule (`OrderSummary` is
 `/order_summaries`). A report has a list route only and, in TypeScript, a list hook named `use`
 + the plural of its name (`useMemberUtilizations`; `use<Report>List` when the plural is the
-name itself); it has no grid, form or detail hook. Before 1.0 the ports spelled multi-word and
-irregular names differently (`/order-summaries`, `/ordersummaries`, `/ordersummarys`); those
-spellings now 404, so a client written against one has to follow.
+name itself); it has no grid, form or detail hook. Any other spelling of the segment
+(`/order-summaries`, `/ordersummaries`) is a 404.
 
 | Verb | Path | Purpose |
 |---|---|---|

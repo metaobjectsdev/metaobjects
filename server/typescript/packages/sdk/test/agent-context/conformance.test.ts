@@ -172,8 +172,12 @@ describe("the gate script, run", () => {
   }
 
   /** The TypeScript script with its one step's commands swapped for `verify` and `gen`. */
-  function runScript(verify: string, gen: string, env: Record<string, string> = {}): { status: number | null; out: string } {
+  function runScript(
+    verify: string, gen: string, env: Record<string, string> = {}, opts: { dirty?: boolean } = {},
+  ): { status: number | null; out: string } {
     const dir = mkdtempSync(join(scratchRoot, "mo-conformance-"));
+    // The script lives outside the repository, so writing it leaves the tree clean.
+    const scriptDir = mkdtempSync(join(scratchRoot, "mo-conformance-script-"));
     try {
       git(dir, "init", "-q", "-b", "main");
       git(dir, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base");
@@ -185,11 +189,13 @@ describe("the gate script, run", () => {
         /^step .*$/m,
         `step 'TypeScript' '${verify}' '${gen}'`,
       );
-      writeFileSync(join(dir, "check.sh"), script);
-      const r = spawnSync("sh", ["check.sh"], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
+      writeFileSync(join(scriptDir, "check.sh"), script);
+      if (opts.dirty) writeFileSync(join(dir, "uncommitted.ts"), "export {};\n");
+      const r = spawnSync("sh", [join(scriptDir, "check.sh")], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
       return { status: r.status, out: r.stdout + r.stderr };
     } finally {
       rmSync(dir, { recursive: true, force: true });
+      rmSync(scriptDir, { recursive: true, force: true });
     }
   }
 
@@ -203,6 +209,27 @@ describe("the gate script, run", () => {
     const r = runScript("true", "true", { MO_CONFORMANCE_BASE: "no-such-ref" });
     expect(r.status).toBe(0);
     expect(r.out).toContain("cannot compare with no-such-ref");
+  });
+
+  test("with no MO_CONFORMANCE_BASE and no origin/HEAD it says why there is no base and what to do", () => {
+    const r = runScript("true", "true");
+    expect(r.status).toBe(0);
+    expect(r.out).toContain("origin/HEAD is not set");
+    expect(r.out).toContain("git remote set-head origin --auto");
+    expect(r.out).not.toContain("layers this change touches");
+  });
+
+  test("a dirty tree is not current: it fails before the generator runs", () => {
+    const r = runScript("true", "true", { MO_CONFORMANCE_BASE: "HEAD~1" }, { dirty: true });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("the working tree has uncommitted changes");
+    expect(r.out).toContain("uncommitted.ts");
+    expect(r.out).not.toContain("the generated code is current (");
+  });
+
+  test("MO_CONFORMANCE_SKIP_GEN runs verify on a dirty tree without failing it", () => {
+    const r = runScript("true", "true", { MO_CONFORMANCE_SKIP_GEN: "1" }, { dirty: true });
+    expect(r.status).toBe(0);
   });
 
   test("npx never downloads a package the project has not installed", () => {

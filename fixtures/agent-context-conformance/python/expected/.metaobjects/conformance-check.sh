@@ -5,7 +5,8 @@
 #
 # For each port: its `verify` (every drift gate, the requirement gate included), then its
 # generator, which must leave the working tree as it found it (the generated code is current and
-# committed). Then, when a base is known, the layers the change touches, which scope the review in
+# committed); a tree with uncommitted changes cannot show that, so it fails: commit first. Then,
+# when a base is known, the layers the change touches, which scope the review in
 # .metaobjects/conformance-review.md.
 #   MO_CONFORMANCE_BASE=<ref>  the base to compare against (default: origin/HEAD, when it exists)
 #   MO_CONFORMANCE_SKIP_GEN=1  run verify only
@@ -17,11 +18,22 @@ export npm_config_yes
 
 failed=0
 
+# The generated code is current only when it is committed: a dirty tree fails before any step.
+dirty=
+if [ "${MO_CONFORMANCE_SKIP_GEN:-}" != 1 ] && [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+  dirty=1
+  echo "FAILED: the working tree has uncommitted changes, so the generated code cannot be shown"
+  echo "        current and committed. Commit (or stash) them and run the check again:"
+  git status --short
+  failed=1
+fi
+
 step() {
   name=$1 verify=$2 gen=$3
   echo "== $name: $verify"
   if ! sh -c "$verify"; then echo "FAILED: $verify"; failed=1; fi
   [ "${MO_CONFORMANCE_SKIP_GEN:-}" = 1 ] && return 0
+  [ -n "$dirty" ] && { echo "== $name: skipped the generated-code check (the tree is dirty, above)"; return 0; }
   echo "== $name: the generated code is current ($gen)"
   before=$(git status --porcelain --untracked-files=all)
   if ! sh -c "$gen"; then echo "FAILED: $gen"; failed=1; return 0; fi
@@ -50,7 +62,15 @@ mo_layers() {
 step 'Python' 'metaobjects verify' 'metaobjects gen'
 
 base=${MO_CONFORMANCE_BASE:-}
-if [ -z "$base" ] && git rev-parse --verify --quiet origin/HEAD >/dev/null; then base=origin/HEAD; fi
+if [ -z "$base" ]; then
+  if git rev-parse --verify --quiet origin/HEAD >/dev/null; then
+    base=origin/HEAD
+  else
+    echo "== no base to compare against: origin/HEAD is not set in this clone, and MO_CONFORMANCE_BASE is"
+    echo "   unset. Run \`git remote set-head origin --auto\` or set MO_CONFORMANCE_BASE=<ref> to scope the"
+    echo "   review; until then review every row of .metaobjects/conformance-review.md."
+  fi
+fi
 if [ -n "$base" ]; then
   if changed=$(git -c core.quotePath=false diff --name-only "$base...HEAD"); then
     layers=$(printf '%s\n' "$changed" | while IFS= read -r f; do [ -n "$f" ] && mo_layers "$f"; done | tr ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')

@@ -90,7 +90,7 @@ in, and C# ejects land in its `codegen/generators/` beside the `.ts` copies. The
 `Codegen.csproj` compiles only `*.cs` and `tsconfig.codegen.json` only `*.ts`. Ignore the
 build output (`codegen/bin/`, `codegen/obj/`) in `.gitignore`.
 
-A bare `dotnet meta verify` runs `--templates` (the FR-004 prompt/template drift
+A bare `dotnet meta verify` runs `--templates` (the prompt/template drift
 gate, see the prompts reference) and `--codegen` (the codegen-output drift gate;
 skipped with a note unless an output directory, `csharp.outDir` in `.metaobjects/config.json` or `--out <dir>`, and `codegen/Generators.cs` are present).
 **Schema migration + live-DB drift are NOT `dotnet meta`** — they run through the
@@ -116,8 +116,8 @@ init properties say otherwise — documentation does (below).
 | `entity` | `EntityGenerator()` | `<Entity>.g.cs` — an EF Core entity class per `object.entity` / projection: PascalCase props mapped via `[Column]`, `[Table]`, `[Key]` (or class-level `[PrimaryKey]` for composites), `[MaxLength]`/validators, nullability from `@required`. Enum fields → a nested (or shared) C# `enum`; object fields → owned-type navigations; every concrete value object and sourceless projection → a POCO, which is also the template tier's payload/response type (ADR-0056; package-qualified, e.g. `AcmeAlphaNote`, when another object shares its short name). A TPH `@discriminator` base is emitted `abstract` with `: Base` subtypes (single-table). |
 | `db-context` | `DbContextGenerator()` | one `AppDbContext` — a `DbSet<T>` per entity + `OnModelCreating`: `.HasConversion<string>()` (enums), `.OwnsOne(...)`/`.ToJson(...)` (owned/jsonb object fields), `.HasPrecision(p,s)` (decimals), `.UsingEntity<>(...)` (M:N), `.HasDiscriminator(e => e.Type).HasValue<Sub>(...)` (TPH). |
 | `routes` | `RoutesGenerator()` | `<Entity>Routes.cs` — ASP.NET **Minimal API** CRUD per writable entity (`source.rdb @kind="table"`) on the cross-port REST contract (`?filter[field][op]=`, `?sort=field:asc`, `?limit`/`?offset`, `?withCount=1` envelope, 400/404 envelopes). A TPH base emits polymorphic `GET /<base>(+/{id})` + a per-subtype CRUD set at `/<base>/<discriminatorValue lowercased>` (create injects the discriminator, cross-subtype get/update/delete → 404). |
-| `filter-allowlist` | `FilterAllowlistGenerator()` | per-entity `<Entity>FilterAllowlist` (FR-009 — the server-side field+operator allowlist the routes validate against). |
-| `callable` | `CallableGenerator()` | `<Entity>.callable.g.cs` — an FR-015 calling method for a `source.rdb @kind="storedProc"|"tableFunction"`, via EF `FromSqlInterpolated` (args from the `@parameterRef` value object in declaration order). |
+| `filter-allowlist` | `FilterAllowlistGenerator()` | per-entity `<Entity>FilterAllowlist` (the server-side field+operator allowlist the routes validate against). |
+| `callable` | `CallableGenerator()` | `<Entity>.callable.g.cs` — a calling method for a `source.rdb @kind="storedProc"|"tableFunction"`, via EF `FromSqlInterpolated` (args from the `@parameterRef` value object in declaration order). |
 | `output-parser` / `extractor` / `output-prompt` / `render-helper` | `OutputParserGenerator()`, `ExtractorGenerator()`, `OutputPromptGenerator()`, `RenderHelperGenerator("prompts")` (its constructor argument is the template root its refs resolve from) | the prompt-pillar artifacts for a **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: these tiers are INBOUND; `template.output` is outbound only and emits no parser). The strict parser, the tolerant `extract`, the **output-format prompt fragment** (`output-prompt`; presentation via `@promptStyle: guide`/`inline`/`exampleOnly`), and the typed render helper. They reference the value objects' POCOs from `entity` and declare no payload type — wire `entity` too (`--list` says so). See the **prompts** reference. |
 | `names` | `NamesGenerator()` | `<Entity>Names.g.cs` — `public abstract class <Entity>Names` of `const` physical database names, MIRRORING THE METADATA TREE: the object's own `Type`/`SubType`/`Name` (`Name` is the OBJECT's name, never a physical one), then per `source.rdb` keyed by `@role` — `SourcePrimaryType`/`SubType`/`Kind`, `SourcePrimarySchema` when declared, and the physical name under the alias for its `@kind` (`SourcePrimaryTable` / `SourceReplicaView` / `SourcePrimaryProc` / `…Function` / `…MaterializedView`) — then a `<Field>Field`/`<Field>Column` pair per field (a derived `origin.*` field of an entity read from its table has neither, since it is no column of that table, and is not in `ColumnsByField`; a projection's or write-through entity's derived field is a column of its view and keeps both), then each identity and index (`IdentityPkName`, and `IdentityUqCustEmailIndex` / `IndexIxCustStatusIndex` — the DATABASE name, carried for `identity.secondary` and `index.lookup` only), then a complete `ColumnsByField`. There is no `ReadOnly`: it is a derivation over `@kind`, so ask `SourcePrimaryKind`. Emitted for every object with a declared or inherited primary source, PLUS a fragment for any abstract base such an object extends (its own identity + columns, and NO source members — it has no table). A class whose object extends another one **inherits** it (`class CouponAuthNames : AuthNames`) rather than restating its constants — a C# `const` is inherited, so `CouponAuthNames.IdColumn` and `CouponAuthNames.SourcePrimaryTable` resolve through the base (`Type`/`SubType`/`Name` are redeclared with `new`, since every artifact carries its own). `abstract`, not `static`, precisely so it can be inherited; it still cannot be instantiated. In the run, `entity` and `db-context` reference the constants (`[Table(OrderNames.SourcePrimaryTable)]`, `[Column(OrderNames.StatusColumn)]`, `.ToView(OrderNames.SourceReplicaView)`); a run without `names` falls back to literals. |
 | `template` | `TemplateGenerator.Create(name, template, walk, provider)` (a factory, not `new`) | the generic Mustache `templateGenerator()` primitive. |
@@ -125,7 +125,7 @@ init properties say otherwise — documentation does (below).
 Metadata lives in the directory the gen run's positional `<metadataDir>` argument
 names (`dotnet meta gen ./model --out …`); with none, `sources` in
 `.metaobjects/config.json` decides, and `metaobjects/` is only that file's default. There
-is no `--metadata-dir` flag. It is the same canonical JSON every port reads — fused-key form, `source.rdb` + `@table`,
+is no `--metadata-dir` flag. It is the shared canonical JSON — fused-key form, `source.rdb` + `@table`,
 `@column` for a renamed physical column.
 
 **Projections (read-only views).** An `object.projection` (read-only `source.rdb`
@@ -156,7 +156,7 @@ no view source, or an abstract one, generates nothing. The route and contract:
 
 **Entity read-view (write-through).** An `object.entity` that keeps its writable `table`
 primary source and adds a `@role: replica` `@kind: view` source is a write-through
-read-view (#214): the generated EF entity carries the derived `origin.*` fields read-only
+read-view: the generated EF entity carries the derived `origin.*` fields read-only
 and `db-context` registers that read model against the replica view (`.ToView(...)`);
 reads route to the view, writes to the table (derived fields excluded), and a
 create/update re-reads the row via the view by primary key (read-your-writes). The replica
@@ -316,7 +316,7 @@ scalar emits a literal initializer; an override of `EmitClassDeclarationLine` mu
 concrete parent as the C# base (the child already declares the parent's properties, so a base would
 redeclare them; only an emitted abstract shape is a base); an `object.value`'s default storage is jsonb.
 
-**Shared + externally-provided enums (FR-019).** A package-level abstract
+**Shared + externally-provided enums.** A package-level abstract
 `field.enum` (`abstract: true`, `@values`) extended by concrete entity fields is
 materialized **once** (`<package>/<Enum>.g.cs`, its `@intValueMap` ints and `@enumDoc` docs on the members) and referenced — no per-entity nested enum.
 Adding `@provided: true` to that declaration suppresses materialization entirely:
