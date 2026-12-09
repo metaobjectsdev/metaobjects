@@ -387,15 +387,20 @@ function* checkProvisions(estate: Estate): Iterable<ModelRuleFinding> {
       );
     }
     if (strong) {
-      const held = p.witness === undefined ? p.locations : [...p.locations, p.witness];
-      const regions = regionsOf(held);
-      const sites = regions.length > 1 ? regions : [...new Set(held.flatMap(zonesOf))];
-      if (sites.length < 3) {
-        const unit = regions.length > 1 ? "regions" : "zones";
+      const multiRegion = p.regions.length > 1;
+      const sites = multiRegion ? p.regions : [...new Set(p.locations.flatMap(zonesOf))];
+      const w = p.witness;
+      const witnessSeparate =
+        w !== undefined &&
+        (!p.regions.includes(regionOf(w)) || (!multiRegion && w.subType === LOCATION_SUBTYPE_ZONE && !sites.includes(w)));
+      const count = sites.length + (witnessSeparate ? 1 : 0);
+      if (count < 3) {
+        const unit = multiRegion ? "regions" : "zones";
+        const vote = witnessSeparate ? ` and the witness ${nodeAddress(w)}` : "";
         yield finding(
           ERR_STRONG_QUORUM,
           p.node,
-          `${where(p.node)} is multiWriter with strong consistency over ${sites.length} separate ${unit} (${regionNames(sites)}), its witness counted. Strong agreement is a majority vote, which needs at least three separate sites: add a location, or a @${PROVISION_ATTR_WITNESS} in a third.`,
+          `${where(p.node)} is multiWriter with strong consistency over ${count} separate sites: copies in ${sites.length} ${unit} (${regionNames(sites)})${vote}. Strong agreement is a majority vote, which needs at least three separate sites: add a location, or a @${PROVISION_ATTR_WITNESS} at a site that holds no copy.`,
         );
       }
     }

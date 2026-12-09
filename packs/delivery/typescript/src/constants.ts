@@ -73,7 +73,7 @@ export const REPLICATION_STANDBY = "standby";
 export const REPLICATION_MULTI_WRITER = "multiWriter";
 export const CONSISTENCY_STRONG = "strong";
 export const MODE_ACTIVE_ACTIVE = "activeActive";
-export const REPLICATIONS = ["none", "standby", "multiWriter"] as const;
+export const REPLICATIONS = [REPLICATION_NONE, REPLICATION_STANDBY, REPLICATION_MULTI_WRITER] as const;
 export type Replication = (typeof REPLICATIONS)[number];
 export const CONSISTENCIES = ["strong", "eventual"] as const;
 export type Consistency = (typeof CONSISTENCIES)[number];
@@ -121,7 +121,7 @@ export const ERR_CONSISTENCY_UNDECLARED = "ERR_CONSISTENCY_UNDECLARED";
 export const ERR_PROVISION_AMBIGUOUS = "ERR_PROVISION_AMBIGUOUS";
 /** P9: an app-level deployment does not make a job active-active. */
 export const ERR_JOB_ACTIVE_ACTIVE = "ERR_JOB_ACTIVE_ACTIVE";
-/** P11: strong multi-writer agreement has at least three separate sites, its witness counted. */
+/** P11: strong multi-writer agreement has at least three separate sites, counted from the copies; the witness adds one only when it is separate. */
 export const ERR_STRONG_QUORUM = "ERR_STRONG_QUORUM";
 /** A witness is only for `multiWriter` with `strong` consistency. */
 export const ERR_WITNESS_WITHOUT_STRONG = "ERR_WITNESS_WITHOUT_STRONG";

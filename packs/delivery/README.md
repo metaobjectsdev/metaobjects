@@ -115,9 +115,13 @@ and P11 of ADR-0070 (the round-2 design's section 1.5, round 3's section 3.2), e
 | P5. `multiWriter` states `@consistency` | `ERR_CONSISTENCY_UNDECLARED` |
 | P6. A deployment binds to at most one provision of each resource it uses that shares a region with it | `ERR_PROVISION_AMBIGUOUS` |
 | P9. A `deployment.app` does not make a job `activeActive`: it would run twice | `ERR_JOB_ACTIVE_ACTIVE` |
-| P11. `multiWriter` with `strong` has at least three separate sites, `@witness` counted: regions when it spans regions, zones when it is in one | `ERR_STRONG_QUORUM` |
+| P11. `multiWriter` with `strong` has at least three separate sites, counted from the copies (regions when they span regions, zones when they are in one); a `@witness` adds one site only when it is separate: outside every copy region, or for copies in one region, in another region or a zone they do not hold | `ERR_STRONG_QUORUM` |
 | A `@witness` only with `multiWriter` and `strong` | `ERR_WITNESS_WITHOUT_STRONG` |
 | A `@witness` of a provision over several regions sits in a region that holds no copy | `ERR_WITNESS_NOT_SEPARATE` |
+
+P11 counts sites from the copies and the witness as one vote at most. This corrects the round-3
+design's counting, which chose regions or zones from the copies and the witness together and
+counted a region witness as every zone of its region.
 
 What an app uses is every resource its `@runsAs` role holds a grant on (not `grant.api`), and
 every resource of its own system that `@carries` an API it `@provides`. P3 writes nothing: a

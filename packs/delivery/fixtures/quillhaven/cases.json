@@ -454,6 +454,140 @@
         }
       ],
       "expectFindings": []
+    },
+    {
+      "name": "strong-agreement-across-two-zones-with-a-witness-in-another-region",
+      "about": "P11 counts sites from the copies: two US East zones hold the partner drop, and a witness in US West adds one separate vote. Three sites, no finding.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a",
+            "US.UsEast.b"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "strong-agreement-in-one-region-with-a-witness-in-another",
+      "about": "The partner drop is kept in US East (three zones) with a witness in US West. Adding a vote never breaks a quorum. No finding.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "one-copy-and-a-witness-in-its-own-region",
+      "about": "P11. One copy in US East zone a and a witness of all of US East: the witness is one vote, never every zone of its region, and it shares the copy's region. Two sites at most.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "witness",
+          "value": "US.UsEast"
+        }
+      ],
+      "expectError": "ERR_STRONG_QUORUM",
+      "expectFindings": [
+        {
+          "code": "ERR_STRONG_QUORUM",
+          "path": "quillhaven::estate::parcels-drops-us"
+        }
+      ]
     }
   ]
 }

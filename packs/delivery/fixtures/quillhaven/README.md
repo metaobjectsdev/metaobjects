@@ -65,9 +65,18 @@ delivery pack, reported by `meta verify` at `error`; none is a load error.
 | P5. `multiWriter` states `@consistency` | `ERR_CONSISTENCY_UNDECLARED` |
 | P6. A deployment binds to at most one provision of each resource it uses that shares a region with it | `ERR_PROVISION_AMBIGUOUS` |
 | P9. A `deployment.app` does not make a job `activeActive` | `ERR_JOB_ACTIVE_ACTIVE` |
-| P11. `multiWriter` with `strong` has at least three separate sites, its `@witness` counted: regions when it spans regions, zones when it is in one | `ERR_STRONG_QUORUM` |
+| P11. `multiWriter` with `strong` has at least three separate sites, counted from the copies (regions when they span regions, zones when they are in one); a `@witness` adds one site only when it is separate: outside every copy region, or for copies in one region, in another region or a zone they do not hold | `ERR_STRONG_QUORUM` |
 | A `@witness` only with `multiWriter` and `strong` | `ERR_WITNESS_WITHOUT_STRONG` |
 | A `@witness` of a provision over several regions sits in a region that holds no copy | `ERR_WITNESS_NOT_SEPARATE` |
+
+P11 counts sites from the copies and the witness as one vote at most. This corrects the round-3
+design's counting, which chose regions or zones from the copies and the witness together and
+counted a region witness as every zone of its region.
+
+Three cases pin it: `strong-agreement-across-two-zones-with-a-witness-in-another-region` (two
+zones and a witness in another region pass), `strong-agreement-in-one-region-with-a-witness-in-another`
+(adding a witness never breaks a quorum) and `one-copy-and-a-witness-in-its-own-region` (one copy
+and a witness of its own region is two sites at most, `ERR_STRONG_QUORUM`).
 
 P7 and P8 (residency), P10 (`ADV_ACTIVE_ACTIVE_SINGLE_WRITER`), `ADV_PROVISION_UNUSED`, a mode on a
 single region and the address list read the same placements and come with the residency rules.

@@ -11,7 +11,7 @@
     "ERR_CONSISTENCY_UNDECLARED": "meta verify (placement, P5): a multiWriter provision.resource states no @consistency.",
     "ERR_PROVISION_AMBIGUOUS": "meta verify (placement, P6): a deployment uses a resource of which more than one provision.resource shares a region with it.",
     "ERR_JOB_ACTIVE_ACTIVE": "meta verify (placement, P9): a deployment.app makes an app.job activeActive, so it would run at every site.",
-    "ERR_STRONG_QUORUM": "meta verify (placement, P11): a multiWriter provision.resource with strong consistency has fewer than three separate sites, its @witness counted: regions when it spans regions, zones when it is in one.",
+    "ERR_STRONG_QUORUM": "meta verify (placement, P11): a multiWriter provision.resource with strong consistency has fewer than three separate sites, counted from its copies (regions when they span regions, zones when they are in one), its @witness adding one site only when it is separate: outside every copy region, or, for copies in one region, in another region or a zone they do not hold.",
     "ERR_WITNESS_WITHOUT_STRONG": "meta verify (placement): a provision.resource names a @witness and is not multiWriter with strong consistency.",
     "ERR_WITNESS_NOT_SEPARATE": "meta verify (placement): the @witness of a provision.resource over more than one region lies in a region that holds a copy."
   }

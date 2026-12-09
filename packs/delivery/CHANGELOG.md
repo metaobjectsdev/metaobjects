@@ -14,12 +14,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   (`ERR_CONSISTENCY_UNDECLARED`); a deployment binds to at most one provision of each resource
   it uses (`ERR_PROVISION_AMBIGUOUS`); a `deployment.app` does not make a job `activeActive`
   (`ERR_JOB_ACTIVE_ACTIVE`); `multiWriter` with `strong` has three separate sites
-  (`ERR_STRONG_QUORUM`). New attribute `provision.resource @witness` (a region or zone that
+  (`ERR_STRONG_QUORUM`), counted from the copies, a witness adding one site only when it is
+  separate (this corrects the round-3 design's counting, which counted a region witness as
+  every zone of its region). New attribute `provision.resource @witness` (a region or zone that
   votes), with `ERR_WITNESS_WITHOUT_STRONG` and `ERR_WITNESS_NOT_SEPARATE`. Exports
   `placementFindings`, `derivedProvisions` (the provisions nobody wrote, rule P3), `placementRule`
   and `nodeAddress`. New corpus `fixtures/quillhaven/`: the design's four estate files over the
   shared Quillhaven systems corpus, `expected/verify.json` (no finding, 52 derived provisions)
-  and `cases.json` (15 cases). The residency rules and the address list come later.
+  and `cases.json` (18 cases). The residency rules and the address list come later.
 
 - **The estate vocabulary (ADR-0070, calls 3 to 6): where systems and apps run.**
   `location.jurisdiction` (`@countries`, ISO 3166-1 alpha-2, required) holds `location.region`,
