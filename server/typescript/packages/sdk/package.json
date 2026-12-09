@@ -28,7 +28,8 @@
     "README.md",
     "LICENSE",
     "agent-context",
-    "scripts"
+    "!src/agent-context/claim-lint.ts",
+    "!dist/agent-context/claim-lint.*"
   ],
   "scripts": {
     "bundle-agent-context": "node scripts/bundle-agent-context.mjs",
