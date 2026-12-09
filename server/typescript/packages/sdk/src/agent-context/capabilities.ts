@@ -515,7 +515,7 @@ const REQUIREMENT_PAGES = [
   "skills/metaobjects-authoring/references/requirements.md",
   "skills/metaobjects-verify/references/requirements.md",
 ];
-/** The ports with an audit page of their own (Rust has none yet). */
+/** The ports with an audit page of their own. */
 const AUDIT_PAGE_PORTS = ["typescript", "csharp", "java", "kotlin", "python", "rust"];
 
 /**
