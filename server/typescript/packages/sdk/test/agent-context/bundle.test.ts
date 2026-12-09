@@ -7,7 +7,16 @@ const pkgDir = join(import.meta.dir, "../..");
 const bundled = join(pkgDir, "agent-context");
 // test/agent-context → sdk → packages → typescript → server → repo root
 const source = join(pkgDir, "../../../..", "agent-context");
-// The build script's own list, so the test and the bundle cannot disagree about what is left out.
+// What an install never reads: the skill eval harness, and the two inputs of the repo-only
+// shared-content build. Written out here, apart from the script, so a wrong edit to the script's
+// list fails this test instead of being accepted by it.
+const EXPECTED_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml"];
+// What an install does read (`meta init` and the assembler), so the bundle must ship it.
+const INSTALL_READS = [
+  "shared/generated/capabilities.json",
+  "shared/requirements-rules.md",
+  "skills/metaobjects-authoring/SKILL.md",
+];
 const { BUNDLE_EXCLUDED } = (await import(pathToFileURL(join(pkgDir, "scripts", "bundle-agent-context.mjs")).href)) as {
   BUNDLE_EXCLUDED: string[];
 };
@@ -40,12 +49,14 @@ describe("bundled agent-context content", () => {
     const hint = "stale bundle: run `bun run --filter '@metaobjectsdev/sdk' bundle-agent-context`";
     const excluded = (rel: string): boolean => {
       const posix = rel.split(sep).join("/");
-      return BUNDLE_EXCLUDED.some((p) => posix === p || posix.startsWith(`${p}/`));
+      return EXPECTED_EXCLUDED.some((p) => posix === p || posix.startsWith(`${p}/`));
     };
-    for (const p of BUNDLE_EXCLUDED) expect(existsSync(join(source, p)), `${p} no longer exists`).toBe(true);
+    expect(BUNDLE_EXCLUDED).toEqual(EXPECTED_EXCLUDED);
+    for (const p of EXPECTED_EXCLUDED) expect(existsSync(join(source, p)), `${p} no longer exists`).toBe(true);
     const want = filesUnder(source).filter((rel) => !excluded(rel));
     expect(want.length).toBeLessThan(filesUnder(source).length);
     expect(filesUnder(bundled), hint).toEqual(want);
+    for (const p of INSTALL_READS) expect(existsSync(join(bundled, p)), `${p} missing from the bundle`).toBe(true);
     const differing = want.filter(
       (rel) => !readFileSync(join(source, rel)).equals(readFileSync(join(bundled, rel))),
     );
