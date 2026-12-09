@@ -219,7 +219,8 @@ export function lintClaims(repoRoot: string, npmVersion: string): { findings: Cl
         (!every || rows.every((r) => same(r.ports, allPorts))) &&
         (!fiveClaim || rows.every((r) => five.every((p) => r.ports.includes(p)))) &&
         exclusive.every((ps) => rows.some((r) => same(r.ports, ps))) &&
-        (!negative || every || fiveClaim || exclusive.length > 0 || rows.some((r) => r.ports.length < allPorts.length));
+        (exclusive.length === 0 || rows.every((r) => exclusive.some((ps) => same(r.ports, ps)))) &&
+        (!negative || every || fiveClaim || exclusive.length > 0 || rows.every((r) => r.ports.length < allPorts.length));
       if (!confirmed) flag(allow, { file, kind: "port-status", text });
     }
   }

@@ -149,8 +149,9 @@ emit per-transport code from the shapes.
 - **Python**: Pydantic + router + payload/parsers + `ObjectManager` runtime; the consumer wires the
   FastAPI router and repository; `metaobjects gen`/`verify` (no migrate).
 - **Prompt pillar**: render + payload codegen + `verify` templates + the reply parser for a
-  responding `template.prompt` (`@responseRef`) + the output-format fragment, in TypeScript, C#,
-  Java, Kotlin, Python and Rust; the tolerant `extract` in the same ports but Rust.
+  responding `template.prompt` (`@responseRef`) + the tolerant `extract` + the output-format
+  fragment, in TypeScript, C#, Java, Kotlin, Python and Rust (Rust writes the `extract` inside
+  `output-parser`, the other ports in a separate `extractor` generator).
   `template.output` emits no parser. A template body may be Jinja (`.jinja`,
   `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
   a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools

@@ -103,8 +103,8 @@ Two shape notes (do **not** hand-edit generated files around them): the generate
 assumes a **single-field** PK (a composite PK takes `@fields[0]`), and the PK's type is
 **derived from its field subtype** — a `field.uuid` PK binds `uuid.UUID` on the route and
 Protocol, not `int`. The PATCH body is typed `dict[str, Any]` **deliberately**: the generated
-`<Entity>Create` / `<Entity>Patch` Pydantic models already validate constraints over HTTP
-, and the `dict` seam preserves the present-key PATCH tristate (absent ≠
+`<Entity>Create` / `<Entity>Patch` Pydantic models already validate constraints over HTTP,
+and the `dict` seam preserves the present-key PATCH tristate (absent ≠
 explicit-null) — retyping the PATCH parameter to the model would collapse that tristate.
 
 ## Physical names in your repository implementation

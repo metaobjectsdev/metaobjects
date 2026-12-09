@@ -551,6 +551,7 @@ rows:
       (`@promptStyle` — the output-format presentation, `guide` / `inline` /
       `exampleOnly` — is on `template.prompt` ONLY; authoring it on `template.output` fails load
       with `ERR_UNKNOWN_ATTR`.)
+  # Rust has no `extractor`: its `output-parser` writes the tolerant extract beside the strict parse.
   - id: template-extract
     notAGap: true
     capability: The typed extract helper for a raw model reply
