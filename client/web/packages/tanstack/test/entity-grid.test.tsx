@@ -1,10 +1,16 @@
 import "./setup.js";
-import { describe, test, expect, mock } from "bun:test";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { describe, test, expect, mock, afterEach } from "bun:test";
+import { render, fireEvent, screen, cleanup } from "@testing-library/react";
 import { EntityGrid } from "../src/entity-grid.js";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EntityGridState } from "../src/entity-grid.js";
 import type { GridConfig } from "@metaobjectsdev/runtime-web";
+
+// Testing Library's automatic cleanup registers its afterEach when the module is first
+// evaluated, and Bun shares that module across the files of one run, so it covers only the
+// first file that imports it. Unmount here, or this file's grids stay in document.body and a
+// later file's `screen` queries find them.
+afterEach(() => { cleanup(); });
 
 type Row = { id: number; name: string; active?: boolean };
 
