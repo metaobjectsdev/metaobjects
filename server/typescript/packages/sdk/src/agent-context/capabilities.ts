@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { checkLedgerLinks, type Ledger, ledgerNote, type LedgerNote, ledgerSentence } from "./ledger-link.js";
 
 /** Where the shared sources live, relative to the `agent-context/` content root. */
 export const SHARED_DIR = "shared";
@@ -46,6 +47,8 @@ export interface CapabilityRow {
   whenMissing?: string;
   /** A port without it is not missing anything: the row names one port's own way of doing it. */
   notAGap?: boolean;
+  /** The requirements-ledger nodes the row covers (a node name, or a dotted suffix of its address). */
+  requirements?: string[];
 }
 
 export interface CapabilityList {
@@ -53,6 +56,8 @@ export interface CapabilityList {
   rows: CapabilityRow[];
   unlisted: Record<string, string>;
   noCapability: Record<string, string>;
+  /** Live L3/L4 ledger promises no row covers, each with the reason. */
+  uncoveredRequirements: Record<string, string>;
 }
 
 export interface GeneratorManifest {
@@ -83,6 +88,8 @@ export interface JoinedRow {
   hunt?: string;
   /** The code layers a hand-written copy lives in, in registry order; empty means every layer. */
   layers: string[];
+  /** Present when a ledger node the row covers is not live: the status the installed text carries. */
+  ledger?: LedgerNote;
 }
 
 export interface JoinedCapabilities {
@@ -93,7 +100,7 @@ export interface JoinedCapabilities {
 
 const ROW_KEYS = new Set([
   "id", "capability", "section", "types", "generators", "ports", "evidence", "aliases", "hunt",
-  "whenMissing", "notAGap",
+  "whenMissing", "notAGap", "requirements",
 ]);
 
 export function loadCapabilityList(contentRoot: string): CapabilityList {
@@ -103,6 +110,7 @@ export function loadCapabilityList(contentRoot: string): CapabilityList {
     rows: raw.rows ?? [],
     unlisted: raw.unlisted ?? {},
     noCapability: raw.noCapability ?? {},
+    uncoveredRequirements: raw.uncoveredRequirements ?? {},
   };
 }
 
@@ -216,11 +224,12 @@ function rowLayers(
   return order.filter((l) => all.has(l));
 }
 
-/** Join every row's ports from the registries. */
+/** Join every row's ports from the registries, and (given the ledger) each row's non-live status. */
 export function joinCapabilities(
   list: CapabilityList,
   manifest: GeneratorManifest,
   registry: TypeRegistryEntry[],
+  ledger?: Ledger,
 ): JoinedCapabilities {
   const order = manifest.ports;
   const byKey = new Map(registry.map((t) => [typeKey(t), t]));
@@ -247,6 +256,7 @@ export function joinCapabilities(
         }),
       );
     }
+    const note = ledger === undefined ? undefined : ledgerNote(row, ledger);
     return {
       id: row.id,
       capability: row.capability,
@@ -258,12 +268,13 @@ export function joinCapabilities(
       notAGap: row.notAGap === true,
       ...(row.hunt ? { hunt: row.hunt.trim() } : {}),
       layers: rowLayers(row, sectionLayers, manifest, layerOrder),
+      ...(note ? { ledger: note } : {}),
     };
   });
   return {
     $comment:
       "GENERATED from agent-context/shared/capabilities.yaml joined with " +
-      `${GENERATOR_MANIFEST_PATH} and ${TYPE_REGISTRY_PATH}. Do not edit: run ` +
+      `${GENERATOR_MANIFEST_PATH}, ${TYPE_REGISTRY_PATH} and the requirements ledger. Do not edit: run ` +
       "bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
     ports: order,
     rows,
@@ -300,6 +311,16 @@ export function portsPhrase(row: JoinedRow, allPorts: string[], names: Record<st
   if (row.ports.length === allPorts.length) return "every port";
   if (row.ports.length === 0) return "no port";
   return joinNames(row.ports.map((p) => names[p] ?? p));
+}
+
+/** A row's name as a table or list shows it: with the ledger status when a promise it covers is not live. */
+function label(row: JoinedRow): string {
+  return row.ledger ? `${row.capability} (${row.ledger.status} in the requirements ledger)` : row.capability;
+}
+
+/** The note the checklist writes under a row whose ledger promise is not live. */
+function ledgerLine(row: JoinedRow): string | undefined {
+  return row.ledger ? `**LEDGER — ${row.ledger.status}.** ${ledgerSentence(row.ledger)}` : undefined;
 }
 
 function missingPorts(row: JoinedRow, allPorts: string[]): string[] {
@@ -382,6 +403,8 @@ export function renderChecklist(list: CapabilityList, joined: JoinedCapabilities
       out.push(`- ${hang(row.hunt!, "  ")}`);
       const cal = calibrationLine(byId.get(row.id)!, joined.ports, names);
       if (cal) out.push(`  - ${hang(cal, "    ")}`);
+      const led = ledgerLine(byId.get(row.id)!);
+      if (led) out.push(`  - ${led}`);
     }
     if (s.outro) out.push("", s.outro.trim());
   }
@@ -394,7 +417,7 @@ export function renderPortGapsTable(joined: JoinedCapabilities, names: Record<st
   for (const row of joined.rows.filter((r) => isGap(r, joined.ports))) {
     const has = row.ports.length === 0 ? "none" : row.ports.map((p) => names[p] ?? p).join(", ");
     const lacks = missingPorts(row, joined.ports).map((p) => names[p] ?? p).join(", ");
-    out.push(`| ${row.capability} | ${has} | ${lacks} | ${(row.whenMissing ?? "").replace(/\n/g, " ")} |`);
+    out.push(`| ${label(row)} | ${has} | ${lacks} | ${(row.whenMissing ?? "").replace(/\n/g, " ")} |`);
   }
   return out.join("\n") + "\n";
 }
@@ -406,7 +429,7 @@ export function renderPortGaps(joined: JoinedCapabilities, port: string, names: 
     `of it is an adopter defect: do NOT flag its absence.`, ""];
   for (const row of joined.rows.filter((r) => isGap(r, joined.ports) && !r.ports.includes(port))) {
     const where = row.ports.length === 0 ? "no port has it" : `${VERB[row.kind].toLowerCase()} ${portsPhrase(row, joined.ports, names)}`;
-    lines.push(`- **${row.capability}** (${where}).${row.whenMissing ? ` ${row.whenMissing}` : ""}`);
+    lines.push(`- **${label(row)}** (${where}).${row.whenMissing ? ` ${row.whenMissing}` : ""}`);
   }
   return lines.join("\n") + "\n";
 }
@@ -419,7 +442,7 @@ export function renderPortMatrix(joined: JoinedCapabilities, names: Record<strin
     `|---|${ps.map(() => "---").join("|")}|`,
   ];
   for (const row of joined.rows.filter((r) => !r.notAGap && r.kind !== "vocabulary" && r.ports.length > 0)) {
-    out.push(`| ${row.capability} | ${ps.map((p) => (row.ports.includes(p) ? "yes" : "—")).join(" | ")} |`);
+    out.push(`| ${label(row)} | ${ps.map((p) => (row.ports.includes(p) ? "yes" : "—")).join(" | ")} |`);
   }
   return out.join("\n") + "\n";
 }
@@ -430,7 +453,7 @@ export function renderNotGenerated(joined: JoinedCapabilities): string {
   // A row with no registered type (the cut field stubs) is not declared vocabulary at all.
   for (const row of joined.rows.filter((r) => r.ports.length === 0 && r.types.length > 0)) {
     const shown = row.types.filter((t) => !t.endsWith(".base")).map((t) => `\`${t}\``);
-    out.push(`- **${row.capability}** (${shown.join(", ")}).${row.whenMissing ? ` ${row.whenMissing}` : ""}`);
+    out.push(`- **${label(row)}** (${shown.join(", ")}).${row.whenMissing ? ` ${row.whenMissing}` : ""}`);
   }
   return out.join("\n") + "\n";
 }
@@ -523,14 +546,17 @@ const AUDIT_PAGE_PORTS = ["typescript", "csharp", "java", "kotlin", "python", "r
  * content it should have. The build script writes them; its `--check` and the drift test compare.
  * Throws when the capability list does not hold.
  */
-export function buildAgentContextShared(repoRoot: string): Map<string, string> {
+export function buildAgentContextShared(repoRoot: string, ledger: Ledger): Map<string, string> {
   const contentRoot = join(repoRoot, "agent-context");
   const list = loadCapabilityList(contentRoot);
   const manifest = loadGeneratorManifest(repoRoot);
   const registry = loadTypeRegistry(repoRoot);
-  const problems = checkCapabilityList(list, manifest, registry, repoRoot);
+  const joined = joinCapabilities(list, manifest, registry, ledger);
+  const problems = [
+    ...checkCapabilityList(list, manifest, registry, repoRoot),
+    ...checkLedgerLinks(list, ledger, new Map(joined.rows.map((r) => [r.id, r.ports]))),
+  ];
   if (problems.length > 0) throw new Error(`${CAPABILITIES_FILE} does not hold:\n  ${problems.join("\n  ")}`);
-  const joined = joinCapabilities(list, manifest, registry);
   const names = portDisplayNames(contentRoot);
   const commands = readPortCommands(contentRoot, manifest.ports);
   const version = (JSON.parse(readFileSync(join(repoRoot, "server/typescript/packages/cli/package.json"), "utf8")) as { version: string }).version;

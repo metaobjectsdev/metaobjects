@@ -1,7 +1,8 @@
 # Hand-written skill text the claim lint lets through: it names a capability and uses port
 # wording, but it is true and is not a per-port status a generated block could carry. Each entry
 # is the block's exact text (whitespace collapsed) and a reason. An entry whose text no longer
-# occurs fails the lint, so an edited block is read again.
+# occurs fails the lint, so an edited block is read again. An entry never exempts a block from a
+# `ledger-status` finding (a planned, partial or retired ledger promise the block presents as shipped).
 #
 # Prefer moving a port-status fact into agent-context/shared/capabilities.yaml over adding an entry.
 allowed:

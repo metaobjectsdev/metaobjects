@@ -293,7 +293,7 @@ def test_declare_objectTaxonomy_objectProjection_filter():
     """metaobjects.declare.objectTaxonomy.objectProjection.filter"""
 
 # Report — A report is a fixed combination of dimensions and measures of one entity, read-only, whose fields are derived from that combination rather than declared.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A dashboard query that groups by a column the report's author never named, because its fields were typed by hand beside the grouping.")
 def test_declare_objectTaxonomy_objectReport():
     """metaobjects.declare.objectTaxonomy.objectReport"""
 
@@ -493,32 +493,32 @@ def test_declare_relationships_relationshipComposition():
     """metaobjects.declare.relationships.relationshipComposition"""
 
 # Attribute dimension — An attribute dimension names a column to group by, reaching a related row only along to-one paths, so grouping can never multiply the rows measured.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A total that doubles because the dimension joined through a one-to-many relationship.")
 def test_declare_reporting_dimensionAttribute():
     """metaobjects.declare.reporting.dimensionAttribute"""
 
 # Time dimension — A time dimension groups a date or timestamp column by a declared grain, and a week starts on Monday in every lowering.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A weekly series whose weeks start on Sunday in one language and Monday in another.")
 def test_declare_reporting_dimensionTime():
     """metaobjects.declare.reporting.dimensionTime"""
 
 # Aggregate measure — An aggregate measure is one declared aggregate over the declaring entity's own rows, counting rows unless it says it counts distinct values.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A purchase count that silently counts distinct buyers, because the default was borrowed from a different kind of aggregate.")
 def test_declare_reporting_measureAggregate():
     """metaobjects.declare.reporting.measureAggregate"""
 
 # Derived measure — A derived measure is arithmetic over the entity's other measures and the report's dimensions, and a division by zero is empty, not an error.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A utilization percentage hand-written in SQL beside the report, so a renamed hours measure breaks it only at run time.")
 def test_declare_reporting_measureDerived():
     """metaobjects.declare.reporting.measureDerived"""
 
 # Ratio measure — A ratio measure is the quotient of two aggregate measures and is empty, not an error, when the denominator is zero.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: A dashboard average that fails the whole report for the one day nothing was started.")
 def test_declare_reporting_measureRatio():
     """metaobjects.declare.reporting.measureRatio"""
 
 # Named filter — A named filter is declared once on an entity and referenced by name, so a measure and a report that mean the same rows cannot drift apart.
-@pytest.mark.skip(reason="planned — not built yet")
+@pytest.mark.skip(reason="unfilled slot — write an assertion that fails when: An active-purchase definition copied into four measures, three of which are updated when the definition changes.")
 def test_declare_reporting_segmentFilter():
     """metaobjects.declare.reporting.segmentFilter"""
 

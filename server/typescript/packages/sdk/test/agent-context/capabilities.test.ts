@@ -25,10 +25,12 @@ import {
   type GeneratorManifest,
   type TypeRegistryEntry,
 } from "../../src/agent-context/capabilities.js";
-import { lintClaims, markdownBlocks } from "../../src/agent-context/claim-lint.js";
+import { CLAIM_ALLOWLIST_FILE, lintClaims, markdownBlocks } from "../../src/agent-context/claim-lint.js";
+import { checkLedgerLinks, loadLedger, resolveRef } from "../../src/agent-context/ledger-link.js";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../../..");
 const CONTENT_ROOT = join(REPO_ROOT, "agent-context");
+const LEDGER = await loadLedger(join(REPO_ROOT, "metaobjects"));
 
 describe("the shared capability list holds", () => {
   const list = loadCapabilityList(CONTENT_ROOT);
@@ -37,10 +39,12 @@ describe("the shared capability list holds", () => {
 
   test("every registered subtype and generator is in a row, and every name in it is real", () => {
     expect(checkCapabilityList(list, manifest, registry, REPO_ROOT)).toEqual([]);
+    const ports = new Map(joinCapabilities(list, manifest, registry, LEDGER).rows.map((r) => [r.id, r.ports]));
+    expect(checkLedgerLinks(list, LEDGER, ports)).toEqual([]);
   });
 
   test("the committed blocks are what the build writes", () => {
-    const stale = [...buildAgentContextShared(REPO_ROOT)]
+    const stale = [...buildAgentContextShared(REPO_ROOT, LEDGER)]
       .filter(([p, c]) => readFileSync(join(CONTENT_ROOT, p), "utf8") !== c)
       .map(([p]) => p);
     expect(stale, "Run: bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts").toEqual([]);
@@ -60,7 +64,7 @@ describe("the join", () => {
     { type: "origin", subType: "function", implementedIn: ["csharp"] },
   ];
   const list = (rows: CapabilityList["rows"]): CapabilityList => ({
-    sections: [], rows, unlisted: {}, noCapability: {},
+    sections: [], rows, unlisted: {}, noCapability: {}, uncoveredRequirements: {},
   });
 
   test("a generator row reaches the ports that ship one of its generators", () => {
@@ -144,7 +148,7 @@ describe("the claim lint", () => {
   const version = (JSON.parse(readFileSync(join(REPO_ROOT, "server/typescript/packages/cli/package.json"), "utf8")) as { version: string }).version;
 
   test("no hand-written text states a port status the shared list does not confirm", () => {
-    const { findings, unusedAllowed } = lintClaims(REPO_ROOT, version);
+    const { findings, unusedAllowed } = lintClaims(REPO_ROOT, version, LEDGER);
     expect(findings.map((f) => `${f.kind}: ${f.file}: ${f.text.slice(0, 160)}`)).toEqual([]);
     expect(unusedAllowed.map((a) => `${a.file}: ${a.text.slice(0, 160)}`)).toEqual([]);
   });
@@ -194,8 +198,50 @@ describe("the claim lint", () => {
       const page = "agent-context/skills/planted/references/csharp.md";
       mkdirSync(dirname(join(root, page)), { recursive: true });
       writeFileSync(join(root, page), `${falseExclusive}\n\n${falseEvery}\n\n${trueExclusive}\n\n${trueEvery}\n\n${mixedEvery}\n\n${mixedExclusive}\n`);
-      const flagged = lintClaims(root, version).findings.filter((f) => f.kind === "port-status").map((f) => f.text);
+      const flagged = lintClaims(root, version, LEDGER).findings.filter((f) => f.kind === "port-status").map((f) => f.text);
       expect(flagged.sort()).toEqual([falseEvery, falseExclusive, mixedEvery, mixedExclusive].sort());
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // Oracle: a copy of the ledger with one promise set to partial by hand, so the expected status
+  // comes from the test, not from whichever row the real ledger happens to have not live. The
+  // allowlist exempts a block from the port-status check only: an allowlisted block that hides
+  // the status is still flagged.
+  test("a port claim about a capability whose ledger promise is not live must say its status", () => {
+    const list = loadCapabilityList(CONTENT_ROOT);
+    const live = joinCapabilities(list, loadGeneratorManifest(REPO_ROOT), loadTypeRegistry(REPO_ROOT), LEDGER);
+    const target = live.rows
+      .filter((r) => r.ledger === undefined && r.types.length > 0 && r.ports.length === live.ports.length)
+      .map((r) => ({ row: r, refs: list.rows.find((l) => l.id === r.id)!.requirements ?? [] }))
+      .find(({ refs }) => refs.length > 0 && refs.every((ref) => resolveRef(LEDGER, ref).length === 1))!;
+    expect(target).toBeDefined();
+    const node = resolveRef(LEDGER, target.refs[0]!)[0]!;
+    const ledger = { nodes: LEDGER.nodes.map((n) => (n === node ? { ...n, status: "partial" } : n)) };
+    const type = target.row.types[0]!;
+    const silent = `Use \`${type}\` in every port.`;
+    const stated = `\`${type}\` is in every port, and its ledger promise is still partial.`;
+    const allowlisted = `\`${type}\` works here as it does in the other ports.`;
+    const scratch = process.env["DEV_SCRATCH"] ?? tmpdir();
+    mkdirSync(scratch, { recursive: true });
+    const root = mkdtempSync(join(scratch, "claim-lint-ledger-"));
+    try {
+      for (const rel of [GENERATOR_MANIFEST_PATH, TYPE_REGISTRY_PATH, `agent-context/${CAPABILITIES_FILE}`]) {
+        mkdirSync(dirname(join(root, rel)), { recursive: true });
+        cpSync(join(REPO_ROOT, rel), join(root, rel));
+      }
+      const page = "agent-context/skills/planted/SKILL.md";
+      mkdirSync(dirname(join(root, page)), { recursive: true });
+      writeFileSync(join(root, page), `${silent}\n\n${stated}\n\n${allowlisted}\n`);
+      writeFileSync(
+        join(root, "agent-context", CLAIM_ALLOWLIST_FILE),
+        JSON.stringify({ allowed: [{ file: page, text: allowlisted, reason: "planted" }] }),
+      );
+      const { findings, unusedAllowed } = lintClaims(root, version, ledger);
+      expect(findings.filter((f) => f.kind === "ledger-status").map((f) => f.text).sort()).toEqual([allowlisted, silent].sort());
+      expect(findings.filter((f) => f.kind === "port-status")).toEqual([]);
+      expect(unusedAllowed).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -537,7 +537,7 @@ metadata.root:
                           name: objectReport
                           title: Report
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             A report is a fixed combination of dimensions and
                             measures of one entity, read-only, whose fields are
@@ -1197,7 +1197,7 @@ metadata.root:
                     name: reporting
                     title: Reporting
                     level: 3
-                    status: planned
+                    status: live
                     statement: >-
                       The numbers a dashboard shows are declared once, as named
                       measures grouped by named dimensions, so that no hand-written
@@ -1215,7 +1215,7 @@ metadata.root:
                           name: dimensionAttribute
                           title: Attribute dimension
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             An attribute dimension names a column to group by,
                             reaching a related row only along to-one paths, so
@@ -1227,7 +1227,7 @@ metadata.root:
                           name: dimensionTime
                           title: Time dimension
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             A time dimension groups a date or timestamp column by
                             a declared grain, and a week starts on Monday in
@@ -1239,7 +1239,7 @@ metadata.root:
                           name: measureAggregate
                           title: Aggregate measure
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             An aggregate measure is one declared aggregate over
                             the declaring entity's own rows, counting rows unless
@@ -1252,7 +1252,7 @@ metadata.root:
                           name: measureRatio
                           title: Ratio measure
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             A ratio measure is the quotient of two aggregate
                             measures and is empty, not an error, when the
@@ -1264,7 +1264,7 @@ metadata.root:
                           name: measureDerived
                           title: Derived measure
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             A derived measure is arithmetic over the entity's
                             other measures and the report's dimensions, and a
@@ -1277,7 +1277,7 @@ metadata.root:
                           name: segmentFilter
                           title: Named filter
                           level: 4
-                          status: planned
+                          status: live
                           statement: >-
                             A named filter is declared once on an entity and
                             referenced by name, so a measure and a report that

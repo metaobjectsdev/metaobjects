@@ -6,19 +6,28 @@
 //   bun scripts/build-agent-context-shared.ts           write the blocks (only files whose bytes changed)
 //   bun scripts/build-agent-context-shared.ts --check   exit 1, naming each file, when one is stale,
 //                                                       or when hand-written text states a port status
+//                                                       or presents a non-live ledger promise as shipped
+//
+// Every capability row names the requirements-ledger nodes it covers (metaobjects/meta.requirements.yaml,
+// read through the strict loader); src/agent-context/ledger-link.ts holds the checks on that link.
 //
 // The drift test (`test/agent-context/capabilities.test.ts`) runs the same comparison in memory.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { buildAgentContextShared } from "../src/agent-context/capabilities.js";
 import { CLAIM_ALLOWLIST_FILE, lintClaims } from "../src/agent-context/claim-lint.js";
+import { type Ledger, loadLedger } from "../src/agent-context/ledger-link.js";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 const CONTENT_ROOT = join(REPO_ROOT, "agent-context");
+/** MetaObjects' own requirements ledger. */
+const LEDGER_DIR = join(REPO_ROOT, "metaobjects");
 
 let want: Map<string, string>;
+let ledger: Ledger;
 try {
-  want = buildAgentContextShared(REPO_ROOT);
+  ledger = await loadLedger(LEDGER_DIR);
+  want = buildAgentContextShared(REPO_ROOT, ledger);
 } catch (e) {
   console.error((e as Error).message);
   process.exit(1);
@@ -30,7 +39,7 @@ const stale = [...want].filter(([p, c]) => {
 
 if (process.argv.includes("--check")) {
   const version = (JSON.parse(readFileSync(join(REPO_ROOT, "server/typescript/packages/cli/package.json"), "utf8")) as { version: string }).version;
-  const { findings, unusedAllowed } = lintClaims(REPO_ROOT, version);
+  const { findings, unusedAllowed } = lintClaims(REPO_ROOT, version, ledger);
   for (const f of findings) console.error(`${f.kind}: ${f.file}\n  ${f.text.slice(0, 240)}`);
   for (const a of unusedAllowed) console.error(`unused entry in agent-context/${CLAIM_ALLOWLIST_FILE}: ${a.file}\n  ${a.text.slice(0, 240)}`);
   if (findings.length > 0) {

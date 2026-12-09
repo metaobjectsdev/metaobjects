@@ -57,3 +57,9 @@ implied harness that runs everywhere.
 Move it into the port's own suite and write the assertion the skip reason describes —
 one that **fails when the counterexample happens**. Nothing here rewrites a body, so a
 slot you have filled must leave this directory, or the next regeneration overwrites it.
+
+Name the filled test by the slot's dotted address, as an exact quoted string (the test's
+name or display name, e.g. `"metaobjects.declare.typedFieldVocabulary.fieldString"`).
+`bun scripts/requirement-harness-coverage.ts` finds a filled slot that way: it reports,
+per live promise and port, whether the slot is filled or still skipped, and which
+capability rows of the skills' shared list cover it. It is a report, not a gate.

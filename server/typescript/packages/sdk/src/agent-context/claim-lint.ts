@@ -2,6 +2,10 @@
 // is the copy that drifts, so it fails unless it is on a short allowlist with a written reason.
 // The generated blocks (`<!-- shared:start -->`) are exempt: they are derived from the registries.
 //
+// It also reads MetaObjects' requirements ledger: a block that names a capability and says which
+// ports have it, where a ledger promise that capability covers is planned, partial or retired,
+// must say that status (finding kind `ledger-status`). The allowlist does not exempt a block from it.
+//
 // Two smaller checks ride with it: "unreleased" / "targeting X.Y.Z" beside a version the packages
 // have already passed, and a backticked version line (`0.x`, `7.x`) that is not the current one.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -16,6 +20,7 @@ import {
   loadTypeRegistry,
   stripBlocks,
 } from "./capabilities.js";
+import type { Ledger } from "./ledger-link.js";
 
 export const CLAIM_ALLOWLIST_FILE = `${SHARED_DIR}/claim-allowlist.yaml`;
 
@@ -28,7 +33,7 @@ export interface AllowedClaim {
 
 export interface ClaimFinding {
   file: string;
-  kind: "port-status" | "released-as-unreleased" | "old-version-line";
+  kind: "port-status" | "ledger-status" | "released-as-unreleased" | "old-version-line";
   text: string;
 }
 
@@ -147,12 +152,16 @@ function pagePort(file: string): string | undefined {
  * Run the lint. Returns the findings, plus the allowlist entries that no longer match any block
  * (an entry outliving its text would let the next copy through unread).
  */
-export function lintClaims(repoRoot: string, npmVersion: string): { findings: ClaimFinding[]; unusedAllowed: AllowedClaim[] } {
+export function lintClaims(
+  repoRoot: string,
+  npmVersion: string,
+  ledger: Ledger,
+): { findings: ClaimFinding[]; unusedAllowed: AllowedClaim[] } {
   const contentRoot = join(repoRoot, "agent-context");
   const list = loadCapabilityList(contentRoot);
   const manifest = loadGeneratorManifest(repoRoot);
   const registry = loadTypeRegistry(repoRoot);
-  const joined = joinCapabilities(list, manifest, registry);
+  const joined = joinCapabilities(list, manifest, registry, ledger);
   const allPorts = joined.ports;
   const five = allPorts.filter((p) => p !== "rust");
   const rowsByType = new Map<string, JoinedRow[]>();
@@ -222,6 +231,11 @@ export function lintClaims(repoRoot: string, npmVersion: string): { findings: Cl
         (exclusive.length === 0 || rows.every((r) => exclusive.some((ps) => same(r.ports, ps)))) &&
         (!negative || every || fiveClaim || exclusive.length > 0 || rows.every((r) => r.ports.length < allPorts.length));
       if (!confirmed) flag(allow, { file, kind: "port-status", text });
+      // A positive port claim about a capability whose ledger promise is not live must say so.
+      if (every || fiveClaim || others || exclusive.length > 0) {
+        const unstated = rows.some((r) => r.ledger !== undefined && !new RegExp(`\\b${r.ledger.status}\\b`, "i").test(text));
+        if (unstated) flag(undefined, { file, kind: "ledger-status", text });
+      }
     }
   }
   return { findings, unusedAllowed: allowed.filter((a) => !used.has(a)) };
