@@ -33,7 +33,7 @@ the data access too.
 - **Derived/aggregate data → declare a projection, then USE its generated query.**
   Don't hand-write a join or an `AVG()`/`COUNT()`. Declare an `object.projection`
   with `origin.*` children — `origin.passthrough` (a forwarded column),
-  `origin.aggregate` (`@agg` `count`/`sum`/`avg`/`min`/`max`, plus the #195
+  `origin.aggregate` (`@agg` `count`/`sum`/`avg`/`min`/`max`, plus the
   `any`/`all` predicate quantifiers over a `@filter` and `collect` array-rollup with
   optional `@distinct`/`@orderBy`; any aggregate may be row-scoped with `@filter`),
   `origin.computed` (a row-level `@expr`), and
@@ -46,7 +46,7 @@ the data access too.
   - **Row-filtered views are a projection `@filter`, not hand-written SQL.** An
     object-level `@filter` on `object.projection` (the same `attr.filter` shape as a
     preset filter) scopes the whole view's rows — it lowers to the view's outer
-    `WHERE` (#207). This is the metadata-managed way to author a soft-delete / status
+    `WHERE`. This is the metadata-managed way to author a soft-delete / status
     / type view without hand-writing SQL.
   - **Never hand-author the view SQL for a shape origins can express.** The
     `CREATE VIEW` body is emitted by the Node `meta migrate` from the projection's
@@ -54,7 +54,7 @@ the data access too.
     silently, because an unmodeled DB view is *unmanaged*: `meta verify --db` never
     flags it. For a genuinely irreducible body (recursive CTE, window function, set
     op) that origins can't express, carry it in the `source.rdb` **`@sql`** escape
-    (#208, ADR-0043) — a hand-written body the tool registers, fingerprints, and
+    (ADR-0043) — a hand-written body the tool registers, fingerprints, and
     drift-checks (adopt a pre-existing view with `meta migrate --allow adopt-view`) —
     rather than a hand-edited migration file where it goes accidentally unmanaged.
     For a DB object owned entirely elsewhere (Flyway), mark its source

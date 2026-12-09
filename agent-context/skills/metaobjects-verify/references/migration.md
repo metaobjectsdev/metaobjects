@@ -21,7 +21,7 @@ crosses to Node; per-port `gen`/codegen stays native to the language.
 - Live-DB drift: `meta verify --db`
 - Index modeling (Postgres)
 - Projection views (generated view DDL)
-- DDL-ownership escape valves (`@sql` / `@unmanaged`) — #208
+- DDL-ownership escape valves (`@sql` / `@unmanaged`)
 - Adopting an existing database (non-destructive)
 - Not yet shipped
 
@@ -234,7 +234,7 @@ can't express, use the `@sql` escape below rather than a hand-edited migration
 file — that keeps the view tool-managed (emitted, fingerprinted, drift-checked)
 instead of accidentally unmanaged.
 
-## DDL-ownership escape valves (`@sql` / `@unmanaged`) — #208
+## DDL-ownership escape valves (`@sql` / `@unmanaged`)
 
 Two mutually-exclusive `source.rdb` attributes express *who owns a DB object's
 DDL* (ADR-0043). They are the escape from "a projection's view is always

@@ -181,8 +181,8 @@ answer and **refuses the rest, exiting non-zero** — a partial migration can ne
 as finished by CI. Two refusals are expected on a real ledger and both are yours to decide:
 
 - **`@status: abandoned` / `superseded` are no longer refused** — they rewrite to `retired`,
-  and the same run drops the `@implementedBy` that a retired entry may not carry. This was the
-  canonical judgement case in 0.24.0; FR-039 made it determinate.
+  and the same run drops the `@implementedBy` that a retired entry may not carry. The rewrite is
+  determinate, so no judgement is needed.
 - **`origin.collection`.** Retired to `origin.aggregate @agg: collect`; the attribute sets
   differ, so the tool will not guess.
 

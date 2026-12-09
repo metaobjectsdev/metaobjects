@@ -117,15 +117,15 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hand-written `CREATE VIEW` (or read-only SQL mirroring a read model) is a CODEGEN CANDIDATE when
   its shape is expressible via `origin.passthrough` / `origin.aggregate` /
   `origin.computed` / `origin.first` + `extends`. Route by shape: an entity's OWN columns plus an
-  extra (`SELECT o.*, …`) → an **entity read-view** (#214: a `@role: replica` view beside the
+  extra (`SELECT o.*, …`) → an **entity read-view** (a `@role: replica` view beside the
   writable `table`); a subset / renamed / row-filtered exposure → an `object.projection` (row-scope
-  with an object-level `@filter`, #207) — so `meta migrate` emits the view DDL. A genuinely
+  with an object-level `@filter`) — so `meta migrate` emits the view DDL. A genuinely
   irreducible body (recursive CTE, window function, set op) belongs in the `source.rdb` `@sql`
-  escape (#208), not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
+  escape, not a hand migration. Only an *undeclared* view is invisible to `meta verify --db`,
   so this is audit-only.
 - *Layers: persistence.* **`@sql`** (read-only `@kind` only; mutually exclusive with `@unmanaged`) — a hand-written SQL
-  body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses (#208,
-  ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
+  body the tool REGISTERS, fingerprints, and drift-checks but never authors or parses
+  (ADR-0043). The **escape valve for a genuinely irreducible view** origins can't express (recursive
   CTE, window function, set op): carry the body here rather than in a hand-edited migration where it
   goes accidentally unmanaged. Forbids `origin.*` children (two sources of truth); adopt a
   pre-existing view with `meta migrate --allow adopt-view`. Hunt a hand-written irreducible
@@ -190,10 +190,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@model`) — hunt prompt strings assembled inline in services, payloads built ad-hoc,
   token/char budgets enforced by hand, and **hand-written parse-on-receipt**: a prompt
   declaring `@responseRef` owns the inbound half, so the strict parser, the tolerant
-  `extract` mapper and the FR-010 output-format fragment are all generated from it. A parse
+  `extract` mapper and the output-format fragment are all generated from it. A parse
   call inside a GENERATED parser file (Jackson `readValue`, kotlinx `decodeFromString`) is that
   generator's output, not a finding; a hand-rolled parser in a non-generated file is.
-  (`@promptStyle` — the FR-010 output-format presentation, `guide` / `inline` /
+  (`@promptStyle` — the output-format presentation, `guide` / `inline` /
   `exampleOnly` — is on `template.prompt` ONLY; authoring it on `template.output` fails load
   with `ERR_UNKNOWN_ATTR`.)
 - *Layers: capability.* **`template.output`** (`@kind` = `document` | `email`; `@textRef`, `@subjectRef`,
@@ -254,7 +254,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   internal-only rationale slot — never emitted to user-facing doc-gen.)
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
-  gated by `fixtures/api-contract-conformance/jsonb/`) — never a finding on sight. It is a
+  gated by every port's API-contract conformance tests) — never a finding on sight. It is a
   finding only when the code knows the shape. **Check the WRITER first** — the function writing
   the column declares the type (`related_memory_ids: list[str]`, `vector_scores: list[float]`, a
   serialized DTO); a reader-only hunt under-counts badly, because raw-SQL JSON paths are the

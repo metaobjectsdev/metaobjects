@@ -13,7 +13,7 @@ data class can't silently drift.
 ## Contents
 - Wire the generators
 - What it emits
-- The response-format prompt fragment (FR-010)
+- The response-format prompt fragment
 - The three-step consumer pattern
 - Consumer dependency
 - Recommended LLM caller (bring-your-own)
@@ -70,7 +70,7 @@ components. The lenient mirror type (`<Vo>Extracted`, named after the value obje
 written once per run beside it) uses nullable fields per the Kotlin null-safety port — a
 missing/malformed component is `null`, not a throw.
 
-## The response-format prompt fragment (FR-010)
+## The response-format prompt fragment
 
 For every responding `template.prompt`, `codegen-kotlin`'s
 `KotlinOutputPromptGenerator` emits a `<PromptShortName>ResponseFormat.kt` `object`

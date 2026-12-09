@@ -21,9 +21,9 @@ format-built argument at the project's own LLM request call sites.
 
 - Inline prompt strings (triple-quoted / template-literal constants in service code).
 - Untyped payloads (`str.format(**dict)` / f-strings / ad-hoc dicts) — payload should be a declared
-  shape: an `object.value` (caller-supplied fields; `origin.passthrough` only — FR-015 parameter
+  shape: an `object.value` (caller-supplied fields; `origin.passthrough` only, for parameter
   lineage) or, when fields derive by `aggregate` / `computed` / `first`, a
-  **sourceless `object.projection`** carrying those origins (#210 — assembly origins on an
+  **sourceless `object.projection`** carrying those origins (assembly origins on an
   `object.value` fail load with `ERR_SUBTYPE_RULE_VIOLATION`; `@payloadRef` accepts the sourceless
   projection).
 - **Unlinked payload.** A declared payload shape is necessary, not sufficient: the check above

@@ -186,6 +186,6 @@ Also specific to this port:
   Kotlin runtime pattern — do NOT flag hand-written Exposed transactions as a defect.
 - **kotlinx `Json.decodeFromString` inside a generated parser is expected.**
   `KotlinOutputParserGenerator` generates the typed parser class and its deserialization body
-  (kotlinx, not Jackson: the #187 Jackson move was jsonb-codec-only). Flag only a hand-rolled
+  (kotlinx, not Jackson: Jackson is used only by the jsonb codec). Flag only a hand-rolled
   parser in a NON-generated file where a responding `template.prompt` (`@responseRef`) exists:
   per ADR-0052 a `template.output` emits no parser.

@@ -24,7 +24,7 @@ All artifacts share `groupId` `com.metaobjects` and one version property:
 |---|---|
 | `metaobjects-metadata` | metamodel + loader |
 | `metaobjects-omdb` | runtime persistence (ObjectManagerDb) |
-| `metaobjects-render` | FR-004 render + `Verify` (prompt/template drift) |
+| `metaobjects-render` | render + `Verify` (prompt/template drift) |
 | `metaobjects-codegen-spring` | the Spring codegen generators |
 | `metaobjects-maven-plugin` | the build-time codegen plugin |
 | `metaobjects-core-spring` | optional Spring wiring |
@@ -212,7 +212,7 @@ separate `metaobjects-codegen-base` module instead.)
 | `SpringRepositoryGenerator` | `<Entity>Repository.java` — a hand-stubbed `interface` the consumer implements with their persistence layer (Spring Data JPA / jOOQ / JDBC). For a TPH base the interface is polymorphic + per-subtype-scoped (`listByType`/`findByIdAndType`/`createWithType`/`updateByIdAndType`/`deleteByIdAndType`) over the single table; subtype entities emit no own controller/DTO/repository — they fold into the base. |
 | `SpringValueObjectGenerator` | a Java 21 `record` per concrete `object.value` and sourceless `object.projection`, in the value object's own package — THE Java type for it (ADR-0056): the typed component the Jackson jsonb codec serializes to/from (with jakarta validation), the render helper's payload and the parser's return type. Wire it with any template-tier generator. |
 | `SpringOutputParserGenerator` | the strict parser-on-receipt for a **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: INBOUND; a `template.output` emits no parser). See the prompts reference. |
-| `SpringOutputPromptGenerator` | the FR-010 output-format prompt fragment for a responding `template.prompt` (presentation via `@promptStyle: guide`/`inline`/`exampleOnly`) |
+| `SpringOutputPromptGenerator` | the output-format prompt fragment for a responding `template.prompt` (presentation via `@promptStyle: guide`/`inline`/`exampleOnly`) |
 | `SpringRenderHelperGenerator` | the typed render helper for a `template.prompt` payload |
 | `LlmTraceHelperGenerator` | `<Entity>TraceHelper.java` per concrete entity — the LLM-trace helper |
 | `SpringFilterAllowlistGenerator` | per-entity filter allowlist |
@@ -262,18 +262,18 @@ one, generates nothing. The route and contract: `references/reporting.md` in the
 
 Its `CREATE VIEW` DDL is emitted by the Node `meta migrate` from the
 projection's `origin.*` children — `origin.passthrough`, `origin.aggregate` (`@agg`
-`count`/`sum`/`avg`/`min`/`max`, plus the #195 `any`/`all` quantifiers over a `@filter`
+`count`/`sum`/`avg`/`min`/`max`, plus the `any`/`all` quantifiers over a `@filter`
 and `collect` array-rollup with `@distinct`/`@orderBy`),
 `origin.computed` (`@expr`), `origin.first`; an object-level `@filter` scopes the whole
-view's rows (#207 — lowers to the outer `WHERE`). Never hand-author the view SQL for a
+view's rows (lowers to the outer `WHERE`). Never hand-author the view SQL for a
 shape origins can express (an unmodeled view is unmanaged and drifts silently); carry a
 genuinely irreducible body (recursive CTE, window function, set op) in the `source.rdb`
-**`@sql`** escape (#208) so the tool still owns it, or mark a Flyway-owned object
+**`@sql`** escape so the tool still owns it, or mark a Flyway-owned object
 `@unmanaged: true`.
 
 **Entity read-view (write-through).** An `object.entity` that keeps its writable `table`
 primary source and adds a `@role: replica` `@kind: view` source is a write-through
-read-view (#214): OMDB routes reads through the replica view and writes to the table
+read-view: OMDB routes reads through the replica view and writes to the table
 (derived `origin.*` fields excluded from the write path); a create/update re-reads the
 row via the view by primary key (read-your-writes). The replica view's DDL is emitted by
 `meta migrate` from the same origin assembly as a projection view.
@@ -332,9 +332,8 @@ emits the base DTO as the union of subtype columns (each folded nullable);
 the discriminator (inject on create, subtype-scope + cross-subtype 404 on
 get/update/delete, immutable discriminator); `SpringRepositoryGenerator` emits the
 polymorphic + per-subtype-scoped repository seam the consumer implements against
-Spring Data JPA / JDBC. Conformance-gated by `fixtures/api-contract-conformance/tph`
-(HTTP wire shape) and `fixtures/persistence-conformance/tph-*` (single-table
-runtime semantics).
+Spring Data JPA / JDBC. The cross-port conformance tests gate both the HTTP wire shape and the
+single-table runtime semantics.
 
 ## Serializing generated objects
 

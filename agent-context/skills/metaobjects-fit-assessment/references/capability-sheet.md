@@ -27,7 +27,7 @@ building block. Every generator is a reference helper an adopter selects, ejects
 | Python | the `entity` generator | Pydantic models (no ORM of any kind) | `server/python/src/metaobjects/codegen/generator_registry.py` |
 
 - **A sourceless object is shape only.** Declared without a `source.rdb`, an object generates its
-  type and nothing else: no table, no migration, no routes (#248; `docs/features/libraries.md`).
+  type and nothing else: no table, no migration, no routes (`docs/features/libraries.md`).
   A TypeScript model of only value objects and sourceless projections needs no `dialect`
   (`server/typescript/packages/codegen-ts/src/db-emitting.ts`).
 - **The drift gate per port** — regenerate in memory and diff: `meta verify --codegen`
@@ -95,7 +95,7 @@ before 1.3.0 counts these as generators the project writes, from the examples in
 emit per-transport code from the shapes.
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
-  routes*, gated by `fixtures/api-contract-conformance/`). Check it in the wedge.
+  routes*, gated by every port's API-contract conformance tests). Check it in the wedge.
 
 - **Reporting** (`docs/features/reporting.md`, metamodel 1.1; relative `startOf` windows 1.2): `dimension.*`,
   `measure.*`, `segment.filter` and `object.report` load and validate in every port. A report with

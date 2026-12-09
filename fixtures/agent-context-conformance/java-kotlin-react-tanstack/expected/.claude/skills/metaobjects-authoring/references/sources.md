@@ -89,8 +89,7 @@ read-view**, not a projection:
 
 That is the whole change. Writes route to the table (derived fields are excluded from
 the write codecs); reads route to the view; `meta migrate` emits the `CREATE VIEW` from
-the **same assembly logic** a projection view uses — one emitter, two hosts (FR-024 §7,
-#213/#214). Filtering and sorting on `customerName` / `itemCount` work like any other
+the **same assembly logic** a projection view uses — one emitter, two hosts. Filtering and sorting on `customerName` / `itemCount` work like any other
 column because the filter tier runs against the view.
 
 **When you need an independent exposure** — a subset, renamed columns, a row-filtered

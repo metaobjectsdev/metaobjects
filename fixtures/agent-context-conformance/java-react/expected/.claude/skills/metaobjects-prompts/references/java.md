@@ -10,7 +10,7 @@ a model's reply against that shape. ADR-0052: the tier binds `@responseRef`, nev
 ## Contents
 - Wire the generator
 - What it emits
-- The response-format prompt fragment (FR-010)
+- The response-format prompt fragment
 - The three-step consumer pattern
 - Recommended LLM caller (bring-your-own)
 - Drift gate
@@ -65,7 +65,7 @@ reference) return `MetaObjectAware` instances instead, and those need
 `JsonObjectWriter`/`MetaObjectSerializer` — not a bare mapper — to serialize
 correctly (see the codegen reference's "Serializing generated objects" section).
 
-## The response-format prompt fragment (FR-010)
+## The response-format prompt fragment
 
 For every responding `template.prompt`, `codegen-spring`'s
 `SpringOutputPromptGenerator` emits a `<PromptShortName>ResponseFormat` class with a

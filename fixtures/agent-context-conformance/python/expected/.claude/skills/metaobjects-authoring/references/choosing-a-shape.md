@@ -103,7 +103,7 @@ lives in `field.timestamp` (instant by default) + the `@localTime` naive opt-out
 { "field.timestamp": { "name": "opensAt", "@localTime": true } }
 ```
 
-**URIs / IPs — strict by default, `@lenient` to store any string (#234).** `field.uri` is a
+**URIs / IPs — strict by default, `@lenient` to store any string.** `field.uri` is a
 strict **absolute, scheme-bearing URI** (`https://a.com`, `mailto:a@b`; a scheme-less
 `example.com` or a bare `/path` is rejected) and `field.inet` is a strict **IPv4/IPv6 literal**
 (no hostnames, no CIDR). When a field must hold a *not-necessarily-well-formed* value — an
