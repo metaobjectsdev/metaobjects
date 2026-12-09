@@ -24,7 +24,9 @@
 // payload, and the blind spot is gone — the diagnostic SET is compared, not a
 // sample of it, and the total is counted rather than reconstructed.
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { REPO_ROOT } from "./lib/requirement-vocabulary.js";
 
 /** The one diagnostic code this ledger is expected to emit, and why. */
@@ -97,11 +99,26 @@ interface DiagnosticRow {
 function main(): number {
   // --format json, not the human text: the payload carries EVERY diagnostic, so
   // the set under test is the real one rather than the first 20 of each section.
-  const run = spawnSync("bun", [CLI, "verify", "--format", "json", "--cwd", "."], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const stdout = run.stdout ?? "";
+  // stdout goes to a file, not a pipe. Under Bun, once the CLI has touched
+  // process.stdout, a large console.log into a pipe whose reader has not caught up
+  // is cut at the first 64 KiB when the process exits; the JSON here is ~270 KB, so
+  // a slow CI reader saw half a document. A file never pushes back, so the whole
+  // payload lands.
+  const scratch = mkdtempSync(join(process.env.DEV_SCRATCH || tmpdir(), "requirements-ledger-"));
+  const outPath = join(scratch, "verify.json");
+  const outFd = openSync(outPath, "w");
+  let stdout: string;
+  let run: ReturnType<typeof spawnSync>;
+  try {
+    run = spawnSync("bun", [CLI, "verify", "--format", "json", "--cwd", "."], {
+      encoding: "utf8",
+      stdio: ["ignore", outFd, "pipe"],
+    });
+    closeSync(outFd);
+    stdout = readFileSync(outPath, "utf8");
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
   const output = `${stdout}${run.stderr ?? ""}`;
 
   if (run.status !== 0) {
