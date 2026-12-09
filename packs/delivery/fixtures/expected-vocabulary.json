@@ -395,6 +395,21 @@
             "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
           },
           "description": "The resource provisioned: `System.resource` (`Parcels.db`), or `pkg::System.resource` from another package. It must resolve to a resource.* node (ERR_DELIVERY_UNRESOLVED_REF)."
+        },
+        {
+          "name": "witness",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "location",
+            "targetSubTypes": [
+              "region",
+              "zone"
+            ],
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          },
+          "description": "A site that votes and serves no reads or writes, as `Jurisdiction.Region` or `Jurisdiction.Region.zone`. Strong agreement between writers is a majority vote, which needs three separate sites; a witness is the third when the copies are at two. Only with multiWriter and strong consistency. It must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF)."
         }
       ],
       "children": []

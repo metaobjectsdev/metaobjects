@@ -1,0 +1,27 @@
+# Repository: quillhaven-estate.
+metadata:
+  package: quillhaven::estate
+  children:
+
+    - environment.stage:
+        name: Production
+        owner: quillhaven::Quillhaven
+        purpose: production
+
+    - environment.stage:
+        name: Staging
+        owner: quillhaven::Quillhaven
+        purpose: staging
+
+    # One copy per pull request, torn down when it closes.
+    - environment.stage:
+        name: Preview
+        owner: quillhaven::Quillhaven
+        purpose: test
+        lifespan: ephemeral
+
+    # A developer's own copy. Where it runs (a laptop) is a setting, like every other "where".
+    - environment.stage:
+        name: Development
+        owner: quillhaven::Quillhaven
+        purpose: development

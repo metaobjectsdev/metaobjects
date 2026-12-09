@@ -4,7 +4,8 @@
 // provision.resource, and the per-app build.* and runtime.process. Its references to
 // organizations, systems, apps, resources, environments and locations are declared with
 // the reference facet, so the loader resolves them; this module checks what the data
-// cannot say: country codes, and a platform deployment's @app and uniqueness.
+// cannot say: country codes, and a platform deployment's @app and uniqueness. The
+// placement rules over the whole estate (placement.ts) are a model rule `meta verify` runs.
 //
 // A platform pack may still register a `deployment.<platform>` subtype (`extendsBase:
 // true`) that declares its own platform attributes, and passes `validateDeployment` as
@@ -23,6 +24,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { SYSTEMS_PROVIDER_ID, TYPE_APP, TYPE_RESOURCE, checkRefs, packTypeMaps, refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
 import definition from "../../metamodel/delivery.json" with { type: "json" };
+import { placementRule } from "./placement.js";
 import { readProcesses } from "./readers.js";
 import {
   APP_OUTPUTS,
@@ -55,6 +57,7 @@ import {
 
 export * from "./constants.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
+export { derivedProvisions, nodeAddress, placementFindings, placementRule, type DerivedProvision } from "./placement.js";
 
 export const DELIVERY_DEFINITION = definition as ProviderDefinition;
 
@@ -187,5 +190,6 @@ export const provider: MetaDataTypeProvider = {
       [`${TYPE_LOCATION}.${LOCATION_SUBTYPE_JURISDICTION}`]: validateJurisdiction,
     });
     applyProviderDefinition(registry, DELIVERY_DEFINITION, factories, validators);
+    registry.registerModelRule(placementRule);
   },
 };

@@ -4,6 +4,23 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Placement rules (ADR-0070, rules P1 to P6, P9 and P11), run by `meta verify`.** The
+  provider registers one model rule, `placement`, on the rule hook: a deployment over more than
+  one region states `@mode` (`ERR_DEPLOYMENT_MODE_UNDECLARED`); one app runs at most once per
+  region per environment, a `deployment.app` replacing its system's deployment for that app in
+  the regions they share (`ERR_DEPLOYMENT_OVERLAP`); a provision over more than one region states
+  `@replication`, and a resource used from more than one region has one
+  (`ERR_REPLICATION_UNDECLARED`); `multiWriter` states `@consistency`
+  (`ERR_CONSISTENCY_UNDECLARED`); a deployment binds to at most one provision of each resource
+  it uses (`ERR_PROVISION_AMBIGUOUS`); a `deployment.app` does not make a job `activeActive`
+  (`ERR_JOB_ACTIVE_ACTIVE`); `multiWriter` with `strong` has three separate sites
+  (`ERR_STRONG_QUORUM`). New attribute `provision.resource @witness` (a region or zone that
+  votes), with `ERR_WITNESS_WITHOUT_STRONG` and `ERR_WITNESS_NOT_SEPARATE`. Exports
+  `placementFindings`, `derivedProvisions` (the provisions nobody wrote, rule P3), `placementRule`
+  and `nodeAddress`. New corpus `fixtures/quillhaven/`: the design's four estate files over the
+  shared Quillhaven systems corpus, `expected/verify.json` (no finding, 52 derived provisions)
+  and `cases.json` (15 cases). The residency rules and the address list come later.
+
 - **The estate vocabulary (ADR-0070, calls 3 to 6): where systems and apps run.**
   `location.jurisdiction` (`@countries`, ISO 3166-1 alpha-2, required) holds `location.region`,
   which holds `location.zone`; jurisdictions do not nest, so a region belongs to exactly one.

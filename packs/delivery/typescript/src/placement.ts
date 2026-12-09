@@ -1,0 +1,499 @@
+// The placement rules (ADR-0070; round 2 design section 1.5, rules P1 to P6 and P9, and
+// round 3's P11 with its two witness rules). Each is decidable from the model alone, and
+// each is a model rule: `meta verify` runs it over the loaded model, and the loader never
+// does, so a model that breaks one still loads.
+//
+//   P1   A deployment over more than one region states @mode.              ERR_DEPLOYMENT_MODE_UNDECLARED
+//   P2   One app is deployed at most once per region per environment. An
+//        app-level deployment replaces its system's deployment for that
+//        app in the regions they share.                                     ERR_DEPLOYMENT_OVERLAP
+//   P3   A resource used from one region with no provision node is
+//        provisioned there. Nothing is written.                            derived (derivedProvisions)
+//   P4   A resource used from more than one region has a provision node
+//        that states @replication.                                         ERR_REPLICATION_UNDECLARED
+//   P5   multiWriter states @consistency.                                  ERR_CONSISTENCY_UNDECLARED
+//   P6   A deployment binds to the one provision of each resource it uses
+//        that shares a region with it. None is P3 or P4; two is an error.  ERR_PROVISION_AMBIGUOUS
+//   P9   An app-level deployment that makes a job active-active is
+//        refused: it would run twice. (In an active-active system
+//        deployment a job runs at the first location only.)                ERR_JOB_ACTIVE_ACTIVE
+//   P11  multiWriter with strong consistency has at least three separate
+//        sites, counting its @witness: regions when it spans regions,
+//        zones when it is in one.                                          ERR_STRONG_QUORUM
+//        A witness is only for multiWriter with strong consistency.        ERR_WITNESS_WITHOUT_STRONG
+//        A witness of a provision over several regions is in a region
+//        that holds no copy.                                               ERR_WITNESS_NOT_SEPARATE
+//
+// What an app uses: every resource its @runsAs role holds a grant on (grant.api names an
+// API, not a resource), and every resource of its own system that carries an API it
+// provides, since the provider writes to whatever carries its API.
+//
+// The residency rules (P7, P8), the active-active advisory (P10) and the address list read
+// the same placements and come with the residency rules.
+
+import {
+  APP_ATTR_PROVIDES,
+  APP_ATTR_RUNS_AS,
+  APP_SUBTYPE_JOB,
+  GRANT_ATTR_RESOURCE,
+  GRANT_SUBTYPE_API,
+  RESOURCE_ATTR_CARRIES,
+  TYPE_API,
+  TYPE_APP,
+  TYPE_GRANT,
+  TYPE_RESOURCE,
+  TYPE_ROLE,
+  TYPE_SYSTEM,
+  referrerPackageFor,
+  resolveRef,
+  type MetaData,
+  type MetaRoot,
+  type ModelRule,
+  type ModelRuleFinding,
+} from "@metaobjectsdev/metadata";
+import { refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
+import {
+  CONSISTENCY_STRONG,
+  DEPLOYMENT_ATTR_APP,
+  DEPLOYMENT_ATTR_ENVIRONMENT,
+  DEPLOYMENT_ATTR_LOCATIONS,
+  DEPLOYMENT_ATTR_MODE,
+  DEPLOYMENT_ATTR_SYSTEM,
+  DEPLOYMENT_SUBTYPE_APP,
+  DEPLOYMENT_SUBTYPE_SYSTEM,
+  ERR_CONSISTENCY_UNDECLARED,
+  ERR_DEPLOYMENT_MODE_UNDECLARED,
+  ERR_DEPLOYMENT_OVERLAP,
+  ERR_JOB_ACTIVE_ACTIVE,
+  ERR_PROVISION_AMBIGUOUS,
+  ERR_REPLICATION_UNDECLARED,
+  ERR_STRONG_QUORUM,
+  ERR_WITNESS_NOT_SEPARATE,
+  ERR_WITNESS_WITHOUT_STRONG,
+  LOCATION_SUBTYPE_REGION,
+  LOCATION_SUBTYPE_ZONE,
+  MODE_ACTIVE_ACTIVE,
+  PROVISION_ATTR_CONSISTENCY,
+  PROVISION_ATTR_ENVIRONMENT,
+  PROVISION_ATTR_LOCATIONS,
+  PROVISION_ATTR_REPLICATION,
+  PROVISION_ATTR_RESOURCE,
+  PROVISION_ATTR_WITNESS,
+  PROVISION_SUBTYPE_RESOURCE,
+  REPLICATION_MULTI_WRITER,
+  TYPE_DEPLOYMENT,
+  TYPE_ENVIRONMENT,
+  TYPE_LOCATION,
+  TYPE_PROVISION,
+} from "./constants.js";
+
+/** A deployment.system or deployment.app, its references resolved. */
+interface Deployment {
+  readonly node: MetaData;
+  readonly environment: MetaData;
+  /** The location.region and location.zone nodes it names, in order. */
+  readonly locations: readonly MetaData[];
+  /** The regions those lie in, in order of first appearance. */
+  readonly regions: readonly MetaData[];
+  /** deployment.system: its system. */
+  readonly system?: MetaData;
+  /** deployment.app: its app. */
+  readonly app?: MetaData;
+}
+
+/** A provision.resource, its references resolved. */
+interface Provision {
+  readonly node: MetaData;
+  readonly resource: MetaData;
+  readonly environment: MetaData;
+  readonly locations: readonly MetaData[];
+  readonly regions: readonly MetaData[];
+  readonly witness?: MetaData;
+}
+
+/** One app running in one environment through one deployment, in the regions it holds there. */
+interface Placement {
+  readonly app: MetaData;
+  readonly deployment: Deployment;
+  /** The deployment's regions, less those an app-level deployment of this app takes over (P2). */
+  readonly regions: readonly MetaData[];
+}
+
+/** A provision nobody wrote: a resource used from one region with no provision node there (P3). */
+export interface DerivedProvision {
+  /** The environment, by its resolution key (`quillhaven::estate::Staging`). */
+  readonly environment: string;
+  /** The resource, as `pkg::System.resource`. */
+  readonly resource: string;
+  /** The region, as `pkg::Jurisdiction.Region`. */
+  readonly location: string;
+}
+
+/** A node's package-qualified dotted address: its top-level node's key, then each child's name. */
+export function nodeAddress(node: MetaData): string {
+  const names: string[] = [];
+  let n: MetaData = node;
+  while (n.parent !== undefined && n.parent.parent !== undefined) {
+    names.unshift(n.name);
+    n = n.parent;
+  }
+  return [n.resolutionKey(), ...names].join(".");
+}
+
+function rootOf(node: MetaData): MetaData | undefined {
+  let n: MetaData | undefined = node;
+  while (n?.parent !== undefined) n = n.parent;
+  return n;
+}
+
+// A reference whose owner is a top-level node of `ownerType` (an environment, a system, or a
+// jurisdiction with a region or zone path after it), resolved in the package of the node
+// that wrote it. Undefined when it names nothing: the loader has reported that already.
+function resolveTopRef(node: MetaData, attr: string, raw: string, ownerType: string): MetaData | undefined {
+  const root = rootOf(node);
+  if (root === undefined) return undefined;
+  return resolveRef(root, raw, referrerPackageFor(node, attr), { ownerType }).node;
+}
+
+function isPlace(n: MetaData): boolean {
+  return n.type === TYPE_LOCATION && (n.subType === LOCATION_SUBTYPE_REGION || n.subType === LOCATION_SUBTYPE_ZONE);
+}
+
+function resolveLocations(node: MetaData, attr: string): MetaData[] {
+  return refList(node, attr)
+    .map((raw) => resolveTopRef(node, attr, raw, TYPE_LOCATION))
+    .filter((n): n is MetaData => n !== undefined && isPlace(n));
+}
+
+/** The region a location.region or location.zone lies in. */
+function regionOf(location: MetaData): MetaData {
+  return location.subType === LOCATION_SUBTYPE_ZONE && location.parent !== undefined ? location.parent : location;
+}
+
+function regionsOf(locations: readonly MetaData[]): MetaData[] {
+  return [...new Set(locations.map(regionOf))];
+}
+
+/** The zones a location covers: a zone itself, or every zone of a region (the region itself when it has none). */
+function zonesOf(location: MetaData): MetaData[] {
+  if (location.subType === LOCATION_SUBTYPE_ZONE) return [location];
+  // ADR-0039: resolving, the zones the region effectively holds.
+  const zones = location.children().filter((c) => c.type === TYPE_LOCATION && c.subType === LOCATION_SUBTYPE_ZONE);
+  return zones.length > 0 ? zones : [location];
+}
+
+function stringAttr(node: MetaData, attr: string): string | undefined {
+  const v = node.attr(attr);
+  return typeof v === "string" ? v : undefined;
+}
+
+function where(node: MetaData): string {
+  return `${node.type}.${node.subType} "${node.name}"`;
+}
+
+function regionNames(regions: readonly MetaData[]): string {
+  return regions.map(nodeAddress).join(", ");
+}
+
+/** Everything the placement rules read, resolved once. */
+class Estate {
+  readonly deployments: Deployment[] = [];
+  readonly provisions: Provision[] = [];
+
+  constructor(root: MetaRoot) {
+    // ADR-0039: resolving, so an estate that `extends` a base node sees what it inherits.
+    for (const node of root.children()) {
+      if (node.isAbstract) continue; // a template for the nodes that extend it, never placed itself
+      if (node.type === TYPE_DEPLOYMENT) this.addDeployment(node);
+      else if (node.type === TYPE_PROVISION && node.subType === PROVISION_SUBTYPE_RESOURCE) this.addProvision(node);
+    }
+  }
+
+  private addDeployment(node: MetaData): void {
+    const env = this.environmentOf(node, DEPLOYMENT_ATTR_ENVIRONMENT);
+    if (env === undefined) return;
+    const locations = resolveLocations(node, DEPLOYMENT_ATTR_LOCATIONS);
+    const base = { node, environment: env, locations, regions: regionsOf(locations) };
+    if (node.subType === DEPLOYMENT_SUBTYPE_SYSTEM) {
+      const raw = refList(node, DEPLOYMENT_ATTR_SYSTEM)[0];
+      const system = raw === undefined ? undefined : resolveTopRef(node, DEPLOYMENT_ATTR_SYSTEM, raw, TYPE_SYSTEM);
+      if (system?.type === TYPE_SYSTEM) this.deployments.push({ ...base, system });
+    } else if (node.subType === DEPLOYMENT_SUBTYPE_APP) {
+      const raw = refList(node, DEPLOYMENT_ATTR_APP)[0];
+      const app = raw === undefined ? undefined : resolveSystemRef(node, raw, DEPLOYMENT_ATTR_APP, [TYPE_APP]);
+      if (app?.type === TYPE_APP) this.deployments.push({ ...base, app });
+    }
+    // A platform pack's deployment.<platform> names its app its own way and is not placed here.
+  }
+
+  private addProvision(node: MetaData): void {
+    const env = this.environmentOf(node, PROVISION_ATTR_ENVIRONMENT);
+    const raw = refList(node, PROVISION_ATTR_RESOURCE)[0];
+    const resource = raw === undefined ? undefined : resolveSystemRef(node, raw, PROVISION_ATTR_RESOURCE, [TYPE_RESOURCE]);
+    if (env === undefined || resource?.type !== TYPE_RESOURCE) return;
+    const locations = resolveLocations(node, PROVISION_ATTR_LOCATIONS);
+    const witness = resolveLocations(node, PROVISION_ATTR_WITNESS)[0];
+    this.provisions.push({
+      node,
+      resource,
+      environment: env,
+      locations,
+      regions: regionsOf(locations),
+      ...(witness !== undefined ? { witness } : {}),
+    });
+  }
+
+  private environmentOf(node: MetaData, attr: string): MetaData | undefined {
+    const raw = refList(node, attr)[0];
+    const env = raw === undefined ? undefined : resolveTopRef(node, attr, raw, TYPE_ENVIRONMENT);
+    return env?.type === TYPE_ENVIRONMENT ? env : undefined;
+  }
+
+  /**
+   * Every (app, deployment) pair, with the regions the app holds through it (P2). An
+   * app-level deployment replaces its system's deployment for that app in the regions they
+   * share; a system deployment left with no region for an app places it nowhere.
+   */
+  placements(): Placement[] {
+    const out: Placement[] = [];
+    const appLevel = this.deployments.filter((d) => d.app !== undefined);
+    for (const d of this.deployments) {
+      if (d.app !== undefined) {
+        out.push({ app: d.app, deployment: d, regions: d.regions });
+        continue;
+      }
+      // ADR-0039: resolving, the apps the system effectively holds.
+      for (const app of d.system!.children().filter((c) => c.type === TYPE_APP)) {
+        const taken = new Set(
+          appLevel.filter((a) => a.app === app && a.environment === d.environment).flatMap((a) => a.regions),
+        );
+        const regions = d.regions.filter((r) => !taken.has(r));
+        if (regions.length > 0) out.push({ app, deployment: d, regions });
+      }
+    }
+    return out;
+  }
+}
+
+/** The resources an app uses: its role's grants, and what carries an API it provides. */
+function resourcesUsedBy(app: MetaData): MetaData[] {
+  const used: MetaData[] = [];
+  const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
+  const role = roleRef === undefined ? undefined : resolveSystemRef(app, roleRef, APP_ATTR_RUNS_AS, [TYPE_ROLE]);
+  if (role?.type === TYPE_ROLE) {
+    // ADR-0039: resolving, the grants the role effectively holds.
+    for (const grant of role.children()) {
+      if (grant.type !== TYPE_GRANT || grant.subType === GRANT_SUBTYPE_API) continue;
+      const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
+      const r = raw === undefined ? undefined : resolveSystemRef(grant, raw, GRANT_ATTR_RESOURCE, [TYPE_RESOURCE]);
+      if (r?.type === TYPE_RESOURCE) used.push(r);
+    }
+  }
+  const provided = new Set(
+    refList(app, APP_ATTR_PROVIDES)
+      .map((raw) => resolveSystemRef(app, raw, APP_ATTR_PROVIDES, [TYPE_API]))
+      .filter((n): n is MetaData => n?.type === TYPE_API),
+  );
+  const system = app.parent;
+  if (provided.size > 0 && system !== undefined) {
+    for (const r of system.children().filter((c) => c.type === TYPE_RESOURCE)) {
+      const carried = refList(r, RESOURCE_ATTR_CARRIES).map((raw) => resolveSystemRef(r, raw, RESOURCE_ATTR_CARRIES, [TYPE_API]));
+      if (carried.some((api) => api !== undefined && provided.has(api))) used.push(r);
+    }
+  }
+  return [...new Set(used)];
+}
+
+function finding(code: string, node: MetaData, message: string): ModelRuleFinding {
+  return { severity: "error", code, node, message };
+}
+
+/** P1: a deployment over more than one region states its mode. */
+function* checkModes(estate: Estate): Iterable<ModelRuleFinding> {
+  for (const d of estate.deployments) {
+    if (d.regions.length > 1 && stringAttr(d.node, DEPLOYMENT_ATTR_MODE) === undefined) {
+      yield finding(
+        ERR_DEPLOYMENT_MODE_UNDECLARED,
+        d.node,
+        `${where(d.node)} runs in ${d.regions.length} regions (${regionNames(d.regions)}) and states no @${DEPLOYMENT_ATTR_MODE}: say whether every site serves (activeActive) or the first serves and the rest take over (activePassive). Nothing defaults it.`,
+      );
+    }
+  }
+}
+
+/**
+ * P2: one app, once per region per environment. One finding per (later deployment, earlier
+ * deployment, region), naming every app the two both place there, on the later deployment.
+ */
+function* checkOverlaps(placements: readonly Placement[]): Iterable<ModelRuleFinding> {
+  const first = new Map<string, Deployment>();
+  const clashes = new Map<string, { later: Deployment; earlier: Deployment; region: MetaData; apps: MetaData[] }>();
+  for (const p of placements) {
+    for (const region of p.regions) {
+      const key = `${nodeAddress(p.app)}|${nodeAddress(p.deployment.environment)}|${nodeAddress(region)}`;
+      const earlier = first.get(key);
+      if (earlier === undefined) {
+        first.set(key, p.deployment);
+      } else if (earlier !== p.deployment) {
+        const pair = `${nodeAddress(p.deployment.node)}|${nodeAddress(earlier.node)}|${nodeAddress(region)}`;
+        const clash = clashes.get(pair) ?? { later: p.deployment, earlier, region, apps: [] };
+        clash.apps.push(p.app);
+        clashes.set(pair, clash);
+      }
+    }
+  }
+  for (const { later, earlier, region, apps } of clashes.values()) {
+    const named = apps.map((a) => `"${nodeAddress(a)}"`).join(", ");
+    yield finding(
+      ERR_DEPLOYMENT_OVERLAP,
+      later.node,
+      `${where(later.node)} deploys ${apps.length === 1 ? "app" : "apps"} ${named} in environment "${later.environment.name}" at ${nodeAddress(region)}, where ${where(earlier.node)} already deploys ${apps.length === 1 ? "it" : "them"}. An app runs at most once per region per environment; to place one app apart from its system, write a deployment.app, which replaces the system's deployment for that app in the regions they share.`,
+    );
+  }
+}
+
+/** P4 (on the node), P5, P11 and the witness rules: what one provision says about its copies. */
+function* checkProvisions(estate: Estate): Iterable<ModelRuleFinding> {
+  for (const p of estate.provisions) {
+    const replication = stringAttr(p.node, PROVISION_ATTR_REPLICATION);
+    const consistency = stringAttr(p.node, PROVISION_ATTR_CONSISTENCY);
+    if (p.regions.length > 1 && replication === undefined) {
+      yield finding(
+        ERR_REPLICATION_UNDECLARED,
+        p.node,
+        `${where(p.node)} keeps copies in ${p.regions.length} regions (${regionNames(p.regions)}) and states no @${PROVISION_ATTR_REPLICATION}: say how they relate (none, standby or multiWriter). The tool never guesses.`,
+      );
+    }
+    if (replication === REPLICATION_MULTI_WRITER && consistency === undefined) {
+      yield finding(
+        ERR_CONSISTENCY_UNDECLARED,
+        p.node,
+        `${where(p.node)} is multiWriter and states no @${PROVISION_ATTR_CONSISTENCY}: say whether a write is visible everywhere before it is acknowledged (strong) or the sites converge afterwards (eventual).`,
+      );
+    }
+    const strong = replication === REPLICATION_MULTI_WRITER && consistency === CONSISTENCY_STRONG;
+    if (p.witness !== undefined && !strong) {
+      yield finding(
+        ERR_WITNESS_WITHOUT_STRONG,
+        p.node,
+        `${where(p.node)} names a @${PROVISION_ATTR_WITNESS} (${nodeAddress(p.witness)}), which only multiWriter with strong consistency has: a witness is the third vote of a majority.`,
+      );
+    }
+    if (p.witness !== undefined && p.regions.length > 1 && p.regions.includes(regionOf(p.witness))) {
+      yield finding(
+        ERR_WITNESS_NOT_SEPARATE,
+        p.node,
+        `${where(p.node)} has its @${PROVISION_ATTR_WITNESS} ${nodeAddress(p.witness)} in ${nodeAddress(regionOf(p.witness))}, which already holds a copy. A witness of copies in several regions is in a region of its own, or it adds no separate vote.`,
+      );
+    }
+    if (strong) {
+      const held = p.witness === undefined ? p.locations : [...p.locations, p.witness];
+      const regions = regionsOf(held);
+      const sites = regions.length > 1 ? regions : [...new Set(held.flatMap(zonesOf))];
+      if (sites.length < 3) {
+        const unit = regions.length > 1 ? "regions" : "zones";
+        yield finding(
+          ERR_STRONG_QUORUM,
+          p.node,
+          `${where(p.node)} is multiWriter with strong consistency over ${sites.length} separate ${unit} (${regionNames(sites)}), its witness counted. Strong agreement is a majority vote, which needs at least three separate sites: add a location, or a @${PROVISION_ATTR_WITNESS} in a third.`,
+        );
+      }
+    }
+  }
+}
+
+/** The outcome of binding every placement to the provisions of what it uses. */
+interface Binding {
+  readonly findings: ModelRuleFinding[];
+  readonly derived: DerivedProvision[];
+}
+
+/** P3, P4 (on the deployment) and P6. */
+function bind(estate: Estate, placements: readonly Placement[]): Binding {
+  const findings: ModelRuleFinding[] = [];
+  const derived = new Map<string, DerivedProvision>();
+  const reported = new Set<string>();
+  for (const p of placements) {
+    const d = p.deployment;
+    for (const resource of resourcesUsedBy(p.app)) {
+      const bound = estate.provisions.filter(
+        (v) => v.resource === resource && v.environment === d.environment && v.regions.some((r) => p.regions.includes(r)),
+      );
+      const key = `${nodeAddress(d.node)}|${nodeAddress(resource)}`;
+      if (bound.length > 1) {
+        if (reported.has(key)) continue;
+        reported.add(key);
+        findings.push(
+          finding(
+            ERR_PROVISION_AMBIGUOUS,
+            d.node,
+            `${where(d.node)} runs "${nodeAddress(p.app)}", which uses "${nodeAddress(resource)}", in ${regionNames(p.regions)}, where ${bound.length} provisions of it are kept: ${bound.map((v) => `"${v.node.name}"`).join(", ")}. A deployment binds to one provision of each resource it uses; keep one per region.`,
+          ),
+        );
+      } else if (bound.length === 0 && p.regions.length > 1) {
+        if (reported.has(key)) continue;
+        reported.add(key);
+        findings.push(
+          finding(
+            ERR_REPLICATION_UNDECLARED,
+            d.node,
+            `${where(d.node)} runs "${nodeAddress(p.app)}", which uses "${nodeAddress(resource)}", in ${p.regions.length} regions (${regionNames(p.regions)}), and no provision.resource of it says how its copies there relate. Write one with @${PROVISION_ATTR_REPLICATION}; the tool never guesses.`,
+          ),
+        );
+      } else if (bound.length === 0) {
+        const entry: DerivedProvision = {
+          environment: d.environment.resolutionKey(),
+          resource: nodeAddress(resource),
+          location: nodeAddress(p.regions[0]!),
+        };
+        derived.set(`${entry.environment}|${entry.resource}|${entry.location}`, entry);
+      }
+    }
+  }
+  const sorted = [...derived.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, v]) => v);
+  return { findings, derived: sorted };
+}
+
+/** P9: an app-level deployment does not make a job active-active. */
+function* checkJobs(estate: Estate): Iterable<ModelRuleFinding> {
+  for (const d of estate.deployments) {
+    if (d.app?.subType === APP_SUBTYPE_JOB && stringAttr(d.node, DEPLOYMENT_ATTR_MODE) === MODE_ACTIVE_ACTIVE) {
+      yield finding(
+        ERR_JOB_ACTIVE_ACTIVE,
+        d.node,
+        `${where(d.node)} makes job "${nodeAddress(d.app)}" activeActive, so it would run at every site. A job runs once: in an active-active system deployment it runs at the first location only. Give it activePassive or one location.`,
+      );
+    }
+  }
+}
+
+/** Every placement finding over `root`, in rule order: P1, P2, the provisions' own rules, P4 and P6 by use, P9. */
+export function placementFindings(root: MetaRoot): ModelRuleFinding[] {
+  const estate = new Estate(root);
+  const placements = estate.placements();
+  return [
+    ...checkModes(estate),
+    ...checkOverlaps(placements),
+    ...checkProvisions(estate),
+    ...bind(estate, placements).findings,
+    ...checkJobs(estate),
+  ];
+}
+
+/**
+ * The provisions nobody wrote (P3): each resource an app uses from a single region where no
+ * provision.resource of it is kept, once per (environment, resource, region), sorted. A
+ * reviewer sees the list move when a change moves what runs where.
+ */
+export function derivedProvisions(root: MetaRoot): DerivedProvision[] {
+  const estate = new Estate(root);
+  return bind(estate, estate.placements()).derived;
+}
+
+/** The placement rules as one model rule, registered by the delivery provider. */
+export const placementRule: ModelRule = {
+  id: "placement",
+  description:
+    "Rules P1 to P6, P9 and P11 of ADR-0070: modes, one app per region, replication, consistency, one provision per binding, jobs that would run twice, and strong agreement's quorum.",
+  check: placementFindings,
+};

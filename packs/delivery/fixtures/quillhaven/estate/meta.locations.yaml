@@ -1,0 +1,90 @@
+# Repository: quillhaven-estate. Where things may run, in the company's own words. No platform region code, no
+# data centre name and no host appears here: the same four regions are Amazon regions in one setup and the
+# company's own buildings in another.
+metadata:
+  package: quillhaven::estate
+  children:
+
+    - location.jurisdiction:
+        name: EU
+        countries:
+          - AT
+          - BE
+          - BG
+          - HR
+          - CY
+          - CZ
+          - DK
+          - EE
+          - FI
+          - FR
+          - DE
+          - GR
+          - HU
+          - IE
+          - IT
+          - LV
+          - LT
+          - LU
+          - MT
+          - NL
+          - PL
+          - PT
+          - RO
+          - SK
+          - SI
+          - ES
+          - SE
+        children:
+
+          - location.region:
+              name: EuWest
+              children:
+
+                - location.zone:
+                    name: a
+
+                - location.zone:
+                    name: b
+
+                - location.zone:
+                    name: c
+
+          - location.region:
+              name: EuCentral
+              children:
+
+                - location.zone:
+                    name: a
+
+                - location.zone:
+                    name: b
+
+    - location.jurisdiction:
+        name: US
+        countries:
+          - US
+        children:
+
+          - location.region:
+              name: UsEast
+              children:
+
+                - location.zone:
+                    name: a
+
+                - location.zone:
+                    name: b
+
+                - location.zone:
+                    name: c
+
+          - location.region:
+              name: UsWest
+              children:
+
+                - location.zone:
+                    name: a
+
+                - location.zone:
+                    name: b

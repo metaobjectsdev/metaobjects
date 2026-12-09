@@ -67,6 +67,12 @@ export const PROVISION_ATTR_ENVIRONMENT = "environment";
 export const PROVISION_ATTR_LOCATIONS = "locations";
 export const PROVISION_ATTR_REPLICATION = "replication";
 export const PROVISION_ATTR_CONSISTENCY = "consistency";
+export const PROVISION_ATTR_WITNESS = "witness";
+export const REPLICATION_NONE = "none";
+export const REPLICATION_STANDBY = "standby";
+export const REPLICATION_MULTI_WRITER = "multiWriter";
+export const CONSISTENCY_STRONG = "strong";
+export const MODE_ACTIVE_ACTIVE = "activeActive";
 export const REPLICATIONS = ["none", "standby", "multiWriter"] as const;
 export type Replication = (typeof REPLICATIONS)[number];
 export const CONSISTENCIES = ["strong", "eventual"] as const;
@@ -99,6 +105,28 @@ export const ERR_DELIVERY_DUPLICATE_DEPLOYMENT = "ERR_DELIVERY_DUPLICATE_DEPLOYM
 
 /** Raised when a value.ref asks its producer for an output it does not have: `@path` on an output that is not a URL, or an app asked for its url, user or password, or for its port with none declared. */
 export const ERR_DELIVERY_UNSUPPORTED_OUTPUT = "ERR_DELIVERY_UNSUPPORTED_OUTPUT";
+
+// The placement rules (`meta verify`, ADR-0070 rules P1 to P6, P9 and P11). Each is a model
+// rule: the loader never raises them.
+
+/** P1: a deployment over more than one region states `@mode`. */
+export const ERR_DEPLOYMENT_MODE_UNDECLARED = "ERR_DEPLOYMENT_MODE_UNDECLARED";
+/** P2: one app is deployed at most once per region per environment. */
+export const ERR_DEPLOYMENT_OVERLAP = "ERR_DEPLOYMENT_OVERLAP";
+/** P4: a resource used from more than one region has a provision that states `@replication`. */
+export const ERR_REPLICATION_UNDECLARED = "ERR_REPLICATION_UNDECLARED";
+/** P5: `multiWriter` states `@consistency`. */
+export const ERR_CONSISTENCY_UNDECLARED = "ERR_CONSISTENCY_UNDECLARED";
+/** P6: a deployment binds to at most one provision of each resource it uses. */
+export const ERR_PROVISION_AMBIGUOUS = "ERR_PROVISION_AMBIGUOUS";
+/** P9: an app-level deployment does not make a job active-active. */
+export const ERR_JOB_ACTIVE_ACTIVE = "ERR_JOB_ACTIVE_ACTIVE";
+/** P11: strong multi-writer agreement has at least three separate sites, its witness counted. */
+export const ERR_STRONG_QUORUM = "ERR_STRONG_QUORUM";
+/** A witness is only for `multiWriter` with `strong` consistency. */
+export const ERR_WITNESS_WITHOUT_STRONG = "ERR_WITNESS_WITHOUT_STRONG";
+/** A witness of a provision over several regions sits in a region that holds no copy. */
+export const ERR_WITNESS_NOT_SEPARATE = "ERR_WITNESS_NOT_SEPARATE";
 
 /** The outputs that are URLs, the only ones a value.ref `@path` may extend. */
 export const URL_OUTPUTS: readonly ValueOutput[] = [OUTPUT_URL, OUTPUT_PRIVATE_URL, OUTPUT_PUBLIC_URL];

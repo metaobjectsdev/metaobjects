@@ -83,7 +83,7 @@ The files are the design's Part 2, with these changes to load on main's vocabula
 
 | Not covered | Why |
 |---|---|
-| The estate repository, settings and setups | The delivery pack's vocabulary, TypeScript only (ADR-0069); it lands with the placement rules |
+| The estate repository, settings and setups | The delivery pack's vocabulary, TypeScript only (ADR-0069). The estate repository and the placement rules' cases are the delivery pack's corpus, `packs/delivery/fixtures/quillhaven/`; settings and setups come with the settings rules |
 | `ERR_API_NOT_CARRIED`, `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS`, the extract chain, `ADV_ADOPTED_KEY_UNNAMED`, `ADV_MATVIEW_NEVER_REFRESHED` | Whole-model rules, raised by `meta verify` once the rule hook exists; they join `cases.json` as `"stage": "verify"` |
 | A stub left in place beside the company's own package | The design expected `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. On main a local node with the same name as a dependency node merges with it, so that refusal covers only new nodes, and the stub fails with `ERR_MERGE_CONFLICT` only because it spells a reference (`owner: Tidewell`) differently from the published form (`tidewell::Tidewell`). Pinning that would pin the spelling, not a rule. The case `the-stub-refuses-a-publisher-beside-it` keeps the design's expectation, marked `knownGap`, so runners skip it until the ownership rule is decided. |
 | `resource.volume`, multi-region facts | Untouched by the systems rules, or estate facts |

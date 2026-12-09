@@ -1,0 +1,265 @@
+{
+  "findings": [],
+  "derivedProvisions": [
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.documents",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.drops",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.events",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.labelJobs",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.search",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::parcels::Parcels.tracking",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::rates::Rates.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "resource": "quillhaven::rates::Rates.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.documents",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.drops",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.events",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.labelJobs",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.search",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "resource": "quillhaven::parcels::Parcels.tracking",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "corvid::wayfinder::Wayfinder.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "corvid::wayfinder::Wayfinder.cache",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "corvid::wayfinder::Wayfinder.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "corvid::wayfinder::Wayfinder.db",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.documents",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.drops",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.events",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.labelJobs",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.search",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "quillhaven::parcels::Parcels.tracking",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "corvid::wayfinder::Wayfinder.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "corvid::wayfinder::Wayfinder.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::ledger::Ledger.archive",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::ledger::Ledger.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::ledger::Ledger.outbox",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.cache",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.db",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.documents",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.documents",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.drops",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.drops",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.events",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.events",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.labelJobs",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.labelJobs",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.search",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.search",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.tracking",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::parcels::Parcels.tracking",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::rates::Rates.cache",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "quillhaven::rates::Rates.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    }
+  ]
+}
