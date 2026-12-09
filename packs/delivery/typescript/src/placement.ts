@@ -18,8 +18,9 @@
 //        refused: it would run twice. (In an active-active system
 //        deployment a job runs at the first location only.)                ERR_JOB_ACTIVE_ACTIVE
 //   P11  multiWriter with strong consistency has at least three separate
-//        sites, counting its @witness: regions when it spans regions,
-//        zones when it is in one.                                          ERR_STRONG_QUORUM
+//        sites, counted from its copies (regions when they span regions,
+//        zones when they are in one); its @witness adds one site only
+//        when it is separate from them.                                    ERR_STRONG_QUORUM
 //        A witness is only for multiWriter with strong consistency.        ERR_WITNESS_WITHOUT_STRONG
 //        A witness of a provision over several regions is in a region
 //        that holds no copy.                                               ERR_WITNESS_NOT_SEPARATE
