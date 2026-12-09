@@ -24,7 +24,9 @@ keeps its own job, steps and report format; what several of them state comes fro
   audit hunt, and what to do where a port lacks it. A row's ports are joined from the generator
   registry (`fixtures/generator-registry-conformance/registry.json`) or the type registry, and
   typed by hand only for a behaviour, next to its evidence. Every registered subtype and
-  generator must be in a row (or listed with a reason).
+  generator must be in a row (or listed with a reason). Each row names the requirements-ledger
+  nodes it covers (`requirements:`); the header of that file states the checks, which run in
+  `sdk/src/agent-context/ledger-link.ts`.
 - `shared/requirements-rules.md` — the requirement rules and code table the three requirements
   pages share; `{{ports:<row-id>}}` names a capability row's ports.
 - `shared/generated/capabilities.json` — the joined list, which the assembler reads.
