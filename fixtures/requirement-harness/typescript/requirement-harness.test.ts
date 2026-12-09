@@ -294,7 +294,7 @@ test.skip("metaobjects.declare.objectTaxonomy.objectProjection.filter", () => {
 
 // Report — A report is a fixed combination of dimensions and measures of one entity, read-only, whose fields are derived from that combination rather than declared.
 test.skip("metaobjects.declare.objectTaxonomy.objectReport", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: A dashboard query that groups by a column the report's author never named, because its fields were typed by hand beside the grouping.
 });
 
 // Value object — A value object is pure shape — never its own identity, never its own source — constructed by whoever embeds it rather than fetched.
@@ -494,32 +494,32 @@ test.skip("metaobjects.declare.relationships.relationshipComposition", () => {
 
 // Attribute dimension — An attribute dimension names a column to group by, reaching a related row only along to-one paths, so grouping can never multiply the rows measured.
 test.skip("metaobjects.declare.reporting.dimensionAttribute", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: A total that doubles because the dimension joined through a one-to-many relationship.
 });
 
 // Time dimension — A time dimension groups a date or timestamp column by a declared grain, and a week starts on Monday in every lowering.
 test.skip("metaobjects.declare.reporting.dimensionTime", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: A weekly series whose weeks start on Sunday in one language and Monday in another.
 });
 
 // Aggregate measure — An aggregate measure is one declared aggregate over the declaring entity's own rows, counting rows unless it says it counts distinct values.
 test.skip("metaobjects.declare.reporting.measureAggregate", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: A purchase count that silently counts distinct buyers, because the default was borrowed from a different kind of aggregate.
 });
 
 // Derived measure — A derived measure is arithmetic over the entity's other measures and the report's dimensions, and a division by zero is empty, not an error.
 test.skip("metaobjects.declare.reporting.measureDerived", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: A utilization percentage hand-written in SQL beside the report, so a renamed hours measure breaks it only at run time.
 });
 
 // Ratio measure — A ratio measure is the quotient of two aggregate measures and is empty, not an error, when the denominator is zero.
 test.skip("metaobjects.declare.reporting.measureRatio", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: A dashboard average that fails the whole report for the one day nothing was started.
 });
 
 // Named filter — A named filter is declared once on an entity and referenced by name, so a measure and a report that mean the same rows cannot drift apart.
 test.skip("metaobjects.declare.reporting.segmentFilter", () => {
-  // planned — not built yet
+  // unfilled slot — write an assertion that fails when: An active-purchase definition copied into four measures, three of which are updated when the definition changes.
 });
 
 // Client — A client is code that runs on the user's device, and names the shell that presents it.
