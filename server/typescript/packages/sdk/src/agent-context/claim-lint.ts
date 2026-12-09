@@ -4,7 +4,7 @@
 //
 // It also reads MetaObjects' requirements ledger: a block that names a capability and says which
 // ports have it, where a ledger promise that capability covers is planned, partial or retired,
-// must say that status (finding kind `ledger-status`).
+// must say that status (finding kind `ledger-status`). The allowlist does not exempt a block from it.
 //
 // Two smaller checks ride with it: "unreleased" / "targeting X.Y.Z" beside a version the packages
 // have already passed, and a backticked version line (`0.x`, `7.x`) that is not the current one.
@@ -234,7 +234,7 @@ export function lintClaims(
       // A positive port claim about a capability whose ledger promise is not live must say so.
       if (every || fiveClaim || others || exclusive.length > 0) {
         const unstated = rows.some((r) => r.ledger !== undefined && !new RegExp(`\\b${r.ledger.status}\\b`, "i").test(text));
-        if (unstated) flag(allow, { file, kind: "ledger-status", text });
+        if (unstated) flag(undefined, { file, kind: "ledger-status", text });
       }
     }
   }
