@@ -256,6 +256,7 @@ artifact for a person or a file and generates **no parser**.
 
 - **`attr.properties`** — the sanctioned author key/value escape hatch; hunt ad-hoc metadata
   stuffed into code comments / side-maps that could instead ride the properties bag.
+  - **LEDGER — partial.** MetaObjects' requirements ledger says Free-form properties (`attrProperties`) is partial: do not present it as shipped.
 - **`attr.filter`** — hunt hand-maintained preset filter definitions a modeled filter attr
   holds.
 - **`attr.class`** — binding facet; hunt hand-wired type-binding facets. (`attr.base`,

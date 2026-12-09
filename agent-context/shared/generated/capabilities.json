@@ -1,5 +1,5 @@
 {
-  "$comment": "GENERATED from agent-context/shared/capabilities.yaml joined with fixtures/generator-registry-conformance/registry.json and fixtures/registry-conformance/expected-registry.json. Do not edit: run bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
+  "$comment": "GENERATED from agent-context/shared/capabilities.yaml joined with fixtures/generator-registry-conformance/registry.json, fixtures/registry-conformance/expected-registry.json and the requirements ledger. Do not edit: run bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
   "ports": [
     "typescript",
     "csharp",
@@ -1274,7 +1274,17 @@
         "model",
         "api",
         "client"
-      ]
+      ],
+      "ledger": {
+        "status": "partial",
+        "nodes": [
+          {
+            "ref": "attrProperties",
+            "title": "Free-form properties",
+            "status": "partial"
+          }
+        ]
+      }
     },
     {
       "id": "attr-filter",

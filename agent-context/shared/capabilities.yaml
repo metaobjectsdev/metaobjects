@@ -28,7 +28,15 @@
 # audit checklist lists it), types, generators, ports, evidence, aliases (plain words the claim
 # lint watches for), hunt (the checklist bullet: the hand-written shape the metadata describes),
 # whenMissing (what a reader does in a port that lacks it), notAGap (true when a port without it
-# is not missing anything: the row names one port's way of doing what the others do elsewhere).
+# is not missing anything: the row names one port's way of doing what the others do elsewhere),
+# requirements (the nodes of MetaObjects' own requirements ledger, metaobjects/meta.requirements.yaml,
+# that the row covers: a node's name, or a dotted suffix of its address when the name is not unique).
+#
+# The ledger owns WHAT is promised and its status; this file copies neither. Every row names at least
+# one node. A row that reaches a port may not link a retired node, and when a node it links is planned
+# or partial the build writes that status into every block the row appears in, so no skill presents it
+# as shipped. Every live L3 and L4 node is covered by a row (an L3 by a row naming it or a node under
+# it), or is listed under `uncoveredRequirements` with a reason. The checks: sdk/src/agent-context/ledger-link.ts.
 #
 # The build test (sdk/test/agent-context/capabilities.test.ts) fails when a registered generator
 # or subtype is in no row and not in `unlisted` / `noCapability` with a reason.
@@ -112,6 +120,7 @@ rows:
   # ── Object ────────────────────────────────────────────────────────────────
   - id: object-entity
     capability: Entity classes and their data-transfer shapes
+    requirements: [objectEntity, entityAndSchema]
     section: object
     types: [object.entity]
     generators: [entity, dto]
@@ -122,6 +131,7 @@ rows:
       `@discriminator`+`@discriminatorValue` already model.
   - id: object-value
     capability: Value objects
+    requirements: [objectValue]
     section: object
     types: [object.value]
     generators: [entity, value-object]
@@ -130,6 +140,7 @@ rows:
       identity, no source) that restate a modeled `value` shape.
   - id: object-projection
     capability: Read-only projections
+    requirements: [objectProjection, objectProjection.filter]
     section: object
     types: [object.projection]
     generators: [entity]
@@ -138,6 +149,7 @@ rows:
       that a derived read-only projection (extends + origin-derived fields) already describes.
   - id: object-base
     capability: Abstract bases and `extends`
+    requirements: [inheritanceAndReferences]
     section: object
     types: [object.base]
     hunt: |-
@@ -147,6 +159,7 @@ rows:
   # ── Field ─────────────────────────────────────────────────────────────────
   - id: field-string
     capability: String fields
+    requirements: [fieldString, maxLength, stringFormat]
     section: field
     types: [field.string]
     hunt: |-
@@ -154,6 +167,7 @@ rows:
       models.
   - id: field-numeric
     capability: Integer and floating-point fields
+    requirements: [fieldInt, fieldLong, fieldDouble, fieldFloat]
     section: field
     types: [field.int, field.long, field.double, field.float]
     hunt: |-
@@ -161,6 +175,7 @@ rows:
       columns / parsing the subtype already types.
   - id: field-decimal
     capability: Exact decimals
+    requirements: [fieldDecimal]
     section: field
     types: [field.decimal]
     hunt: |-
@@ -168,12 +183,14 @@ rows:
       `double` (lossy); the decimal subtype carries exact precision/scale.
   - id: field-boolean
     capability: Boolean fields
+    requirements: [fieldBoolean]
     section: field
     types: [field.boolean]
     hunt: |-
       **`field.boolean`** — hunt int-or-string flags standing in for a boolean.
   - id: field-currency
     capability: Currency amounts
+    requirements: [fieldCurrency, fieldCurrency.currency]
     section: field
     types: [field.currency, view.currency]
     hunt: |-
@@ -182,6 +199,7 @@ rows:
       integer minor units, formatting is client-side.
   - id: field-temporal
     capability: Dates, times and timestamps
+    requirements: [fieldDate, fieldTime, fieldTimestamp, localTime, autoSet]
     section: field
     types: [field.date, field.time, field.timestamp]
     hunt: |-
@@ -189,6 +207,7 @@ rows:
       `createdAt` / `updatedAt` assignments and ad-hoc temporal parsing; `@autoSet` stamps them.
   - id: field-duration
     capability: Durations
+    requirements: [fieldDuration]
     section: field
     types: [field.duration]
     hunt: |-
@@ -196,6 +215,7 @@ rows:
       milliseconds, or as a hand-parsed string, with the unit living only in the column name.
   - id: field-enum
     capability: Enumerations
+    requirements: [fieldEnum, values, intValueMap, normalize]
     section: field
     types: [field.enum]
     hunt: |-
@@ -207,12 +227,14 @@ rows:
       the port's ORM with generated constants, never raw SQL).
   - id: field-uuid
     capability: UUIDs
+    requirements: [fieldUuid]
     section: field
     types: [field.uuid]
     hunt: |-
       **`field.uuid`** — hunt UUIDs typed as bare strings / hand-validated.
   - id: field-uri-inet
     capability: URIs and IP addresses
+    requirements: [fieldUri, fieldInet, fieldUri.lenient, fieldInet.lenient]
     section: field
     types: [field.uri, field.inet]
     hunt: |-
@@ -220,6 +242,7 @@ rows:
       validated by a hand regex; each subtype binds to the port's native type.
   - id: field-object
     capability: Owned value-object fields
+    requirements: [fieldObject, storage, fieldObject.objectRef]
     section: field
     types: [field.object]
     hunt: |-
@@ -228,6 +251,7 @@ rows:
       already drives.
   - id: field-map
     capability: Typed maps
+    requirements: [fieldMap]
     section: field
     types: [field.map]
     hunt: |-
@@ -235,6 +259,7 @@ rows:
       column by hand.
   - id: field-common-attrs
     capability: Common field attributes
+    requirements: [typedFieldVocabulary]
     section: field
     types: [field.base]
     hunt: |-
@@ -251,6 +276,7 @@ rows:
       `"@db.indexed": true`.
   - id: field-cut-stubs
     capability: The cut field stubs
+    requirements: [typedFieldVocabulary]
     section: field
     ports: []
     evidence: [fixtures/registry-conformance/README.md]
@@ -263,6 +289,7 @@ rows:
   # ── Source ────────────────────────────────────────────────────────────────
   - id: source-rdb
     capability: Relational sources and physical names
+    requirements: [sourceRdb, unmanaged]
     section: source
     types: [source.rdb, source.base]
     hunt: |-
@@ -284,6 +311,7 @@ rows:
       target of its own).
   - id: source-views
     capability: Declared views and read-views
+    requirements: [sourceRdb.kind]
     section: source
     types: [source.rdb]
     hunt: |-
@@ -300,6 +328,7 @@ rows:
       so this is audit-only.
   - id: callable-sources
     capability: Stored procedures and table functions
+    requirements: [sourceRdb.kind]
     section: source
     types: [source.rdb]
     generators: [callable, stored-proc]
@@ -311,6 +340,7 @@ rows:
       declaration still drives the names artifact and `verify`.
   - id: source-sql-escape
     capability: Registered SQL bodies and unmanaged objects
+    requirements: [sourceRdb.sql]
     section: source
     types: [source.rdb]
     hunt: |-
@@ -327,6 +357,7 @@ rows:
       externally-owned table/view the metadata silently omits instead of declaring `@unmanaged: true`.
   - id: source-write-through
     capability: Multi-source write-through
+    requirements: [sourceRdb.role]
     section: source
     types: [source.rdb]
     hunt: |-
@@ -334,6 +365,7 @@ rows:
       wiring; exactly one `primary` source per object models it.
   - id: source-document-search
     capability: Document-store and search-index sources
+    requirements: [sourceDocument, sourceSearch]
     section: source
     types: [source.document, source.search]
     ports: []
@@ -349,6 +381,7 @@ rows:
   # ── Relationship ──────────────────────────────────────────────────────────
   - id: relationship-fk
     capability: One-to-many and many-to-one relationships
+    requirements: [relationshipAssociation, cardinality]
     section: relationship
     types: [relationship.association, relationship.base]
     hunt: |-
@@ -356,6 +389,7 @@ rows:
       finders the cardinality + target reference already model.
   - id: relationship-m2m
     capability: Many-to-many relationships
+    requirements: [relationshipAssociation, through]
     section: relationship
     types: [relationship.association]
     hunt: |-
@@ -363,6 +397,7 @@ rows:
       two `identity.reference` children generate the traversal.
   - id: relationship-self
     capability: Self-relationships
+    requirements: [relationshipAssociation]
     section: relationship
     types: [relationship.association]
     hunt: |-
@@ -370,6 +405,7 @@ rows:
       that an undirected (`@symmetric`) or directed (`@sourceRefField`) self-relationship models.
   - id: relationship-actions
     capability: Referential actions
+    requirements: [onDelete]
     section: relationship
     types: [relationship.association]
     hunt: |-
@@ -377,6 +413,7 @@ rows:
       the relationship's referential actions express.
   - id: relationship-kinds
     capability: Association, aggregation and composition
+    requirements: [relationshipAggregation, relationshipComposition]
     section: relationship
     types: [relationship.association, relationship.aggregation, relationship.composition]
     hunt: |-
@@ -387,6 +424,7 @@ rows:
   # ── Identity and index ────────────────────────────────────────────────────
   - id: identity-primary
     capability: Primary keys
+    requirements: [identityPrimary, generation]
     section: identity
     types: [identity.primary]
     hunt: |-
@@ -394,6 +432,7 @@ rows:
       the primary identity's `@generation` strategy models.
   - id: identity-secondary
     capability: Unique alternate keys
+    requirements: [identitySecondary]
     section: identity
     types: [identity.secondary]
     hunt: |-
@@ -404,6 +443,7 @@ rows:
       hunt hand-rolled unique constraints or raw-SQL partial/functional unique indexes it models.
   - id: identity-reference
     capability: Foreign-key references
+    requirements: [identityReference, references, enforce]
     section: identity
     types: [identity.reference]
     hunt: |-
@@ -411,6 +451,7 @@ rows:
       reference enforcement the reference identity already declares.
   - id: index-lookup
     capability: Lookup indexes
+    requirements: [indexLookup]
     section: index
     types: [index.lookup]
     hunt: |-
@@ -420,6 +461,7 @@ rows:
   - id: expression-indexes
     notAGap: true
     capability: Expression indexes beside the ORM model
+    requirements: [indexLookup.expr]
     types: [index.lookup, identity.secondary]
     generators: [expression-indexes]
     whenMissing: >-
@@ -429,6 +471,7 @@ rows:
   # ── Origin ────────────────────────────────────────────────────────────────
   - id: origin-aggregate
     capability: Aggregate derived fields
+    requirements: [originAggregate, agg, originAggregate.of, via, originAggregate.filter]
     section: origin
     types: [origin.aggregate]
     hunt: |-
@@ -439,6 +482,7 @@ rows:
       subqueries or in-app rollups a derived aggregate field models.
   - id: origin-passthrough
     capability: Passthrough derived fields
+    requirements: [originPassthrough, originPassthrough.from, convert]
     section: origin
     types: [origin.passthrough]
     hunt: |-
@@ -446,6 +490,7 @@ rows:
       that a passthrough origin pulls across a relationship.
   - id: origin-computed
     capability: Computed derived fields
+    requirements: [originComputed, attrExpression]
     section: origin
     types: [origin.computed, attr.expression]
     hunt: |-
@@ -453,6 +498,7 @@ rows:
       scalar (a formula over other fields) a computed origin models.
   - id: origin-first
     capability: First-row derived fields
+    requirements: [originFirst]
     section: origin
     types: [origin.first]
     hunt: |-
@@ -461,6 +507,7 @@ rows:
       `ORDER BY … LIMIT 1` — a first origin models (nullable). `origin.base` is the abstract base.
   - id: origin-function
     capability: Function-call derived fields
+    requirements: [originFunction]
     section: origin
     types: [origin.function]
     hunt: |-
@@ -473,6 +520,7 @@ rows:
   # ── Validator ─────────────────────────────────────────────────────────────
   - id: validator-field
     capability: Field validators
+    requirements: [validatorRequired, validatorLength, validatorLength.min, validatorRegex, validatorNumeric, validatorArray]
     section: validator
     types: [validator.required, validator.length, validator.numeric, validator.array, validator.regex, validator.base]
     hunt: |-
@@ -482,6 +530,7 @@ rows:
       abstract base.
   - id: validator-cross-field
     capability: Cross-field validators
+    requirements: [validatorComparison, validatorRequiredWhen, validatorPresentIff, validatorAtLeastOne, validatorExactlyOne]
     section: validator
     types: [validator.comparison, validator.atLeastOne, validator.exactlyOne, validator.requiredWhen, validator.presentIff]
     hunt: |-
@@ -494,11 +543,13 @@ rows:
   - id: orm-startup-validator
     notAGap: true
     capability: A startup check of the generated ORM tables against the model (not field validation)
+    requirements: [liveDatabaseVerification]
     generators: [validator]
 
   # ── View / Layout ─────────────────────────────────────────────────────────
   - id: view-currency
     capability: Currency display
+    requirements: [viewCurrency, viewCurrency.locale]
     section: view
     types: [view.currency, view.base]
     hunt: |-
@@ -506,6 +557,7 @@ rows:
       options the currency view models. `view.base` is the abstract base.
   - id: view-widgets
     capability: Web form widgets
+    requirements: [viewText, viewTextarea, viewDate, viewMonth, viewHotlink, viewDropdown, viewRadio, viewCheckbox, viewNumber, viewPassword, viewHidden, viewWeb, viewImage]
     section: view
     types: [view.text, view.textarea, view.date, view.month, view.hotlink, view.image, view.dropdown, view.radio, view.checkbox, view.number, view.password, view.hidden, view.web]
     aliases: [view widgets]
@@ -521,6 +573,7 @@ rows:
       Audit the other widgets only where the web client consumes them.
   - id: layout-data-grid
     capability: Data grids from a layout
+    requirements: [layoutDataGrid, layoutDataGrid.columns]
     section: view
     types: [layout.dataGrid, layout.base]
     generators: [grid, grid-hook]
@@ -535,6 +588,7 @@ rows:
   # ── Template / prompt pillar ──────────────────────────────────────────────
   - id: template-prompt
     capability: Prompt render, payload and the reply parser
+    requirements: [templatePrompt, payloadRef, responseRef, textRef, payloadProjection, parserOnReceipt]
     section: template
     types: [template.prompt]
     generators: [render-helper, output-parser, output-prompt]
@@ -555,10 +609,12 @@ rows:
   - id: template-extract
     notAGap: true
     capability: The typed extract helper for a raw model reply
+    requirements: [parserOnReceipt]
     types: [template.prompt]
     generators: [extractor]
   - id: template-output
     capability: Document and email rendering
+    requirements: [templateOutput]
     section: template
     types: [template.output]
     generators: [render-helper]
@@ -570,6 +626,7 @@ rows:
       just rendered and sent.
   - id: template-toolcall
     capability: Tool-call schemas
+    requirements: [templateToolcall]
     section: template
     types: [template.toolcall, template.base]
     hunt: |-
@@ -578,16 +635,19 @@ rows:
   - id: template-primitive
     notAGap: true
     capability: The generic Mustache walk-and-render generator
+    requirements: [deterministicRender]
     generators: [template]
   - id: prompt-render-module
     notAGap: true
     capability: One aggregated prompt render module
+    requirements: [deterministicRender, promptCachePrefixStability]
     types: [template.prompt]
     generators: [prompt-render]
     whenMissing: >-
       The other ports emit each prompt's render helper from `render-helper` instead.
   - id: jinja-bodies
     capability: Jinja template bodies
+    requirements: [deterministicRender]
     types: [template.prompt, template.output]
     ports: [typescript, python]
     evidence: [fixtures/jinja-render-conformance]
@@ -597,6 +657,7 @@ rows:
       `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
   - id: trace-helper
     capability: Typed LLM call trace helpers
+    requirements: [promptConstruction]
     generators: [trace-helper]
     whenMissing: >-
       A hand-written function that records each LLM call to the project's trace entity is expected
@@ -605,6 +666,7 @@ rows:
   # ── Attr ──────────────────────────────────────────────────────────────────
   - id: attr-properties
     capability: The properties bag
+    requirements: [attrProperties]
     section: attr
     types: [attr.properties]
     hunt: |-
@@ -612,6 +674,7 @@ rows:
       stuffed into code comments / side-maps that could instead ride the properties bag.
   - id: attr-filter
     capability: Preset filters
+    requirements: [attrFilter]
     section: attr
     types: [attr.filter]
     hunt: |-
@@ -619,6 +682,7 @@ rows:
       holds.
   - id: attr-class
     capability: Type-binding facets and value-type primitives
+    requirements: [attributeValueTypes, attrClass, attrString, attrInt, attrLong, attrDouble, attrBoolean, attrIntMap]
     section: attr
     types: [attr.class, attr.base, attr.string, attr.int, attr.long, attr.double, attr.boolean, attr.intMap]
     hunt: |-
@@ -627,6 +691,7 @@ rows:
       value-type primitives behind typed attrs — not direct audit targets.)
   - id: custom-provider
     capability: Project-registered vocabulary
+    requirements: [providerExtension]
     section: attr
     types: [attr.properties, template.toolcall]
     hunt: |-
@@ -640,6 +705,7 @@ rows:
   # ── Business rules ────────────────────────────────────────────────────────
   - id: business-rules-services
     capability: Business rules enforced in a generated service layer
+    requirements: [businessRules, transitionAction, operationCommand, operationQuery, apiOperational, bindingRest]
     section: rules
     types: [transition.action, transition.base, operation.command, operation.query, operation.base, api.operational, api.base, binding.rest, binding.base]
     generators: [service, service-routes, service-routes-hono]
@@ -660,6 +726,7 @@ rows:
       generated shape there.
   - id: rules-contract-types
     capability: Business-rule names and persistence-free contract types
+    requirements: [transitionAction, operationCommand, operationQuery]
     section: rules
     types: [transition.action, operation.command, operation.query]
     generators: [rules-names, contract-types]
@@ -673,6 +740,7 @@ rows:
       `verify`.
   - id: eventing-batch
     capability: Eventing and batch APIs
+    requirements: [apiEventing, apiBatch, operationEvent, operationExport, operationImport, bindingMessaging, bindingFile]
     section: rules
     types: [api.eventing, api.batch, operation.event, operation.export, operation.import, binding.messaging, binding.file]
     ports: []
@@ -688,6 +756,7 @@ rows:
   # ── Reporting ─────────────────────────────────────────────────────────────
   - id: reports
     capability: Declared reports served as read-only list routes
+    requirements: [reporting, objectReport, dimensionAttribute, dimensionTime, measureAggregate, measureRatio, measureDerived, segmentFilter]
     section: reporting
     types: [object.report, dimension.attribute, dimension.time, measure.aggregate, measure.ratio, measure.derived, segment.filter]
     generators: [entity, routes]
@@ -700,6 +769,7 @@ rows:
       10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
   - id: report-export
     capability: CSV, JSON and XML report export
+    requirements: [objectReport]
     section: reporting
     types: [object.report]
     generators: [report-export]
@@ -711,6 +781,7 @@ rows:
       expected.
   - id: cube-model
     capability: Cube data model export
+    requirements: [objectReport]
     section: reporting
     types: [object.report, dimension.attribute, measure.aggregate]
     generators: [cube-model]
@@ -723,6 +794,7 @@ rows:
   # ── Requirement ───────────────────────────────────────────────────────────
   - id: requirement-functional
     capability: Functional requirements
+    requirements: [requirementFunctional]
     section: requirement
     types: [requirement.functional]
     hunt: |-
@@ -732,6 +804,7 @@ rows:
       declared requirement is a node the loader resolves and `meta verify` reports on.
   - id: requirement-architectural
     capability: Architectural requirements
+    requirements: [requirementArchitectural]
     section: requirement
     types: [requirement.architectural]
     hunt: |-
@@ -741,6 +814,7 @@ rows:
       absent keeps the flat object-independent form, present opts into a taxonomy.
   - id: requirement-links
     capability: Implementation links and dispositions
+    requirements: [implementedBy]
     section: requirement
     types: [requirement.functional, requirement.architectural]
     hunt: |-
@@ -755,6 +829,7 @@ rows:
       gap nobody has ruled on reads differently from one deliberately accepted.
   - id: requirement-doc-slots
     capability: Requirement titles and summaries
+    requirements: [governanceVocabulary]
     section: requirement
     types: [requirement.functional]
     generators: [requirements]
@@ -767,6 +842,7 @@ rows:
       populated one is the finding, and a populated `title` is correct.
   - id: requirement-gate
     capability: The requirement gate in `verify`
+    requirements: [governanceVocabulary]
     types: [requirement.functional, requirement.architectural]
     ports: [typescript, csharp, java, kotlin, python]
     evidence: [fixtures/requirement-check-conformance]
@@ -776,12 +852,14 @@ rows:
       checked when the Node `meta verify` reads the same model.
   - id: requirement-tests
     capability: One generated test per requirement claim
+    requirements: [requirementFunctional]
     types: [requirement.functional]
     generators: [requirement-tests]
     whenMissing: >-
       A port without the generator has its claims' witnesses written by hand.
   - id: requirement-authoring-lint
     capability: The requirement authoring lint
+    requirements: [governanceVocabulary]
     types: [requirement.functional, requirement.architectural]
     ports: [typescript]
     evidence: [server/typescript/packages/cli/src/lib/requirement-ledger.ts]
@@ -792,6 +870,7 @@ rows:
   # ── Systems and estate ────────────────────────────────────────────────────
   - id: systems-estate
     capability: Systems, apps, resources, roles and grants
+    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantDocument, grantSearch, grantQueue, grantStream, grantApi]
     section: systems
     types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.base, organization.company, organization.unit, organization.base]
     ports: []
@@ -808,6 +887,7 @@ rows:
   # ── Documentation ─────────────────────────────────────────────────────────
   - id: doc-attrs
     capability: Documentation attributes
+    requirements: [documentationAndAgentContext, metadataRoot]
     section: docs
     types: [metadata.root]
     generators: [api-docs, agent-docs, docs-site]
@@ -819,9 +899,11 @@ rows:
       internal-only rationale slot — never emitted to user-facing doc-gen.)
   - id: docs-generators
     capability: Documentation pages as generators
+    requirements: [documentationAndAgentContext]
     generators: [requirements, agent-docs, metamodel-docs, docs-site]
   - id: sdk-api-docs
     capability: Generated-code API reference
+    requirements: [documentationAndAgentContext]
     generators: [api-docs]
     whenMissing: >-
       Read the generated code itself; the model explorer (`docs-site`) and `agent-docs` pages still
@@ -829,6 +911,7 @@ rows:
   - id: java-metamodel-docs
     notAGap: true
     capability: PlantUML, HTML, AI and JSON Schema references of the metamodel
+    requirements: [documentationAndAgentContext]
     generators: [plantuml, html-docs, ai-docs, json-schema]
     whenMissing: >-
       The neutral `metamodel-docs` generator writes the metamodel reference in every port.
@@ -836,6 +919,7 @@ rows:
   # ── Client tier ───────────────────────────────────────────────────────────
   - id: web-forms-grids-hooks
     capability: Web forms, grids and data hooks
+    requirements: [webClient]
     section: client
     types: [view.base]
     generators: [form, hooks, grid, grid-hook]
@@ -848,6 +932,7 @@ rows:
       The web client generators run from the Node `meta` CLI for a project on any backend.
   - id: record-admin
     capability: Record-admin screens through a UI component map
+    requirements: [webClient]
     section: client
     generators: [record-admin]
     hunt: |-
@@ -859,21 +944,25 @@ rows:
   - id: rust-http-client
     notAGap: true
     capability: A typed Rust HTTP client and command-line tool
+    requirements: [apiSurface]
     generators: [client, commands]
 
   # ── Cross-cutting ─────────────────────────────────────────────────────────
   - id: entity-barrel
     notAGap: true
     capability: One module re-exporting every generated entity
+    requirements: [entityAndSchema]
     generators: [barrel]
   - id: physical-names
     capability: Physical-name constants
+    requirements: [entityAndSchema]
     generators: [names]
     whenMissing: >-
       Without the generator a physical-name literal has no constant to point at; score it, but
       route the fix to the port's typed ORM handle.
   - id: json-bag
     capability: Typed JSON columns instead of open bags
+    requirements: [fieldMap, fieldObject]
     section: crosscutting
     types: [field.string, field.map, field.object]
     hunt: |-
@@ -897,6 +986,7 @@ rows:
       pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
   - id: second-spelling
     capability: Generated constants for every metadata-derived value
+    requirements: [entityAndSchema]
     section: crosscutting
     generators: [names]
     hunt: |-
@@ -922,6 +1012,7 @@ rows:
       but route the fix to the port's typed ORM handle or to a project-owned generator.
   - id: extends-inheritance
     capability: Inheritance through extends
+    requirements: [inheritanceAndReferences]
     section: crosscutting
     types: [object.base]
     hunt: |-
@@ -930,6 +1021,7 @@ rows:
       `origin.*` never inherits).
   - id: single-source-config
     capability: One home for project configuration
+    requirements: [metadataRoot]
     section: crosscutting
     types: [metadata.root]
     hunt: |-
@@ -940,6 +1032,7 @@ rows:
       resolved from config.
   - id: rest-routes
     capability: Generated REST routes with the filter, sort and paging grammar
+    requirements: [apiSurface, failClosedFilters]
     section: crosscutting
     types: [object.entity, object.projection]
     generators: [routes, routes-hono, service-routes, service-routes-hono, filter-allowlist, spring-config]
@@ -956,6 +1049,7 @@ rows:
       there are expected.
   - id: list-surface
     capability: The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)
+    requirements: [typedQueryAndFilter, failClosedFilters]
     section: crosscutting
     ports: [typescript, csharp, rust]
     evidence: [fixtures/api-contract-conformance/list-query]
@@ -969,6 +1063,7 @@ rows:
       generated list route is expected there. Do NOT flag its absence.
   - id: orm-wiring
     capability: ORM tables and data-access wiring
+    requirements: [dataAccess]
     generators: [queries, db-context, repository, exposed-table, relations]
     whenMissing: >-
       Python generates no ORM layer: the `routes` generator emits an `APIRouter` and a repository
@@ -977,22 +1072,27 @@ rows:
   - id: prisma-schema
     notAGap: true
     capability: A Prisma schema from the model
+    requirements: [entityAndSchema]
     generators: [prisma-schema]
   - id: kotlin-spring-startup
     notAGap: true
     capability: Spring wiring for the generated surface
+    requirements: [apiSurface]
     generators: [spring-config]
   - id: shared-model
     capability: Publishing a model for other repositories
+    requirements: [entityAndSchema]
     generators: [shared-model]
   - id: contract-emitters
     capability: OpenAPI 3.1 and JSON Schema contract documents
+    requirements: [apiSurface]
     generators: [openapi, contract-schema]
     aliases: [OpenAPI]
     whenMissing: >-
       A project on any port runs them through the Node `meta` CLI.
   - id: object-manager
     capability: A metadata-driven runtime data-access tier (ObjectManager)
+    requirements: [metadataDrivenCrud, relationshipNavigation, typedQueryAndFilter, validationEnforcement]
     ports: [typescript, java, kotlin, python]
     evidence: [server/typescript/packages/runtime-ts, server/java/omdb, server/python/src/metaobjects/runtime]
     aliases: [ObjectManager]
@@ -1001,6 +1101,7 @@ rows:
       expected. Rust reads and writes through its generated store crates.
   - id: three-way-merge
     capability: Hand-edit-preserving regeneration by three-way merge
+    requirements: [ownershipAndRegeneration]
     ports: [typescript]
     evidence: [server/typescript/packages/codegen-ts/src/overwrite-policy.ts]
     aliases: [three-way merge]
@@ -1010,6 +1111,7 @@ rows:
       generator.
   - id: schema-migrate
     capability: Schema migrations and live-database drift (`meta migrate`, `verify --db`)
+    requirements: [schemaMigration, reversibleMigrations]
     ports: [typescript]
     evidence: [server/typescript/packages/cli/src/commands/migrate.ts]
     aliases: [meta migrate]
@@ -1019,6 +1121,7 @@ rows:
       first-class. `meta migrate` is correct in a non-TypeScript estate.
   - id: mysql-codegen
     capability: MySQL as a codegen dialect
+    requirements: [entityAndSchema]
     ports: [typescript]
     evidence: [server/typescript/packages/codegen-ts/src/dialect-module.ts]
     aliases: [MySQL]
@@ -1026,6 +1129,7 @@ rows:
       `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
   - id: mysql-runtime
     capability: MySQL in the runtime data-access tier
+    requirements: [metadataDrivenCrud]
     ports: [typescript, java, kotlin, python]
     evidence: [server/java/omdb/src/main/java/com/metaobjects/manager/db/driver/MySQLDriver.java, server/java/omdb-ktx/pom.xml, server/java/codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/KotlinExposedTableGenerator.kt, server/python/src/metaobjects/runtime/drivers.py]
     whenMissing: >-
@@ -1034,6 +1138,7 @@ rows:
       data-access layer there is expected.
   - id: d1
     capability: Cloudflare D1 as a migration target
+    requirements: [schemaMigration]
     ports: [typescript]
     evidence: [server/typescript/packages/cli/src/commands/migrate.ts]
     aliases: [D1]
@@ -1047,3 +1152,25 @@ unlisted: {}
 # Registered subtypes no capability row names, each with the reason.
 noCapability:
   origin.base: "The abstract root the concrete origins extend; an author never declares it."
+
+# Live L3/L4 promises of the requirements ledger (metaobjects/meta.requirements.yaml) that no row
+# covers, each with the reason. Every other live L3/L4 node is named by a row's `requirements`.
+uncoveredRequirements:
+  authoringFrontEnds: "YAML authoring and its lowering are how every skill writes metadata, not a capability an audit hunts for."
+  codegenDrift: "A command, not a capability: the verify skill's command table is generated from servers/<port>.meta.json."
+  promptAndTemplateDrift: "A command, not a capability: the verify skill's command table is generated from servers/<port>.meta.json."
+  crossLanguageIdentity: "How this repository gates its ports against each other (the conformance corpora); nothing an adopter uses."
+  vocabularyLifecycle: "The retirement policy for vocabulary; `meta upgrade` is in the skills' command text, not a capability row."
+  versioningAndRelease: "Release policy for this repository; the skills carry the release line as a generated block."
+  byteIdenticalRendering: "A property this repository proves of every port, not something an adopter builds or hunts for."
+  wireContractStability: "A property this repository proves of every port, not something an adopter builds or hunts for."
+  registryVocabularyParity: "A property this repository proves of every port, not something an adopter builds or hunts for."
+  strictProvenance: "The loader's strict mode applies to every load; the skills state it as a rule, not as a capability."
+  ownAccessorDiscipline: "An internal coding rule for generator authors, stated in the codegen principles page."
+  generatedCodeRunsStandalone: "A promise about all generated output, stated as a principle, not one capability."
+  scaffoldAndOwn: "Ejecting is a command in the codegen skill's generated command table, not a capability row."
+  failClosedLoading: "The loader's behaviour on every load; not a capability an audit hunts for."
+  noCredentialSurface: "A negative promise: nothing generated holds a credential, so there is no capability to name."
+  browserBundleBudget: "A build property of the web client packages, not a capability an adopter uses."
+  actionableLoaderErrors: "Every loader error's shape; not a capability an audit hunts for."
+  agentContextAccuracy: "What this check itself enforces on the skills; not a capability they describe."
