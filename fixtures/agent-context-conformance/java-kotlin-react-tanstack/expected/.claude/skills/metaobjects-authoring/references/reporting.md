@@ -23,7 +23,7 @@ A report is a compiled view. The report's **own** read-only source decides what 
 | The report declares | Result |
 |---|---|
 | no `source.*` | Checked at load, nothing else. No view, no migrate statement, no runtime read (an `ObjectManager` refuses it as "not served"). |
-| `source.rdb` with `@kind: view` | `meta migrate` creates the view (Postgres, SQLite, D1) under the source's `@view` name, and every port reads it. |
+| `source.rdb` with `@kind: view` | `meta migrate` creates the view (Postgres, SQLite, D1) under the source's `@view` name, and the generated read code of TypeScript, C#, Java, Kotlin and Python reads it. |
 | the same, plus `@sql` | Your SQL is the view body. The columns below still define what is read. |
 | the same, plus `@unmanaged: true` | `meta migrate` never creates or drops it; the runtime still reads it. |
 | `@kind: materializedView`, `storedProc`, `tableFunction` | `meta migrate` skips it. |
@@ -159,11 +159,12 @@ A dimension reached by `@via` joins like a projection does: a required belongs-t
 
 ## How a report is served
 
-A concrete report whose read source is `@kind: view` is served by every port's generated code. An abstract report, a sourceless one, and one over a `materializedView`, `storedProc` or `tableFunction` are not.
+A concrete report whose read source is `@kind: view` is served by the generated routes of TypeScript, C#, Java, Kotlin and Python. An abstract report, a sourceless one, and one over a `materializedView`, `storedProc` or `tableFunction` are not.
 
 | Request | Answer |
 |---|---|
-| `GET /<apiPrefix>/<segment>` | `200`, an array of rows, one per distinct dimension tuple. `?filter[...]`, `?sort=`, `limit`, `offset` and `withCount=1` work as on any list route; `total` counts groups after filtering. |
+| `GET /<apiPrefix>/<segment>` | `200`, an array of rows, one per distinct dimension tuple. `?filter[...]`, `?sort=`, `limit`, `offset` and `withCount=1` work as on any list route, with one difference: there is no default page. With no `limit` it returns every row, up to a cap of 10,000; one row past the cap, or a `limit` above it, is `400 {"error": "report_too_large", "maxRows": N}`. `total` counts groups after filtering. |
+| `GET /<apiPrefix>/<segment>?format=csv\|json\|xml` | a download of the same rows, when the `report-export` generator is wired |
 | `POST /<apiPrefix>/<segment>` | `405 {"error": "method_not_allowed"}` |
 | any verb on `/<apiPrefix>/<segment>/{id}` | not mounted (the framework's `404`): a report has no identity |
 
@@ -191,4 +192,4 @@ with its scope inside a facts cube and no rollup, so the spine's empty rows surv
 
 ## What a report does not have
 
-In TypeScript a served report gets a generated list hook; no port generates a grid or a form for a report, and the other ports have no client tier, so there you get the route and the row type. There is no `measure.derived`, no query-time choice of dimensions or measures, and no time-zone vocabulary.
+In TypeScript a served report gets a generated list hook; no port generates a grid or a form for a report, and on a server port without a web client you get the route and the row type. There is no query-time choice of dimensions or measures, and no time-zone vocabulary.

@@ -301,17 +301,16 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 No port of this project generates them (each says where it is generated). Neither their absence nor hand-written code doing the same
 job is a finding.
 
-- **The cut field stubs** (in no port). Removed stubs; never recommend them.
 - **Stored procedures and table functions** (in TypeScript, C# and Kotlin only). A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`.
 - **Document-store and search-index sources** (in no port). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Function-call derived fields** (in TypeScript, C# and Python only). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
-- **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). Not an adopter defect: hand-written code doing it is expected here.
+- **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). A port without the generator serves no report route either; a hand-written export there is expected.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
 - **Web forms, grids and data hooks** (in TypeScript only). The web client generators run from the Node `meta` CLI for a project on any backend.
-- **Record-admin screens through a UI component map** (in TypeScript only). Not an adopter defect: hand-written code doing it is expected here.
-- **Generated constants for every metadata-derived value** (in TypeScript, C#, Java, Kotlin and Python only). Not an adopter defect: hand-written code doing it is expected here.
+- **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+- **Generated constants for every metadata-derived value** (in TypeScript, C#, Java, Kotlin and Python only). Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 

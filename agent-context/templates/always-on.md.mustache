@@ -20,9 +20,7 @@ keeps one (`requirement.*` nodes; `meta init` writes `metaobjects/meta.requireme
 - Put each claim on an `@level: 4` (an object) or `@level: 5` (a member) child; only these
   carry `@implementedBy`. A behaviour claim is L5 and points at the transition or operation
   that does it, not only at the entity it touches: a table exists whether or not the rule is built.
-- Wire the `requirement-tests` generator: every functional L4/L5 claim gets a test stub,
-  skipped while it is `planned` and failing once it is `live` until you write it.
-- Update `@status` in the same commit that builds the claim (`live` once built, never before).
+{{requirementTestsStep}}- Update `@status` in the same commit that builds the claim (`live` once built, never before).
 
 {{stackLoops}}
 {{#migration}}

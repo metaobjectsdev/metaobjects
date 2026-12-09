@@ -84,10 +84,9 @@ model:
 `@promptStyle` on the `template.prompt` (`guide` default / `inline` / `exampleOnly`)
 controls the fragment's presentation; guidance is never emitted as comments. Skipped for
 `template.output` nodes and an unresolved `@responseRef` — the same skip contract as the
-`output-parser` generator. There is NO format gate: the old `@format ∈ {json,xml}` test
-read the syntax of the outbound body to decide whether to describe the reply, so a
-text-bodied prompt asking for a JSON answer got no fragment. The baked spec's root name
-is the response value object's short name, as in every port.
+`output-parser` generator. There is no format gate: a text-bodied prompt asking for a JSON
+answer gets the fragment too. The baked spec's root name is the response value object's
+short name.
 
 ## The three-step consumer pattern
 
@@ -116,7 +115,7 @@ Python library:
 from litellm import completion   # LiteLLM — recommended
 
 resp = completion(
-    model="anthropic/claude-3-5-sonnet",
+    model="anthropic/claude-sonnet-5-5",
     messages=[{"role": "system", "content": system_text},
               {"role": "user", "content": prompt_text}],
 )

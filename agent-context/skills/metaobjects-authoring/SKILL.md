@@ -457,10 +457,10 @@ what the thing is and relates to, never a product, a version or a step), then de
 concept's shape (`references/choosing-a-shape.md`, which also has the register and extend
 rules). List the provider once in the port's project
 configuration and every command that loads metadata (gen and its docs generators, verify,
-fmt) composes it. Where each port lists it, with a worked example:
-`references/typescript-providers.md`, `references/python-providers.md`,
-`references/csharp-providers.md`, `references/java-providers.md`,
-`references/kotlin-providers.md` (only this stack's are installed).
+fmt) composes it. Where each port lists it, with a worked example (only this stack's are
+installed): TypeScript `references/typescript-providers.md`, Python
+`references/python-providers.md`, C# `references/csharp-providers.md`, Java
+`references/java-providers.md`, Kotlin `references/kotlin-providers.md`.
 
 Every port whose tools load the metadata needs its own copy: a TypeScript-only provider
 leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOWN_SUBTYPE` /

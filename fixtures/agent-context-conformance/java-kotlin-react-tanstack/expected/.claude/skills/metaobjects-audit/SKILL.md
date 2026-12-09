@@ -49,7 +49,7 @@ fails that cost test is acceptable, not a defect.
 | `references/prompt-anti-patterns.md` | Axis D: the project builds text sent to an LLM or parses a reply. |
 | `references/vocabulary-hygiene.md` | Axis I: retired or deprecated authoring forms, custom vocabulary, vocabulary opportunities. |
 | `references/requirements.md` | Axis E2: the project declares `requirement.*` nodes. |
-| `references/typescript.md`, `java.md`, `kotlin.md`, `csharp.md`, `python.md` | The server port the project uses (only the ports in the project's stack are installed). |
+| TypeScript `references/typescript.md`, Java `java.md`, Kotlin `kotlin.md`, C# `csharp.md`, Python `python.md`, Rust `rust.md` | The server port the project uses (only the ports in the project's stack are installed). |
 
 ## Phase 0: triage
 
@@ -62,10 +62,10 @@ fails that cost test is acceptable, not a defect.
 
 ### Owned generators
 
-Find which generators the project owns at `codegen/generators/*` (through `meta eject`, or
-`meta init` on a CLI before 1.0.4) and which it imports from
-`@metaobjectsdev/codegen-ts/generators`. Both are supported from 1.1. The import is the right
-choice for a generator the project does not change, and is never a finding by itself.
+Find which generators the project owns at `codegen/generators/*` (copied in by `meta eject`,
+or by an older `meta init`) and which it imports from `@metaobjectsdev/codegen-ts/generators`.
+The import is the right choice for a generator the project does not change, and is never a
+finding by itself.
 
 Every port owns generators the same way. Run each port's listing (TypeScript
 `meta eject --list --format text`, Python `metaobjects gen --list`, Java / Kotlin
@@ -84,10 +84,8 @@ proves:
   `--format text` (or as the `runtimeCopy` array inside the row's `source` object in
   `meta gen --list --format json`); a listing with no runtime rows is not evidence that the
   adapter is unmodified.
-- **A 1.0.x install.** An import of `entityFile` / `queriesFile` / `routesFile` / `barrel`
-  fails to load there, because 1.0 removed those four and 1.1 restored them. That is an
-  upgrade blocker, fixed by upgrading to 1.1 or by `meta eject <name>` if the project has to
-  stay on 1.0.x.
+- **A 1.0.x install** cannot import `entityFile` / `queriesFile` / `routesFile` / `barrel`:
+  an upgrade blocker, fixed by upgrading or by `meta eject <name>`.
 - **One total across every port:** unmodified owned-generator lines over all owned-generator
   lines, where unmodified counts only copies proven unmodified. Report the proven copies
   together as one finding, `owned-generator-stock-copies`, listing each copy and its port's

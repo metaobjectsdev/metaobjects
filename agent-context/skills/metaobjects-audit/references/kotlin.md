@@ -153,30 +153,28 @@ cross-port versioning — **do not flag it** (only intra-port skew matters).
 ## Calibration gaps (do NOT flag these)
 
 <!-- shared:start port-gaps-kotlin — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
-What Kotlin does not generate or run, from the shared capability list. None of it is an
-adopter defect: do NOT flag its absence.
+What Kotlin does not generate or run, derived from each port's real generator list. None
+of it is an adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Function-call derived fields** (read in TypeScript, C# and Python). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Jinja template bodies** (available in TypeScript and Python). The other ports render Mustache and refuse a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
-- **Typed LLM call trace helpers** (generated in TypeScript, Java and Python).
+- **Typed LLM call trace helpers** (generated in TypeScript, Java and Python). A hand-written function that records each LLM call to the project's trace entity is expected in a port without the generator; it is not an adopter defect.
 - **Business rules enforced in a generated service layer** (generated in TypeScript and Rust). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
-- **Business-rule names and persistence-free contract types** (generated in TypeScript, C# and Rust).
+- **Business-rule names and persistence-free contract types** (generated in TypeScript, C# and Rust). A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
 - **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (generated in TypeScript). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
 - **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
-- **Record-admin screens through a UI component map** (generated in TypeScript).
+- **Record-admin screens through a UI component map** (generated in TypeScript). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 - **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (available in TypeScript, C# and Rust). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 - **OpenAPI 3.1 and JSON Schema contract documents** (generated in TypeScript). A project on any port runs them through the Node `meta` CLI.
 - **Hand-edit-preserving regeneration by three-way merge** (available in TypeScript). Every port decides whether `gen` may overwrite a file by the committed hash manifest; only TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned generator.
-- **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.
+- **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class. `meta migrate` is correct in a non-TypeScript estate.
 - **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
-- **MySQL in the runtime data-access tier** (available in TypeScript, Java and Python).
 - **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
 <!-- shared:end port-gaps-kotlin -->
 

@@ -89,9 +89,8 @@ answer like this" fragment for the model. Wire it alongside
 `@promptStyle` on the `template.prompt` (`guide` default / `inline` / `exampleOnly`)
 controls the fragment's presentation; guidance is never emitted as comments. Skipped for
 `template.output` nodes and an unresolved `@responseRef` — the same skip contract as the
-parser generator. There is NO format gate: the old `@format ∈ {json,xml}` test read the
-syntax of the outbound body to decide whether to describe the reply. The `SPEC`'s root
-name is the response value object's short name, as in every port.
+parser generator. There is no format gate: a text-bodied prompt asking for a JSON answer
+gets the fragment too. The `SPEC`'s root name is the response value object's short name.
 
 ## The three-step consumer pattern
 

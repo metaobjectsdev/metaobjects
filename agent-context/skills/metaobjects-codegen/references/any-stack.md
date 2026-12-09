@@ -48,14 +48,16 @@ entity`) only if you need to change what it emits.
 **MySQL (TypeScript).** Set `dialect: "mysql"`. The generated tables, queries and routes
 target `drizzle-orm/mysql-core`, and the ObjectManager runs over `kyselyDriver` or
 `drizzleDriver`. `meta migrate` does not own a MySQL schema, so you write the DDL. Setup,
-the column-type table and the behaviour differences are in `typescript-mysql.md`. On Java,
+the column-type table and the behaviour differences are in the TypeScript page
+`typescript-mysql.md`, installed with a TypeScript server. On Java,
 OMDB's `MySQLDriver` reads and writes MySQL; the generated DTOs and controllers are
 dialect-neutral.
 
 **Prisma as the ORM (TypeScript).** Set `orm: "prisma"` and wire `prismaSchemaFile()`. The
 model then writes `schema.prisma` (Postgres, MySQL, SQLite) beside Zod schemas and types, and
 Prisma runs the database. `meta verify --codegen` and `--db` gate it. Setup, the mapping and
-what it refuses are in `typescript-prisma.md`. Any other ORM (TypeORM, Sequelize, MikroORM) is
+what it refuses are in the TypeScript page `typescript-prisma.md`, installed with a
+TypeScript server. Any other ORM (TypeORM, Sequelize, MikroORM) is
 a generator you write: the Prisma one is a model to copy (`meta eject prisma-schema`).
 
 **A SQL database that speaks another dialect's protocol.** Use that dialect: CockroachDB,
@@ -69,8 +71,8 @@ a SQL database no dialect covers, or a remote API. Model each stored record as a
 
 1. An `object.entity` with an `identity.primary` and **no `source.*` child**. With no source,
    nothing generates a table, queries or routes for it, and `meta migrate` ignores it. It still
-   gets its whole wire contract in every port: the type, the create and PATCH schemas, and the
-   filter allowlist.
+   gets its whole wire contract from the generators you wire: the type, the create and PATCH
+   schemas, and the filter allowlist.
 2. Store-specific settings go in a property bag of your own: any `@name` whose value is a JSON
    object is accepted, for example `"@mongo": { "collection": "orders" }` or
    `"@dynamo": { "table": "orders", "partitionKey": "customerId" }`. Your generator reads it.

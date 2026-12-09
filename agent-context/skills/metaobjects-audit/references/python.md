@@ -5,8 +5,9 @@ console-script** (`pip install metaobjects`). Schema migration is the project's 
 tool (Alembic) or the Node `meta migrate` reference helper, and live-DB drift is the Node
 `meta verify --db` (ADR-0015) — the `metaobjects` console-script has no
 `migrate` subcommand and `metaobjects verify --db` is rejected with exit 2. The
-runtime persistence tier is the `ObjectManager` (metadata-driven CRUD over
-SQLAlchemy Core or asyncpg), or a hand-written repository implementation.
+runtime persistence tier is the `ObjectManager` (`ObjectManagerDb`: metadata-driven CRUD over a
+DB-API 2 driver, pg8000 or psycopg, sqlite3 or PyMySQL; no SQLAlchemy), or a hand-written
+repository implementation.
 
 ---
 
@@ -41,7 +42,8 @@ directory structure beyond the target's `outDir`.
 ```bash
 metaobjects gen                       # run every target's generators (metaobjects.config.yaml)
 metaobjects gen --generators entity   # narrow to declared entries
-metaobjects verify --codegen    # regenerate in memory, diff vs each committed outDir (bare default)
+metaobjects verify              # every gate: codegen, templates, requirements, business rules
+metaobjects verify --codegen    # regenerate in memory, diff vs each committed outDir
 metaobjects verify --templates  # {{field}} refs vs payload VO
 metaobjects deps check          # shared-model dependencies vs deps.lock.json (also: verify --deps)
 ```
@@ -54,8 +56,10 @@ run the Node `meta deps check` for those). Python consumes a shared model and pu
 With no `metaobjects.config.yaml`, `gen` exits 2 and generates nothing. A target's
 `generators` takes stable generator names: `entity`, `routes`, `filter-allowlist`,
 `names`, `output-parser`, `extractor`, `output-prompt`, `render-helper`, `trace-helper`,
-`template`. (There is no `payload` generator since ADR-0056: a template's payload and
-response types are the value objects' own `entity` models.) Schema migration is your own tool or the Node `meta migrate` reference helper; live-DB drift is the Node `meta verify --db` whichever tool built the schema — see the migration reference.
+`report-export`, `shared-model`, `requirement-tests`, `template`, and the documentation
+generators `api-docs`, `docs-site`, `agent-docs`, `requirements` and `metamodel-docs`;
+`metaobjects gen --list` is the catalog. (There is no `payload` generator: a template's
+payload and response types are the value objects' own `entity` models.) Schema migration is your own tool or the Node `meta migrate` reference helper; live-DB drift is the Node `meta verify --db` whichever tool built the schema — see the migration reference.
 
 ---
 
@@ -150,27 +154,26 @@ another) matters.
 ## Calibration gaps (do NOT flag these)
 
 <!-- shared:start port-gaps-python — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
-What Python does not generate or run, from the shared capability list. None of it is an
-adopter defect: do NOT flag its absence.
+What Python does not generate or run, derived from each port's real generator list. None
+of it is an adopter defect: do NOT flag its absence.
 
-- **The cut field stubs** (no port has it). Removed stubs; never recommend them.
 - **Stored procedures and table functions** (generated in TypeScript, C# and Kotlin). A hand-written call wrapper in a port with no callable generator is expected; the declaration still drives the names artifact and `verify`.
 - **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Business rules enforced in a generated service layer** (generated in TypeScript and Rust). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
-- **Business-rule names and persistence-free contract types** (generated in TypeScript, C# and Rust).
+- **Business-rule names and persistence-free contract types** (generated in TypeScript, C# and Rust). A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
 - **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (generated in TypeScript). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
 - **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
-- **Record-admin screens through a UI component map** (generated in TypeScript).
+- **Record-admin screens through a UI component map** (generated in TypeScript). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 - **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (available in TypeScript, C# and Rust). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 - **ORM tables and data-access wiring** (generated in TypeScript, C#, Java, Kotlin and Rust). Python generates no ORM layer: the `routes` generator emits an `APIRouter` and a repository `Protocol`, and the consumer writes the repository implementation and mounts the router. Those are intentional seams, not defects.
 - **OpenAPI 3.1 and JSON Schema contract documents** (generated in TypeScript). A project on any port runs them through the Node `meta` CLI.
 - **Hand-edit-preserving regeneration by three-way merge** (available in TypeScript). Every port decides whether `gen` may overwrite a file by the committed hash manifest; only TypeScript also merges a hand edit into the regenerated file. Elsewhere edit through an owned generator.
-- **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.
+- **Schema migrations and live-database drift (`meta migrate`, `verify --db`)** (available in TypeScript). The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class. `meta migrate` is correct in a non-TypeScript estate.
 - **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
 - **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
 <!-- shared:end port-gaps-python -->

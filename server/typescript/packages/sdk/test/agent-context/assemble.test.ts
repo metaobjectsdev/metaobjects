@@ -1,10 +1,11 @@
 // test/agent-context/assemble.test.ts
 import { test, expect, describe } from "bun:test";
 import { join } from "node:path";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { assemble } from "../../src/agent-context/assemble.js";
 import { makeStack } from "../../src/agent-context/resolve.js";
+import { SERVER_LANGS } from "../../src/agent-context/types.js";
 
 const CONTENT_ROOT = join(import.meta.dir, "../../../../../../agent-context"); // test/agent-context/ → repo root is 6 levels up
 
@@ -271,4 +272,50 @@ describe("assemble", () => {
     expect(a).toEqual(b);
     expect(a.map((f) => f.path)).toEqual([...a.map((f) => f.path)].sort());
   });
+});
+
+describe("assemble installs every reference page an installed page points at", () => {
+  // A pointer to a page the stack does not install sends the reader to a file that is not
+  // there. Every `references/<name>.md` (or bare `<name>.md`) an installed page names must be
+  // installed for that stack, unless the sentence naming it says which stack it belongs to
+  // ("the TypeScript page `typescript-mysql.md`"), which tells a reader on another stack why
+  // it is absent.
+  const STACK_WORDS: Record<string, RegExp> = {
+    typescript: /TypeScript/, java: /\bJava\b|JVM/, kotlin: /Kotlin|JVM/, csharp: /C#/, python: /Python/,
+    rust: /Rust/, react: /React/, tanstack: /TanStack/, angular: /Angular/,
+  };
+  const reference = new Set(
+    readdirSync(join(CONTENT_ROOT, "skills")).flatMap((s) => {
+      const dir = join(CONTENT_ROOT, "skills", s, "references");
+      return existsSync(dir) ? readdirSync(dir).map((f) => f.replace(/\.md$/, "")) : [];
+    }),
+  );
+  const scopeOf = (name: string): string | undefined =>
+    Object.keys(STACK_WORDS).find((t) => name === t || name.startsWith(`${t}-`));
+  const stacks = [
+    ...SERVER_LANGS.map((s) => makeStack([s], [])),
+    makeStack(["typescript"], ["react", "tanstack"]),
+    makeStack(["java"], ["angular"]),
+  ];
+  for (const stack of stacks) {
+    test(`stack ${[...stack.servers, ...stack.clients].join("+")}`, () => {
+      const files = assemble({ contentRoot: CONTENT_ROOT, stack });
+      const installed = new Set(files.map((f) => /references\/([^/]+)\.md$/.exec(f.path)?.[1]).filter(Boolean));
+      const dangling: string[] = [];
+      for (const f of files) {
+        const prose = f.contents.replace(/```[\s\S]*?```/g, "");
+        // A sentence, or a table row: a row naming one stack cannot cover its neighbour's file.
+        for (const sentence of prose.split(/(?<=[.!?:])\s+|\n\n|\n(?=\|)/)) {
+          for (const m of sentence.matchAll(/(?:references\/|`)([a-z][a-z0-9-]*)\.md/g)) {
+            const name = m[1]!;
+            if (!reference.has(name) || installed.has(name)) continue;
+            const scope = scopeOf(name);
+            if (scope !== undefined && STACK_WORDS[scope]!.test(sentence)) continue;
+            dangling.push(`${f.path} -> ${name}.md`);
+          }
+        }
+      }
+      expect([...new Set(dangling)]).toEqual([]);
+    });
+  }
 });

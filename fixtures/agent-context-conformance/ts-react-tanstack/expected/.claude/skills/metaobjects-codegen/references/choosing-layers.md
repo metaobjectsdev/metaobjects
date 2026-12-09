@@ -26,8 +26,8 @@ the data access too.
   Codegen then routes **reads** to the view and **writes** to the table (derived
   fields don't exist there and are excluded from the write codecs); a create/update
   re-reads the row through the view by primary key, so the returned value carries the
-  derived columns (read-your-writes). Shipped all five ports (#213 write half + #214
-  read half). Reach for a **projection** (below) instead only when it is an
+  derived columns (read-your-writes). Shipped in TypeScript, C#, Java, Kotlin and
+  Python. Reach for a **projection** (below) instead only when it is an
   independent exposure contract — a subset, renamed base columns, a versioned/external
   shape, or a row-filtered view. See `docs/features/source-kinds.md`.
 - **Derived/aggregate data → declare a projection, then USE its generated query.**

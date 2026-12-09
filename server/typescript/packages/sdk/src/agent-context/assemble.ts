@@ -90,16 +90,24 @@ function verifySteps(contentRoot: string, stack: Stack): string {
 
 /** The capability row whose ports generate a business-rules service layer. */
 const SERVICE_ROW = "business-rules-services";
+/** The capability row whose ports generate a test stub per requirement claim. */
+const REQUIREMENT_TESTS_ROW = "requirement-tests";
+
+/** The ports of the stack that have a capability row, read from the joined list. A stack that
+ *  declares no server is told about every port that has it. */
+function portsInStack(contentRoot: string, stack: Stack, id: string): string[] {
+  const row = readJoinedCapabilities(contentRoot)?.rows.find((r) => r.id === id);
+  if (row === undefined) throw new Error(`agent-context: no capability row ${id} in ${JOINED_CAPABILITIES_FILE}`);
+  return stack.servers.length === 0 ? row.ports : row.ports.filter((p) => (stack.servers as readonly string[]).includes(p));
+}
 
 /**
  * What enforces declared business rules in this stack, from the shared capability list's
  * service row, so a stack whose ports ship no service generator is never told to wire one.
  */
 function serviceSentence(contentRoot: string, stack: Stack): string {
-  const row = readJoinedCapabilities(contentRoot)?.rows.find((r) => r.id === SERVICE_ROW);
-  if (row === undefined) throw new Error(`agent-context: no capability row ${SERVICE_ROW} in ${JOINED_CAPABILITIES_FILE}`);
+  const inStack = portsInStack(contentRoot, stack, SERVICE_ROW);
   const names = portDisplayNames(contentRoot);
-  const inStack = stack.servers.length === 0 ? row.ports : row.ports.filter((p) => (stack.servers as readonly string[]).includes(p));
   if (inStack.length === 0) {
     return "No port in this stack generates a service layer: the service that enforces them is yours, and `verify` still checks the declarations.";
   }
@@ -109,6 +117,24 @@ function serviceSentence(contentRoot: string, stack: Stack): string {
       ? "; `meta init --with-services` wires them"
       : "; `meta init --with-services` wires the TypeScript ones";
   return `The ${joinNames(inStack.map((p) => names[p] ?? p))} service generators enforce them${wire}.`;
+}
+
+/**
+ * The requirement-test bullet of the loop's step 0, from the shared capability list's
+ * `requirement-tests` row, so a stack whose ports ship no such generator is never told to wire one.
+ */
+function requirementTestsStep(contentRoot: string, stack: Stack): string {
+  const inStack = portsInStack(contentRoot, stack, REQUIREMENT_TESTS_ROW);
+  const names = portDisplayNames(contentRoot);
+  if (inStack.length === 0) {
+    return "- No port in this stack generates requirement tests: write one test per functional L4/L5\n" +
+      "  claim yourself, skipped while it is `planned`.\n";
+  }
+  const where = stack.servers.length > 0 && inStack.length < stack.servers.length
+    ? ` (${joinNames(inStack.map((p) => names[p] ?? p))})`
+    : "";
+  return `- Wire the \`requirement-tests\` generator${where}: every functional L4/L5 claim gets a test stub,\n` +
+    "  skipped while it is `planned` and failing once it is `live` until you write it.\n";
 }
 
 /**
@@ -187,6 +213,7 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
       stackLoops: stackLoops(contentRoot, stack),
       verifySteps: verifySteps(contentRoot, stack),
       serviceSentence: serviceSentence(contentRoot, stack),
+      requirementTestsStep: requirementTestsStep(contentRoot, stack),
       skillsDir,
     },
     // The reference migration helper's steps only for a project that chose a `meta migrate`

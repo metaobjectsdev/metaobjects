@@ -78,7 +78,7 @@ The full hunt for each axis of Phase 1b (Partial / Deep path). Each axis runs in
   commands with nothing after them, for example GitHub Actions steps
   `- run: npx meta verify --codegen --templates`. Where the project has no CI host, it is a
   tracked `pre-push` hook that runs the same commands plus the tracked setup line that
-  installs it. Schema drift (`--db`) runs through the Node `meta` CLI in every port.
+  installs it. Schema drift (`--db`) runs through the Node `meta` CLI, whatever the project's language.
   **Does it block?** Wired is not blocking. A gate that runs and is ignored scores the same as
   no gate, so answer all three before scoring this axis:
   - **(a) The exit code propagates.** Search CI files, package scripts, Makefiles, shell
@@ -115,12 +115,9 @@ The full hunt for each axis of Phase 1b (Partial / Deep path). Each axis runs in
   ledger as lint-clean.
   **Coverage completeness — "wired" is not "covers it all."** A gate can be present
   yet blind to a whole artifact class. Confirm each subverb actually covers what the
-  project HAS: (a) **templates** — `verify --templates` on a CLI before the #193 fix
-  SKIPS `template.output @kind=email` and does not body-check a document
-  `template.output`'s mustache, so a `{{field}}` that drifted from the payload sails
-  through; a project with email/output templates that relies on `verify` alone (no
-  `meta gen` + `git diff --exit-code`, and no CLI past the fix) can ship broken —
-  **finding**; (b) **codegen** — committed generated code needs `--codegen` (or
+  project HAS: (a) **templates** — `verify --templates` checks every `template.*` node, email and
+  document `template.output` bodies included, against the bodies under the project's
+  template root; a body kept outside that root is not checked — **finding**; (b) **codegen** — committed generated code needs `--codegen` (or
   gen+no-diff), else hand-edits/regeneration drift silently; (c) **schema** — `--db`
   (Node `meta` only) for DB drift. Flag a gate that is WIRED BUT INCOMPLETE for the
   artifacts present, and recommend the specific missing coverage.

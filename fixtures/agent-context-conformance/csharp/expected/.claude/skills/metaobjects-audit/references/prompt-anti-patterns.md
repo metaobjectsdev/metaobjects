@@ -47,8 +47,8 @@ format-built argument at the project's own LLM request call sites.
 - Silent-degradation hack (`try/except KeyError` or `?? ''` around formatting) — flag every instance.
 - Hand-rolled output parsing (regex / XML / ad-hoc JSON) vs a declared **responding
   `template.prompt`** (one carrying `@responseRef`) + generated `parse*` / `safeParse*` /
-  `extract*` parser — **generated in all five ports** (Java's generated `<Name>Parser` owns
-  the Jackson `readValue`); flag a hand-rolled parser in a **non-generated** file where a
+  `extract*` parser (which ports generate each is in `calibration.md`; Java's generated
+  `<Name>Parser` owns the Jackson `readValue`); flag a hand-rolled parser in a **non-generated** file where a
   responding `template.prompt` exists. ADR-0052: a `template.output` is outbound only and
   generates no parser, so it is not the node to look for here.
 - Engine-side formatting breaking byte-identical render (prompt-cache exact-prefix hits

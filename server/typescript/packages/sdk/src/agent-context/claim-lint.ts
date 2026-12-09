@@ -210,13 +210,14 @@ export function lintClaims(repoRoot: string, npmVersion: string): { findings: Cl
         const mentioned = PORT_NAMES.filter((n) => new RegExp(`(?:^|[^\\w#])${n.replace("#", "\\#")}(?![\\w#])`).test(text));
         if (mentioned.every((n) => PORT_BY_FILE[own]!.includes(n))) continue;
       }
-      // A claim the joined list confirms for one of the named capabilities passes; "the other
-      // ports" cannot be checked and needs the allowlist.
+      // A block passes only when the joined list confirms its claim for EVERY capability it
+      // names: a block naming two capabilities is a claim about both, so one that matches cannot
+      // carry one that does not. "The other ports" cannot be checked and needs the allowlist.
       const rows = [...named];
       const confirmed =
         !others &&
-        (!every || rows.some((r) => same(r.ports, allPorts))) &&
-        (!fiveClaim || rows.some((r) => five.every((p) => r.ports.includes(p)))) &&
+        (!every || rows.every((r) => same(r.ports, allPorts))) &&
+        (!fiveClaim || rows.every((r) => five.every((p) => r.ports.includes(p)))) &&
         exclusive.every((ps) => rows.some((r) => same(r.ports, ps))) &&
         (!negative || every || fiveClaim || exclusive.length > 0 || rows.some((r) => r.ports.length < allPorts.length));
       if (!confirmed) flag(allow, { file, kind: "port-status", text });

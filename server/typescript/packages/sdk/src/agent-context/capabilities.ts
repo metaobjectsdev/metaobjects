@@ -402,8 +402,8 @@ export function renderPortGapsTable(joined: JoinedCapabilities, names: Record<st
 /** One port's gaps, for that port's audit page. */
 export function renderPortGaps(joined: JoinedCapabilities, port: string, names: Record<string, string>): string {
   const name = names[port] ?? port;
-  const lines = [`What ${name} does not generate or run, from the shared capability list. None of it is an`,
-    `adopter defect: do NOT flag its absence.`, ""];
+  const lines = [`What ${name} does not generate or run, derived from each port's real generator list. None`,
+    `of it is an adopter defect: do NOT flag its absence.`, ""];
   for (const row of joined.rows.filter((r) => isGap(r, joined.ports) && !r.ports.includes(port))) {
     const where = row.ports.length === 0 ? "no port has it" : `${VERB[row.kind].toLowerCase()} ${portsPhrase(row, joined.ports, names)}`;
     lines.push(`- **${row.capability}** (${where}).${row.whenMissing ? ` ${row.whenMissing}` : ""}`);
@@ -516,7 +516,7 @@ const REQUIREMENT_PAGES = [
   "skills/metaobjects-verify/references/requirements.md",
 ];
 /** The ports with an audit page of their own (Rust has none yet). */
-const AUDIT_PAGE_PORTS = ["typescript", "csharp", "java", "kotlin", "python"];
+const AUDIT_PAGE_PORTS = ["typescript", "csharp", "java", "kotlin", "python", "rust"];
 
 /**
  * Every file the shared sources write, keyed by its path under the content root, with the

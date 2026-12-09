@@ -10,7 +10,6 @@ subverb**: requirements are metadata, so they are checked on *every* `verify` ru
 - Planned entries: do not "fix" a dangling reference
 - Exit codes
 - The strict switch — `--require-implementers`
-- Keeping the ledger current
 - The error codes, and the fix for each
 - The authoring lint — a second section, never an error
 - `verify` does not look at your tests
@@ -139,7 +138,11 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port.
+The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+
+### End of the shared rules
+
+The rest of this page is specific to this skill.
 
 ## Which command runs the gate
 
@@ -151,6 +154,7 @@ Run the one for the project's server language:
 | Python | `metaobjects verify` |
 | Java, Kotlin | `mvn metaobjects:verify` (one goal for both) |
 | C# | `dotnet meta verify` |
+| Rust | `cargo meta verify` (gives only the empty-ledger advisory) |
 
 The gate is core: it is not a generator and cannot be ejected or replaced. This page writes
 `meta verify` throughout; read it as the port's own command. A typo'd `@status` fails the
@@ -221,13 +225,6 @@ as a new defect: the fix is to add the `@implementedBy` link (or drop the entry 
 Once the ledger is clean, set the switch where the project already runs `verify`: its verify
 script, CI job or pre-push hook. Until then a stale `live` claim is only a warning that
 nobody reads.
-
-## Keeping the ledger current
-
-`verify` proves the ledger's links resolve, not that the ledger is current. A commit that
-adds, changes or removes behaviour updates the ledger in the same commit: the new or changed
-claim, its `@status` and its `@implementedBy`. If the commit should not touch the ledger, the
-commit message says why.
 
 ## The error codes, and the fix for each
 

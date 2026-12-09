@@ -46,12 +46,14 @@ legal only in non-primary roles.
 
 ### A store MetaObjects does not manage — MongoDB, Cassandra, Neo4j, an API
 
-`source.rdb` is the only registered source. A record kept in a document, wide-column or
-graph store, or behind a remote API, is an `object.entity` with an `identity.primary` and
-**no `source.*` child**: a *sourceless entity*. Do not invent a document or graph source
-subtype, or a `@collection` attr: ADR-0007 designs them but registers only `rdb`, so the
-loader refuses them. Put
-store settings in your own property bag instead: any `@name` whose value is a JSON object is
+`source.rdb` is the only source any generator reads. `source.document` (`@collection`,
+`@resource`) and `source.search` (`@index`, `@resource`) are registered, so a model may
+declare where a document-store or search-index record lives, but no generator writes from
+either: they generate nothing. A record kept in a document, wide-column or graph store, or
+behind a remote API, is an `object.entity` with an `identity.primary` and either one of
+those sources or **no `source.*` child** (a *sourceless entity*). Do not invent a
+wide-column or graph source subtype: the loader refuses it. Put any other
+store settings in your own property bag: any `@name` whose value is a JSON object is
 a registered `attr.properties` bag, for example `"@mongo": { "collection": "orders" }`.
 
 A sourceless entity gets no table, queries, routes or migration. It still gets its wire

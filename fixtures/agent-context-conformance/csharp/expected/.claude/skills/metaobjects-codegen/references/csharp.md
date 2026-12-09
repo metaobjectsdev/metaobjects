@@ -125,7 +125,7 @@ init properties say otherwise — documentation does (below).
 Metadata lives in the directory the gen run's positional `<metadataDir>` argument
 names (`dotnet meta gen ./model --out …`); with none, `sources` in
 `.metaobjects/config.json` decides, and `metaobjects/` is only that file's default. There
-is no `--metadata-dir` flag. It is the same canonical JSON every port reads — fused-key form, `source.rdb` + `@table`,
+is no `--metadata-dir` flag. It is the shared canonical JSON — fused-key form, `source.rdb` + `@table`,
 `@column` for a renamed physical column.
 
 **Projections (read-only views).** An `object.projection` (read-only `source.rdb`

@@ -2,10 +2,8 @@
 
 The **exhaustive** list of every modelable MetaObjects capability, each with its one-line
 audit hunt: *"find a hand-written shape the metadata already describes."* Every
-`type.subtype` and every `@`-prefixed attribute named here is verbatim from the cross-port vocabulary in
-`fixtures/registry-conformance/expected-registry.json` and the
-list below is generated from the shared capability list (`agent-context/shared/capabilities.yaml`),
-whose build test fails when a registered subtype or generator is in no row. Work this checklist on
+`type.subtype` and every `@`-prefixed attribute named here is verbatim from the cross-port
+vocabulary every port registers, and every registered subtype and generator is in a row. Work this checklist on
 every axis so coverage is exhaustive; respect the **inline calibration flags**, which are derived
 from each port's real generator list, so a per-port gap is never scored as the adopter's fault.
 Version lines differ across ecosystems by design (`calibration.md`).
@@ -93,7 +91,6 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   `"@db.indexed": true`.
 - **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
   non-functional removed stubs. **Do NOT audit for them and never recommend them.**
-  - **CALIBRATION — no port generates it.** Removed stubs; never recommend them.
 
 ## Source — `source.*`
 
@@ -143,7 +140,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
 - **`source.document` / `source.search`** — the object's records live in a document store or
   a search index the system declares. Score a hand-written store adapter only against the
   object's fields; the adapter itself is the project's to write (a generator the project owns,
-  `metaobjects-codegen`, `typescript-document-store.md`).
+  `metaobjects-codegen`; on TypeScript, `typescript-document-store.md` has a worked example).
   - **CALIBRATION — no port generates it.** No generator writes from these sources yet; a hand-written adapter is expected.
 
 ## Relationship — `relationship.*`
@@ -290,7 +287,7 @@ below say which ports generate from it.
 - **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.
-  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.**
+  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.** A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
 - **`api.eventing` / `api.batch`** (`operation.event`, `operation.export`, `operation.import`,
   `binding.messaging`, `binding.file`) — hunt a topic name, payload type, file path or schedule
   written in code and in a runbook that the model could declare once. Score only the second
@@ -307,7 +304,7 @@ below say which ports generate from it.
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
 - **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
   `?format=csv|json|xml` on the generated route replaces.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.**
+  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** A port without the generator serves no report route either; a hand-written export there is expected.
 - **Cube export** — hunt hand-maintained Cube (or other semantic-layer) cube files that restate
   the declared dimensions and measures.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** A project on another port can still run the Node `meta` CLI's generator over the same model.
@@ -373,7 +370,7 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
   the generated form and grid compose through the app's UI component map.
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.**
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 
 ## Cross-cutting
 
@@ -401,18 +398,18 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
-  of magic strings — the other four ports answer that surface with a generated typed handle
-  (Pydantic attribute, EF property, Exposed `Column`), already the gold standard. **Hunt VALUE-first**
+  of magic strings. A port with a generated ORM answers the physical-name surface with a typed
+  handle (an EF property, an Exposed `Column`), already the gold standard; Python generates no
+  ORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**
   — grep the non-generated tree, config included, for the values those artifacts carry, and trace each
   hit to its consumer — and **score only a site regeneration would not break.** Resolved references
-  (typed handles, property access, typed filter keys, enum members narrowed by the generated union —
-  332 literals, 0 findings on one estate) and values the metadata does not own (a page route or link —
-  11 apparent hits, 0 real; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
+  (typed handles, property access, typed filter keys, enum members narrowed by the generated union)
+  and values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
   constant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and
   the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
   cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
   deferral rule: `drift-signatures.md` signature 11.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.**
+  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 - **`extends`** (any depth, cross-package `::`) — hunt copy-pasted base-entity field blocks
   that should be an abstract base inherited via `extends` (the inheritance mechanism;
   `origin.*` never inherits).

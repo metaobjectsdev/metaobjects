@@ -462,7 +462,7 @@
       "types": [],
       "generators": [],
       "whenMissing": "Removed stubs; never recommend them.",
-      "notAGap": false,
+      "notAGap": true,
       "hunt": "**CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are\nnon-functional removed stubs. **Do NOT audit for them and never recommend them.**",
       "layers": [
         "model",
@@ -597,7 +597,7 @@
       "generators": [],
       "whenMissing": "No generator writes from these sources yet; a hand-written adapter is expected.",
       "notAGap": false,
-      "hunt": "**`source.document` / `source.search`** — the object's records live in a document store or\na search index the system declares. Score a hand-written store adapter only against the\nobject's fields; the adapter itself is the project's to write (a generator the project owns,\n`metaobjects-codegen`, `typescript-document-store.md`).",
+      "hunt": "**`source.document` / `source.search`** — the object's records live in a document store or\na search index the system declares. Score a hand-written store adapter only against the\nobject's fields; the adapter itself is the project's to write (a generator the project owns,\n`metaobjects-codegen`; on TypeScript, `typescript-document-store.md` has a worked example).",
       "layers": [
         "persistence"
       ]
@@ -1248,6 +1248,7 @@
       "generators": [
         "trace-helper"
       ],
+      "whenMissing": "A hand-written function that records each LLM call to the project's trace entity is expected in a port without the generator; it is not an adopter defect.",
       "notAGap": false,
       "layers": []
     },
@@ -1405,6 +1406,7 @@
         "rules-names",
         "contract-types"
       ],
+      "whenMissing": "A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.",
       "notAGap": false,
       "hunt": "**Rule names and contract types** — hunt state, transition, permission and error-code names\ntyped as string literals beside the generated constants, and hand-written input/output types\nfor a declared operation.",
       "layers": [
@@ -1486,6 +1488,7 @@
       "generators": [
         "report-export"
       ],
+      "whenMissing": "A port without the generator serves no report route either; a hand-written export there is expected.",
       "notAGap": false,
       "hunt": "**Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that\n`?format=csv|json|xml` on the generated route replaces.",
       "layers": [
@@ -1616,7 +1619,7 @@
         "requirement.architectural"
       ],
       "generators": [],
-      "whenMissing": "Rust's `verify` gives only the empty-ledger advisory; its gate is planned (RS-V2). A Rust project's ledger is still checked when a TypeScript `meta verify` reads the same model.",
+      "whenMissing": "Rust's `verify` gives only the empty-ledger advisory. A Rust project's ledger is still checked when the Node `meta verify` reads the same model.",
       "notAGap": false,
       "layers": []
     },
@@ -1767,6 +1770,7 @@
       "generators": [
         "api-docs"
       ],
+      "whenMissing": "Read the generated code itself; the model explorer (`docs-site`) and `agent-docs` pages still describe the model.",
       "notAGap": false,
       "layers": []
     },
@@ -1822,6 +1826,7 @@
       "generators": [
         "record-admin"
       ],
+      "whenMissing": "It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.",
       "notAGap": false,
       "hunt": "**Record admin** — hunt hand-assembled list / create / edit admin screens per entity that\nthe generated form and grid compose through the app's UI component map.",
       "layers": [
@@ -1913,8 +1918,9 @@
       "generators": [
         "names"
       ],
+      "whenMissing": "Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.",
       "notAGap": false,
-      "hunt": "**A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**\nA literal in non-generated code or config that must EQUAL a value the metadata declares or a\ngenerator derives is a second spelling. The constants to reference: `<Entity>Names` (physical\ntable / schema / column / index names, from the `names` generator); on TypeScript also the entity module's\n`$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /\n`options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD\nof magic strings — the other four ports answer that surface with a generated typed handle\n(Pydantic attribute, EF property, Exposed `Column`), already the gold standard. **Hunt VALUE-first**\n— grep the non-generated tree, config included, for the values those artifacts carry, and trace each\nhit to its consumer — and **score only a site regeneration would not break.** Resolved references\n(typed handles, property access, typed filter keys, enum members narrowed by the generated union —\n332 literals, 0 findings on one estate) and values the metadata does not own (a page route or link —\n11 apparent hits, 0 real; the `/api` deployment prefix, which is `baseUrl` and deliberately not a\nconstant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and\nthe hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a\ncache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the\ndeferral rule: `drift-signatures.md` signature 11.",
+      "hunt": "**A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**\nA literal in non-generated code or config that must EQUAL a value the metadata declares or a\ngenerator derives is a second spelling. The constants to reference: `<Entity>Names` (physical\ntable / schema / column / index names, from the `names` generator); on TypeScript also the entity module's\n`$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /\n`options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD\nof magic strings. A port with a generated ORM answers the physical-name surface with a typed\nhandle (an EF property, an Exposed `Column`), already the gold standard; Python generates no\nORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**\n— grep the non-generated tree, config included, for the values those artifacts carry, and trace each\nhit to its consumer — and **score only a site regeneration would not break.** Resolved references\n(typed handles, property access, typed filter keys, enum members narrowed by the generated union)\nand values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a\nconstant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and\nthe hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a\ncache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the\ndeferral rule: `drift-signatures.md` signature 11.",
       "layers": []
     },
     {
@@ -2126,7 +2132,7 @@
       ],
       "types": [],
       "generators": [],
-      "whenMissing": "The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class (ADR-0015 Amendment 2). `meta migrate` is correct in a non-TypeScript estate.",
+      "whenMissing": "The Node `meta` CLI is the reference migration helper for every port (Postgres, SQLite, D1); no other port has a migrate command, and the project's own migration tool is equally first-class. `meta migrate` is correct in a non-TypeScript estate.",
       "notAGap": false,
       "layers": []
     },
@@ -2150,10 +2156,12 @@
       "ports": [
         "typescript",
         "java",
+        "kotlin",
         "python"
       ],
       "types": [],
       "generators": [],
+      "whenMissing": "C# has no ObjectManager: its generated EF Core code reaches MySQL through the project's EF provider. Rust's store crates run on Postgres and SQLite only, so a hand-written MySQL data-access layer there is expected.",
       "notAGap": false,
       "layers": []
     },

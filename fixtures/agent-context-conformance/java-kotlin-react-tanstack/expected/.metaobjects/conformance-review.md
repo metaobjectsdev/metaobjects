@@ -292,13 +292,13 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
-  of magic strings — the other four ports answer that surface with a generated typed handle
-  (Pydantic attribute, EF property, Exposed `Column`), already the gold standard. **Hunt VALUE-first**
+  of magic strings. A port with a generated ORM answers the physical-name surface with a typed
+  handle (an EF property, an Exposed `Column`), already the gold standard; Python generates no
+  ORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**
   — grep the non-generated tree, config included, for the values those artifacts carry, and trace each
   hit to its consumer — and **score only a site regeneration would not break.** Resolved references
-  (typed handles, property access, typed filter keys, enum members narrowed by the generated union —
-  332 literals, 0 findings on one estate) and values the metadata does not own (a page route or link —
-  11 apparent hits, 0 real; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
+  (typed handles, property access, typed filter keys, enum members narrowed by the generated union)
+  and values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
   constant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and
   the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
   cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
@@ -323,11 +323,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 No port of this project generates them (each says where it is generated). Neither their absence nor hand-written code doing the same
 job is a finding.
 
-- **The cut field stubs** (in no port). Removed stubs; never recommend them.
 - **Document-store and search-index sources** (in no port). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Function-call derived fields** (in TypeScript, C# and Python only). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Business rules enforced in a generated service layer** (in TypeScript and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
-- **Business-rule names and persistence-free contract types** (in TypeScript, C# and Rust only). Not an adopter defect: hand-written code doing it is expected here.
+- **Business-rule names and persistence-free contract types** (in TypeScript, C# and Rust only). A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
