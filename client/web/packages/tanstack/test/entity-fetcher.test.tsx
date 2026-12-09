@@ -1,6 +1,6 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, afterEach } from "bun:test";
 import "./setup.js";
-import { renderHook } from "@testing-library/react";
+import { renderHook, cleanup } from "@testing-library/react";
 import {
   EntityFetcherProvider,
   useEntityPathFetcher,
@@ -15,6 +15,10 @@ function wrapper(fetcher: unknown, baseUrl?: string) {
     </EntityFetcherProvider>
   );
 }
+
+// Testing Library's automatic cleanup covers only the first file of a Bun run that imports it,
+// so unmount here rather than leave this file's hook roots in document.body.
+afterEach(() => { cleanup(); });
 
 describe("useEntityPathFetcher", () => {
   test("with no baseUrl the path reaches the fetcher unchanged", async () => {
