@@ -3,7 +3,7 @@
     "package": "acme::shop",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Shop",
           "children": [
             {
@@ -11,9 +11,6 @@
                 "name": "api",
                 "@needs": [
                   "db"
-                ],
-                "@calls": [
-                  "Payments"
                 ]
               }
             },
@@ -21,11 +18,6 @@
               "resource.database": {
                 "name": "db",
                 "@engine": "postgres"
-              }
-            },
-            {
-              "system.external": {
-                "name": "Payments"
               }
             }
           ]

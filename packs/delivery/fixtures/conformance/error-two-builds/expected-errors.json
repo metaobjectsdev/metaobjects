@@ -7,7 +7,7 @@
         "files": [
           "meta.shop.json"
         ],
-        "jsonPath": "$['metadata.root'].children[0]['system.internal'].children[0]['app.service'].children[1]['build.command']"
+        "jsonPath": "$['metadata.root'].children[0]['system.software'].children[0]['app.service'].children[1]['build.command']"
       }
     }
   ],

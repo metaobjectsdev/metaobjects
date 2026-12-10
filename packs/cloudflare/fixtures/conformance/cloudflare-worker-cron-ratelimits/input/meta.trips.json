@@ -2,7 +2,7 @@
   "metadata.root": {
     "package": "acme::trips",
     "children": [
-      { "system.internal": {
+      { "system.software": {
           "name": "Trips",
           "@description": "A trip journal: one Worker in front of its assets, with D1, R2, rate limiters and a daily clean-up.",
           "children": [

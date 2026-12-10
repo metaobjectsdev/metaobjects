@@ -2,14 +2,13 @@
   "metadata.root": {
     "package": "acme::tables",
     "children": [
-      { "system.internal": {
+      { "system.software": {
           "name": "Tables",
           "@description": "Two services from one monorepo: a web arena and a Java backend it calls over Railway's private network, sharing a database and a cache.",
           "children": [
             { "app.service": {
                 "name": "arena",
                 "@needs": ["Postgres", "Redis"],
-                "@calls": ["java"],
                 "@settings": ["Database", "Cache", "Router", "Backend", "Session", "Llm", "Commentary"],
                 "children": [
                   { "build.dockerfile": {

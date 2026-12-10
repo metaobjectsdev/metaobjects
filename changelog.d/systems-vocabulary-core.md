@@ -22,8 +22,7 @@
 
   Upgrading: a project that composes the independent `systems` or `delivery` pack needs
   metamodel 1.4. The `systems` pack no longer registers `system.base`, `app.*` or
-  `resource.queue` / `.volume` (core does) and adds `@needs`, `@calls` and `@settings` to core's
-  apps; the `delivery` pack's builds extend core's `build.base`. A pack fixture or provider list
+  `resource.queue` / `.volume` (core does) and adds `@needs` and `@settings` to core's apps; the `delivery` pack's builds extend core's `build.base`. A pack fixture or provider list
   that names `metaobjects-systems` must also name `metaobjects-systems-core`. The pack's own
   resource kinds map onto core's: `database` → `rdb`, `bucket` → `objectStore`, `keyvalue` and
   `cache` → `keyValue`, and `system.internal` / `.external` → `system.software`.

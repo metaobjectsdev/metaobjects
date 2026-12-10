@@ -14,6 +14,9 @@
 // deployment.app with the platform as a setting.
 
 import {
+  SYSTEMS_CORE_PROVIDER_ID,
+  TYPE_APP,
+  TYPE_RESOURCE,
   applyProviderDefinition,
   topLevelNodeOf,
   type MetaData,
@@ -23,7 +26,7 @@ import {
   type TypeRegistry,
   type ValidationContext,
 } from "@metaobjectsdev/metadata";
-import { SYSTEMS_PROVIDER_ID, TYPE_APP, TYPE_RESOURCE, checkRefs, packTypeMaps, refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
+import { checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 import definition from "../../metamodel/delivery.json" with { type: "json" };
 import { placementRule } from "./placement.js";
 import { residencyRule } from "./residency.js";
@@ -59,6 +62,7 @@ import {
 } from "./constants.js";
 
 export * from "./constants.js";
+export { MetaPackNode, checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
 export { derivedProvisions, nodeAddress, placementFindings, placementRule, type DerivedProvision } from "./placement.js";
 export {
@@ -81,8 +85,8 @@ function deploymentTarget(node: MetaData): [MetaData, MetaData] | undefined {
   const app = refList(node, DEPLOYMENT_ATTR_APP)[0];
   const env = refList(node, DEPLOYMENT_ATTR_ENVIRONMENT)[0];
   if (app === undefined || env === undefined) return undefined;
-  const a = resolveSystemRef(node, app, DEPLOYMENT_ATTR_APP, [TYPE_APP]);
-  const e = resolveSystemRef(node, env, DEPLOYMENT_ATTR_ENVIRONMENT, [TYPE_ENVIRONMENT]);
+  const a = resolveIn(node, DEPLOYMENT_ATTR_APP, app, [TYPE_APP]);
+  const e = resolveIn(node, DEPLOYMENT_ATTR_ENVIRONMENT, env, [TYPE_ENVIRONMENT]);
   return a === undefined || e === undefined ? undefined : [a, e];
 }
 
@@ -182,7 +186,7 @@ function checkOutput(node: MetaData, ctx: ValidationContext): void {
     ctx.error(ERR_DELIVERY_UNSUPPORTED_OUTPUT, node, `${where} has @path, which extends a URL, and @output ${output} is not one (${URL_OUTPUTS.join(", ")}).`);
   }
   const ref = refList(node, VALUE_ATTR_PRODUCED_BY)[0];
-  const app = ref === undefined ? undefined : resolveSystemRef(node, ref, VALUE_ATTR_PRODUCED_BY, [TYPE_APP]);
+  const app = ref === undefined ? undefined : resolveIn(node, VALUE_ATTR_PRODUCED_BY, ref, [TYPE_APP]);
   if (app?.type !== TYPE_APP) return; // a resource's outputs depend on its engine
   if (!APP_OUTPUTS.includes(output)) {
     ctx.error(ERR_DELIVERY_UNSUPPORTED_OUTPUT, node, `${where} asks app "${app.name}" for its ${output}; an app produces ${APP_OUTPUTS.join(", ")}.`);
@@ -193,7 +197,7 @@ function checkOutput(node: MetaData, ctx: ValidationContext): void {
 
 export const provider: MetaDataTypeProvider = {
   id: DELIVERY_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types", SYSTEMS_PROVIDER_ID],
+  dependencies: ["metaobjects-core-types", SYSTEMS_CORE_PROVIDER_ID],
   description:
     "Delivery: location.jurisdiction / .region / .zone, environment.stage, deployment.system / .app, provision.resource, build.*, runtime.process, and value.literal / value.ref for the platform deployments.",
   registerTypes(registry: TypeRegistry): void {

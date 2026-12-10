@@ -2,7 +2,7 @@
   "metadata.root": {
     "package": "acme::shop",
     "children": [
-      { "system.internal": { "name": "Shop", "children": [
+      { "system.software": { "name": "Shop", "children": [
         { "app.service": { "name": "web" } },
         { "app.service": { "name": "api", "children": [ { "runtime.process": { "name": "main" } } ] } },
         { "resource.database": { "name": "db", "@engine": "postgres" } }

@@ -2,47 +2,10 @@
   "provider": "metaobjects-systems",
   "types": [
     {
-      "type": "system",
-      "subType": "internal",
-      "extendsBase": true,
-      "description": "A system this team builds and runs: the apps it is made of, the resources they use, and the outside systems they call. It answers what exists and what talks to what, and holds no deploy facts (those are the delivery pack's). Its apps and resources are addressed from outside it as `System.child` (`Shop.web`), or `pkg::System.child` from another package.",
-      "whenToUse": "Every product or service that has at least one app. One system per product; a system documentation explorer and every deploy generator start here.",
-      "children": [
-        {
-          "type": "app",
-          "subType": "*",
-          "name": "*",
-          "min": 0,
-          "max": null
-        },
-        {
-          "type": "resource",
-          "subType": "*",
-          "name": "*",
-          "min": 0,
-          "max": null
-        },
-        {
-          "type": "system",
-          "subType": "external",
-          "name": "*",
-          "min": 0,
-          "max": null
-        }
-      ]
-    },
-    {
-      "type": "system",
-      "subType": "external",
-      "extendsBase": true,
-      "description": "A system someone else runs that an app calls: a payment provider, a chat platform, a model API. Named so an app's @calls can resolve to it; its address and credentials are settings, never attributes here.",
-      "whenToUse": "Any third-party service an app depends on. Declare it inside the system that calls it, or at the document root when several systems share it."
-    },
-    {
       "type": "resource",
       "subType": "database",
       "extendsBase": true,
-      "description": "A database an app stores records in. Core registers this kind as `resource.rdb` (ADR-0070); this pack keeps the old name until the estate packs move onto core's.",
+      "description": "A database an app stores records in. Core registers this kind as `resource.rdb` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
       "whenToUse": "Postgres, MySQL, SQLite or any store an app queries.",
       "children": [
         {
@@ -79,7 +42,7 @@
       "type": "resource",
       "subType": "cache",
       "extendsBase": true,
-      "description": "A cache whose contents can be lost without losing data. Core registers this kind as `resource.keyValue with @volatile` (ADR-0070); this pack keeps the old name until the estate packs move onto core's.",
+      "description": "A cache whose contents can be lost without losing data. Core registers this kind as `resource.keyValue with @volatile` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
       "whenToUse": "Redis or Memcached used for speed, sessions or rate limits.",
       "children": [
         {
@@ -116,7 +79,7 @@
       "type": "resource",
       "subType": "bucket",
       "extendsBase": true,
-      "description": "Object storage: files addressed by key. Core registers this kind as `resource.objectStore` (ADR-0070); this pack keeps the old name until the estate packs move onto core's.",
+      "description": "Object storage: files addressed by key. Core registers this kind as `resource.objectStore` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
       "whenToUse": "Uploaded images, exports, static assets kept outside the app.",
       "children": [
         {
@@ -153,7 +116,7 @@
       "type": "resource",
       "subType": "keyvalue",
       "extendsBase": true,
-      "description": "A durable key-value store that is the source of its data, unlike a cache. Core registers this kind as `resource.keyValue` (ADR-0070); this pack keeps the old name until the estate packs move onto core's.",
+      "description": "A durable key-value store that is the source of its data, unlike a cache. Core registers this kind as `resource.keyValue` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
       "whenToUse": "A platform key-value namespace an app reads and writes as its store.",
       "children": [
         {
@@ -189,22 +152,6 @@
   ],
   "extends": [
     {
-      "type": "metadata",
-      "subType": "root",
-      "children": [
-        {
-          "type": "system",
-          "subType": [
-            "internal",
-            "external"
-          ],
-          "name": "*",
-          "min": 0,
-          "max": null
-        }
-      ]
-    },
-    {
       "type": "app",
       "subType": [
         "service",
@@ -219,16 +166,11 @@
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The resources this app uses. Each entry names a resource.* node: a bare name is a resource of the same system; `System.resource` (or `pkg::System.resource`) names one in another. Checked only for apps under system.internal: there a name that resolves to nothing, or to a node that is not a resource, fails the load (ERR_SYSTEMS_UNRESOLVED_REF). Under core's system.software it is carried but not checked until D2 replaces this pack."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "calls",
-          "isArray": true,
-          "min": 0,
-          "max": 1,
-          "description": "The apps and outside systems this app calls. Each entry names an app.* or system.external node: a bare name is one in the same system (an outside system may also be declared at the document root); `System.child` names one in another system. Checked only for apps under system.internal: there a name that resolves to nothing, or to another kind of node, fails the load (ERR_SYSTEMS_UNRESOLVED_REF). Under core's system.software it is carried but not checked until D2 replaces this pack. Who may reach whom is derived from this list, so it is the list to keep current."
+          "description": "The resources this app uses, until the Railway and Cloudflare packs derive them from the grants of the app's @runsAs role (plan rows W1 and CF). Each entry names a resource.* node: a bare name is a resource of the same system; `System.resource` (or `pkg::System.resource`) names one in another. The loader resolves it through the reference facet: a name that resolves to nothing, or to a node that is not a resource, fails the load (ERR_SYSTEMS_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "resource",
+            "errorCode": "ERR_SYSTEMS_UNRESOLVED_REF"
+          }
         },
         {
           "type": "attr",
@@ -237,7 +179,7 @@
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The settings groups this app reads, by name (an object.settings of the config pack). Recorded by name only: this pack does not require the config pack, so the name is not resolved here."
+          "description": "The settings groups this app reads, by name (an object.settings of the config pack), until the Railway and Cloudflare packs move onto settings (plan rows W1 and CF). Recorded by name only: this pack does not require the config pack, so the name is not resolved here."
         }
       ]
     },

@@ -410,6 +410,8 @@ export {
   topLevelNodeOf,
 } from "./naming-refs.js";
 export { resolveReferences } from "./loader/resolve-references.js";
+// The reference facet's lookup, for code that reads a loaded model (a pack's rule or generator).
+export { lookupReference } from "./loader/symbol-table.js";
 
 // Loader hierarchy
 export { MetaDataLoader, declaredTopLevelKeys } from "./loader/meta-data-loader.js";

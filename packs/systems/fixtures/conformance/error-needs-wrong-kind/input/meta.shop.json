@@ -3,15 +3,20 @@
     "package": "acme::shop",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Shop",
           "children": [
             {
               "app.service": {
                 "name": "api",
-                "@calls": [
-                  "db"
+                "@needs": [
+                  "web"
                 ]
+              }
+            },
+            {
+              "app.client": {
+                "name": "web"
               }
             },
             {

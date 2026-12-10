@@ -11,7 +11,7 @@
  * declared, a reference Railway cannot supply, a secret with no vault) are collected and
  * thrown together, each naming its node.
  */
-import type { MetaData, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
+import { APP_ATTR_SCHEDULE, TYPE_APP, TYPE_RESOURCE, type MetaData, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
   readSettings,
   readVaults,
@@ -39,21 +39,18 @@ import {
   VALUE_SUBTYPE_LITERAL,
   readBuild,
   readProcesses,
+  refList,
+  resolveIn,
   type Build,
   type Process,
 } from "@metaobjectsdev/pack-delivery";
 import {
   APP_ATTR_NEEDS,
-  APP_ATTR_SCHEDULE,
   APP_ATTR_SETTINGS,
   MANAGED_BY_EXTERNAL,
   RESOURCE_ATTR_ENGINE,
   RESOURCE_ATTR_MANAGED_BY,
   RESOURCE_ATTR_VERSION,
-  TYPE_APP,
-  TYPE_RESOURCE,
-  refList,
-  resolveSystemRef,
 } from "@metaobjectsdev/pack-systems";
 import {
   DEPLOYMENT_ATTR_BRANCH,
@@ -203,8 +200,8 @@ function serviceOf(app: MetaData, env: MetaData, project: string, all: readonly 
     const a = refList(d, DEPLOYMENT_ATTR_APP)[0];
     const e = refList(d, DEPLOYMENT_ATTR_ENVIRONMENT)[0];
     if (a === undefined || e === undefined) continue;
-    if (resolveSystemRef(d, a, DEPLOYMENT_ATTR_APP, [TYPE_APP]) !== app) continue;
-    if (resolveSystemRef(d, e, DEPLOYMENT_ATTR_ENVIRONMENT, [TYPE_ENVIRONMENT]) !== env) continue;
+    if (resolveIn(d, DEPLOYMENT_ATTR_APP, a, [TYPE_APP]) !== app) continue;
+    if (resolveIn(d, DEPLOYMENT_ATTR_ENVIRONMENT, e, [TYPE_ENVIRONMENT]) !== env) continue;
     return text(d.attr(RAILWAY_ATTR_SERVICE)) ?? app.name;
   }
   return undefined;
@@ -219,7 +216,7 @@ function referenceTemplate(value: MetaData, env: MetaData, project: string, ctx:
 function outputTemplate(value: MetaData, env: MetaData, project: string, ctx: Context, where: string, problems: string[]): string | undefined {
   const producedBy = text(value.attr(VALUE_ATTR_PRODUCED_BY)) ?? "";
   const output = text(value.attr(VALUE_ATTR_OUTPUT)) ?? "";
-  const target = resolveSystemRef(value, producedBy, VALUE_ATTR_PRODUCED_BY, [TYPE_RESOURCE, TYPE_APP]);
+  const target = resolveIn(value, VALUE_ATTR_PRODUCED_BY, producedBy, [TYPE_RESOURCE, TYPE_APP]);
   if (target === undefined) return undefined; // the delivery pack reports it at load
   if (target.type === TYPE_RESOURCE) {
     if (text(target.attr(RESOURCE_ATTR_MANAGED_BY)) === MANAGED_BY_EXTERNAL) {
@@ -263,8 +260,8 @@ function readDeployment(node: MetaData, ctx: Context, problems: string[]): Railw
   const where = `deployment.railway ${node.resolutionKey()}`;
   const appRef = refList(node, DEPLOYMENT_ATTR_APP)[0];
   const envRef = refList(node, DEPLOYMENT_ATTR_ENVIRONMENT)[0];
-  const app = appRef === undefined ? undefined : resolveSystemRef(node, appRef, DEPLOYMENT_ATTR_APP, [TYPE_APP]);
-  const env = envRef === undefined ? undefined : resolveSystemRef(node, envRef, DEPLOYMENT_ATTR_ENVIRONMENT, [TYPE_ENVIRONMENT]);
+  const app = appRef === undefined ? undefined : resolveIn(node, DEPLOYMENT_ATTR_APP, appRef, [TYPE_APP]);
+  const env = envRef === undefined ? undefined : resolveIn(node, DEPLOYMENT_ATTR_ENVIRONMENT, envRef, [TYPE_ENVIRONMENT]);
   if (app === undefined || env === undefined) return undefined; // the delivery pack reports it at load
 
   const repo = text(node.attr(RAILWAY_ATTR_REPO));
@@ -328,7 +325,7 @@ function readDeployment(node: MetaData, ctx: Context, problems: string[]): Railw
 
   const resources: RailwayResource[] = [];
   for (const ref of refList(app, APP_ATTR_NEEDS)) {
-    const r = resolveSystemRef(app, ref, APP_ATTR_NEEDS, [TYPE_RESOURCE]);
+    const r = resolveIn(app, APP_ATTR_NEEDS, ref, [TYPE_RESOURCE]);
     if (r === undefined || text(r.attr(RESOURCE_ATTR_MANAGED_BY)) === MANAGED_BY_EXTERNAL) continue;
     const engine = text(r.attr(RESOURCE_ATTR_ENGINE));
     const version = text(r.attr(RESOURCE_ATTR_VERSION));

@@ -104,8 +104,8 @@ export default defineConfig({
 ## Fixtures
 
 - [`railway-worked-example/`](fixtures/conformance/railway-worked-example/): an app's systems model
-  (one service with its build and process facts, a database, a cache, an outside bucket, two
-  outside systems, a production deployment with a database URL by reference and a literal profile)
+  (one service with its build and process facts, a database, a cache, an outside bucket, a
+  production deployment with a database URL by reference and a literal profile)
   and an estate repository's additions (a staging environment and deployment it declares itself,
   and an overlay that runs production on two replicas).
 - [`railway-emit-one-service/`](fixtures/conformance/railway-emit-one-service/): one Spring service

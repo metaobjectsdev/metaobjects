@@ -2,7 +2,7 @@
   "metadata.root": {
     "package": "acme::docs",
     "children": [
-      { "system.internal": {
+      { "system.software": {
           "name": "Docs",
           "@description": "A static documentation site on Cloudflare Pages.",
           "children": [

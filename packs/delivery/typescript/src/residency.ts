@@ -46,7 +46,7 @@ import {
   type ModelRule,
   type ModelRuleFinding,
 } from "@metaobjectsdev/metadata";
-import { refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
+import { refList, resolveIn } from "./refs.js";
 import {
   ADDRESS_ADOPTED,
   ADDRESS_BORROWED,
@@ -255,7 +255,7 @@ function providers(root: MetaRoot): Map<MetaData, MetaData> {
   for (const top of root.children()) {
     for (const app of top.children().filter((c) => c.type === TYPE_APP)) {
       for (const raw of refList(app, APP_ATTR_PROVIDES)) {
-        const api = resolveSystemRef(app, raw, APP_ATTR_PROVIDES, [TYPE_API]);
+        const api = resolveIn(app, APP_ATTR_PROVIDES, raw, [TYPE_API]);
         if (api?.type === TYPE_API && !out.has(api)) out.set(api, app);
       }
     }
@@ -266,14 +266,14 @@ function providers(root: MetaRoot): Map<MetaData, MetaData> {
 /** The grant.api nodes of an app's @runsAs role, each with the API it names. */
 function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
   const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
-  const role = roleRef === undefined ? undefined : resolveSystemRef(app, roleRef, APP_ATTR_RUNS_AS, [TYPE_ROLE]);
+  const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
   if (role?.type !== TYPE_ROLE) return [];
   const out: { grant: MetaData; api: MetaData }[] = [];
   // ADR-0039: resolving, the grants the role effectively holds.
   for (const grant of role.children()) {
     if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
     const raw = refList(grant, GRANT_ATTR_API)[0];
-    const api = raw === undefined ? undefined : resolveSystemRef(grant, raw, GRANT_ATTR_API, [TYPE_API]);
+    const api = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_API, raw, [TYPE_API]);
     if (api?.type === TYPE_API) out.push({ grant, api });
   }
   return out;

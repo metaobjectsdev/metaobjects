@@ -4,6 +4,13 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Requires the systems pack directly, and metamodel 1.4.** The delivery pack no longer pulls it
+  in. The Railway emitter still reads what is left of it (`resource.database`, `.cache`, `.bucket`,
+  `.keyvalue`, `@engine`, `@version`, `@managedBy`, `@needs`, `@settings`) until plan row
+  W1 moves it onto core's kinds, grants and settings. Fixtures use core's
+  `system.software`; `@calls` and the outside systems it named are gone (`grant.api` replaces
+  them). References resolve through the loader's lookup (the delivery pack's `resolveIn`).
+
 - `deployment.railway` declares `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and
   its `value.*` children itself: the delivery pack's `deployment.base` now holds only
   `@environment`, which the loader resolves through the reference facet. Environments are the

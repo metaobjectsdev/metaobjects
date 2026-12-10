@@ -53,7 +53,7 @@ describe("reading", () => {
 
   test("a resource managed outside Cloudflare is not bound, and is listed with how it is reached", async () => {
     const sources = editFixture(TRIPS, (r) => {
-      const sys = child(r, "system.internal", "Trips");
+      const sys = child(r, "system.software", "Trips");
       for (const c of children(sys)) if (c["resource.bucket"] !== undefined) c["resource.bucket"]["@managedBy"] = "external";
       const d = child(r, "deployment.worker", "webProduction");
       d["children"] = children(d).filter((c) => c["cloudflare.r2"] === undefined);
@@ -77,7 +77,7 @@ describe("reading", () => {
 
   test("a value.ref takes another Cloudflare-deployed app's publicUrl with its @path", async () => {
     const sources = editFixture(TRIPS, (r) => {
-      children(child(r, "system.internal", "Trips")).push({ "app.service": { name: "api" } });
+      children(child(r, "system.software", "Trips")).push({ "app.service": { name: "api" } });
       children(child(r, "object.settings", "Notify")).push({ "field.string": { "name": "apiBase", "@envName": "NOTIFY_API_BASE" } });
       r["metadata.root"].children.push({
         "deployment.worker": { name: "apiProduction", "@app": "Trips.api", "@environment": "production", "@compatibilityDate": "2026-07-01", "@tokenSecret": "T", "@domains": ["api.example.com"] },
@@ -90,7 +90,7 @@ describe("reading", () => {
 
   test("a value.ref an app cannot supply is refused with what to ask it for instead", async () => {
     const sources = editFixture(TRIPS, (r) => {
-      children(child(r, "system.internal", "Trips")).push({
+      children(child(r, "system.software", "Trips")).push({
         "app.service": { name: "api", "children": [{ "runtime.process": { name: "web", "@port": 8080 } }] },
       });
       children(child(r, "object.settings", "Notify")).push({ "field.string": { "name": "apiBase", "@envName": "NOTIFY_API_BASE" } });
@@ -127,7 +127,7 @@ describe("reading", () => {
       "Read by the build, which runs on the deploying machine: deploy/cloudflare/deploy.sh exports each one the model gives a value (a value already in the environment wins) and runs the build there. They never reach Cloudflare as settings.",
     );
     const committed = editFixture(PAGES, (r) => {
-      const [site] = children(child(r, "system.internal", "Docs")) as { "app.client"?: { children?: { "build.static"?: Record<string, unknown> }[] } }[];
+      const [site] = children(child(r, "system.software", "Docs")) as { "app.client"?: { children?: { "build.static"?: Record<string, unknown> }[] } }[];
       const [pages] = site!["app.client"]!.children!;
       delete pages!["build.static"]!["@command"];
     });

@@ -2,14 +2,13 @@
   "metadata.root": {
     "package": "acme::game",
     "children": [
-      { "system.internal": {
+      { "system.software": {
           "name": "Game",
           "@description": "A multiplayer game: one Spring service, its database, cache and image bucket.",
           "children": [
             { "app.service": {
                 "name": "server",
                 "@needs": ["db", "cache", "images"],
-                "@calls": ["Chat", "Payments"],
                 "@settings": ["Database", "Redis", "Llm", "Chat", "Payments"],
                 "children": [
                   { "build.dockerfile": {
@@ -29,9 +28,7 @@
             } },
             { "resource.database": { "name": "db", "@engine": "postgres", "@version": "18" } },
             { "resource.cache": { "name": "cache", "@engine": "redis" } },
-            { "resource.bucket": { "name": "images", "@engine": "r2", "@managedBy": "external" } },
-            { "system.external": { "name": "Chat" } },
-            { "system.external": { "name": "Payments" } }
+            { "resource.bucket": { "name": "images", "@engine": "r2", "@managedBy": "external" } }
           ]
       } },
       { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },

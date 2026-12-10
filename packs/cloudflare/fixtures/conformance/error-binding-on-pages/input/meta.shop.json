@@ -1,5 +1,5 @@
 { "metadata.root": { "package": "acme::shop", "children": [
-  { "system.internal": { "name": "Shop", "children": [
+  { "system.software": { "name": "Shop", "children": [
     { "app.service": { "name": "site", "@needs": ["db"], "children": [ { "build.static": { "name": "assets", "@directory": "public" } } ] } },
     { "resource.database": { "name": "db" } } ] } },
   { "environment.stage": { "name": "production", "@owner": "Acme", "@purpose": "production" } },

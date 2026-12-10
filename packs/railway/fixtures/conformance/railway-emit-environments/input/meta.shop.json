@@ -2,7 +2,7 @@
   "metadata.root": {
     "package": "acme::shop",
     "children": [
-      { "system.internal": {
+      { "system.software": {
           "name": "Shop",
           "@description": "One service deployed to two environments from one abstract deployment: the base holds what is true in both, each environment's deployment holds only what differs.",
           "children": [

@@ -3,7 +3,7 @@
     "package": "acme::quiz",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Quiz",
           "@description": "A quiz site: one Worker with static assets, a D1 database and a KV namespace.",
           "children": [
@@ -11,8 +11,8 @@
               "app.service": {
                 "name": "site",
                 "@needs": [
-                  "db",
-                  "rateLimit"
+                  "acme::quiz::Quiz.db",
+                  "acme::quiz::Quiz.rateLimit"
                 ],
                 "@settings": [
                   "Limits",
