@@ -1639,6 +1639,26 @@ metadata.root:
                       A partner's endpoint typed into one platform's dashboard under a name no other platform's deployment knows.
 
                 - requirement.functional:
+                    name: rdbProvisioning
+                    title: Database roles and grants written from the model
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every relational database the estate deploys gets a PostgreSQL script, under the names contract's names, that creates its roles, memberships, database and schemas and grants each role what its grant.rdb says, on existing tables and on tables its owner creates later; running it a second time changes nothing; a database or schema with two owners (ERR_PROVISION_OWNER_AMBIGUOUS) or a name PostgreSQL would cut short (ERR_PROVISION_NAME_TOO_LONG) is refused.
+                    counterexample: >-
+                      A reporting role that can read today's tables and is refused on the table the next migration adds, because its grant was typed by hand once.
+
+                - requirement.functional:
+                    name: maintainNeedsPostgres17
+                    title: Refresh rights never become ownership
+                    level: 3
+                    status: live
+                    statement: >-
+                      A grant.rdb with maintain becomes PostgreSQL's MAINTAIN privilege; on a version older than 17, which has none, a script that holds a maintain grant refuses the server itself (ERR_PRODUCT_CANNOT), before it changes anything.
+                    counterexample: >-
+                      An export job made owner of the reporting schema on an old server so that it can refresh a view, and so able to drop it.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3

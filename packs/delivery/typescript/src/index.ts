@@ -7,7 +7,8 @@
 // cannot say: country codes, and a platform deployment's @app and uniqueness. The
 // placement rules (placement.ts), the residency rules (residency.ts) and the settings rules
 // (settings-rules.ts) over the whole estate are model rules `meta verify` runs; names.ts
-// writes the names contract (names.json) and the address list (addresses.md) from the model.
+// writes the names contract (names.json) and the address list (addresses.md) from the model;
+// provisioning.ts writes each relational database's roles and grants as PostgreSQL.
 //
 // A platform pack may still register a `deployment.<platform>` subtype (`extendsBase:
 // true`) that declares its own platform attributes, and passes `validateDeployment` as
@@ -90,6 +91,12 @@ export {
   type NameVariable,
   type NamesContract,
 } from "./names.js";
+export {
+  ProvisioningError,
+  provisioningSql,
+  type ProvisioningProblem,
+  type ProvisioningScript,
+} from "./provisioning.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
 export const DELIVERY_DEFINITION = definition as ProviderDefinition;
