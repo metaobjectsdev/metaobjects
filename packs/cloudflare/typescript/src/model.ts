@@ -12,7 +12,16 @@
  * with no binding in some environment, a required setting with no value) are collected and
  * thrown together, each naming its node.
  */
-import { toSnakeCase, type MetaData, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
+import {
+  APP_ATTR_SCHEDULE,
+  APP_SUBTYPE_JOB,
+  TYPE_APP,
+  TYPE_RESOURCE,
+  toSnakeCase,
+  type MetaData,
+  type MetaObject,
+  type MetaRoot,
+} from "@metaobjectsdev/metadata";
 import {
   ConfigModelError,
   PHASE_BUILD,
@@ -42,16 +51,12 @@ import {
   OUTPUT_PUBLIC_URL,
   readBuild,
   readProcesses,
+  refList,
+  resolveIn,
 } from "@metaobjectsdev/pack-delivery";
 import {
   APP_ATTR_NEEDS,
-  APP_ATTR_SCHEDULE,
   APP_ATTR_SETTINGS,
-  APP_SUBTYPE_JOB,
-  TYPE_APP,
-  TYPE_RESOURCE,
-  refList,
-  resolveSystemRef,
 } from "@metaobjectsdev/pack-systems";
 import {
   DEPLOYMENT_ATTR_BRANCH,
@@ -322,8 +327,8 @@ function deploymentOf(app: MetaData, env: MetaData, all: readonly MetaData[]): M
     return (
       a !== undefined &&
       e !== undefined &&
-      resolveSystemRef(d, a, DEPLOYMENT_ATTR_APP, [TYPE_APP]) === app &&
-      resolveSystemRef(d, e, DEPLOYMENT_ATTR_ENVIRONMENT, [TYPE_ENVIRONMENT]) === env
+      resolveIn(d, DEPLOYMENT_ATTR_APP, a, [TYPE_APP]) === app &&
+      resolveIn(d, DEPLOYMENT_ATTR_ENVIRONMENT, e, [TYPE_ENVIRONMENT]) === env
     );
   });
 }
@@ -336,7 +341,7 @@ function deploymentOf(app: MetaData, env: MetaData, all: readonly MetaData[]): M
 function referenceValue(value: MetaData, env: MetaData, ctx: Context, where: string, problems: string[]): string | undefined {
   const producedBy = text(value.attr(VALUE_ATTR_PRODUCED_BY)) ?? "";
   const output = text(value.attr(VALUE_ATTR_OUTPUT)) ?? "";
-  const target = resolveSystemRef(value, producedBy, VALUE_ATTR_PRODUCED_BY, [TYPE_RESOURCE, TYPE_APP]);
+  const target = resolveIn(value, VALUE_ATTR_PRODUCED_BY, producedBy, [TYPE_RESOURCE, TYPE_APP]);
   if (target === undefined) return undefined; // the delivery pack reports it at load
   if (target.type === TYPE_APP && (output === OUTPUT_HOST || output === OUTPUT_PUBLIC_URL)) {
     const d = deploymentOf(target, env, ctx.all);
@@ -541,7 +546,7 @@ function readWorker(node: MetaData, ctx: Context, problems: string[]): WorkerDep
 
   // Bindings: each cloudflare.* child (resolving, so the base's bindings count), placed on a resource the app needs.
   const needed = refList(app, APP_ATTR_NEEDS)
-    .map((r) => resolveSystemRef(app, r, APP_ATTR_NEEDS, [TYPE_RESOURCE]))
+    .map((r) => resolveIn(app, APP_ATTR_NEEDS, r, [TYPE_RESOURCE]))
     .filter((r): r is MetaData => r !== undefined);
   const bindings: CloudflareBinding[] = [];
   const bound = new Set<string>();
@@ -624,7 +629,7 @@ function readWorker(node: MetaData, ctx: Context, problems: string[]): WorkerDep
   // Crons: each @jobs entry resolves to a scheduled app.job.
   const crons: CloudflareCron[] = [];
   for (const ref of refList(node, WORKER_ATTR_JOBS)) {
-    const job = resolveSystemRef(node, ref, WORKER_ATTR_JOBS, [`${TYPE_APP}.${APP_SUBTYPE_JOB}`]);
+    const job = resolveIn(node, WORKER_ATTR_JOBS, ref, [`${TYPE_APP}.${APP_SUBTYPE_JOB}`]);
     const schedule = job === undefined ? undefined : text(job.attr(APP_ATTR_SCHEDULE));
     if (job === undefined || job.subType !== APP_SUBTYPE_JOB) problems.push(`${where}: @${WORKER_ATTR_JOBS} "${ref}" does not resolve to an app.job (write System.job)`);
     else if (schedule === undefined) problems.push(`${where}: @${WORKER_ATTR_JOBS} "${ref}" has no @${APP_ATTR_SCHEDULE}, so there is no cron to trigger it`);
@@ -741,13 +746,13 @@ function configRead<T>(read: () => T, problems: string[], fallback: T): T {
 /** The app a deployment names, as its node, or undefined. */
 function appOf(d: MetaData): MetaData | undefined {
   const ref = refList(d, DEPLOYMENT_ATTR_APP)[0];
-  return ref === undefined ? undefined : resolveSystemRef(d, ref, DEPLOYMENT_ATTR_APP, [TYPE_APP]);
+  return ref === undefined ? undefined : resolveIn(d, DEPLOYMENT_ATTR_APP, ref, [TYPE_APP]);
 }
 
 /** The environment a deployment names, as its node, or undefined. */
 function environmentOf(d: MetaData): MetaData | undefined {
   const ref = refList(d, DEPLOYMENT_ATTR_ENVIRONMENT)[0];
-  return ref === undefined ? undefined : resolveSystemRef(d, ref, DEPLOYMENT_ATTR_ENVIRONMENT, [TYPE_ENVIRONMENT]);
+  return ref === undefined ? undefined : resolveIn(d, DEPLOYMENT_ATTR_ENVIRONMENT, ref, [TYPE_ENVIRONMENT]);
 }
 
 /**

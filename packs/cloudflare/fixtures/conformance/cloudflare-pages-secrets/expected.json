@@ -3,7 +3,7 @@
     "package": "acme::help",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Help",
           "@description": "A help center on Cloudflare Pages: a static site whose Pages Functions read a secret, with one value per Pages environment.",
           "children": [

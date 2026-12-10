@@ -62,7 +62,7 @@ import {
   type Settings,
   type SettingsPurpose,
 } from "@metaobjectsdev/sdk";
-import { refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
+import { refList, resolveIn } from "./refs.js";
 import {
   CONSISTENCY_STRONG,
   ENVIRONMENT_ATTR_PURPOSE,
@@ -544,7 +544,7 @@ function demandOf(p: Provision): ProductCapability | undefined {
 function pinnedProtocols(resource: MetaData): string[] {
   const out: string[] = [];
   for (const raw of refList(resource, RESOURCE_ATTR_CARRIES)) {
-    const api = resolveSystemRef(resource, raw, RESOURCE_ATTR_CARRIES, [TYPE_API]);
+    const api = resolveIn(resource, RESOURCE_ATTR_CARRIES, raw, [TYPE_API]);
     if (api?.type !== TYPE_API) continue;
     // ADR-0039: resolving, the operations and bindings the API effectively holds.
     for (const op of api.children().filter((c) => c.type === TYPE_OPERATION)) {

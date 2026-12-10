@@ -6,8 +6,8 @@
  *   export default defineConfig({ providers: [..., railwayProvider], generators: [...railwayFiles()] });
  */
 import { applyProviderDefinition, type MetaDataTypeProvider, type ProviderDefinition } from "@metaobjectsdev/metadata";
-import { DELIVERY_PROVIDER_ID, TYPE_DEPLOYMENT, validateDeployment } from "@metaobjectsdev/pack-delivery";
-import { packTypeMaps } from "@metaobjectsdev/pack-systems";
+import { DELIVERY_PROVIDER_ID, TYPE_DEPLOYMENT, packTypeMaps, validateDeployment } from "@metaobjectsdev/pack-delivery";
+import { SYSTEMS_PROVIDER_ID } from "@metaobjectsdev/pack-systems";
 import definition from "../../metamodel/railway.json" with { type: "json" };
 import { RAILWAY_PROVIDER_ID } from "./constants.js";
 
@@ -42,7 +42,7 @@ export const RAILWAY_DEFINITION = definition as ProviderDefinition;
 
 export const provider: MetaDataTypeProvider = {
   id: RAILWAY_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types", DELIVERY_PROVIDER_ID],
+  dependencies: ["metaobjects-core-types", DELIVERY_PROVIDER_ID, SYSTEMS_PROVIDER_ID],
   description: "Railway: deployment.railway.",
   registerTypes(registry) {
     const { factories, validators } = packTypeMaps(RAILWAY_DEFINITION, { [TYPE_DEPLOYMENT]: validateDeployment });

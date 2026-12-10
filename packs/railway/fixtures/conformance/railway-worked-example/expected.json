@@ -2,7 +2,7 @@
   "metadata.root": {
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Game",
           "package": "acme::game",
           "@description": "A multiplayer game: one Spring service, its database, cache and image bucket.",
@@ -10,14 +10,10 @@
             {
               "app.service": {
                 "name": "server",
-                "@calls": [
-                  "Chat",
-                  "Payments"
-                ],
                 "@needs": [
-                  "db",
-                  "cache",
-                  "images"
+                  "acme::game::Game.db",
+                  "acme::game::Game.cache",
+                  "acme::game::Game.images"
                 ],
                 "@settings": [
                   "Database",
@@ -71,16 +67,6 @@
                 "name": "images",
                 "@engine": "r2",
                 "@managedBy": "external"
-              }
-            },
-            {
-              "system.external": {
-                "name": "Chat"
-              }
-            },
-            {
-              "system.external": {
-                "name": "Payments"
               }
             }
           ]

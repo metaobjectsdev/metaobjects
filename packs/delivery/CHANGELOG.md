@@ -17,6 +17,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   and `setups/{a,b,c}/addresses.md`; setups B and C leave seven addresses unset, as the design
   counts.
 
+- **No longer requires the systems pack.** Systems, apps and resources are core vocabulary
+  (ADR-0070), and the references the pack resolves in its own code (a platform deployment's
+  `@app`, a value's `@producedBy`, and what the placement, residency and settings rules follow) go through
+  the loader's own lookup, core's `lookupReference`, instead of the systems pack's hand-written
+  resolver. The pack now exports the helpers the platform packs share (`refList`, `resolveIn`,
+  `checkRefs`, `packTypeMaps`); `checkRefs` reports a name that two nodes of the wanted kinds
+  share as ambiguous. Fixtures use `system.software` and core's `resource.rdb`.
+
 - **Residency rules and the address list (ADR-0070, rules P7, P8 and P10), run by `meta
   verify`.** A second model rule, `residency`, runs after `placement`: confined data's copies,
   witness included, stay in one jurisdiction (`ERR_RESIDENCY_SPLIT`); a deployment bound to a
