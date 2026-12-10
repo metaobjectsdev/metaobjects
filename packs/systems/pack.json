@@ -2,7 +2,7 @@
   "id": "metaobjects-systems",
   "version": "0.1.0",
   "stability": "preview",
-  "description": "What exists and what talks to what: systems, apps (service, client, job) and the resources they use.",
+  "description": "The retiring remnant of the systems vocabulary (product resource kinds, @engine/@version/@managedBy, app @needs/@settings), kept for the Railway and Cloudflare emitters until plan rows W1 and CF remove it.",
   "requires": { "metamodel": ">=1.4 <2", "packs": {} },
   "ports": {
     "typescript": { "package": "@metaobjectsdev/pack-systems", "core": ">=1.3.0 <2.0.0", "publish": false }

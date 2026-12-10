@@ -6,7 +6,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 - **No longer requires the systems pack.** Systems, apps and resources are core vocabulary
   (ADR-0070), and the references the pack resolves in its own code (a platform deployment's
-  `@app`, a value's `@producedBy`, and what the placement and residency rules follow) go through
+  `@app`, a value's `@producedBy`, and what the placement, residency and settings rules follow) go through
   the loader's own lookup, core's `lookupReference`, instead of the systems pack's hand-written
   resolver. The pack now exports the helpers the platform packs share (`refList`, `resolveIn`,
   `checkRefs`, `packTypeMaps`); `checkRefs` reports a name that two nodes of the wanted kinds
