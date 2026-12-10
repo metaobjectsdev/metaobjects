@@ -61,8 +61,9 @@ _npm `1.3.1` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates
   merged key by key with the nearer file winning. `@metaobjectsdev/sdk` adds `loadSettings` and
   a resolver (`resolveTarget`, `resolveResource`, `resolveApp`, `resolveGeneratedStore`,
   `resolveAdoptedStore`) that answers which target, product, size and store a node gets and
-  which layer and file each value came from. Experimental; no generator reads it yet, and a
-  project with no settings file sees no change. `metamodelVersion` does not move.
+  which layer and file each value came from. Experimental; the config pack's key-manifest and
+  `.keys-axi.toml` generators read `secrets.stores`, and a project with no settings file sees no
+  change. `metamodelVersion` does not move.
   See `docs/features/settings.md`.
 
 - **`meta verify --uuid-values` lists the stored uuids that 1.3.0's write check refuses.** It is
