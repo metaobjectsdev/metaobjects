@@ -68,11 +68,11 @@ export { readBuild, readProcesses, type Build, type Process } from "./readers.js
 export { derivedProvisions, nodeAddress, placementFindings, placementRule, type DerivedProvision } from "./placement.js";
 export {
   addressList,
-  providerCopies,
   residencyFindings,
   residencyRule,
   type AddressEntry,
-  type ProviderCopies,
+  type HandedAddressEntry,
+  type ResolvedAddressEntry,
 } from "./residency.js";
 export { settingsFindings, settingsRule } from "./settings-rules.js";
 export {

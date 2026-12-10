@@ -282,6 +282,17 @@
     {
       "environment": "quillhaven::estate::Development",
       "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "rates-development@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "app": "quillhaven::parcels::Parcels.api",
       "api": "quillhaven::ledger::api::LedgerApi",
       "kind": "borrowed"
     },
@@ -332,6 +343,105 @@
     },
     {
       "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "ledger-production@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "rates-production@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsEast",
+      "rule": "only",
+      "reaches": [
+        "ledger-production@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsEast",
+      "rule": "sameRegion",
+      "reaches": [
+        "rates-production@quillhaven::estate::US.UsEast"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsWest",
+      "rule": "only",
+      "reaches": [
+        "ledger-production@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsWest",
+      "rule": "sameJurisdiction",
+      "reaches": [
+        "rates-production@quillhaven::estate::US.UsEast"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "wayfinder-production-eu@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsEast",
+      "rule": "sameRegion",
+      "reaches": [
+        "wayfinder-production-us@quillhaven::estate::US.UsEast"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsWest",
+      "rule": "sameJurisdiction",
+      "reaches": [
+        "wayfinder-production-us@quillhaven::estate::US.UsEast"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Production",
       "app": "quillhaven::parcels::Parcels.manifestExport",
       "api": "tidewell::CustomsFilingIntake",
       "kind": "adopted",
@@ -343,6 +453,72 @@
       "api": "larkspur::pay::PaymentsApi",
       "kind": "adopted",
       "credential": "keys/LARKSPUR_API_KEY"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "ledger-staging@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "rates-staging@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsEast",
+      "rule": "only",
+      "reaches": [
+        "ledger-staging@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsEast",
+      "rule": "only",
+      "reaches": [
+        "rates-staging@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::EU.EuWest",
+      "rule": "sameRegion",
+      "reaches": [
+        "wayfinder-staging@quillhaven::estate::EU.EuWest"
+      ]
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "resolved",
+      "from": "quillhaven::estate::US.UsEast",
+      "rule": "only",
+      "reaches": [
+        "wayfinder-staging@quillhaven::estate::EU.EuWest"
+      ]
     },
     {
       "environment": "quillhaven::estate::Staging",
