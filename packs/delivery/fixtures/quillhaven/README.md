@@ -152,7 +152,7 @@ One change to the estate's files per case, applied in memory, and every finding 
   "stage": "verify",              // every case here is a meta verify case
   "rules": ["placement", "residency"],  // OPTIONAL: the model rules whose findings it pins; placement when absent
   "changes": [ … ],               // applied in order
-  "expectError": "ERR_*",         // OPTIONAL: the code the case is about; absent on a case that must pass
+  "expectError": "ERR_*",         // OPTIONAL: the code the case is about (a WARN_* on an advisory case); absent on a case that must pass
   "expectFindings": [ { "severity": "error", "code": "ERR_*", "path": "quillhaven::estate::…" } ]   // every finding of its rules, in order
 } ] }
 ```
