@@ -783,6 +783,17 @@ rows:
       The delivery pack writes the scripts in TypeScript (ADR-0069); the provisioning step runs them
       with psql, for an estate whatever language its apps are written in.
 
+  - id: deploy-compose
+    capability: A Docker Compose project per site, with provisioning from the grants (compose pack)
+    requirements: [composeOneSite, composeServiceClash]
+    ports: [typescript]
+    evidence: [packs/compose/typescript/test/golden/harbour/deploy/docker/production/tides/harbour-01/compose.yaml]
+    aliases: [docker compose, compose.yaml]
+    whenMissing: >-
+      The compose pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which
+      only the Node `meta` reads (ADR-0070): it writes the Compose files for a project in any
+      language.
+
   - id: secret-store-files
     capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
     requirements: [secretStoreFiles, secretsDefaultUnknownStore]

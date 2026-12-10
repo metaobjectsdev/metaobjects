@@ -61,7 +61,7 @@ import {
   RDB_ACCESS_READ,
   RDB_ACCESS_READ_WRITE,
 } from "./constants.js";
-import { namesContract, type NameResource } from "./names.js";
+import { PASSWORD_OUTPUT, namesContract, roleSecretKey, type KeySource, type NameResource, type NamesContract } from "./names.js";
 import { grantResource, nodeAddress, stringAttr } from "./placement.js";
 import { refList, resolveIn } from "./refs.js";
 
@@ -75,6 +75,19 @@ export interface ProvisioningScript {
   readonly database: string;
   /** The script, ending in a newline. */
   readonly sql: string;
+  /** Each role the script lets log in, in script order, and the key its password is kept under. */
+  readonly logins: readonly ProvisioningLogin[];
+}
+
+/** A role a provisioning script creates with LOGIN: the step that runs the script sets its password. */
+export interface ProvisioningLogin {
+  /** The role, by its address. */
+  readonly role: string;
+  /** Its name in the database. */
+  readonly name: string;
+  /** The key-store key its password is kept under, as names.json names it for an app running as the role. */
+  readonly key: string;
+  readonly keySource: KeySource;
 }
 
 /** One reason a script cannot be written. */
@@ -364,8 +377,7 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
  * (ERR_PROVISION_NAME_TOO_LONG); each lists every case. A script with a `maintain: true` grant
  * refuses a server older than 17 itself (ERR_PRODUCT_CANNOT), before it changes anything.
  */
-export function provisioningSql(root: MetaRoot): ProvisioningScript[] {
-  const contract = namesContract(root);
+export function provisioningSql(root: MetaRoot, contract: NamesContract = namesContract(root)): ProvisioningScript[] {
   const problems: ProvisioningProblem[] = [];
   const report = (code: string, message: string): void => {
     problems.push({ code, message });
@@ -402,6 +414,14 @@ export function provisioningSql(root: MetaRoot): ProvisioningScript[] {
   }
   if (problems.length > 0) throw new ProvisioningError(problems);
   return plans
-    .map((p) => ({ system: p.system.resolutionKey(), resource: nodeAddress(p.resource), database: p.names.database!, sql: write(p, roleNames) }))
+    .map((p) => ({
+      system: p.system.resolutionKey(),
+      resource: nodeAddress(p.resource),
+      database: p.names.database!,
+      sql: write(p, roleNames),
+      logins: p.roles
+        .filter((r) => r.subType !== ROLE_SUBTYPE_GROUP)
+        .map((r) => ({ role: nodeAddress(r), name: roleNames.get(r)!, ...roleSecretKey(r, p.resource, PASSWORD_OUTPUT) })),
+    }))
     .sort((a, b) => cmp(a.resource, b.resource));
 }

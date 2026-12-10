@@ -1,0 +1,129 @@
+# The compose pack's own small estate: what Quillhaven does not have. A durable key-value store
+# whose grants name key prefixes, one of them held by a group; a volume; images with a repository;
+# a job with a schedule; and a database on PostgreSQL 16, whose image keeps its data elsewhere.
+metadata:
+  package: harbour
+  children:
+
+    - organization.company:
+        name: Harbour
+        children:
+          - organization.unit:
+              name: Ops
+
+    - location.jurisdiction:
+        name: Coast
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: North
+
+    - environment.stage:
+        name: Production
+        owner: Harbour
+        purpose: production
+
+    - system.software:
+        name: Tides
+        owner: Harbour.Ops
+        children:
+
+          - resource.rdb:
+              name: db
+              schemas:
+                - app
+
+          - resource.keyValue:
+              name: sessions
+
+          - resource.volume:
+              name: uploads
+
+          - role.service:
+              name: migrator
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: owner
+
+          - role.service:
+              name: web
+              children:
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: readWrite
+                - grant.keyValue:
+                    resource: sessions
+                    keyPrefix: "session:"
+                    access: readWrite
+                - grant.keyValue:
+                    resource: sessions
+                    keyPrefix: "rate:"
+                    access: readWrite
+
+          - role.group:
+              name: readers
+              children:
+                - grant.keyValue:
+                    resource: sessions
+                    keyPrefix: "session:"
+                    access: read
+
+          - role.service:
+              name: sweeper
+              memberOf:
+                - readers
+              children:
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: read
+
+          - app.service:
+              name: web
+              runsAs: web
+              children:
+                - build.image:
+                    repository: registry.harbour.example/tides/web
+
+          - app.job:
+              name: sweep
+              runsAs: sweeper
+              schedule: "*/10 * * * *"
+              children:
+                - build.image:
+                    repository: registry.harbour.example/tides/sweep
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Tide
+        children:
+          - source.rdb:
+              resource: Tides.db
+              table: tides
+          - field.uuid:
+              name: id
+          - field.timestamp:
+              name: highWaterAt
+              required: true
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: tides-production
+        system: Tides
+        environment: Production
+        locations:
+          - Coast.North
+
+    - provision.resource:
+        name: tides-uploads
+        resource: Tides.uploads
+        environment: Production
+        replication: none
+        locations:
+          - Coast.North

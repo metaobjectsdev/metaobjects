@@ -66,7 +66,19 @@ import {
 export * from "./constants.js";
 export { MetaPackNode, checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
-export { derivedProvisions, nodeAddress, placementFindings, placementRule, type DerivedProvision } from "./placement.js";
+export {
+  derivedProvisions,
+  grantResource,
+  nodeAddress,
+  placementFindings,
+  placementRule,
+  regionOf,
+  roleOf,
+  stringAttr,
+  usesOf,
+  type DerivedProvision,
+  type Provision,
+} from "./placement.js";
 export {
   addressList,
   residencyFindings,
@@ -75,13 +87,25 @@ export {
   type HandedAddressEntry,
   type ResolvedAddressEntry,
 } from "./residency.js";
-export { settingsFindings, settingsRule } from "./settings-rules.js";
+export {
+  envRef,
+  estateTargets,
+  settingsFindings,
+  settingsRule,
+  type AppOnTarget,
+  type EstateTargets,
+  type ResourceOnTarget,
+} from "./settings-rules.js";
 export {
   NamesError,
   addressesMarkdown,
+  adminKey,
+  keyVariable,
+  PASSWORD_OUTPUT,
   deliveryNames,
   namesContract,
   roleName,
+  roleSecretKey,
   type DeliveryNames,
   type KeySource,
   type NameApp,
@@ -94,6 +118,7 @@ export {
 export {
   ProvisioningError,
   provisioningSql,
+  type ProvisioningLogin,
   type ProvisioningProblem,
   type ProvisioningScript,
 } from "./provisioning.js";

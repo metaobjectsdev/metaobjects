@@ -1,0 +1,116 @@
+# compose pack
+
+Docker Compose, one site (round 2 design slice 8, part 1; plan row C1). For every target whose
+platform's `emitter` setting is `compose`, the pack writes a Compose project per environment and
+system that starts the system's relational databases (PostgreSQL) and key-value stores (Valkey),
+declares its volumes, runs its apps, and sets up each role, user and password from the grants.
+Preview, TypeScript only (ADR-0069). It registers no vocabulary of its own.
+
+```ts
+import { provider as deliveryProvider } from "@metaobjectsdev/pack-delivery";
+import { provider as composeProvider, composeFiles } from "@metaobjectsdev/pack-compose";
+
+export default defineConfig({ providers: [deliveryProvider, composeProvider], generators: [composeFiles()] });
+```
+
+```jsonc
+// .metaobjects/settings.json
+{
+  "targets": { "dc-rotterdam": { "platform": "docker", "country": "NL" } },
+  "platforms": { "docker": { "emitter": "compose" } },
+  "resourceDefaults": { "docker": { "rdb": { "product": "postgres", "version": "18" },
+                                     "keyValue": { "product": "valkey", "version": "9" } } }
+}
+```
+
+## One source for each fact
+
+The pack lays out what the rest of the model already decided. It names, places and grants nothing
+itself:
+
+| Fact | From |
+|---|---|
+| What runs on each target | the delivery pack's placement (`estateTargets`), the one the settings rules check |
+| Every variable, role, database and key-store key name | the names contract (`namesContract`, `adminKey`, `roleSecretKey`) |
+| Each database's roles, schemas and grants | the delivery pack's provisioning script, copied byte for byte (`provisioningSql`) |
+| Product, version, tag and replicas | the settings (`resolveResource`, `resolveApp`) |
+| The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`) |
+| An API's address in an environment | `environments.<name>.addresses` in the settings |
+
+## What is written
+
+```
+deploy/<platform>/
+├── unexpressed.md                               what the files do not carry, per project
+└── <environment>/<system>/<target>/
+    ├── compose.yaml                             project <system>-<environment>-<target>
+    ├── provision.sh                             when the project starts a database or cache
+    ├── provision/<database>.sql                 the delivery pack's script for each database
+    └── README.md                                how to run it, and every variable with its store
+```
+
+- **`resource.rdb` on `postgres` 15 or later**: a `postgres:<version>` service with a named data
+  volume, a `pg_isready` health check over TCP (which the image's first-start setup server does not
+  answer), and its administrator password read from a Compose secret
+  (`<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`) through `POSTGRES_PASSWORD_FILE`. An older version is not
+  started and is listed as unexpressed: `provision.sh` sets passwords with psql's `\getenv`.
+- **`resource.keyValue` on `valkey`**: a `valkey/valkey:<version>` service whose users live in an
+  ACL file under `/data`, so a restart keeps them. The administrator is the default user: its
+  password's SHA-256 is written into the file at each start, from the secret, so the plain password
+  is on no disk and no command line. `@volatile` saves nothing; otherwise the data and the ACL
+  file are on a named volume with append-only persistence.
+- **`resource.volume`**: a named volume. No service mounts it: the model does not say which app
+  uses a volume.
+- **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
+  `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
+  variables, with each host and port pointing at the project's own service, each fixed value
+  written, each secret a required variable named after its key, and every other value (an output
+  of a resource this pack does not start, an API address the settings do not give) a required
+  variable. A job is in the `jobs` profile: `docker compose run --rm <job>` starts it. Each app
+  waits for the database and cache it uses to be healthy. `replicas` from the settings becomes
+  `deploy.replicas`. `app.client` is not run.
+
+Every required value is written `${NAME:?}`, so any `docker compose` command stops and names the
+first one missing; nothing secret is written into a file.
+
+`provision.sh` starts the project's databases and caches (`docker compose up -d --wait`), runs
+each database's script through `psql` over the container's local socket, sets each login's
+password, and creates a Valkey user per role holding a `grant.keyValue` on a cache, restricted to
+its key prefixes, with `+@read` (and `+@write` for `readWrite`), then `ACL SAVE`. Every password
+is read from the environment and passed into the container by name, or on valkey-cli's input,
+never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
+again after any command that recreates a database or cache.
+
+## Not expressed
+
+`unexpressed.md` lists, per project, what a single site cannot hold, so nobody reads its absence
+as a decision: copies of a resource on other targets (nothing copies data between them; Compose
+across sites is later work), a target's zones, an ephemeral environment's per-branch project, the
+resources this pack does not start yet (object stores, documents, search, queues and streams, and
+a database or cache on another product, or PostgreSQL older than 15), a group's key-value grant
+(Valkey has no groups, and the names contract gives its members no variables for it), a
+volume no service mounts, and each job's schedule (a host timer that runs it is not written).
+
+## Refusals
+
+| Code | When |
+|---|---|
+| `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Every case is listed |
+
+The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
+unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).
+
+## Tests
+
+`typescript/test/`: the golden trees for Quillhaven setups B and C (the delivery pack's corpus) and
+this pack's own small estate (`fixtures/harbour/`: a durable cache with key prefixes and a group,
+a volume, images with a repository, a job, PostgreSQL 16); each provisioning script equal to the
+delivery pack's; `docker compose config` on every `compose.yaml`, with its variables set and with
+one missing; ShellCheck on every `provision.sh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
+on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
+cache user with its password, and a cache restart.
+
+## Ports
+
+TypeScript only: the settings are read by the Node `meta` (ADR-0070), and the files are for a
+project whatever language its apps are written in.

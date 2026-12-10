@@ -4,6 +4,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **For platform emitters (the compose pack, plan row C1).** `estateTargets(root, settings)`
+  returns what runs on each target under the settings' placement (apps and kept resources), read
+  from the placement the settings rules already check, so an emitter places nothing itself.
+  `envRef`, `adminKey(resource)`, `roleSecretKey(role, resource, output)`, `PASSWORD_OUTPUT` and
+  `keyVariable(key)` (the environment variable a key is read from) are exported, and each
+  provisioning script now lists its `logins` with the key each password is kept under. No
+  generated file changes.
+
 - **The nearest-copy rule (round 2 call 6) is adopted into the address list.** `addressList`
   now lists every API call an app makes in an environment, not only the ones that leave what the
   model deploys there: a call to an API the model deploys in the environment resolves, by the

@@ -10,6 +10,7 @@ that is not part of core, built and versioned as if it were its own repository
 | [`systems`](systems/README.md) | retiring: the product resource kinds (`database`, `cache`, `bucket`, `keyvalue`), `@engine` / `@version` / `@managedBy`, and `@needs` / `@settings` on apps, kept only for the Railway and Cloudflare emitters until plan rows W1 and CF remove them | core | TypeScript |
 | [`delivery`](delivery/README.md) | locations (jurisdiction, region, zone), `environment.stage`, `deployment.system` and `.app`, `provision.resource`, builds, runtime processes, value bindings for platform deployments | core | TypeScript |
 | [`railway`](railway/README.md) | `deployment.railway`; `.railway/railway.ts` (Railway Infrastructure as Code), unexpressed-facts list, secret sync, deploy and doctor scripts and a deploy skill | `delivery`, `config`, `systems` | TypeScript |
+| [`compose`](compose/README.md) | no vocabulary; a Docker Compose project per environment, system and target whose platform's emitter is `compose`: PostgreSQL, Valkey and volumes, the apps with the names contract's variables, and a provisioning script setting up roles, users and passwords from the grants | `delivery` | TypeScript |
 | [`cloudflare`](cloudflare/README.md) | `deployment.worker`, `deployment.pages` and a Worker's D1, KV, R2, queue and rate limiting bindings; `wrangler.jsonc`, token-scoped deploy, secret sync and doctor script generators | `delivery`, `config`, `systems` | TypeScript |
 
 An independent pack is not in the default bundle. A project opts in by naming its provider. It is

@@ -1669,6 +1669,26 @@ metadata.root:
                       An export job made owner of the reporting schema on an old server so that it can refresh a view, and so able to drop it.
 
                 - requirement.functional:
+                    name: composeOneSite
+                    title: A Compose project per site, written from the model
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every target whose platform's emitter is compose gets a Docker Compose project per environment and system that starts its relational databases and key-value stores, declares its volumes and runs its apps, with every name, variable and key from the names contract, each database's roles and grants from its provisioning script byte for byte, each cache user from its grants, and every password read from the environment the settings' secret store fills, never written to a file or a command line; running the provisioning step again changes nothing, and what one site cannot carry is listed as unexpressed.
+                    counterexample: >-
+                      A hand-kept compose file whose database user, password variable and cache ACL each drift from the model, found when the app fails to log in after a role is renamed.
+
+                - requirement.functional:
+                    name: composeServiceClash
+                    title: Two services never share a name
+                    level: 3
+                    status: live
+                    statement: >-
+                      Two services of one Compose project that would share a name, a resource and an app of one system spelled alike, two projects that would share one directory, or one variable that would hold two different values, are refused, every case named (ERR_COMPOSE_SERVICE_CLASH).
+                    counterexample: >-
+                      An app's service silently replacing the database service it was meant to connect to, because both were called db.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3

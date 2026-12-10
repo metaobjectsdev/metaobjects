@@ -104,6 +104,27 @@ describe("provisioning SQL: the Quillhaven estate", () => {
     expect([...ledger.matchAll(/GRANT (\S+) TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;/g)].map((m) => m[1])).toEqual(["ledger_migrator"]);
   });
 
+  test("each login is listed with the key its password is kept under, as names.json names it; a group is not", () => {
+    const rates = provisioningSql(root!).find((s) => s.resource === "quillhaven::rates::Rates.db")!;
+    expect(rates.logins).toEqual([
+      { role: "quillhaven::rates::Rates.api", name: "rates_api", key: "RATES_API_DB_PASSWORD", keySource: "generated" },
+      { role: "quillhaven::rates::Rates.ci", name: "rates_ci", key: "RATES_CI_DB_PASSWORD", keySource: "generated" },
+      { role: "quillhaven::rates::Rates.migrator", name: "rates_migrator", key: "RATES_MIGRATOR_DB_PASSWORD", keySource: "generated" },
+    ]);
+    const contract = namesContract(root!);
+    for (const s of provisioningSql(root!)) {
+      for (const l of s.logins) expect(s.sql).toContain(`CREATE ROLE ${l.name} LOGIN;`);
+      // A login an app runs as reads the same key from names.json.
+      const vars = contract.systems.flatMap((cs) => cs.apps).filter((a) => a.runsAs !== undefined);
+      for (const l of s.logins) {
+        for (const a of vars.filter((x) => x.runsAs === l.role)) {
+          const pw = a.variables.find((v) => v.of === s.resource && v.output === "password");
+          if (pw !== undefined) expect(pw.key).toBe(l.key);
+        }
+      }
+    }
+  });
+
   test("a database no grant.rdb names grants CONNECT to nobody", async () => {
     const { root: r, errors } = await loadEstate(
       parcels((y) => y.replace("          - resource.keyValue:\n", "          - resource.rdb:\n              name: archive\n\n          - resource.keyValue:\n")),
