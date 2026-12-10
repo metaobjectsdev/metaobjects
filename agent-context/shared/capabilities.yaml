@@ -917,7 +917,7 @@ rows:
 
   - id: estate-residency
     capability: Data residency rules and the address list
-    requirements: [residencySplit, residencyReachedFromOutside, jurisdictionsShareNoCountry, activeActiveSingleWriterAdvice, unusedProvisionAdvice, singleRegionModeAdvice, addressList]
+    requirements: [residencySplit, residencyReachedFromOutside, jurisdictionsShareNoCountry, activeActiveSingleWriterAdvice, unusedProvisionAdvice, singleRegionModeAdvice, addressList, nearestCopy]
     section: systems
     ports: [typescript]
     evidence: [packs/delivery/fixtures/quillhaven]
@@ -925,7 +925,8 @@ rows:
       **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
       `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
       data-residency matrix or compliance sheet that says which country each copy of personal data
-      may sit in, and a per-environment list of the external API addresses a deployment needs, kept
+      may sit in, a per-environment list of the external API addresses a deployment needs, and
+      which copy of a provider the estate deploys itself each of its own calls reaches, kept
       beside the infrastructure code. Score the second copy of the rule; the infrastructure stays
       the project's.
     whenMissing: >-

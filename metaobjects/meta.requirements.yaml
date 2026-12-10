@@ -1619,6 +1619,16 @@ metadata.root:
                       A preview environment that starts and then fails on its first call to a system it does not run.
 
                 - requirement.functional:
+                    name: nearestCopy
+                    title: The copy a call reaches
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every API an app calls in an environment where the model deploys the provider is listed with the copy it reaches: the copy in the same region, else the one in the same jurisdiction, else the only one. An active-passive provider contributes one copy, its first location, because its address follows the failover, and only operational APIs are resolved, because an event is consumed from the stream that carries it, not called at an address.
+                    counterexample: >-
+                      A caller in another jurisdiction handed both addresses of a failover pair, though only one site serves, or a stream consumer given an address to call.
+
+                - requirement.functional:
                     name: namesContract
                     title: One set of names per app, whatever deploys it
                     level: 3

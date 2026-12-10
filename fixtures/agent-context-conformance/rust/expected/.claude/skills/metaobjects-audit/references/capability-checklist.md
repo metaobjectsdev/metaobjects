@@ -356,7 +356,8 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
 - **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
   `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
   data-residency matrix or compliance sheet that says which country each copy of personal data
-  may sit in, and a per-environment list of the external API addresses a deployment needs, kept
+  may sit in, a per-environment list of the external API addresses a deployment needs, and
+  which copy of a provider the estate deploys itself each of its own calls reaches, kept
   beside the infrastructure code. Score the second copy of the rule; the infrastructure stays
   the project's.
   - **CALIBRATION — available in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.

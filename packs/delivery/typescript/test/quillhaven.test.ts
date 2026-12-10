@@ -95,7 +95,7 @@ describe("Quillhaven estate: placement and residency", () => {
     expect(rules).toEqual([...Object.keys(RULES), "settings"]);
   });
 
-  test("the base loads with no error, three advisories, 52 derived provisions and 11 addresses", async () => {
+  test("the base loads with no error, three advisories, 52 derived provisions and 27 addresses", async () => {
     const got = await verify(estateFiles());
     const text = JSON.stringify(got, null, 2) + "\n";
     if (UPDATE) {

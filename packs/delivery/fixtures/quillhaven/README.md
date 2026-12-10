@@ -24,7 +24,7 @@ providers, `metaobjects-systems` and `metaobjects-delivery`. Each package is loa
 repository that owns it. The load has no error.
 
 The TypeScript runner is `packs/delivery/typescript/test/quillhaven.test.ts`.
-`UPDATE_ESTATE_CONFORMANCE=1` rewrites `expected/verify.json` and `expected/nearest-copy.json` from the rules instead of comparing
+`UPDATE_ESTATE_CONFORMANCE=1` rewrites `expected/verify.json` from the rules instead of comparing
 (`packs/delivery/typescript/test/names.test.ts` does the same for the names files below);
 review that diff, because it is the contract.
 
@@ -41,13 +41,17 @@ What the delivery pack's two model rules say about the unchanged estate:
 - `derivedProvisions`: the provisions nobody wrote (rule P3), each `(environment, resource,
   location)` as resolution keys, sorted. A resource an app uses from a single region where no
   `provision.resource` of it is kept is provisioned there. There are **52**.
-- `addresses`: the address list, **11** entries: every API an app calls in an environment where
-  the model does not deploy the API's provider, each `(environment, app, api, kind, credential)`,
-  sorted. Six are `adopted`, providers the model deploys nowhere (Larkspur's payments API, and
-  Tidewell's customs intake, from Staging and Production; the intake from Preview and
-  Development too), with the key the grant names; five are `borrowed`, a system Preview or
-  Development does not run (Ledger, Rates, Wayfinder), which a setting points at a neighbour.
-  Four are in Production and Staging, seven in Preview and Development, as the design counts.
+- `addresses`: the address list, **27** entries, sorted: every API an app calls in an
+  environment, and where its address comes from. Eleven leave what the model deploys there, each
+  `(environment, app, api, kind, credential)`: six are `adopted`, providers the model deploys
+  nowhere (Larkspur's payments API, and Tidewell's customs intake, from Staging and Production;
+  the intake from Preview and Development too), with the key the grant names; five are
+  `borrowed`, a system Preview or Development does not run (Ledger, Rates, Wayfinder), which a
+  setting points at a neighbour. Four are in Production and Staging, seven in Preview and
+  Development, as the design counts. Sixteen are `resolved` — operational calls to a provider the
+  model deploys in the environment, each `(environment, app, api, kind, from, rule, reaches)` —
+  the nearest-copy rule of the section below: nine `sameRegion`, two `sameJurisdiction`, five
+  `only`, none `several`.
 
 The round-2 design's text says 46 derived provisions. Its own prototype checker (its appendix), run on its own
 Part 2 files, derives 52, the same list as here, entry for entry: the 46 is a stale count. Each
@@ -56,36 +60,29 @@ deployment in one region derives one entry per resource its apps use: 10 in Deve
 Wayfinder) and 11 in Production (Wayfinder in two regions, and the seven Parcels resources of
 the EU copy that have no provision node).
 
-## `expected/nearest-copy.json`: the nearest-copy trial (call 6)
+## The nearest-copy rule (call 6), adopted into the address list
 
 The design's call 6 proposes which copy of a provider a consumer reaches: the provider's
 deployment in the same region, else the one in the same jurisdiction, else the only one; when
 more than one is left, the consumer is given an address for each. It asked for the rule to be
-tried on this fixture before it is fixed. `providerCopies(root)` applies it to every consumer
-region and every API whose provider runs in the same environment, and is not enforced.
+tried on this fixture before it is fixed: 19 lookups, 17 resolving to one copy, and 2 left with
+several. The rule is now adopted, with the two corrections the trial recommended, and its result
+rides in `expected/verify.json`'s `addresses` as `resolved` entries — 16 of the 27, each saying
+the region the call is made from, how the copy was chosen (`rule`) and the copies reached
+(`reaches`). The trial's file `expected/nearest-copy.json` is gone with the trial.
 
-The result, 19 rows: 11 reach a copy in the same region, 3 one in the same jurisdiction, 3 the
-only copy, elsewhere, and 2 are left with several. What it showed:
-
-- **The rule decides the common case.** Every Staging and Development call, and every
-  Production call inside one jurisdiction, resolves to one copy without an attribute.
-- **"Several" ignores `@mode`.** The two rows left with several are Parcels' API in the US
-  calling Ledger, which runs `activePassive` in two EU regions. Under the rule the consumer is
-  given both addresses, but only the first site serves; the second takes over. For an
-  active-passive provider the consumer wants one address that follows the failover, not two.
-  Before the rule is fixed it should say so: an active-passive provider contributes one copy,
-  its first location.
+- **An active-passive provider contributes one copy, its first location.** The two rows the
+  trial left with several were Parcels' API in the US calling Ledger, which runs `activePassive`
+  in EU.EuWest and EU.EuCentral: the consumer wants one address that follows the failover, not
+  two, and the rule decides — `only`, the copy at EU.EuWest, the site that serves.
+- **Operational APIs only.** An event is consumed from the stream that carries it, not called at
+  an address, so the trial's rows of Ledger reaching Parcels' `ShipmentEvents` do not resolve;
+  `api.eventing` and `api.batch` never do.
 - **Rates crosses a jurisdiction where the rule says it may.** Parcels' US West region reaches
   Rates' US East copy (same jurisdiction), not its EU copy. That is the intended reading; Rates'
   data is free, so nothing about residency is at stake.
-- **Eventing APIs are listed too.** Ledger reaching Parcels' `ShipmentEvents` is a row, though
-  an event is consumed from the stream that carries it, not called at an address. A fixed rule
-  should cover `api.operational` only, or say what an address means for a stream.
-- **Confined data stays home.** In Production, Ledger (EU) reaches only the EU copy of Parcels'
-  events, never the US one: same region where it can be, same jurisdiction otherwise.
-
-Recommendation for the ruling: adopt the rule with the active-passive correction and scoped to
-operational APIs. It is not a captain call on new vocabulary: neither change needs an attribute.
+- **Confined data stays home.** In Production, Ledger (EU) reaches only the EU copies of what it
+  calls, never the US ones: same region where it can be, same jurisdiction otherwise.
 
 ## `expected/names.json` and `addresses.md`: the names contract
 
@@ -93,8 +90,9 @@ What `deliveryNames` writes for the estate (the pack README's "Names and address
 rules). `expected/names.json` holds, for the four systems the estate deploys (Wayfinder, Ledger,
 Parcels, Rates), 21 role names, 15 resources' physical names and 13 apps' variables: every
 variable an app reads, a secret one with the key it is kept under and never a value.
-`expected/addresses.md` is the 11 addresses of `expected/verify.json`, per environment, each
-with the variables it is read under and the settings key that supplies it.
+`expected/addresses.md` is the 11 adopted-or-borrowed addresses of `expected/verify.json` (the
+resolved entries' addresses a platform wires from the provider's own deployment), per
+environment, each with the variables it is read under and the settings key that supplies it.
 
 **Setup invariance.** Under each of `setups/{a,b,c}/settings.json`, `deliveryNames` writes
 `names.json` byte-identical to `expected/names.json`: the names an app reads do not depend on the
