@@ -81,8 +81,9 @@ the region the call is made from, how the copy was chosen (`rule`) and the copie
 - **Rates crosses a jurisdiction where the rule says it may.** Parcels' US West region reaches
   Rates' US East copy (same jurisdiction), not its EU copy. That is the intended reading; Rates'
   data is free, so nothing about residency is at stake.
-- **Confined data stays home.** In Production, Ledger (EU) reaches only the EU copies of what it
-  calls, never the US ones: same region where it can be, same jurisdiction otherwise.
+- **An EU caller stays in the EU.** In Production, Parcels' EU site reaches only the EU copies of
+  Ledger, Rates and Wayfinder, never the US ones: same region where it can be, same jurisdiction
+  otherwise.
 
 ## `expected/names.json` and `addresses.md`: the names contract
 
