@@ -19,16 +19,21 @@
 //        error: a base node may state the mode for children that span
 //        regions.                                                         WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS
 //
-// Two derived lists ride with them, printed and never judged:
+// One derived list rides with them, printed and never judged:
 //
-//   addressList    every API call that leaves what the model deploys in an environment:
-//                  the provider's system is not deployed there. Each entry needs an
-//                  address in that environment's settings.
-//   providerCopies the nearest-copy rule of round 2 call 6, on trial: which deployed copy of
-//                  a provider each consumer reaches (same region, else same jurisdiction,
-//                  else the only one; when several remain, each).
+//   addressList    every API call an app makes in an environment, and where the address it
+//                  calls with comes from. A provider the model does not deploy in that
+//                  environment is adopted or borrowed, and each entry needs an address in
+//                  that environment's settings. A provider it does deploy there is resolved
+//                  by the nearest-copy rule (round 2 call 6, adopted): the copy in the same
+//                  region, else the one in the same jurisdiction, else the only one; when
+//                  several remain, each. An active-passive provider counts as one copy, its
+//                  first location, because its address follows the failover; only
+//                  operational APIs are resolved, because an event is consumed from the
+//                  stream that carries it, not called at an address.
 
 import {
+  API_SUBTYPE_OPERATIONAL,
   APP_ATTR_PROVIDES,
   APP_ATTR_RUNS_AS,
   APP_SUBTYPE_JOB,
@@ -50,6 +55,7 @@ import { refList, resolveIn } from "./refs.js";
 import {
   ADDRESS_ADOPTED,
   ADDRESS_BORROWED,
+  ADDRESS_RESOLVED,
   DEPLOYMENT_ATTR_MODE,
   ERR_JURISDICTIONS_SHARE_COUNTRY,
   ERR_RESIDENCY_REACHED_FROM_OUTSIDE,
@@ -57,6 +63,7 @@ import {
   LOCATION_ATTR_COUNTRIES,
   LOCATION_SUBTYPE_JURISDICTION,
   MODE_ACTIVE_ACTIVE,
+  MODE_ACTIVE_PASSIVE,
   PROVISION_ATTR_REPLICATION,
   PROVISION_ATTR_WITNESS,
   REPLICATION_STANDBY,
@@ -64,7 +71,7 @@ import {
   WARN_ACTIVE_ACTIVE_SINGLE_WRITER,
   WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS,
   WARN_PROVISION_UNUSED,
-  type AddressKind,
+  type NearestCopyRule,
 } from "./constants.js";
 import {
   Estate,
@@ -78,33 +85,36 @@ import {
   type Provision,
 } from "./placement.js";
 
-/** One entry of the address list: an API an app calls in an environment whose provider the model does not deploy there. */
-export interface AddressEntry {
+/** What every address-list entry shares: the environment, the calling app and the API. */
+interface AddressEntryBase {
   /** The environment, by its resolution key. */
   readonly environment: string;
   /** The calling app, as `pkg::System.app`. */
   readonly app: string;
   /** The API it calls, by its resolution key. */
   readonly api: string;
-  /** adopted: the model deploys the provider in no environment, so its address (and key) are handed in. borrowed: the model deploys it, in another environment, which this one points at. */
-  readonly kind: AddressKind;
   /** The grant's @credential: the name of the key to call it with, when one is given. */
   readonly credential?: string;
 }
 
-/** One consumer site's view of a provider deployed in its environment, under the nearest-copy rule on trial. */
-export interface ProviderCopies {
-  readonly environment: string;
-  /** The consuming app, as `pkg::System.app`. */
-  readonly app: string;
-  /** The region it calls from. */
+/** adopted: the model deploys the provider in no environment, so its address (and key) are handed in. borrowed: the model deploys it, in another environment, which this one points at. */
+export interface HandedAddressEntry extends AddressEntryBase {
+  readonly kind: typeof ADDRESS_ADOPTED | typeof ADDRESS_BORROWED;
+}
+
+/** resolved: the model deploys the provider in this environment, and the nearest-copy rule picked the copy the call reaches. */
+export interface ResolvedAddressEntry extends AddressEntryBase {
+  readonly kind: typeof ADDRESS_RESOLVED;
+  /** The region the call is made from, by its resolution key. */
   readonly from: string;
-  readonly api: string;
   /** How the copies were chosen: sameRegion, sameJurisdiction, only (one copy, elsewhere) or several (each is given). */
-  readonly rule: "sameRegion" | "sameJurisdiction" | "only" | "several";
-  /** The copies reached, each `deployment@region`. */
+  readonly rule: NearestCopyRule;
+  /** The copies reached, each `deployment@region`; every copy when the rule leaves several. */
   readonly reaches: readonly string[];
 }
+
+/** One entry of the address list: one API call an app makes in one environment, and where the address it calls with comes from. */
+export type AddressEntry = HandedAddressEntry | ResolvedAddressEntry;
 
 /** The jurisdiction a region or zone lies in. */
 function jurisdictionOf(location: MetaData): MetaData | undefined {
@@ -283,11 +293,37 @@ function compareKeys(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** The regions a placement serves callers from. An activePassive deployment serves from its first region only — the rest take over on failover — so the nearest-copy rule counts it as one copy, and the address follows the failover. A placement that no longer holds that first region (an app-level deployment took it, P2) keeps only standby sites and serves from none. */
+function servedRegions(p: Placement): readonly MetaData[] {
+  if (stringAttr(p.deployment.node, DEPLOYMENT_ATTR_MODE) !== MODE_ACTIVE_PASSIVE) return p.regions;
+  const first = p.deployment.regions[0];
+  return first !== undefined && p.regions.includes(first) ? [first] : [];
+}
+
+/** The nearest-copy rule: the copy in the same region, else those in the same jurisdiction, else the only one; when several remain, each. */
+function nearestCopy(
+  copies: readonly { q: Placement; region: MetaData }[],
+  from: MetaData,
+): readonly [NearestCopyRule, readonly { q: Placement; region: MetaData }[]] {
+  const same = copies.filter((c) => c.region === from);
+  const juris = copies.filter((c) => jurisdictionOf(c.region) === jurisdictionOf(from));
+  return same.length > 0
+    ? (["sameRegion", same] as const)
+    : juris.length > 0
+      ? (["sameJurisdiction", juris] as const)
+      : copies.length === 1
+        ? (["only", copies] as const)
+        : (["several", copies] as const);
+}
+
 /**
- * The address list (round 2 section 1.6): every API an app calls in an environment where the
- * model does not deploy the API's provider system. Each entry needs an address, and usually a
- * key, in that environment's settings. An API no app provides is not listed (H2's
- * `ERR_API_NO_PROVIDER` is about that). Once per (environment, app, API), sorted.
+ * The address list (round 2 section 1.6), with the adopted nearest-copy rule (call 6): every
+ * API an app calls in an environment, and where the address it calls with comes from. A
+ * provider the model deploys nowhere is adopted or borrowed, and each such entry needs an
+ * address, and usually a key, in that environment's settings; a provider it deploys in the
+ * environment is resolved to the copy the rule picks, and the platform wires the address from
+ * that deployment. An API no app provides is not listed (H2's `ERR_API_NO_PROVIDER` is about
+ * that). Sorted.
  */
 export function addressList(root: MetaRoot): AddressEntry[] {
   const estate = new Estate(root);
@@ -307,9 +343,33 @@ export function addressList(root: MetaRoot): AddressEntry[] {
       const provider = prov.get(api);
       if (provider === undefined) continue;
       const system = provider.parent!;
-      if (deployedIn.get(env)?.has(system) === true) continue;
       const credential = grant.attr(GRANT_ATTR_CREDENTIAL);
-      const entry: AddressEntry = {
+      if (deployedIn.get(env)?.has(system) === true) {
+        // The provider runs in this environment: the nearest-copy rule picks the copy the
+        // call reaches. An eventing or batch API is not resolved: an event is consumed from
+        // the stream that carries it, not called at an address.
+        if (api.subType !== API_SUBTYPE_OPERATIONAL) continue;
+        const copies = placements
+          .filter((q) => q.app === provider && q.deployment.environment === env)
+          .flatMap((q) => servedRegions(q).map((region) => ({ q, region })));
+        if (copies.length === 0) continue;
+        for (const from of p.regions) {
+          const [rule, chosen] = nearestCopy(copies, from);
+          const entry: ResolvedAddressEntry = {
+            environment: env.resolutionKey(),
+            app: nodeAddress(p.app),
+            api: api.resolutionKey(),
+            kind: ADDRESS_RESOLVED,
+            from: nodeAddress(from),
+            rule,
+            reaches: chosen.map((c) => `${c.q.deployment.node.name}@${nodeAddress(c.region)}`),
+            ...(typeof credential === "string" ? { credential } : {}),
+          };
+          out.set(`${entry.environment}|${entry.app}|${entry.from}|${entry.api}`, entry);
+        }
+        continue;
+      }
+      const entry: HandedAddressEntry = {
         environment: env.resolutionKey(),
         app: nodeAddress(p.app),
         api: api.resolutionKey(),
@@ -317,53 +377,6 @@ export function addressList(root: MetaRoot): AddressEntry[] {
         ...(typeof credential === "string" ? { credential } : {}),
       };
       out.set(`${entry.environment}|${entry.app}|${entry.api}`, entry);
-    }
-  }
-  return [...out.entries()].sort(([a], [b]) => compareKeys(a, b)).map(([, v]) => v);
-}
-
-/**
- * The nearest-copy rule of round 2 call 6, on trial and not enforced: for each consumer
- * placement, region and API whose provider runs in the same environment, the provider's
- * copies (its placements' regions) it reaches. The copy in the same region, else those in
- * the same jurisdiction, else every copy: one is "only", more than one is "several" and the
- * consumer is given an address for each. Sorted.
- */
-export function providerCopies(root: MetaRoot): ProviderCopies[] {
-  const estate = new Estate(root);
-  const placements = estate.placements();
-  const prov = providers(root);
-  const out = new Map<string, ProviderCopies>();
-  for (const p of placements) {
-    const env = p.deployment.environment;
-    for (const { api } of calls(p.app)) {
-      const provider = prov.get(api);
-      if (provider === undefined) continue;
-      const copies = placements
-        .filter((q) => q.app === provider && q.deployment.environment === env)
-        .flatMap((q) => q.regions.map((region) => ({ q, region })));
-      if (copies.length === 0) continue;
-      for (const from of p.regions) {
-        const same = copies.filter((c) => c.region === from);
-        const juris = copies.filter((c) => jurisdictionOf(c.region) === jurisdictionOf(from));
-        const [rule, chosen] =
-          same.length > 0
-            ? (["sameRegion", same] as const)
-            : juris.length > 0
-              ? (["sameJurisdiction", juris] as const)
-              : copies.length === 1
-                ? (["only", copies] as const)
-                : (["several", copies] as const);
-        const entry: ProviderCopies = {
-          environment: env.resolutionKey(),
-          app: nodeAddress(p.app),
-          from: nodeAddress(from),
-          api: api.resolutionKey(),
-          rule,
-          reaches: chosen.map((c) => `${c.q.deployment.node.name}@${nodeAddress(c.region)}`),
-        };
-        out.set(`${entry.environment}|${entry.app}|${entry.from}|${entry.api}`, entry);
-      }
     }
   }
   return [...out.entries()].sort(([a], [b]) => compareKeys(a, b)).map(([, v]) => v);

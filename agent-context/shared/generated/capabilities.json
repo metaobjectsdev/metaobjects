@@ -1793,7 +1793,7 @@
       "generators": [],
       "whenMissing": "The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.",
       "notAGap": false,
-      "hunt": "**Residency and the calls an estate leaves** (the delivery pack's `residency` rule:\n`location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a\ndata-residency matrix or compliance sheet that says which country each copy of personal data\nmay sit in, and a per-environment list of the external API addresses a deployment needs, kept\nbeside the infrastructure code. Score the second copy of the rule; the infrastructure stays\nthe project's.",
+      "hunt": "**Residency and the calls an estate leaves** (the delivery pack's `residency` rule:\n`location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a\ndata-residency matrix or compliance sheet that says which country each copy of personal data\nmay sit in, a per-environment list of the external API addresses a deployment needs, and\nwhich copy of a provider the estate deploys itself each of its own calls reaches, kept\nbeside the infrastructure code. Score the second copy of the rule; the infrastructure stays\nthe project's.",
       "layers": []
     },
     {

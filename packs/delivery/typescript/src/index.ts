@@ -81,11 +81,11 @@ export {
 } from "./placement.js";
 export {
   addressList,
-  providerCopies,
   residencyFindings,
   residencyRule,
   type AddressEntry,
-  type ProviderCopies,
+  type HandedAddressEntry,
+  type ResolvedAddressEntry,
 } from "./residency.js";
 export {
   envRef,

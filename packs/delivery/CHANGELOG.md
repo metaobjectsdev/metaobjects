@@ -12,6 +12,20 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   provisioning script now lists its `logins` with the key each password is kept under. No
   generated file changes.
 
+- **The nearest-copy rule (round 2 call 6) is adopted into the address list.** `addressList`
+  now lists every API call an app makes in an environment, not only the ones that leave what the
+  model deploys there: a call to an API the model deploys in the environment resolves, by the
+  nearest-copy rule, to the copy it reaches — the copy in the same region, else the one in the
+  same jurisdiction, else the only one; when several remain, each. Two corrections the trial
+  recommended ship with it: an active-passive provider contributes one copy, its first location
+  (the address follows the failover), and the rule covers operational APIs only (an event is
+  consumed from the stream that carries it, not called at an address). The two calls the trial
+  left with several — Parcels' US api calling Ledger, which runs activePassive in two EU regions
+  — now decide. Exports the resolved entries' types (`AddressEntry` is a union of handed and
+  resolved); `providerCopies` is gone, and with it the corpus's `expected/nearest-copy.json`:
+  the result rides in `expected/verify.json`'s `addresses` (27 entries: 11 handed or borrowed,
+  16 resolved). `addresses.md` keeps the settings-facing list, byte-identical.
+
 - **Provisioning SQL (round 2 design slice 6, part 1).** `provisioningSql(root)`
   writes one PostgreSQL script per relational database the estate deploys, under the names
   contract's names: its roles (and the members of a group that holds a grant), memberships,

@@ -150,18 +150,23 @@ P6's, and a split provision is P7's, so neither is reported twice. An app writes
 when its grant's `@access` is `owner`, `readWrite`, `write`, `manage` or `publish`, or when the
 resource carries an API the app provides.
 
-`addressList(root)` is the address list of the design's section 1.6: every API an app calls
-(`grant.api`) in an environment where the model does not deploy the API's provider. Each entry
-needs an address, and usually a key, in that environment's settings. `kind` is `adopted` when
-the model deploys the provider nowhere (its address and key are handed in; the grant's
-`@credential` names the key) and `borrowed` when it runs in another environment that this one
-points at. `providerCopies(root)` is the nearest-copy rule of the design's call 6, on trial and
-not enforced; the corpus README records what it showed. `residencyFindings(root)` returns the
-findings without `meta verify`.
+`addressList(root)` is the address list of the design's section 1.6, with the nearest-copy rule
+of the design's call 6 adopted into it: every API an app calls (`grant.api`) in an environment,
+and where the address it calls with comes from. A provider the model does not deploy in the
+environment is `adopted` (its address and key are handed in; the grant's `@credential` names the
+key) or `borrowed` (it runs in another environment that this one points at), and each such entry
+needs an address, and usually a key, in that environment's settings. A provider it deploys there
+is `resolved` — for operational APIs only, because an event is consumed from the stream that
+carries it, not called at an address — by the nearest-copy rule: the copy in the same region
+(`sameRegion`), else the one in the same jurisdiction (`sameJurisdiction`), else the only one
+(`only`); when several remain, each (`several`). An active-passive provider counts as one copy,
+its first location, because its address follows the failover; a resolved entry says the region
+the call is made from and the copies reached (`deployment@region`). `residencyFindings(root)`
+returns the findings without `meta verify`.
 
 The whole Quillhaven estate is the corpus [`fixtures/quillhaven/`](fixtures/quillhaven/README.md):
-its base raises no error and three advisories, derives 52 provisions and 11 addresses, and each
-of its cases raises its code.
+its base raises no error and three advisories, derives 52 provisions, 11 addresses the settings
+must supply and 16 calls the nearest-copy rule resolves, and each of its cases raises its code.
 
 ## Settings rules
 
@@ -194,7 +199,7 @@ offers nothing beyond one plain copy, so asking it for more refuses. A product f
 reads it by that; a key without the package names nothing). `settingsFindings(root, settings)`
 returns the findings without `meta verify`.
 
-The address rule (`ERR_ADDRESS_UNSET`, which reads the residency rules' `addressList`) and a
+The address rule (`ERR_ADDRESS_UNSET`, which will read the adopted and borrowed entries of the residency rules' `addressList`) and a
 target's `logsCountry` are not here yet. The corpus is [`fixtures/quillhaven/setups/`](fixtures/quillhaven/README.md): the design's
 three settings files pass the unchanged estate (setup B with one zone advisory), and each case
 raises its code.
@@ -243,9 +248,11 @@ Two things given one name are refused with `NamesError` (`ERR_NAMES_CLASH`), eve
 two variables of one app, or two roles, databases, buckets, queues, topics or volumes, or two
 key-store keys (a secret variable's `key`) held by different roles or for different outputs.
 
-`addressesMarkdown(root, contract, settings?)` is the address list (`addressList`, above) per
-environment, each entry with the calling app, the variables it reads the address and the
-credential under, the key, and the settings key that supplies the address
+`addressesMarkdown(root, contract, settings?)` is the settings-facing part of the address list
+(`addressList`, above — the adopted and borrowed entries; a resolved entry's address the platform
+wires from the provider's own deployment, so no settings key supplies it) per environment, each
+entry with the calling app, the variables it reads the address and the credential under, the key,
+and the settings key that supplies the address
 (`environments.<environment>.addresses.<api>`, an address or `{ "borrow": "<environment>" }`);
 with settings, what that file gives each one.
 
