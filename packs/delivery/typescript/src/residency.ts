@@ -249,7 +249,7 @@ export function residencyFindings(root: MetaRoot): ModelRuleFinding[] {
 }
 
 /** The provider app of each API, among every app of the model (the first, when two claim one). */
-export function providers(root: MetaRoot): Map<MetaData, MetaData> {
+function providers(root: MetaRoot): Map<MetaData, MetaData> {
   const out = new Map<MetaData, MetaData>();
   // ADR-0039: resolving, the systems' effective apps.
   for (const top of root.children()) {

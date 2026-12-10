@@ -1624,7 +1624,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      Every variable an app reads, and every role, database, bucket, queue, topic and consumer group name it relies on, is derived from the model alone, so the same model gives byte-identical names under every settings file; two things that would share a name are refused (ERR_NAMES_CLASH).
+                      Every variable an app reads, and every role, database, bucket, queue, topic, consumer group and key-store key name it relies on, is derived from the model alone, so the same model gives byte-identical names under every settings file; two things that would share a name are refused (ERR_NAMES_CLASH).
                     counterexample: >-
                       An image rebuilt for a second platform because the first one's emitter called the database password variable something else.
 

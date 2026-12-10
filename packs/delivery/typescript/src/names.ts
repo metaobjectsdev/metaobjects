@@ -347,7 +347,8 @@ function deployedSystems(root: MetaRoot): MetaData[] {
 /**
  * The names contract of every system the model deploys: what `names.json` holds. Reads the
  * model only. Throws {@link NamesError}, listing every clash, when two things would share a
- * name: two variables of one app, or two roles, databases, buckets, queues, topics or volumes.
+ * name: two variables of one app, or two roles, databases, buckets, queues, topics, volumes or
+ * key-store keys.
  */
 export function namesContract(root: MetaRoot): NamesContract {
   const clashes: string[] = [];
@@ -390,6 +391,7 @@ export function namesContract(root: MetaRoot): NamesContract {
         const first = seen.get(v.name);
         if (first === undefined) seen.set(v.name, v.of);
         else clashes.push(`variable "${v.name}" of ${a.app}: ${first} and ${v.of}`);
+        if (v.key !== undefined) claim("key", v.key, `${a.runsAs ?? system.resolutionKey()} ${v.output} of ${v.of}`);
       }
     }
     return { system: system.resolutionKey(), roles, resources, apps };

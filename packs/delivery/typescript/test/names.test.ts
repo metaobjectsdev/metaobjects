@@ -107,6 +107,53 @@ describe("names contract: clashes", () => {
     ]);
   });
 
+  test("two logins given one key-store key are refused, both named", async () => {
+    const anchor = "          - role.service:\n              name: indexer\n";
+    const files = withRole("label").map((f) => {
+      if (!f.id.endsWith("meta.parcels.yaml")) return f;
+      const yaml = f.yaml
+        .replace(
+          "          - role.service:\n              name: label\n",
+          [
+            "          - resource.rdb:",
+            "              name: workerDb",
+            "",
+            "          - role.service:",
+            "              name: label",
+            "              children:",
+            "",
+            "                - grant.rdb:",
+            "                    resource: workerDb",
+            "                    access: readWrite",
+            "",
+            "          - app.service:",
+            "              name: label",
+            "              runsAs: label",
+            "",
+          ].join("\n"),
+        )
+        .replace(
+          "                - grant.api:\n                    api: corvid::wayfinder::RouteApi\n",
+          "                - grant.api:\n                    api: corvid::wayfinder::RouteApi\n\n                - grant.rdb:\n                    resource: db\n                    access: read\n",
+        );
+      expect(yaml).toContain(anchor);
+      return { ...f, yaml };
+    });
+    const { root: r, errors } = await loadEstate(files);
+    expect(errors).toEqual([]);
+    let err: unknown;
+    try {
+      namesContract(r!);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(NamesError);
+    expect((err as NamesError).clashes).toEqual([
+      'key "PARCELS_LABEL_WORKER_DB_PASSWORD": quillhaven::parcels::Parcels.label password of quillhaven::parcels::Parcels.workerDb' +
+        " and quillhaven::parcels::Parcels.labelWorker password of quillhaven::parcels::Parcels.db",
+    ]);
+  });
+
   test("a role with a name of its own is not a clash", async () => {
     const { root: r } = await loadEstate(withRole("auditor"));
     expect(() => namesContract(r!)).not.toThrow();

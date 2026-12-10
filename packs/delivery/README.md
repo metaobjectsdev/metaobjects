@@ -239,7 +239,8 @@ names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it i
 broker list or an SFTP host, because the binding's product is a setting.
 
 Two things given one name are refused with `NamesError` (`ERR_NAMES_CLASH`), every clash listed:
-two variables of one app, or two roles, databases, buckets, queues, topics or volumes.
+two variables of one app, or two roles, databases, buckets, queues, topics or volumes, or two
+key-store keys (a secret variable's `key`) held by different roles or for different outputs.
 
 `addressesMarkdown(root, contract, settings?)` is the address list (`addressList`, above) per
 environment, each entry with the calling app, the variables it reads the address and the
