@@ -183,42 +183,19 @@ first, then the settings rules'.
 
 ### The settings rules
 
-From the round-2 design's section 4.3 and round 3's section 6.2 (faults 6 and 7):
+The rules, their codes and the order they report in are in [`packs/delivery/README.md`](../../README.md#settings-rules),
+which owns them. The corpus shows them in use: setup B's one advisory, `WARN_TARGET_NO_ZONES`,
+and the `rates-db` cases below.
 
-| Rule | Code |
-|---|---|
-| Every settings key names a node the model holds: an environment, an app, a provision of that environment, a resource, an API, a jurisdiction, a placement rule's location, environment and system | `ERR_SETTING_NAMES_NOTHING` |
-| Every location a deployment or provision names (its witness included) is placed on a target for its environment and system | `ERR_LOCATION_UNPLACED` |
-| ... and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
-| ... and the narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
-| A zone placed on a target with no zones runs in the region | `WARN_TARGET_NO_ZONES` (advisory) |
-| Two regions of one deployment or provision are two targets (fault 7), outside development and test | `ERR_REGIONS_SHARE_TARGET` |
-| A target's country is in its location's jurisdiction; `any` only for development and test | `ERR_TARGET_OUTSIDE_JURISDICTION` |
-| Every kind of resource used on a platform has a product | `ERR_PRODUCT_UNSET` |
-| The product can do what the provision asks | `ERR_PRODUCT_CANNOT` |
-| The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
-| What the product gives up to offer what it offers | `WARN_PRODUCT_LIMITATION` (advisory) |
-| Every target in use has a store for generated credentials; a model that adopts a key names a store for adopted keys | `ERR_SECRET_STORE_UNSET` |
-
-**Narrowest.** Placement rules are compared on what they name: an environment beats a system,
-which beats a purpose; between rules equal on those, a zone beats its region, which beats no
-location. A rule with no location matches every location (setup C's laptop for Development).
-
-**A product for one resource** (fault 6) is `resources.<pkg::System.resource>.product`, a layer
-of the sdk resolver above the platform's `resourceDefaults` and below the environment's.
-
-**What a product can do** is the table in `packs/delivery/typescript/src/products.ts`, from the
-designs' research: `strongZones` (strong agreement between writers across zones of one region),
-`strongRegions` (across regions) and `standbyRegions` (a standby copy in another region). A
-product the table does not list offers none of them: asking it for one is `ERR_PRODUCT_CANNOT`.
-A setup may refuse; it may not deliver less and stay quiet.
+`resources.<pkg::System.resource>.product` (fault 6) is a layer of the sdk resolver above the platform's
+`resourceDefaults` and below the environment's. What a product can do is the table in
+`packs/delivery/typescript/src/products.ts`.
 
 **Not here.** `ERR_ADDRESS_UNSET` reads the residency rules' address list and is not built yet,
 so the seven address advisories the design gives setups B and C are not in `expected.json`. A target's
-`logsCountry` is likewise a residency question (it matters only for confined data). Where the
-round-2 table says the `rates-db` change passes in setup A on its default products, round 3's
-ruling holds: Aurora PostgreSQL does not agree strongly between writers, so all three setups
-refuse until a product that does is chosen for that resource.
+`logsCountry` is likewise a residency question (it matters only for confined data). Round 3 overrides
+round 2 on `rates-db`: on default products every setup refuses it, because Aurora PostgreSQL does
+not agree strongly between writers. Setups A and B pass once `aurora-dsql` is chosen for that resource.
 
 ### `setups/expected.json`
 

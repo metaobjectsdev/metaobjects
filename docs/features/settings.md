@@ -56,6 +56,11 @@ and nothing changes for it.
 `fileTransports` is accepted so a complete settings file loads, and is read by a later 1.4.0
 change. Any other top-level key is an error.
 
+**Keys name nodes.** An app's and a resource's key is its full address (`pkg::System.app`,
+`pkg::System.resource`); a full address where a bare name belongs (an environment's key, a
+`borrow`) names nothing. A location or system may be named with or without its package. A key that
+names no node is `ERR_SETTING_NAMES_NOTHING` (see "Checked against the model").
+
 ## `extends` and the layers
 
 A settings file may extend a shared estate file, which may extend another. The files merge key
