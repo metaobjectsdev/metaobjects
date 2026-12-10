@@ -467,6 +467,22 @@
             "eventual"
           ],
           "description": "With multiWriter: strong (a write is visible everywhere before it is acknowledged) or eventual (the sites converge afterwards)."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "witness",
+          "min": 0,
+          "max": 1,
+          "description": "A site that votes and serves no reads or writes, as `Jurisdiction.Region` or `Jurisdiction.Region.zone`. Strong agreement between writers is a majority vote, which needs three separate sites; a witness is the third when the copies are at two. Only with multiWriter and strong consistency. It must resolve to a location.region or location.zone (ERR_DELIVERY_UNRESOLVED_REF).",
+          "ref": {
+            "targetType": "location",
+            "targetSubTypes": [
+              "region",
+              "zone"
+            ],
+            "errorCode": "ERR_DELIVERY_UNRESOLVED_REF"
+          }
         }
       ]
     },

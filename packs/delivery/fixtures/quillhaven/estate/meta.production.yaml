@@ -1,0 +1,201 @@
+# Repository: quillhaven-estate. What runs where in Production. Every line is a statement about the business
+# (which countries, how many sites, what happens when a site is lost). Nothing here names a platform or a size.
+metadata:
+  package: quillhaven::estate
+  children:
+
+    # ---- Parcels: one copy of the system per jurisdiction, because its data is confined ----
+
+    - deployment.system:
+        name: parcels-production-eu
+        system: quillhaven::parcels::Parcels
+        environment: Production
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: parcels-production-us
+        system: quillhaven::parcels::Parcels
+        environment: Production
+        mode: activeActive
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    # The database in Europe keeps a standby in a second region, still inside the EU.
+    - provision.resource:
+        name: parcels-db-eu
+        resource: quillhaven::parcels::Parcels.db
+        environment: Production
+        replication: standby
+        locations:
+          - EU.EuWest
+          - EU.EuCentral
+
+    # In the US both regions serve traffic. One region accepts writes; the other holds a copy and takes over.
+    - provision.resource:
+        name: parcels-db-us
+        resource: quillhaven::parcels::Parcels.db
+        environment: Production
+        replication: standby
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    - provision.resource:
+        name: parcels-tracking-us
+        resource: quillhaven::parcels::Parcels.tracking
+        environment: Production
+        replication: standby
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    # Documents may be written in either region and converge.
+    - provision.resource:
+        name: parcels-documents-us
+        resource: quillhaven::parcels::Parcels.documents
+        environment: Production
+        replication: multiWriter
+        consistency: eventual
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    # Events are published in either region and mirrored to the other.
+    - provision.resource:
+        name: parcels-events-us
+        resource: quillhaven::parcels::Parcels.events
+        environment: Production
+        replication: multiWriter
+        consistency: eventual
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    # Each region has its own cache, its own search index and its own work queue. Nothing moves between them.
+    - provision.resource:
+        name: parcels-cache-us
+        resource: quillhaven::parcels::Parcels.cache
+        environment: Production
+        replication: none
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    - provision.resource:
+        name: parcels-search-us
+        resource: quillhaven::parcels::Parcels.search
+        environment: Production
+        replication: none
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    - provision.resource:
+        name: parcels-labeljobs-us
+        resource: quillhaven::parcels::Parcels.labelJobs
+        environment: Production
+        replication: none
+        locations:
+          - US.UsEast
+          - US.UsWest
+
+    # Partners exchange files with one place only.
+    - provision.resource:
+        name: parcels-drops-us
+        resource: quillhaven::parcels::Parcels.drops
+        environment: Production
+        locations:
+          - US.UsEast
+
+    # ---- Rates: no personal data, so one copy of the system serves both continents ----
+
+    - deployment.system:
+        name: rates-production
+        system: quillhaven::rates::Rates
+        environment: Production
+        mode: activeActive
+        locations:
+          - US.UsEast
+          - EU.EuWest
+
+    - provision.resource:
+        name: rates-db
+        resource: quillhaven::rates::Rates.db
+        environment: Production
+        replication: standby
+        locations:
+          - US.UsEast
+          - EU.EuWest
+
+    - provision.resource:
+        name: rates-cache
+        resource: quillhaven::rates::Rates.cache
+        environment: Production
+        replication: none
+        locations:
+          - US.UsEast
+          - EU.EuWest
+
+    # ---- Ledger: one site serves, a second stands by ----
+
+    - deployment.system:
+        name: ledger-production
+        system: quillhaven::ledger::Ledger
+        environment: Production
+        mode: activePassive
+        locations:
+          - EU.EuWest
+          - EU.EuCentral
+
+    - provision.resource:
+        name: ledger-db
+        resource: quillhaven::ledger::Ledger.db
+        environment: Production
+        replication: standby
+        locations:
+          - EU.EuWest
+          - EU.EuCentral
+
+    - provision.resource:
+        name: ledger-archive
+        resource: quillhaven::ledger::Ledger.archive
+        environment: Production
+        replication: standby
+        locations:
+          - EU.EuWest
+          - EU.EuCentral
+
+    - provision.resource:
+        name: ledger-outbox
+        resource: quillhaven::ledger::Ledger.outbox
+        environment: Production
+        replication: none
+        locations:
+          - EU.EuWest
+          - EU.EuCentral
+
+    # ---- Wayfinder: Corvid's product, deployed by Quillhaven. This node is the only thing that makes it "ours" ----
+
+    - deployment.system:
+        name: wayfinder-production-eu
+        system: corvid::wayfinder::Wayfinder
+        environment: Production
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: wayfinder-production-us
+        system: corvid::wayfinder::Wayfinder
+        environment: Production
+        locations:
+          - US.UsEast
+
+    # One app pinned apart from its system: the solver job runs in a single zone.
+    - deployment.app:
+        name: wayfinder-solver-production-us
+        app: corvid::wayfinder::Wayfinder.nightlySolve
+        environment: Production
+        locations:
+          - US.UsEast.a

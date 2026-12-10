@@ -1,0 +1,61 @@
+# Repository: quillhaven-estate. Staging, Preview and Development. Single region each, so no provision node is
+# needed: a resource used in one region is provisioned there.
+metadata:
+  package: quillhaven::estate
+  children:
+
+    - deployment.system:
+        name: parcels-staging-eu
+        system: quillhaven::parcels::Parcels
+        environment: Staging
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: parcels-staging-us
+        system: quillhaven::parcels::Parcels
+        environment: Staging
+        locations:
+          - US.UsEast
+
+    - deployment.system:
+        name: rates-staging
+        system: quillhaven::rates::Rates
+        environment: Staging
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: ledger-staging
+        system: quillhaven::ledger::Ledger
+        environment: Staging
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: wayfinder-staging
+        system: corvid::wayfinder::Wayfinder
+        environment: Staging
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: parcels-preview
+        system: quillhaven::parcels::Parcels
+        environment: Preview
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: parcels-development
+        system: quillhaven::parcels::Parcels
+        environment: Development
+        locations:
+          - EU.EuWest
+
+    - deployment.system:
+        name: rates-development
+        system: quillhaven::rates::Rates
+        environment: Development
+        locations:
+          - EU.EuWest

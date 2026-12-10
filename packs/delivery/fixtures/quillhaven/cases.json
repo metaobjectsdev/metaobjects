@@ -1,0 +1,593 @@
+{
+  "cases": [
+    {
+      "name": "two-regions-and-nothing-said-about-traffic",
+      "about": "P1. Ledger runs in two EU regions and no longer says which serves.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.system:ledger-production"
+          ],
+          "attr": "mode"
+        }
+      ],
+      "expectError": "ERR_DEPLOYMENT_MODE_UNDECLARED",
+      "expectFindings": [
+        {
+          "code": "ERR_DEPLOYMENT_MODE_UNDECLARED",
+          "path": "quillhaven::estate::ledger-production"
+        }
+      ]
+    },
+    {
+      "name": "an-app-level-deployment-over-two-regions-without-a-mode",
+      "about": "P1 holds for deployment.app too. The solver job is given a second region and no mode.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.app:wayfinder-solver-production-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a",
+            "US.UsWest"
+          ]
+        }
+      ],
+      "expectError": "ERR_DEPLOYMENT_MODE_UNDECLARED",
+      "expectFindings": [
+        {
+          "code": "ERR_DEPLOYMENT_MODE_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        },
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        }
+      ]
+    },
+    {
+      "name": "the-same-app-twice-in-one-region",
+      "about": "P2. The US staging copy of Parcels is moved onto the region the EU staging copy already runs in.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.lower-environments.yaml",
+          "node": [
+            "deployment.system:parcels-staging-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "EU.EuWest"
+          ]
+        }
+      ],
+      "expectError": "ERR_DEPLOYMENT_OVERLAP",
+      "expectFindings": [
+        {
+          "code": "ERR_DEPLOYMENT_OVERLAP",
+          "path": "quillhaven::estate::parcels-staging-us"
+        }
+      ]
+    },
+    {
+      "name": "two-app-level-deployments-of-one-job-in-one-region",
+      "about": "P2. A second deployment.app of the solver job in the zone's own region. An app-level deployment replaces its system's deployment, never another app-level one.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "estate/meta.production.yaml",
+          "node": [],
+          "child": {
+            "deployment.app": {
+              "name": "wayfinder-solver-production-us-b",
+              "app": "corvid::wayfinder::Wayfinder.nightlySolve",
+              "environment": "Production",
+              "locations": [
+                "US.UsEast.b"
+              ]
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_DEPLOYMENT_OVERLAP",
+      "expectFindings": [
+        {
+          "code": "ERR_DEPLOYMENT_OVERLAP",
+          "path": "quillhaven::estate::wayfinder-solver-production-us-b"
+        }
+      ]
+    },
+    {
+      "name": "two-regions-and-nothing-said-about-copies",
+      "about": "P4. The Rates database is kept in two regions and no longer says how the copies relate.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication"
+        }
+      ],
+      "expectError": "ERR_REPLICATION_UNDECLARED",
+      "expectFindings": [
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::rates-db"
+        }
+      ]
+    },
+    {
+      "name": "two-regions-and-no-provision-at-all",
+      "about": "P4. The Rates cache's provision is deleted, and Rates runs in two regions.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "removeNode",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-cache"
+          ]
+        }
+      ],
+      "expectError": "ERR_REPLICATION_UNDECLARED",
+      "expectFindings": [
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
+    },
+    {
+      "name": "writers-everywhere-convergence-unstated",
+      "about": "P5. The US event stream accepts writes in both regions and no longer says how they agree.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-events-us"
+          ],
+          "attr": "consistency"
+        }
+      ],
+      "expectError": "ERR_CONSISTENCY_UNDECLARED",
+      "expectFindings": [
+        {
+          "code": "ERR_CONSISTENCY_UNDECLARED",
+          "path": "quillhaven::estate::parcels-events-us"
+        }
+      ]
+    },
+    {
+      "name": "two-provisions-of-one-database-in-the-same-region",
+      "about": "P6. The US cache's provision is pointed at the database, which parcels-db-us already provisions in the same regions.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-cache-us"
+          ],
+          "attr": "resource",
+          "value": "quillhaven::parcels::Parcels.db"
+        }
+      ],
+      "expectError": "ERR_PROVISION_AMBIGUOUS",
+      "expectFindings": [
+        {
+          "code": "ERR_PROVISION_AMBIGUOUS",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::parcels-production-us"
+        }
+      ]
+    },
+    {
+      "name": "a-job-made-active-active-on-its-own",
+      "about": "P9. Wayfinder's solver job is given two regions and activeActive: it would run twice.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.app:wayfinder-solver-production-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast",
+            "US.UsWest"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.app:wayfinder-solver-production-us"
+          ],
+          "attr": "mode",
+          "value": "activeActive"
+        }
+      ],
+      "expectError": "ERR_JOB_ACTIVE_ACTIVE",
+      "expectFindings": [
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        },
+        {
+          "code": "ERR_JOB_ACTIVE_ACTIVE",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        }
+      ]
+    },
+    {
+      "name": "strong-agreement-between-two-regions-and-no-third",
+      "about": "P11. The Rates database accepts writes in both its regions with strong consistency: a majority of two is both.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        }
+      ],
+      "expectError": "ERR_STRONG_QUORUM",
+      "expectFindings": [
+        {
+          "code": "ERR_STRONG_QUORUM",
+          "path": "quillhaven::estate::rates-db"
+        }
+      ]
+    },
+    {
+      "name": "strong-agreement-across-two-zones",
+      "about": "P11 counts zones when the copies are in one region. The partner drop is kept in two US East zones, every write agreed by both.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a",
+            "US.UsEast.b"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        }
+      ],
+      "expectError": "ERR_STRONG_QUORUM",
+      "expectFindings": [
+        {
+          "code": "ERR_STRONG_QUORUM",
+          "path": "quillhaven::estate::parcels-drops-us"
+        }
+      ]
+    },
+    {
+      "name": "a-witness-in-one-of-the-two-regions-it-referees",
+      "about": "A witness of copies in two regions sits in one of them, so it adds no separate vote.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "witness",
+          "value": "EU.EuWest.c"
+        }
+      ],
+      "expectError": "ERR_WITNESS_NOT_SEPARATE",
+      "expectFindings": [
+        {
+          "code": "ERR_WITNESS_NOT_SEPARATE",
+          "path": "quillhaven::estate::rates-db"
+        },
+        {
+          "code": "ERR_STRONG_QUORUM",
+          "path": "quillhaven::estate::rates-db"
+        }
+      ]
+    },
+    {
+      "name": "a-witness-for-a-standby",
+      "about": "A witness only votes in strong agreement between writers. The Rates database stays standby.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectError": "ERR_WITNESS_WITHOUT_STRONG",
+      "expectFindings": [
+        {
+          "code": "ERR_WITNESS_WITHOUT_STRONG",
+          "path": "quillhaven::estate::rates-db"
+        }
+      ]
+    },
+    {
+      "name": "strong-agreement-with-a-witness-in-a-third-region",
+      "about": "P11 is met: two regions hold copies and a witness in a third votes. No finding.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "strong-agreement-across-three-zones",
+      "about": "P11 is met in one region: the partner drop is kept in all three US East zones. No finding.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a",
+            "US.UsEast.b",
+            "US.UsEast.c"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "strong-agreement-across-two-zones-with-a-witness-in-another-region",
+      "about": "P11 counts sites from the copies: two US East zones hold the partner drop, and a witness in US West adds one separate vote. Three sites, no finding.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a",
+            "US.UsEast.b"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "strong-agreement-in-one-region-with-a-witness-in-another",
+      "about": "The partner drop is kept in US East (three zones) with a witness in US West. Adding a vote never breaks a quorum. No finding.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectFindings": []
+    },
+    {
+      "name": "one-copy-and-a-witness-in-its-own-region",
+      "about": "P11. One copy in US East zone a and a witness of all of US East: the witness is one vote, never every zone of its region, and it shares the copy's region. Two sites at most.",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast.a"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "witness",
+          "value": "US.UsEast"
+        }
+      ],
+      "expectError": "ERR_STRONG_QUORUM",
+      "expectFindings": [
+        {
+          "code": "ERR_STRONG_QUORUM",
+          "path": "quillhaven::estate::parcels-drops-us"
+        }
+      ]
+    }
+  ]
+}

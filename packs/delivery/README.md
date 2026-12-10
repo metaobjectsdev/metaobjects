@@ -21,7 +21,7 @@ keyed by the node's name.
 | `environment.stage` | document root | A named environment: Production, Staging, a pull-request preview, a developer's copy | `@owner` (an organization, required), `@purpose` (`production`, `staging`, `test`, `development`, required), `@lifespan` (`standing`, the default, or `ephemeral`) |
 | `deployment.system` | document root | Every app of a system runs in an environment at these locations | `@system`, `@environment`, `@locations` (required), `@mode` |
 | `deployment.app` | document root | One app runs apart from its system's deployment | `@app`, `@environment`, `@locations` (required), `@mode` |
-| `provision.resource` | document root | A resource kept in more than one region, and how its copies relate | `@resource`, `@environment`, `@locations` (required), `@replication`, `@consistency` |
+| `provision.resource` | document root | A resource kept in more than one region, and how its copies relate | `@resource`, `@environment`, `@locations` (required), `@replication`, `@consistency`, `@witness` |
 | `build.dockerfile` | under an `app.*`, at most one build | Built as an image from a Dockerfile | `@path`, `@context`, `@watchInclude`, `@watchExclude` |
 | `build.command` | under an `app.*` | Built by a command the platform's builder runs | `@command`, `@watchInclude`, `@watchExclude` |
 | `build.static` | under an `app.*` | A directory of files served as they are | `@directory`, `@command`, `@watchInclude`, `@watchExclude` |
@@ -39,7 +39,10 @@ keyed by the node's name.
   take over). **`@replication`** is `none`, `standby` or `multiWriter`; **`@consistency`**
   (`strong` or `eventual`) goes with `multiWriter`. None of them defaults: a deployment or
   resource in more than one region states them. The rules that require them, and the rest of
-  placement, are `meta verify` rules over the estate, not load errors.
+  placement, are `meta verify` rules over the estate, not load errors (below).
+- **`@witness`** names a region or zone that votes and serves no reads or writes: the third site
+  that strong agreement between writers needs when the copies are at two. Only with
+  `multiWriter` and `strong`.
 - **A provision node is written only for more than one region.** A resource used from one region
   is provisioned there with no node.
 - **Environments.** "Local" is gone: a developer's laptop is a target the `development`
@@ -97,6 +100,40 @@ A `value.ref` asks only for an output its producer has (`ERR_DELIVERY_UNSUPPORTE
 extends a URL output only (`url`, `privateUrl`, `publicUrl`); an app produces `host`, `port`,
 `privateUrl` and `publicUrl`, and `port` and `privateUrl` need a process that declares `@port`. A
 resource's outputs depend on its engine and are left to the platform pack.
+
+## Placement rules
+
+The provider registers one model rule, `placement`, which `meta verify` runs over the loaded
+model (the loader never does, so a model that breaks one still loads). Its rules are P1 to P6, P9
+and P11 of ADR-0070 (the round-2 design's section 1.5, round 3's section 3.2), each an error:
+
+| Rule | Code |
+|---|---|
+| P1. A deployment over more than one region states `@mode` | `ERR_DEPLOYMENT_MODE_UNDECLARED` |
+| P2. One app is deployed at most once per region per environment. A `deployment.app` replaces its system's deployment for that app in the regions they share | `ERR_DEPLOYMENT_OVERLAP` |
+| P4. A provision over more than one region states `@replication`, and a resource used from a deployment over more than one region has a provision there | `ERR_REPLICATION_UNDECLARED` |
+| P5. `multiWriter` states `@consistency` | `ERR_CONSISTENCY_UNDECLARED` |
+| P6. A deployment binds to at most one provision of each resource it uses that shares a region with it | `ERR_PROVISION_AMBIGUOUS` |
+| P9. A `deployment.app` does not make a job `activeActive`: it would run twice | `ERR_JOB_ACTIVE_ACTIVE` |
+| P11. `multiWriter` with `strong` has at least three separate sites, counted from the copies (regions when they span regions, zones when they are in one); a `@witness` adds one site only when it is separate: outside every copy region, or for copies in one region, in another region or a zone they do not hold | `ERR_STRONG_QUORUM` |
+| A `@witness` only with `multiWriter` and `strong` | `ERR_WITNESS_WITHOUT_STRONG` |
+| A `@witness` of a provision over several regions sits in a region that holds no copy | `ERR_WITNESS_NOT_SEPARATE` |
+
+P11 counts sites from the copies and the witness as one vote at most. This corrects the round-3
+design's counting, which chose regions or zones from the copies and the witness together and
+counted a region witness as every zone of its region.
+
+What an app uses is every resource its `@runsAs` role holds a grant on (not `grant.api`), and
+every resource of its own system that `@carries` an API it `@provides`. P3 writes nothing: a
+resource used from one region with no provision node is provisioned there, and
+`derivedProvisions(root)` lists those, once per (environment, resource, region). In an
+active-active system deployment a job runs at the first location only. `placementFindings(root)`
+returns the findings without `meta verify`.
+
+The residency rules (P7, P8), the active-active advisory (P10), `ADV_PROVISION_UNUSED` and the
+address list come later. The whole Quillhaven estate is the corpus
+[`fixtures/quillhaven/`](fixtures/quillhaven/README.md): its base raises nothing and derives 52
+provisions, and each of its cases raises its code.
 
 ## The estate pattern
 
