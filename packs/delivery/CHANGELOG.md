@@ -54,7 +54,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   raises `ERR_DELIVERY_UNRESOLVED_REF`; a misspelt country is `ERR_BAD_ATTR_VALUE`. Fixtures
   `delivery-estate-quillhaven` (a cut of the Quillhaven estate: two jurisdictions, four
   environments, system, app and provision nodes) and five error cases. The placement and
-  residency rules over these words are `meta verify` rules and come later.
+  residency rules over these words are `meta verify` rules, described in the entries above.
 
   Retired: `environment.standing`, `.ephemeral` and `.local` (an environment is
   `environment.stage`; "local" is where an environment is placed, which is a setting), and
