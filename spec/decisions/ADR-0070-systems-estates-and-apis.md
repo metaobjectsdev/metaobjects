@@ -198,6 +198,25 @@ each old name to its new one.
   file-feed jobs, a stand-in server generated from a contract, jurisdictions that nest, webhooks
   and gRPC, grants that name entities or rows, and hosts and networks.
 
+## Amendments
+
+### Amendment 1 (2026-12-10): call 13 lands in stages
+
+Call 13 is carried out in stages. The config pack's key-manifest and `.keys-axi.toml` generators
+now read `secrets.stores` from `.metaobjects/settings.json`. `.env.example` names no store and is
+unchanged.
+
+`vault.infisical`, `scope.env` and `@defaultScope` stay registered in the config pack only as a
+holdover read by the railway and cloudflare emitters. Plan rows W1 (Railway) and CF (Cloudflare)
+remove them.
+
+The settings file gains an optional `secrets.default`, naming the store a developer's tools use
+when no environment is named. Naming an undeclared store is `ERR_SETTINGS_UNKNOWN_STORE`.
+
+Plan row D2 likewise left a reduced systems pack (its resource subtypes and the `@engine`,
+`@version`, `@managedBy`, `@needs` and `@settings` attributes) that the same two emitters still
+read. W1 and CF also remove it, so this record covers both holdovers.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names
