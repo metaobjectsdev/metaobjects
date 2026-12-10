@@ -130,6 +130,35 @@ describe("Quillhaven estate: placement and residency", () => {
     expect(entries.some((e) => e.api === "quillhaven::parcels::api::ShipmentEvents")).toBe(false);
   });
 
+  test("an app-level deployment that takes an activePassive provider's serving site leaves only the standby, which is not a copy", async () => {
+    // Ledger's api is placed apart at EU.EuWest, the site ledger-production serves from, so the
+    // system deployment holds only EU.EuCentral for it: a failover site, never handed out.
+    const files = changed([
+      {
+        op: "addChild",
+        file: "estate/meta.production.yaml",
+        node: [],
+        child: {
+          "deployment.app": {
+            name: "ledger-api-production-eu",
+            app: "quillhaven::ledger::Ledger.api",
+            environment: "Production",
+            locations: ["EU.EuWest"],
+          },
+        },
+      },
+    ]);
+    const entries = addressList(await load(files)).filter((e): e is ResolvedAddressEntry => e.kind === "resolved");
+    for (const from of ["quillhaven::estate::US.UsEast", "quillhaven::estate::US.UsWest"]) {
+      const entry = entries.find(
+        (e) => e.app === "quillhaven::parcels::Parcels.api" && e.api === "quillhaven::ledger::api::LedgerApi" && e.from === from,
+      );
+      expect(entry?.rule).toBe("only");
+      expect(entry?.reaches).toEqual(["ledger-api-production-eu@quillhaven::estate::EU.EuWest"]);
+    }
+    expect(entries.some((e) => e.reaches.some((r) => r.includes("EU.EuCentral")))).toBe(false);
+  });
+
   const cases = (JSON.parse(readFileSync(join(ESTATE_CORPUS, "cases.json"), "utf8")) as { cases: Case[] }).cases;
   test("every case changes a file the estate holds", () => {
     const ids = new Set(estateFiles().map((f) => f.id));

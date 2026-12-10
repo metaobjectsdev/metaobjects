@@ -293,9 +293,11 @@ function compareKeys(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** The regions a placement serves callers from. An activePassive deployment serves from its first location only — the rest take over on failover — so the nearest-copy rule counts it as one copy, and the address follows the failover. */
+/** The regions a placement serves callers from. An activePassive deployment serves from its first region only — the rest take over on failover — so the nearest-copy rule counts it as one copy, and the address follows the failover. A placement that no longer holds that first region (an app-level deployment took it, P2) keeps only standby sites and serves from none. */
 function servedRegions(p: Placement): readonly MetaData[] {
-  return stringAttr(p.deployment.node, DEPLOYMENT_ATTR_MODE) === MODE_ACTIVE_PASSIVE ? p.regions.slice(0, 1) : p.regions;
+  if (stringAttr(p.deployment.node, DEPLOYMENT_ATTR_MODE) !== MODE_ACTIVE_PASSIVE) return p.regions;
+  const first = p.deployment.regions[0];
+  return first !== undefined && p.regions.includes(first) ? [first] : [];
 }
 
 /** The nearest-copy rule: the copy in the same region, else those in the same jurisdiction, else the only one; when several remain, each. */
