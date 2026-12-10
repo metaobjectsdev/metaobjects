@@ -13,6 +13,17 @@
     "ERR_JOB_ACTIVE_ACTIVE": "meta verify (placement, P9): a deployment.app makes an app.job activeActive, so it would run at every site.",
     "ERR_STRONG_QUORUM": "meta verify (placement, P11): a multiWriter provision.resource with strong consistency has fewer than three separate sites, counted from its copies (regions when they span regions, zones when they are in one), its @witness adding one site only when it is separate: outside every copy region, or, for copies in one region, in another region or a zone they do not hold.",
     "ERR_WITNESS_WITHOUT_STRONG": "meta verify (placement): a provision.resource names a @witness and is not multiWriter with strong consistency.",
-    "ERR_WITNESS_NOT_SEPARATE": "meta verify (placement): the @witness of a provision.resource over more than one region lies in a region that holds a copy."
+    "ERR_WITNESS_NOT_SEPARATE": "meta verify (placement): the @witness of a provision.resource over more than one region lies in a region that holds a copy.",
+    "ERR_SETTING_NAMES_NOTHING": "meta verify (settings): a key of .metaobjects/settings.json names a node the model does not hold: an environment, an app, a provision in that environment, a resource, an API, a jurisdiction (hosts), an environment to borrow an address from, or a placement rule's location, environment or system.",
+    "ERR_LOCATION_UNPLACED": "meta verify (settings): a location a deployment or provision names (a witness included) matches no placement rule for its environment and system, or names a zone its target does not have.",
+    "ERR_PLACEMENT_AMBIGUOUS": "meta verify (settings): the narrowest placement rules matching a location name different targets. Narrowness: environment, then system, then purpose, then zone over region over no location.",
+    "ERR_REGIONS_SHARE_TARGET": "meta verify (settings): two regions of one deployment or provision are placed on one target.",
+    "ERR_TARGET_OUTSIDE_JURISDICTION": "meta verify (settings): a target's country is not one of the countries of its location's jurisdiction; a country of any is accepted for development and test environments only.",
+    "ERR_PRODUCT_UNSET": "meta verify (settings): a kind of resource kept on a platform has no product, from resourceDefaults or resources.",
+    "ERR_PRODUCT_CANNOT": "meta verify (settings): a resource's product cannot do what its provision asks (strong agreement between writers within a region or across regions, or a standby in another region); a product the check does not know is refused.",
+    "ERR_PRODUCT_PROTOCOL_MISMATCH": "meta verify (settings): a resource carries an API whose binding.messaging pins a @protocol its product does not speak.",
+    "ERR_SECRET_STORE_UNSET": "meta verify (settings): a target in use has no store for generated credentials (secrets.targets or secrets.generated), or the model adopts a key (@credential on a role or grant) and secrets.adopted is unset.",
+    "WARN_TARGET_NO_ZONES": "meta verify (settings, advisory): a deployment or provision names a zone and its target has no zones, so it runs in the region.",
+    "WARN_PRODUCT_LIMITATION": "meta verify (settings, advisory): a resource's product gives something up to offer what it offers."
   }
 }

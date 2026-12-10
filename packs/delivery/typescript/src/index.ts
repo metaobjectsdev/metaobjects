@@ -25,6 +25,7 @@ import {
 import { SYSTEMS_PROVIDER_ID, TYPE_APP, TYPE_RESOURCE, checkRefs, packTypeMaps, refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
 import definition from "../../metamodel/delivery.json" with { type: "json" };
 import { placementRule } from "./placement.js";
+import { settingsRule } from "./settings-rules.js";
 import { readProcesses } from "./readers.js";
 import {
   APP_OUTPUTS,
@@ -58,6 +59,8 @@ import {
 export * from "./constants.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
 export { derivedProvisions, nodeAddress, placementFindings, placementRule, type DerivedProvision } from "./placement.js";
+export { settingsFindings, settingsRule } from "./settings-rules.js";
+export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
 export const DELIVERY_DEFINITION = definition as ProviderDefinition;
 
@@ -191,5 +194,6 @@ export const provider: MetaDataTypeProvider = {
     });
     applyProviderDefinition(registry, DELIVERY_DEFINITION, factories, validators);
     registry.registerModelRule(placementRule);
+    registry.registerModelRule(settingsRule);
   },
 };

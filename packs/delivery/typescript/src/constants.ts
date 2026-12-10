@@ -134,3 +134,31 @@ export const URL_OUTPUTS: readonly ValueOutput[] = [OUTPUT_URL, OUTPUT_PRIVATE_U
 export const APP_OUTPUTS: readonly ValueOutput[] = [OUTPUT_HOST, OUTPUT_PORT, OUTPUT_PRIVATE_URL, OUTPUT_PUBLIC_URL];
 /** The app outputs that need a runtime.process `@port`. */
 export const PORT_OUTPUTS: readonly ValueOutput[] = [OUTPUT_PORT, OUTPUT_PRIVATE_URL];
+
+// The settings rules (`meta verify`, ADR-0070; round 2 design section 4.3, round 3 section 6.2
+// faults 6 and 7). Each reads the model and the project's settings file, and runs only when the
+// project has one. The address rule (ERR_ADDRESS_UNSET) reads the residency rules' address list
+// and comes with them.
+
+/** A settings key names no node of the model: an environment, app, provision, resource, system, API, location or jurisdiction. */
+export const ERR_SETTING_NAMES_NOTHING = "ERR_SETTING_NAMES_NOTHING";
+/** A location a deployment or provision names matches no placement rule for its environment and system, or names a zone its target does not have. */
+export const ERR_LOCATION_UNPLACED = "ERR_LOCATION_UNPLACED";
+/** The narrowest placement rules matching a location name different targets. */
+export const ERR_PLACEMENT_AMBIGUOUS = "ERR_PLACEMENT_AMBIGUOUS";
+/** Two regions of one deployment or provision are placed on one target, so they are one failure domain. */
+export const ERR_REGIONS_SHARE_TARGET = "ERR_REGIONS_SHARE_TARGET";
+/** A target's country is not one of its location's jurisdiction's countries (`any` only for development and test). */
+export const ERR_TARGET_OUTSIDE_JURISDICTION = "ERR_TARGET_OUTSIDE_JURISDICTION";
+/** A kind of resource used on a platform has no product. */
+export const ERR_PRODUCT_UNSET = "ERR_PRODUCT_UNSET";
+/** A resource's product cannot do what its provision asks. */
+export const ERR_PRODUCT_CANNOT = "ERR_PRODUCT_CANNOT";
+/** A resource's product does not speak the protocol a binding of an API it carries pins. */
+export const ERR_PRODUCT_PROTOCOL_MISMATCH = "ERR_PRODUCT_PROTOCOL_MISMATCH";
+/** A platform in use has no store for generated credentials, or the model adopts a key and no store for adopted keys is named. */
+export const ERR_SECRET_STORE_UNSET = "ERR_SECRET_STORE_UNSET";
+/** Advisory: a deployment or provision names a zone and its target has no zones, so it runs in the region. */
+export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
+/** Advisory: a resource's product gives something up to offer what it offers. */
+export const WARN_PRODUCT_LIMITATION = "WARN_PRODUCT_LIMITATION";

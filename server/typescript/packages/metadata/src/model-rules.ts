@@ -37,12 +37,27 @@ export interface ModelRuleFinding {
   readonly path?: string;
 }
 
+/**
+ * What a rule may read beside the model. Each member is optional: a runner passes what the
+ * project has, and a rule that needs something absent reports nothing about it.
+ */
+export interface ModelRuleContext {
+  /**
+   * The project's settings (`.metaobjects/settings.json` and every file it extends), as
+   * `@metaobjectsdev/sdk`'s `loadSettings` returns them: the `Settings` value. Typed `unknown`
+   * here because the settings reader lives in the sdk, which this package does not depend on;
+   * a rule narrows it. Undefined when the project has no settings file. TypeScript reads
+   * settings, so only TypeScript's runner ever passes it (ADR-0070).
+   */
+  readonly settings?: unknown;
+}
+
 /** A whole-model check. `check` runs once per `meta verify`, over the loaded model. */
 export interface ModelRule {
   /** Names the rule in the runner's own diagnostics (a rule that throws). Unique within its provider. */
   readonly id: string;
   readonly description?: string;
-  check(root: MetaRoot): Iterable<ModelRuleFinding>;
+  check(root: MetaRoot, context?: ModelRuleContext): Iterable<ModelRuleFinding>;
 }
 
 /** A rule as the registry keeps it: with the provider whose turn registered it. */

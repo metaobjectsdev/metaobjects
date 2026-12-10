@@ -188,6 +188,7 @@ run it, and the project writes it):
 | Typed LLM call trace helpers | yes | — | yes | — | yes | — |
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
 | Business-rule names and persistence-free contract types | yes | yes | — | — | — | yes |
+| Deploy settings checked against the model (`meta verify` settings rules) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
 | Cube data model export | yes | — | — | — | — | — |

@@ -89,7 +89,7 @@ import {
 } from "./constants.js";
 
 /** A deployment.system or deployment.app, its references resolved. */
-interface Deployment {
+export interface Deployment {
   readonly node: MetaData;
   readonly environment: MetaData;
   /** The location.region and location.zone nodes it names, in order. */
@@ -103,7 +103,7 @@ interface Deployment {
 }
 
 /** A provision.resource, its references resolved. */
-interface Provision {
+export interface Provision {
   readonly node: MetaData;
   readonly resource: MetaData;
   readonly environment: MetaData;
@@ -113,7 +113,7 @@ interface Provision {
 }
 
 /** One app running in one environment through one deployment, in the regions it holds there. */
-interface Placement {
+export interface Placement {
   readonly app: MetaData;
   readonly deployment: Deployment;
   /** The deployment's regions, less those an app-level deployment of this app takes over (P2). */
@@ -167,7 +167,7 @@ function resolveLocations(node: MetaData, attr: string): MetaData[] {
 }
 
 /** The region a location.region or location.zone lies in. */
-function regionOf(location: MetaData): MetaData {
+export function regionOf(location: MetaData): MetaData {
   return location.subType === LOCATION_SUBTYPE_ZONE && location.parent !== undefined ? location.parent : location;
 }
 
@@ -196,8 +196,8 @@ function regionNames(regions: readonly MetaData[]): string {
   return regions.map(nodeAddress).join(", ");
 }
 
-/** Everything the placement rules read, resolved once. */
-class Estate {
+/** Everything the placement rules read, resolved once. The settings rules read it too. */
+export class Estate {
   readonly deployments: Deployment[] = [];
   readonly provisions: Provision[] = [];
 
@@ -277,7 +277,7 @@ class Estate {
 }
 
 /** The resources an app uses: its role's grants, and what carries an API it provides. */
-function resourcesUsedBy(app: MetaData): MetaData[] {
+export function resourcesUsedBy(app: MetaData): MetaData[] {
   const used: MetaData[] = [];
   const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
   const role = roleRef === undefined ? undefined : resolveSystemRef(app, roleRef, APP_ATTR_RUNS_AS, [TYPE_ROLE]);

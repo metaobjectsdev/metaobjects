@@ -1,0 +1,558 @@
+{
+  "cases": [
+    {
+      "name": "strong-writers-refuse-on-the-default-products",
+      "about": "Round 3, section 3.2. rates-db is made multiWriter with strong consistency over two regions and a witness. The model is legal; no default relational product agrees strongly between writers across regions, so every setup refuses.",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "expectError": "ERR_PRODUCT_CANNOT",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_CANNOT",
+            "at": "quillhaven::estate::rates-db"
+          }
+        ],
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_CANNOT",
+            "at": "quillhaven::estate::rates-db"
+          }
+        ],
+        "c": [
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_CANNOT",
+            "at": "quillhaven::estate::rates-db"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-product-chosen-for-one-resource",
+      "about": "Round 3, fault 6. The same change, with resources.<Rates.db>.product set to aurora-dsql: one resource takes a product its platform's default does not. It passes, with the limitation the product carries.",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/quillhaven::rates::Rates.db/product",
+          "value": "aurora-dsql"
+        }
+      ],
+      "expectError": "WARN_PRODUCT_LIMITATION",
+      "expect": {
+        "a": [
+          {
+            "severity": "warn",
+            "code": "WARN_PRODUCT_LIMITATION",
+            "at": "quillhaven::rates::Rates.db"
+          }
+        ],
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_PRODUCT_LIMITATION",
+            "at": "quillhaven::rates::Rates.db"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-product-this-check-does-not-know-is-not-trusted",
+      "about": "The same change on a product the table does not list. The check cannot show it agrees strongly, so it refuses rather than pass quietly.",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "replication",
+          "value": "multiWriter"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-db"
+          ],
+          "attr": "witness",
+          "value": "US.UsWest"
+        }
+      ],
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/quillhaven::rates::Rates.db/product",
+          "value": "cockroachdb"
+        }
+      ],
+      "expectError": "ERR_PRODUCT_CANNOT",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_CANNOT",
+            "at": "quillhaven::estate::rates-db"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-renamed-provision-orphans-its-sizes",
+      "about": "Call 5's guard. parcels-db-us is renamed in the model; the sizes keyed by its old name would silently stop applying.",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-db-us"
+          ],
+          "attr": "name",
+          "value": "parcels-db-america"
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/environments/Production/provisions/parcels-db-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-resource-key-that-names-nothing",
+      "about": "A product chosen for a resource the model does not hold.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/quillhaven::rates::Rates.database/product",
+          "value": "aurora-dsql"
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/resources/quillhaven::rates::Rates.database"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-placement-rule-for-a-system-that-does-not-exist",
+      "about": "A placement rule narrowed by a misspelt system.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "quillhaven::rates::Rate",
+            "location": "EU.EuWest",
+            "target": "aws-eu-west"
+          }
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/placement/6/system"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-location-no-rule-places",
+      "about": "The rule for the lower environments in US.UsEast is removed, so Staging's US sites have no target.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/placement/5"
+        }
+      ],
+      "expectError": "ERR_LOCATION_UNPLACED",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_LOCATION_UNPLACED",
+            "at": "quillhaven::estate::parcels-staging-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-zone-its-target-does-not-have",
+      "about": "The data centre in Ashburn loses hall a, the zone the solver job names.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/targets/dc-ashburn/zones/a"
+        }
+      ],
+      "expectError": "ERR_LOCATION_UNPLACED",
+      "expect": {
+        "c": [
+          {
+            "severity": "error",
+            "code": "ERR_LOCATION_UNPLACED",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-rules-equally-narrow-name-different-targets",
+      "about": "Two placement rules for Ledger in production EU.EuWest name different targets.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "quillhaven::ledger::Ledger",
+            "purpose": "production",
+            "location": "EU.EuWest",
+            "target": "aws-eu-west"
+          }
+        },
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "quillhaven::ledger::Ledger",
+            "purpose": "production",
+            "location": "EU.EuWest",
+            "target": "aws-eu-central"
+          }
+        }
+      ],
+      "expectError": "ERR_PLACEMENT_AMBIGUOUS",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_PLACEMENT_AMBIGUOUS",
+            "at": "quillhaven::estate::ledger-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_PLACEMENT_AMBIGUOUS",
+            "at": "quillhaven::estate::ledger-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_PLACEMENT_AMBIGUOUS",
+            "at": "quillhaven::estate::ledger-archive"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_PLACEMENT_AMBIGUOUS",
+            "at": "quillhaven::estate::ledger-outbox"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-regions-on-one-target",
+      "about": "Round 3, fault 7. Ledger's second region is placed on the target of its first, so its standby shares the failure domain it stands by for.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "quillhaven::ledger::Ledger",
+            "purpose": "production",
+            "location": "EU.EuCentral",
+            "target": "aws-eu-west"
+          }
+        }
+      ],
+      "expectError": "ERR_REGIONS_SHARE_TARGET",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::ledger-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::ledger-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::ledger-archive"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::ledger-outbox"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-target-outside-its-jurisdiction",
+      "about": "The target behind EU.EuCentral is moved to Switzerland, which is not in the EU jurisdiction's countries.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/targets/aws-eu-central/country",
+          "value": "CH"
+        }
+      ],
+      "expectError": "ERR_TARGET_OUTSIDE_JURISDICTION",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::ledger-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::parcels-db-eu"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::ledger-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::ledger-archive"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::ledger-outbox"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-laptop-in-production",
+      "about": "Rates in Production is placed on the laptop, whose country is any: accepted for development and test only.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "environment": "Production",
+            "system": "quillhaven::rates::Rates",
+            "target": "laptop"
+          }
+        }
+      ],
+      "expectError": "ERR_TARGET_OUTSIDE_JURISDICTION",
+      "expect": {
+        "c": [
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-cache"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::rates-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::rates-cache"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-kind-with-no-product",
+      "about": "Amazon's key-value default is removed, and Parcels and Rates keep caches there.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/resourceDefaults/aws/keyValue"
+        }
+      ],
+      "expectError": "ERR_PRODUCT_UNSET",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_UNSET",
+            "at": "/resourceDefaults/aws/keyValue"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-product-that-does-not-speak-the-pinned-protocol",
+      "about": "Parcels' event stream carries ShipmentEvents, whose binding pins kafka; it is given RabbitMQ.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/quillhaven::parcels::Parcels.events/product",
+          "value": "rabbitmq"
+        }
+      ],
+      "expectError": "ERR_PRODUCT_PROTOCOL_MISMATCH",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_PROTOCOL_MISMATCH",
+            "at": "quillhaven::parcels::Parcels.events"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-platform-with-no-store-for-generated-keys",
+      "about": "Railway loses its store, and Wayfinder runs there.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/generated/railway"
+        }
+      ],
+      "expectError": "ERR_SECRET_STORE_UNSET",
+      "expect": {
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_STORE_UNSET",
+            "at": "/secrets/generated/railway"
+          }
+        ]
+      }
+    },
+    {
+      "name": "adopted-keys-with-no-store",
+      "about": "The model adopts keys (Ledger's grant on Larkspur's API names one), and the settings no longer name a store for them.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        }
+      ],
+      "expectError": "ERR_SECRET_STORE_UNSET",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_STORE_UNSET",
+            "at": "/secrets/adopted"
+          }
+        ]
+      }
+    }
+  ]
+}

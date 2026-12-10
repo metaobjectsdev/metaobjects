@@ -17,7 +17,13 @@
 // A model that registers no rule gets no diagnostics, no summary line and no gate row, so a
 // project with no rule-registering provider sees nothing change.
 
-import { MODEL_RULE_SEVERITIES, type MetaRoot, type ModelRuleFinding, type RegisteredModelRule } from "@metaobjectsdev/metadata";
+import {
+  MODEL_RULE_SEVERITIES,
+  type MetaRoot,
+  type ModelRuleContext,
+  type ModelRuleFinding,
+  type RegisteredModelRule,
+} from "@metaobjectsdev/metadata";
 import type { Diagnostic } from "./requirement-check.js";
 import { rulesAddress } from "./rules-check.js";
 
@@ -59,8 +65,11 @@ function toDiagnostic(f: ModelRuleFinding): Diagnostic {
   };
 }
 
-/** Run every registered model rule once over `root`, in registration order. */
-export function checkModelRules(root: MetaRoot): ModelRulesCheckResult {
+/**
+ * Run every registered model rule once over `root`, in registration order. `context` is what a
+ * rule may read beside the model: the project's settings, when it has a settings file.
+ */
+export function checkModelRules(root: MetaRoot, context: ModelRuleContext = {}): ModelRulesCheckResult {
   const registered = root.modelRules;
   if (registered.length === 0) return { diagnostics: [], summary: undefined };
   const diagnostics: Diagnostic[] = [];
@@ -68,7 +77,7 @@ export function checkModelRules(root: MetaRoot): ModelRulesCheckResult {
     let findings: Diagnostic[];
     try {
       findings = [];
-      for (const f of r.rule.check(root)) {
+      for (const f of r.rule.check(root, context)) {
         const breach = severityBreach(f);
         if (breach !== undefined) throw new SeverityBreach(breach);
         findings.push(toDiagnostic(f));

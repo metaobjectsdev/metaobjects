@@ -135,6 +135,41 @@ address list come later. The whole Quillhaven estate is the corpus
 [`fixtures/quillhaven/`](fixtures/quillhaven/README.md): its base raises nothing and derives 52
 provisions, and each of its cases raises its code.
 
+## Settings rules
+
+The provider registers a second model rule, `settings`, which reads the model and the project's
+deploy settings (`.metaobjects/settings.json` and what it extends, ADR-0070 calls 5 and 13). Only
+the Node `meta verify` reads settings: it loads them when some provider registers a model rule and
+hands them to every rule as `context.settings`; a settings file that does not load fails the gate
+with its `ERR_SETTINGS_*` code. A project with no settings file gets none of these rules. Each is
+an error unless marked advisory:
+
+| Rule | Code |
+|---|---|
+| Every settings key names a node the model holds (an environment, app, provision, resource, API, jurisdiction, or a placement rule's location, environment or system). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
+| Every location a deployment or provision names (its witness included) is placed on a target for its environment and system, and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
+| The narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
+| A zone placed on a target with no zones runs in the region (advisory) | `WARN_TARGET_NO_ZONES` |
+| Two regions of one deployment or provision are placed on two targets | `ERR_REGIONS_SHARE_TARGET` |
+| A target's country is one of its location's jurisdiction's countries; `any` only for development and test | `ERR_TARGET_OUTSIDE_JURISDICTION` |
+| Every kind of resource used on a platform has a product | `ERR_PRODUCT_UNSET` |
+| The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
+| The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
+| What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
+| Every target in use has a store for generated credentials; a model that adopts a key (`@credential` on a role or grant) names a store for adopted keys | `ERR_SECRET_STORE_UNSET` |
+
+Placement rules are compared on what they name: an environment beats a system, which beats a
+purpose; then a zone beats its region, which beats no location. What a product can do is the
+`PRODUCTS` table (`src/products.ts`), from the designs' research; a product it does not list
+offers nothing beyond one plain copy, so asking it for more refuses. A product for one resource is
+`resources.<pkg::System.resource>.product` in the settings. `settingsFindings(root, settings)`
+returns the findings without `meta verify`.
+
+The address rule (`ERR_ADDRESS_UNSET`) and a target's `logsCountry` come with the residency
+rules. The corpus is [`fixtures/quillhaven/setups/`](fixtures/quillhaven/README.md): the design's
+three settings files pass the unchanged estate (setup B with one zone advisory), and each case
+raises its code.
+
 ## The estate pattern
 
 Shown here with a platform deployment. The app's repository declares its own deployments. A
@@ -171,7 +206,7 @@ them.
 
 ## Ports
 
-TypeScript only (ADR-0069's port rule: elsewhere a model that uses it fails by name).
+TypeScript only (ADR-0069's port rule: elsewhere a model that uses it fails by name). The settings rules need `@metaobjectsdev/sdk`, which reads the settings, as a peer.
 
 ## Checks
 

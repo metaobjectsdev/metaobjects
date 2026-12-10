@@ -278,7 +278,7 @@ export type AnyMeta =
 // Registry
 export { TypeId, TypeRegistry, childRuleMatches } from "./registry.js";
 export { MODEL_RULE_SEVERITIES, modelRulesOf } from "./model-rules.js";
-export type { ModelRule, ModelRuleFinding, ModelRuleSeverity, RegisteredModelRule } from "./model-rules.js";
+export type { ModelRule, ModelRuleContext, ModelRuleFinding, ModelRuleSeverity, RegisteredModelRule } from "./model-rules.js";
 export type { AttrSchema, ChildRule, TypeDefinition } from "./registry.js";
 export { registerCoreTypes, coreTypesProvider, coreProviders } from "./core-types.js";
 // The vocabulary packs in the default bundle, by id, so an embedder can leave one out:
