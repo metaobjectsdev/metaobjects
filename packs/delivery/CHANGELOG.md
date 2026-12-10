@@ -4,6 +4,18 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Provisioning SQL (round 2 design slice 6, part 1).** `provisioningSql(root, { postgresVersion? })`
+  writes one PostgreSQL script per relational database the estate deploys, under the names
+  contract's names: its roles (and the members of a group that holds a grant), memberships,
+  database, schemas and owners, and each `grant.rdb`'s privileges on existing tables and, through
+  default privileges, on tables created later; `maintain: true` becomes `MAINTAIN`. Run with psql
+  as the administrator before migrations; a second run changes nothing. Refused, every case
+  listed: two owners of a database or schema (`ERR_PROVISION_OWNER_AMBIGUOUS`), a name longer
+  than PostgreSQL keeps (`ERR_PROVISION_NAME_TOO_LONG`), and `maintain` on a version older than 17
+  (`ERR_PRODUCT_CANNOT`), which a script also checks on the server before changing anything. The
+  corpus gains `expected/provisioning/<database>.sql`, run twice on PostgreSQL 18 with one allowed
+  and one refused probe per role.
+
 - **Names and addresses (round 2 design slice 7).** `deliveryNames(root, settings?)` writes
   `names.json`, the names contract: per deployed system, each role's name, each resource's
   database, bucket, queue, topics and consumer groups, and each app's variables, derived from its

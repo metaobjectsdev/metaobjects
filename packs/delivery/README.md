@@ -249,6 +249,47 @@ credential under, the key, and the settings key that supplies the address
 (`environments.<environment>.addresses.<api>`, an address or `{ "borrow": "<environment>" }`);
 with settings, what that file gives each one.
 
+## Provisioning SQL
+
+`provisioningSql(root, { postgresVersion? })` writes one PostgreSQL script per `resource.rdb` of
+every system the estate deploys (round 2 design slice 6, part 1): the roles that hold a
+`grant.rdb` on it, and the roles that are members (`@memberOf`) of a group that does, at any
+depth; their memberships; the database; its schemas and their owners; and each grant's
+privileges. Every name is the names contract's (above): the role `<system>_<role>`, the database,
+and the schemas the contract lists, or `public` when it lists none. Nothing here reads a
+setting, a platform or a product.
+
+The provisioning step runs each script with psql, as the administrator, before migrations:
+`psql -v ON_ERROR_STOP=1 -f <file>`. It uses psql's `\gexec` (to create the database only when it
+is missing) and `\connect`. Running it again changes nothing: a role is created only when
+missing, and every `GRANT` and `ALTER ... OWNER` is a no-op when it already holds. It only
+adds: a privilege the model no longer grants stays until it is removed by hand (comparing a
+database with the model is `meta verify --db`'s). No password is written; the step sets each
+login's password from the secret store.
+
+| `grant.rdb` | Becomes, on the schemas it covers (`@schema`, or every schema) |
+|---|---|
+| `access: owner` | Owns the schemas, and the database when it names no schema. Migrations run as this role, so it owns what they create |
+| `access: readWrite` | `USAGE`; `SELECT, INSERT, UPDATE, DELETE` on tables; `USAGE, SELECT` on sequences |
+| `access: read` | `USAGE`; `SELECT` on tables |
+| `maintain: true` | `MAINTAIN` on tables, which refreshes a materialized view (PostgreSQL 17 and later) |
+
+Table and sequence privileges are granted on what exists and, through `ALTER DEFAULT
+PRIVILEGES` for each schema's owner, on what the owner creates later. Only the script's roles may
+connect to the database (`PUBLIC` loses `CONNECT` and `TEMP`). A service, user or token role logs
+in; a group does not.
+
+Refused with `ProvisioningError`, every case listed:
+
+| Code | When |
+|---|---|
+| `ERR_PROVISION_OWNER_AMBIGUOUS` | Two roles own the whole database, or one schema |
+| `ERR_PROVISION_NAME_TOO_LONG` | A role, database or schema name is longer than the 63 bytes PostgreSQL keeps, so two could be cut to one |
+| `ERR_PRODUCT_CANNOT` | `postgresVersion` is older than 17 and a grant has `maintain: true`: there is no `MAINTAIN`, and only ownership would let the role refresh |
+
+Without `postgresVersion`, a script holding a `maintain` grant checks the server itself and
+stops with the same code before it changes anything.
+
 ## The estate pattern
 
 Shown here with a platform deployment. The app's repository declares its own deployments. A
