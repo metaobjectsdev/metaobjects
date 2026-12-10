@@ -10,6 +10,7 @@
 
 import {
   MetaData,
+  SYSTEMS_CORE_PROVIDER_ID,
   applyProviderDefinition,
   type FactoryMap,
   type MetaDataTypeProvider,
@@ -29,7 +30,7 @@ export const SYSTEMS_DEFINITION = definition as ProviderDefinition;
 
 export const provider: MetaDataTypeProvider = {
   id: SYSTEMS_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types", "metaobjects-systems-core"],
+  dependencies: ["metaobjects-core-types", SYSTEMS_CORE_PROVIDER_ID],
   description:
     "Systems (retiring, plan rows W1 and CF): the product resources (database, cache, bucket, keyvalue) with @engine / @version / @managedBy, and @needs / @settings on core's apps.",
   registerTypes(registry: TypeRegistry): void {

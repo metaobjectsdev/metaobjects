@@ -36,9 +36,16 @@ function isKind(node: MetaData, kinds: readonly string[]): boolean {
 }
 
 /** The node `ref` (a value of `from`'s `attr`) names among `kinds`, each a type or a `type.subType`. */
-function lookup(from: MetaData, attr: string, ref: string, kinds: readonly string[]): { node?: MetaData; wrongKind?: MetaData } {
+function lookup(
+  from: MetaData,
+  attr: string,
+  ref: string,
+  kinds: readonly string[],
+): { node?: MetaData; wrongKind?: MetaData; ambiguous?: readonly MetaData[] } {
   const types = [...new Set(kinds.map((k) => k.split(".")[0]!))];
   const found = lookupReference(from, attr, ref, { targetType: types.length === 1 ? types[0]! : types });
+  // Two nodes of the wanted types share the name at the step that finds them: neither is picked.
+  if (found.ambiguous !== undefined) return { ambiguous: found.ambiguous };
   const node = found.path?.[found.path.length - 1];
   if (node !== undefined) return isKind(node, kinds) ? { node } : { wrongKind: node };
   return found.wrongKind !== undefined ? { wrongKind: found.wrongKind } : {};
@@ -46,7 +53,8 @@ function lookup(from: MetaData, attr: string, ref: string, kinds: readonly strin
 
 /**
  * The node `ref`, a value of `from`'s `attr`, names, when it is one of `kinds` (each a type,
- * or a `type.subType`); undefined when it names nothing, or another kind of node.
+ * or a `type.subType`); undefined when it names nothing, another kind of node, or two
+ * nodes of the wanted kinds at once.
  */
 export function resolveIn(from: MetaData, attr: string, ref: string, kinds: readonly string[]): MetaData | undefined {
   return lookup(from, attr, ref, kinds).node;
@@ -62,6 +70,11 @@ export function checkRefs(node: MetaData, attr: string, kinds: readonly string[]
     if (found.node !== undefined) continue;
     const label = `${node.type}.${node.subType} "${node.name}" @${attr} "${ref}"`;
     const want = kinds.map((k) => `${/^[aeiou]/.test(k) ? "an" : "a"} ${k}`).join(" or ");
+    if (found.ambiguous !== undefined) {
+      const named = found.ambiguous.map((n) => `${n.type}.${n.subType}`).join(" and ");
+      ctx.error(code, node, `${label} is ambiguous: it names ${named}. Rename one of them.`);
+      continue;
+    }
     const w = found.wrongKind;
     if (w !== undefined) {
       ctx.error(code, node, `${label} resolves to ${w.type}.${w.subType}, not ${want}.`);

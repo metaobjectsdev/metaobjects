@@ -9,7 +9,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   `@app`, a value's `@producedBy`, and what the placement and residency rules follow) go through
   the loader's own lookup, core's `lookupReference`, instead of the systems pack's hand-written
   resolver. The pack now exports the helpers the platform packs share (`refList`, `resolveIn`,
-  `checkRefs`, `packTypeMaps`). Fixtures use `system.software` and core's `resource.rdb`.
+  `checkRefs`, `packTypeMaps`); `checkRefs` reports a name that two nodes of the wanted kinds
+  share as ambiguous. Fixtures use `system.software` and core's `resource.rdb`.
 
 - **Residency rules and the address list (ADR-0070, rules P7, P8 and P10), run by `meta
   verify`.** A second model rule, `residency`, runs after `placement`: confined data's copies,

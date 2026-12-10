@@ -13,7 +13,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   which no longer covers `@calls`; the fixture `error-calls-wrong-kind` became
   `error-needs-wrong-kind`. Kept until plan rows W1 and CF: `resource.database`, `.cache`,
   `.bucket`, `.keyvalue`, `@engine`, `@version`, `@managedBy`, `@needs` and `@settings`. The
-  delivery pack no longer requires this pack; Railway and Cloudflare do.
+  delivery pack no longer requires this pack; Railway and Cloudflare do. Because the loader now resolves
+  `@needs`, a loaded model holds each value in canonical form (`acme::shop::Shop.db`, not `db`):
+  code that reads it should resolve the reference, not compare the string.
 
 - **Core owns the shared types from metamodel 1.4.** Core's `metaobjects-systems-core` provider
   now registers `system.base`, `app.service`, `.client`, `.job` and `resource.queue`, `.volume`

@@ -14,6 +14,7 @@
 // deployment.app with the platform as a setting.
 
 import {
+  SYSTEMS_CORE_PROVIDER_ID,
   TYPE_APP,
   TYPE_RESOURCE,
   applyProviderDefinition,
@@ -196,7 +197,7 @@ function checkOutput(node: MetaData, ctx: ValidationContext): void {
 
 export const provider: MetaDataTypeProvider = {
   id: DELIVERY_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types", "metaobjects-systems-core"],
+  dependencies: ["metaobjects-core-types", SYSTEMS_CORE_PROVIDER_ID],
   description:
     "Delivery: location.jurisdiction / .region / .zone, environment.stage, deployment.system / .app, provision.resource, build.*, runtime.process, and value.literal / value.ref for the platform deployments.",
   registerTypes(registry: TypeRegistry): void {
