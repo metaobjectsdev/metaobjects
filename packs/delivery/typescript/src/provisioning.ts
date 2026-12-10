@@ -1,7 +1,7 @@
 // Provisioning SQL (round 2 design slice 6, part 1): each relational database's roles and
 // grants, written from the model as a PostgreSQL script that converges and can be run again.
 //
-//   provisioningSql(root, options?)   one script per `resource.rdb` of every system the estate
+//   provisioningSql(root)             one script per `resource.rdb` of every system the estate
 //                                     deploys: the roles that hold a `grant.rdb` on it (and the
 //                                     roles that are members of a group that does), their
 //                                     memberships, the database, its schemas and their owners,
@@ -13,6 +13,11 @@
 // psql's `\gexec` only when absent. The script only adds: a privilege the model no longer
 // grants is left in place (comparing the database with the model is `meta verify --db`'s, P2).
 // No password is written: the step sets each login's password from the secret store.
+//
+// The administrator need not be a superuser: a role with CREATEROLE and CREATEDB (the master user
+// of managed PostgreSQL) runs it. From PostgreSQL 16 such a role holds only ADMIN on the roles it
+// creates, so the script grants it each owner WITH INHERIT TRUE, SET TRUE: it may then make that
+// role the owner of the database and schemas, and grant on what the role owns.
 //
 // Every name comes from the names contract (names.ts): a role's `<system>_<role>`, the
 // database, and the schemas (the resource's @schemas, or the ones its grants name). A database
@@ -29,7 +34,8 @@
 // The table privileges are granted on the tables that exist and, through ALTER DEFAULT
 // PRIVILEGES for the schema's owner, on every table the owner creates later. Each role in the
 // script may connect to the database; nobody else may (PUBLIC's CONNECT and TEMP are revoked).
-// A service, user or token role can log in; a group cannot.
+// A service, user or token role can log in; a group cannot. The script needs PostgreSQL 16 or
+// later (GRANT ... WITH INHERIT, SET), and 17 or later when a grant has `maintain: true`.
 
 import {
   GRANT_ATTR_ACCESS,
@@ -71,16 +77,6 @@ export interface ProvisioningScript {
   readonly sql: string;
 }
 
-export interface ProvisioningOptions {
-  /**
-   * The PostgreSQL version the scripts will run on, as a setting gives it (`"18"`). When it is
-   * older than 17 and a grant has `maintain: true`, the scripts are refused (ERR_PRODUCT_CANNOT):
-   * MAINTAIN does not exist there, and only ownership would let the role refresh. Without it,
-   * a script with such a grant refuses an older server itself, before it changes anything.
-   */
-  readonly postgresVersion?: string;
-}
-
 /** One reason a script cannot be written. */
 export interface ProvisioningProblem {
   readonly code: string;
@@ -116,7 +112,7 @@ const RESERVED = new Set(
 );
 
 /** An identifier as SQL: bare when PostgreSQL would read it back unchanged, else double-quoted. */
-export function sqlIdent(name: string): string {
+function sqlIdent(name: string): string {
   return /^[a-z_][a-z0-9_$]*$/.test(name) && !RESERVED.has(name) ? name : `"${name.replace(/"/g, '""')}"`;
 }
 
@@ -184,11 +180,6 @@ function rolesInScript(resource: MetaData, holders: ReadonlySet<MetaData>): Set<
 
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function majorOf(version: string | undefined): number | undefined {
-  const m = version === undefined ? undefined : /^\s*(\d+)/.exec(version)?.[1];
-  return m === undefined ? undefined : Number(m);
 }
 
 interface Plan {
@@ -281,6 +272,16 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
     );
   }
 
+  const owners = new Set([...(p.databaseOwner !== undefined ? [p.databaseOwner] : []), ...p.schemaOwners.values()]);
+  if (owners.size > 0) {
+    lines.push(
+      "",
+      "-- The administrator acts as each owner (SET ROLE, and its privileges), so it can make the role an owner and grant",
+      "-- on what the role owns. Needed when it is not a superuser (CREATEROLE, CREATEDB, as on managed PostgreSQL).",
+    );
+    for (const r of p.roles.filter((x) => owners.has(x))) lines.push(`GRANT ${role(r)} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;`);
+  }
+
   const inScript = new Set(p.roles);
   const memberships = p.roles.flatMap((r) => groupsOf(r).filter((g) => inScript.has(g)).map((g) => [g, r] as const));
   if (memberships.length > 0) {
@@ -298,9 +299,11 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
   );
   if (p.databaseOwner !== undefined) lines.push(`ALTER DATABASE ${sqlIdent(db)} OWNER TO ${role(p.databaseOwner)};`);
   lines.push(
-    "-- Only the roles below may connect.",
+    p.roles.length > 0 ? "-- Only the roles below may connect." : "-- No grant.rdb names this database: only the administrator may connect.",
     `REVOKE ALL ON DATABASE ${sqlIdent(db)} FROM PUBLIC;`,
-    `GRANT CONNECT ON DATABASE ${sqlIdent(db)} TO ${p.roles.map(role).join(", ")};`,
+  );
+  if (p.roles.length > 0) lines.push(`GRANT CONNECT ON DATABASE ${sqlIdent(db)} TO ${p.roles.map(role).join(", ")};`);
+  lines.push(
     "",
     `\\connect ${sqlIdent(db)}`,
     "",
@@ -357,11 +360,11 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
  * One provisioning script per `resource.rdb` of every system the model deploys, in address
  * order. Names come from {@link namesContract}, which throws its own NamesError on a clash.
  * Throws {@link ProvisioningError} when a database or schema has two owners
- * (ERR_PROVISION_OWNER_AMBIGUOUS), when a name is longer than PostgreSQL keeps
- * (ERR_PROVISION_NAME_TOO_LONG), or when `postgresVersion` is older than 17 and a grant has
- * `maintain: true` (ERR_PRODUCT_CANNOT); each lists every case.
+ * (ERR_PROVISION_OWNER_AMBIGUOUS) or when a name is longer than PostgreSQL keeps
+ * (ERR_PROVISION_NAME_TOO_LONG); each lists every case. A script with a `maintain: true` grant
+ * refuses a server older than 17 itself (ERR_PRODUCT_CANNOT), before it changes anything.
  */
-export function provisioningSql(root: MetaRoot, options: ProvisioningOptions = {}): ProvisioningScript[] {
+export function provisioningSql(root: MetaRoot): ProvisioningScript[] {
   const contract = namesContract(root);
   const problems: ProvisioningProblem[] = [];
   const report = (code: string, message: string): void => {
@@ -386,7 +389,6 @@ export function provisioningSql(root: MetaRoot, options: ProvisioningOptions = {
     }
   }
 
-  const major = majorOf(options.postgresVersion);
   for (const p of plans) {
     const names = [p.names.database!, ...p.schemas, ...p.roles.map((r) => roleNames.get(r)!)];
     for (const n of new Set(names)) {
@@ -394,14 +396,6 @@ export function provisioningSql(root: MetaRoot, options: ProvisioningOptions = {
         report(
           ERR_PROVISION_NAME_TOO_LONG,
           `"${n}" (${nodeAddress(p.resource)}) is ${Buffer.byteLength(n, "utf8")} bytes; PostgreSQL keeps ${POSTGRES_NAME_MAX_BYTES} and cuts the rest, so two long names could become one.`,
-        );
-      }
-    }
-    if (major !== undefined && major < POSTGRES_MAINTAIN_SINCE) {
-      for (const g of p.grants.filter((x) => x.maintain && x.access !== RDB_ACCESS_OWNER)) {
-        report(
-          ERR_PRODUCT_CANNOT,
-          `${nodeAddress(g.role)} has maintain: true on ${nodeAddress(p.resource)}, and PostgreSQL ${options.postgresVersion} has no MAINTAIN privilege (it exists from ${POSTGRES_MAINTAIN_SINCE}); only ownership would let it refresh.`,
         );
       }
     }

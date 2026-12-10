@@ -26,6 +26,10 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- The administrator acts as each owner (SET ROLE, and its privileges), so it can make the role an owner and grant
+-- on what the role owns. Needed when it is not a superuser (CREATEROLE, CREATEDB, as on managed PostgreSQL).
+GRANT rates_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+
 -- The database, owned by migrator (access: owner, no schema). Created only when missing.
 SELECT 'CREATE DATABASE rates_db OWNER rates_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'rates_db')\gexec

@@ -12,13 +12,11 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ERR_PRODUCT_CANNOT,
   ERR_PROVISION_NAME_TOO_LONG,
   ERR_PROVISION_OWNER_AMBIGUOUS,
   ProvisioningError,
   namesContract,
   provisioningSql,
-  sqlIdent,
 } from "../src/index.js";
 import { ESTATE_CORPUS, estateFiles, loadEstate, type EstateFile } from "./estate.js";
 
@@ -101,22 +99,25 @@ describe("provisioning SQL: the Quillhaven estate", () => {
     expect(provisioningSql(root!).find((s) => s.database === "rates_db")!.sql).not.toContain("server_version_num");
   });
 
-  test("a PostgreSQL version from 17 is accepted", () => {
-    expect(provisioningSql(root!, { postgresVersion: "17" })).toEqual(provisioningSql(root!));
-    expect(provisioningSql(root!, { postgresVersion: "18.1" })).toEqual(provisioningSql(root!));
+  test("the administrator is granted each owner, with SET and INHERIT, and no other role", () => {
+    const ledger = provisioningSql(root!).find((s) => s.database === "ledger_db")!.sql;
+    expect([...ledger.matchAll(/GRANT (\S+) TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;/g)].map((m) => m[1])).toEqual(["ledger_migrator"]);
+  });
+
+  test("a database no grant.rdb names grants CONNECT to nobody", async () => {
+    const { root: r, errors } = await loadEstate(
+      parcels((y) => y.replace("          - resource.keyValue:\n", "          - resource.rdb:\n              name: archive\n\n          - resource.keyValue:\n")),
+    );
+    expect(errors).toEqual([]);
+    const archive = provisioningSql(r!).find((s) => s.resource === "quillhaven::parcels::Parcels.archive")!;
+    expect(archive.sql).toContain(`REVOKE ALL ON DATABASE ${archive.database} FROM PUBLIC;`);
+    expect(archive.sql).not.toContain("GRANT CONNECT");
+    expect(archive.sql).not.toContain("CREATE ROLE");
+    expect(archive.sql).not.toContain("CURRENT_USER");
   });
 });
 
 describe("provisioning SQL: refusals", () => {
-  test("maintain on PostgreSQL 16 is refused, every maintaining role named", () => {
-    const e = refusal(() => provisioningSql(root!, { postgresVersion: "16" }));
-    expect(e.code).toBe(ERR_PRODUCT_CANNOT);
-    expect(e.problems.map((p) => p.message.split(" ")[0])).toEqual([
-      "quillhaven::ledger::Ledger.settlements",
-      "quillhaven::parcels::Parcels.exporter",
-    ]);
-  });
-
   test("two owners of the whole database are refused", async () => {
     const { root: r, errors } = await loadEstate(
       parcels((y) =>
@@ -161,11 +162,14 @@ describe("provisioning SQL: refusals", () => {
 });
 
 describe("provisioning SQL: identifiers", () => {
-  test("a plain lower-case name stays bare; anything PostgreSQL would read differently is quoted", () => {
-    expect(sqlIdent("parcels_api")).toBe("parcels_api");
-    expect(sqlIdent("user")).toBe('"user"');
-    expect(sqlIdent("Reporting")).toBe('"Reporting"');
-    expect(sqlIdent("odd-name")).toBe('"odd-name"');
-    expect(sqlIdent('a"b')).toBe('"a""b"');
+  test("a plain lower-case name stays bare; a reserved word or a capital, which PostgreSQL would read differently, is quoted", async () => {
+    const { root: r, errors } = await loadEstate(
+      parcels((y) => y.replace("                - app\n", "                - app\n                - user\n                - Archive\n")),
+    );
+    expect(errors).toEqual([]);
+    const sql = provisioningSql(r!).find((s) => s.database === "parcels_db")!.sql;
+    expect(sql).toContain("CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION parcels_migrator;");
+    expect(sql).toContain('CREATE SCHEMA IF NOT EXISTS "user" AUTHORIZATION parcels_migrator;');
+    expect(sql).toContain('CREATE SCHEMA IF NOT EXISTS "Archive" AUTHORIZATION parcels_migrator;');
   });
 });

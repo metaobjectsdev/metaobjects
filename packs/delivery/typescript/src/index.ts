@@ -94,8 +94,6 @@ export {
 export {
   ProvisioningError,
   provisioningSql,
-  sqlIdent,
-  type ProvisioningOptions,
   type ProvisioningProblem,
   type ProvisioningScript,
 } from "./provisioning.js";

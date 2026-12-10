@@ -1,6 +1,8 @@
 // The provisioning scripts on a real PostgreSQL (round 2 design slice 6; the Part 6 run): the
 // Quillhaven estate's four scripts, run as the administrator, then a migration as each
-// database's owner, then the scripts again.
+// database's owner, then the scripts again. The administrator is the superuser `postgres` in one
+// container and, in another, a role with LOGIN CREATEROLE CREATEDB that is not a superuser, as the
+// master user of managed PostgreSQL is.
 //
 //   1. The second run changes nothing: the roles, memberships, databases, schemas, table ACLs and
 //      default privileges read from the catalogs are the same before and after it.
@@ -78,9 +80,9 @@ class Pg {
     return { ok: r.status === 0, out: r.stdout.trim(), err: r.stderr.trim() };
   }
 
-  admin(db: string, sql: string): string {
-    const r = this.psql("postgres", db, sql);
-    if (!r.ok) throw new Error(`as postgres on ${db}: ${r.err}\n${sql}`);
+  admin(db: string, sql: string, user = "postgres"): string {
+    const r = this.psql(user, db, sql);
+    if (!r.ok) throw new Error(`as ${user} on ${db}: ${r.err}\n${sql}`);
     return r.out;
   }
 
@@ -184,20 +186,27 @@ const PROBES: readonly Probe[] = [
 const { root } = await loadEstate(estateFiles());
 const scripts = provisioningSql(root!);
 
-describe.skipIf(!dockerUp)("provisioning SQL on PostgreSQL 18", () => {
+/** The administrators the scripts are run as: the superuser, and one that is not. */
+const ADMINISTRATORS: readonly { readonly user: string; readonly create?: string }[] = [
+  { user: "postgres" },
+  { user: "provisioner", create: "CREATE ROLE provisioner LOGIN CREATEROLE CREATEDB;" },
+];
+
+for (const administrator of ADMINISTRATORS) describe.skipIf(!dockerUp)(`provisioning SQL on PostgreSQL 18, run as ${administrator.user}`, () => {
   let pg: Pg;
   let afterMigration = "";
   let afterSecondRun = "";
 
   beforeAll(() => {
     pg = Pg.start(PG18);
-    for (const s of scripts) pg.admin("postgres", s.sql);
+    if (administrator.create !== undefined) pg.admin("postgres", administrator.create);
+    for (const s of scripts) pg.admin("postgres", s.sql, administrator.user);
     for (const [db, m] of Object.entries(MIGRATIONS)) {
       const r = pg.psql(m.owner, db, m.sql);
       if (!r.ok) throw new Error(`migration of ${db} as ${m.owner}: ${r.err}`);
     }
     afterMigration = snapshot(pg, scripts);
-    for (const s of scripts) pg.admin("postgres", s.sql);
+    for (const s of scripts) pg.admin("postgres", s.sql, administrator.user);
     afterSecondRun = snapshot(pg, scripts);
   }, 180_000);
 
@@ -206,6 +215,7 @@ describe.skipIf(!dockerUp)("provisioning SQL on PostgreSQL 18", () => {
   test("every script ran, and a migration ran as each database's owner", () => {
     expect(scripts.map((s) => s.database).sort()).toEqual(Object.keys(MIGRATIONS).sort());
     expect(afterMigration).toContain("relation|reporting|weekly_settlement|m|ledger_migrator|");
+    expect(pg.admin("postgres", "SELECT rolsuper FROM pg_roles WHERE rolname = current_user;", administrator.user)).toBe(administrator.create === undefined ? "t" : "f");
   });
 
   test("the second run changes nothing", () => {

@@ -52,6 +52,10 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- The administrator acts as each owner (SET ROLE, and its privileges), so it can make the role an owner and grant
+-- on what the role owns. Needed when it is not a superuser (CREATEROLE, CREATEDB, as on managed PostgreSQL).
+GRANT parcels_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+
 -- Memberships (@memberOf): a member has what its group is granted.
 GRANT parcels_support TO parcels_dana;
 

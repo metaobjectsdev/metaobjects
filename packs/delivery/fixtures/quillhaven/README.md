@@ -118,11 +118,12 @@ schema, so theirs grant on `public`.
 
 `packs/delivery/typescript/test/provisioning-postgres.test.ts` runs them on PostgreSQL 18 in a
 throwaway container (tmpfs data, durability off, no published port, removed at the end), as the
-design's Part 6 did: every script, then a migration as each database's owner that creates
-tables and a materialized view, then every script again. The catalogs (roles, memberships,
+design's Part 6 did, once as the superuser and once, in a second container, as a non-superuser
+administrator with `CREATEROLE` and `CREATEDB`: every script, then a migration as each
+database's owner that creates tables and a materialized view, then every script again. The catalogs (roles, memberships,
 databases, schemas, table ACLs, default privileges) are the same before and after the second
 run. Then each role is probed, connected as itself (a group through `SET ROLE`): one thing its
-grants allow succeeds and one they do not is refused, 35 probes in all. On PostgreSQL 16 the
+grants allow succeeds and one they do not is refused, 35 probes in each container. On PostgreSQL 16 the
 Ledger script refuses the server and creates nothing; Rates', which maintains nothing, runs. With
 no Docker the file is skipped and says so.
 
