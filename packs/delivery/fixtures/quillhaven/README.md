@@ -128,7 +128,7 @@ From the round-2 design's section 4.3 and round 3's section 6.2 (faults 6 and 7)
 | ... and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
 | ... and the narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
 | A zone placed on a target with no zones runs in the region | `WARN_TARGET_NO_ZONES` (advisory) |
-| Two regions of one deployment or provision are two targets (fault 7) | `ERR_REGIONS_SHARE_TARGET` |
+| Two regions of one deployment or provision are two targets (fault 7), outside development and test | `ERR_REGIONS_SHARE_TARGET` |
 | A target's country is in its location's jurisdiction; `any` only for development and test | `ERR_TARGET_OUTSIDE_JURISDICTION` |
 | Every kind of resource used on a platform has a product | `ERR_PRODUCT_UNSET` |
 | The product can do what the provision asks | `ERR_PRODUCT_CANNOT` |

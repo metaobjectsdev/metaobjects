@@ -2623,7 +2623,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      Two regions of one deployment or provision are placed on two targets, so the failure domains the model keeps apart stay apart.
+                      Two regions of one deployment or provision are placed on two targets outside development and test, so the failure domains the model keeps apart stay apart.
                     counterexample: >-
                       A standby region mapped to the same data centre as the region it stands by for, so one outage takes both copies.
                     notes: >-

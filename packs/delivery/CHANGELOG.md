@@ -10,7 +10,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   `context.settings`: a settings key that names nothing in the model
   (`ERR_SETTING_NAMES_NOTHING`, the guard call 5 depends on); a location with no target, or a zone
   its target lacks (`ERR_LOCATION_UNPLACED`); placement rules that tie on different targets
-  (`ERR_PLACEMENT_AMBIGUOUS`); two regions on one target (`ERR_REGIONS_SHARE_TARGET`); a target
+  (`ERR_PLACEMENT_AMBIGUOUS`); two regions on one target outside development and test (`ERR_REGIONS_SHARE_TARGET`); a target
   outside its location's jurisdiction, `any` allowed for development and test
   (`ERR_TARGET_OUTSIDE_JURISDICTION`); a kind of resource with no product
   (`ERR_PRODUCT_UNSET`); a product that cannot do what the provision asks, an unknown product
@@ -19,7 +19,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   (`ERR_SECRET_STORE_UNSET`). Advisories `WARN_TARGET_NO_ZONES` and `WARN_PRODUCT_LIMITATION`.
   Exports `settingsRule`, `settingsFindings` and the `PRODUCTS` capability table. New peer
   dependency `@metaobjectsdev/sdk`. New corpus `fixtures/quillhaven/setups/`: the design's three
-  settings files, `expected.json` (setup B's one zone advisory) and `cases.json` (16 cases;
+  settings files, `expected.json` (setup B's one zone advisory) and `cases.json` (19 cases;
   `rates-db` made `multiWriter` and `strong` refuses in all three setups, and passes in A and B
   with `aurora-dsql` chosen for that resource). The address rule comes with the residency rules.
 

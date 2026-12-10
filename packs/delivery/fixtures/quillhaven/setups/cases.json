@@ -221,6 +221,27 @@
       }
     },
     {
+      "name": "a-resource-key-without-its-package",
+      "about": "A product chosen for Rates.db, written without its package. The resolver reads a resource's settings by its full address, so this key would never apply; it names nothing.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/Rates.db/product",
+          "value": "aurora-dsql"
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/resources/Rates.db"
+          }
+        ]
+      }
+    },
+    {
       "name": "a-placement-rule-for-a-system-that-does-not-exist",
       "about": "A placement rule narrowed by a misspelt system.",
       "settings": [
@@ -378,6 +399,47 @@
       }
     },
     {
+      "name": "development-in-two-regions-on-one-laptop",
+      "about": "Fault 7 spares development and test, as the country rule does: Rates in Development over two regions runs on setup C's one laptop, and no ERR_REGIONS_SHARE_TARGET is raised. Placement's P4 still asks for a provision of each resource it uses in two regions.",
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.lower-environments.yaml",
+          "node": [
+            "deployment.system:rates-development"
+          ],
+          "attr": "locations",
+          "value": [
+            "EU.EuWest",
+            "US.UsEast"
+          ]
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.lower-environments.yaml",
+          "node": [
+            "deployment.system:rates-development"
+          ],
+          "attr": "mode",
+          "value": "activePassive"
+        }
+      ],
+      "expect": {
+        "c": [
+          {
+            "severity": "error",
+            "code": "ERR_REPLICATION_UNDECLARED",
+            "at": "quillhaven::estate::rates-development"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REPLICATION_UNDECLARED",
+            "at": "quillhaven::estate::rates-development"
+          }
+        ]
+      }
+    },
+    {
       "name": "a-target-outside-its-jurisdiction",
       "about": "The target behind EU.EuCentral is moved to Switzerland, which is not in the EU jurisdiction's countries.",
       "settings": [
@@ -419,6 +481,80 @@
       }
     },
     {
+      "name": "one-target-outside-two-jurisdictions",
+      "about": "Rates in Production, in US.UsEast and EU.EuWest, is placed on one target in Switzerland: outside both jurisdictions, each said once, and both regions on one target.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/targets/aws-zurich",
+          "value": {
+            "platform": "aws",
+            "region": "eu-central-2",
+            "country": "CH"
+          }
+        },
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "quillhaven::rates::Rates",
+            "purpose": "production",
+            "target": "aws-zurich"
+          }
+        }
+      ],
+      "expectError": "ERR_TARGET_OUTSIDE_JURISDICTION",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-cache"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-cache"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::rates-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_REGIONS_SHARE_TARGET",
+            "at": "quillhaven::estate::rates-cache"
+          }
+        ]
+      }
+    },
+    {
       "name": "a-laptop-in-production",
       "about": "Rates in Production is placed on the laptop, whose country is any: accepted for development and test only.",
       "settings": [
@@ -443,7 +579,22 @@
           {
             "severity": "error",
             "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-production"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
             "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-db"
+          },
+          {
+            "severity": "error",
+            "code": "ERR_TARGET_OUTSIDE_JURISDICTION",
+            "at": "quillhaven::estate::rates-cache"
           },
           {
             "severity": "error",

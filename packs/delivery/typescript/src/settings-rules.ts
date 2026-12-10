@@ -14,7 +14,8 @@
 //                                                                            ERR_PLACEMENT_AMBIGUOUS
 //   A zone is a zone of its target; a target with no zones is one failure
 //   domain, and a zone placed on it runs in the region (advisory).          WARN_TARGET_NO_ZONES
-//   Two regions of one deployment or provision are two targets (fault 7).   ERR_REGIONS_SHARE_TARGET
+//   Two regions of one deployment or provision are two targets (fault 7),
+//   outside development and test.                                           ERR_REGIONS_SHARE_TARGET
 //   A target's country is one of its location's jurisdiction's countries;
 //   `any` only for development and test.                                    ERR_TARGET_OUTSIDE_JURISDICTION
 //   Every kind of resource used on a platform has a product.                ERR_PRODUCT_UNSET
@@ -94,6 +95,7 @@ import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./product
 
 /** The country a target may give for a lab or a laptop: accepted for these purposes only. */
 const ANY_COUNTRY = "any";
+/** The purposes a laptop may serve: a target of country `any`, and every region on one target. */
 const ANY_COUNTRY_PURPOSES: readonly string[] = ["development", "test"];
 
 /** `context.settings` when it is the sdk's loaded settings. */
@@ -141,11 +143,18 @@ function namesOf(node: MetaData): string[] {
   return [nodeAddress(node), localAddress(node)];
 }
 
-/** Nodes indexed by every name a settings key may use for them. */
+/**
+ * Nodes indexed by every name a settings key may use for them. Locations, systems and
+ * environments may be named without their package (`EU.EuWest`). Apps and resources may not:
+ * the resolver looks their settings up by full address, so a key without the package would pass
+ * this check and then never apply.
+ */
 class Names {
   private readonly byName = new Map<string, MetaData[]>();
+  constructor(private readonly fullAddressOnly = false) {}
   add(node: MetaData): void {
-    for (const n of new Set(namesOf(node))) this.byName.set(n, [...(this.byName.get(n) ?? []), node]);
+    const names = this.fullAddressOnly ? [nodeAddress(node)] : namesOf(node);
+    for (const n of new Set(names)) this.byName.set(n, [...(this.byName.get(n) ?? []), node]);
   }
   get(name: string): readonly MetaData[] {
     return this.byName.get(name) ?? [];
@@ -164,8 +173,8 @@ function descendants(node: MetaData): MetaData[] {
 class Model {
   readonly environments = new Names();
   readonly systems = new Names();
-  readonly apps = new Names();
-  readonly resources = new Names();
+  readonly apps = new Names(true);
+  readonly resources = new Names(true);
   readonly apis = new Names();
   readonly locations = new Names();
   readonly jurisdictions = new Names();
@@ -344,7 +353,8 @@ interface Placements {
 function place(model: Model, settings: Settings): Placements {
   const target = new Map<MetaData, Map<MetaData, string>>();
   const findings: ModelRuleFinding[] = [];
-  // A target outside a jurisdiction is said once per node and target, not once per location on it.
+  // A target outside a jurisdiction is said once per node, environment, target and jurisdiction,
+  // not once per location on it.
   const countryChecked = new Set<string>();
   const targets = settings.data.targets ?? {};
   for (const site of sitesOf(model.estate)) {
@@ -392,13 +402,15 @@ function place(model: Model, settings: Settings): Placements {
     const byLocation = target.get(site.node) ?? new Map<MetaData, string>();
     byLocation.set(site.location, placed.target);
     target.set(site.node, byLocation);
-    const countryKey = `${nodeAddress(site.node)}|${placed.target}`;
+    const countryKey = `${nodeAddress(site.node)}|${nodeAddress(site.environment)}|${placed.target}|${nodeAddress(regionOf(site.location).parent ?? site.location)}`;
     if (!countryChecked.has(countryKey)) {
       countryChecked.add(countryKey);
       findings.push(...checkCountry(site, placed.target, settings));
     }
   }
-  findings.push(...checkSharedTargets(target));
+  const environmentOf = new Map<MetaData, MetaData>();
+  for (const site of sitesOf(model.estate)) environmentOf.set(site.node, site.environment);
+  findings.push(...checkSharedTargets(target, environmentOf));
   return { target, findings };
 }
 
@@ -425,10 +437,16 @@ function checkCountry(site: Site, targetName: string, settings: Settings): Model
   ];
 }
 
-/** Fault 7: two regions of one node on one target are one failure domain. */
-function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>): ModelRuleFinding[] {
+/**
+ * Fault 7: two regions of one node on one target are one failure domain. Development and test
+ * are exempt, as they are from the country rule: one laptop for every location of Development
+ * is the design's own setup C.
+ */
+function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, environmentOf: Map<MetaData, MetaData>): ModelRuleFinding[] {
   const out: ModelRuleFinding[] = [];
   for (const [node, byLocation] of target) {
+    const purpose = purposeOf(environmentOf.get(node)!);
+    if (purpose !== undefined && ANY_COUNTRY_PURPOSES.includes(purpose)) continue;
     const regionsByTarget = new Map<string, MetaData[]>();
     for (const [location, t] of byLocation) {
       const r = regionOf(location);
@@ -580,8 +598,9 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
       );
     }
   }
+  const unsetFindings: ModelRuleFinding[] = [];
   for (const { platform, kind, resources } of unset.values()) {
-    findings.unshift(
+    unsetFindings.push(
       error(
         ERR_PRODUCT_UNSET,
         `platform "${platform}" keeps ${kind} resources (${resources.map((r) => `"${nodeAddress(r)}"`).join(", ")}), and no product is set for them: add resourceDefaults.${platform}.${kind}.product, or a product for each resource under resources.`,
@@ -589,7 +608,7 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
       ),
     );
   }
-  return findings;
+  return [...unsetFindings, ...findings];
 }
 
 // ---------------------------------------------------------------------------------------------

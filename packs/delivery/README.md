@@ -150,7 +150,7 @@ an error unless marked advisory:
 | Every location a deployment or provision names (its witness included) is placed on a target for its environment and system, and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
 | The narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
 | A zone placed on a target with no zones runs in the region (advisory) | `WARN_TARGET_NO_ZONES` |
-| Two regions of one deployment or provision are placed on two targets | `ERR_REGIONS_SHARE_TARGET` |
+| Two regions of one deployment or provision are placed on two targets, outside development and test (one laptop may serve every region) | `ERR_REGIONS_SHARE_TARGET` |
 | A target's country is one of its location's jurisdiction's countries; `any` only for development and test | `ERR_TARGET_OUTSIDE_JURISDICTION` |
 | Every kind of resource used on a platform has a product | `ERR_PRODUCT_UNSET` |
 | The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
@@ -162,7 +162,8 @@ Placement rules are compared on what they name: an environment beats a system, w
 purpose; then a zone beats its region, which beats no location. What a product can do is the
 `PRODUCTS` table (`src/products.ts`), from the designs' research; a product it does not list
 offers nothing beyond one plain copy, so asking it for more refuses. A product for one resource is
-`resources.<pkg::System.resource>.product` in the settings. `settingsFindings(root, settings)`
+`resources.<pkg::System.resource>.product` in the settings, keyed by the full address (the resolver
+reads it by that; a key without the package names nothing). `settingsFindings(root, settings)`
 returns the findings without `meta verify`.
 
 The address rule (`ERR_ADDRESS_UNSET`) and a target's `logsCountry` come with the residency

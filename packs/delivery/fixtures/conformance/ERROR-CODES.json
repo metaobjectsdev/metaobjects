@@ -17,7 +17,7 @@
     "ERR_SETTING_NAMES_NOTHING": "meta verify (settings): a key of .metaobjects/settings.json names a node the model does not hold: an environment, an app, a provision in that environment, a resource, an API, a jurisdiction (hosts), an environment to borrow an address from, or a placement rule's location, environment or system.",
     "ERR_LOCATION_UNPLACED": "meta verify (settings): a location a deployment or provision names (a witness included) matches no placement rule for its environment and system, or names a zone its target does not have.",
     "ERR_PLACEMENT_AMBIGUOUS": "meta verify (settings): the narrowest placement rules matching a location name different targets. Narrowness: environment, then system, then purpose, then zone over region over no location.",
-    "ERR_REGIONS_SHARE_TARGET": "meta verify (settings): two regions of one deployment or provision are placed on one target.",
+    "ERR_REGIONS_SHARE_TARGET": "meta verify (settings): two regions of one deployment or provision, outside development and test, are placed on one target.",
     "ERR_TARGET_OUTSIDE_JURISDICTION": "meta verify (settings): a target's country is not one of the countries of its location's jurisdiction; a country of any is accepted for development and test environments only.",
     "ERR_PRODUCT_UNSET": "meta verify (settings): a kind of resource kept on a platform has no product, from resourceDefaults or resources.",
     "ERR_PRODUCT_CANNOT": "meta verify (settings): a resource's product cannot do what its provision asks (strong agreement between writers within a region or across regions, or a standby in another region); a product the check does not know is refused.",
