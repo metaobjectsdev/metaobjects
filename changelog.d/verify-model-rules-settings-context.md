@@ -9,5 +9,5 @@
   `product`), read by `resolveResource` as a new layer `resource` between `resourceDefaults` and
   `purpose` when the caller names the resource. `placement` entries are now typed (`location`,
   `purpose`, `environment`, `system`, `target`) and a target they name must be declared
-  (`ERR_SETTINGS_UNKNOWN_TARGET`); the sdk exports `PlacementRule` and `PLACEMENT_KEYS`. The
+  (`ERR_SETTINGS_UNKNOWN_TARGET`); the sdk exports the `PlacementRule` type. The
   delivery pack's settings rules are the first rule to read them.

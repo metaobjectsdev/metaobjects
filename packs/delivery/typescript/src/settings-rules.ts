@@ -90,13 +90,13 @@ import {
   WARN_PRODUCT_LIMITATION,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
-import { Estate, nodeAddress, regionOf, resourcesUsedBy, type Deployment, type Provision } from "./placement.js";
+import { Estate, nodeAddress, regionOf, resourcesUsedBy, stringAttr, where, type Deployment, type Provision } from "./placement.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
 
 /** The country a target may give for a lab or a laptop: accepted for these purposes only. */
 const ANY_COUNTRY = "any";
 /** The purposes a laptop may serve: a target of country `any`, and every region on one target. */
-const ANY_COUNTRY_PURPOSES: readonly string[] = ["development", "test"];
+const ANY_COUNTRY_PURPOSES: readonly SettingsPurpose[] = ["development", "test"];
 
 /** `context.settings` when it is the sdk's loaded settings. */
 function settingsOf(context: ModelRuleContext | undefined): Settings | undefined {
@@ -119,12 +119,6 @@ function error(code: string, message: string, at: { node?: MetaData; path?: stri
 
 function warn(code: string, message: string, at: { node?: MetaData; path?: string }): ModelRuleFinding {
   return { severity: "warn", code, message, ...at };
-}
-
-function where(node: MetaData): string {
-  if (node.name !== "") return `${node.type}.${node.subType} "${node.name}"`;
-  // An unnamed node (a grant) is told by its parent.
-  return `the ${node.type}.${node.subType} of ${node.parent !== undefined ? where(node.parent) : "the model"}`;
 }
 
 /** A node's address without its package: `EU.EuWest` for `quillhaven::estate::EU.EuWest`. */
@@ -154,7 +148,11 @@ class Names {
   constructor(private readonly fullAddressOnly = false) {}
   add(node: MetaData): void {
     const names = this.fullAddressOnly ? [nodeAddress(node)] : namesOf(node);
-    for (const n of new Set(names)) this.byName.set(n, [...(this.byName.get(n) ?? []), node]);
+    for (const n of new Set(names)) {
+      const list = this.byName.get(n);
+      if (list === undefined) this.byName.set(n, [node]);
+      else list.push(node);
+    }
   }
   get(name: string): readonly MetaData[] {
     return this.byName.get(name) ?? [];
@@ -204,15 +202,16 @@ class Model {
           else if (n.type === TYPE_GRANT && n.attr(GRANT_ATTR_CREDENTIAL) !== undefined) this.adopting.push(n);
         }
       } else if (top.type === TYPE_PROVISION && top.subType === PROVISION_SUBTYPE_RESOURCE) {
-        this.provisions.set(top.name, [...(this.provisions.get(top.name) ?? []), top]);
+        const list = this.provisions.get(top.name);
+        if (list === undefined) this.provisions.set(top.name, [top]);
+        else list.push(top);
       }
     }
   }
 }
 
 function purposeOf(env: MetaData): SettingsPurpose | undefined {
-  const p = env.attr(ENVIRONMENT_ATTR_PURPOSE);
-  return typeof p === "string" ? (p as SettingsPurpose) : undefined;
+  return stringAttr(env, ENVIRONMENT_ATTR_PURPOSE) as SettingsPurpose | undefined;
 }
 
 function envRef(env: MetaData): EnvironmentRef | undefined {
@@ -357,7 +356,8 @@ function place(model: Model, settings: Settings): Placements {
   // not once per location on it.
   const countryChecked = new Set<string>();
   const targets = settings.data.targets ?? {};
-  for (const site of sitesOf(model.estate)) {
+  const sites = sitesOf(model.estate);
+  for (const site of sites) {
     const at = `${nodeAddress(site.location)} in environment "${site.environment.name}" for system "${nodeAddress(site.system)}"`;
     const placed = placeSite(site, model, settings);
     if ("unplaced" in placed) {
@@ -405,36 +405,35 @@ function place(model: Model, settings: Settings): Placements {
     const countryKey = `${nodeAddress(site.node)}|${nodeAddress(site.environment)}|${placed.target}|${nodeAddress(regionOf(site.location).parent ?? site.location)}`;
     if (!countryChecked.has(countryKey)) {
       countryChecked.add(countryKey);
-      findings.push(...checkCountry(site, placed.target, settings));
+      const outside = checkCountry(site, placed.target, settings);
+      if (outside !== undefined) findings.push(outside);
     }
   }
   const environmentOf = new Map<MetaData, MetaData>();
-  for (const site of sitesOf(model.estate)) environmentOf.set(site.node, site.environment);
+  for (const site of sites) environmentOf.set(site.node, site.environment);
   findings.push(...checkSharedTargets(target, environmentOf));
   return { target, findings };
 }
 
-function checkCountry(site: Site, targetName: string, settings: Settings): ModelRuleFinding[] {
+function checkCountry(site: Site, targetName: string, settings: Settings): ModelRuleFinding | undefined {
   const country = settings.data.targets![targetName]!.country;
   const jurisdiction = regionOf(site.location).parent;
-  if (jurisdiction?.type !== TYPE_LOCATION || jurisdiction.subType !== LOCATION_SUBTYPE_JURISDICTION) return [];
+  if (jurisdiction?.type !== TYPE_LOCATION || jurisdiction.subType !== LOCATION_SUBTYPE_JURISDICTION) return undefined;
   const purpose = purposeOf(site.environment);
   if (country === ANY_COUNTRY) {
-    if (purpose !== undefined && ANY_COUNTRY_PURPOSES.includes(purpose)) return [];
+    if (purpose !== undefined && ANY_COUNTRY_PURPOSES.includes(purpose)) return undefined;
   } else if (refList(jurisdiction, LOCATION_ATTR_COUNTRIES).includes(country)) {
-    return [];
+    return undefined;
   }
   const why =
     country === ANY_COUNTRY
       ? `whose country is "any", which only a development or test environment may use (this one's purpose is ${purpose ?? "unstated"})`
       : `in country "${country}", which is not one of jurisdiction "${jurisdiction.name}"'s countries`;
-  return [
-    error(
-      ERR_TARGET_OUTSIDE_JURISDICTION,
-      `${where(site.node)} names ${nodeAddress(site.location)} in environment "${site.environment.name}", placed on target "${targetName}" ${why}.`,
-      { node: site.node },
-    ),
-  ];
+  return error(
+    ERR_TARGET_OUTSIDE_JURISDICTION,
+    `${where(site.node)} names ${nodeAddress(site.location)} in environment "${site.environment.name}", placed on target "${targetName}" ${why}.`,
+    { node: site.node },
+  );
 }
 
 /**
@@ -497,9 +496,10 @@ function usesOf(model: Model, placements: Placements): Use[] {
   for (const pl of model.estate.placements()) {
     const byLocation = placements.target.get(pl.deployment.node);
     if (byLocation === undefined) continue;
+    const used = resourcesUsedBy(pl.app);
     for (const [location, t] of byLocation) {
       if (!pl.regions.includes(regionOf(location))) continue;
-      for (const resource of resourcesUsedBy(pl.app)) {
+      for (const resource of used) {
         const provision = model.estate.provisions.find(
           (v) => v.resource === resource && v.environment === pl.deployment.environment && v.regions.includes(regionOf(location)),
         );
@@ -555,6 +555,12 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
   const unset = new Map<string, { platform: string; kind: string; resources: MetaData[] }>();
   const reported = new Set<string>();
   const once = (key: string): boolean => (reported.has(key) ? false : (reported.add(key), true));
+  const pinned = new Map<MetaData, string[]>();
+  const pinnedBy = (resource: MetaData): string[] => {
+    let p = pinned.get(resource);
+    if (p === undefined) pinned.set(resource, (p = pinnedProtocols(resource)));
+    return p;
+  };
   for (const use of usesOf(model, placements)) {
     const platform = settings.data.targets![use.target]!.platform;
     const kind = use.resource.subType;
@@ -579,7 +585,7 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
         ),
       );
     }
-    for (const protocol of pinnedProtocols(use.resource)) {
+    for (const protocol of pinnedBy(use.resource)) {
       if ((facts?.protocols ?? []).includes(protocol) || !once(`protocol|${nodeAddress(use.resource)}|${product}|${protocol}`)) continue;
       const speaks = facts?.protocols === undefined ? "which this check does not know to speak any messaging protocol" : `which speaks ${facts.protocols.join(", ")}`;
       findings.push(

@@ -183,13 +183,15 @@ function zonesOf(location: MetaData): MetaData[] {
   return zones.length > 0 ? zones : [location];
 }
 
-function stringAttr(node: MetaData, attr: string): string | undefined {
+export function stringAttr(node: MetaData, attr: string): string | undefined {
   const v = node.attr(attr);
   return typeof v === "string" ? v : undefined;
 }
 
-function where(node: MetaData): string {
-  return `${node.type}.${node.subType} "${node.name}"`;
+/** How a finding names a node: `provision.resource "rates-db"`; an unnamed node (a grant) by its parent. */
+export function where(node: MetaData): string {
+  if (node.name !== "") return `${node.type}.${node.subType} "${node.name}"`;
+  return `the ${node.type}.${node.subType} of ${node.parent !== undefined ? where(node.parent) : "the model"}`;
 }
 
 function regionNames(regions: readonly MetaData[]): string {

@@ -46,9 +46,6 @@ export const SETTINGS_ERROR_CODES = [
 ] as const;
 export type SettingsErrorCode = (typeof SETTINGS_ERROR_CODES)[number];
 
-/** The keys a `placement` rule may narrow by, beside the `target` it names. */
-export const PLACEMENT_KEYS = ["location", "purpose", "environment", "system"] as const;
-
 export class SettingsError extends Error {
   readonly code: SettingsErrorCode;
   constructor(code: SettingsErrorCode, message: string) {

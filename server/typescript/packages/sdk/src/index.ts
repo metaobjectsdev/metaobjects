@@ -26,7 +26,6 @@ export {
   SETTINGS_PURPOSES,
   SETTINGS_LAYERS,
   SETTINGS_ERROR_CODES,
-  PLACEMENT_KEYS,
   SettingsError,
   SettingsFileSchema,
   loadSettings,
