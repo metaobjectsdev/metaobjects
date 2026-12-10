@@ -1,7 +1,8 @@
 // The harbour project run for real, when MO_COMPOSE_LIVE=1 and Docker is present: provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
-// password, and the cache is restarted to show its users survive. The database runs on tmpfs
-// with fsync off; everything is removed when the test ends.
+// password, and the cache is restarted to show its users survive. Both servers' data is on tmpfs:
+// the database's directory with fsync off, and the cache's named volume backed by a tmpfs that
+// outlives a restart of its container. Everything is removed when the test ends.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -30,6 +31,13 @@ const OVERRIDE = `services:
     volumes: !reset []
     tmpfs:
       - /var/lib/postgresql/data:size=512m
+volumes:
+  sessions-data:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64m
 `;
 
 function run(cmd: string, args: string[], extra: Record<string, string> = {}, input?: string) {

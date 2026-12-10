@@ -90,11 +90,11 @@ export interface ComposeFile {
   readonly content: string;
 }
 
-/** Two services of one project would share a name. Every clash is listed. */
+/** Two services of a project, two projects or one variable's two values would clash. Every clash is listed. */
 export class ComposeError extends Error {
   readonly code = ERR_COMPOSE_SERVICE_CLASH;
   constructor(readonly clashes: readonly string[]) {
-    super(`The Compose projects would give two services one name:\n${clashes.map((c) => `  - ${c}`).join("\n")}`);
+    super(`The Compose projects would clash:\n${clashes.map((c) => `  - ${c}`).join("\n")}`);
     this.name = "ComposeError";
   }
 }
@@ -166,6 +166,8 @@ interface Project {
   readonly apps: App[];
   readonly needed: Map<string, Needed>;
   readonly facts: string[];
+  /** What in this project would clash, reported together once every project is written. */
+  readonly clashes: string[];
 }
 
 function need(p: Project, variable: string, usedBy: string, from: { key?: { key: string; source: KeySource }; holds?: string }): string {
@@ -173,7 +175,7 @@ function need(p: Project, variable: string, usedBy: string, from: { key?: { key:
   if (n === undefined) p.needed.set(variable, { variable, ...from, usedBy: new Set([usedBy]) });
   else if (n.key?.key !== from.key?.key || n.holds !== from.holds) {
     const what = (x: { key?: { key: string }; holds?: string }): string => (x.key !== undefined ? `key ${x.key.key}` : (x.holds ?? ""));
-    throw new ComposeError([`${p.dir}: variable ${variable} would hold both ${what(n)} and ${what(from)}`]);
+    p.clashes.push(`${p.dir}: variable ${variable} would hold both ${what(n)} and ${what(from)}`);
   } else n.usedBy.add(usedBy);
   return variable;
 }
@@ -248,6 +250,7 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
         apps: [],
         needed: new Map(),
         facts: [],
+        clashes: [],
       };
       byKey.set(key, p);
     }
@@ -267,7 +270,6 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
     p.apps.push({ node: placed.app, placed, names: appNames.get(nodeAddress(placed.app)), service: kebab(placed.app.name) });
   }
 
-  const clashes: string[] = [];
   const out = [...byKey.values()].sort((a, b) => cmp(a.dir, b.dir));
   for (const p of out) {
     p.resources.sort((a, b) => cmp(a.service, b.service));
@@ -275,16 +277,15 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
     const first = out.find((o) => o.dir === p.dir);
     if (first !== p) {
       const of = (x: Project): string => `${local(x.system)} in ${x.environment.name}`;
-      clashes.push(`${p.dir}: ${of(first!)} and ${of(p)} would share one project`);
+      p.clashes.push(`${p.dir}: ${of(first!)} and ${of(p)} would share one project`);
     }
     const seen = new Map<string, MetaData>();
     for (const n of [...p.resources.filter(started), ...p.apps.filter(served)]) {
       const other = seen.get(n.service);
-      if (other !== undefined) clashes.push(`${p.dir}: ${other.type}.${other.subType} ${nodeAddress(other)} and ${n.node.type}.${n.node.subType} ${nodeAddress(n.node)} would both be service "${n.service}"`);
+      if (other !== undefined) p.clashes.push(`${p.dir}: ${other.type}.${other.subType} ${nodeAddress(other)} and ${n.node.type}.${n.node.subType} ${nodeAddress(n.node)} would both be service "${n.service}"`);
       else seen.set(n.service, n.node);
     }
   }
-  if (clashes.length > 0) throw new ComposeError(clashes);
   return out;
 }
 
@@ -743,8 +744,9 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
  * Every file of the Compose tree for `root` under `settings`: per project `compose.yaml`,
  * `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
  * database's provisioning script; per platform `unexpressed.md`. Empty when no target's platform
- * names the compose emitter. Throws {@link ComposeError} when two services of a project would
- * share a name, and whatever the names contract and the provisioning scripts throw.
+ * names the compose emitter. Throws one {@link ComposeError} listing every clash of every project
+ * (two services sharing a name, two projects sharing a directory, one variable given two values),
+ * and whatever the names contract and the provisioning scripts throw.
  */
 export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
   const estate = estateTargets(root, settings);
@@ -766,6 +768,8 @@ export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
     collectFacts(p, settings, estate.resources);
     files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined) });
   }
+  const clashes = [...new Set(ps.flatMap((p) => p.clashes))];
+  if (clashes.length > 0) throw new ComposeError(clashes);
   for (const platform of [...new Set(ps.map((p) => p.platform))].sort()) {
     files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, ps.filter((p) => p.platform === platform)) });
   }
