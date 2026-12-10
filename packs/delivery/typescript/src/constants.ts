@@ -201,3 +201,20 @@ export const ERR_SECRET_STORE_UNSET = "ERR_SECRET_STORE_UNSET";
 export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 /** Advisory: a resource's product gives something up to offer what it offers. */
 export const WARN_PRODUCT_LIMITATION = "WARN_PRODUCT_LIMITATION";
+
+// Provisioning SQL (provisioning.ts; round 2 design slice 6, part 1).
+
+/** A grant.rdb @access value: owns the schemas (the role migrations run as). */
+export const RDB_ACCESS_OWNER = "owner";
+/** A grant.rdb @access value: reads and writes rows. */
+export const RDB_ACCESS_READ_WRITE = "readWrite";
+/** A grant.rdb @access value: reads rows. */
+export const RDB_ACCESS_READ = "read";
+/** The first PostgreSQL major with the MAINTAIN privilege, which grant.rdb `maintain: true` becomes. */
+export const POSTGRES_MAINTAIN_SINCE = 17;
+/** The longest identifier PostgreSQL keeps (NAMEDATALEN - 1); a longer one is cut. */
+export const POSTGRES_NAME_MAX_BYTES = 63;
+/** A database, or one of its schemas, has two owner grants. */
+export const ERR_PROVISION_OWNER_AMBIGUOUS = "ERR_PROVISION_OWNER_AMBIGUOUS";
+/** A role, database or schema name is longer than PostgreSQL keeps. */
+export const ERR_PROVISION_NAME_TOO_LONG = "ERR_PROVISION_NAME_TOO_LONG";

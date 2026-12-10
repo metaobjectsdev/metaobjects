@@ -26,11 +26,13 @@
     "ERR_REGIONS_SHARE_TARGET": "meta verify (settings): two regions of one deployment or provision, outside development and test, are placed on one target.",
     "ERR_TARGET_OUTSIDE_JURISDICTION": "meta verify (settings): a target's country is not one of the countries of its location's jurisdiction; a country of any is accepted for development and test environments only.",
     "ERR_PRODUCT_UNSET": "meta verify (settings): a kind of resource kept on a platform has no product, from resourceDefaults or resources.",
-    "ERR_PRODUCT_CANNOT": "meta verify (settings): a resource's product cannot do what its provision asks (strong agreement between writers within a region or across regions, or a standby in another region); a product the check does not know is refused.",
+    "ERR_PRODUCT_CANNOT": "meta verify (settings): a resource's product cannot do what its provision asks (strong agreement between writers within a region or across regions, or a standby in another region); a product the check does not know is refused. Also the script provisioningSql writes, on the server before it changes anything: a grant.rdb with maintain on a PostgreSQL older than 17, which has no MAINTAIN privilege.",
     "ERR_PRODUCT_PROTOCOL_MISMATCH": "meta verify (settings): a resource carries an API whose binding.messaging pins a @protocol its product does not speak.",
     "ERR_SECRET_STORE_UNSET": "meta verify (settings): a target in use has no store for generated credentials (secrets.targets or secrets.generated), or the model adopts a key (@credential on a role or grant) and secrets.adopted is unset.",
     "WARN_TARGET_NO_ZONES": "meta verify (settings, advisory): a deployment or provision names a zone and its target has no zones, so it runs in the region.",
     "WARN_PRODUCT_LIMITATION": "meta verify (settings, advisory): a resource's product gives something up to offer what it offers.",
-    "ERR_NAMES_CLASH": "deliveryNames / namesContract (the names contract, not a load or verify finding): two things the model names differently would be given one name: two variables of one app, or two roles, databases, buckets, queues, topics, volumes or key-store keys of the deployed systems. Every clash is listed."
+    "ERR_NAMES_CLASH": "deliveryNames / namesContract (the names contract, not a load or verify finding): two things the model names differently would be given one name: two variables of one app, or two roles, databases, buckets, queues, topics, volumes or key-store keys of the deployed systems. Every clash is listed.",
+    "ERR_PROVISION_OWNER_AMBIGUOUS": "provisioningSql (the provisioning SQL, not a load or verify finding): two roles hold access owner on the whole of one relational database, or on one of its schemas.",
+    "ERR_PROVISION_NAME_TOO_LONG": "provisioningSql: a role, database or schema name is longer than the 63 bytes PostgreSQL keeps, so it would be cut short and could become another's."
   }
 }
