@@ -189,6 +189,7 @@ run it, and the project writes it):
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
 | Business-rule names and persistence-free contract types | yes | yes | — | — | — | yes |
 | Deploy settings checked against the model (`meta verify` settings rules) | yes | — | — | — | — | — |
+| The names an app reads, derived from the model (`names.json`, `addresses.md`) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |

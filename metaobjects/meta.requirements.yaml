@@ -1619,6 +1619,26 @@ metadata.root:
                       A preview environment that starts and then fails on its first call to a system it does not run.
 
                 - requirement.functional:
+                    name: namesContract
+                    title: One set of names per app, whatever deploys it
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every variable an app reads, and every role, database, bucket, queue, topic, consumer group and key-store key name it relies on, is derived from the model alone, so the same model gives byte-identical names under every settings file; two things that would share a name are refused (ERR_NAMES_CLASH).
+                    counterexample: >-
+                      An image rebuilt for a second platform because the first one's emitter called the database password variable something else.
+
+                - requirement.functional:
+                    name: addressVariables
+                    title: A variable per address an app consumes
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every API an app's role holds a grant on gets an address variable and a credential variable, and every entry of the address list is written per environment with the settings key that must supply it.
+                    counterexample: >-
+                      A partner's endpoint typed into one platform's dashboard under a name no other platform's deployment knows.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3
