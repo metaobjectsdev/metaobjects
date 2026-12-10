@@ -124,7 +124,7 @@ the product's own names for the place, as strings. The config pack's generators 
 
 `keysAxiTomlFile()` writes one `[environments.<env>]` table per `infisical` store, keyed by the
 store's `env` (absent: the store's name), with its `project` as the scope; `secrets.default`, when
-set, gives the top-level `scope` and `default_environment`, and they are left out when it is not.
+set to an `infisical` store, gives the top-level `scope` and `default_environment`; they are left out otherwise.
 `keyManifestFile()` lists every store. These names are Infisical's, not the model's: an `env` is
 an Infisical environment slug and is not checked against the model's environments. See
 [packs/config/README.md](../../packs/config/README.md).

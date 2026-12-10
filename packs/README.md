@@ -6,7 +6,7 @@ that is not part of core, built and versioned as if it were its own repository
 
 | Pack | What it declares | Requires | Ports |
 |---|---|---|---|
-| [`config`](config/README.md) | settings groups, `@secret` / `@envName` / `@phase`, vaults (Infisical) and their scopes; `.env.example`, key manifest and `.keys-axi.toml` generators | core | TypeScript |
+| [`config`](config/README.md) | settings groups, `@secret` / `@envName` / `@phase`; `.env.example`, key manifest and `.keys-axi.toml` generators, the last two reading secret stores from `secrets.stores` in `.metaobjects/settings.json` (`vault.infisical` / `scope.env` remain only as a holdover for the `railway` and `cloudflare` emitters) | core | TypeScript |
 | [`systems`](systems/README.md) | retiring: the product resource kinds (`database`, `cache`, `bucket`, `keyvalue`), `@engine` / `@version` / `@managedBy`, and `@needs` / `@settings` on apps, kept only for the Railway and Cloudflare emitters until plan rows W1 and CF remove them | core | TypeScript |
 | [`delivery`](delivery/README.md) | locations (jurisdiction, region, zone), `environment.stage`, `deployment.system` and `.app`, `provision.resource`, builds, runtime processes, value bindings for platform deployments | core | TypeScript |
 | [`railway`](railway/README.md) | `deployment.railway`; `.railway/railway.ts` (Railway Infrastructure as Code), unexpressed-facts list, secret sync, deploy and doctor scripts and a deploy skill | `delivery`, `config`, `systems` | TypeScript |

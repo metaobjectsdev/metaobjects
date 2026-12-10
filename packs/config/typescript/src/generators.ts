@@ -192,7 +192,8 @@ function tomlKey(k: string): string {
 /**
  * `.keys-axi.toml` for the Infisical stores: one `[environments.<slug>]` table per store, keyed by
  * the store's Infisical environment, and, when `secrets.default` names a store, its project and
- * environment as the top-level `scope` and `default_environment`.
+ * environment as the top-level `scope` and `default_environment` (left out when that store is not an
+ * Infisical store).
  */
 export function renderKeysAxiToml(stores: readonly InfisicalStore[], defaultStore?: InfisicalStore): string {
   const lines = [
@@ -212,16 +213,7 @@ export function renderKeysAxiToml(stores: readonly InfisicalStore[], defaultStor
 export function keysAxiTomlFile(opts: ConfigGeneratorOptions = {}): Generator {
   return generator("keys-axi-toml", opts, true, (_ctx, stores) => {
     if (stores.infisical.length === 0) return [];
-    let defaultStore: InfisicalStore | undefined;
-    const def = stores.default;
-    if (def !== undefined) {
-      defaultStore = stores.infisical.find((s) => s.name === def.name);
-      if (defaultStore === undefined) {
-        throw new ConfigModelError([
-          `keys-axi-toml: secrets.default names store ${def.name}, whose product is ${def.product}; keys-axi's default scope must be an ${STORE_PRODUCT_INFISICAL} store`,
-        ]);
-      }
-    }
+    const defaultStore = stores.infisical.find((s) => s.name === stores.default?.name);
     return [{ path: opts.path ?? ".keys-axi.toml", content: renderKeysAxiToml(stores.infisical, defaultStore) }];
   });
 }

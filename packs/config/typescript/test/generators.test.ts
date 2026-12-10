@@ -129,9 +129,14 @@ describe("config pack generators", () => {
     expect((await render([keysAxiTomlFile()], undefined, undefined, null)).size).toBe(0);
   });
 
-  test("secrets.default naming a store that is not an Infisical store is refused for .keys-axi.toml", async () => {
+  test("secrets.default naming a store that is not an Infisical store leaves out the top-level keys", async () => {
+    const { default: _default, ...secrets } = SETTINGS.secrets;
+    const noDefault = (await render([keysAxiTomlFile()], undefined, undefined, { secrets })).get(".keys-axi.toml")!;
     const settings = { secrets: { ...SETTINGS.secrets, default: "laptop" } };
-    await expect(render([keysAxiTomlFile()], undefined, undefined, settings)).rejects.toThrow(/secrets.default names store laptop, whose product is env-file/);
+    const toml = (await render([keysAxiTomlFile()], undefined, undefined, settings)).get(".keys-axi.toml")!;
+    expect(toml).toBe(noDefault);
+    expect(toml).toContain("[environments.dev]");
+    expect(toml).not.toContain("default_environment");
   });
 
   test("secrets.default naming no declared store fails the settings load", async () => {

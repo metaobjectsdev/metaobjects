@@ -77,7 +77,7 @@ And in `.metaobjects/settings.json`, the stores:
 |---|---|---|
 | `envExampleFile()` | `.env.example` | Every setting by name, grouped; the default of a non-secret setting; a comment line with type, required, secret and build-time |
 | `keyManifestFile()` | `keys.manifest.json` | Every setting's name, model name, type, required, secret, phase and default, sorted by name; every store in `secrets.stores` with its product and keys (an `infisical` store's `env` written out even when it defaults), and `defaultStore` when `secrets.default` is set. A script or agent reads the names and stores here without the model; the `railway` pack's deploy scripts read the model instead |
-| `keysAxiTomlFile()` | `.keys-axi.toml` | `backend = "infisical"` and one `[environments.<env>]` table per `infisical` store, keyed by the store's `env` (absent: its name) with its `project` as the scope; the top-level `scope` and `default_environment` from the store `secrets.default` names, left out when it names none. The file `keys-axi` reads so `keys-axi run` needs no project flag. Not written when no store is an `infisical` store |
+| `keysAxiTomlFile()` | `.keys-axi.toml` | `backend = "infisical"` and one `[environments.<env>]` table per `infisical` store, keyed by the store's `env` (absent: its name) with its `project` as the scope; the top-level `scope` and `default_environment` from the store `secrets.default` names, written only when that store is an `infisical` store and left out otherwise. The file `keys-axi` reads so `keys-axi run` needs no project flag. Not written when no store is an `infisical` store |
 
 The two store readers load `.metaobjects/settings.json` themselves and declare it as an input,
 so editing it makes the next `meta gen` regenerate. A change only in a file the settings
@@ -90,8 +90,7 @@ holds none. A problem the loader cannot see fails the run with every such proble
 naming its node. These include: two settings on one variable name; a malformed `@envName`; a
 derived variable name that is not valid; a setting that is not a scalar field, or is an array;
 a secret with a default; an `infisical` store with no `project`; two `infisical` stores on one
-Infisical environment; and, for `.keys-axi.toml`, a `secrets.default` naming a store that is not
-an `infisical` store. A `secrets.default` naming no declared store fails the settings load itself
+Infisical environment. A `secrets.default` naming no declared store fails the settings load itself
 (`ERR_SETTINGS_UNKNOWN_STORE`). An abstract group is checked for all of these except name
 collisions, which are checked under each group that extends it.
 
