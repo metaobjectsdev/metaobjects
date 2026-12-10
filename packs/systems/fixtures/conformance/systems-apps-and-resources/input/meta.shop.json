@@ -3,16 +3,13 @@
     "package": "acme::shop",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Shop",
           "@description": "An online shop: a storefront, its API and a nightly job.",
           "children": [
             {
               "app.client": {
                 "name": "storefront",
-                "@calls": [
-                  "api"
-                ],
                 "@shell": "Storefront",
                 "@settings": [
                   "Web"
@@ -27,11 +24,6 @@
                   "sessions",
                   "uploads",
                   "jobs"
-                ],
-                "@calls": [
-                  "Payments",
-                  "Mail",
-                  "Billing.ledger"
                 ],
                 "@settings": [
                   "Database",
@@ -82,17 +74,12 @@
               "resource.volume": {
                 "name": "exports"
               }
-            },
-            {
-              "system.external": {
-                "name": "Payments"
-              }
             }
           ]
         }
       },
       {
-        "system.internal": {
+        "system.software": {
           "name": "Billing",
           "children": [
             {
@@ -113,7 +100,7 @@
         }
       },
       {
-        "system.external": {
+        "system.software": {
           "name": "Mail",
           "@description": "An outside mail provider several systems share."
         }

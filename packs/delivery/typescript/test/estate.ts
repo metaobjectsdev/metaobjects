@@ -1,10 +1,9 @@
 // Loads the Quillhaven estate (packs/delivery/fixtures/quillhaven/) as one model: the systems
 // half's repository files (fixtures/systems-conformance/quillhaven/repos/, each package once)
-// and the estate repository's four files, with the delivery pack and the packs it requires.
+// and the estate repository's four files, with the delivery pack.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaRoot } from "@metaobjectsdev/metadata";
-import { provider as systemsProvider } from "@metaobjectsdev/pack-systems";
 import { provider as deliveryProvider } from "../src/index.js";
 
 export const ESTATE_CORPUS = resolve(import.meta.dir, "../../fixtures/quillhaven");
@@ -34,7 +33,7 @@ export function estateFiles(): EstateFile[] {
 
 /** The load's outcome: the root, or the codes of the errors that stopped it. */
 export async function loadEstate(files: readonly EstateFile[]): Promise<{ root?: MetaRoot; errors: { code: string; message: string }[] }> {
-  const registry = composeRegistry([...coreProviders, systemsProvider, deliveryProvider]);
+  const registry = composeRegistry([...coreProviders, deliveryProvider]);
   const res = await new MetaDataLoader({ registry, strict: true }).load(
     files.map((f) => new InMemoryStringSource(f.yaml, { id: f.id, format: "yaml" })),
   );

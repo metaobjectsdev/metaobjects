@@ -4,6 +4,17 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Reduced to what the Railway and Cloudflare emitters still read (plan row D2).** Removed:
+  `system.internal` and `system.external` (core's `system.software` with `@owner`), `app @calls`
+  (derived from `grant.api`), the `metadata.root` entry for them, and the hand-written resolver
+  `resolveSystemRef` / `checkRefs` / `refList` with its validator (the loader resolves
+  `System.child`; code reading a loaded model uses core's `lookupReference`). `@needs` now carries
+  the reference facet, so the loader checks it under any system with `ERR_SYSTEMS_UNRESOLVED_REF`,
+  which no longer covers `@calls`; the fixture `error-calls-wrong-kind` became
+  `error-needs-wrong-kind`. Kept until plan rows W1 and CF: `resource.database`, `.cache`,
+  `.bucket`, `.keyvalue`, `@engine`, `@version`, `@managedBy`, `@needs` and `@settings`. The
+  delivery pack no longer requires this pack; Railway and Cloudflare do.
+
 - **Core owns the shared types from metamodel 1.4.** Core's `metaobjects-systems-core` provider
   now registers `system.base`, `app.service`, `.client`, `.job` and `resource.queue`, `.volume`
   (ADR-0070), so this pack stops registering them and requires metamodel 1.4. It adds `@needs`,

@@ -53,7 +53,7 @@ import {
   type ModelRule,
   type ModelRuleFinding,
 } from "@metaobjectsdev/metadata";
-import { refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
+import { refList, resolveIn } from "./refs.js";
 import {
   CONSISTENCY_STRONG,
   DEPLOYMENT_ATTR_APP,
@@ -225,7 +225,7 @@ export class Estate {
       if (system?.type === TYPE_SYSTEM) this.deployments.push({ ...base, system });
     } else if (node.subType === DEPLOYMENT_SUBTYPE_APP) {
       const raw = refList(node, DEPLOYMENT_ATTR_APP)[0];
-      const app = raw === undefined ? undefined : resolveSystemRef(node, raw, DEPLOYMENT_ATTR_APP, [TYPE_APP]);
+      const app = raw === undefined ? undefined : resolveIn(node, DEPLOYMENT_ATTR_APP, raw, [TYPE_APP]);
       if (app?.type === TYPE_APP) this.deployments.push({ ...base, app });
     }
     // A platform pack's deployment.<platform> names its app its own way and is not placed here.
@@ -234,7 +234,7 @@ export class Estate {
   private addProvision(node: MetaData): void {
     const env = this.environmentOf(node, PROVISION_ATTR_ENVIRONMENT);
     const raw = refList(node, PROVISION_ATTR_RESOURCE)[0];
-    const resource = raw === undefined ? undefined : resolveSystemRef(node, raw, PROVISION_ATTR_RESOURCE, [TYPE_RESOURCE]);
+    const resource = raw === undefined ? undefined : resolveIn(node, PROVISION_ATTR_RESOURCE, raw, [TYPE_RESOURCE]);
     if (env === undefined || resource?.type !== TYPE_RESOURCE) return;
     const locations = resolveLocations(node, PROVISION_ATTR_LOCATIONS);
     const witness = resolveLocations(node, PROVISION_ATTR_WITNESS)[0];
@@ -294,26 +294,26 @@ export function usesOf(app: MetaData): Use[] {
     used.set(r, (used.get(r) ?? false) || writes);
   };
   const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
-  const role = roleRef === undefined ? undefined : resolveSystemRef(app, roleRef, APP_ATTR_RUNS_AS, [TYPE_ROLE]);
+  const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
   if (role?.type === TYPE_ROLE) {
     // ADR-0039: resolving, the grants the role effectively holds.
     for (const grant of role.children()) {
       if (grant.type !== TYPE_GRANT || grant.subType === GRANT_SUBTYPE_API) continue;
       const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
-      const r = raw === undefined ? undefined : resolveSystemRef(grant, raw, GRANT_ATTR_RESOURCE, [TYPE_RESOURCE]);
+      const r = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_RESOURCE, raw, [TYPE_RESOURCE]);
       const access = grant.attr(GRANT_ATTR_ACCESS);
       if (r?.type === TYPE_RESOURCE) add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));
     }
   }
   const provided = new Set(
     refList(app, APP_ATTR_PROVIDES)
-      .map((raw) => resolveSystemRef(app, raw, APP_ATTR_PROVIDES, [TYPE_API]))
+      .map((raw) => resolveIn(app, APP_ATTR_PROVIDES, raw, [TYPE_API]))
       .filter((n): n is MetaData => n?.type === TYPE_API),
   );
   const system = app.parent;
   if (provided.size > 0 && system !== undefined) {
     for (const r of system.children().filter((c) => c.type === TYPE_RESOURCE)) {
-      const carried = refList(r, RESOURCE_ATTR_CARRIES).map((raw) => resolveSystemRef(r, raw, RESOURCE_ATTR_CARRIES, [TYPE_API]));
+      const carried = refList(r, RESOURCE_ATTR_CARRIES).map((raw) => resolveIn(r, RESOURCE_ATTR_CARRIES, raw, [TYPE_API]));
       if (carried.some((api) => api !== undefined && provided.has(api))) add(r, true);
     }
   }

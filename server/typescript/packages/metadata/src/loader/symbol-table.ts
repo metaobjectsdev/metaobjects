@@ -11,7 +11,14 @@
 //     that names the wrong kind of node from one that names nothing.
 
 import type { MetaData } from "../shared/meta-data.js";
-import { ownerCandidateKeys, RefOverDropError, splitChildTail } from "../naming-refs.js";
+import {
+  declaringNodeFor,
+  effectivePackageOf,
+  ownerCandidateKeys,
+  RefOverDropError,
+  splitChildTail,
+  topLevelNodeOf,
+} from "../naming-refs.js";
 import { CHILD_REF_SEPARATOR, PACKAGE_SEPARATOR } from "../shared/structural.js";
 import { TYPE_OBJECT } from "../shared/base-types.js";
 import { referenceTargetTypes, type ReferenceFacet, type ReferenceMatch, type SymbolTable } from "../validation-types.js";
@@ -229,4 +236,20 @@ export class SymbolTableImpl implements SymbolTable {
     }
     return index;
   }
+}
+
+/**
+ * Look up one value of a reference attribute the way the loader does (the reference facet's
+ * lookup, spec/metamodel-definitions.md, "How a reference is looked up"), for code that runs
+ * over a loaded model without a validation context: a pack's model rule or generator. As in
+ * the loader, an inherited reference is looked up from the node that physically declares
+ * `attr`, in that node's package (ADR-0059 R3). The facet's `targetSubTypes`, `sameSystem`
+ * and codes are not applied: the caller reads them off the returned path.
+ */
+export function lookupReference(referrer: MetaData, attr: string, value: string, facet: ReferenceFacet): ReferenceMatch {
+  const declarer = declaringNodeFor(referrer, attr);
+  const top = topLevelNodeOf(declarer);
+  const root = top.parent;
+  if (root === undefined) return {};
+  return SymbolTableImpl.build(root).lookup(declarer, value, facet, effectivePackageOf(top));
 }

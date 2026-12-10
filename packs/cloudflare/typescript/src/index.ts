@@ -7,8 +7,8 @@
  *   export default defineConfig({ providers: [..., cloudflareProvider], generators: [...cloudflareFiles()] });
  */
 import { applyProviderDefinition, type MetaDataTypeProvider, type ProviderDefinition } from "@metaobjectsdev/metadata";
-import { DELIVERY_PROVIDER_ID, TYPE_DEPLOYMENT, validateDeployment } from "@metaobjectsdev/pack-delivery";
-import { packTypeMaps } from "@metaobjectsdev/pack-systems";
+import { DELIVERY_PROVIDER_ID, TYPE_DEPLOYMENT, packTypeMaps, validateDeployment } from "@metaobjectsdev/pack-delivery";
+import { SYSTEMS_PROVIDER_ID } from "@metaobjectsdev/pack-systems";
 import definition from "../../metamodel/cloudflare.json" with { type: "json" };
 import { CLOUDFLARE_PROVIDER_ID } from "./constants.js";
 
@@ -52,7 +52,7 @@ export const CLOUDFLARE_DEFINITION = definition as ProviderDefinition;
 
 export const provider: MetaDataTypeProvider = {
   id: CLOUDFLARE_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types", DELIVERY_PROVIDER_ID],
+  dependencies: ["metaobjects-core-types", DELIVERY_PROVIDER_ID, SYSTEMS_PROVIDER_ID],
   description: "Cloudflare: deployment.worker, deployment.pages and the cloudflare.* bindings of a Worker.",
   registerTypes(registry) {
     const { factories, validators } = packTypeMaps(CLOUDFLARE_DEFINITION, { [TYPE_DEPLOYMENT]: validateDeployment });

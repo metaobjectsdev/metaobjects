@@ -5,7 +5,7 @@
 // `extends` counts.
 
 import { BUILD_ATTR_REPOSITORY, type MetaData } from "@metaobjectsdev/metadata";
-import { refList } from "@metaobjectsdev/pack-systems";
+import { refList } from "./refs.js";
 import {
   BUILD_ATTR_COMMAND,
   BUILD_ATTR_CONTEXT,

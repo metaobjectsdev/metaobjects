@@ -71,7 +71,7 @@ describe("readRailway refuses what Railway cannot do", () => {
   test("an output the engine does not supply", async () => {
     const p = await problems(
       oneService((c) => {
-        const game = c.find((x) => "system.internal" in x)!["system.internal"]!["children"] as Record<string, Record<string, unknown>>[];
+        const game = c.find((x) => "system.software" in x)!["system.software"]!["children"] as Record<string, Record<string, unknown>>[];
         game.push({ "resource.bucket": { name: "files", "@engine": "r2", "@managedBy": "external" } });
         deployment(c)["children"] = [{ "value.ref": { name: "f", "@setting": "Database.url", "@producedBy": "Game.files", "@output": "url" } }];
       }),
@@ -82,7 +82,7 @@ describe("readRailway refuses what Railway cannot do", () => {
   test("an @settings group that is not in the model", async () => {
     const p = await problems(
       oneService((c) => {
-        const game = c.find((x) => "system.internal" in x)!["system.internal"]!["children"] as Record<string, Record<string, unknown>>[];
+        const game = c.find((x) => "system.software" in x)!["system.software"]!["children"] as Record<string, Record<string, unknown>>[];
         (game[0]!["app.service"] as Record<string, unknown>)["@settings"] = ["Database", "Missing"];
       }),
     );
@@ -209,7 +209,7 @@ describe("a declared fact the file cannot hold is listed, not dropped", () => {
 
   test("an app's build.image, which the file never deploys from", async () => {
     const project = await readFixture("railway-emit-one-service", (c) => {
-      const system = c.find((n) => "system.internal" in n)!["system.internal"]!;
+      const system = c.find((n) => "system.software" in n)!["system.software"]!;
       const app = (system["children"] as Record<string, Record<string, unknown>>[])[0]!["app.service"]!;
       (app["children"] as Record<string, unknown>[])[0] = {
         "build.image": { name: "image", "@repository": "registry.example.com/acme/game" },

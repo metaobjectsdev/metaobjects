@@ -13,9 +13,6 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
-  "dependencies": {
-    "@metaobjectsdev/pack-systems": "workspace:*"
-  },
   "peerDependencies": {
     "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
     "@metaobjectsdev/sdk": ">=1.3.0 <2.0.0"

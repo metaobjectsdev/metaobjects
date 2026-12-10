@@ -1,8 +1,8 @@
 # delivery pack
 
 `metaobjects-delivery`, version 0.1.0, **preview**, unpublished. An independent pack
-([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)). Requires
-[`systems`](../systems/README.md).
+([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)). Requires core only: systems,
+apps and resources are core vocabulary (ADR-0070).
 
 It answers: **where do systems and apps run, and how are their copies arranged?** Facts true in
 every environment sit under the app (how it is built, how its process runs). The estate words

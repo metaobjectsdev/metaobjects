@@ -2,7 +2,7 @@
   "metadata.root": {
     "package": "acme::quiz",
     "children": [
-      { "system.internal": {
+      { "system.software": {
           "name": "Quiz",
           "@description": "A quiz site: one Worker with static assets, a D1 database and a KV namespace.",
           "children": [

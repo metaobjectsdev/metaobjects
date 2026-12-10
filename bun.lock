@@ -185,9 +185,6 @@
     "packs/delivery/typescript": {
       "name": "@metaobjectsdev/pack-delivery",
       "version": "0.1.0",
-      "dependencies": {
-        "@metaobjectsdev/pack-systems": "workspace:*",
-      },
       "devDependencies": {
         "@metaobjectsdev/metadata": "workspace:*",
         "@metaobjectsdev/sdk": "workspace:*",

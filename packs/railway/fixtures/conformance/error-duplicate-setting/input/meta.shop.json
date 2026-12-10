@@ -3,7 +3,7 @@
     "package": "acme::shop",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Shop",
           "children": [
             {

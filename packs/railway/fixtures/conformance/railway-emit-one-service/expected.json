@@ -3,7 +3,7 @@
     "package": "acme::game",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Game",
           "@description": "One Spring service in one repository, with its database and cache beside it on Railway.",
           "children": [
@@ -11,8 +11,8 @@
               "app.service": {
                 "name": "server",
                 "@needs": [
-                  "db",
-                  "cache"
+                  "acme::game::Game.db",
+                  "acme::game::Game.cache"
                 ],
                 "@settings": [
                   "Database",

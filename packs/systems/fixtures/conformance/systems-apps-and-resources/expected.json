@@ -3,16 +3,13 @@
     "package": "acme::shop",
     "children": [
       {
-        "system.internal": {
+        "system.software": {
           "name": "Shop",
           "@description": "An online shop: a storefront, its API and a nightly job.",
           "children": [
             {
               "app.client": {
                 "name": "storefront",
-                "@calls": [
-                  "api"
-                ],
                 "@settings": [
                   "Web"
                 ],
@@ -22,16 +19,11 @@
             {
               "app.service": {
                 "name": "api",
-                "@calls": [
-                  "Payments",
-                  "Mail",
-                  "Billing.ledger"
-                ],
                 "@needs": [
-                  "db",
-                  "sessions",
-                  "uploads",
-                  "jobs"
+                  "acme::shop::Shop.db",
+                  "acme::shop::Shop.sessions",
+                  "acme::shop::Shop.uploads",
+                  "acme::shop::Shop.jobs"
                 ],
                 "@settings": [
                   "Database",
@@ -43,8 +35,8 @@
               "app.job": {
                 "name": "nightlyExport",
                 "@needs": [
-                  "db",
-                  "Shop.exports"
+                  "acme::shop::Shop.db",
+                  "acme::shop::Shop.exports"
                 ],
                 "@schedule": "0 3 * * *"
               }
@@ -82,24 +74,19 @@
               "resource.volume": {
                 "name": "exports"
               }
-            },
-            {
-              "system.external": {
-                "name": "Payments"
-              }
             }
           ]
         }
       },
       {
-        "system.internal": {
+        "system.software": {
           "name": "Billing",
           "children": [
             {
               "app.service": {
                 "name": "ledger",
                 "@needs": [
-                  "ledgerDb"
+                  "acme::shop::Billing.ledgerDb"
                 ]
               }
             },
@@ -113,7 +100,7 @@
         }
       },
       {
-        "system.external": {
+        "system.software": {
           "name": "Mail",
           "@description": "An outside mail provider several systems share."
         }
