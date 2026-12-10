@@ -35,6 +35,7 @@ filter parsing beside generated routes, a hand parser for a responding `template
 | One generated test per requirement claim | TypeScript, C#, Java, Kotlin, Python | Rust | A port without the generator has its claims' witnesses written by hand. |
 | The requirement authoring lint | TypeScript | C#, Java, Kotlin, Python, Rust | Its findings are advisories that never fail a build; another port simply does not print them. |
 | Systems, apps, resources, roles and grants | none | TypeScript, C#, Java, Kotlin, Python, Rust | The vocabulary loads and verifies; the core generates no code from it. |
+| Data residency rules and the address list | TypeScript | C#, Java, Kotlin, Python, Rust | The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected. |
 | Generated-code API reference | TypeScript, C#, Java, Kotlin, Python | Rust | Read the generated code itself; the model explorer (`docs-site`) and `agent-docs` pages still describe the model. |
 | Web forms, grids and data hooks | TypeScript | C#, Java, Kotlin, Python, Rust | The web client generators run from the Node `meta` CLI for a project on any backend. |
 | Record-admin screens through a UI component map | TypeScript | C#, Java, Kotlin, Python, Rust | It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use. |

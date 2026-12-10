@@ -353,6 +353,13 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   calls which API, kept apart from the code. Score the second copy of the description; the
   infrastructure code itself stays the project's.
   - **CALIBRATION — no port generates it.** The vocabulary loads and verifies; the core generates no code from it.
+- **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
+  `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
+  data-residency matrix or compliance sheet that says which country each copy of personal data
+  may sit in, and a per-environment list of the external API addresses a deployment needs, kept
+  beside the infrastructure code. Score the second copy of the rule; the infrastructure stays
+  the project's.
+  - **CALIBRATION — available in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 
 ## Common documentation attrs (any node)
 

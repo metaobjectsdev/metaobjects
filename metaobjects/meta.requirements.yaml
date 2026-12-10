@@ -1549,6 +1549,76 @@ metadata.root:
                             A caller whose access to another team's API is recorded only in that team's gateway configuration.
 
                 - requirement.functional:
+                    name: residencySplit
+                    title: Confined copies in one jurisdiction
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every copy of confined data in one provision, and the witness that votes for it, lies in one jurisdiction (ERR_RESIDENCY_SPLIT).
+                    counterexample: >-
+                      A standby of a European database placed in the United States, found by an auditor rather than by the build.
+
+                - requirement.functional:
+                    name: residencyReachedFromOutside
+                    title: Confined data reached only from inside
+                    level: 3
+                    status: live
+                    statement: >-
+                      A deployment that binds to confined data runs only inside that data's jurisdiction (ERR_RESIDENCY_REACHED_FROM_OUTSIDE).
+                    counterexample: >-
+                      An app stretched into a second jurisdiction that keeps writing to the first one's confined store.
+
+                - requirement.functional:
+                    name: jurisdictionsShareNoCountry
+                    title: Jurisdictions share no country
+                    level: 3
+                    status: live
+                    statement: >-
+                      No country is listed by two jurisdictions, so the meaning of one jurisdiction lying within another stays free to define (ERR_JURISDICTIONS_SHARE_COUNTRY).
+                    counterexample: >-
+                      A German jurisdiction declared beside the EU, whose confinement a later release would have to reinterpret.
+
+                - requirement.functional:
+                    name: activeActiveSingleWriterAdvice
+                    title: Cross-region writes are shown
+                    level: 3
+                    status: live
+                    statement: >-
+                      An active-active app that writes to a single-writer copy is reported as advice, because writes from its other sites cross regions (WARN_ACTIVE_ACTIVE_SINGLE_WRITER).
+                    counterexample: >-
+                      Latency from cross-region writes discovered in production, though the model said both facts.
+
+                - requirement.functional:
+                    name: unusedProvisionAdvice
+                    title: Provisions nothing uses are shown
+                    level: 3
+                    status: live
+                    statement: >-
+                      A provision that no deployment binds to is reported as advice (WARN_PROVISION_UNUSED).
+                    counterexample: >-
+                      A replicated store paid for in a region where nothing runs any more.
+
+                - requirement.functional:
+                    name: singleRegionModeAdvice
+                    title: A mode in one region is shown
+                    level: 3
+                    status: live
+                    statement: >-
+                      A deployment in one region that states how sites share traffic is reported as advice (WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS).
+                    counterexample: >-
+                      A deployment marked active-active that has only one site, read by a reviewer as resilient.
+
+                - requirement.functional:
+                    name: addressList
+                    title: The calls an environment leaves
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every API an app calls in an environment where the provider is not deployed is listed, with whether its address is handed in or borrowed from a neighbouring environment.
+                    counterexample: >-
+                      A preview environment that starts and then fails on its first call to a system it does not run.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3
