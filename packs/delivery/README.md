@@ -232,7 +232,8 @@ A variable whose value the model fixes (a database, bucket or queue name, a role
 username, a consumer group) carries it as `value`; the others are wired per platform. A secret
 variable (a password, a secret access key, an API credential) carries no value, only `key`, the
 name it is kept under in the key store, and `keySource`: `generated`, named
-`<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`), or `adopted`, when the
+`<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`; `<SYSTEM>_<RESOURCE>_<OUTPUT>`
+when no role reads it), or `adopted`, when the
 model names a key someone else issued: a `grant.api`'s `@credential` verbatim, else a role's
 `@credential` as the prefix. A doctor reports a missing adopted key and never makes one. The
 names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL, a
