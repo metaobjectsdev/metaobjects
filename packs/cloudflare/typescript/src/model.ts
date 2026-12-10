@@ -12,7 +12,16 @@
  * with no binding in some environment, a required setting with no value) are collected and
  * thrown together, each naming its node.
  */
-import { toSnakeCase, type MetaData, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
+import {
+  APP_ATTR_SCHEDULE,
+  APP_SUBTYPE_JOB,
+  TYPE_APP,
+  TYPE_RESOURCE,
+  toSnakeCase,
+  type MetaData,
+  type MetaObject,
+  type MetaRoot,
+} from "@metaobjectsdev/metadata";
 import {
   ConfigModelError,
   PHASE_BUILD,
@@ -42,14 +51,9 @@ import {
   OUTPUT_PUBLIC_URL,
   readBuild,
   readProcesses,
+  refList,
+  resolveIn,
 } from "@metaobjectsdev/pack-delivery";
-import {
-  APP_ATTR_SCHEDULE,
-  APP_SUBTYPE_JOB,
-  TYPE_APP,
-  TYPE_RESOURCE,
-} from "@metaobjectsdev/metadata";
-import { refList, resolveIn } from "@metaobjectsdev/pack-delivery";
 import {
   APP_ATTR_NEEDS,
   APP_ATTR_SETTINGS,

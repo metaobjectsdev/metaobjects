@@ -251,5 +251,19 @@ export function lookupReference(referrer: MetaData, attr: string, value: string,
   const top = topLevelNodeOf(declarer);
   const root = top.parent;
   if (root === undefined) return {};
-  return SymbolTableImpl.build(root).lookup(declarer, value, facet, effectivePackageOf(top));
+  return tableFor(root).lookup(declarer, value, facet, effectivePackageOf(top));
+}
+
+/** One table per frozen (immutable) model, built at its first lookup; a model still being
+ *  built gets a fresh one each time, since its nodes may change between lookups. */
+const frozenTables = new WeakMap<MetaData, SymbolTableImpl>();
+
+function tableFor(root: MetaData): SymbolTableImpl {
+  if (!root.isFrozen()) return SymbolTableImpl.build(root);
+  let table = frozenTables.get(root);
+  if (table === undefined) {
+    table = SymbolTableImpl.build(root);
+    frozenTables.set(root, table);
+  }
+  return table;
 }

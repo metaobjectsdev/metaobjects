@@ -11,7 +11,7 @@
  * declared, a reference Railway cannot supply, a secret with no vault) are collected and
  * thrown together, each naming its node.
  */
-import type { MetaData, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
+import { APP_ATTR_SCHEDULE, TYPE_APP, TYPE_RESOURCE, type MetaData, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
   readSettings,
   readVaults,
@@ -39,15 +39,11 @@ import {
   VALUE_SUBTYPE_LITERAL,
   readBuild,
   readProcesses,
+  refList,
+  resolveIn,
   type Build,
   type Process,
 } from "@metaobjectsdev/pack-delivery";
-import {
-  APP_ATTR_SCHEDULE,
-  TYPE_APP,
-  TYPE_RESOURCE,
-} from "@metaobjectsdev/metadata";
-import { refList, resolveIn } from "@metaobjectsdev/pack-delivery";
 import {
   APP_ATTR_NEEDS,
   APP_ATTR_SETTINGS,
