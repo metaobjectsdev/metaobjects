@@ -147,6 +147,12 @@ export const WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS = "WARN_DEPLOYMENT_MODE_WITHOU
 /** The grant @access values that write: owner, readWrite, write, manage (objectStore, search) and publish (queue, stream). */
 export const WRITE_ACCESSES: readonly string[] = ["owner", "readWrite", "write", "manage", "publish"];
 
+/** The grant @access a queue or stream consumer holds: it reads in a consumer group of its own. */
+export const GRANT_ACCESS_CONSUME = "consume";
+
+/** The names contract (names.ts) would give two things one name. */
+export const ERR_NAMES_CLASH = "ERR_NAMES_CLASH";
+
 /** How the address list says a called API's provider is reached. */
 export const ADDRESS_ADOPTED = "adopted";
 export const ADDRESS_BORROWED = "borrowed";

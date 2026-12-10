@@ -199,6 +199,54 @@ target's `logsCountry` are not here yet. The corpus is [`fixtures/quillhaven/set
 three settings files pass the unchanged estate (setup B with one zone advisory), and each case
 raises its code.
 
+## Names and addresses
+
+`deliveryNames(root, settings?)` writes two files for an estate (round 2 design slice 7, round 1
+section 6.1): `names.json`, the names every app reads, and `addresses.md`, every address the
+settings must supply. Each platform's emitter wires values to these names with its own mechanism;
+the names themselves come from the model alone, so an app built once runs under any setup. The
+settings only fill `addresses.md`'s last column, and `names.json` is the same bytes under every
+settings file (the corpus holds it to that across setups A, B and C).
+
+`namesContract(root)` is what `names.json` holds, for every system the model deploys in some
+environment:
+
+| Part | Name |
+|---|---|
+| A role (any kind) | `<system>_<role>` in snake case: `parcels_label_worker`. A product's user, login or group |
+| `resource.rdb`, `.document` | database `<system>_<resource>`; the rdb's schemas (declared on it or named by a grant), the document store's collections |
+| `resource.objectStore` | bucket `<system>-<resource>` in kebab case |
+| `resource.queue` | queue `<system>-<resource>`, and `<queue>-dead-letter` when `@deadLetter` |
+| `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<role>` per role that consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system) |
+| `resource.search`, `.keyValue`, `.volume` | the indexes `<system>-<index>` its grants name; the key prefixes its grants name; volume `<system>-<resource>` |
+| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP` |
+
+| Kind | Outputs |
+|---|---|
+| `rdb`, `document` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` |
+| `keyValue`, `search`, `stream` | `HOST`, `PORT`, `USERNAME`, `PASSWORD`; a consuming stream adds `GROUP` |
+| `objectStore` | `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` |
+| `queue` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` |
+
+A variable whose value the model fixes (a database, bucket or queue name, a role's name as the
+username, a consumer group) carries it as `value`; the others are wired per platform. A secret
+variable (a password, a secret access key, an API credential) carries no value, only `key`, the
+name it is kept under in the key store, and `keySource`: `generated`, named
+`<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`), or `adopted`, when the
+model names a key someone else issued: a `grant.api`'s `@credential` verbatim, else a role's
+`@credential` as the prefix. A doctor reports a missing adopted key and never makes one. The
+names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL, a
+broker list or an SFTP host, because the binding's product is a setting.
+
+Two things given one name are refused with `NamesError` (`ERR_NAMES_CLASH`), every clash listed:
+two variables of one app, or two roles, databases, buckets, queues, topics or volumes.
+
+`addressesMarkdown(root, contract, settings?)` is the address list (`addressList`, above) per
+environment, each entry with the calling app, the variables it reads the address and the
+credential under, the key, and the settings key that supplies the address
+(`environments.<environment>.addresses.<api>`, an address or `{ "borrow": "<environment>" }`);
+with settings, what that file gives each one.
+
 ## The estate pattern
 
 Shown here with a platform deployment. The app's repository declares its own deployments. A

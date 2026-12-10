@@ -249,7 +249,7 @@ export function residencyFindings(root: MetaRoot): ModelRuleFinding[] {
 }
 
 /** The provider app of each API, among every app of the model (the first, when two claim one). */
-function providers(root: MetaRoot): Map<MetaData, MetaData> {
+export function providers(root: MetaRoot): Map<MetaData, MetaData> {
   const out = new Map<MetaData, MetaData>();
   // ADR-0039: resolving, the systems' effective apps.
   for (const top of root.children()) {
@@ -264,7 +264,7 @@ function providers(root: MetaRoot): Map<MetaData, MetaData> {
 }
 
 /** The grant.api nodes of an app's @runsAs role, each with the API it names. */
-function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
+export function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
   const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
   const role = roleRef === undefined ? undefined : resolveSystemRef(app, roleRef, APP_ATTR_RUNS_AS, [TYPE_ROLE]);
   if (role?.type !== TYPE_ROLE) return [];

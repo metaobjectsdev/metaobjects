@@ -6,7 +6,8 @@
 // the reference facet, so the loader resolves them; this module checks what the data
 // cannot say: country codes, and a platform deployment's @app and uniqueness. The
 // placement rules (placement.ts), the residency rules (residency.ts) and the settings rules
-// (settings-rules.ts) over the whole estate are model rules `meta verify` runs.
+// (settings-rules.ts) over the whole estate are model rules `meta verify` runs; names.ts
+// writes the names contract (names.json) and the address list (addresses.md) from the model.
 //
 // A platform pack may still register a `deployment.<platform>` subtype (`extendsBase:
 // true`) that declares its own platform attributes, and passes `validateDeployment` as
@@ -70,6 +71,21 @@ export {
   type ProviderCopies,
 } from "./residency.js";
 export { settingsFindings, settingsRule } from "./settings-rules.js";
+export {
+  NamesError,
+  addressesMarkdown,
+  deliveryNames,
+  namesContract,
+  roleName,
+  type DeliveryNames,
+  type KeySource,
+  type NameApp,
+  type NameResource,
+  type NameRole,
+  type NameSystem,
+  type NameVariable,
+  type NamesContract,
+} from "./names.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
 export const DELIVERY_DEFINITION = definition as ProviderDefinition;

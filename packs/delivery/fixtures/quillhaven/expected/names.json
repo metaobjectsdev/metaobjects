@@ -1,0 +1,1231 @@
+{
+  "systems": [
+    {
+      "system": "corvid::wayfinder::Wayfinder",
+      "roles": [
+        {
+          "role": "corvid::wayfinder::Wayfinder.planner",
+          "kind": "service",
+          "name": "wayfinder_planner"
+        },
+        {
+          "role": "corvid::wayfinder::Wayfinder.solver",
+          "kind": "service",
+          "name": "wayfinder_solver"
+        }
+      ],
+      "resources": [
+        {
+          "resource": "corvid::wayfinder::Wayfinder.cache",
+          "kind": "keyValue"
+        },
+        {
+          "resource": "corvid::wayfinder::Wayfinder.db",
+          "kind": "rdb",
+          "database": "wayfinder_db"
+        }
+      ],
+      "apps": [
+        {
+          "app": "corvid::wayfinder::Wayfinder.nightlySolve",
+          "runsAs": "corvid::wayfinder::Wayfinder.solver",
+          "variables": [
+            {
+              "name": "DB_HOST",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "name",
+              "value": "wayfinder_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "password",
+              "secret": true,
+              "key": "WAYFINDER_SOLVER_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "username",
+              "value": "wayfinder_solver"
+            }
+          ]
+        },
+        {
+          "app": "corvid::wayfinder::Wayfinder.planner",
+          "runsAs": "corvid::wayfinder::Wayfinder.planner",
+          "variables": [
+            {
+              "name": "CACHE_HOST",
+              "of": "corvid::wayfinder::Wayfinder.cache",
+              "output": "host"
+            },
+            {
+              "name": "CACHE_PASSWORD",
+              "of": "corvid::wayfinder::Wayfinder.cache",
+              "output": "password",
+              "secret": true,
+              "key": "WAYFINDER_PLANNER_CACHE_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "CACHE_PORT",
+              "of": "corvid::wayfinder::Wayfinder.cache",
+              "output": "port"
+            },
+            {
+              "name": "CACHE_USERNAME",
+              "of": "corvid::wayfinder::Wayfinder.cache",
+              "output": "username",
+              "value": "wayfinder_planner"
+            },
+            {
+              "name": "DB_HOST",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "name",
+              "value": "wayfinder_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "password",
+              "secret": true,
+              "key": "WAYFINDER_PLANNER_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "corvid::wayfinder::Wayfinder.db",
+              "output": "username",
+              "value": "wayfinder_planner"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "quillhaven::ledger::Ledger",
+      "roles": [
+        {
+          "role": "quillhaven::ledger::Ledger.api",
+          "kind": "service",
+          "name": "ledger_api"
+        },
+        {
+          "role": "quillhaven::ledger::Ledger.auditors",
+          "kind": "group",
+          "name": "ledger_auditors"
+        },
+        {
+          "role": "quillhaven::ledger::Ledger.migrator",
+          "kind": "service",
+          "name": "ledger_migrator"
+        },
+        {
+          "role": "quillhaven::ledger::Ledger.ospreyFinance",
+          "kind": "token",
+          "name": "ledger_osprey_finance"
+        },
+        {
+          "role": "quillhaven::ledger::Ledger.payments",
+          "kind": "service",
+          "name": "ledger_payments"
+        },
+        {
+          "role": "quillhaven::ledger::Ledger.settlements",
+          "kind": "service",
+          "name": "ledger_settlements"
+        }
+      ],
+      "resources": [
+        {
+          "resource": "quillhaven::ledger::Ledger.archive",
+          "kind": "objectStore",
+          "bucket": "ledger-archive"
+        },
+        {
+          "resource": "quillhaven::ledger::Ledger.db",
+          "kind": "rdb",
+          "database": "ledger_db",
+          "schemas": [
+            "books",
+            "reporting"
+          ]
+        },
+        {
+          "resource": "quillhaven::ledger::Ledger.outbox",
+          "kind": "queue",
+          "queue": "ledger-outbox",
+          "deadLetterQueue": "ledger-outbox-dead-letter"
+        }
+      ],
+      "apps": [
+        {
+          "app": "quillhaven::ledger::Ledger.api",
+          "runsAs": "quillhaven::ledger::Ledger.api",
+          "variables": [
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "name",
+              "value": "ledger_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_API_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "username",
+              "value": "ledger_api"
+            },
+            {
+              "name": "OUTBOX_HOST",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "host"
+            },
+            {
+              "name": "OUTBOX_NAME",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "name",
+              "value": "ledger-outbox"
+            },
+            {
+              "name": "OUTBOX_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_API_OUTBOX_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "OUTBOX_PORT",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "port"
+            },
+            {
+              "name": "OUTBOX_USERNAME",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "username",
+              "value": "ledger_api"
+            },
+            {
+              "name": "SHIPMENT_EVENTS_ADDRESS",
+              "of": "quillhaven::parcels::api::ShipmentEvents",
+              "output": "address"
+            },
+            {
+              "name": "SHIPMENT_EVENTS_CREDENTIAL",
+              "of": "quillhaven::parcels::api::ShipmentEvents",
+              "output": "credential",
+              "secret": true,
+              "key": "LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL",
+              "keySource": "generated"
+            },
+            {
+              "name": "SHIPMENT_EVENTS_GROUP",
+              "of": "quillhaven::parcels::api::ShipmentEvents",
+              "output": "group",
+              "value": "ledger.api"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::ledger::Ledger.paymentsSync",
+          "runsAs": "quillhaven::ledger::Ledger.payments",
+          "variables": [
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "name",
+              "value": "ledger_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_PAYMENTS_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "username",
+              "value": "ledger_payments"
+            },
+            {
+              "name": "OUTBOX_HOST",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "host"
+            },
+            {
+              "name": "OUTBOX_NAME",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "name",
+              "value": "ledger-outbox"
+            },
+            {
+              "name": "OUTBOX_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_PAYMENTS_OUTBOX_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "OUTBOX_PORT",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "port"
+            },
+            {
+              "name": "OUTBOX_USERNAME",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "username",
+              "value": "ledger_payments"
+            },
+            {
+              "name": "PAYMENTS_API_ADDRESS",
+              "of": "larkspur::pay::PaymentsApi",
+              "output": "address"
+            },
+            {
+              "name": "PAYMENTS_API_CREDENTIAL",
+              "of": "larkspur::pay::PaymentsApi",
+              "output": "credential",
+              "secret": true,
+              "key": "keys/LARKSPUR_API_KEY",
+              "keySource": "adopted"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::ledger::Ledger.settlementExport",
+          "runsAs": "quillhaven::ledger::Ledger.settlements",
+          "variables": [
+            {
+              "name": "ARCHIVE_ACCESS_KEY_ID",
+              "of": "quillhaven::ledger::Ledger.archive",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "ARCHIVE_BUCKET",
+              "of": "quillhaven::ledger::Ledger.archive",
+              "output": "bucket",
+              "value": "ledger-archive"
+            },
+            {
+              "name": "ARCHIVE_ENDPOINT",
+              "of": "quillhaven::ledger::Ledger.archive",
+              "output": "endpoint"
+            },
+            {
+              "name": "ARCHIVE_SECRET_ACCESS_KEY",
+              "of": "quillhaven::ledger::Ledger.archive",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "LEDGER_SETTLEMENTS_ARCHIVE_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "name",
+              "value": "ledger_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_SETTLEMENTS_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "username",
+              "value": "ledger_settlements"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "quillhaven::parcels::Parcels",
+      "roles": [
+        {
+          "role": "quillhaven::parcels::Parcels.api",
+          "kind": "service",
+          "name": "parcels_api"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.dana",
+          "kind": "user",
+          "name": "parcels_dana"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.exporter",
+          "kind": "service",
+          "name": "parcels_exporter"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.importer",
+          "kind": "service",
+          "name": "parcels_importer"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.indexer",
+          "kind": "service",
+          "name": "parcels_indexer"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.labelWorker",
+          "kind": "service",
+          "name": "parcels_label_worker"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.migrator",
+          "kind": "service",
+          "name": "parcels_migrator"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.ospreyOrders",
+          "kind": "token",
+          "name": "parcels_osprey_orders"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.support",
+          "kind": "group",
+          "name": "parcels_support"
+        },
+        {
+          "role": "quillhaven::parcels::Parcels.tidewellFeeds",
+          "kind": "token",
+          "name": "parcels_tidewell_feeds"
+        }
+      ],
+      "resources": [
+        {
+          "resource": "quillhaven::parcels::Parcels.cache",
+          "kind": "keyValue",
+          "keyPrefixes": [
+            "session:"
+          ]
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.db",
+          "kind": "rdb",
+          "database": "parcels_db",
+          "schemas": [
+            "app",
+            "reporting"
+          ]
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.documents",
+          "kind": "objectStore",
+          "bucket": "parcels-documents"
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.drops",
+          "kind": "objectStore",
+          "bucket": "parcels-drops"
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.events",
+          "kind": "stream",
+          "topics": [
+            "parcels.shipment-delivered",
+            "parcels.shipment-placed"
+          ],
+          "consumerGroups": [
+            "ledger.api",
+            "parcels.indexer",
+            "parcels.tidewell-feeds"
+          ]
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.labelJobs",
+          "kind": "queue",
+          "queue": "parcels-label-jobs",
+          "deadLetterQueue": "parcels-label-jobs-dead-letter"
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.search",
+          "kind": "search",
+          "indexes": [
+            "parcels-shipments"
+          ]
+        },
+        {
+          "resource": "quillhaven::parcels::Parcels.tracking",
+          "kind": "document",
+          "database": "parcels_tracking",
+          "collections": [
+            "scan_events"
+          ]
+        }
+      ],
+      "apps": [
+        {
+          "app": "quillhaven::parcels::Parcels.api",
+          "runsAs": "quillhaven::parcels::Parcels.api",
+          "variables": [
+            {
+              "name": "CACHE_HOST",
+              "of": "quillhaven::parcels::Parcels.cache",
+              "output": "host"
+            },
+            {
+              "name": "CACHE_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.cache",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_API_CACHE_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "CACHE_PORT",
+              "of": "quillhaven::parcels::Parcels.cache",
+              "output": "port"
+            },
+            {
+              "name": "CACHE_USERNAME",
+              "of": "quillhaven::parcels::Parcels.cache",
+              "output": "username",
+              "value": "parcels_api"
+            },
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "name",
+              "value": "parcels_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_API_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "username",
+              "value": "parcels_api"
+            },
+            {
+              "name": "DOCUMENTS_ACCESS_KEY_ID",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "DOCUMENTS_BUCKET",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "bucket",
+              "value": "parcels-documents"
+            },
+            {
+              "name": "DOCUMENTS_ENDPOINT",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "endpoint"
+            },
+            {
+              "name": "DOCUMENTS_SECRET_ACCESS_KEY",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "PARCELS_API_DOCUMENTS_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            },
+            {
+              "name": "EVENTS_HOST",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "host"
+            },
+            {
+              "name": "EVENTS_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_API_EVENTS_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "EVENTS_PORT",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "port"
+            },
+            {
+              "name": "EVENTS_USERNAME",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "username",
+              "value": "parcels_api"
+            },
+            {
+              "name": "LABEL_JOBS_HOST",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "host"
+            },
+            {
+              "name": "LABEL_JOBS_NAME",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "name",
+              "value": "parcels-label-jobs"
+            },
+            {
+              "name": "LABEL_JOBS_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_API_LABEL_JOBS_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "LABEL_JOBS_PORT",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "port"
+            },
+            {
+              "name": "LABEL_JOBS_USERNAME",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "username",
+              "value": "parcels_api"
+            },
+            {
+              "name": "LEDGER_API_ADDRESS",
+              "of": "quillhaven::ledger::api::LedgerApi",
+              "output": "address"
+            },
+            {
+              "name": "LEDGER_API_CREDENTIAL",
+              "of": "quillhaven::ledger::api::LedgerApi",
+              "output": "credential",
+              "secret": true,
+              "key": "PARCELS_API_LEDGER_API_CREDENTIAL",
+              "keySource": "generated"
+            },
+            {
+              "name": "RATE_API_ADDRESS",
+              "of": "quillhaven::rates::api::RateApi",
+              "output": "address"
+            },
+            {
+              "name": "RATE_API_CREDENTIAL",
+              "of": "quillhaven::rates::api::RateApi",
+              "output": "credential",
+              "secret": true,
+              "key": "PARCELS_API_RATE_API_CREDENTIAL",
+              "keySource": "generated"
+            },
+            {
+              "name": "SEARCH_HOST",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "host"
+            },
+            {
+              "name": "SEARCH_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_API_SEARCH_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "SEARCH_PORT",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "port"
+            },
+            {
+              "name": "SEARCH_USERNAME",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "username",
+              "value": "parcels_api"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.indexer",
+          "runsAs": "quillhaven::parcels::Parcels.indexer",
+          "variables": [
+            {
+              "name": "EVENTS_GROUP",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "group",
+              "value": "parcels.indexer"
+            },
+            {
+              "name": "EVENTS_HOST",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "host"
+            },
+            {
+              "name": "EVENTS_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_INDEXER_EVENTS_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "EVENTS_PORT",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "port"
+            },
+            {
+              "name": "EVENTS_USERNAME",
+              "of": "quillhaven::parcels::Parcels.events",
+              "output": "username",
+              "value": "parcels_indexer"
+            },
+            {
+              "name": "SEARCH_HOST",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "host"
+            },
+            {
+              "name": "SEARCH_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_INDEXER_SEARCH_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "SEARCH_PORT",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "port"
+            },
+            {
+              "name": "SEARCH_USERNAME",
+              "of": "quillhaven::parcels::Parcels.search",
+              "output": "username",
+              "value": "parcels_indexer"
+            },
+            {
+              "name": "TRACKING_HOST",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "host"
+            },
+            {
+              "name": "TRACKING_NAME",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "name",
+              "value": "parcels_tracking"
+            },
+            {
+              "name": "TRACKING_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_INDEXER_TRACKING_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "TRACKING_PORT",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "port"
+            },
+            {
+              "name": "TRACKING_USERNAME",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "username",
+              "value": "parcels_indexer"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.labelWorker",
+          "runsAs": "quillhaven::parcels::Parcels.labelWorker",
+          "variables": [
+            {
+              "name": "DOCUMENTS_ACCESS_KEY_ID",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "DOCUMENTS_BUCKET",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "bucket",
+              "value": "parcels-documents"
+            },
+            {
+              "name": "DOCUMENTS_ENDPOINT",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "endpoint"
+            },
+            {
+              "name": "DOCUMENTS_SECRET_ACCESS_KEY",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            },
+            {
+              "name": "LABEL_JOBS_HOST",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "host"
+            },
+            {
+              "name": "LABEL_JOBS_NAME",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "name",
+              "value": "parcels-label-jobs"
+            },
+            {
+              "name": "LABEL_JOBS_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "LABEL_JOBS_PORT",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "port"
+            },
+            {
+              "name": "LABEL_JOBS_USERNAME",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "username",
+              "value": "parcels_label_worker"
+            },
+            {
+              "name": "ROUTE_API_ADDRESS",
+              "of": "corvid::wayfinder::RouteApi",
+              "output": "address"
+            },
+            {
+              "name": "ROUTE_API_CREDENTIAL",
+              "of": "corvid::wayfinder::RouteApi",
+              "output": "credential",
+              "secret": true,
+              "key": "PARCELS_LABEL_WORKER_ROUTE_API_CREDENTIAL",
+              "keySource": "generated"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.manifestExport",
+          "runsAs": "quillhaven::parcels::Parcels.exporter",
+          "variables": [
+            {
+              "name": "CUSTOMS_FILING_INTAKE_ADDRESS",
+              "of": "tidewell::CustomsFilingIntake",
+              "output": "address"
+            },
+            {
+              "name": "CUSTOMS_FILING_INTAKE_CREDENTIAL",
+              "of": "tidewell::CustomsFilingIntake",
+              "output": "credential",
+              "secret": true,
+              "key": "keys/TIDEWELL_SFTP",
+              "keySource": "adopted"
+            },
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "name",
+              "value": "parcels_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_EXPORTER_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "username",
+              "value": "parcels_exporter"
+            },
+            {
+              "name": "DROPS_ACCESS_KEY_ID",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "DROPS_BUCKET",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "bucket",
+              "value": "parcels-drops"
+            },
+            {
+              "name": "DROPS_ENDPOINT",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "endpoint"
+            },
+            {
+              "name": "DROPS_SECRET_ACCESS_KEY",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "PARCELS_EXPORTER_DROPS_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.orderImport",
+          "runsAs": "quillhaven::parcels::Parcels.importer",
+          "variables": [
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "name",
+              "value": "parcels_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_IMPORTER_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "username",
+              "value": "parcels_importer"
+            },
+            {
+              "name": "DROPS_ACCESS_KEY_ID",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "DROPS_BUCKET",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "bucket",
+              "value": "parcels-drops"
+            },
+            {
+              "name": "DROPS_ENDPOINT",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "endpoint"
+            },
+            {
+              "name": "DROPS_SECRET_ACCESS_KEY",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "PARCELS_IMPORTER_DROPS_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            },
+            {
+              "name": "TRACKING_HOST",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "host"
+            },
+            {
+              "name": "TRACKING_NAME",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "name",
+              "value": "parcels_tracking"
+            },
+            {
+              "name": "TRACKING_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_IMPORTER_TRACKING_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "TRACKING_PORT",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "port"
+            },
+            {
+              "name": "TRACKING_USERNAME",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "username",
+              "value": "parcels_importer"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.scanImport",
+          "runsAs": "quillhaven::parcels::Parcels.importer",
+          "variables": [
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "name",
+              "value": "parcels_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_IMPORTER_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::parcels::Parcels.db",
+              "output": "username",
+              "value": "parcels_importer"
+            },
+            {
+              "name": "DROPS_ACCESS_KEY_ID",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "DROPS_BUCKET",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "bucket",
+              "value": "parcels-drops"
+            },
+            {
+              "name": "DROPS_ENDPOINT",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "endpoint"
+            },
+            {
+              "name": "DROPS_SECRET_ACCESS_KEY",
+              "of": "quillhaven::parcels::Parcels.drops",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "PARCELS_IMPORTER_DROPS_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            },
+            {
+              "name": "TRACKING_HOST",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "host"
+            },
+            {
+              "name": "TRACKING_NAME",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "name",
+              "value": "parcels_tracking"
+            },
+            {
+              "name": "TRACKING_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_IMPORTER_TRACKING_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "TRACKING_PORT",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "port"
+            },
+            {
+              "name": "TRACKING_USERNAME",
+              "of": "quillhaven::parcels::Parcels.tracking",
+              "output": "username",
+              "value": "parcels_importer"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.tracker",
+          "variables": []
+        }
+      ]
+    },
+    {
+      "system": "quillhaven::rates::Rates",
+      "roles": [
+        {
+          "role": "quillhaven::rates::Rates.api",
+          "kind": "service",
+          "name": "rates_api"
+        },
+        {
+          "role": "quillhaven::rates::Rates.ci",
+          "kind": "token",
+          "name": "rates_ci"
+        },
+        {
+          "role": "quillhaven::rates::Rates.migrator",
+          "kind": "service",
+          "name": "rates_migrator"
+        }
+      ],
+      "resources": [
+        {
+          "resource": "quillhaven::rates::Rates.cache",
+          "kind": "keyValue"
+        },
+        {
+          "resource": "quillhaven::rates::Rates.db",
+          "kind": "rdb",
+          "database": "rates_db"
+        }
+      ],
+      "apps": [
+        {
+          "app": "quillhaven::rates::Rates.api",
+          "runsAs": "quillhaven::rates::Rates.api",
+          "variables": [
+            {
+              "name": "CACHE_HOST",
+              "of": "quillhaven::rates::Rates.cache",
+              "output": "host"
+            },
+            {
+              "name": "CACHE_PASSWORD",
+              "of": "quillhaven::rates::Rates.cache",
+              "output": "password",
+              "secret": true,
+              "key": "RATES_API_CACHE_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "CACHE_PORT",
+              "of": "quillhaven::rates::Rates.cache",
+              "output": "port"
+            },
+            {
+              "name": "CACHE_USERNAME",
+              "of": "quillhaven::rates::Rates.cache",
+              "output": "username",
+              "value": "rates_api"
+            },
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::rates::Rates.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::rates::Rates.db",
+              "output": "name",
+              "value": "rates_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::rates::Rates.db",
+              "output": "password",
+              "secret": true,
+              "key": "RATES_API_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::rates::Rates.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::rates::Rates.db",
+              "output": "username",
+              "value": "rates_api"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

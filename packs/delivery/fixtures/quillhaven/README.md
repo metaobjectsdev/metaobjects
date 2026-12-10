@@ -24,7 +24,8 @@ providers, `metaobjects-systems` and `metaobjects-delivery`. Each package is loa
 repository that owns it. The load has no error.
 
 The TypeScript runner is `packs/delivery/typescript/test/quillhaven.test.ts`.
-`UPDATE_ESTATE_CONFORMANCE=1` rewrites `expected/verify.json` and `expected/nearest-copy.json` from the rules instead of comparing;
+`UPDATE_ESTATE_CONFORMANCE=1` rewrites `expected/verify.json` and `expected/nearest-copy.json` from the rules instead of comparing
+(`packs/delivery/typescript/test/names.test.ts` does the same for the names files below);
 review that diff, because it is the contract.
 
 ## `expected/verify.json`
@@ -85,6 +86,26 @@ only copy, elsewhere, and 2 are left with several. What it showed:
 
 Recommendation for the ruling: adopt the rule with the active-passive correction and scoped to
 operational APIs. It is not a captain call on new vocabulary: neither change needs an attribute.
+
+## `expected/names.json` and `addresses.md`: the names contract
+
+What `deliveryNames` writes for the estate (the pack README's "Names and addresses" owns the
+rules). `expected/names.json` holds, for the four systems the estate deploys (Wayfinder, Ledger,
+Parcels, Rates), 21 role names, 15 resources' physical names and 13 apps' variables: every
+variable an app reads, a secret one with the key it is kept under and never a value.
+`expected/addresses.md` is the 11 addresses of `expected/verify.json`, per environment, each
+with the variables it is read under and the settings key that supplies it.
+
+**Setup invariance.** Under each of `setups/{a,b,c}/settings.json`, `deliveryNames` writes
+`names.json` byte-identical to `expected/names.json`: the names an app reads do not depend on the
+platform, the product or the target, so an app runs under any setup without a rebuild. Only
+`addresses.md`'s last column, what that settings file supplies, differs, and is pinned as
+`setups/<setup>/addresses.md`. Setup A gives all 11 an address or a borrow; B and C supply the four of Production and
+Staging and leave the seven of Preview and Development unset, the seven address advisories the
+design gives them.
+
+The test also refuses a clash: a Parcels role `label_worker` beside `labelWorker` would share
+the name `parcels_label_worker`, and `namesContract` throws `ERR_NAMES_CLASH` naming both.
 
 ## What an app uses
 
