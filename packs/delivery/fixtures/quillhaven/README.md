@@ -24,26 +24,67 @@ providers, `metaobjects-systems` and `metaobjects-delivery`. Each package is loa
 repository that owns it. The load has no error.
 
 The TypeScript runner is `packs/delivery/typescript/test/quillhaven.test.ts`.
-`UPDATE_ESTATE_CONFORMANCE=1` rewrites `expected/verify.json` from the rules instead of comparing;
+`UPDATE_ESTATE_CONFORMANCE=1` rewrites `expected/verify.json` and `expected/nearest-copy.json` from the rules instead of comparing;
 review that diff, because it is the contract.
 
 ## `expected/verify.json`
 
-What the placement rules say about the unchanged estate:
+What the delivery pack's two model rules say about the unchanged estate:
 
-- `findings`: every finding of the delivery pack's `placement` model rule, in order, as
-  `(severity, code, path)`, `path` being the node's package-qualified dotted address. Empty: the
-  base raises nothing.
+- `findings`: every finding of the `placement` rule, then of the `residency` rule, in order, as
+  `(severity, code, path)`, `path` being the node's package-qualified dotted address. No error,
+  and three advisories, `WARN_ACTIVE_ACTIVE_SINGLE_WRITER`, the same three the design's
+  prototype found: Parcels' API and indexer in the US and Rates' API each run active-active and
+  write to a standby provision, so the writes of the second site cross regions to the writer.
+  They are true and intended.
 - `derivedProvisions`: the provisions nobody wrote (rule P3), each `(environment, resource,
   location)` as resolution keys, sorted. A resource an app uses from a single region where no
   `provision.resource` of it is kept is provisioned there. There are **52**.
+- `addresses`: the address list, **11** entries: every API an app calls in an environment where
+  the model does not deploy the API's provider, each `(environment, app, api, kind, credential)`,
+  sorted. Six are `adopted`, providers the model deploys nowhere (Larkspur's payments API, and
+  Tidewell's customs intake, from Staging and Production; the intake from Preview and
+  Development too), with the key the grant names; five are `borrowed`, a system Preview or
+  Development does not run (Ledger, Rates, Wayfinder), which a setting points at a neighbour.
+  Four are in Production and Staging, seven in Preview and Development, as the design counts.
 
-The round-2 design's text says 46. Its own prototype checker (its appendix), run on its own
+The round-2 design's text says 46 derived provisions. Its own prototype checker (its appendix), run on its own
 Part 2 files, derives 52, the same list as here, entry for entry: the 46 is a stale count. Each
 deployment in one region derives one entry per resource its apps use: 10 in Development
 (Parcels 8, Rates 2), 8 in Preview, 23 in Staging (Parcels in two regions, Rates, Ledger,
 Wayfinder) and 11 in Production (Wayfinder in two regions, and the seven Parcels resources of
 the EU copy that have no provision node).
+
+## `expected/nearest-copy.json`: the nearest-copy trial (call 6)
+
+The design's call 6 proposes which copy of a provider a consumer reaches: the provider's
+deployment in the same region, else the one in the same jurisdiction, else the only one; when
+more than one is left, the consumer is given an address for each. It asked for the rule to be
+tried on this fixture before it is fixed. `providerCopies(root)` applies it to every consumer
+region and every API whose provider runs in the same environment, and is not enforced.
+
+The result, 19 rows: 11 reach a copy in the same region, 3 one in the same jurisdiction, 3 the
+only copy, elsewhere, and 2 are left with several. What it showed:
+
+- **The rule decides the common case.** Every Staging and Development call, and every
+  Production call inside one jurisdiction, resolves to one copy without an attribute.
+- **"Several" ignores `@mode`.** The two rows left with several are Parcels' API in the US
+  calling Ledger, which runs `activePassive` in two EU regions. Under the rule the consumer is
+  given both addresses, but only the first site serves; the second takes over. For an
+  active-passive provider the consumer wants one address that follows the failover, not two.
+  Before the rule is fixed it should say so: an active-passive provider contributes one copy,
+  its first location.
+- **Rates crosses a jurisdiction where the rule says it may.** Parcels' US West region reaches
+  Rates' US East copy (same jurisdiction), not its EU copy. That is the intended reading; Rates'
+  data is free, so nothing about residency is at stake.
+- **Eventing APIs are listed too.** Ledger reaching Parcels' `ShipmentEvents` is a row, though
+  an event is consumed from the stream that carries it, not called at an address. A fixed rule
+  should cover `api.operational` only, or say what an address means for a stream.
+- **Confined data stays home.** In Production, Ledger (EU) reaches only the EU copy of Parcels'
+  events, never the US one: same region where it can be, same jurisdiction otherwise.
+
+Recommendation for the ruling: adopt the rule with the active-passive correction and scoped to
+operational APIs. It is not a captain call on new vocabulary: neither change needs an attribute.
 
 ## What an app uses
 
@@ -51,7 +92,7 @@ A deployment binds to the provisions of the resources its apps use (rule P6): ev
 app's `@runsAs` role holds a grant on (`grant.api` names an API, not a resource), and every
 resource of the app's own system that `@carries` an API the app `@provides`.
 
-## The rules
+## The placement rules
 
 From the round-2 design's section 1.5 and round 3's section 3.2. All are model rules of the
 delivery pack, reported by `meta verify` at `error`; none is a load error.
@@ -78,9 +119,27 @@ zones and a witness in another region pass), `strong-agreement-in-one-region-wit
 (adding a witness never breaks a quorum) and `one-copy-and-a-witness-in-its-own-region` (one copy
 and a witness of its own region is two sites at most, `ERR_STRONG_QUORUM`).
 
-P7 and P8 (residency), P10 (`ADV_ACTIVE_ACTIVE_SINGLE_WRITER`), `ADV_PROVISION_UNUSED`, a mode on a
-single region and the address list read the same placements and come with the residency rules.
-A witness of confined data placed outside its jurisdiction is P7's.
+## The residency rules
+
+From the round-2 design's sections 1.5 and 4.2 and round 3's ruling (rec 9, deferred) that 1.4.0
+refuses two jurisdictions that share a country. The `residency` model rule of the delivery pack;
+errors fail `meta verify`, advisories (`warn`) do not.
+
+| Rule | Code |
+|---|---|
+| Two jurisdictions share no country | `ERR_JURISDICTIONS_SHARE_COUNTRY` |
+| P7. Every copy of a confined resource's provision, its `@witness` included, lies in one jurisdiction | `ERR_RESIDENCY_SPLIT` |
+| P8. A deployment bound to a confined provision runs inside its jurisdiction; skipped where P6 or P7 already reports | `ERR_RESIDENCY_REACHED_FROM_OUTSIDE` |
+| P10. An `activeActive` app (not a job) writes to a `standby` provision | `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` |
+| A written provision no deployment binds to | `WARN_PROVISION_UNUSED` |
+| A deployment in one region states `@mode` | `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` |
+
+The design calls the advisories `ADV_*` and the last one `ERR_DEPLOYMENT_MODE_WITHOUT_REGIONS`,
+while recommending it ship as advice. The rule hook's codes are `ERR_` or `WARN_`, so they are
+`WARN_*` here.
+
+As the design found, the rules interact: moving a provision to test P8 trips P7, so the P8
+cases move the deployment instead.
 
 ## `cases.json`
 
@@ -91,9 +150,10 @@ One change to the estate's files per case, applied in memory, and every finding 
   "name": "…",                    // kebab-case, the contract
   "about": "…",                   // prose
   "stage": "verify",              // every case here is a meta verify case
+  "rules": ["placement", "residency"],  // OPTIONAL: the model rules whose findings it pins; placement when absent
   "changes": [ … ],               // applied in order
   "expectError": "ERR_*",         // OPTIONAL: the code the case is about; absent on a case that must pass
-  "expectFindings": [ { "code": "ERR_*", "path": "quillhaven::estate::…" } ]   // every finding, in order
+  "expectFindings": [ { "severity": "error", "code": "ERR_*", "path": "quillhaven::estate::…" } ]   // every finding of its rules, in order
 } ] }
 ```
 
@@ -102,6 +162,10 @@ steps from the document root, each `type.subType:name`. The operations are `set`
 `value`), `unset` (`attr`), `removeNode`, and `addChild` (`child`, one `{ "type.subType": { … } }`
 entry; `node: []` adds it at the document root). Attributes are in the YAML authoring form, with
 no `@`. A runner writes an edited file back as JSON text, which every YAML reader accepts.
+
+A case without `rules` pins the placement findings as `(code, path)`, every one an error. A case
+naming `rules` pins `(severity, code, path)` of every finding of those rules, the base's three
+advisories included, since a change can remove one as well as add one.
 
 A case pins every finding because one change can trip a second rule: giving the solver job two
 regions also leaves Wayfinder's database used from two regions with no provision.

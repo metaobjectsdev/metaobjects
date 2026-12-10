@@ -162,6 +162,7 @@ of it is an adopter defect: do NOT flag its absence.
 - **Cube data model export** (generated in TypeScript). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
+- **Data residency rules and the address list** (available in TypeScript). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 - **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (generated in TypeScript). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 - **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (available in TypeScript, C# and Rust). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.

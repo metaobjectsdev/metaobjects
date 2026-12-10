@@ -13,6 +13,12 @@
     "ERR_JOB_ACTIVE_ACTIVE": "meta verify (placement, P9): a deployment.app makes an app.job activeActive, so it would run at every site.",
     "ERR_STRONG_QUORUM": "meta verify (placement, P11): a multiWriter provision.resource with strong consistency has fewer than three separate sites, counted from its copies (regions when they span regions, zones when they are in one), its @witness adding one site only when it is separate: outside every copy region, or, for copies in one region, in another region or a zone they do not hold.",
     "ERR_WITNESS_WITHOUT_STRONG": "meta verify (placement): a provision.resource names a @witness and is not multiWriter with strong consistency.",
-    "ERR_WITNESS_NOT_SEPARATE": "meta verify (placement): the @witness of a provision.resource over more than one region lies in a region that holds a copy."
+    "ERR_WITNESS_NOT_SEPARATE": "meta verify (placement): the @witness of a provision.resource over more than one region lies in a region that holds a copy.",
+    "ERR_JURISDICTIONS_SHARE_COUNTRY": "meta verify (residency): two location.jurisdiction nodes list the same country. Whether one jurisdiction lies within another is not settled in 1.4.0, so the overlap is refused and the meaning stays free.",
+    "ERR_RESIDENCY_SPLIT": "meta verify (residency, P7): a provision.resource of a resource with @residency confined keeps copies, or its @witness, in more than one jurisdiction.",
+    "ERR_RESIDENCY_REACHED_FROM_OUTSIDE": "meta verify (residency, P8): a deployment bound to the one provision.resource of a confined resource that shares a region with it runs that app in a region outside the provision's jurisdiction.",
+    "WARN_ACTIVE_ACTIVE_SINGLE_WRITER": "meta verify (residency, P10, advice): an activeActive deployment over more than one region runs an app (not a job) that writes to a resource whose bound provision.resource is standby, so writes from the other sites cross regions to the writer.",
+    "WARN_PROVISION_UNUSED": "meta verify (residency, advice): a written provision.resource that no deployment in its environment binds to.",
+    "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS": "meta verify (residency, advice): a deployment.system or deployment.app in one region, or none, states @mode, which only says something over several. Advice, because a base node may state the mode for children that span regions."
   }
 }

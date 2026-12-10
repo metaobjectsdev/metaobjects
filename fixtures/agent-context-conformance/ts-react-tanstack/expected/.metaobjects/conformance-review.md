@@ -273,6 +273,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   after its dotted path; `summary` is INERT (nothing reads it, and `@statement` is already the
   required one-liner) and `meta verify` warns on one. So an absent `summary` is correct, a
   populated one is the finding, and a populated `title` is correct.
+- *Layers: every change.* **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
+  `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
+  data-residency matrix or compliance sheet that says which country each copy of personal data
+  may sit in, and a per-environment list of the external API addresses a deployment needs, kept
+  beside the infrastructure code. Score the second copy of the rule; the infrastructure stays
+  the project's.
 - *Layers: docs.* `@description`, `@title`, `@summary`, `@notes`, `@deprecated`, `@replacedBy`, `@seeAlso`,
   `@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;
   these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and

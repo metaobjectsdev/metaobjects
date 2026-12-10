@@ -29,13 +29,14 @@
 // API, not a resource), and every resource of its own system that carries an API it
 // provides, since the provider writes to whatever carries its API.
 //
-// The residency rules (P7, P8), the active-active advisory (P10) and the address list read
-// the same placements and come with the residency rules.
+// The residency rules (P7, P8), the active-active advisory (P10), the unused-provision and
+// single-region-mode advisories and the address list read the same placements: residency.ts.
 
 import {
   APP_ATTR_PROVIDES,
   APP_ATTR_RUNS_AS,
   APP_SUBTYPE_JOB,
+  GRANT_ATTR_ACCESS,
   GRANT_ATTR_RESOURCE,
   GRANT_SUBTYPE_API,
   RESOURCE_ATTR_CARRIES,
@@ -86,10 +87,11 @@ import {
   TYPE_ENVIRONMENT,
   TYPE_LOCATION,
   TYPE_PROVISION,
+  WRITE_ACCESSES,
 } from "./constants.js";
 
 /** A deployment.system or deployment.app, its references resolved. */
-interface Deployment {
+export interface Deployment {
   readonly node: MetaData;
   readonly environment: MetaData;
   /** The location.region and location.zone nodes it names, in order. */
@@ -103,7 +105,7 @@ interface Deployment {
 }
 
 /** A provision.resource, its references resolved. */
-interface Provision {
+export interface Provision {
   readonly node: MetaData;
   readonly resource: MetaData;
   readonly environment: MetaData;
@@ -113,7 +115,7 @@ interface Provision {
 }
 
 /** One app running in one environment through one deployment, in the regions it holds there. */
-interface Placement {
+export interface Placement {
   readonly app: MetaData;
   readonly deployment: Deployment;
   /** The deployment's regions, less those an app-level deployment of this app takes over (P2). */
@@ -141,7 +143,7 @@ export function nodeAddress(node: MetaData): string {
   return [n.resolutionKey(), ...names].join(".");
 }
 
-function rootOf(node: MetaData): MetaData | undefined {
+export function rootOf(node: MetaData): MetaData | undefined {
   let n: MetaData | undefined = node;
   while (n?.parent !== undefined) n = n.parent;
   return n;
@@ -167,7 +169,7 @@ function resolveLocations(node: MetaData, attr: string): MetaData[] {
 }
 
 /** The region a location.region or location.zone lies in. */
-function regionOf(location: MetaData): MetaData {
+export function regionOf(location: MetaData): MetaData {
   return location.subType === LOCATION_SUBTYPE_ZONE && location.parent !== undefined ? location.parent : location;
 }
 
@@ -183,21 +185,21 @@ function zonesOf(location: MetaData): MetaData[] {
   return zones.length > 0 ? zones : [location];
 }
 
-function stringAttr(node: MetaData, attr: string): string | undefined {
+export function stringAttr(node: MetaData, attr: string): string | undefined {
   const v = node.attr(attr);
   return typeof v === "string" ? v : undefined;
 }
 
-function where(node: MetaData): string {
+export function where(node: MetaData): string {
   return `${node.type}.${node.subType} "${node.name}"`;
 }
 
-function regionNames(regions: readonly MetaData[]): string {
+export function regionNames(regions: readonly MetaData[]): string {
   return regions.map(nodeAddress).join(", ");
 }
 
 /** Everything the placement rules read, resolved once. */
-class Estate {
+export class Estate {
   readonly deployments: Deployment[] = [];
   readonly provisions: Provision[] = [];
 
@@ -276,9 +278,19 @@ class Estate {
   }
 }
 
-/** The resources an app uses: its role's grants, and what carries an API it provides. */
-function resourcesUsedBy(app: MetaData): MetaData[] {
-  const used: MetaData[] = [];
+/** One resource an app uses, and whether it writes to it. */
+export interface Use {
+  readonly resource: MetaData;
+  /** A grant whose @access writes, or the resource carries an API the app provides (the provider publishes to it). */
+  readonly writes: boolean;
+}
+
+/** The resources an app uses: its role's grants, and what carries an API it provides, each once, in that order. */
+export function usesOf(app: MetaData): Use[] {
+  const used = new Map<MetaData, boolean>();
+  const add = (r: MetaData, writes: boolean): void => {
+    used.set(r, (used.get(r) ?? false) || writes);
+  };
   const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
   const role = roleRef === undefined ? undefined : resolveSystemRef(app, roleRef, APP_ATTR_RUNS_AS, [TYPE_ROLE]);
   if (role?.type === TYPE_ROLE) {
@@ -287,7 +299,8 @@ function resourcesUsedBy(app: MetaData): MetaData[] {
       if (grant.type !== TYPE_GRANT || grant.subType === GRANT_SUBTYPE_API) continue;
       const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
       const r = raw === undefined ? undefined : resolveSystemRef(grant, raw, GRANT_ATTR_RESOURCE, [TYPE_RESOURCE]);
-      if (r?.type === TYPE_RESOURCE) used.push(r);
+      const access = grant.attr(GRANT_ATTR_ACCESS);
+      if (r?.type === TYPE_RESOURCE) add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));
     }
   }
   const provided = new Set(
@@ -299,10 +312,10 @@ function resourcesUsedBy(app: MetaData): MetaData[] {
   if (provided.size > 0 && system !== undefined) {
     for (const r of system.children().filter((c) => c.type === TYPE_RESOURCE)) {
       const carried = refList(r, RESOURCE_ATTR_CARRIES).map((raw) => resolveSystemRef(r, raw, RESOURCE_ATTR_CARRIES, [TYPE_API]));
-      if (carried.some((api) => api !== undefined && provided.has(api))) used.push(r);
+      if (carried.some((api) => api !== undefined && provided.has(api))) add(r, true);
     }
   }
-  return [...new Set(used)];
+  return [...used].map(([resource, writes]) => ({ resource, writes }));
 }
 
 function finding(code: string, node: MetaData, message: string): ModelRuleFinding {
@@ -408,6 +421,28 @@ function* checkProvisions(estate: Estate): Iterable<ModelRuleFinding> {
   }
 }
 
+/** One placement's use of one resource, and the written provisions it binds to (P6). */
+export interface BoundUse {
+  readonly placement: Placement;
+  readonly use: Use;
+  /** The provisions of the resource in the placement's environment that share a region with it. */
+  readonly provisions: readonly Provision[];
+}
+
+/** Every placement's use of every resource, with the provisions it binds to, in placement then use order. */
+export function boundUses(estate: Estate, placements: readonly Placement[]): BoundUse[] {
+  const out: BoundUse[] = [];
+  for (const p of placements) {
+    for (const use of usesOf(p.app)) {
+      const provisions = estate.provisions.filter(
+        (v) => v.resource === use.resource && v.environment === p.deployment.environment && v.regions.some((r) => p.regions.includes(r)),
+      );
+      out.push({ placement: p, use, provisions });
+    }
+  }
+  return out;
+}
+
 /** The outcome of binding every placement to the provisions of what it uses. */
 interface Binding {
   readonly findings: ModelRuleFinding[];
@@ -419,41 +454,37 @@ function bind(estate: Estate, placements: readonly Placement[]): Binding {
   const findings: ModelRuleFinding[] = [];
   const derived = new Map<string, DerivedProvision>();
   const reported = new Set<string>();
-  for (const p of placements) {
+  for (const { placement: p, use, provisions: bound } of boundUses(estate, placements)) {
     const d = p.deployment;
-    for (const resource of resourcesUsedBy(p.app)) {
-      const bound = estate.provisions.filter(
-        (v) => v.resource === resource && v.environment === d.environment && v.regions.some((r) => p.regions.includes(r)),
+    const resource = use.resource;
+    const key = `${nodeAddress(d.node)}|${nodeAddress(resource)}`;
+    if (bound.length > 1) {
+      if (reported.has(key)) continue;
+      reported.add(key);
+      findings.push(
+        finding(
+          ERR_PROVISION_AMBIGUOUS,
+          d.node,
+          `${where(d.node)} runs "${nodeAddress(p.app)}", which uses "${nodeAddress(resource)}", in ${regionNames(p.regions)}, where ${bound.length} provisions of it are kept: ${bound.map((v) => `"${v.node.name}"`).join(", ")}. A deployment binds to one provision of each resource it uses; keep one per region.`,
+        ),
       );
-      const key = `${nodeAddress(d.node)}|${nodeAddress(resource)}`;
-      if (bound.length > 1) {
-        if (reported.has(key)) continue;
-        reported.add(key);
-        findings.push(
-          finding(
-            ERR_PROVISION_AMBIGUOUS,
-            d.node,
-            `${where(d.node)} runs "${nodeAddress(p.app)}", which uses "${nodeAddress(resource)}", in ${regionNames(p.regions)}, where ${bound.length} provisions of it are kept: ${bound.map((v) => `"${v.node.name}"`).join(", ")}. A deployment binds to one provision of each resource it uses; keep one per region.`,
-          ),
-        );
-      } else if (bound.length === 0 && p.regions.length > 1) {
-        if (reported.has(key)) continue;
-        reported.add(key);
-        findings.push(
-          finding(
-            ERR_REPLICATION_UNDECLARED,
-            d.node,
-            `${where(d.node)} runs "${nodeAddress(p.app)}", which uses "${nodeAddress(resource)}", in ${p.regions.length} regions (${regionNames(p.regions)}), and no provision.resource of it says how its copies there relate. Write one with @${PROVISION_ATTR_REPLICATION}; the tool never guesses.`,
-          ),
-        );
-      } else if (bound.length === 0) {
-        const entry: DerivedProvision = {
-          environment: d.environment.resolutionKey(),
-          resource: nodeAddress(resource),
-          location: nodeAddress(p.regions[0]!),
-        };
-        derived.set(`${entry.environment}|${entry.resource}|${entry.location}`, entry);
-      }
+    } else if (bound.length === 0 && p.regions.length > 1) {
+      if (reported.has(key)) continue;
+      reported.add(key);
+      findings.push(
+        finding(
+          ERR_REPLICATION_UNDECLARED,
+          d.node,
+          `${where(d.node)} runs "${nodeAddress(p.app)}", which uses "${nodeAddress(resource)}", in ${p.regions.length} regions (${regionNames(p.regions)}), and no provision.resource of it says how its copies there relate. Write one with @${PROVISION_ATTR_REPLICATION}; the tool never guesses.`,
+        ),
+      );
+    } else if (bound.length === 0) {
+      const entry: DerivedProvision = {
+        environment: d.environment.resolutionKey(),
+        resource: nodeAddress(resource),
+        location: nodeAddress(p.regions[0]!),
+      };
+      derived.set(`${entry.environment}|${entry.resource}|${entry.location}`, entry);
     }
   }
   const sorted = [...derived.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, v]) => v);
