@@ -773,6 +773,17 @@ rows:
       The delivery pack derives the names in TypeScript (ADR-0069); an emitter in another language
       reads the generated `names.json`, and an app in any language reads the variables it lists.
 
+  - id: secret-store-files
+    capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
+    requirements: [secretStoreFiles, secretsDefaultUnknownStore]
+    ports: [typescript]
+    evidence: [packs/config/typescript/test/generators.test.ts]
+    aliases: [keys-axi toml, key manifest]
+    whenMissing: >-
+      Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a
+      TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in
+      any language.
+
   # ── Reporting ─────────────────────────────────────────────────────────────
   - id: reports
     capability: Declared reports served as read-only list routes

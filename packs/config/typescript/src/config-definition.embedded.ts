@@ -8,7 +8,7 @@ export const CONFIG_DEFINITION: PackDefinition = {
     {
       "type": "object",
       "subType": "settings",
-      "description": "A settings group: one thing an application must be told to run (a database connection, an LLM provider, a payment account). Each field is one setting, named in the environment as <GROUP>_<FIELD> in upper snake case (Database.url is DATABASE_URL) unless the field's @envName says otherwise. A field marked @secret has its value in a vault and never in the model, the repository or generated output. A settings group has no source, so it generates no table, query or route (core's entity generator types it as it does a value object); the configuration generators read it (.env.example, the key manifest, .keys-axi.toml).",
+      "description": "A settings group: one thing an application must be told to run (a database connection, an LLM provider, a payment account). Each field is one setting, named in the environment as <GROUP>_<FIELD> in upper snake case (Database.url is DATABASE_URL) unless the field's @envName says otherwise. A field marked @secret has its value in a secret store and never in the model, the repository or generated output; which store is a setting (secrets.stores in .metaobjects/settings.json). A settings group has no source, so it generates no table, query or route (core's entity generator types it as it does a value object); the configuration generators read it (.env.example, the key manifest, .keys-axi.toml).",
       "whenToUse": "Every environment variable, secret or build argument an application reads. Group the ones that change together; a setting is a field, so it carries its type, @required, @default and validators the same way an entity field does.",
       "children": [
         {
@@ -47,8 +47,8 @@ export const CONFIG_DEFINITION: PackDefinition = {
     {
       "type": "vault",
       "subType": "infisical",
-      "description": "An Infisical secret store. It names where the values of @secret settings live, per environment, through its scope.env children; the values never appear in the model. The reference to an entry is derived: a secret setting is read under its environment name, in the scope the vault maps to the environment being deployed.",
-      "whenToUse": "A project whose secrets live in Infisical. The .keys-axi.toml generator writes its scopes for keys-axi, so `keys-axi run` needs no project flag.",
+      "description": "Holdover, read only by the railway and cloudflare emitters (their deployment @secrets and @tokenVault) until W1 and CF move them onto settings. Where secrets live is a setting: secrets.stores in .metaobjects/settings.json, which this pack's generators read (ADR-0070 call 13). An Infisical secret store, naming where the values of @secret settings live per environment through its scope.env children.",
+      "whenToUse": "Only for a deployment of the railway or cloudflare pack that names a vault. Anything else declares its stores under secrets.stores in the settings file.",
       "children": [
         {
           "type": "scope",
@@ -64,14 +64,14 @@ export const CONFIG_DEFINITION: PackDefinition = {
           "name": "defaultScope",
           "min": 0,
           "max": 1,
-          "description": "The name of the scope.env child used when no environment is given: written to .keys-axi.toml as its top-level scope and default_environment."
+          "description": "The name of the scope.env child used when no environment is given (the cloudflare emitter's fallback for the deploy token). .keys-axi.toml takes its default from secrets.default in the settings file instead."
         }
       ]
     },
     {
       "type": "scope",
       "subType": "env",
-      "description": "Where a vault keeps one environment's secrets. Its name is the environment's name in the model (the same name a deployment's environment uses), so a deployment finds its scope by name.",
+      "description": "Holdover with vault.infisical, read only by the railway and cloudflare emitters until W1 and CF. Where a vault keeps one environment's secrets. Its name is the environment's name in the model (the same name a deployment's environment uses), so a deployment finds its scope by name.",
       "whenToUse": "One per environment that reads secrets from the vault: dev, staging, production.",
       "children": [
         {
@@ -117,7 +117,7 @@ export const CONFIG_DEFINITION: PackDefinition = {
           "name": "secret",
           "min": 0,
           "max": 1,
-          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a vault, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
+          "description": "On a setting (a field of an object.settings): the value is a secret. It lives in a secret store, is never printed, and generated files carry its name only. A secret setting may not declare @default. Read only on settings."
         },
         {
           "type": "attr",

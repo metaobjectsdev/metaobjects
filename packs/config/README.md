@@ -1,7 +1,8 @@
 # The config pack (`metaobjects-config`)
 
-Settings, secrets and where secrets live, declared in the model, and the files a project
-needs from them. An **independent pack** ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)):
+Settings and secrets declared in the model, and the files a project needs from them. Where
+the secrets live is a setting, read from the project's settings file (`secrets.stores` in
+`.metaobjects/settings.json`, [docs/features/settings.md](../../docs/features/settings.md)). An **independent pack** ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)):
 version `0.1.0`, `preview`, unpublished, outside the default bundle and outside
 `metamodelVersion`. A project opts in by naming its provider.
 
@@ -21,11 +22,11 @@ packs, which refer to this pack's nodes by name.
 | Node | What it is |
 |---|---|
 | `object.settings` | A settings group. Each field is one setting: its type, `@required`, `@default`, `@description` and validators work as on any field. Scalar field subtypes only (an environment variable holds one value). It has no source, so it generates no table, query or route. |
-| `@secret` (field, boolean) | The value is a secret: it lives in a vault, never in the model or in generated output. A secret setting may not declare `@default`. |
+| `@secret` (field, boolean) | The value is a secret: it lives in a secret store, never in the model or in generated output. A secret setting may not declare `@default`. |
 | `@envName` (field, string) | The environment variable name, when the derived one is wrong. Derived: `<GROUP>_<FIELD>` in upper snake case, so `Database.url` is `DATABASE_URL` and `Database.poolSize` is `DATABASE_POOL_SIZE`. |
 | `@phase` (field, `runtime` \| `build`) | When the setting is read. Absent means `runtime`; `build` is a build-time variable, such as a Docker build argument. |
-| `vault.infisical` | An Infisical secret store, at the document root. `@defaultScope` names the scope used when no environment is given. |
-| `scope.env` | Where the vault keeps one environment's secrets. Its name is the model's environment name; `@project` is the Infisical project; `@env` is Infisical's environment slug (absent: the scope's name). |
+| `vault.infisical` | **Holdover.** An Infisical secret store at the document root, read only by the `railway` and `cloudflare` emitters (a deployment's `@secrets` / `@tokenVault`). This pack's generators do not read it. |
+| `scope.env` | **Holdover**, with `vault.infisical`: where the vault keeps one environment's secrets (`@project`, `@env`). |
 
 The three field attributes are registered on every field subtype (a pack may add optional
 attributes to a type it does not own, ADR-0050); the generators read them on settings only,
@@ -33,19 +34,41 @@ and the first of them to run warns, naming the field, when a model puts one anyw
 abstract settings group is a base: its settings appear under each group that extends it, not
 under its own name.
 A secret is never referenced by value or by a separate node: it is read under its
-environment name, in the scope the vault maps to the environment being deployed.
+environment name, in the store the settings give it.
+
+### Holdover
+
+Which store holds which secrets became a setting in 1.4.0 (ADR-0070, call 13), so a vault is no
+longer a model node. `vault.infisical` and `scope.env` stay registered only because two emitters
+still read them, and each goes with the plan row that moves its reader onto `secrets.stores`:
+
+| Piece | Still read by | Removed by |
+|---|---|---|
+| `vault.infisical`, `@defaultScope` | `railway` (`@secrets`), `cloudflare` (`@secrets`, `@tokenVault`, the deploy-token fallback) | W1 (railway) and CF (cloudflare); the later of the two retires it |
+| `scope.env`, `@project`, `@env` | the same | the same |
+| `readVaults`, `MetaVault`, `MetaVaultScope`, `isVault`, `isVaultScope` (exports) | the same | the same |
+
+A new project declares its stores in the settings file and declares no vault.
 
 ```json
 { "metadata.root": { "package": "acme::app", "children": [
   { "object.settings": { "name": "Database", "children": [
     { "field.string": { "name": "url", "@required": true, "@secret": true } },
     { "field.int": { "name": "poolSize", "@default": 10, "@envName": "DB_POOL_SIZE" } }
-  ]}},
-  { "vault.infisical": { "name": "keys", "@defaultScope": "dev", "children": [
-    { "scope.env": { "name": "dev", "@project": "acme-app" } },
-    { "scope.env": { "name": "production", "@project": "acme-app-prod", "@env": "prod" } }
   ]}}
 ]}}
+```
+
+And in `.metaobjects/settings.json`, the stores:
+
+```json
+{ "secrets": {
+  "stores": {
+    "dev":        { "product": "infisical", "project": "acme-app" },
+    "production": { "product": "infisical", "project": "acme-app-prod", "env": "prod" }
+  },
+  "default": "dev"
+}}
 ```
 
 ## Generators
@@ -53,15 +76,22 @@ environment name, in the scope the vault maps to the environment being deployed.
 | Generator | Writes | Holds |
 |---|---|---|
 | `envExampleFile()` | `.env.example` | Every setting by name, grouped; the default of a non-secret setting; a comment line with type, required, secret and build-time |
-| `keyManifestFile()` | `keys.manifest.json` | Every setting's name, model name, type, required, secret, phase and default, sorted by name; each vault and its scopes. A script or agent reads the names and vault scopes here without the model; the `railway` pack's deploy scripts read the model instead |
-| `keysAxiTomlFile({ vault? })` | `.keys-axi.toml` | The vault's backend, default scope and one `[environments.<slug>]` table per scope, the file `keys-axi` reads so `keys-axi run` needs no project flag. Name the vault when the model declares more than one |
+| `keyManifestFile()` | `keys.manifest.json` | Every setting's name, model name, type, required, secret, phase and default, sorted by name; every store in `secrets.stores` with its product and keys (an `infisical` store's `env` written out even when it defaults), and `defaultStore` when `secrets.default` is set. A script or agent reads the names and stores here without the model; the `railway` pack's deploy scripts read the model instead |
+| `keysAxiTomlFile()` | `.keys-axi.toml` | `backend = "infisical"` and one `[environments.<env>]` table per `infisical` store, keyed by the store's `env` (absent: its name) with its `project` as the scope; the top-level `scope` and `default_environment` from the store `secrets.default` names, written only when that store is an `infisical` store and left out otherwise. The file `keys-axi` reads so `keys-axi run` needs no project flag. Not written when no store is an `infisical` store |
+
+The two store readers load `.metaobjects/settings.json` themselves and declare it as an input,
+so editing it makes the next `meta gen` regenerate. A change only in a file the settings
+`extends` is not seen by that skip: run `meta gen --force` after one. A store's `env` and
+`project` are Infisical's names, values in the external system: nothing checks them against the
+model's environments.
 
 Each takes `path` and `target`. No value of a secret ever reaches their output: the model
 holds none. A problem the loader cannot see fails the run with every such problem listed, each
 naming its node. These include: two settings on one variable name; a malformed `@envName`; a
 derived variable name that is not valid; a setting that is not a scalar field, or is an array;
-a secret with a default; a `@defaultScope` naming no scope; two scopes on one Infisical
-environment; a vault with no scope. An abstract group is checked for all of these except name
+a secret with a default; an `infisical` store with no `project`; two `infisical` stores on one
+Infisical environment. A `secrets.default` naming no declared store fails the settings load itself
+(`ERR_SETTINGS_UNKNOWN_STORE`). An abstract group is checked for all of these except name
 collisions, which are checked under each group that extends it.
 
 ### Wiring
@@ -87,8 +117,8 @@ export default defineConfig({
 });
 ```
 
-Vaults, like settings, are read inside the project's `scope`. `meta gen` runs no generator over
-a model with no object at all, so a model whose only declaration is a vault writes nothing.
+`meta gen` runs no generator over a model with no object at all, so a project whose model
+declares no object writes none of these files, whatever its settings say.
 
 ## Checks
 

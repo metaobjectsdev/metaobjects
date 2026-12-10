@@ -17,6 +17,7 @@ import {
   loadSettings,
   loadSettingsFile,
   resolveAdoptedStore,
+  resolveDefaultStore,
   resolveApp,
   resolveGeneratedStore,
   resolveResource,
@@ -316,6 +317,16 @@ describe("what a settings file may not say", () => {
     expect(await load({ ...minimal, secrets: { ...stores, generated: { docker: "elsewhere" } } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
     expect(await load({ ...minimal, secrets: { ...stores, adopted: "elsewhere" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
     expect(await load({ ...minimal, secrets: { ...stores, targets: { nowhere: "vault" } } })).toBe("ERR_SETTINGS_UNKNOWN_TARGET");
+  });
+
+  test("secrets.default names a declared store, exactly, and resolves to it", async () => {
+    const stores = { stores: { keys: { product: "infisical", project: "acme-app" } } };
+    expect(await load({ ...minimal, secrets: { ...stores, default: "keys" } })).toBe("resolved");
+    expect(await load({ ...minimal, secrets: { ...stores, default: "Keys" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    expect(await load({ ...minimal, secrets: { ...stores, default: "toString" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, secrets: { ...stores, default: "keys" } } }), "s.json"));
+    expect(resolveDefaultStore(s)).toMatchObject({ name: "keys", store: { project: "acme-app" }, chosenBy: ["secrets", "default"] });
+    expect(resolveDefaultStore(await loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, secrets: stores } }), "s.json")))).toBeUndefined();
   });
 
   test("a placement rule takes only location, purpose, environment, system and a declared target", async () => {

@@ -51,7 +51,7 @@ and nothing changes for it.
 | `environments` | What differs in one environment: an app's size or tag (`apps`), a provision's size (`provisions`), public `hosts`, and API `addresses` | Environment, then node name |
 | `resources` | One resource's own settings over its platform's defaults: chiefly a `product` chosen for that resource alone | `pkg::System.resource` |
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
-| `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`) | |
+| `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
 
 `fileTransports` is accepted so a complete settings file loads, and is read by a later 1.4.0
 change. Any other top-level key is an error.
@@ -100,9 +100,34 @@ if (settings) {
 }
 ```
 
+`resolveDefaultStore(settings)` returns the store `secrets.default` names, or undefined.
+
 The resolver is told the target by name. Which target a location means is decided by the
 `placement` rules; the delivery pack's settings rules check that every location has exactly one
 (see "Checked against the model" below).
+
+## Secret stores and the config pack
+
+Where a secret lives is a setting, never a model node (ADR-0070, call 13): one model's secrets
+may sit in one store in one estate and in four in another. A store is `{ "product": ... }` plus
+the product's own names for the place, as strings. The config pack's generators read them:
+
+```json
+"secrets": {
+  "stores": {
+    "dev":        { "product": "infisical", "project": "acme-app" },
+    "production": { "product": "infisical", "project": "acme-app-prod", "env": "prod" }
+  },
+  "default": "dev"
+}
+```
+
+`keysAxiTomlFile()` writes one `[environments.<env>]` table per `infisical` store, keyed by the
+store's `env` (absent: the store's name), with its `project` as the scope; `secrets.default`, when
+set to an `infisical` store, gives the top-level `scope` and `default_environment`; they are left out otherwise.
+`keyManifestFile()` lists every store. These names are Infisical's, not the model's: an `env` is
+an Infisical environment slug and is not checked against the model's environments. See
+[packs/config/README.md](../../packs/config/README.md).
 
 ## Errors
 
@@ -112,7 +137,7 @@ The resolver is told the target by name. Which target a location means is decide
 | `ERR_SETTINGS_EXTENDS_NOT_FOUND` | `extends` names a file or package that cannot be found |
 | `ERR_SETTINGS_EXTENDS_CYCLE` | Settings files extend each other in a cycle |
 | `ERR_SETTINGS_UNKNOWN_PLATFORM` | A target, a `resourceDefaults` key or a `secrets.generated` key names a platform `platforms` does not declare |
-| `ERR_SETTINGS_UNKNOWN_STORE` | `secrets` names a store `secrets.stores` does not declare |
+| `ERR_SETTINGS_UNKNOWN_STORE` | `secrets.generated`, `secrets.targets`, `secrets.adopted` or `secrets.default` names a store `secrets.stores` does not declare (an exact name: case counts) |
 | `ERR_SETTINGS_UNKNOWN_TARGET` | `secrets.targets` or a `placement` rule names, or a resolver is asked for, a target `targets` does not declare |
 
 These are settings errors, raised by the TypeScript reader, and not loader codes. `meta verify`

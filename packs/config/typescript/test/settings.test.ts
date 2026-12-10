@@ -102,9 +102,15 @@ describe("readSettings", () => {
   });
 });
 
+// The vault vocabulary is a holdover read only by the railway and cloudflare emitters (W1, CF).
 describe("readVaults", () => {
   test("reads scopes, defaulting the store environment to the scope's name", async () => {
-    const vaults = readVaults(await loadModel());
+    const vaults = readVaults(await loadModel(withSettings([
+      { "vault.infisical": { name: "keys", "@defaultScope": "dev", children: [
+        { "scope.env": { name: "dev", "@project": "acme-app" } },
+        { "scope.env": { name: "production", "@project": "acme-app-prod", "@env": "prod" } },
+      ] } },
+    ])));
     expect(vaults).toEqual([
       {
         name: "keys",

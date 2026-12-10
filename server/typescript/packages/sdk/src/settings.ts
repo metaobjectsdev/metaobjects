@@ -137,6 +137,8 @@ function settingsSchema(complete: boolean) {
       adopted: Name.optional(),
       /** A store for one target, ahead of its platform's `generated` store. */
       targets: z.record(Name, Name).optional(),
+      /** The store a developer's tools use when no environment is named (`.keys-axi.toml`'s top-level scope). */
+      default: Name.optional(),
     })
     .strict();
 
@@ -351,6 +353,7 @@ function checkNames(data: SettingsFile, file: string): void {
     ...Object.entries(secrets.generated ?? {}).map(([p, s]): [string, string] => [`secrets.generated.${p}`, s]),
     ...Object.entries(secrets.targets ?? {}).map(([t, s]): [string, string] => [`secrets.targets.${t}`, s]),
     ...(secrets.adopted === undefined ? [] : [["secrets.adopted", secrets.adopted] as [string, string]]),
+    ...(secrets.default === undefined ? [] : [["secrets.default", secrets.default] as [string, string]]),
   ];
   for (const [where, store] of named) {
     if (own(stores, store) === undefined) {
@@ -517,7 +520,7 @@ export function resolveApp(settings: Settings, input: ResolveAppInput): Readonly
 export interface ResolvedStore {
   readonly name: string;
   readonly store: SecretStoreSettings;
-  /** The key path that chose the store: `secrets.targets.<t>`, `secrets.generated.<platform>` or `secrets.adopted`. */
+  /** The key path that chose the store: `secrets.targets.<t>`, `secrets.generated.<platform>`, `secrets.adopted` or `secrets.default`. */
   readonly chosenBy: readonly string[];
   readonly file: string | undefined;
 }
@@ -538,10 +541,21 @@ export function resolveGeneratedStore(settings: Settings, targetName: string): R
   return { name, store: secrets.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
 }
 
+/** The store a scalar pointer (`secrets.adopted`, `secrets.default`) names, or undefined when the settings name none. */
+function resolveNamedStore(settings: Settings, key: "adopted" | "default"): ResolvedStore | undefined {
+  const secrets = settings.data.secrets;
+  const name = secrets?.[key];
+  if (secrets === undefined || name === undefined) return undefined;
+  const chosenBy = ["secrets", key];
+  return { name, store: secrets.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
+}
+
 /** The store that keeps adopted keys, or undefined when the settings name none. */
 export function resolveAdoptedStore(settings: Settings): ResolvedStore | undefined {
-  const secrets = settings.data.secrets;
-  if (secrets?.adopted === undefined) return undefined;
-  const chosenBy = ["secrets", "adopted"];
-  return { name: secrets.adopted, store: secrets.stores[secrets.adopted]!, chosenBy, file: settings.originOf(chosenBy) };
+  return resolveNamedStore(settings, "adopted");
+}
+
+/** The store a developer's tools use when no environment is named (`secrets.default`), or undefined when the settings name none. */
+export function resolveDefaultStore(settings: Settings): ResolvedStore | undefined {
+  return resolveNamedStore(settings, "default");
 }

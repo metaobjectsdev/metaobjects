@@ -1475,6 +1475,19 @@
       "layers": []
     },
     {
+      "id": "secret-store-files",
+      "capability": "Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in any language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "reports",
       "capability": "Declared reports served as read-only list routes",
       "kind": "generator",
