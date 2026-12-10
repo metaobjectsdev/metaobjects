@@ -264,7 +264,7 @@ function providers(root: MetaRoot): Map<MetaData, MetaData> {
 }
 
 /** The grant.api nodes of an app's @runsAs role, each with the API it names. */
-function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
+export function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
   const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
   const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
   if (role?.type !== TYPE_ROLE) return [];

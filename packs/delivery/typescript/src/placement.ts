@@ -37,6 +37,7 @@ import {
   APP_ATTR_RUNS_AS,
   APP_SUBTYPE_JOB,
   GRANT_ATTR_ACCESS,
+  GRANT_ATTR_API,
   GRANT_ATTR_RESOURCE,
   GRANT_SUBTYPE_API,
   RESOURCE_ATTR_CARRIES,
@@ -318,6 +319,37 @@ export function usesOf(app: MetaData): Use[] {
     }
   }
   return [...used].map(([resource, writes]) => ({ resource, writes }));
+}
+
+/** The role an app runs as (`@runsAs`), or undefined when it names none that resolves. */
+export function roleOf(app: MetaData): MetaData | undefined {
+  const raw = refList(app, APP_ATTR_RUNS_AS)[0];
+  const role = raw === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, raw, [TYPE_ROLE]);
+  return role?.type === TYPE_ROLE ? role : undefined;
+}
+
+/** The resource a grant (other than grant.api) is on, resolved. */
+export function grantResource(grant: MetaData): MetaData | undefined {
+  const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
+  const r = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_RESOURCE, raw, [TYPE_RESOURCE]);
+  return r?.type === TYPE_RESOURCE ? r : undefined;
+}
+
+/** The APIs a role holds a grant.api on, resolved, in the order written. */
+export function grantedApis(role: MetaData): MetaData[] {
+  // ADR-0039: resolving, the grants the role effectively holds.
+  return role
+    .children()
+    .filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_API)
+    .flatMap((g) => refList(g, GRANT_ATTR_API).map((raw) => resolveIn(g, GRANT_ATTR_API, raw, [TYPE_API])))
+    .filter((n): n is MetaData => n?.type === TYPE_API);
+}
+
+/** The APIs a resource `@carries`, resolved, in the order written. */
+export function carriedApis(resource: MetaData): MetaData[] {
+  return refList(resource, RESOURCE_ATTR_CARRIES)
+    .map((raw) => resolveIn(resource, RESOURCE_ATTR_CARRIES, raw, [TYPE_API]))
+    .filter((n): n is MetaData => n?.type === TYPE_API);
 }
 
 function finding(code: string, node: MetaData, message: string): ModelRuleFinding {

@@ -1462,6 +1462,19 @@
       "layers": []
     },
     {
+      "id": "deploy-names",
+      "capability": "The names an app reads, derived from the model (`names.json`, `addresses.md`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The delivery pack derives the names in TypeScript (ADR-0069); an emitter in another language reads the generated `names.json`, and an app in any language reads the variables it lists.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "reports",
       "capability": "Declared reports served as read-only list routes",
       "kind": "generator",

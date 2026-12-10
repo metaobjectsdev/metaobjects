@@ -4,6 +4,19 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Names and addresses (round 2 design slice 7).** `deliveryNames(root, settings?)` writes
+  `names.json`, the names contract: per deployed system, each role's name, each resource's
+  database, bucket, queue, topics and consumer groups, and each app's variables, derived from its
+  role's grants and the kind of each resource, with an address and a credential variable per API
+  it calls; a secret variable carries its key-store name, generated or adopted, never a value.
+  And `addresses.md`, the address list per environment with the variables and the settings key
+  each entry needs, and, given settings, what they supply. Names come from the model alone:
+  `names.json` is byte-identical under setups A, B and C. Two things given one name are refused
+  (`ERR_NAMES_CLASH`). Exports `namesContract`, `addressesMarkdown`, `deliveryNames`,
+  `roleName` and `NamesError`. The corpus gains `expected/names.json`, `expected/addresses.md`
+  and `setups/{a,b,c}/addresses.md`; setups B and C leave seven addresses unset, as the design
+  counts.
+
 - **No longer requires the systems pack.** Systems, apps and resources are core vocabulary
   (ADR-0070), and the references the pack resolves in its own code (a platform deployment's
   `@app`, a value's `@producedBy`, and what the placement, residency and settings rules follow) go through

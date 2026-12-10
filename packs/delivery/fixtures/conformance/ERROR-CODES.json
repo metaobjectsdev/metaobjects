@@ -30,6 +30,7 @@
     "ERR_PRODUCT_PROTOCOL_MISMATCH": "meta verify (settings): a resource carries an API whose binding.messaging pins a @protocol its product does not speak.",
     "ERR_SECRET_STORE_UNSET": "meta verify (settings): a target in use has no store for generated credentials (secrets.targets or secrets.generated), or the model adopts a key (@credential on a role or grant) and secrets.adopted is unset.",
     "WARN_TARGET_NO_ZONES": "meta verify (settings, advisory): a deployment or provision names a zone and its target has no zones, so it runs in the region.",
-    "WARN_PRODUCT_LIMITATION": "meta verify (settings, advisory): a resource's product gives something up to offer what it offers."
+    "WARN_PRODUCT_LIMITATION": "meta verify (settings, advisory): a resource's product gives something up to offer what it offers.",
+    "ERR_NAMES_CLASH": "deliveryNames / namesContract (the names contract, not a load or verify finding): two things the model names differently would be given one name: two variables of one app, or two roles, databases, buckets, queues, topics, volumes or key-store keys of the deployed systems. Every clash is listed."
   }
 }

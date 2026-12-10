@@ -763,6 +763,16 @@ rows:
       Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), so these rules run in the Node
       `meta verify`, for an estate whatever language its apps are written in.
 
+  - id: deploy-names
+    capability: The names an app reads, derived from the model (`names.json`, `addresses.md`)
+    requirements: [namesContract, addressVariables]
+    ports: [typescript]
+    evidence: [packs/delivery/fixtures/quillhaven/expected/names.json]
+    aliases: [names contract]
+    whenMissing: >-
+      The delivery pack derives the names in TypeScript (ADR-0069); an emitter in another language
+      reads the generated `names.json`, and an app in any language reads the variables it lists.
+
   # ── Reporting ─────────────────────────────────────────────────────────────
   - id: reports
     capability: Declared reports served as read-only list routes
