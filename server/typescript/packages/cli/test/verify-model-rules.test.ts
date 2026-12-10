@@ -109,3 +109,51 @@ describe("meta verify runs a pack's model rules", () => {
     expect(payload).not.toHaveProperty("modelRulesCounts");
   });
 });
+
+// ADR-0070: a rule may read the project's settings. `meta verify` loads `.metaobjects/settings.json`
+// when some provider registers a rule, and hands it to every rule as `context.settings`.
+const SETTINGS_PACK = [
+  `const settingsPack = {`,
+  `  id: "settings-probe",`,
+  `  dependencies: ["metaobjects-core-types"],`,
+  `  registerTypes(registry) {`,
+  `    registry.registerModelRule({ id: "targets", check: (root, context) => context?.settings === undefined`,
+  `      ? [{ severity: "warn", code: "WARN_PROBE_NO_SETTINGS", message: "no settings" }]`,
+  `      : Object.keys(context.settings.data.targets ?? {}).map((t) => ({ severity: "warn", code: "WARN_PROBE_TARGET", path: "/targets/" + t, message: "target " + t })) });`,
+  `  },`,
+  `};`,
+].join("\n");
+const settingsConfig = [`import { defineConfig } from "@metaobjectsdev/codegen-ts";`, SETTINGS_PACK,
+  `export default defineConfig({ outDir: "out", dialect: "postgres", generators: [], providers: [settingsPack] });`].join("\n");
+
+async function withSettings(settings: unknown): Promise<string> {
+  const root = await project(settingsConfig, model([note]));
+  await mkdir(join(root, ".metaobjects"), { recursive: true });
+  await writeFile(join(root, ".metaobjects", "settings.json"), JSON.stringify(settings), "utf8");
+  return root;
+}
+
+describe("meta verify hands a rule the project's settings", () => {
+  test("a rule reads the targets the settings declare", async () => {
+    const root = await withSettings({ platforms: { docker: { emitter: "compose" } }, targets: { lab: { platform: "docker", country: "NL" } } });
+    const { code, out } = await verify(root, ["--format", "json"]);
+    expect(code).toBe(0);
+    const rows = (JSON.parse(out) as { modelRules: { rows: Record<string, unknown>[] } }).modelRules.rows;
+    expect(rows).toContainEqual(expect.objectContaining({ code: "WARN_PROBE_TARGET", path: "/targets/lab" }));
+  });
+
+  test("with no settings file the rule is told there are none", async () => {
+    const root = await project(settingsConfig, model([note]));
+    const { out } = await verify(root, ["--format", "json"]);
+    const rows = (JSON.parse(out) as { modelRules: { rows: Record<string, unknown>[] } }).modelRules.rows;
+    expect(rows).toContainEqual(expect.objectContaining({ code: "WARN_PROBE_NO_SETTINGS" }));
+  });
+
+  test("a settings file that does not load fails the run with its code", async () => {
+    const root = await withSettings({ platforms: { docker: { emitter: "compose" } }, targets: { lab: { platform: "aws", country: "NL" } } });
+    const { code, out } = await verify(root, ["--format", "json"]);
+    expect(code).toBe(1);
+    const rows = (JSON.parse(out) as { modelRules: { rows: Record<string, unknown>[] } }).modelRules.rows;
+    expect(rows).toContainEqual(expect.objectContaining({ severity: "error", code: "ERR_SETTINGS_UNKNOWN_PLATFORM" }));
+  });
+});

@@ -20,6 +20,25 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   derived provisions and the 11 addresses; `expected/nearest-copy.json` holds the trial;
   `cases.json` gains 9 cases, each naming the rules it pins.
 
+- **Settings rules (ADR-0070, round-2 design section 4.3, round 3's faults 6 and 7), run by
+  `meta verify`.** A third model rule, `settings`, after `residency`, reads the model and the project's
+  `.metaobjects/settings.json`, which `meta verify` now hands every model rule as
+  `context.settings`: a settings key that names nothing in the model
+  (`ERR_SETTING_NAMES_NOTHING`, the guard call 5 depends on); a location with no target, or a zone
+  its target lacks (`ERR_LOCATION_UNPLACED`); placement rules that tie on different targets
+  (`ERR_PLACEMENT_AMBIGUOUS`); two regions on one target outside development and test (`ERR_REGIONS_SHARE_TARGET`); a target
+  outside its location's jurisdiction, `any` allowed for development and test
+  (`ERR_TARGET_OUTSIDE_JURISDICTION`); a kind of resource with no product
+  (`ERR_PRODUCT_UNSET`); a product that cannot do what the provision asks, an unknown product
+  refused (`ERR_PRODUCT_CANNOT`); a product that does not speak a pinned messaging protocol
+  (`ERR_PRODUCT_PROTOCOL_MISMATCH`); a target or an adopted key with no secret store
+  (`ERR_SECRET_STORE_UNSET`). Advisories `WARN_TARGET_NO_ZONES` and `WARN_PRODUCT_LIMITATION`.
+  Exports `settingsRule`, `settingsFindings` and the `PRODUCTS` capability table. New peer
+  dependency `@metaobjectsdev/sdk`. New corpus `fixtures/quillhaven/setups/`: the design's three
+  settings files, `expected.json` (setup B's one zone advisory) and `cases.json` (20 cases;
+  `rates-db` made `multiWriter` and `strong` refuses in all three setups, and passes in A and B
+  with `aurora-dsql` chosen for that resource). The address rule (`ERR_ADDRESS_UNSET`) is not in it.
+
 - **Placement rules (ADR-0070, rules P1 to P6, P9 and P11), run by `meta verify`.** The
   provider registers one model rule, `placement`, on the rule hook: a deployment over more than
   one region states `@mode` (`ERR_DEPLOYMENT_MODE_UNDECLARED`); one app runs at most once per

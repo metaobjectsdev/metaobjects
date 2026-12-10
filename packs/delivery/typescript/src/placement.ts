@@ -190,15 +190,17 @@ export function stringAttr(node: MetaData, attr: string): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
+/** How a finding names a node: `provision.resource "rates-db"`; an unnamed node (a grant) by its parent. */
 export function where(node: MetaData): string {
-  return `${node.type}.${node.subType} "${node.name}"`;
+  if (node.name !== "") return `${node.type}.${node.subType} "${node.name}"`;
+  return `the ${node.type}.${node.subType} of ${node.parent !== undefined ? where(node.parent) : "the model"}`;
 }
 
 export function regionNames(regions: readonly MetaData[]): string {
   return regions.map(nodeAddress).join(", ");
 }
 
-/** Everything the placement rules read, resolved once. */
+/** Everything the placement rules read, resolved once. The settings rules read it too. */
 export class Estate {
   readonly deployments: Deployment[] = [];
   readonly provisions: Provision[] = [];

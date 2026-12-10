@@ -30,6 +30,13 @@ order. Each finding has:
   `fixtures/rules-check-conformance/` uses). A finding about something that is not a node (a
   settings key) gives that path as a string. A finding with neither has no `path`.
 
+A rule is called with the loaded model and a context. The context's one member today is
+`settings`: the project's deploy settings (`.metaobjects/settings.json`, ADR-0070), which only
+TypeScript reads, so a rule in any other port sees none. `meta verify` loads them only when some
+rule is registered; a settings file that does not load is reported as an `error` of this gate with
+its `ERR_SETTINGS_*` code and no `path`, and the rules then run without settings. This corpus has
+no settings file, so its cases are unchanged by it.
+
 The hook's own diagnostic:
 
 | Code | Severity | When |

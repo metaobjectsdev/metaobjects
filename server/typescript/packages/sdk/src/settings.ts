@@ -16,9 +16,11 @@
 //   3. purposes.<purpose>                   (sizes and counts for every environment of that purpose)
 //   4. environments.<environment>.apps|provisions.<node name>   (one environment, one node)
 //
-// Which target a LOCATION means (`placement`) and the file-transport products (`fileTransports`)
-// belong to later changes. This module accepts both blocks so a complete settings file loads, and
-// reads neither: the resolver is told the target by name.
+// Which target a LOCATION means is `placement`: rules this module checks the shape of, and the
+// delivery pack's settings rule reads against the model (it knows what a location, a system and an
+// environment are). A product for one named resource, over its platform's default, is `resources`.
+// The file-transport products (`fileTransports`) belong to a later change; the block is accepted so
+// a complete settings file loads.
 
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -112,6 +114,20 @@ function settingsSchema(complete: boolean) {
 
   const secretStore = z.object({ product: req(Name) }).catchall(z.string());
 
+  /**
+   * One placement rule: the target a location means, narrowed by any of purpose, environment and
+   * system. A rule with no `location` matches every location (a laptop for all of Development).
+   */
+  const placementRule = z
+    .object({
+      location: Name.optional(),
+      purpose: z.enum(SETTINGS_PURPOSES).optional(),
+      environment: Name.optional(),
+      system: Name.optional(),
+      target: Name,
+    })
+    .strict();
+
   const secrets = z
     .object({
       stores: req(z.record(Name, secretStore)),
@@ -134,8 +150,10 @@ function settingsSchema(complete: boolean) {
       purposes: z.partialRecord(z.enum(SETTINGS_PURPOSES), purpose).optional(),
       environments: z.record(Name, environment).optional(),
       secrets: secrets.optional(),
-      /** Read by the placement change, not by this module. Accepted so a complete file loads. */
-      placement: z.array(z.unknown()).optional(),
+      /** Which target each location means; the narrowest matching rule wins. */
+      placement: z.array(placementRule).optional(),
+      /** One resource's settings over its platform's `resourceDefaults`: chiefly its `product`. Keyed by `pkg::System.resource`. */
+      resources: z.record(Name, NodeSettings).optional(),
       /** Read by the file-transport change, not by this module. Accepted so a complete file loads. */
       fileTransports: z.record(Name, z.unknown()).optional(),
     })
@@ -150,6 +168,8 @@ const SettingsLayerSchema = settingsSchema(false);
 type TargetSettings = NonNullable<SettingsFile["targets"]>[string];
 type PlatformSettings = NonNullable<SettingsFile["platforms"]>[string];
 type SecretStoreSettings = NonNullable<SettingsFile["secrets"]>["stores"][string];
+/** One `placement` rule. */
+export type PlacementRule = NonNullable<SettingsFile["placement"]>[number];
 
 export type SettingsFile = z.infer<typeof SettingsFileSchema>;
 
@@ -319,6 +339,11 @@ function checkNames(data: SettingsFile, file: string): void {
       throw new SettingsError("ERR_SETTINGS_UNKNOWN_PLATFORM", `${file}: ${where} "${platform}", which "platforms" does not declare.`);
     }
   }
+  (data.placement ?? []).forEach((rule, i) => {
+    if (own(data.targets, rule.target) === undefined) {
+      throw new SettingsError("ERR_SETTINGS_UNKNOWN_TARGET", `${file}: placement[${i}] names target "${rule.target}", which "targets" does not declare.`);
+    }
+  });
   const secrets = data.secrets;
   if (secrets === undefined) return;
   const stores = secrets.stores;
@@ -344,7 +369,7 @@ function checkNames(data: SettingsFile, file: string): void {
 // ---------------------------------------------------------------------------------------------
 
 /** The layer a resolved value came from, lowest first. */
-export const SETTINGS_LAYERS = ["generator", "resourceDefaults", "purpose", "environment"] as const;
+export const SETTINGS_LAYERS = ["generator", "resourceDefaults", "resource", "purpose", "environment"] as const;
 export type SettingsLayer = (typeof SETTINGS_LAYERS)[number];
 
 /** One resolved value, the layer that supplied it and, unless it is the generator's, the file that wrote it. */
@@ -424,6 +449,8 @@ export interface ResolveResourceInput {
   /** The target the resource is placed on, by name. */
   readonly target: string;
   readonly environment?: EnvironmentRef;
+  /** The resource's canonical name (`pkg::System.resource`), for the `resources` layer. */
+  readonly resource?: string;
   /** The `provision.resource` node's name, for the environment layer. */
   readonly provision?: string;
   /** What the generator writes when no setting says otherwise. */
@@ -438,7 +465,8 @@ export interface ResolvedResource {
 
 /**
  * The product, version and sizes of one resource on one target: the generator's defaults, then
- * `resourceDefaults.<platform>.<kind>`, then the environment purpose's `<kind>` block, then
+ * `resourceDefaults.<platform>.<kind>`, then `resources.<resource>` (a product chosen for this
+ * resource alone), then the environment purpose's `<kind>` block, then
  * `environments.<name>.provisions.<provision>`. Each value says which layer and file supplied it.
  */
 export function resolveResource(settings: Settings, input: ResolveResourceInput): ResolvedResource {
@@ -447,6 +475,9 @@ export function resolveResource(settings: Settings, input: ResolveResourceInput)
   const d = settings.data;
   layerValues(values, own(own(d.resourceDefaults, target.platform), input.kind), "resourceDefaults", settings,
     ["resourceDefaults", target.platform, input.kind], isSettingValue);
+  if (input.resource !== undefined) {
+    layerValues(values, own(d.resources, input.resource), "resource", settings, ["resources", input.resource], isSettingValue);
+  }
   if (input.environment !== undefined) {
     const { name, purpose } = input.environment;
     const block = own(own(d.purposes, purpose), input.kind);

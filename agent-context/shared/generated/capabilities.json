@@ -1449,6 +1449,19 @@
       ]
     },
     {
+      "id": "deploy-settings-rules",
+      "capability": "Deploy settings checked against the model (`meta verify` settings rules)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), so these rules run in the Node `meta verify`, for an estate whatever language its apps are written in.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "reports",
       "capability": "Declared reports served as read-only list routes",
       "kind": "generator",

@@ -117,8 +117,10 @@ import {
 } from "@metaobjectsdev/migrate-ts";
 import {
   DEFAULT_METAOBJECTS_DIR,
+  SettingsError,
   loadConfig,
   loadMemory,
+  loadSettings,
   resolveCollection,
   type DependencySpec,
   type HandEditsPolicy,
@@ -150,6 +152,8 @@ import {
   WIRE_KEY_DURATIONS,
   type WireFormat,
   type MetaData,
+  type ModelRuleContext,
+  modelRulesOf,
 } from "@metaobjectsdev/metadata";
 import {
   verify,
@@ -534,7 +538,7 @@ export async function verifyCommand(
   // also runs on every `meta verify`, and is also opt-in by declaration.
   const rulesExit = runRulesVerify();
   // Whole-model rules a provider registered: run once over the loaded model, on every run.
-  const modelRulesExit = runModelRulesVerify();
+  const modelRulesExit = await runModelRulesVerify();
   // #313 — BOTH replay flags select this gate. `--replay-snapshot` implies
   // `--replay`'s work, so a broken chain must fail under it even when `--replay`
   // was not passed; naming only `flags.replay` here is how `--replay-snapshot`
@@ -1013,9 +1017,24 @@ export async function verifyCommand(
   }
 
   // -- model rules (round 2 call 16) -----------------------------------------
-  function runModelRulesVerify(): number {
-    const result = checkModelRules(root);
+  async function runModelRulesVerify(): Promise<number> {
+    // A rule may read the project's settings (ADR-0070); they are read only when some rule
+    // will run, so a project whose providers register none reads nothing new. A settings
+    // file that does not load is an error of this gate, and the rules run without it.
+    let context: ModelRuleContext = {};
+    let settingsError: Diagnostic | undefined;
+    if (modelRulesOf(root).length > 0) {
+      try {
+        const settings = await loadSettings(join(collection.configDir, DEFAULT_METAOBJECTS_DIR));
+        if (settings !== undefined) context = { settings };
+      } catch (err) {
+        if (!(err instanceof SettingsError)) throw err;
+        settingsError = { severity: "error", code: err.code, message: err.message };
+      }
+    }
+    const result = checkModelRules(root, context);
     if (result.summary === undefined) return 0;
+    if (settingsError !== undefined) result.diagnostics.unshift(settingsError);
     modelRulesSummary = result.summary;
     const s = result.summary;
     say(`meta verify — model rules: ${s.rules} rule(s) from ${s.providers} provider(s).`);

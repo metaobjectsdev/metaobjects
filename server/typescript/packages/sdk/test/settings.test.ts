@@ -5,7 +5,7 @@
 // The oracle for the three setup files is the systems design itself: each fixture under
 // fixtures/settings/ is one of its three complete settings files, copied unchanged, and every
 // expected value below is read off that file by hand (which layer should win is the design's
-// layer order: generator, resourceDefaults, purpose, environment).
+// layer order: generator, resourceDefaults, resource, purpose, environment).
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -154,6 +154,29 @@ describe("the design's three setup files", () => {
   });
 });
 
+describe("a product for one resource", () => {
+  test("resources.<resource> sits over the platform's default and under the environment's", async () => {
+    const base = await setup("a");
+    const doc = {
+      ...base.data,
+      resources: { "quillhaven::rates::Rates.db": { product: "aurora-dsql" } },
+      environments: { Production: { provisions: { "rates-db": { version: "16" } } } },
+    };
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": doc }), "s.json"));
+    const r = resolveResource(s, {
+      kind: "rdb",
+      target: "aws-us-east",
+      environment: PRODUCTION,
+      resource: "quillhaven::rates::Rates.db",
+      provision: "rates-db",
+    });
+    expect(r.values.get("product")).toMatchObject({ value: "aurora-dsql", layer: "resource", path: ["resources", "quillhaven::rates::Rates.db", "product"] });
+    expect(r.values.get("version")).toMatchObject({ value: "16", layer: "environment" });
+    const other = resolveResource(s, { kind: "rdb", target: "aws-us-east", resource: "quillhaven::parcels::Parcels.db" });
+    expect(other.values.get("product")).toMatchObject({ value: "aurora-postgresql", layer: "resourceDefaults" });
+  });
+});
+
 describe("extends: a shared estate file under the project's", () => {
   const estate = {
     platforms: { docker: { emitter: "compose" } },
@@ -293,6 +316,14 @@ describe("what a settings file may not say", () => {
     expect(await load({ ...minimal, secrets: { ...stores, generated: { docker: "elsewhere" } } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
     expect(await load({ ...minimal, secrets: { ...stores, adopted: "elsewhere" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
     expect(await load({ ...minimal, secrets: { ...stores, targets: { nowhere: "vault" } } })).toBe("ERR_SETTINGS_UNKNOWN_TARGET");
+  });
+
+  test("a placement rule takes only location, purpose, environment, system and a declared target", async () => {
+    expect(await load({ ...minimal, placement: [{ location: "EU.EuWest", target: "lab" }, { purpose: "development", target: "lab" }] })).toBe("resolved");
+    expect(await load({ ...minimal, placement: [{ location: "EU.EuWest", target: "lab", zone: "a" }] })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, placement: [{ purpose: "prod", target: "lab" }] })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, placement: [{ location: "EU.EuWest" }] })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, placement: [{ location: "EU.EuWest", target: "elsewhere" }] })).toBe("ERR_SETTINGS_UNKNOWN_TARGET");
   });
 
   test("resolving onto a target the settings do not declare is refused", async () => {

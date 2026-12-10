@@ -37,6 +37,7 @@ export {
   resolveAdoptedStore,
   type Settings,
   type SettingsFile,
+  type PlacementRule,
   type SettingsPurpose,
   type SettingsLayer,
   type SettingsErrorCode,

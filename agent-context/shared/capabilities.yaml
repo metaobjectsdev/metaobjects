@@ -753,6 +753,16 @@ rows:
     whenMissing: >-
       They load and verify; nothing is generated from them yet.
 
+  - id: deploy-settings-rules
+    capability: Deploy settings checked against the model (`meta verify` settings rules)
+    requirements: [settingNamesNothing, locationUnplaced, placementAmbiguous, regionsShareTarget, targetOutsideJurisdiction, productUnset, productCannot, productProtocolMismatch, productLimitation, targetNoZones, secretStoreUnset]
+    ports: [typescript]
+    evidence: [packs/delivery/fixtures/quillhaven/setups]
+    aliases: [settings rules]
+    whenMissing: >-
+      Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), so these rules run in the Node
+      `meta verify`, for an estate whatever language its apps are written in.
+
   # ── Reporting ─────────────────────────────────────────────────────────────
   - id: reports
     capability: Declared reports served as read-only list routes

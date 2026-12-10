@@ -2649,6 +2649,149 @@ metadata.root:
                       to run a migration against production.
 
                 - requirement.functional:
+                    name: settingNamesNothing
+                    title: A setting that names nothing
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every key in the deploy settings names a node the model holds (an environment, app, provision, resource, system, API, location or jurisdiction), and a key that names nothing fails `meta verify`.
+                    counterexample: >-
+                      A provision renamed in the model, its production sizes still keyed by the old name in the settings, and the next deploy quietly taking the defaults.
+                    notes: >-
+                      `ERR_SETTING_NAMES_NOTHING`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: locationUnplaced
+                    title: A location with no target
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every location a deployment or provision names, its witness included, is placed on a target for its environment and system, and a zone it names is a zone of that target.
+                    counterexample: >-
+                      A deployment in a region no placement rule mentions, discovered when the deploy tool has nowhere to put it.
+                    notes: >-
+                      `ERR_LOCATION_UNPLACED`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: placementAmbiguous
+                    title: A location two targets claim
+                    level: 3
+                    status: live
+                    statement: >-
+                      When the narrowest placement rules that match a location name different targets, `meta verify` fails rather than pick one.
+                    counterexample: >-
+                      Two equally specific rules for one region, and which data centre a database lands in depending on the order the rules were written.
+                    notes: >-
+                      `ERR_PLACEMENT_AMBIGUOUS`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: regionsShareTarget
+                    title: Two regions on one target
+                    level: 3
+                    status: live
+                    statement: >-
+                      Two regions of one deployment or provision are placed on two targets outside development and test, so the failure domains the model keeps apart stay apart.
+                    counterexample: >-
+                      A standby region mapped to the same data centre as the region it stands by for, so one outage takes both copies.
+                    notes: >-
+                      `ERR_REGIONS_SHARE_TARGET`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: targetOutsideJurisdiction
+                    title: A target outside its jurisdiction
+                    level: 3
+                    status: live
+                    statement: >-
+                      A target's country is one of the countries of the jurisdiction its location lies in; a target whose country is `any` serves only development and test environments.
+                    counterexample: >-
+                      An EU region placed on a target in Switzerland, or production placed on a developer's laptop, with every check green.
+                    notes: >-
+                      `ERR_TARGET_OUTSIDE_JURISDICTION`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: productUnset
+                    title: A kind of resource with no product
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every kind of resource kept on a platform has a product, from that platform's defaults or chosen for the resource.
+                    counterexample: >-
+                      A cache the model declares and the settings never say how to run, found when the generated deploy is missing it.
+                    notes: >-
+                      `ERR_PRODUCT_UNSET`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: productCannot
+                    title: A product that cannot do what is asked
+                    level: 3
+                    status: live
+                    statement: >-
+                      A resource's product can do what its provision asks (strong agreement between writers, or a standby in another region); a product the check does not know is refused rather than trusted.
+                    counterexample: >-
+                      A database declared as strongly consistent across regions, deployed on a product that replicates asynchronously, and nobody told.
+                    notes: >-
+                      `ERR_PRODUCT_CANNOT`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: productProtocolMismatch
+                    title: A product that does not speak the pinned protocol
+                    level: 3
+                    status: live
+                    statement: >-
+                      A resource that carries an API is given a product speaking the protocol that API's messaging binding pins.
+                    counterexample: >-
+                      A stream whose API pins kafka given a RabbitMQ broker, failing only when the first client connects.
+                    notes: >-
+                      `ERR_PRODUCT_PROTOCOL_MISMATCH`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: productLimitation
+                    title: What a product gives up
+                    level: 3
+                    status: live
+                    statement: >-
+                      When a resource is given a product that gives something up to offer what it offers, `meta verify` says what, as an advisory.
+                    counterexample: >-
+                      A database moved to a product that drops triggers, and the trigger-based audit trail stopping without a word.
+                    notes: >-
+                      `WARN_PRODUCT_LIMITATION`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: targetNoZones
+                    title: A zone on a target without zones
+                    level: 3
+                    status: live
+                    statement: >-
+                      When a deployment or provision names a zone and its target has no zones, `meta verify` says the zone runs in the region, as an advisory.
+                    counterexample: >-
+                      A job pinned to one availability zone on a platform that has none, and the model claiming a separation the platform never made.
+                    notes: >-
+                      `WARN_TARGET_NO_ZONES`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: secretStoreUnset
+                    title: A credential with nowhere to live
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every target in use has a store for the credentials generated for it, and a model that adopts a key names a store for adopted keys.
+                    counterexample: >-
+                      A generated database password with no store to write it to, or a partner's API key the deploy has no place to read from.
+                    notes: >-
+                      `ERR_SECRET_STORE_UNSET`, a settings rule of the delivery pack (ADR-0070), run by
+                      `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
                     name: perPortMigrationEngines
                     title: Per-port migration engines
                     level: 3

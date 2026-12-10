@@ -1,0 +1,676 @@
+// The settings rules (ADR-0070; round 2 design section 4.3, round 3 section 6.2 faults 6 and 7).
+// Each reads the model and the project's settings (`.metaobjects/settings.json` and what it
+// extends) and touches no platform. They are one model rule of the delivery pack, which
+// `meta verify` runs with the settings in its context; a project with no settings file gets
+// none of them, because nothing has been said yet about where anything runs.
+//
+//   A key in the settings names a node the model holds: an environment, an
+//   app, a provision, a resource, a system, an API, a location or a
+//   jurisdiction. Settings are keyed by name, so a rename would otherwise
+//   orphan them silently.                                                   ERR_SETTING_NAMES_NOTHING
+//   Every location a deployment or provision names (its witness included)
+//   is placed on one target for its environment and system: the narrowest
+//   matching `placement` rule wins.                                         ERR_LOCATION_UNPLACED
+//                                                                            ERR_PLACEMENT_AMBIGUOUS
+//   A zone is a zone of its target; a target with no zones is one failure
+//   domain, and a zone placed on it runs in the region (advisory).          WARN_TARGET_NO_ZONES
+//   Two regions of one deployment or provision are two targets (fault 7),
+//   outside development and test.                                           ERR_REGIONS_SHARE_TARGET
+//   A target's country is one of its location's jurisdiction's countries;
+//   `any` only for development and test.                                    ERR_TARGET_OUTSIDE_JURISDICTION
+//   Every kind of resource used on a platform has a product.                ERR_PRODUCT_UNSET
+//   The product can do what the provision asks (products.ts).               ERR_PRODUCT_CANNOT
+//   The product speaks the protocol a binding of an API it carries pins.    ERR_PRODUCT_PROTOCOL_MISMATCH
+//   What a product gives up to offer what it offers (advisory).             WARN_PRODUCT_LIMITATION
+//   Every target in use has a store for generated credentials; a model
+//   that adopts a key names a store for adopted keys.                       ERR_SECRET_STORE_UNSET
+//
+// "Narrowest" is ordered: a rule naming the environment beats one naming the system, which beats
+// one naming the purpose, which beats one naming only the location; between rules equal on those,
+// one naming a zone beats one naming its region, which beats one naming no location. Rules that
+// tie at the top and name different targets are ambiguous.
+//
+// A product for one resource (`resources.<resource>.product`, fault 6) is read through the
+// resolver's `resource` layer, over the platform's `resourceDefaults`.
+
+import {
+  BINDING_ATTR_PROTOCOL,
+  BINDING_SUBTYPE_MESSAGING,
+  GRANT_ATTR_CREDENTIAL,
+  RESOURCE_ATTR_CARRIES,
+  ROLE_ATTR_CREDENTIAL,
+  TYPE_API,
+  TYPE_APP,
+  TYPE_BINDING,
+  TYPE_GRANT,
+  TYPE_OPERATION,
+  TYPE_RESOURCE,
+  TYPE_ROLE,
+  TYPE_SYSTEM,
+  type MetaData,
+  type MetaRoot,
+  type ModelRule,
+  type ModelRuleContext,
+  type ModelRuleFinding,
+} from "@metaobjectsdev/metadata";
+import {
+  resolveAdoptedStore,
+  resolveGeneratedStore,
+  resolveResource,
+  type EnvironmentRef,
+  type PlacementRule,
+  type Settings,
+  type SettingsPurpose,
+} from "@metaobjectsdev/sdk";
+import { refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
+import {
+  CONSISTENCY_STRONG,
+  ENVIRONMENT_ATTR_PURPOSE,
+  ERR_LOCATION_UNPLACED,
+  ERR_PLACEMENT_AMBIGUOUS,
+  ERR_PRODUCT_CANNOT,
+  ERR_PRODUCT_PROTOCOL_MISMATCH,
+  ERR_PRODUCT_UNSET,
+  ERR_REGIONS_SHARE_TARGET,
+  ERR_SECRET_STORE_UNSET,
+  ERR_SETTING_NAMES_NOTHING,
+  ERR_TARGET_OUTSIDE_JURISDICTION,
+  LOCATION_ATTR_COUNTRIES,
+  LOCATION_SUBTYPE_JURISDICTION,
+  LOCATION_SUBTYPE_REGION,
+  LOCATION_SUBTYPE_ZONE,
+  PROVISION_ATTR_CONSISTENCY,
+  PROVISION_ATTR_REPLICATION,
+  PROVISION_SUBTYPE_RESOURCE,
+  REPLICATION_MULTI_WRITER,
+  REPLICATION_STANDBY,
+  TYPE_ENVIRONMENT,
+  TYPE_LOCATION,
+  TYPE_PROVISION,
+  WARN_PRODUCT_LIMITATION,
+  WARN_TARGET_NO_ZONES,
+} from "./constants.js";
+import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
+import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
+
+/** The country a target may give for a lab or a laptop: accepted for these purposes only. */
+const ANY_COUNTRY = "any";
+/** The purposes a laptop may serve: a target of country `any`, and every region on one target. */
+const ANY_COUNTRY_PURPOSES: readonly SettingsPurpose[] = ["development", "test"];
+
+/** `context.settings` when it is the sdk's loaded settings. */
+function settingsOf(context: ModelRuleContext | undefined): Settings | undefined {
+  const s = context?.settings;
+  if (typeof s !== "object" || s === null) return undefined;
+  const data = (s as { data?: unknown }).data;
+  return typeof data === "object" && data !== null && typeof (s as { originOf?: unknown }).originOf === "function"
+    ? (s as Settings)
+    : undefined;
+}
+
+/** A JSON Pointer (RFC 6901) into the merged settings. */
+function pointer(path: readonly (string | number)[]): string {
+  return path.map((p) => "/" + String(p).replace(/~/g, "~0").replace(/\//g, "~1")).join("");
+}
+
+function error(code: string, message: string, at: { node?: MetaData; path?: string }): ModelRuleFinding {
+  return { severity: "error", code, message, ...at };
+}
+
+function warn(code: string, message: string, at: { node?: MetaData; path?: string }): ModelRuleFinding {
+  return { severity: "warn", code, message, ...at };
+}
+
+/** A node's address without its package: `EU.EuWest` for `quillhaven::estate::EU.EuWest`. */
+function localAddress(node: MetaData): string {
+  const names: string[] = [];
+  let n: MetaData = node;
+  while (n.parent !== undefined) {
+    names.unshift(n.name);
+    n = n.parent;
+  }
+  return names.join(".");
+}
+
+/** Every name a settings key may use for `node`: its full address and, unqualified, its local one. */
+function namesOf(node: MetaData): string[] {
+  return [nodeAddress(node), localAddress(node)];
+}
+
+/**
+ * Nodes indexed by every name a settings key may use for them. Each index takes exactly the key
+ * forms its reader looks the node up by, because a key in any other form would pass this check
+ * and then never apply. Locations, systems and APIs, and the environment of a placement rule, may
+ * be named with or without their package (`EU.EuWest`): the placement rules match both. Apps and
+ * resources take their full address only, and an `environments.<key>` block (and the environment
+ * a `borrow` names) takes the bare environment name only, because that is how the resolver reads
+ * them.
+ */
+class Names {
+  private readonly byName = new Map<string, MetaData[]>();
+  constructor(private readonly keysOf: (node: MetaData) => string[] = namesOf) {}
+  add(node: MetaData): void {
+    for (const n of new Set(this.keysOf(node))) {
+      const list = this.byName.get(n);
+      if (list === undefined) this.byName.set(n, [node]);
+      else list.push(node);
+    }
+  }
+  get(name: string): readonly MetaData[] {
+    return this.byName.get(name) ?? [];
+  }
+  has(name: string): boolean {
+    return this.byName.has(name);
+  }
+}
+
+function descendants(node: MetaData): MetaData[] {
+  // ADR-0039: resolving, so what a node inherits counts.
+  return node.children().flatMap((c) => [c, ...descendants(c)]);
+}
+
+/** What the settings rules know about the model, besides the placement rules' estate. */
+class Model {
+  readonly environments = new Names();
+  /** Environments by the key of their `environments` block. */
+  readonly environmentBlocks = new Names((n) => [n.name]);
+  readonly systems = new Names();
+  readonly apps = new Names((n) => [nodeAddress(n)]);
+  readonly resources = new Names((n) => [nodeAddress(n)]);
+  readonly apis = new Names();
+  readonly locations = new Names();
+  readonly jurisdictions = new Names();
+  /** Provisions by name, each with its environment. */
+  readonly provisions = new Map<string, MetaData[]>();
+  /** The nodes that adopt a key: a role or a grant with `@credential`. */
+  readonly adopting: MetaData[] = [];
+
+  constructor(
+    root: MetaRoot,
+    readonly estate: Estate,
+  ) {
+    // ADR-0039: resolving throughout.
+    for (const top of root.children()) {
+      if (top.isAbstract) continue;
+      if (top.type === TYPE_ENVIRONMENT) {
+        this.environments.add(top);
+        this.environmentBlocks.add(top);
+      }
+      else if (top.type === TYPE_API) this.apis.add(top);
+      else if (top.type === TYPE_LOCATION && top.subType === LOCATION_SUBTYPE_JURISDICTION) {
+        this.jurisdictions.add(top);
+        for (const l of descendants(top)) if (l.type === TYPE_LOCATION) this.locations.add(l);
+      } else if (top.type === TYPE_SYSTEM) {
+        this.systems.add(top);
+        for (const n of descendants(top)) {
+          if (n.type === TYPE_APP) this.apps.add(n);
+          else if (n.type === TYPE_RESOURCE) this.resources.add(n);
+          else if (n.type === TYPE_ROLE && n.attr(ROLE_ATTR_CREDENTIAL) !== undefined) this.adopting.push(n);
+          else if (n.type === TYPE_GRANT && n.attr(GRANT_ATTR_CREDENTIAL) !== undefined) this.adopting.push(n);
+        }
+      } else if (top.type === TYPE_PROVISION && top.subType === PROVISION_SUBTYPE_RESOURCE) {
+        const list = this.provisions.get(top.name);
+        if (list === undefined) this.provisions.set(top.name, [top]);
+        else list.push(top);
+      }
+    }
+  }
+}
+
+function purposeOf(env: MetaData): SettingsPurpose | undefined {
+  return stringAttr(env, ENVIRONMENT_ATTR_PURPOSE) as SettingsPurpose | undefined;
+}
+
+function envRef(env: MetaData): EnvironmentRef | undefined {
+  const purpose = purposeOf(env);
+  return purpose === undefined ? undefined : { name: env.name, purpose };
+}
+
+// ---------------------------------------------------------------------------------------------
+// ERR_SETTING_NAMES_NOTHING
+// ---------------------------------------------------------------------------------------------
+
+function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
+  const d = settings.data;
+  const nothing = (path: (string | number)[], what: string, name: string, scope = ""): ModelRuleFinding =>
+    error(
+      ERR_SETTING_NAMES_NOTHING,
+      `the settings key ${pointer(path)} names ${what} "${name}", and the model has none by that name${scope}. A setting is tied to a node by name: if the node was renamed or removed, rename or remove the setting, or it silently stops applying.`,
+      { path: pointer(path) },
+    );
+
+  for (const [envName, env] of Object.entries(d.environments ?? {})) {
+    const envs = model.environmentBlocks.get(envName);
+    if (envs.length === 0) {
+      yield nothing(["environments", envName], "an environment", envName);
+      continue;
+    }
+    for (const app of Object.keys(env.apps ?? {})) {
+      if (!model.apps.has(app)) yield nothing(["environments", envName, "apps", app], "an app", app);
+    }
+    for (const name of Object.keys(env.provisions ?? {})) {
+      const inEnv = (model.provisions.get(name) ?? []).filter((p) =>
+        model.estate.provisions.some((v) => v.node === p && envs.includes(v.environment)),
+      );
+      if (inEnv.length === 0) yield nothing(["environments", envName, "provisions", name], "a provision", name, ` in environment "${envName}"`);
+    }
+    for (const [app, host] of Object.entries(env.hosts ?? {})) {
+      if (!model.apps.has(app)) yield nothing(["environments", envName, "hosts", app], "an app", app);
+      if (typeof host === "object") {
+        for (const j of Object.keys(host)) {
+          if (!model.jurisdictions.has(j)) yield nothing(["environments", envName, "hosts", app, j], "a jurisdiction", j);
+        }
+      }
+    }
+    for (const [api, address] of Object.entries(env.addresses ?? {})) {
+      if (!model.apis.has(api)) yield nothing(["environments", envName, "addresses", api], "an API", api);
+      if (typeof address === "object" && !model.environmentBlocks.has(address.borrow)) {
+        yield nothing(["environments", envName, "addresses", api, "borrow"], "an environment", address.borrow);
+      }
+    }
+  }
+  for (const [i, rule] of (d.placement ?? []).entries()) {
+    if (rule.location !== undefined && !model.locations.has(rule.location)) yield nothing(["placement", i, "location"], "a location", rule.location);
+    if (rule.environment !== undefined && !model.environments.has(rule.environment)) {
+      yield nothing(["placement", i, "environment"], "an environment", rule.environment);
+    }
+    if (rule.system !== undefined && !model.systems.has(rule.system)) yield nothing(["placement", i, "system"], "a system", rule.system);
+  }
+  for (const resource of Object.keys(d.resources ?? {})) {
+    if (!model.resources.has(resource)) yield nothing(["resources", resource], "a resource", resource);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Placement: which target each location means.
+// ---------------------------------------------------------------------------------------------
+
+/** One place a node is put: a location, in an environment, for a system. */
+interface Site {
+  /** The deployment or provision that names it. */
+  readonly node: MetaData;
+  readonly location: MetaData;
+  readonly environment: MetaData;
+  readonly system: MetaData;
+}
+
+type Placed = { readonly target: string } | { readonly unplaced: string } | { readonly ambiguous: readonly string[] };
+
+/** How narrow a matching rule is; compared element by element, larger is narrower. */
+function narrowness(rule: PlacementRule, model: Model): number[] {
+  const loc = rule.location === undefined ? 0 : model.locations.get(rule.location).some((l) => l.subType === LOCATION_SUBTYPE_ZONE) ? 2 : 1;
+  return [rule.environment !== undefined ? 1 : 0, rule.system !== undefined ? 1 : 0, rule.purpose !== undefined ? 1 : 0, loc];
+}
+
+function compare(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  return 0;
+}
+
+function placeSite(site: Site, model: Model, settings: Settings): Placed {
+  const region = regionOf(site.location);
+  const purpose = purposeOf(site.environment);
+  const matching = (settings.data.placement ?? []).filter((rule) => {
+    if (rule.location !== undefined) {
+      const named = model.locations.get(rule.location);
+      if (!named.includes(site.location) && !named.includes(region)) return false;
+    }
+    if (rule.purpose !== undefined && rule.purpose !== purpose) return false;
+    if (rule.environment !== undefined && !model.environments.get(rule.environment).includes(site.environment)) return false;
+    if (rule.system !== undefined && !model.systems.get(rule.system).includes(site.system)) return false;
+    return true;
+  });
+  if (matching.length === 0) return { unplaced: "no placement rule matches it" };
+  const ranked = matching.map((rule) => ({ rule, rank: narrowness(rule, model) }));
+  const top = ranked.reduce((best, r) => (compare(r.rank, best) > 0 ? r.rank : best), ranked[0]!.rank);
+  const targets = [...new Set(ranked.filter((r) => compare(r.rank, top) === 0).map((r) => r.rule.target))];
+  return targets.length === 1 ? { target: targets[0]! } : { ambiguous: targets };
+}
+
+/** The sites of every deployment and provision, in model order: each location, then a provision's witness. */
+function sitesOf(estate: Estate): Site[] {
+  const out: Site[] = [];
+  for (const d of estate.deployments) {
+    const system = systemOfDeployment(d);
+    if (system === undefined) continue;
+    for (const location of d.locations) out.push({ node: d.node, location, environment: d.environment, system });
+  }
+  for (const p of estate.provisions) {
+    const system = p.resource.parent;
+    if (system?.type !== TYPE_SYSTEM) continue;
+    for (const location of [...p.locations, ...(p.witness !== undefined ? [p.witness] : [])]) {
+      out.push({ node: p.node, location, environment: p.environment, system });
+    }
+  }
+  return out;
+}
+
+function systemOfDeployment(d: Deployment): MetaData | undefined {
+  const s = d.system ?? d.app?.parent;
+  return s?.type === TYPE_SYSTEM ? s : undefined;
+}
+
+/** Each site's target, keyed by node and location; the findings placing them raised. */
+interface Placements {
+  readonly target: Map<MetaData, Map<MetaData, string>>;
+  readonly findings: ModelRuleFinding[];
+}
+
+function place(model: Model, settings: Settings): Placements {
+  const target = new Map<MetaData, Map<MetaData, string>>();
+  const findings: ModelRuleFinding[] = [];
+  // A target outside a jurisdiction is said once per node, environment, target and jurisdiction,
+  // not once per location on it.
+  const countryChecked = new Set<string>();
+  const targets = settings.data.targets ?? {};
+  const sites = sitesOf(model.estate);
+  for (const site of sites) {
+    const at = `${nodeAddress(site.location)} in environment "${site.environment.name}" for system "${nodeAddress(site.system)}"`;
+    const placed = placeSite(site, model, settings);
+    if ("unplaced" in placed) {
+      findings.push(
+        error(ERR_LOCATION_UNPLACED, `${where(site.node)} names ${at}, and ${placed.unplaced}. Add a placement rule that says which target it means.`, {
+          node: site.node,
+        }),
+      );
+      continue;
+    }
+    if ("ambiguous" in placed) {
+      findings.push(
+        error(
+          ERR_PLACEMENT_AMBIGUOUS,
+          `${where(site.node)} names ${at}, and the narrowest placement rules that match it name different targets: ${placed.ambiguous.map((t) => `"${t}"`).join(", ")}. Narrow one by environment, system or purpose.`,
+          { node: site.node },
+        ),
+      );
+      continue;
+    }
+    const t = targets[placed.target]!;
+    if (site.location.subType === LOCATION_SUBTYPE_ZONE) {
+      if (t.zones === undefined) {
+        findings.push(
+          warn(
+            WARN_TARGET_NO_ZONES,
+            `${where(site.node)} names zone ${at}, and target "${placed.target}" has no zones: it is one failure domain, so this runs in the region.`,
+            { node: site.node },
+          ),
+        );
+      } else if (!Object.hasOwn(t.zones, site.location.name)) {
+        findings.push(
+          error(
+            ERR_LOCATION_UNPLACED,
+            `${where(site.node)} names zone ${at}, and target "${placed.target}" has no zone "${site.location.name}" (it has ${Object.keys(t.zones).map((z) => `"${z}"`).join(", ")}).`,
+            { node: site.node },
+          ),
+        );
+        continue;
+      }
+    }
+    const byLocation = target.get(site.node) ?? new Map<MetaData, string>();
+    byLocation.set(site.location, placed.target);
+    target.set(site.node, byLocation);
+    const countryKey = `${nodeAddress(site.node)}|${nodeAddress(site.environment)}|${placed.target}|${nodeAddress(regionOf(site.location).parent ?? site.location)}`;
+    if (!countryChecked.has(countryKey)) {
+      countryChecked.add(countryKey);
+      const outside = checkCountry(site, placed.target, settings);
+      if (outside !== undefined) findings.push(outside);
+    }
+  }
+  const environmentOf = new Map<MetaData, MetaData>();
+  for (const site of sites) environmentOf.set(site.node, site.environment);
+  findings.push(...checkSharedTargets(target, environmentOf));
+  return { target, findings };
+}
+
+function checkCountry(site: Site, targetName: string, settings: Settings): ModelRuleFinding | undefined {
+  const country = settings.data.targets![targetName]!.country;
+  const jurisdiction = regionOf(site.location).parent;
+  if (jurisdiction?.type !== TYPE_LOCATION || jurisdiction.subType !== LOCATION_SUBTYPE_JURISDICTION) return undefined;
+  const purpose = purposeOf(site.environment);
+  if (country === ANY_COUNTRY) {
+    if (purpose !== undefined && ANY_COUNTRY_PURPOSES.includes(purpose)) return undefined;
+  } else if (refList(jurisdiction, LOCATION_ATTR_COUNTRIES).includes(country)) {
+    return undefined;
+  }
+  const why =
+    country === ANY_COUNTRY
+      ? `whose country is "any", which only a development or test environment may use (this one's purpose is ${purpose ?? "unstated"})`
+      : `in country "${country}", which is not one of jurisdiction "${jurisdiction.name}"'s countries`;
+  return error(
+    ERR_TARGET_OUTSIDE_JURISDICTION,
+    `${where(site.node)} names ${nodeAddress(site.location)} in environment "${site.environment.name}", placed on target "${targetName}" ${why}.`,
+    { node: site.node },
+  );
+}
+
+/**
+ * Fault 7: two regions of one node on one target are one failure domain. Development and test
+ * are exempt, as they are from the country rule: one laptop for every location of Development
+ * is the design's own setup C.
+ */
+function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, environmentOf: Map<MetaData, MetaData>): ModelRuleFinding[] {
+  const out: ModelRuleFinding[] = [];
+  for (const [node, byLocation] of target) {
+    const purpose = purposeOf(environmentOf.get(node)!);
+    if (purpose !== undefined && ANY_COUNTRY_PURPOSES.includes(purpose)) continue;
+    const regionsByTarget = new Map<string, MetaData[]>();
+    for (const [location, t] of byLocation) {
+      const r = regionOf(location);
+      const list = regionsByTarget.get(t) ?? [];
+      if (!list.includes(r)) list.push(r);
+      regionsByTarget.set(t, list);
+    }
+    for (const [t, regions] of regionsByTarget) {
+      if (regions.length > 1) {
+        out.push(
+          error(
+            ERR_REGIONS_SHARE_TARGET,
+            `${where(node)} names ${regions.length} regions (${regions.map(nodeAddress).join(", ")}) that are all placed on target "${t}", so they are one failure domain: losing it loses every copy the model keeps apart. Place each region on a target of its own.`,
+            { node },
+          ),
+        );
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Products.
+// ---------------------------------------------------------------------------------------------
+
+/** One resource kept on one target in one environment, and the provision that says how, if any. */
+interface Kept {
+  readonly resource: MetaData;
+  readonly environment: MetaData;
+  readonly target: string;
+  readonly provision?: Provision;
+}
+
+/** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
+function keptOf(model: Model, placements: Placements): Kept[] {
+  const out = new Map<string, Kept>();
+  const add = (u: Kept): void => {
+    const key = `${nodeAddress(u.resource)}|${nodeAddress(u.environment)}|${u.target}`;
+    if (!out.has(key)) out.set(key, u);
+  };
+  for (const p of model.estate.provisions) {
+    for (const location of p.locations) {
+      const t = placements.target.get(p.node)?.get(location);
+      if (t !== undefined) add({ resource: p.resource, environment: p.environment, target: t, provision: p });
+    }
+  }
+  for (const pl of model.estate.placements()) {
+    const byLocation = placements.target.get(pl.deployment.node);
+    if (byLocation === undefined) continue;
+    const used = usesOf(pl.app).map((u) => u.resource);
+    for (const [location, t] of byLocation) {
+      if (!pl.regions.includes(regionOf(location))) continue;
+      for (const resource of used) {
+        const provision = model.estate.provisions.find(
+          (v) => v.resource === resource && v.environment === pl.deployment.environment && v.regions.includes(regionOf(location)),
+        );
+        add({ resource, environment: pl.deployment.environment, target: t, ...(provision !== undefined ? { provision } : {}) });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+function productOf(use: Kept, settings: Settings): string | undefined {
+  const env = envRef(use.environment);
+  const r = resolveResource(settings, {
+    kind: use.resource.subType,
+    target: use.target,
+    resource: nodeAddress(use.resource),
+    ...(env !== undefined ? { environment: env } : {}),
+    ...(use.provision !== undefined ? { provision: use.provision.node.name } : {}),
+  });
+  const p = r.values.get("product")?.value;
+  return typeof p === "string" ? p : undefined;
+}
+
+/** What a provision asks of its product, or undefined when it asks for one plain copy per site. */
+function demandOf(p: Provision): ProductCapability | undefined {
+  const replication = p.node.attr(PROVISION_ATTR_REPLICATION);
+  if (replication === REPLICATION_MULTI_WRITER && p.node.attr(PROVISION_ATTR_CONSISTENCY) === CONSISTENCY_STRONG) {
+    return p.regions.length > 1 ? "strongRegions" : "strongZones";
+  }
+  if (replication === REPLICATION_STANDBY && p.regions.length > 1) return "standbyRegions";
+  return undefined;
+}
+
+/** The protocols the bindings of the APIs `resource` carries pin. */
+function pinnedProtocols(resource: MetaData): string[] {
+  const out: string[] = [];
+  for (const raw of refList(resource, RESOURCE_ATTR_CARRIES)) {
+    const api = resolveSystemRef(resource, raw, RESOURCE_ATTR_CARRIES, [TYPE_API]);
+    if (api?.type !== TYPE_API) continue;
+    // ADR-0039: resolving, the operations and bindings the API effectively holds.
+    for (const op of api.children().filter((c) => c.type === TYPE_OPERATION)) {
+      for (const b of op.children().filter((c) => c.type === TYPE_BINDING && c.subType === BINDING_SUBTYPE_MESSAGING)) {
+        const p = b.attr(BINDING_ATTR_PROTOCOL);
+        if (typeof p === "string" && !out.includes(p)) out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
+function checkProducts(model: Model, settings: Settings, placements: Placements): ModelRuleFinding[] {
+  const findings: ModelRuleFinding[] = [];
+  const unset = new Map<string, { platform: string; kind: string; resources: MetaData[] }>();
+  const reported = new Set<string>();
+  const once = (key: string): boolean => (reported.has(key) ? false : (reported.add(key), true));
+  const pinned = new Map<MetaData, string[]>();
+  const pinnedBy = (resource: MetaData): string[] => {
+    let p = pinned.get(resource);
+    if (p === undefined) pinned.set(resource, (p = pinnedProtocols(resource)));
+    return p;
+  };
+  for (const use of keptOf(model, placements)) {
+    const platform = settings.data.targets![use.target]!.platform;
+    const kind = use.resource.subType;
+    const product = productOf(use, settings);
+    if (product === undefined) {
+      const key = `${platform}|${kind}`;
+      const entry = unset.get(key) ?? { platform, kind, resources: [] };
+      if (!entry.resources.includes(use.resource)) entry.resources.push(use.resource);
+      unset.set(key, entry);
+      continue;
+    }
+    const facts = productFacts(product);
+    const demand = use.provision !== undefined ? demandOf(use.provision) : undefined;
+    if (demand !== undefined && !(facts?.can ?? []).includes(demand) && once(`cannot|${nodeAddress(use.provision!.node)}|${product}`)) {
+      const known =
+        facts === undefined ? `"${product}", which this check does not know, so it cannot show the product offers it` : `"${product}", which does not offer it`;
+      findings.push(
+        error(
+          ERR_PRODUCT_CANNOT,
+          `${where(use.provision!.node)} asks for ${CAPABILITY_TEXT[demand]}, and on target "${use.target}" resource "${nodeAddress(use.resource)}" is given product ${known}. Choose a product that does (resources.${nodeAddress(use.resource)}.product), or change what the model asks; a setup never falls back to less.`,
+          { node: use.provision!.node },
+        ),
+      );
+    }
+    for (const protocol of pinnedBy(use.resource)) {
+      if ((facts?.protocols ?? []).includes(protocol) || !once(`protocol|${nodeAddress(use.resource)}|${product}|${protocol}`)) continue;
+      const speaks = facts?.protocols === undefined ? "which this check does not know to speak any messaging protocol" : `which speaks ${facts.protocols.join(", ")}`;
+      findings.push(
+        error(
+          ERR_PRODUCT_PROTOCOL_MISMATCH,
+          `resource "${nodeAddress(use.resource)}" carries an API whose binding.messaging pins protocol "${protocol}", and on target "${use.target}" it is given product "${product}", ${speaks}.`,
+          { node: use.resource },
+        ),
+      );
+    }
+    if (facts?.limitation !== undefined && once(`limitation|${nodeAddress(use.resource)}|${product}`)) {
+      findings.push(
+        warn(WARN_PRODUCT_LIMITATION, `resource "${nodeAddress(use.resource)}" is given product "${product}": ${facts.limitation}.`, {
+          node: use.resource,
+        }),
+      );
+    }
+  }
+  const unsetFindings: ModelRuleFinding[] = [];
+  for (const { platform, kind, resources } of unset.values()) {
+    unsetFindings.push(
+      error(
+        ERR_PRODUCT_UNSET,
+        `platform "${platform}" keeps ${kind} resources (${resources.map((r) => `"${nodeAddress(r)}"`).join(", ")}), and no product is set for them: add resourceDefaults.${platform}.${kind}.product, or a product for each resource under resources.`,
+        { path: pointer(["resourceDefaults", platform, kind]) },
+      ),
+    );
+  }
+  return [...unsetFindings, ...findings];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Secret stores.
+// ---------------------------------------------------------------------------------------------
+
+function checkSecrets(model: Model, settings: Settings, placements: Placements): ModelRuleFinding[] {
+  const findings: ModelRuleFinding[] = [];
+  const inUse = [...new Set([...placements.target.values()].flatMap((m) => [...m.values()]))];
+  const missing = new Map<string, string[]>();
+  for (const t of inUse) {
+    if (resolveGeneratedStore(settings, t) !== undefined) continue;
+    const platform = settings.data.targets![t]!.platform;
+    missing.set(platform, [...(missing.get(platform) ?? []), t]);
+  }
+  for (const [platform, targets] of missing) {
+    findings.push(
+      error(
+        ERR_SECRET_STORE_UNSET,
+        `platform "${platform}" is in use (targets ${targets.map((t) => `"${t}"`).join(", ")}) and no store keeps the credentials generated for it: add secrets.generated.${platform}, or a store per target under secrets.targets.`,
+        { path: pointer(["secrets", "generated", platform]) },
+      ),
+    );
+  }
+  if (model.adopting.length > 0 && resolveAdoptedStore(settings) === undefined) {
+    const first = model.adopting[0]!;
+    findings.push(
+      error(
+        ERR_SECRET_STORE_UNSET,
+        `the model adopts ${model.adopting.length === 1 ? "a key" : `${model.adopting.length} keys`} (first: ${where(first)} in "${nodeAddress(first.name !== "" ? first : (first.parent ?? first))}", @credential "${String(first.attr(ROLE_ATTR_CREDENTIAL) ?? first.attr(GRANT_ATTR_CREDENTIAL))}"), and no store for adopted keys is named: add secrets.adopted.`,
+        { path: pointer(["secrets", "adopted"]) },
+      ),
+    );
+  }
+  return findings;
+}
+
+/** Every settings finding over `root`, in order: names, placement, products, secret stores. Empty without settings. */
+export function settingsFindings(root: MetaRoot, settings: Settings | undefined): ModelRuleFinding[] {
+  if (settings === undefined) return [];
+  const model = new Model(root, new Estate(root));
+  const placements = place(model, settings);
+  return [...checkNames(model, settings), ...placements.findings, ...checkProducts(model, settings, placements), ...checkSecrets(model, settings, placements)];
+}
+
+/** The settings rules as one model rule, registered by the delivery provider. */
+export const settingsRule: ModelRule = {
+  id: "settings",
+  description:
+    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, and secret stores that are unset.",
+  check: (root, context) => settingsFindings(root, settingsOf(context)),
+};

@@ -49,10 +49,17 @@ and nothing changes for it.
 | `resourceDefaults` | The `product` and `version` for each kind of resource | Platform, then resource kind |
 | `purposes` | Sizes and counts for every environment of that purpose: plain values for apps, a block per resource kind | `production`, `staging`, `test`, `development` |
 | `environments` | What differs in one environment: an app's size or tag (`apps`), a provision's size (`provisions`), public `hosts`, and API `addresses` | Environment, then node name |
+| `resources` | One resource's own settings over its platform's defaults: chiefly a `product` chosen for that resource alone | `pkg::System.resource` |
+| `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`) | |
 
-`placement` (which target a location means) and `fileTransports` are accepted so a complete
-settings file loads, and are read by later 1.4.0 changes. Any other top-level key is an error.
+`fileTransports` is accepted so a complete settings file loads, and is read by a later 1.4.0
+change. Any other top-level key is an error.
+
+**Keys name nodes.** An app's and a resource's key is its full address (`pkg::System.app`,
+`pkg::System.resource`); a full address where a bare name belongs (an environment's key, a
+`borrow`) names nothing. A location or system may be named with or without its package. A key that
+names no node is `ERR_SETTING_NAMES_NOTHING` (see "Checked against the model").
 
 ## `extends` and the layers
 
@@ -69,6 +76,7 @@ On top of the merged file, one value for one node comes from these layers, lowes
 |---|---|
 | `generator` | The default the generator passes in |
 | `resourceDefaults` | `resourceDefaults.<platform>.<kind>`, for a resource |
+| `resource` | `resources.<resource>`, when the caller names the resource (`resource: "pkg::System.db"`) |
 | `purpose` | `purposes.<purpose>`: its plain values for an app, its `<kind>` block for a resource |
 | `environment` | `environments.<environment>.apps.<app>` or `.provisions.<provision>` |
 
@@ -92,8 +100,9 @@ if (settings) {
 }
 ```
 
-The resolver is told the target by name. Choosing it from a location is `placement`'s job, and
-arrives with it.
+The resolver is told the target by name. Which target a location means is decided by the
+`placement` rules; the delivery pack's settings rules check that every location has exactly one
+(see "Checked against the model" below).
 
 ## Errors
 
@@ -104,8 +113,20 @@ arrives with it.
 | `ERR_SETTINGS_EXTENDS_CYCLE` | Settings files extend each other in a cycle |
 | `ERR_SETTINGS_UNKNOWN_PLATFORM` | A target, a `resourceDefaults` key or a `secrets.generated` key names a platform `platforms` does not declare |
 | `ERR_SETTINGS_UNKNOWN_STORE` | `secrets` names a store `secrets.stores` does not declare |
-| `ERR_SETTINGS_UNKNOWN_TARGET` | `secrets.targets` names, or a resolver is asked for, a target `targets` does not declare |
+| `ERR_SETTINGS_UNKNOWN_TARGET` | `secrets.targets` or a `placement` rule names, or a resolver is asked for, a target `targets` does not declare |
 
-These are settings errors, raised by the TypeScript reader, and not loader codes. Checks that read
-the model and the settings together (a key that names no node, a location with no target) are
-`meta verify` rules and arrive with the vocabulary they read.
+These are settings errors, raised by the TypeScript reader, and not loader codes. `meta verify`
+reports one as an error of its model-rules gate.
+
+## Checked against the model
+
+Checks that read the model and the settings together are `meta verify` model rules. `meta verify`
+loads the settings when some provider registers a model rule and passes them to every rule as
+`context.settings`. The delivery pack's `settings` rule is the first: a settings key that names
+nothing in the model (`ERR_SETTING_NAMES_NOTHING`), a location with no target or with two
+(`ERR_LOCATION_UNPLACED`, `ERR_PLACEMENT_AMBIGUOUS`), two regions on one target
+(`ERR_REGIONS_SHARE_TARGET`), a target outside its jurisdiction
+(`ERR_TARGET_OUTSIDE_JURISDICTION`), a product that is unset, cannot do what a provision asks or
+does not speak a pinned protocol (`ERR_PRODUCT_UNSET`, `ERR_PRODUCT_CANNOT`,
+`ERR_PRODUCT_PROTOCOL_MISMATCH`), and a missing secret store (`ERR_SECRET_STORE_UNSET`). Its
+README (`packs/delivery/README.md`, "Settings rules") has the table.

@@ -169,3 +169,56 @@ advisories included, since a change can remove one as well as add one.
 
 A case pins every finding because one change can trip a second rule: giving the solver job two
 regions also leaves Wayfinder's database used from two regions with no provision.
+
+## `setups/`: the same estate under three settings files
+
+The round-2 design deploys the one estate three ways (its Part 3): setup A on Amazon alone,
+setup B across Amazon, Railway and two data centres, setup C in four data centres, two labs and a
+laptop. `setups/{a,b,c}/settings.json` are its three settings files, unchanged and byte-equal to
+the sdk's settings fixtures (`server/typescript/packages/sdk/test/fixtures/settings/`), which a test
+holds them to. They are read as `.metaobjects/settings.json` is (ADR-0070), and the delivery
+pack's `settings` model rule checks them against the model. The TypeScript runner is
+`packs/delivery/typescript/test/settings.test.ts`; it reports the placement rules' findings
+first, then the settings rules'.
+
+### The settings rules
+
+The rules, their codes and the order they report in are in [`packs/delivery/README.md`](../../README.md#settings-rules),
+which owns them. The corpus shows them in use: setup B's one advisory, `WARN_TARGET_NO_ZONES`,
+and the `rates-db` cases below.
+
+`resources.<pkg::System.resource>.product` (fault 6) is a layer of the sdk resolver above the platform's
+`resourceDefaults` and below the environment's. What a product can do is the table in
+`packs/delivery/typescript/src/products.ts`.
+
+**Not here.** `ERR_ADDRESS_UNSET` reads the residency rules' address list and is not built yet,
+so the seven address advisories the design gives setups B and C are not in `expected.json`. A target's
+`logsCountry` is likewise a residency question (it matters only for confined data). Round 3 overrides
+round 2 on `rates-db`: on default products every setup refuses it, because Aurora PostgreSQL does
+not agree strongly between writers. Setups A and B pass once `aurora-dsql` is chosen for that resource.
+
+### `setups/expected.json`
+
+Every finding (`severity`, `code`, `at`) for the unchanged estate under each setup. `at` is the
+node's address, or the settings key as a JSON Pointer. A and C raise nothing; B raises
+`WARN_TARGET_NO_ZONES` once, for the solver job's zone on Railway. No setup raises an error.
+
+### `setups/cases.json`
+
+```jsonc
+{ "cases": [ {
+  "name": "…",
+  "about": "…",
+  "changes": [ … ],                 // OPTIONAL: changes to the estate's files, as in cases.json
+  "settings": [ { "op": "set", "pointer": "/resources/…", "value": … }, { "op": "unset", "pointer": "…" } ],  // OPTIONAL
+  "expectError": "ERR_*",           // the code the case is about
+  "expect": { "a": [ { "severity": "error", "code": "ERR_*", "at": "…" } ], "b": [ … ] }   // per setup it runs under, every finding in order
+} ] }
+```
+
+A settings change is a JSON Pointer into that setup's file: `set` makes the objects it walks
+through and appends to an array at `-`; `unset` removes a key or an array entry. The proving case
+is `strong-writers-refuse-on-the-default-products`: `rates-db` made `multiWriter` and `strong`
+with a witness refuses with `ERR_PRODUCT_CANNOT` in all three setups, and
+`a-product-chosen-for-one-resource` passes it in A and B with `aurora-dsql` and its advisory.
+`UPDATE_ESTATE_CONFORMANCE=1` rewrites `setups/expected.json`; the cases are written by hand.

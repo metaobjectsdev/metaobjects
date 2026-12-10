@@ -1,0 +1,114 @@
+{
+  "targets": {
+    "aws-eu-west":    { "platform": "aws", "account": "quillhaven-production", "region": "eu-west-1",    "country": "IE",
+                        "zones": { "a": "eu-west-1a", "b": "eu-west-1b", "c": "eu-west-1c" } },
+    "aws-eu-central": { "platform": "aws", "account": "quillhaven-production", "region": "eu-central-1", "country": "DE",
+                        "zones": { "a": "eu-central-1a", "b": "eu-central-1b" } },
+    "aws-us-east":    { "platform": "aws", "account": "quillhaven-production", "region": "us-east-1",    "country": "US",
+                        "zones": { "a": "us-east-1a", "b": "us-east-1b", "c": "us-east-1c" } },
+    "aws-us-west":    { "platform": "aws", "account": "quillhaven-production", "region": "us-west-2",    "country": "US",
+                        "zones": { "a": "us-west-2a", "b": "us-west-2b" } },
+    "aws-lower-eu":   { "platform": "aws", "account": "quillhaven-lower",      "region": "eu-west-1",    "country": "IE" },
+    "aws-lower-us":   { "platform": "aws", "account": "quillhaven-lower",      "region": "us-east-1",    "country": "US" },
+
+    "railway-eu":     { "platform": "railway", "project": "wayfinder-eu", "region": "europe-west4-drams3a", "country": "NL" },
+    "railway-us":     { "platform": "railway", "project": "wayfinder-us", "region": "us-east4-eqdc4a",      "country": "US" },
+
+    "dc-rotterdam":   { "platform": "docker", "host": "rtm-app-01.dc.quillhaven.example", "country": "NL" },
+    "dc-frankfurt":   { "platform": "docker", "host": "fra-app-01.dc.quillhaven.example", "country": "DE" }
+  },
+
+  "placement": [
+    { "purpose": "production", "location": "EU.EuWest",    "target": "aws-eu-west" },
+    { "purpose": "production", "location": "EU.EuCentral", "target": "aws-eu-central" },
+    { "purpose": "production", "location": "US.UsEast",    "target": "aws-us-east" },
+    { "purpose": "production", "location": "US.UsWest",    "target": "aws-us-west" },
+    { "location": "EU.EuWest", "target": "aws-lower-eu" },
+    { "location": "US.UsEast", "target": "aws-lower-us" },
+
+    { "system": "corvid::wayfinder::Wayfinder", "location": "EU.EuWest", "target": "railway-eu" },
+    { "system": "corvid::wayfinder::Wayfinder", "location": "US.UsEast", "target": "railway-us" },
+
+    { "system": "quillhaven::ledger::Ledger", "location": "EU.EuWest",    "target": "dc-rotterdam" },
+    { "system": "quillhaven::ledger::Ledger", "location": "EU.EuCentral", "target": "dc-frankfurt" }
+  ],
+
+  "platforms": {
+    "aws":     { "emitter": "terraform", "compute": "ecs-fargate", "schedule": "eventbridge-scheduler", "traffic": "route53-latency" },
+    "railway": { "emitter": "railway-ts" },
+    "docker":  { "emitter": "compose", "schedule": "systemd-timer", "traffic": "caddy" }
+  },
+
+  "resourceDefaults": {
+    "aws": {
+      "rdb":         { "product": "aurora-postgresql", "version": "17" },
+      "keyValue":    { "product": "elasticache-valkey", "version": "8" },
+      "objectStore": { "product": "s3" },
+      "document":    { "product": "documentdb", "version": "8.0" },
+      "search":      { "product": "opensearch-service", "version": "3.1" },
+      "queue":       { "product": "sqs" },
+      "stream":      { "product": "msk", "version": "4.1" }
+    },
+    "railway": {
+      "rdb":      { "product": "railway-postgres" },
+      "keyValue": { "product": "railway-redis" }
+    },
+    "docker": {
+      "rdb":         { "product": "postgres", "version": "18" },
+      "objectStore": { "product": "seaweedfs" },
+      "queue":       { "product": "rabbitmq", "version": "4.4" }
+    }
+  },
+
+  "fileTransports": {
+    "aws": { "sftp": { "product": "transfer-family" } }
+  },
+
+  "secrets": {
+    "stores": {
+      "aws":        { "product": "aws-secrets-manager" },
+      "railway":    { "product": "railway-sealed-variables" },
+      "datacentre": { "product": "openbao", "address": "https://bao.dc.quillhaven.example", "mount": "estate/" },
+      "partners":   { "product": "openbao", "address": "https://bao.dc.quillhaven.example", "mount": "partners/" }
+    },
+    "generated": { "aws": "aws", "railway": "railway", "docker": "datacentre" },
+    "adopted": "partners"
+  },
+
+  "purposes": {
+    "production":  { "replicas": 3, "rdb": { "backupDays": 35 } },
+    "staging":     { "replicas": 1, "rdb": { "backupDays": 7 } },
+    "test":        { "replicas": 1 },
+    "development": { "replicas": 1 }
+  },
+
+  "environments": {
+    "Production": {
+      "apps": {
+        "quillhaven::parcels::Parcels.api": { "replicas": 6, "memoryMb": 2048 },
+        "corvid::wayfinder::Wayfinder.planner": { "tag": "4.2.0", "replicas": 2 },
+        "corvid::wayfinder::Wayfinder.nightlySolve": { "tag": "4.2.0" },
+        "quillhaven::ledger::Ledger.api": { "replicas": 2 }
+      },
+      "provisions": {
+        "parcels-db-us": { "instanceClass": "db.r8g.xlarge", "writeForwarding": true }
+      },
+      "hosts": {
+        "quillhaven::parcels::Parcels.api": { "EU": "eu.parcels.quillhaven.example", "US": "us.parcels.quillhaven.example" },
+        "quillhaven::rates::Rates.api": "rates.quillhaven.example",
+        "quillhaven::ledger::Ledger.api": "ledger.quillhaven.example",
+        "corvid::wayfinder::Wayfinder.planner": { "EU": "routes-eu.quillhaven.example", "US": "routes-us.quillhaven.example" }
+      },
+      "addresses": {
+        "larkspur::pay::PaymentsApi": "https://api.larkspur.example",
+        "tidewell::CustomsFilingIntake": "sftp.tidewell.example:22"
+      }
+    },
+    "Staging": {
+      "addresses": {
+        "larkspur::pay::PaymentsApi": "https://sandbox.larkspur.example",
+        "tidewell::CustomsFilingIntake": "sftp-test.tidewell.example:22"
+      }
+    }
+  }
+}

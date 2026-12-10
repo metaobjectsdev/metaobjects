@@ -19,6 +19,17 @@
     "ERR_RESIDENCY_REACHED_FROM_OUTSIDE": "meta verify (residency, P8): a deployment bound to the one provision.resource of a confined resource that shares a region with it runs that app in a region outside the provision's jurisdiction.",
     "WARN_ACTIVE_ACTIVE_SINGLE_WRITER": "meta verify (residency, P10, advice): an activeActive deployment over more than one region runs an app (not a job) that writes to a resource whose bound provision.resource is standby, so writes from the other sites cross regions to the writer.",
     "WARN_PROVISION_UNUSED": "meta verify (residency, advice): a written provision.resource that no deployment in its environment binds to.",
-    "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS": "meta verify (residency, advice): a deployment.system or deployment.app in one region, or none, states @mode, which only says something over several. Advice, because a base node may state the mode for children that span regions."
+    "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS": "meta verify (residency, advice): a deployment.system or deployment.app in one region, or none, states @mode, which only says something over several. Advice, because a base node may state the mode for children that span regions.",
+    "ERR_SETTING_NAMES_NOTHING": "meta verify (settings): a key of .metaobjects/settings.json names a node the model does not hold: an environment, an app, a provision in that environment, a resource, an API, a jurisdiction (hosts), an environment to borrow an address from, or a placement rule's location, environment or system.",
+    "ERR_LOCATION_UNPLACED": "meta verify (settings): a location a deployment or provision names (a witness included) matches no placement rule for its environment and system, or names a zone its target does not have.",
+    "ERR_PLACEMENT_AMBIGUOUS": "meta verify (settings): the narrowest placement rules matching a location name different targets. Narrowness: environment, then system, then purpose, then zone over region over no location.",
+    "ERR_REGIONS_SHARE_TARGET": "meta verify (settings): two regions of one deployment or provision, outside development and test, are placed on one target.",
+    "ERR_TARGET_OUTSIDE_JURISDICTION": "meta verify (settings): a target's country is not one of the countries of its location's jurisdiction; a country of any is accepted for development and test environments only.",
+    "ERR_PRODUCT_UNSET": "meta verify (settings): a kind of resource kept on a platform has no product, from resourceDefaults or resources.",
+    "ERR_PRODUCT_CANNOT": "meta verify (settings): a resource's product cannot do what its provision asks (strong agreement between writers within a region or across regions, or a standby in another region); a product the check does not know is refused.",
+    "ERR_PRODUCT_PROTOCOL_MISMATCH": "meta verify (settings): a resource carries an API whose binding.messaging pins a @protocol its product does not speak.",
+    "ERR_SECRET_STORE_UNSET": "meta verify (settings): a target in use has no store for generated credentials (secrets.targets or secrets.generated), or the model adopts a key (@credential on a role or grant) and secrets.adopted is unset.",
+    "WARN_TARGET_NO_ZONES": "meta verify (settings, advisory): a deployment or provision names a zone and its target has no zones, so it runs in the region.",
+    "WARN_PRODUCT_LIMITATION": "meta verify (settings, advisory): a resource's product gives something up to offer what it offers."
   }
 }
