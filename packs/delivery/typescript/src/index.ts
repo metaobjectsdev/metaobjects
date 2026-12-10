@@ -5,7 +5,8 @@
 // organizations, systems, apps, resources, environments and locations are declared with
 // the reference facet, so the loader resolves them; this module checks what the data
 // cannot say: country codes, and a platform deployment's @app and uniqueness. The
-// placement rules over the whole estate (placement.ts) are a model rule `meta verify` runs.
+// placement rules (placement.ts), the residency rules (residency.ts) and the settings rules
+// (settings-rules.ts) over the whole estate are model rules `meta verify` runs.
 //
 // A platform pack may still register a `deployment.<platform>` subtype (`extendsBase:
 // true`) that declares its own platform attributes, and passes `validateDeployment` as
@@ -25,6 +26,7 @@ import {
 import { SYSTEMS_PROVIDER_ID, TYPE_APP, TYPE_RESOURCE, checkRefs, packTypeMaps, refList, resolveSystemRef } from "@metaobjectsdev/pack-systems";
 import definition from "../../metamodel/delivery.json" with { type: "json" };
 import { placementRule } from "./placement.js";
+import { residencyRule } from "./residency.js";
 import { settingsRule } from "./settings-rules.js";
 import { readProcesses } from "./readers.js";
 import {
@@ -59,6 +61,14 @@ import {
 export * from "./constants.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
 export { derivedProvisions, nodeAddress, placementFindings, placementRule, type DerivedProvision } from "./placement.js";
+export {
+  addressList,
+  providerCopies,
+  residencyFindings,
+  residencyRule,
+  type AddressEntry,
+  type ProviderCopies,
+} from "./residency.js";
 export { settingsFindings, settingsRule } from "./settings-rules.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 
@@ -194,6 +204,7 @@ export const provider: MetaDataTypeProvider = {
     });
     applyProviderDefinition(registry, DELIVERY_DEFINITION, factories, validators);
     registry.registerModelRule(placementRule);
+    registry.registerModelRule(residencyRule);
     registry.registerModelRule(settingsRule);
   },
 };

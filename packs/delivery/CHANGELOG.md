@@ -4,8 +4,24 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Residency rules and the address list (ADR-0070, rules P7, P8 and P10), run by `meta
+  verify`.** A second model rule, `residency`, runs after `placement`: confined data's copies,
+  witness included, stay in one jurisdiction (`ERR_RESIDENCY_SPLIT`); a deployment bound to a
+  confined provision runs inside its jurisdiction (`ERR_RESIDENCY_REACHED_FROM_OUTSIDE`); two
+  jurisdictions share no country (`ERR_JURISDICTIONS_SHARE_COUNTRY`, round 3's ruling that keeps
+  the meaning of jurisdiction containment free in 1.4.0). Three advisories, at `warn`:
+  `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` (an active-active app writes to a standby provision),
+  `WARN_PROVISION_UNUSED` and `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` (the design's
+  `ERR_DEPLOYMENT_MODE_WITHOUT_REGIONS`, shipped as advice as the design advised; the design's
+  `ADV_` prefix is `WARN_` under the rule hook). Exports `residencyFindings`, `residencyRule`,
+  `addressList` (every API call that leaves what the model deploys in an environment, adopted
+  or borrowed) and `providerCopies` (the nearest-copy rule of call 6, on trial). The corpus's
+  `expected/verify.json` now holds both rules' findings (three advisories, no error), the 52
+  derived provisions and the 11 addresses; `expected/nearest-copy.json` holds the trial;
+  `cases.json` gains 9 cases, each naming the rules it pins.
+
 - **Settings rules (ADR-0070, round-2 design section 4.3, round 3's faults 6 and 7), run by
-  `meta verify`.** A second model rule, `settings`, reads the model and the project's
+  `meta verify`.** A third model rule, `settings`, after `residency`, reads the model and the project's
   `.metaobjects/settings.json`, which `meta verify` now hands every model rule as
   `context.settings`: a settings key that names nothing in the model
   (`ERR_SETTING_NAMES_NOTHING`, the guard call 5 depends on); a location with no target, or a zone
@@ -21,7 +37,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   dependency `@metaobjectsdev/sdk`. New corpus `fixtures/quillhaven/setups/`: the design's three
   settings files, `expected.json` (setup B's one zone advisory) and `cases.json` (19 cases;
   `rates-db` made `multiWriter` and `strong` refuses in all three setups, and passes in A and B
-  with `aurora-dsql` chosen for that resource). The address rule comes with the residency rules.
+  with `aurora-dsql` chosen for that resource). The address rule (`ERR_ADDRESS_UNSET`) is not in it.
 
 - **Placement rules (ADR-0070, rules P1 to P6, P9 and P11), run by `meta verify`.** The
   provider registers one model rule, `placement`, on the rule hook: a deployment over more than
@@ -40,7 +56,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   `placementFindings`, `derivedProvisions` (the provisions nobody wrote, rule P3), `placementRule`
   and `nodeAddress`. New corpus `fixtures/quillhaven/`: the design's four estate files over the
   shared Quillhaven systems corpus, `expected/verify.json` (no finding, 52 derived provisions)
-  and `cases.json` (18 cases). The residency rules and the address list come later.
+  and `cases.json` (18 cases).
 
 - **The estate vocabulary (ADR-0070, calls 3 to 6): where systems and apps run.**
   `location.jurisdiction` (`@countries`, ISO 3166-1 alpha-2, required) holds `location.region`,
@@ -57,7 +73,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   raises `ERR_DELIVERY_UNRESOLVED_REF`; a misspelt country is `ERR_BAD_ATTR_VALUE`. Fixtures
   `delivery-estate-quillhaven` (a cut of the Quillhaven estate: two jurisdictions, four
   environments, system, app and provision nodes) and five error cases. The placement and
-  residency rules over these words are `meta verify` rules and come later.
+  residency rules over these words are `meta verify` rules, described in the entries above.
 
   Retired: `environment.standing`, `.ephemeral` and `.local` (an environment is
   `environment.stage`; "local" is where an environment is placed, which is a setting), and

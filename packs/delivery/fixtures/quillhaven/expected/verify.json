@@ -1,5 +1,21 @@
 {
-  "findings": [],
+  "findings": [
+    {
+      "severity": "warn",
+      "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+      "path": "quillhaven::estate::parcels-production-us"
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+      "path": "quillhaven::estate::parcels-production-us"
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+      "path": "quillhaven::estate::rates-production"
+    }
+  ],
   "derivedProvisions": [
     {
       "environment": "quillhaven::estate::Development",
@@ -260,6 +276,80 @@
       "environment": "quillhaven::estate::Staging",
       "resource": "quillhaven::rates::Rates.db",
       "location": "quillhaven::estate::EU.EuWest"
+    }
+  ],
+  "addresses": [
+    {
+      "environment": "quillhaven::estate::Development",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "borrowed"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "borrowed"
+    },
+    {
+      "environment": "quillhaven::estate::Development",
+      "app": "quillhaven::parcels::Parcels.manifestExport",
+      "api": "tidewell::CustomsFilingIntake",
+      "kind": "adopted",
+      "credential": "keys/TIDEWELL_SFTP"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::ledger::api::LedgerApi",
+      "kind": "borrowed"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "app": "quillhaven::parcels::Parcels.api",
+      "api": "quillhaven::rates::api::RateApi",
+      "kind": "borrowed"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "app": "quillhaven::parcels::Parcels.labelWorker",
+      "api": "corvid::wayfinder::RouteApi",
+      "kind": "borrowed"
+    },
+    {
+      "environment": "quillhaven::estate::Preview",
+      "app": "quillhaven::parcels::Parcels.manifestExport",
+      "api": "tidewell::CustomsFilingIntake",
+      "kind": "adopted",
+      "credential": "keys/TIDEWELL_SFTP"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::ledger::Ledger.paymentsSync",
+      "api": "larkspur::pay::PaymentsApi",
+      "kind": "adopted",
+      "credential": "keys/LARKSPUR_API_KEY"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "app": "quillhaven::parcels::Parcels.manifestExport",
+      "api": "tidewell::CustomsFilingIntake",
+      "kind": "adopted",
+      "credential": "keys/TIDEWELL_SFTP"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::ledger::Ledger.paymentsSync",
+      "api": "larkspur::pay::PaymentsApi",
+      "kind": "adopted",
+      "credential": "keys/LARKSPUR_API_KEY"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "app": "quillhaven::parcels::Parcels.manifestExport",
+      "api": "tidewell::CustomsFilingIntake",
+      "kind": "adopted",
+      "credential": "keys/TIDEWELL_SFTP"
     }
   ]
 }

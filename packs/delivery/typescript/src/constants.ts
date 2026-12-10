@@ -128,6 +128,31 @@ export const ERR_WITNESS_WITHOUT_STRONG = "ERR_WITNESS_WITHOUT_STRONG";
 /** A witness of a provision over several regions sits in a region that holds no copy. */
 export const ERR_WITNESS_NOT_SEPARATE = "ERR_WITNESS_NOT_SEPARATE";
 
+// The residency rules and the estate's advisories (`meta verify`, ADR-0070 rules P7, P8 and
+// P10, and round 3's ruling that jurisdictions share no country). Model rules, like placement.
+
+/** Two jurisdictions list the same country. Containment between jurisdictions is not settled in 1.4.0, so the meaning stays free. */
+export const ERR_JURISDICTIONS_SHARE_COUNTRY = "ERR_JURISDICTIONS_SHARE_COUNTRY";
+/** P7: every copy of a confined resource's provision, its witness included, is in one jurisdiction. */
+export const ERR_RESIDENCY_SPLIT = "ERR_RESIDENCY_SPLIT";
+/** P8: a deployment bound to a confined provision runs inside that provision's jurisdiction. */
+export const ERR_RESIDENCY_REACHED_FROM_OUTSIDE = "ERR_RESIDENCY_REACHED_FROM_OUTSIDE";
+/** P10 (advice): an active-active app writes to a standby provision, so writes from the other sites cross regions to the writer. */
+export const WARN_ACTIVE_ACTIVE_SINGLE_WRITER = "WARN_ACTIVE_ACTIVE_SINGLE_WRITER";
+/** Advice: a written provision.resource no deployment binds to. */
+export const WARN_PROVISION_UNUSED = "WARN_PROVISION_UNUSED";
+/** Advice: a deployment in one region states @mode, which only says something over several. */
+export const WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS = "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS";
+
+/** The grant @access values that write: owner, readWrite, write, manage (objectStore, search) and publish (queue, stream). */
+export const WRITE_ACCESSES: readonly string[] = ["owner", "readWrite", "write", "manage", "publish"];
+
+/** How the address list says a called API's provider is reached. */
+export const ADDRESS_ADOPTED = "adopted";
+export const ADDRESS_BORROWED = "borrowed";
+export const ADDRESS_KINDS = [ADDRESS_ADOPTED, ADDRESS_BORROWED] as const;
+export type AddressKind = (typeof ADDRESS_KINDS)[number];
+
 /** The outputs that are URLs, the only ones a value.ref `@path` may extend. */
 export const URL_OUTPUTS: readonly ValueOutput[] = [OUTPUT_URL, OUTPUT_PRIVATE_URL, OUTPUT_PUBLIC_URL];
 /** The outputs an app produces: its addresses. A resource produces every output its engine has. */
@@ -137,8 +162,8 @@ export const PORT_OUTPUTS: readonly ValueOutput[] = [OUTPUT_PORT, OUTPUT_PRIVATE
 
 // The settings rules (`meta verify`, ADR-0070; round 2 design section 4.3, round 3 section 6.2
 // faults 6 and 7). Each reads the model and the project's settings file, and runs only when the
-// project has one. The address rule (ERR_ADDRESS_UNSET) reads the residency rules' address list
-// and comes with them.
+// project has one. The address rule (ERR_ADDRESS_UNSET), which reads the residency rules' address
+// list, is not built yet.
 
 /** A settings key names no node of the model: an environment, app, provision, resource, system, API, location or jurisdiction. */
 export const ERR_SETTING_NAMES_NOTHING = "ERR_SETTING_NAMES_NOTHING";

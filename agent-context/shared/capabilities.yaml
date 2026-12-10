@@ -894,6 +894,23 @@ rows:
     whenMissing: >-
       The vocabulary loads and verifies; the core generates no code from it.
 
+  - id: estate-residency
+    capability: Data residency rules and the address list
+    requirements: [residencySplit, residencyReachedFromOutside, jurisdictionsShareNoCountry, activeActiveSingleWriterAdvice, unusedProvisionAdvice, singleRegionModeAdvice, addressList]
+    section: systems
+    ports: [typescript]
+    evidence: [packs/delivery/fixtures/quillhaven]
+    hunt: |-
+      **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
+      `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
+      data-residency matrix or compliance sheet that says which country each copy of personal data
+      may sit in, and a per-environment list of the external API addresses a deployment needs, kept
+      beside the infrastructure code. Score the second copy of the rule; the infrastructure stays
+      the project's.
+    whenMissing: >-
+      The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only
+      (ADR-0069); in another port, a residency check written by hand is expected.
+
   # ── Documentation ─────────────────────────────────────────────────────────
   - id: doc-attrs
     capability: Documentation attributes

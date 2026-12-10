@@ -130,14 +130,42 @@ resource used from one region with no provision node is provisioned there, and
 active-active system deployment a job runs at the first location only. `placementFindings(root)`
 returns the findings without `meta verify`.
 
-The residency rules (P7, P8), the active-active advisory (P10), `ADV_PROVISION_UNUSED` and the
-address list come later. The whole Quillhaven estate is the corpus
-[`fixtures/quillhaven/`](fixtures/quillhaven/README.md): its base raises nothing and derives 52
-provisions, and each of its cases raises its code.
+## Residency rules and the address list
+
+A second model rule, `residency`, runs after `placement` over the same placements. Its errors
+fail `meta verify`; its advice (`warn`) never does.
+
+| Rule | Code |
+|---|---|
+| Two jurisdictions share no country. Whether one jurisdiction lies within another is not settled in 1.4.0, so an overlap is refused and the meaning stays free | `ERR_JURISDICTIONS_SHARE_COUNTRY` |
+| P7. Every copy of a confined resource's provision, its `@witness` included, lies in one jurisdiction | `ERR_RESIDENCY_SPLIT` |
+| P8. A deployment bound to a confined provision runs inside that provision's jurisdiction | `ERR_RESIDENCY_REACHED_FROM_OUTSIDE` |
+| P10. An `activeActive` app, not a job, writes to a `standby` provision: writes from the other sites cross regions to the writer (advice) | `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` |
+| A written provision that no deployment binds to (advice) | `WARN_PROVISION_UNUSED` |
+| A deployment in one region that states `@mode` (advice: a base node may state the mode for children that span regions) | `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` |
+
+The design names the three advisories `ADV_*`; the rule hook's codes are `ERR_` or `WARN_`, so
+they ship as `WARN_*`. P8 judges a binding to exactly one provision: an ambiguous binding is
+P6's, and a split provision is P7's, so neither is reported twice. An app writes to a resource
+when its grant's `@access` is `owner`, `readWrite`, `write`, `manage` or `publish`, or when the
+resource carries an API the app provides.
+
+`addressList(root)` is the address list of the design's section 1.6: every API an app calls
+(`grant.api`) in an environment where the model does not deploy the API's provider. Each entry
+needs an address, and usually a key, in that environment's settings. `kind` is `adopted` when
+the model deploys the provider nowhere (its address and key are handed in; the grant's
+`@credential` names the key) and `borrowed` when it runs in another environment that this one
+points at. `providerCopies(root)` is the nearest-copy rule of the design's call 6, on trial and
+not enforced; the corpus README records what it showed. `residencyFindings(root)` returns the
+findings without `meta verify`.
+
+The whole Quillhaven estate is the corpus [`fixtures/quillhaven/`](fixtures/quillhaven/README.md):
+its base raises no error and three advisories, derives 52 provisions and 11 addresses, and each
+of its cases raises its code.
 
 ## Settings rules
 
-The provider registers a second model rule, `settings`, which reads the model and the project's
+The provider registers a third model rule, `settings`, after `residency`, which reads the model and the project's
 deploy settings (`.metaobjects/settings.json` and what it extends, ADR-0070 calls 5 and 13). Only
 the Node `meta verify` reads settings: it loads them when some provider registers a model rule and
 hands them to every rule as `context.settings`; a settings file that does not load fails the gate
@@ -166,8 +194,8 @@ offers nothing beyond one plain copy, so asking it for more refuses. A product f
 reads it by that; a key without the package names nothing). `settingsFindings(root, settings)`
 returns the findings without `meta verify`.
 
-The address rule (`ERR_ADDRESS_UNSET`) and a target's `logsCountry` come with the residency
-rules. The corpus is [`fixtures/quillhaven/setups/`](fixtures/quillhaven/README.md): the design's
+The address rule (`ERR_ADDRESS_UNSET`, which reads the residency rules' `addressList`) and a
+target's `logsCountry` are not here yet. The corpus is [`fixtures/quillhaven/setups/`](fixtures/quillhaven/README.md): the design's
 three settings files pass the unchanged estate (setup B with one zone advisory), and each case
 raises its code.
 

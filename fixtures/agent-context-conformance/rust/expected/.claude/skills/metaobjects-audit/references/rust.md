@@ -25,6 +25,7 @@ of it is an adopter defect: do NOT flag its absence.
 - **One generated test per requirement claim** (generated in TypeScript, C#, Java, Kotlin and Python). A port without the generator has its claims' witnesses written by hand.
 - **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
+- **Data residency rules and the address list** (available in TypeScript). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 - **Generated-code API reference** (generated in TypeScript, C#, Java, Kotlin and Python). Read the generated code itself; the model explorer (`docs-site`) and `agent-docs` pages still describe the model.
 - **Web forms, grids and data hooks** (generated in TypeScript). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (generated in TypeScript). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.

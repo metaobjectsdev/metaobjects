@@ -90,7 +90,7 @@ import {
   WARN_PRODUCT_LIMITATION,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
-import { Estate, nodeAddress, regionOf, resourcesUsedBy, stringAttr, where, type Deployment, type Provision } from "./placement.js";
+import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
 
 /** The country a target may give for a lab or a laptop: accepted for these purposes only. */
@@ -473,7 +473,7 @@ function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, enviro
 // ---------------------------------------------------------------------------------------------
 
 /** One resource kept on one target in one environment, and the provision that says how, if any. */
-interface Use {
+interface Kept {
   readonly resource: MetaData;
   readonly environment: MetaData;
   readonly target: string;
@@ -481,9 +481,9 @@ interface Use {
 }
 
 /** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
-function usesOf(model: Model, placements: Placements): Use[] {
-  const out = new Map<string, Use>();
-  const add = (u: Use): void => {
+function keptOf(model: Model, placements: Placements): Kept[] {
+  const out = new Map<string, Kept>();
+  const add = (u: Kept): void => {
     const key = `${nodeAddress(u.resource)}|${nodeAddress(u.environment)}|${u.target}`;
     if (!out.has(key)) out.set(key, u);
   };
@@ -496,7 +496,7 @@ function usesOf(model: Model, placements: Placements): Use[] {
   for (const pl of model.estate.placements()) {
     const byLocation = placements.target.get(pl.deployment.node);
     if (byLocation === undefined) continue;
-    const used = resourcesUsedBy(pl.app);
+    const used = usesOf(pl.app).map((u) => u.resource);
     for (const [location, t] of byLocation) {
       if (!pl.regions.includes(regionOf(location))) continue;
       for (const resource of used) {
@@ -510,7 +510,7 @@ function usesOf(model: Model, placements: Placements): Use[] {
   return [...out.values()];
 }
 
-function productOf(use: Use, settings: Settings): string | undefined {
+function productOf(use: Kept, settings: Settings): string | undefined {
   const env = envRef(use.environment);
   const r = resolveResource(settings, {
     kind: use.resource.subType,
@@ -561,7 +561,7 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
     if (p === undefined) pinned.set(resource, (p = pinnedProtocols(resource)));
     return p;
   };
-  for (const use of usesOf(model, placements)) {
+  for (const use of keptOf(model, placements)) {
     const platform = settings.data.targets![use.target]!.platform;
     const kind = use.resource.subType;
     const product = productOf(use, settings);

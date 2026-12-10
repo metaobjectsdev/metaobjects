@@ -588,6 +588,424 @@
           "path": "quillhaven::estate::parcels-drops-us"
         }
       ]
+    },
+    {
+      "name": "a-confined-database-spread-over-two-jurisdictions",
+      "about": "P7. The EU Parcels database keeps its standby in the US instead of a second EU region. Its US standby now also shares a region with the US deployment, which binds to two provisions (P6).",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-db-eu"
+          ],
+          "attr": "locations",
+          "value": [
+            "EU.EuWest",
+            "US.UsEast"
+          ]
+        }
+      ],
+      "expectError": "ERR_RESIDENCY_SPLIT",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_PROVISION_AMBIGUOUS",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_SPLIT",
+          "path": "quillhaven::estate::parcels-db-eu"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
+    },
+    {
+      "name": "a-witness-of-confined-data-outside-its-jurisdiction",
+      "about": "P7 counts the witness. The US documents store is made strongly consistent with a witness in the EU: three separate sites, so P11 passes, and the witness puts confined data's quorum in a second jurisdiction.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-documents-us"
+          ],
+          "attr": "consistency",
+          "value": "strong"
+        },
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-documents-us"
+          ],
+          "attr": "witness",
+          "value": "EU.EuCentral"
+        }
+      ],
+      "expectError": "ERR_RESIDENCY_SPLIT",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_SPLIT",
+          "path": "quillhaven::estate::parcels-documents-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
+    },
+    {
+      "name": "free-data-may-keep-copies-in-two-jurisdictions",
+      "about": "P7 is about confined data only. The Rates database, whose residency is free, already spans the US and the EU; here its cache gets a third copy in the other EU region as well, and nothing is raised.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:rates-cache"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast",
+            "EU.EuWest",
+            "EU.EuCentral"
+          ]
+        }
+      ],
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
+    },
+    {
+      "name": "a-us-deployment-stretched-into-the-eu",
+      "about": "P8. The US Production copy of Parcels gains an EU region. Where only a US provision of a confined resource shares a region with it, the deployment reaches confined US data from the EU; the database, kept in both jurisdictions, binds ambiguously (P6) and is not judged again.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.system:parcels-production-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "US.UsEast",
+            "EU.EuCentral"
+          ]
+        }
+      ],
+      "expectError": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_PROVISION_AMBIGUOUS",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
+    },
+    {
+      "name": "an-app-level-deployment-reaching-confined-data-from-outside",
+      "about": "P8 holds for deployment.app too. Parcels' indexer is placed on its own in Production, activePassive, over the US's first region and the EU's second. Through the US region it binds to the US provisions of the confined documents store and search index, and it runs them from the EU as well.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "estate/meta.production.yaml",
+          "node": [],
+          "child": {
+            "deployment.app": {
+              "name": "parcels-indexer-production",
+              "app": "quillhaven::parcels::Parcels.indexer",
+              "environment": "Production",
+              "mode": "activePassive",
+              "locations": [
+                "US.UsEast",
+                "EU.EuCentral"
+              ]
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-indexer-production"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-indexer-production"
+        }
+      ]
+    },
+    {
+      "name": "a-provision-where-nothing-runs",
+      "about": "An unused provision. The US drop box is moved to an EU region where no Production copy of Parcels runs; the US copy, in two regions, is then left with no provision of it (P4).",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "provision.resource:parcels-drops-us"
+          ],
+          "attr": "locations",
+          "value": [
+            "EU.EuCentral"
+          ]
+        }
+      ],
+      "expectError": "WARN_PROVISION_UNUSED",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_PROVISION_UNUSED",
+          "path": "quillhaven::estate::parcels-drops-us"
+        }
+      ]
+    },
+    {
+      "name": "a-mode-stated-for-a-single-region",
+      "about": "Advice. The EU Production copy of Parcels states activeActive and runs in one region.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.system:parcels-production-eu"
+          ],
+          "attr": "mode",
+          "value": "activeActive"
+        }
+      ],
+      "expectError": "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS",
+          "path": "quillhaven::estate::parcels-production-eu"
+        }
+      ]
+    },
+    {
+      "name": "active-passive-writes-raise-no-advice",
+      "about": "P10 is about active-active. The US Production copy of Parcels becomes activePassive: only the first site serves, so its writes to the standby database and tracking store cross no region, and two of the three advisories go.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "set",
+          "file": "estate/meta.production.yaml",
+          "node": [
+            "deployment.system:parcels-production-us"
+          ],
+          "attr": "mode",
+          "value": "activePassive"
+        }
+      ],
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
+    },
+    {
+      "name": "two-jurisdictions-that-share-a-country",
+      "about": "Jurisdictions share no country in 1.4.0. A German jurisdiction is declared beside the EU, which already lists DE.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "estate/meta.locations.yaml",
+          "node": [],
+          "child": {
+            "location.jurisdiction": {
+              "name": "DE",
+              "countries": [
+                "DE"
+              ]
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_JURISDICTIONS_SHARE_COUNTRY",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_JURISDICTIONS_SHARE_COUNTRY",
+          "path": "quillhaven::estate::DE"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        }
+      ]
     }
   ]
 }
