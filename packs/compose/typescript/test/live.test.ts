@@ -1,8 +1,10 @@
 // The harbour project run for real, when MO_COMPOSE_LIVE=1 and Docker is present: provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
-// password, and the cache is restarted to show its users survive. Both servers' data is on tmpfs:
-// the database's directory with fsync off, and the cache's named volume backed by a tmpfs that
-// outlives a restart of its container. Everything is removed when the test ends.
+// password, and the cache is restarted to show its users survive. PostgreSQL's data is on tmpfs
+// with fsync off. The cache's /data is a host directory under DEV_SCRATCH (RAM), which survives
+// the container restart the test checks; a tmpfs-backed volume would be emptied by it. The cache
+// runs as the test's user, so every file it writes there can be removed. Everything is removed
+// when the test ends, pass or fail.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +16,7 @@ const LIVE = process.env["MO_COMPOSE_LIVE"] === "1" && spawnSync("docker", ["com
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-"));
 const dir = join(scratch, "project");
 const project = `mo-compose-live-${process.pid}`;
+const cacheData = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-valkey-"));
 
 // Passwords with a space, quotes, a backslash and a dollar sign: none may reach a command line.
 const PASSWORDS: Record<string, string> = {
@@ -31,13 +34,10 @@ const OVERRIDE = `services:
     volumes: !reset []
     tmpfs:
       - /var/lib/postgresql/data:size=512m
-volumes:
-  sessions-data:
-    driver: local
-    driver_opts:
-      type: tmpfs
-      device: tmpfs
-      o: size=64m
+  sessions:
+    user: "${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}"
+    volumes: !override
+      - "${cacheData}:/data"
 `;
 
 function run(cmd: string, args: string[], extra: Record<string, string> = {}, input?: string) {
@@ -49,12 +49,23 @@ function run(cmd: string, args: string[], extra: Record<string, string> = {}, in
   });
 }
 
-afterAll(() => {
+function cleanUp(): void {
   if (LIVE) run("docker", ["compose", "down", "-v", "--remove-orphans"]);
   rmSync(scratch, { recursive: true, force: true });
-});
+  rmSync(cacheData, { recursive: true, force: true });
+}
+
+afterAll(cleanUp);
 
 test.skipIf(!LIVE)("provision.sh sets up every login and cache user, twice, and a restart keeps the users", () => {
+  try {
+    check();
+  } finally {
+    cleanUp();
+  }
+}, 240_000);
+
+function check(): void {
   cpSync(join(GOLDEN, "harbour/deploy/docker/production/tides/harbour-01"), dir, { recursive: true });
   writeFileSync(join(dir, "test-override.yaml"), OVERRIDE);
   for (const attempt of [1, 2]) {
@@ -76,4 +87,4 @@ test.skipIf(!LIVE)("provision.sh sets up every login and cache user, twice, and 
   expect(run("docker", ["compose", "restart", "sessions"]).status).toBe(0);
   expect(run("docker", ["compose", "up", "-d", "--wait", "sessions"]).status).toBe(0);
   expect(kv()).toMatch(/^OK\n.*NOPERM/s);
-}, 240_000);
+}
