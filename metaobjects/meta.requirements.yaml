@@ -1654,7 +1654,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      A grant.rdb with maintain becomes PostgreSQL's MAINTAIN privilege; on a version older than 17, which has none, the scripts are refused (ERR_PRODUCT_CANNOT), by the writer when it is told the version and by the script itself before it changes anything.
+                      A grant.rdb with maintain becomes PostgreSQL's MAINTAIN privilege; on a version older than 17, which has none, a script that holds a maintain grant refuses the server itself (ERR_PRODUCT_CANNOT), before it changes anything.
                     counterexample: >-
                       An export job made owner of the reporting schema on an old server so that it can refresh a view, and so able to drop it.
 
