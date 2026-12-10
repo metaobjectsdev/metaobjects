@@ -73,6 +73,7 @@ export const REPLICATION_STANDBY = "standby";
 export const REPLICATION_MULTI_WRITER = "multiWriter";
 export const CONSISTENCY_STRONG = "strong";
 export const MODE_ACTIVE_ACTIVE = "activeActive";
+export const MODE_ACTIVE_PASSIVE = "activePassive";
 export const REPLICATIONS = [REPLICATION_NONE, REPLICATION_STANDBY, REPLICATION_MULTI_WRITER] as const;
 export type Replication = (typeof REPLICATIONS)[number];
 export const CONSISTENCIES = ["strong", "eventual"] as const;
@@ -156,8 +157,15 @@ export const ERR_NAMES_CLASH = "ERR_NAMES_CLASH";
 /** How the address list says a called API's provider is reached. */
 export const ADDRESS_ADOPTED = "adopted";
 export const ADDRESS_BORROWED = "borrowed";
-export const ADDRESS_KINDS = [ADDRESS_ADOPTED, ADDRESS_BORROWED] as const;
+/** The model deploys the provider in this environment, and the nearest-copy rule picked the copy the call reaches. */
+export const ADDRESS_RESOLVED = "resolved";
+export const ADDRESS_KINDS = [ADDRESS_ADOPTED, ADDRESS_BORROWED, ADDRESS_RESOLVED] as const;
 export type AddressKind = (typeof ADDRESS_KINDS)[number];
+
+/** How the nearest-copy rule (round 2 call 6, adopted) picked a copy: the copy in the same
+ *  region, else those in the same jurisdiction, else the only one; when several remain, each. */
+export const NEAREST_COPY_RULES = ["sameRegion", "sameJurisdiction", "only", "several"] as const;
+export type NearestCopyRule = (typeof NEAREST_COPY_RULES)[number];
 
 /** The outputs that are URLs, the only ones a value.ref `@path` may extend. */
 export const URL_OUTPUTS: readonly ValueOutput[] = [OUTPUT_URL, OUTPUT_PRIVATE_URL, OUTPUT_PUBLIC_URL];

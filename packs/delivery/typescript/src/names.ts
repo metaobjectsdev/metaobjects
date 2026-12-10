@@ -49,7 +49,7 @@ import {
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
-import { ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME } from "./constants.js";
+import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME } from "./constants.js";
 import { Estate, carriedApis, grantResource, grantedApis, nodeAddress, roleOf, stringAttr, usesOf } from "./placement.js";
 import { addressList, calls, type AddressEntry } from "./residency.js";
 
@@ -422,7 +422,9 @@ function settingsCell(settings: Settings, environment: string, api: string): str
  * settings, a last column says what that settings file gives each one.
  */
 export function addressesMarkdown(root: MetaRoot, contract: NamesContract, settings?: Settings): string {
-  const entries = addressList(root);
+  // The settings-facing list only: a resolved entry's address the platform wires from the
+  // provider's own deployment, so there is no settings key that must supply it.
+  const entries = addressList(root).filter((e) => e.kind !== ADDRESS_RESOLVED);
   const vars = new Map<string, NameApp>();
   for (const s of contract.systems) for (const a of s.apps) vars.set(a.app, a);
   const envs = new Map<string, AddressEntry[]>();

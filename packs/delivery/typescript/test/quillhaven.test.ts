@@ -2,8 +2,8 @@
 // contract) through the delivery pack's model rules, placement and residency.
 //
 //   1. Base: the systems half and the estate's four files load as one model; the findings of
-//      both rules, the derived provisions and the address list equal expected/verify.json,
-//      and the nearest-copy trial equals expected/nearest-copy.json.
+//      both rules, the derived provisions and the address list — handed, borrowed and the
+//      adopted nearest-copy rule's resolved entries — equal expected/verify.json.
 //   2. Cases: each entry of cases.json, applied in memory to the estate's files, loads and
 //      raises exactly its `expectFindings` from the rules it names (`rules`, placement when
 //      absent), its `expectError` among them.
@@ -20,10 +20,10 @@ import {
   derivedProvisions,
   nodeAddress,
   placementFindings,
-  providerCopies,
   residencyFindings,
   type AddressEntry,
   type DerivedProvision,
+  type ResolvedAddressEntry,
 } from "../src/index.js";
 import type { MetaRoot, ModelRuleFinding } from "@metaobjectsdev/metadata";
 import { changed, type Change } from "./changes.js";
@@ -31,7 +31,6 @@ import { ESTATE_CORPUS, estateFiles, loadEstate, type EstateFile } from "./estat
 
 const UPDATE = process.env.UPDATE_ESTATE_CONFORMANCE === "1";
 const VERIFY_JSON = join(ESTATE_CORPUS, "expected", "verify.json");
-const NEAREST_COPY_JSON = join(ESTATE_CORPUS, "expected", "nearest-copy.json");
 
 /** The delivery pack's model rules, by id, in the order meta verify runs them. */
 const RULES: Record<string, (root: MetaRoot) => ModelRuleFinding[]> = {
@@ -96,7 +95,7 @@ describe("Quillhaven estate: placement and residency", () => {
     expect(rules).toEqual([...Object.keys(RULES), "settings"]);
   });
 
-  test("the base loads with no error, three advisories, 52 derived provisions and 11 addresses", async () => {
+  test("the base loads with no error, three advisories, 52 derived provisions and 27 addresses", async () => {
     const got = await verify(estateFiles());
     const text = JSON.stringify(got, null, 2) + "\n";
     if (UPDATE) {
@@ -106,17 +105,58 @@ describe("Quillhaven estate: placement and residency", () => {
     expect(got.findings.filter((f) => f.severity === "error")).toEqual([]);
     expect(got.findings.filter((f) => f.severity === "warn")).toHaveLength(3);
     expect(got.derivedProvisions).toHaveLength(52);
-    expect(got.addresses).toHaveLength(11);
+    // 11 handed or borrowed (the provider is not deployed in the environment) and 16 resolved
+    // by the nearest-copy rule: the trial's 19 calls less the 3 eventing ones it does not cover.
+    expect(got.addresses).toHaveLength(27);
     expect(text).toBe(readFileSync(VERIFY_JSON, "utf8"));
   });
 
-  test("the nearest-copy trial (call 6) reads as expected/nearest-copy.json", async () => {
-    const text = JSON.stringify({ providerCopies: providerCopies(await load(estateFiles())) }, null, 2) + "\n";
-    if (UPDATE) {
-      writeFileSync(NEAREST_COPY_JSON, text);
-      return;
+  test("the nearest-copy rule decides the calls the trial left several (call 6, adopted)", async () => {
+    const entries = addressList(await load(estateFiles())).filter(
+      (e): e is ResolvedAddressEntry => e.kind === "resolved",
+    );
+    // The two cases: Parcels' api in the US calls Ledger's LedgerApi, and Ledger runs
+    // activePassive in the EU — one copy, its first location — so the rule decides "only".
+    for (const from of ["quillhaven::estate::US.UsEast", "quillhaven::estate::US.UsWest"]) {
+      const entry = entries.find(
+        (e) => e.app === "quillhaven::parcels::Parcels.api" && e.api === "quillhaven::ledger::api::LedgerApi" && e.from === from,
+      );
+      expect(entry?.rule).toBe("only");
+      expect(entry?.reaches).toEqual(["ledger-production@quillhaven::estate::EU.EuWest"]);
     }
-    expect(text).toBe(readFileSync(NEAREST_COPY_JSON, "utf8"));
+    // The active-passive provider contributes one copy: the failover site is not handed out.
+    expect(entries.some((e) => e.reaches.some((r) => r.includes("EU.EuCentral")))).toBe(false);
+    // Eventing APIs are not resolved: Ledger's call to Parcels' ShipmentEvents has no entry.
+    expect(entries.some((e) => e.api === "quillhaven::parcels::api::ShipmentEvents")).toBe(false);
+  });
+
+  test("an app-level deployment that takes an activePassive provider's serving site leaves only the standby, which is not a copy", async () => {
+    // Ledger's api is placed apart at EU.EuWest, the site ledger-production serves from, so the
+    // system deployment holds only EU.EuCentral for it: a failover site, never handed out.
+    const files = changed([
+      {
+        op: "addChild",
+        file: "estate/meta.production.yaml",
+        node: [],
+        child: {
+          "deployment.app": {
+            name: "ledger-api-production-eu",
+            app: "quillhaven::ledger::Ledger.api",
+            environment: "Production",
+            locations: ["EU.EuWest"],
+          },
+        },
+      },
+    ]);
+    const entries = addressList(await load(files)).filter((e): e is ResolvedAddressEntry => e.kind === "resolved");
+    for (const from of ["quillhaven::estate::US.UsEast", "quillhaven::estate::US.UsWest"]) {
+      const entry = entries.find(
+        (e) => e.app === "quillhaven::parcels::Parcels.api" && e.api === "quillhaven::ledger::api::LedgerApi" && e.from === from,
+      );
+      expect(entry?.rule).toBe("only");
+      expect(entry?.reaches).toEqual(["ledger-api-production-eu@quillhaven::estate::EU.EuWest"]);
+    }
+    expect(entries.some((e) => e.reaches.some((r) => r.includes("EU.EuCentral")))).toBe(false);
   });
 
   const cases = (JSON.parse(readFileSync(join(ESTATE_CORPUS, "cases.json"), "utf8")) as { cases: Case[] }).cases;
