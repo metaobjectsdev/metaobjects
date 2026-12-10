@@ -1,11 +1,12 @@
 /**
- * @metaobjectsdev/pack-config — the config pack (ADR-0069): settings, secrets and vaults.
+ * @metaobjectsdev/pack-config — the config pack (ADR-0069): settings, secrets and the stores they live in.
  *
  *   import { configProvider, envExampleFile, keyManifestFile, keysAxiTomlFile } from "@metaobjectsdev/pack-config";
  *   export default defineConfig({ providers: [configProvider], generators: [envExampleFile(), ...] });
  */
 export { configProvider, configProvider as provider } from "./provider.js";
 export * from "./constants.js";
+// Holdover until W1 (railway) and CF (cloudflare): the vault nodes and readVaults are read only by those emitters.
 export { MetaVault, MetaVaultScope, isVault, isVaultScope } from "./nodes.js";
 export {
   ConfigModelError,
@@ -25,5 +26,12 @@ export {
   keysAxiTomlFile,
   renderKeysAxiToml,
   type ConfigGeneratorOptions,
-  type KeysAxiTomlOptions,
 } from "./generators.js";
+export {
+  SETTINGS_INPUT,
+  loadProjectSettings,
+  readStores,
+  type InfisicalStore,
+  type SecretStore,
+  type Stores,
+} from "./stores.js";

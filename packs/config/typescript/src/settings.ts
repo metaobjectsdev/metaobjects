@@ -1,5 +1,6 @@
 /**
- * What the model says about settings and vaults, read once for every generator in the pack.
+ * What the model says about settings (and, for the railway and cloudflare emitters until W1 and
+ * CF, vaults), read once for every generator in the pack.
  *
  * Accessors are the resolving ones (`attr`, `fields`, `children`; ADR-0039), so a setting
  * inherited through `extends` is read like one declared in place. Problems a loader cannot
@@ -176,7 +177,12 @@ export function misplacedSettingAttrs(objects: readonly MetaObject[]): string[] 
   return out;
 }
 
-/** Every vault declared at the root, in model order. Throws a {@link ConfigModelError} listing every problem. */
+/**
+ * Every vault declared at the root, in model order. Throws a {@link ConfigModelError} listing every problem.
+ *
+ * Holdover (ADR-0070 call 13): read only by the railway and cloudflare emitters, which W1 and CF
+ * move onto `secrets.stores`; this pack's own generators read the settings file (stores.ts).
+ */
 export function readVaults(root: MetaData, inScope: (key: string) => boolean = () => true): Vault[] {
   const problems: string[] = [];
   const out: Vault[] = [];

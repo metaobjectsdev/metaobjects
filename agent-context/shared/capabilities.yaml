@@ -763,6 +763,17 @@ rows:
       Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), so these rules run in the Node
       `meta verify`, for an estate whatever language its apps are written in.
 
+  - id: secret-store-files
+    capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
+    requirements: [secretStoreFiles, secretsDefaultUnknownStore]
+    ports: [typescript]
+    evidence: [packs/config/typescript/test/generators.test.ts]
+    aliases: [keys-axi toml, key manifest]
+    whenMissing: >-
+      Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a
+      TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in
+      any language.
+
   # ── Reporting ─────────────────────────────────────────────────────────────
   - id: reports
     capability: Declared reports served as read-only list routes

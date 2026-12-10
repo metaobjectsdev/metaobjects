@@ -44,17 +44,23 @@ export const MODEL = {
           children: [{ "field.string": { name: "commitSha", "@phase": "build" } }],
         },
       },
-      {
-        "vault.infisical": {
-          name: "keys",
-          "@defaultScope": "dev",
-          children: [
-            { "scope.env": { name: "dev", "@project": "acme-app" } },
-            { "scope.env": { name: "production", "@project": "acme-app-prod", "@env": "prod" } },
-          ],
-        },
-      },
     ],
+  },
+};
+
+/**
+ * The project's `.metaobjects/settings.json`: where the secrets live (ADR-0070 call 13). Two
+ * Infisical stores, one per Infisical environment, and a store of another product, which
+ * `.keys-axi.toml` leaves out.
+ */
+export const SETTINGS = {
+  secrets: {
+    stores: {
+      dev: { product: "infisical", project: "acme-app" },
+      production: { product: "infisical", project: "acme-app-prod", env: "prod" },
+      laptop: { product: "env-file", path: ".env.local" },
+    },
+    default: "dev",
   },
 };
 

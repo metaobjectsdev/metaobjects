@@ -5,19 +5,26 @@
  *
  *  - `envExampleFile()`  `.env.example`: every setting's name, with its default when it is
  *                        not secret, and a comment line saying what it is.
- *  - `keyManifestFile()` `keys.manifest.json`: the same names, typed, plus each vault's
- *                        scopes. What a deploy or doctor script compares a vault and a
- *                        platform against.
- *  - `keysAxiTomlFile()` `.keys-axi.toml`: the Infisical vault's scope per environment, in
- *                        the file `keys-axi` reads, so `keys-axi run` needs no project flag.
+ *  - `keyManifestFile()` `keys.manifest.json`: the same names, typed, plus the secret stores
+ *                        the settings declare. What a deploy or doctor script compares a
+ *                        store and a platform against.
+ *  - `keysAxiTomlFile()` `.keys-axi.toml`: each Infisical store's project per Infisical
+ *                        environment, in the file `keys-axi` reads, so `keys-axi run` needs
+ *                        no project flag.
+ *
+ * Where secrets live is a setting (`secrets.stores` in `.metaobjects/settings.json`, ADR-0070
+ * call 13), never a model node: the two store-reading generators load the project's settings
+ * file and declare it as an input, so editing it regenerates. A change only in a file the
+ * settings `extends` is not seen by `meta gen`'s skip; run `meta gen --force` after one.
  *
  * Paths are relative to the generator's target. These files belong at the project root,
  * so wire them to a target whose `outDir` is `"."` (README, "Wiring").
  */
 import { GENERATED_EDIT_NOTE, type EmittedFile, type Generator, type GenContext } from "@metaobjectsdev/codegen-ts";
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import { PHASE_BUILD, VAULT_SUBTYPE_INFISICAL } from "./constants.js";
-import { ConfigModelError, misplacedSettingAttrs, readSettings, readVaults, type Setting, type Vault } from "./settings.js";
+import { PHASE_BUILD, STORE_PRODUCT_INFISICAL } from "./constants.js";
+import { ConfigModelError, misplacedSettingAttrs, readSettings, type Setting } from "./settings.js";
+import { SETTINGS_INPUT, loadProjectSettings, readStores, type InfisicalStore, type Stores } from "./stores.js";
 
 const PACKAGE = "@metaobjectsdev/pack-config";
 
@@ -26,11 +33,6 @@ export interface ConfigGeneratorOptions {
   readonly path?: string;
   /** The named output target (`targets` in metaobjects.config.ts). Default: `"default"`. */
   readonly target?: string;
-}
-
-export interface KeysAxiTomlOptions extends ConfigGeneratorOptions {
-  /** The vault to write, by name, when the model declares more than one. */
-  readonly vault?: string;
 }
 
 function header(generator: string, comment: string): string {
@@ -47,42 +49,61 @@ function oneLine(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-/** The root's vaults inside the run's scope (`scope` in the project config), as settings are. */
-function vaultsInScope(ctx: GenContext): Vault[] {
-  return readVaults(ctx.loadedRoot, (key) => ctx.select?.(key) ?? true);
-}
-
 /** Runs already checked for misplaced setting attributes (a run shares one `entities` array): warn once per run, whichever generators run. */
 const checked = new WeakSet<object>();
 
+/** The stores the project's settings declare, read once per run (a run shares one `entities` array). */
+const storesByRun = new WeakMap<object, Promise<Stores>>();
+
+function storesOf(ctx: GenContext): Promise<Stores> {
+  let stores = storesByRun.get(ctx.entities);
+  if (stores === undefined) storesByRun.set(ctx.entities, (stores = loadProjectSettings(ctx.projectRoot).then(readStores)));
+  return stores;
+}
+
 /**
- * The settings and the vaults in one error: each reader stops at its own first problem, so
- * reading them one after the other would name only the settings when the vault is also wrong.
+ * The settings groups and, for a generator that reads them, the stores, in one error: each
+ * reader stops at its own first problem, so reading them one after the other would name only
+ * the settings when a store is also wrong.
  */
-function checkModel(ctx: GenContext): void {
+async function checkModel(ctx: GenContext, readsStores: boolean): Promise<Stores | undefined> {
   const problems: string[] = [];
-  for (const read of [() => readSettings(scopedObjects(ctx)), () => vaultsInScope(ctx)]) {
+  try {
+    readSettings(scopedObjects(ctx));
+  } catch (e) {
+    if (!(e instanceof ConfigModelError)) throw e;
+    problems.push(...e.problems);
+  }
+  let stores: Stores | undefined;
+  if (readsStores) {
     try {
-      read();
+      stores = await storesOf(ctx);
     } catch (e) {
       if (!(e instanceof ConfigModelError)) throw e;
       problems.push(...e.problems);
     }
   }
   if (problems.length > 0) throw new ConfigModelError(problems);
+  return stores;
 }
 
-function generator(name: string, opts: ConfigGeneratorOptions, generate: (ctx: GenContext) => EmittedFile[]): Generator {
+function generator(
+  name: string,
+  opts: ConfigGeneratorOptions,
+  readsStores: boolean,
+  generate: (ctx: GenContext, stores: Stores) => EmittedFile[],
+): Generator {
   return {
     name,
     ...(opts.target !== undefined ? { target: opts.target } : {}),
-    generate(ctx) {
+    ...(readsStores ? { inputs: [SETTINGS_INPUT] } : {}),
+    async generate(ctx) {
       if (!checked.has(ctx.entities)) {
         checked.add(ctx.entities);
         for (const w of misplacedSettingAttrs(scopedObjects(ctx))) ctx.warn(`${PACKAGE}: ${w}`);
       }
-      checkModel(ctx);
-      return generate(ctx);
+      const stores = await checkModel(ctx, readsStores);
+      return generate(ctx, stores ?? { all: [], infisical: [] });
     },
   };
 }
@@ -118,7 +139,7 @@ function renderEnvExample(ctx: GenContext): string | undefined {
 }
 
 export function envExampleFile(opts: ConfigGeneratorOptions = {}): Generator {
-  return generator("env-example", opts, (ctx) => {
+  return generator("env-example", opts, false, (ctx) => {
     const content = renderEnvExample(ctx);
     return content === undefined ? [] : [{ path: opts.path ?? ".env.example", content }];
   });
@@ -126,27 +147,23 @@ export function envExampleFile(opts: ConfigGeneratorOptions = {}): Generator {
 
 // ── keys.manifest.json ──────────────────────────────────────────────────────
 
-function renderKeyManifest(ctx: GenContext): string | undefined {
+function renderKeyManifest(ctx: GenContext, stores: Stores): string | undefined {
   const settings = readSettings(scopedObjects(ctx)).flatMap((g) => g.settings);
-  const vaults = vaultsInScope(ctx);
-  if (settings.length === 0 && vaults.length === 0) return undefined;
+  if (settings.length === 0 && stores.all.length === 0) return undefined;
+  const infisicalEnv = new Map(stores.infisical.map((s) => [s.name, s.env]));
   const manifest = {
     generatedBy: `${PACKAGE} (key-manifest)`,
     settings: [...settings].sort((a, b) => (a.envName < b.envName ? -1 : a.envName > b.envName ? 1 : 0)),
-    vaults: vaults.map((v) => ({
-      name: v.name,
-      key: v.key,
-      product: v.product,
-      ...(v.defaultScope !== undefined ? { defaultScope: v.defaultScope.name } : {}),
-      scopes: v.scopes,
-    })),
+    // An Infisical store's environment slug is written out even when it defaults to the store's name.
+    stores: stores.all.map((s) => ({ name: s.name, product: s.product, ...s.values, ...(infisicalEnv.has(s.name) ? { env: infisicalEnv.get(s.name) } : {}) })),
+    ...(stores.default !== undefined ? { defaultStore: stores.default.name } : {}),
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
 export function keyManifestFile(opts: ConfigGeneratorOptions = {}): Generator {
-  return generator("key-manifest", opts, (ctx) => {
-    const content = renderKeyManifest(ctx);
+  return generator("key-manifest", opts, true, (ctx, stores) => {
+    const content = renderKeyManifest(ctx, stores);
     return content === undefined ? [] : [{ path: opts.path ?? "keys.manifest.json", content }];
   });
 }
@@ -163,35 +180,38 @@ function tomlKey(k: string): string {
   return /^[A-Za-z0-9_-]+$/.test(k) ? k : tomlString(k);
 }
 
-function pickVault(vaults: readonly Vault[], wanted: string | undefined): Vault | undefined {
-  if (wanted !== undefined) {
-    const v = vaults.find((x) => x.name === wanted || x.key === wanted);
-    if (v === undefined) throw new ConfigModelError([`keys-axi-toml: no vault named "${wanted}" (the model declares: ${vaults.map((x) => x.key).join(", ") || "none"})`]);
-    return v;
+/**
+ * `.keys-axi.toml` for the Infisical stores: one `[environments.<slug>]` table per store, keyed by
+ * the store's Infisical environment, and, when `secrets.default` names a store, its project and
+ * environment as the top-level `scope` and `default_environment`.
+ */
+export function renderKeysAxiToml(stores: readonly InfisicalStore[], defaultStore?: InfisicalStore): string {
+  const lines = [
+    header("keys-axi-toml", "#"),
+    `# From the ${STORE_PRODUCT_INFISICAL} stores in secrets.stores (${SETTINGS_INPUT}).`,
+    `backend = ${tomlString(STORE_PRODUCT_INFISICAL)}`,
+  ];
+  if (defaultStore !== undefined) {
+    lines.push(`scope = ${tomlString(defaultStore.project)}`, `default_environment = ${tomlString(defaultStore.env)}`);
   }
-  if (vaults.length > 1) {
-    throw new ConfigModelError([`keys-axi-toml: the model declares ${vaults.length} vaults (${vaults.map((x) => x.key).join(", ")}); name one with keysAxiTomlFile({ vault })`]);
-  }
-  return vaults[0];
-}
-
-export function renderKeysAxiToml(vault: Vault): string {
-  if (vault.product !== VAULT_SUBTYPE_INFISICAL) {
-    throw new ConfigModelError([`keys-axi-toml: vault ${vault.key} is vault.${vault.product}; keys-axi reads only vault.${VAULT_SUBTYPE_INFISICAL} from this generator`]);
-  }
-  const lines = [header("keys-axi-toml", "#"), `# From vault.${vault.product} ${vault.key}.`, `backend = ${tomlString(vault.product)}`];
-  if (vault.defaultScope !== undefined) {
-    lines.push(`scope = ${tomlString(vault.defaultScope.project)}`, `default_environment = ${tomlString(vault.defaultScope.env)}`);
-  }
-  for (const s of vault.scopes) {
+  for (const s of stores) {
     lines.push("", `# ${s.name}`, `[environments.${tomlKey(s.env)}]`, `scope = ${tomlString(s.project)}`);
   }
   return `${lines.join("\n")}\n`;
 }
 
-export function keysAxiTomlFile(opts: KeysAxiTomlOptions = {}): Generator {
-  return generator("keys-axi-toml", opts, (ctx) => {
-    const vault = pickVault(vaultsInScope(ctx), opts.vault);
-    return vault === undefined ? [] : [{ path: opts.path ?? ".keys-axi.toml", content: renderKeysAxiToml(vault) }];
+export function keysAxiTomlFile(opts: ConfigGeneratorOptions = {}): Generator {
+  return generator("keys-axi-toml", opts, true, (_ctx, stores) => {
+    if (stores.infisical.length === 0) return [];
+    let defaultStore: InfisicalStore | undefined;
+    if (stores.default !== undefined) {
+      defaultStore = stores.infisical.find((s) => s.name === stores.default!.name);
+      if (defaultStore === undefined) {
+        throw new ConfigModelError([
+          `keys-axi-toml: secrets.default names store ${stores.default.name}, whose product is ${stores.default.product}; keys-axi's default scope must be an ${STORE_PRODUCT_INFISICAL} store`,
+        ]);
+      }
+    }
+    return [{ path: opts.path ?? ".keys-axi.toml", content: renderKeysAxiToml(stores.infisical, defaultStore) }];
   });
 }

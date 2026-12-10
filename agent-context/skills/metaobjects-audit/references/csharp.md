@@ -159,6 +159,7 @@ of it is an adopter defect: do NOT flag its absence.
 - **Business rules enforced in a generated service layer** (generated in TypeScript and Rust). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
 - **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
 - **Deploy settings checked against the model (`meta verify` settings rules)** (available in TypeScript). Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), so these rules run in the Node `meta verify`, for an estate whatever language its apps are written in.
+- **Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)** (available in TypeScript). Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in any language.
 - **Cube data model export** (generated in TypeScript). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **The requirement authoring lint** (available in TypeScript). Its findings are advisories that never fail a build; another port simply does not print them.
 - **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.

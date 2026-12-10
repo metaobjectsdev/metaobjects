@@ -2502,6 +2502,25 @@ metadata.root:
                       why it is stated as a capability with a check behind it instead of
                       an editorial habit.
 
+                - requirement.functional:
+                    name: secretStoreFiles
+                    title: Secret-store files from the settings
+                    level: 3
+                    status: live
+                    statement: >-
+                      The files that tell a developer's tools where secrets live are written
+                      from the secret stores the settings declare, never from a store named in
+                      the model, and carry no secret value.
+                    counterexample: >-
+                      Moving an estate's secrets to another store means editing the model,
+                      or a tool file that still points at the old store after the settings
+                      moved.
+                    notes: >-
+                      The config pack's `keyManifestFile()` and `keysAxiTomlFile()` read
+                      `secrets.stores` (ADR-0070, call 13), TypeScript only (ADR-0069). The
+                      `vault.infisical` node they used to read stays only as a holdover for the
+                      railway and cloudflare emitters, removed by plan rows W1 and CF.
+
           - requirement.functional:
               name: runtimeMetadata
               title: Runtime metadata
@@ -2790,6 +2809,22 @@ metadata.root:
                     notes: >-
                       `ERR_SECRET_STORE_UNSET`, a settings rule of the delivery pack (ADR-0070), run by
                       `meta verify` in TypeScript when the project has a settings file.
+
+                - requirement.functional:
+                    name: secretsDefaultUnknownStore
+                    title: A default store that is not declared
+                    level: 3
+                    status: live
+                    statement: >-
+                      The store the settings name as the default for a developer's tools is one
+                      the settings declare, by its exact name; anything else fails the settings
+                      load.
+                    counterexample: >-
+                      A misspelt default store, and a developer's tools quietly reading another
+                      project's secrets, or none.
+                    notes: >-
+                      `secrets.default`, checked as `ERR_SETTINGS_UNKNOWN_STORE` when the
+                      TypeScript settings reader loads `.metaobjects/settings.json` (ADR-0070).
 
                 - requirement.functional:
                     name: perPortMigrationEngines
