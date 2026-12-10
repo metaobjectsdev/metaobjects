@@ -242,6 +242,27 @@
       }
     },
     {
+      "name": "an-environment-key-with-its-package",
+      "about": "A product chosen for rates-db in Production, with the environment written with its package. The resolver reads an environment's block by the environment's bare name, so this key would never apply; it names nothing.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/quillhaven::estate::Production/provisions/rates-db/product",
+          "value": "aurora-dsql"
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/environments/quillhaven::estate::Production"
+          }
+        ]
+      }
+    },
+    {
       "name": "a-placement-rule-for-a-system-that-does-not-exist",
       "about": "A placement rule narrowed by a misspelt system.",
       "settings": [

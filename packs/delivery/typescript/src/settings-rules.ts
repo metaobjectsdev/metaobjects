@@ -138,17 +138,19 @@ function namesOf(node: MetaData): string[] {
 }
 
 /**
- * Nodes indexed by every name a settings key may use for them. Locations, systems and
- * environments may be named without their package (`EU.EuWest`). Apps and resources may not:
- * the resolver looks their settings up by full address, so a key without the package would pass
- * this check and then never apply.
+ * Nodes indexed by every name a settings key may use for them. Each index takes exactly the key
+ * forms its reader looks the node up by, because a key in any other form would pass this check
+ * and then never apply. Locations, systems and APIs, and the environment of a placement rule, may
+ * be named with or without their package (`EU.EuWest`): the placement rules match both. Apps and
+ * resources take their full address only, and an `environments.<key>` block (and the environment
+ * a `borrow` names) takes the bare environment name only, because that is how the resolver reads
+ * them.
  */
 class Names {
   private readonly byName = new Map<string, MetaData[]>();
-  constructor(private readonly fullAddressOnly = false) {}
+  constructor(private readonly keysOf: (node: MetaData) => string[] = namesOf) {}
   add(node: MetaData): void {
-    const names = this.fullAddressOnly ? [nodeAddress(node)] : namesOf(node);
-    for (const n of new Set(names)) {
+    for (const n of new Set(this.keysOf(node))) {
       const list = this.byName.get(n);
       if (list === undefined) this.byName.set(n, [node]);
       else list.push(node);
@@ -170,9 +172,11 @@ function descendants(node: MetaData): MetaData[] {
 /** What the settings rules know about the model, besides the placement rules' estate. */
 class Model {
   readonly environments = new Names();
+  /** Environments by the key of their `environments` block. */
+  readonly environmentBlocks = new Names((n) => [n.name]);
   readonly systems = new Names();
-  readonly apps = new Names(true);
-  readonly resources = new Names(true);
+  readonly apps = new Names((n) => [nodeAddress(n)]);
+  readonly resources = new Names((n) => [nodeAddress(n)]);
   readonly apis = new Names();
   readonly locations = new Names();
   readonly jurisdictions = new Names();
@@ -188,7 +192,10 @@ class Model {
     // ADR-0039: resolving throughout.
     for (const top of root.children()) {
       if (top.isAbstract) continue;
-      if (top.type === TYPE_ENVIRONMENT) this.environments.add(top);
+      if (top.type === TYPE_ENVIRONMENT) {
+        this.environments.add(top);
+        this.environmentBlocks.add(top);
+      }
       else if (top.type === TYPE_API) this.apis.add(top);
       else if (top.type === TYPE_LOCATION && top.subType === LOCATION_SUBTYPE_JURISDICTION) {
         this.jurisdictions.add(top);
@@ -233,7 +240,7 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
     );
 
   for (const [envName, env] of Object.entries(d.environments ?? {})) {
-    const envs = model.environments.get(envName);
+    const envs = model.environmentBlocks.get(envName);
     if (envs.length === 0) {
       yield nothing(["environments", envName], "an environment", envName);
       continue;
@@ -257,7 +264,7 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
     }
     for (const [api, address] of Object.entries(env.addresses ?? {})) {
       if (!model.apis.has(api)) yield nothing(["environments", envName, "addresses", api], "an API", api);
-      if (typeof address === "object" && !model.environments.has(address.borrow)) {
+      if (typeof address === "object" && !model.environmentBlocks.has(address.borrow)) {
         yield nothing(["environments", envName, "addresses", api, "borrow"], "an environment", address.borrow);
       }
     }

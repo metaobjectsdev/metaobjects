@@ -35,7 +35,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   (`ERR_SECRET_STORE_UNSET`). Advisories `WARN_TARGET_NO_ZONES` and `WARN_PRODUCT_LIMITATION`.
   Exports `settingsRule`, `settingsFindings` and the `PRODUCTS` capability table. New peer
   dependency `@metaobjectsdev/sdk`. New corpus `fixtures/quillhaven/setups/`: the design's three
-  settings files, `expected.json` (setup B's one zone advisory) and `cases.json` (19 cases;
+  settings files, `expected.json` (setup B's one zone advisory) and `cases.json` (20 cases;
   `rates-db` made `multiWriter` and `strong` refuses in all three setups, and passes in A and B
   with `aurora-dsql` chosen for that resource). The address rule (`ERR_ADDRESS_UNSET`) is not in it.
 
