@@ -342,8 +342,8 @@ cannot place places nothing. `envRef(environment)` is an environment as the sett
 take it. `adminKey(resource)` names the key a resource's administrator password is kept under
 (`<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`), for an emitter that starts the server; `names.json` does
 not list it, since no app reads it. `keyVariable(key)` is the environment variable a key-store
-key is read from: the key, with each character outside `[A-Za-z0-9_]` made `_`, in upper case. The
-compose pack reads all of these.
+key is read from: the key, with each character outside `[A-Za-z0-9_]` made `_`, in upper case, and
+a `_` in front when it starts with a digit. The compose pack reads all of these.
 
 ## Ports
 
