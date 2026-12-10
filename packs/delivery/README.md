@@ -199,7 +199,7 @@ offers nothing beyond one plain copy, so asking it for more refuses. A product f
 reads it by that; a key without the package names nothing). `settingsFindings(root, settings)`
 returns the findings without `meta verify`.
 
-The address rule (`ERR_ADDRESS_UNSET`, which reads the residency rules' `addressList`) and a
+The address rule (`ERR_ADDRESS_UNSET`, which will read the adopted and borrowed entries of the residency rules' `addressList`) and a
 target's `logsCountry` are not here yet. The corpus is [`fixtures/quillhaven/setups/`](fixtures/quillhaven/README.md): the design's
 three settings files pass the unchanged estate (setup B with one zone advisory), and each case
 raises its code.
