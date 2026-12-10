@@ -22,6 +22,7 @@
  */
 import { GENERATED_EDIT_NOTE, type EmittedFile, type Generator, type GenContext } from "@metaobjectsdev/codegen-ts";
 import type { MetaObject } from "@metaobjectsdev/metadata";
+import { SettingsError } from "@metaobjectsdev/sdk";
 import { PHASE_BUILD, STORE_PRODUCT_INFISICAL } from "./constants.js";
 import { ConfigModelError, misplacedSettingAttrs, readSettings, type Setting } from "./settings.js";
 import { SETTINGS_INPUT, loadProjectSettings, readStores, type InfisicalStore, type Stores } from "./stores.js";
@@ -57,7 +58,7 @@ const storesByRun = new WeakMap<object, Promise<Stores>>();
 
 function storesOf(ctx: GenContext): Promise<Stores> {
   let stores = storesByRun.get(ctx.entities);
-  if (stores === undefined) storesByRun.set(ctx.entities, (stores = loadProjectSettings(ctx.projectRoot).then(readStores)));
+  if (stores === undefined) storesByRun.set(ctx.entities, (stores = loadProjectSettings(ctx.inputRoot ?? ctx.projectRoot).then(readStores)));
   return stores;
 }
 
@@ -79,8 +80,10 @@ async function checkModel(ctx: GenContext, readsStores: boolean): Promise<Stores
     try {
       stores = await storesOf(ctx);
     } catch (e) {
-      if (!(e instanceof ConfigModelError)) throw e;
-      problems.push(...e.problems);
+      if (e instanceof ConfigModelError) problems.push(...e.problems);
+      // The settings file itself is invalid (bad JSON, an unknown store, a broken `extends`).
+      else if (e instanceof SettingsError) problems.push(`${SETTINGS_INPUT}: ${e.message}`);
+      else throw e;
     }
   }
   if (problems.length > 0) throw new ConfigModelError(problems);
@@ -103,7 +106,7 @@ function generator(
         for (const w of misplacedSettingAttrs(scopedObjects(ctx))) ctx.warn(`${PACKAGE}: ${w}`);
       }
       const stores = await checkModel(ctx, readsStores);
-      return generate(ctx, stores ?? { all: [], infisical: [] });
+      return generate(ctx, stores ?? readStores(undefined));
     },
   };
 }
@@ -155,7 +158,13 @@ function renderKeyManifest(ctx: GenContext, stores: Stores): string | undefined 
     generatedBy: `${PACKAGE} (key-manifest)`,
     settings: [...settings].sort((a, b) => (a.envName < b.envName ? -1 : a.envName > b.envName ? 1 : 0)),
     // An Infisical store's environment slug is written out even when it defaults to the store's name.
-    stores: stores.all.map((s) => ({ name: s.name, product: s.product, ...s.values, ...(infisicalEnv.has(s.name) ? { env: infisicalEnv.get(s.name) } : {}) })),
+    // A product key spelled `name` cannot replace the store's own name: the name and product are
+    // written first (for the key order) and again after the product's keys (so they win).
+    stores: stores.all.map((s) => {
+      const own = { name: s.name, product: s.product };
+      const env = infisicalEnv.get(s.name);
+      return { ...own, ...s.values, ...own, ...(env === undefined ? {} : { env }) };
+    }),
     ...(stores.default !== undefined ? { defaultStore: stores.default.name } : {}),
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
@@ -204,11 +213,12 @@ export function keysAxiTomlFile(opts: ConfigGeneratorOptions = {}): Generator {
   return generator("keys-axi-toml", opts, true, (_ctx, stores) => {
     if (stores.infisical.length === 0) return [];
     let defaultStore: InfisicalStore | undefined;
-    if (stores.default !== undefined) {
-      defaultStore = stores.infisical.find((s) => s.name === stores.default!.name);
+    const def = stores.default;
+    if (def !== undefined) {
+      defaultStore = stores.infisical.find((s) => s.name === def.name);
       if (defaultStore === undefined) {
         throw new ConfigModelError([
-          `keys-axi-toml: secrets.default names store ${stores.default.name}, whose product is ${stores.default.product}; keys-axi's default scope must be an ${STORE_PRODUCT_INFISICAL} store`,
+          `keys-axi-toml: secrets.default names store ${def.name}, whose product is ${def.product}; keys-axi's default scope must be an ${STORE_PRODUCT_INFISICAL} store`,
         ]);
       }
     }

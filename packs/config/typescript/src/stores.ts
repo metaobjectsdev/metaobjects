@@ -9,15 +9,12 @@
  * Infisical's environment slug, and nothing here claims it names a model environment.
  */
 import { join } from "node:path";
-import { loadSettings, resolveDefaultStore, type Settings } from "@metaobjectsdev/sdk";
+import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, loadSettings, resolveDefaultStore, type Settings } from "@metaobjectsdev/sdk";
 import { STORE_KEY_ENV, STORE_KEY_PROJECT, STORE_PRODUCT_INFISICAL } from "./constants.js";
 import { ConfigModelError } from "./settings.js";
 
-/** The project's tool-state directory, where `settings.json` lives beside `config.json`. */
-const METAOBJECTS_DIR = ".metaobjects";
-
 /** The settings file, relative to the project root: a generator that reads it declares it as an input. */
-export const SETTINGS_INPUT = `${METAOBJECTS_DIR}/settings.json`;
+export const SETTINGS_INPUT = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
 
 /** One declared store: its name in `secrets.stores`, its product, and the rest of its keys as written. */
 export interface SecretStore {
@@ -46,13 +43,15 @@ export interface Stores {
 
 /** The project's settings, or undefined when it has no settings file (or the run names no project root). */
 export async function loadProjectSettings(projectRoot: string | undefined): Promise<Settings | undefined> {
-  return projectRoot === undefined ? undefined : loadSettings(join(projectRoot, METAOBJECTS_DIR));
+  return projectRoot === undefined ? undefined : loadSettings(join(projectRoot, DEFAULT_METAOBJECTS_DIR));
 }
+
+const NO_STORES: Stores = { all: [], infisical: [] };
 
 /** The stores `settings` declare. Throws a {@link ConfigModelError} listing every problem. */
 export function readStores(settings: Settings | undefined): Stores {
   const secrets = settings?.data.secrets;
-  if (secrets === undefined) return { all: [], infisical: [] };
+  if (secrets === undefined) return NO_STORES;
   const all: SecretStore[] = Object.entries(secrets.stores).map(([name, { product, ...values }]) => ({ name, product, values }));
   const problems: string[] = [];
   const infisical: InfisicalStore[] = [];

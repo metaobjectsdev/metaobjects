@@ -129,6 +129,7 @@ set, gives the top-level `scope` and `default_environment`, and they are left ou
 an Infisical environment slug and is not checked against the model's environments. See
 [packs/config/README.md](../../packs/config/README.md).
 
+## Errors
 
 | Code | When |
 |---|---|

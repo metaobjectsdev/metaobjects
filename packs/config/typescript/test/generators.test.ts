@@ -155,6 +155,41 @@ describe("config pack generators", () => {
     expect((error as Error).message).toContain('secrets.stores.dev: stores b and dev both use the Infisical environment "dev"');
   });
 
+  test("an invalid settings file and a settings-group problem fail once, naming both", async () => {
+    const both = { "metadata.root": { package: "acme::app", children: [
+      { "object.settings": { name: "Db", children: [{ "field.string": { name: "url", "@secret": true, "@default": "x" } }] } },
+    ] } };
+    const settings = { secrets: { ...SETTINGS.secrets, default: "staging" } };
+    const error = await render([keyManifestFile()], both, undefined, settings).then(() => null, (e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("acme::app::Db.url: a @secret setting may not declare @default");
+    expect((error as Error).message).toContain('.metaobjects/settings.json: ');
+    expect((error as Error).message).toContain('secrets.default names store "staging"');
+  });
+
+  test("a store key spelled name does not replace the store's own name in the manifest", async () => {
+    const settings = { secrets: { stores: { laptop: { product: "env-file", name: "x", path: ".env.local" } }, default: "laptop" } };
+    const manifest = JSON.parse((await render([keyManifestFile()], undefined, undefined, settings)).get("keys.manifest.json")!);
+    expect(manifest.stores).toEqual([{ name: "laptop", product: "env-file", path: ".env.local" }]);
+    expect(manifest.defaultStore).toBe("laptop");
+  });
+
+  test("the stores are read from the input root when the run renders into another tree (meta verify --codegen)", async () => {
+    const real = projectWith(SETTINGS);
+    const elsewhere = projectWith(null);
+    const out = join(elsewhere, "out");
+    const res = await runGen({
+      config: defineConfig({ outDir: out, extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [keysAxiTomlFile()] }),
+      metadata: await loadModel(),
+      projectRoot: elsewhere,
+      inputRoot: real,
+      dryRun: true,
+    });
+    const files = new Map<string, string>();
+    for (const [abs, content] of res.rendered ?? []) files.set(abs.slice(out.length + 1), content);
+    expect(files.get(".keys-axi.toml")).toBe(KEYS_AXI_TOML);
+  });
+
   test("the store-reading generators declare the settings file as an input; .env.example does not", () => {
     expect(keyManifestFile().inputs).toEqual([".metaobjects/settings.json"]);
     expect(keysAxiTomlFile().inputs).toEqual([".metaobjects/settings.json"]);
