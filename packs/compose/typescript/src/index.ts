@@ -11,8 +11,8 @@ import { DELIVERY_PROVIDER_ID } from "@metaobjectsdev/pack-delivery";
 import { COMPOSE_PROVIDER_ID } from "./constants.js";
 
 export * from "./constants.js";
-export { ComposeError, composeTree, keyVariable, type ComposeFile } from "./compose.js";
-export { SETTINGS_INPUT, composeFiles, type ComposeGeneratorOptions } from "./generators.js";
+export { ComposeError, composeTree, type ComposeFile } from "./compose.js";
+export { composeFiles, type ComposeGeneratorOptions } from "./generators.js";
 
 export const provider: MetaDataTypeProvider = {
   id: COMPOSE_PROVIDER_ID,

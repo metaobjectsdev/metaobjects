@@ -1,6 +1,8 @@
 // The compose pack's names, one constant each. The pack registers no vocabulary: it reads the
 // delivery pack's estate and core's systems vocabulary, and writes Docker Compose projects.
 
+import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
+
 export const COMPOSE_PROVIDER_ID = "metaobjects-compose";
 
 /** The package the generated files name as their writer. */
@@ -8,6 +10,9 @@ export const COMPOSE_PACKAGE = "@metaobjectsdev/pack-compose";
 
 /** A platform's `emitter` setting that hands its targets to this pack. */
 export const COMPOSE_EMITTER = "compose";
+
+/** The settings file, relative to the project root: a generator input and the files' named source. */
+export const SETTINGS_INPUT = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
 
 /** Two services of one Compose project would share a name: a resource and an app of one system spelled alike. */
 export const ERR_COMPOSE_SERVICE_CLASH = "ERR_COMPOSE_SERVICE_CLASH";

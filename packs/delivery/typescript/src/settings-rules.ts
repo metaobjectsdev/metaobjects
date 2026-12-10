@@ -480,12 +480,11 @@ function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, enviro
 // Products.
 // ---------------------------------------------------------------------------------------------
 
-type Kept = ResourceOnTarget;
 
 /** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
-function keptOf(model: Model, placements: Placements): Kept[] {
-  const out = new Map<string, Kept>();
-  const add = (u: Kept): void => {
+function keptOf(model: Model, placements: Placements): ResourceOnTarget[] {
+  const out = new Map<string, ResourceOnTarget>();
+  const add = (u: ResourceOnTarget): void => {
     const key = `${nodeAddress(u.resource)}|${nodeAddress(u.environment)}|${u.target}`;
     if (!out.has(key)) out.set(key, u);
   };
@@ -512,7 +511,7 @@ function keptOf(model: Model, placements: Placements): Kept[] {
   return [...out.values()];
 }
 
-function productOf(use: Kept, settings: Settings): string | undefined {
+function productOf(use: ResourceOnTarget, settings: Settings): string | undefined {
   const env = envRef(use.environment);
   const r = resolveResource(settings, {
     kind: use.resource.subType,

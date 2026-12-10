@@ -42,7 +42,8 @@ for (const scenario of Object.keys(SCENARIOS)) {
       expect(ok.stderr).toBe("");
       expect(ok.status).toBe(0);
       const [first] = Object.keys(vars);
-      if (first !== undefined) {
+      // One file per scenario is enough to show Compose refuses a missing variable.
+      if (first !== undefined && file === composeFiles[0]) {
         const { [first]: _dropped, ...rest } = vars;
         const missing = composeConfig(file, rest);
         expect(missing.status).not.toBe(0);

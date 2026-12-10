@@ -7,7 +7,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 - **For platform emitters (the compose pack, plan row C1).** `estateTargets(root, settings)`
   returns what runs on each target under the settings' placement (apps and kept resources), read
   from the placement the settings rules already check, so an emitter places nothing itself.
-  `envRef`, `adminKey(resource)` and `roleSecretKey(role, resource, output)` are exported, and each
+  `envRef`, `adminKey(resource)`, `roleSecretKey(role, resource, output)`, `PASSWORD_OUTPUT` and
+  `keyVariable(key)` (the environment variable a key is read from) are exported, and each
   provisioning script now lists its `logins` with the key each password is kept under. No
   generated file changes.
 

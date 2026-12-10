@@ -341,7 +341,9 @@ resource an app uses where it runs) with its provision when one is written. A lo
 cannot place places nothing. `envRef(environment)` is an environment as the settings resolvers
 take it. `adminKey(resource)` names the key a resource's administrator password is kept under
 (`<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`), for an emitter that starts the server; `names.json` does
-not list it, since no app reads it. The compose pack reads all three.
+not list it, since no app reads it. `keyVariable(key)` is the environment variable a key-store
+key is read from: the key, with each character outside `[A-Za-z0-9_]` made `_`, in upper case. The
+compose pack reads all of these.
 
 ## Ports
 

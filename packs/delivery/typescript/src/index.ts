@@ -100,6 +100,8 @@ export {
   NamesError,
   addressesMarkdown,
   adminKey,
+  keyVariable,
+  PASSWORD_OUTPUT,
   deliveryNames,
   namesContract,
   roleName,

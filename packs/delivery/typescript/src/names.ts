@@ -288,6 +288,15 @@ export function roleSecretKey(role: MetaData, resource: MetaData, output: string
   return resourceKey(role, role.parent!, resource, output);
 }
 
+/** The output a login's password is kept under: `roleSecretKey(role, resource, PASSWORD_OUTPUT)`. */
+export const PASSWORD_OUTPUT = "password";
+
+/** The environment variable a key-store key is read from: the key itself when it is a valid name. */
+export function keyVariable(key: string): string {
+  const v = key.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase();
+  return /^[0-9]/.test(v) ? `_${v}` : v;
+}
+
 /**
  * The key the administrator's password of a resource the generators run is kept under:
  * `<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`. No app reads it, so names.json does not list it; a

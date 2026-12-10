@@ -1,12 +1,11 @@
 // The compose pack's generator: the Compose tree, written by `meta gen` from the model and the
 // project's settings file. The settings are read once per run.
 import { type GenContext, type Generator } from "@metaobjectsdev/codegen-ts";
-import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, loadSettings, type Settings } from "@metaobjectsdev/sdk";
+import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
 import { composeTree, type ComposeFile } from "./compose.js";
+import { SETTINGS_INPUT } from "./constants.js";
 
-/** The settings file, as a generator input path relative to the project root. */
-export const SETTINGS_INPUT = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
 
 export interface ComposeGeneratorOptions {
   /** The directory the tree is written under, relative to the output directory. Default: none. */

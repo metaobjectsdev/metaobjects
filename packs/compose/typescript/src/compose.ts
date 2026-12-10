@@ -39,7 +39,10 @@ import {
   envRef,
   estateTargets,
   grantResource,
+  keyVariable,
+  PASSWORD_OUTPUT,
   namesContract,
+  type NamesContract,
   nodeAddress,
   provisioningSql,
   readBuild,
@@ -62,8 +65,6 @@ import {
   resolveGeneratedStore,
   resolveResource,
   resolveTarget,
-  DEFAULT_METAOBJECTS_DIR,
-  SETTINGS_FILE,
   type ResolvedStore,
   type Settings,
 } from "@metaobjectsdev/sdk";
@@ -78,6 +79,7 @@ import {
   PRODUCT_POSTGRES,
   PRODUCT_VALKEY,
   VALKEY_PORT,
+  SETTINGS_INPUT,
 } from "./constants.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
@@ -98,7 +100,6 @@ export class ComposeError extends Error {
 }
 
 const LIFESPAN_EPHEMERAL = "ephemeral";
-const SETTINGS_PATH = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
 const STORE_ENV_FILE = "env-file";
 const OUTPUT_HOST = "host";
 const OUTPUT_PORT = "port";
@@ -116,12 +117,6 @@ function local(node: MetaData): string {
   const names: string[] = [];
   for (let n: MetaData | undefined = node; n?.parent !== undefined; n = n.parent) names.unshift(n.name);
   return names.join(".");
-}
-
-/** The environment variable a key-store key is read from: the key itself when it is a valid name. */
-export function keyVariable(key: string): string {
-  const v = key.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase();
-  return /^[0-9]/.test(v) ? `_${v}` : v;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -199,8 +194,8 @@ function runOf(kept: ResourceOnTarget, settings: Settings): Run {
     ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
   }).values;
   const product = values.get("product")?.value;
-  const v = values.get("version")?.value;
-  const version = typeof v === "string" || typeof v === "number" ? String(v) : undefined;
+  const v = settingValue(values, "version");
+  const version = v !== undefined ? String(v) : undefined;
   const at = version !== undefined ? { version } : {};
   if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_POSTGRES) {
     const major = version === undefined ? undefined : Number.parseInt(version, 10);
@@ -215,8 +210,10 @@ function runOf(kept: ResourceOnTarget, settings: Settings): Run {
 }
 
 const started = (r: Resource): boolean => r.run.kind === "postgres" || r.run.kind === "valkey";
+/** An app this pack runs: every kind but app.client. */
+const served = (a: App): boolean => a.node.subType !== APP_SUBTYPE_CLIENT;
 
-function projects(root: MetaRoot, settings: Settings, estate: EstateTargets): Project[] {
+function projects(settings: Settings, estate: EstateTargets, contract: NamesContract): Project[] {
   const platforms = settings.data.platforms ?? {};
   const composeTargets = new Map<string, string>();
   for (const name of Object.keys(settings.data.targets ?? {})) {
@@ -225,7 +222,6 @@ function projects(root: MetaRoot, settings: Settings, estate: EstateTargets): Pr
   }
   if (composeTargets.size === 0) return [];
 
-  const contract = namesContract(root);
   const resourceNames = new Map<string, NameResource>();
   const appNames = new Map<string, NameApp>();
   for (const s of contract.systems) {
@@ -282,7 +278,7 @@ function projects(root: MetaRoot, settings: Settings, estate: EstateTargets): Pr
       clashes.push(`${p.dir}: ${of(first!)} and ${of(p)} would share one project`);
     }
     const seen = new Map<string, MetaData>();
-    for (const n of [...p.resources.filter(started), ...p.apps.filter((a) => a.node.subType !== APP_SUBTYPE_CLIENT)]) {
+    for (const n of [...p.resources.filter(started), ...p.apps.filter(served)]) {
       const other = seen.get(n.service);
       if (other !== undefined) clashes.push(`${p.dir}: ${other.type}.${other.subType} ${nodeAddress(other)} and ${n.node.type}.${n.node.subType} ${nodeAddress(n.node)} would both be service "${n.service}"`);
       else seen.set(n.service, n.node);
@@ -307,6 +303,11 @@ function postgresDataDir(version: string | undefined): string {
   return major === undefined || Number.isNaN(major) || major >= POSTGRES_DATA_DIR_SINCE ? "/var/lib/postgresql" : "/var/lib/postgresql/data";
 }
 
+/** A server's health check (a shell test) and restart policy. */
+function healthAndRestart(test: string): string[] {
+  return ["    healthcheck:", `      test: ["CMD-SHELL", "${test}"]`, "      interval: 5s", "      timeout: 3s", "      retries: 20", "    restart: unless-stopped"];
+}
+
 function adminSecret(r: Resource): string {
   return `${r.service}-admin`;
 }
@@ -327,12 +328,7 @@ function resourceService(p: Project, r: Resource, lines: string[], volumes: stri
       `      - ${adminSecret(r)}`,
       "    volumes:",
       `      - ${yamlString(`${r.service}-data:${postgresDataDir(version)}`)}`,
-      "    healthcheck:",
-      `      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]`,
-      "      interval: 5s",
-      "      timeout: 3s",
-      "      retries: 20",
-      "    restart: unless-stopped",
+      ...healthAndRestart("pg_isready -h 127.0.0.1 -U postgres -d postgres"),
     );
     volumes.push(`${r.service}-data`);
     return;
@@ -368,14 +364,7 @@ function resourceService(p: Project, r: Resource, lines: string[], volumes: stri
     lines.push("    volumes:", `      - ${yamlString(`${r.service}-data:/data`)}`);
     volumes.push(`${r.service}-data`);
   }
-  lines.push(
-    "    healthcheck:",
-    `      test: ["CMD-SHELL", "REDISCLI_AUTH=\\"$$(cat /run/secrets/${adminSecret(r)})\\" valkey-cli ping | grep -q PONG"]`,
-    "      interval: 5s",
-    "      timeout: 3s",
-    "      retries: 20",
-    "    restart: unless-stopped",
-  );
+  lines.push(...healthAndRestart(`REDISCLI_AUTH=\\"$$(cat /run/secrets/${adminSecret(r)})\\" valkey-cli ping | grep -q PONG`));
 }
 
 /** The value an app's variable is given here, written for Compose. */
@@ -443,7 +432,7 @@ function appService(p: Project, a: App, byAddress: ReadonlyMap<string, Resource>
 function header(p: Project, what: string, comment: string): string[] {
   return [
     `${comment} @generated by ${COMPOSE_PACKAGE} (${what}) — ${GENERATED_EDIT_NOTE}`,
-    `${comment} System ${p.system.resolutionKey()}, environment ${p.environment.name}, target ${p.target} (platform ${p.platform}), from the model and ${SETTINGS_PATH}.`,
+    `${comment} System ${p.system.resolutionKey()}, environment ${p.environment.name}, target ${p.target} (platform ${p.platform}), from the model and ${SETTINGS_INPUT}.`,
   ];
 }
 
@@ -457,14 +446,14 @@ function composeYaml(p: Project, settings: Settings): string {
   ];
   const volumes: string[] = [];
   const byAddress = new Map(p.resources.map((r) => [nodeAddress(r.node), r] as const));
-  for (const r of p.resources.filter(started)) resourceService(p, r, lines, volumes);
-  for (const a of p.apps.filter((x) => x.node.subType !== APP_SUBTYPE_CLIENT)) appService(p, a, byAddress, settings, lines);
+  const servers = p.resources.filter(started);
+  for (const r of servers) resourceService(p, r, lines, volumes);
+  for (const a of p.apps.filter(served)) appService(p, a, byAddress, settings, lines);
   if (lines[lines.length - 1] === "services:") lines.push("  {}");
 
-  const started_ = p.resources.filter(started);
-  if (started_.length > 0) {
+  if (servers.length > 0) {
     lines.push("", "secrets:");
-    for (const r of started_) lines.push(`  ${adminSecret(r)}:`, `    environment: ${keyVariable(adminKey(r.node))}`);
+    for (const r of servers) lines.push(`  ${adminSecret(r)}:`, `    environment: ${keyVariable(adminKey(r.node))}`);
   }
   const declared = p.resources.filter((r) => r.run.kind === "volume");
   if (volumes.length > 0 || declared.length > 0) {
@@ -518,7 +507,7 @@ function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] 
   }
   return [...byRole.entries()]
     .map(([role, u]) => {
-      const { key, keySource } = roleSecretKey(role, r.node, "password");
+      const { key, keySource } = roleSecretKey(role, r.node, PASSWORD_OUTPUT);
       return {
         name: roleName(role),
         variable: needKey(p, key, keySource, `provision.sh (${roleName(role)} on ${local(r.node)})`),
@@ -556,14 +545,20 @@ function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, Pr
         `pg ${r.service} < provision/${script.database}.sql`,
       );
       if (script.logins.length > 0) {
-        const vars = script.logins.map((l) => needKey(p, l.key, l.keySource, `provision.sh (${l.name} on ${local(r.node)})`));
-        for (const [i, l] of script.logins.entries()) check(vars[i]!, `the password of ${l.name}`);
+        const vars = new Set<string>();
+        const sql: string[] = [];
+        for (const l of script.logins) {
+          const variable = needKey(p, l.key, l.keySource, `provision.sh (${l.name} on ${local(r.node)})`);
+          check(variable, `the password of ${l.name}`);
+          vars.add(variable);
+          sql.push(`\\getenv pw ${variable}`, `ALTER ROLE ${l.name} PASSWORD :'pw';`);
+        }
         body.push(
           "# Each login's password, read inside the container from the variable passed through by name.",
-          `pg ${[...new Set(vars)].map((v) => `-e ${v}`).join(" ")} ${r.service} <<'SQL'`,
+          `pg ${[...vars].map((v) => `-e ${v}`).join(" ")} ${r.service} <<'SQL'`,
+          ...sql,
+          "SQL",
         );
-        for (const [i, l] of script.logins.entries()) body.push(`\\getenv pw ${vars[i]}`, `ALTER ROLE ${l.name} PASSWORD :'pw';`);
-        body.push("SQL");
       }
     } else {
       usesValkey = true;
@@ -733,7 +728,7 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
     "",
     `# Not expressed in the ${platform} Compose files`,
     "",
-    `What the model and ${SETTINGS_PATH} say that these files do not carry. Each project runs one site: copies on other`,
+    `What the model and ${SETTINGS_INPUT} say that these files do not carry. Each project runs one site: copies on other`,
     "targets, zones, schedules and the resources this pack does not start yet are listed so nobody reads their absence as a decision.",
   ];
   for (const p of ps) {
@@ -753,9 +748,10 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
  */
 export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
   const estate = estateTargets(root, settings);
-  const ps = projects(root, settings, estate);
+  const contract = namesContract(root);
+  const ps = projects(settings, estate, contract);
   if (ps.length === 0) return [];
-  const scripts = new Map(provisioningSql(root).map((s) => [s.resource, s] as const));
+  const scripts = new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
   const files: ComposeFile[] = [];
   for (const p of ps) {
     files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings) });

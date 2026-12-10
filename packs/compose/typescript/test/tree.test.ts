@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, composeTree, keyVariable } from "../src/index.js";
+import { keyVariable } from "@metaobjectsdev/pack-delivery";
+import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, composeTree } from "../src/index.js";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
 import { HARBOUR, harbour, harbourSettings } from "./harbour.js";
 
