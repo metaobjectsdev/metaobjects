@@ -1674,7 +1674,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      Two services of one Compose project that would share a name, a resource and an app of one system spelled alike, or two systems that would share one project directory, are refused, every case named (ERR_COMPOSE_SERVICE_CLASH).
+                      Two services of one Compose project that would share a name, a resource and an app of one system spelled alike, two projects that would share one directory, or one variable that would hold two different values, are refused, every case named (ERR_COMPOSE_SERVICE_CLASH).
                     counterexample: >-
                       An app's service silently replacing the database service it was meant to connect to, because both were called db.
 

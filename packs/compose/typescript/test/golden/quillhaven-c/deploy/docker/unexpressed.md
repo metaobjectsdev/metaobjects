@@ -20,7 +20,7 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 
 ## deploy/docker/preview/parcels/lab-rotterdam
 
-- Environment Preview is ephemeral: start one project per branch (`docker compose -p parcels-preview-<branch>`); the files do not name the branch.
+- Environment Preview is ephemeral: start one project per branch (`docker compose -p parcels-preview-lab-rotterdam-<branch>`); the files do not name the branch.
 - resource.objectStore Parcels.documents is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
 - resource.objectStore Parcels.drops is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
 - resource.stream Parcels.events is not started: this pack starts no resource.stream on kafka yet. Its apps read its outputs from variables README.md lists.

@@ -7,6 +7,6 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 
 ## deploy/docker/production/tides/harbour-01
 
-- role.group Tides.readers holds a grant.keyValue on Tides.sessions: Valkey has no groups, so its members get no user from it.
+- role.group Tides.readers holds a grant.keyValue on Tides.sessions: Valkey has no groups and the names contract gives its members no variables for it, so no member gets a user from it; grant the member roles themselves.
 - resource.volume Tides.uploads is declared, and no service mounts it: the model does not say which app uses a volume.
 - app.job Tides.sweep runs on "*/10 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm sweep`.

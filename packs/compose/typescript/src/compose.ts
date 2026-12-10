@@ -73,6 +73,7 @@ import {
   ERR_COMPOSE_SERVICE_CLASH,
   JOBS_PROFILE,
   POSTGRES_DATA_DIR_SINCE,
+  POSTGRES_SINCE,
   POSTGRES_PORT,
   PRODUCT_POSTGRES,
   PRODUCT_VALKEY,
@@ -174,8 +175,11 @@ interface Project {
 
 function need(p: Project, variable: string, usedBy: string, from: { key?: { key: string; source: KeySource }; holds?: string }): string {
   const n = p.needed.get(variable);
-  if (n !== undefined) n.usedBy.add(usedBy);
-  else p.needed.set(variable, { variable, ...from, usedBy: new Set([usedBy]) });
+  if (n === undefined) p.needed.set(variable, { variable, ...from, usedBy: new Set([usedBy]) });
+  else if (n.key?.key !== from.key?.key || n.holds !== from.holds) {
+    const what = (x: { key?: { key: string }; holds?: string }): string => (x.key !== undefined ? `key ${x.key.key}` : (x.holds ?? ""));
+    throw new ComposeError([`${p.dir}: variable ${variable} would hold both ${what(n)} and ${what(from)}`]);
+  } else n.usedBy.add(usedBy);
   return variable;
 }
 
@@ -198,7 +202,13 @@ function runOf(kept: ResourceOnTarget, settings: Settings): Run {
   const v = values.get("version")?.value;
   const version = typeof v === "string" || typeof v === "number" ? String(v) : undefined;
   const at = version !== undefined ? { version } : {};
-  if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_POSTGRES) return { kind: "postgres", ...at };
+  if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_POSTGRES) {
+    const major = version === undefined ? undefined : Number.parseInt(version, 10);
+    if (major !== undefined && major < POSTGRES_SINCE) {
+      return { kind: "elsewhere", why: `provision.sh sets passwords with psql's \\getenv, which PostgreSQL ${POSTGRES_SINCE} added, and the settings give version ${version}` };
+    }
+    return { kind: "postgres", ...at };
+  }
   if (kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_VALKEY) return { kind: "valkey", ...at };
   if (typeof product !== "string") return { kind: "elsewhere", why: "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)" };
   return { kind: "elsewhere", why: `this pack starts no resource.${kind} on ${product} yet` };
@@ -237,7 +247,7 @@ function projects(root: MetaRoot, settings: Settings, estate: EstateTargets): Pr
         system,
         target,
         dir: `deploy/${platform}/${env}/${sys}/${target}`,
-        name: `${sys}-${env}`,
+        name: `${sys}-${env}-${kebab(target)}`,
         resources: [],
         apps: [],
         needed: new Map(),
@@ -266,9 +276,10 @@ function projects(root: MetaRoot, settings: Settings, estate: EstateTargets): Pr
   for (const p of out) {
     p.resources.sort((a, b) => cmp(a.service, b.service));
     p.apps.sort((a, b) => cmp(a.service, b.service));
-    const twin = out.find((o) => o !== p && o.dir === p.dir);
-    if (twin !== undefined && cmp(twin.system.resolutionKey(), p.system.resolutionKey()) < 0) {
-      clashes.push(`${p.dir}: systems ${twin.system.resolutionKey()} and ${p.system.resolutionKey()} would share one project`);
+    const first = out.find((o) => o.dir === p.dir);
+    if (first !== p) {
+      const of = (x: Project): string => `${local(x.system)} in ${x.environment.name}`;
+      clashes.push(`${p.dir}: ${of(first!)} and ${of(p)} would share one project`);
     }
     const seen = new Map<string, MetaData>();
     for (const n of [...p.resources.filter(started), ...p.apps.filter((a) => a.node.subType !== APP_SUBTYPE_CLIENT)]) {
@@ -317,7 +328,7 @@ function resourceService(p: Project, r: Resource, lines: string[], volumes: stri
       "    volumes:",
       `      - ${yamlString(`${r.service}-data:${postgresDataDir(version)}`)}`,
       "    healthcheck:",
-      `      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]`,
+      `      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]`,
       "      interval: 5s",
       "      timeout: 3s",
       "      retries: 20",
@@ -380,7 +391,9 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
   if (v.output === OUTPUT_ADDRESS) {
     const given = settings.data.environments?.[p.environment.name]?.addresses?.[v.of];
     if (typeof given === "string") return composeLiteral(given);
-    return required(need(p, `${upper(p.system.name)}_${v.name}`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
+    // The API's own address (`<system>::<System>.<api>`) names the variable, so two apps calling it share one.
+    const api = v.of.slice(v.of.lastIndexOf("::") + 2).replace(".", "_");
+    return required(need(p, `${upper(api)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
   }
   const ofNode = r?.node;
   const owner = ofNode !== undefined ? ofNode.parent!.name : p.system.name;
@@ -476,7 +489,11 @@ interface KeyValueUser {
   readonly write: boolean;
 }
 
-/** Each role granted on a key-value resource, as a Valkey user; a group's grant is a fact, since Valkey has no groups. */
+/**
+ * Each role that logs in and is granted on a key-value resource, as a Valkey user. A group's grant
+ * is a fact: Valkey has no groups, and the names contract gives an app variables only for its own
+ * role's grants, so a user made for a member would be one no app reads.
+ */
 function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] {
   const byRole = new Map<MetaData, { prefixes: Set<string>; all: boolean; write: boolean }>();
   // ADR-0039: resolving, every system's effective roles and each role's effective grants.
@@ -486,7 +503,7 @@ function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] 
         if (grantResource(g) !== r.node) continue;
         if (role.subType === ROLE_SUBTYPE_GROUP) {
           p.facts.push(
-            `role.group ${local(role)} holds a grant.keyValue on ${local(r.node)}: Valkey has no groups, so its members get no user from it.`,
+            `role.group ${local(role)} holds a grant.keyValue on ${local(r.node)}: Valkey has no groups and the names contract gives its members no variables for it, so no member gets a user from it; grant the member roles themselves.`,
           );
           continue;
         }
@@ -583,13 +600,20 @@ function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, Pr
   if (usesValkey) {
     lines.push(
       "",
-      "# One ACL SETUSER line. The password is quoted for valkey-cli and sent on its input, never as an argument.",
+      "# A word quoted for valkey-cli, so a space in a password or a key prefix stays inside one ACL rule.",
+      "vq() {",
+      "  local s=${1//\\\\/\\\\\\\\}",
+      '  s=${s//\\"/\\\\\\"}',
+      `  printf '"%s"' "$s"`,
+      "}",
+      "",
+      "# One ACL SETUSER line, sent on valkey-cli's input: the password never reaches a command line.",
       "acl_user() {",
-      "  local user=$1 pw=$2",
+      "  local line rule",
+      '  line="ACL SETUSER $1 reset on $(vq ">$2")"',
       "  shift 2",
-      '  pw=${pw//\\\\/\\\\\\\\}',
-      '  pw=${pw//\\"/\\\\\\"}',
-      `  printf 'ACL SETUSER %s reset on ">%s" %s +@connection -@dangerous\\n' "$user" "$pw" "$*"`,
+      '  for rule in "$@"; do line+=" $(vq "$rule")"; done',
+      `  printf '%s +@connection -@dangerous\\n' "$line"`,
       "}",
       "",
       "# Runs the commands on its input in a cache's container as the administrator (REDISCLI_AUTH); any reply but OK fails.",

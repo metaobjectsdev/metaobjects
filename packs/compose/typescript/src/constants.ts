@@ -25,3 +25,6 @@ export const POSTGRES_DATA_DIR_SINCE = 18;
 
 /** The profile a job's service is in: `docker compose up` leaves it alone, `docker compose run` starts it. */
 export const JOBS_PROFILE = "jobs";
+
+/** The oldest PostgreSQL provision.sh runs on: psql's `\getenv` arrived in 15. */
+export const POSTGRES_SINCE = 15;

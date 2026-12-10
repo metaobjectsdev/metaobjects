@@ -1,8 +1,11 @@
 // composeTree's refusals and rules that the golden trees do not show on their own.
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, composeTree, keyVariable } from "../src/index.js";
+import { loadSettingsFile } from "@metaobjectsdev/sdk";
 import { HARBOUR, harbour, harbourSettings } from "./harbour.js";
 
 const YAML = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8");
@@ -34,4 +37,43 @@ test("a target on a platform with another emitter gets nothing", async () => {
   const settings = await harbourSettings();
   const other = { ...settings, data: { ...settings.data, platforms: { docker: { emitter: "railway-ts" } } } };
   expect(composeTree(await harbour(), other)).toEqual([]);
+});
+
+/** The harbour settings with `edit` applied to the file's text; `edit` must change it. */
+async function editedSettings(edit: (json: string) => string) {
+  const text = readFileSync(join(HARBOUR, "settings.json"), "utf8");
+  const changed = edit(text);
+  expect(changed).not.toBe(text);
+  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-settings-"));
+  try {
+    writeFileSync(join(dir, "settings.json"), changed);
+    return await loadSettingsFile(join(dir, "settings.json"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const file = (files: ReturnType<typeof composeTree>, suffix: string): string => files.find((f) => f.path.endsWith(suffix))!.content;
+
+test("PostgreSQL older than 15, whose psql has no \\getenv for the passwords, is not started and is listed with why", async () => {
+  const settings = await editedSettings((t) => t.replace('"version": "16"', '"version": "14"'));
+  const files = composeTree(await harbour(), settings);
+  expect(file(files, "compose.yaml")).not.toContain("image: postgres:");
+  expect(file(files, "provision.sh")).not.toContain("pg db");
+  expect(file(files, "unexpressed.md")).toContain("which PostgreSQL 15 added, and the settings give version 14");
+});
+
+test("a key prefix with a space and a quote stays one ACL rule when provision.sh builds the line", async () => {
+  const root = await harbour(YAML.replace('keyPrefix: "rate:"', 'keyPrefix: "rate +@all \\"x"'));
+  const sh = file(composeTree(root, await harbourSettings()), "provision.sh");
+  const acl = sh.slice(sh.indexOf("vq() {"), sh.indexOf("# Runs the commands on its input"));
+  const call = sh.split("\n").find((l) => l.includes("acl_user tides_web"))!.trim();
+  // Bash builds the line the script would send; valkey-cli reads each double-quoted word as one argument.
+  const r = spawnSync("bash", ["-c", `${acl}\n${call.replace('"$TIDES_WEB_SESSIONS_PASSWORD"', "'p w'")}`], { encoding: "utf8" });
+  expect(r.stdout).toBe('ACL SETUSER tides_web reset on ">p w" "~rate +@all \\"x*" "~session:*" "+@read" "+@write" +@connection -@dangerous\n');
+});
+
+test("each target's project has its own Compose name, so two targets on one Docker host do not share containers", async () => {
+  const compose = file(composeTree(await harbour(), await harbourSettings()), "compose.yaml");
+  expect(compose).toContain("\nname: tides-production-harbour-01\n");
 });

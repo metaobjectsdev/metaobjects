@@ -15,13 +15,20 @@ cd "$(dirname "$0")"
 # Runs psql in a database's container as its administrator, over the local socket.
 pg() { docker compose exec -T "$@" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -q; }
 
-# One ACL SETUSER line. The password is quoted for valkey-cli and sent on its input, never as an argument.
+# A word quoted for valkey-cli, so a space in a password or a key prefix stays inside one ACL rule.
+vq() {
+  local s=${1//\\/\\\\}
+  s=${s//\"/\\\"}
+  printf '"%s"' "$s"
+}
+
+# One ACL SETUSER line, sent on valkey-cli's input: the password never reaches a command line.
 acl_user() {
-  local user=$1 pw=$2
+  local line rule
+  line="ACL SETUSER $1 reset on $(vq ">$2")"
   shift 2
-  pw=${pw//\\/\\\\}
-  pw=${pw//\"/\\\"}
-  printf 'ACL SETUSER %s reset on ">%s" %s +@connection -@dangerous\n' "$user" "$pw" "$*"
+  for rule in "$@"; do line+=" $(vq "$rule")"; done
+  printf '%s +@connection -@dangerous\n' "$line"
 }
 
 # Runs the commands on its input in a cache's container as the administrator (REDISCLI_AUTH); any reply but OK fails.

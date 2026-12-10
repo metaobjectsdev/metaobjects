@@ -43,15 +43,17 @@ itself:
 deploy/<platform>/
 ├── unexpressed.md                               what the files do not carry, per project
 └── <environment>/<system>/<target>/
-    ├── compose.yaml                             project <system>-<environment>
+    ├── compose.yaml                             project <system>-<environment>-<target>
     ├── provision.sh                             when the project starts a database or cache
     ├── provision/<database>.sql                 the delivery pack's script for each database
     └── README.md                                how to run it, and every variable with its store
 ```
 
-- **`resource.rdb` on `postgres`**: a `postgres:<version>` service with a named data volume, a
-  `pg_isready` health check, and its administrator password read from a Compose secret
-  (`<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`) through `POSTGRES_PASSWORD_FILE`.
+- **`resource.rdb` on `postgres` 15 or later**: a `postgres:<version>` service with a named data
+  volume, a `pg_isready` health check over TCP (which the image's first-start setup server does not
+  answer), and its administrator password read from a Compose secret
+  (`<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`) through `POSTGRES_PASSWORD_FILE`. An older version is not
+  started and is listed as unexpressed: `provision.sh` sets passwords with psql's `\getenv`.
 - **`resource.keyValue` on `valkey`**: a `valkey/valkey:<version>` service whose users live in an
   ACL file under `/data`, so a restart keeps them. The administrator is the default user: its
   password's SHA-256 is written into the file at each start, from the secret, so the plain password
@@ -85,14 +87,15 @@ again after any command that recreates a database or cache.
 as a decision: copies of a resource on other targets (nothing copies data between them; Compose
 across sites is later work), a target's zones, an ephemeral environment's per-branch project, the
 resources this pack does not start yet (object stores, documents, search, queues and streams, and
-a database or cache on another product), a group's key-value grant (Valkey has no groups), a
+a database or cache on another product, or PostgreSQL older than 15), a group's key-value grant
+(Valkey has no groups, and the names contract gives its members no variables for it), a
 volume no service mounts, and each job's schedule (a host timer that runs it is not written).
 
 ## Refusals
 
 | Code | When |
 |---|---|
-| `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), or two systems would share one project directory. Every case is listed |
+| `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Every case is listed |
 
 The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
 unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).
