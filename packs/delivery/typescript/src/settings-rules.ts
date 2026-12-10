@@ -221,7 +221,8 @@ function purposeOf(env: MetaData): SettingsPurpose | undefined {
   return stringAttr(env, ENVIRONMENT_ATTR_PURPOSE) as SettingsPurpose | undefined;
 }
 
-function envRef(env: MetaData): EnvironmentRef | undefined {
+/** An environment as the settings resolvers take it, or undefined when it states no purpose. */
+export function envRef(env: MetaData): EnvironmentRef | undefined {
   const purpose = purposeOf(env);
   return purpose === undefined ? undefined : { name: env.name, purpose };
 }
@@ -479,13 +480,7 @@ function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, enviro
 // Products.
 // ---------------------------------------------------------------------------------------------
 
-/** One resource kept on one target in one environment, and the provision that says how, if any. */
-interface Kept {
-  readonly resource: MetaData;
-  readonly environment: MetaData;
-  readonly target: string;
-  readonly provision?: Provision;
-}
+type Kept = ResourceOnTarget;
 
 /** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
 function keptOf(model: Model, placements: Placements): Kept[] {
@@ -657,6 +652,61 @@ function checkSecrets(model: Model, settings: Settings, placements: Placements):
     );
   }
   return findings;
+}
+
+// ---------------------------------------------------------------------------------------------
+// What runs on each target: the placement above, read by a platform emitter.
+// ---------------------------------------------------------------------------------------------
+
+/** One app run on one target in one environment, through one deployment, at the locations placed there. */
+export interface AppOnTarget {
+  readonly app: MetaData;
+  readonly environment: MetaData;
+  readonly target: string;
+  /** The deployment.system or deployment.app that places it. */
+  readonly deployment: MetaData;
+  /** The deployment's locations placed on this target, in model order. */
+  readonly locations: readonly MetaData[];
+}
+
+/** One resource kept on one target in one environment, and the provision that says how, if any. */
+export interface ResourceOnTarget {
+  readonly resource: MetaData;
+  readonly environment: MetaData;
+  readonly target: string;
+  /** The written provision whose copy this is; absent for a provision derived by rule P3. */
+  readonly provision?: Provision;
+}
+
+/** What the estate runs on each target, read through the settings' placement. */
+export interface EstateTargets {
+  readonly apps: readonly AppOnTarget[];
+  /** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
+  readonly resources: readonly ResourceOnTarget[];
+}
+
+/**
+ * What runs where, under `settings`: every app and every kept resource with its target, from the
+ * same placement the settings rules check. A location the rules cannot place (no rule, two
+ * targets, a zone the target lacks) places nothing; `settingsFindings` reports it.
+ */
+export function estateTargets(root: MetaRoot, settings: Settings): EstateTargets {
+  const model = new Model(root, new Estate(root));
+  const placements = place(model, settings);
+  const apps: AppOnTarget[] = [];
+  for (const pl of model.estate.placements()) {
+    const byLocation = placements.target.get(pl.deployment.node);
+    if (byLocation === undefined) continue;
+    const byTarget = new Map<string, MetaData[]>();
+    for (const [location, t] of byLocation) {
+      if (!pl.regions.includes(regionOf(location))) continue;
+      byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
+    }
+    for (const [target, locations] of byTarget) {
+      apps.push({ app: pl.app, environment: pl.deployment.environment, target, deployment: pl.deployment.node, locations });
+    }
+  }
+  return { apps, resources: keptOf(model, placements) };
 }
 
 /** Every settings finding over `root`, in order: names, placement, products, secret stores. Empty without settings. */

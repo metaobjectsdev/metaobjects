@@ -265,7 +265,9 @@ is missing) and `\connect`. Running it again changes nothing: a role is created 
 missing, and every `GRANT` and `ALTER ... OWNER` is a no-op when it already holds. It only
 adds: a privilege the model no longer grants stays until it is removed by hand (comparing a
 database with the model is `meta verify --db`'s). No password is written; the step sets each
-login's password from the secret store.
+login's password from the secret store. So it knows which, each script lists its `logins`: every
+role it creates with `LOGIN`, and the key its password is kept under (`roleSecretKey(role,
+resource, "password")`), the key `names.json` gives an app running as that role.
 
 The administrator is a superuser, or a role with `CREATEROLE` and `CREATEDB` that is not one, as
 the master user of managed PostgreSQL is (`rds_superuser`). From PostgreSQL 16 such a role holds
@@ -331,6 +333,15 @@ deployed. The `railway` pack's `railway-emit-environments` fixture shows it, and
 `readBuild(app)` and `readProcesses(app)` return an app's build and processes as plain records
 (resolving accessors, so an inherited build counts). A platform pack's generator reads through
 them.
+
+`estateTargets(root, settings)` is what runs on each target under the settings' placement, from
+the same placement the settings rules check: each app with its environment, target, deployment and
+the locations placed there, and each resource kept on a target (each provision's copies, and each
+resource an app uses where it runs) with its provision when one is written. A location the rules
+cannot place places nothing. `envRef(environment)` is an environment as the settings resolvers
+take it. `adminKey(resource)` names the key a resource's administrator password is kept under
+(`<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`), for an emitter that starts the server; `names.json` does
+not list it, since no app reads it. The compose pack reads all three.
 
 ## Ports
 

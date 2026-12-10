@@ -279,6 +279,25 @@ function resourceKey(role: MetaData | undefined, system: MetaData, resource: Met
   return { key: `${who}_${upper(resource.name)}_${upper(output)}`, keySource: "generated" };
 }
 
+/**
+ * The key a role's secret output of a resource is kept under (`RATES_API_DB_PASSWORD`), as an
+ * app running as the role reads it from names.json, and whether it is generated or adopted.
+ * The provisioning step sets a login's password from it even for a role no app runs as.
+ */
+export function roleSecretKey(role: MetaData, resource: MetaData, output: string): { key: string; keySource: KeySource } {
+  return resourceKey(role, role.parent!, resource, output);
+}
+
+/**
+ * The key the administrator's password of a resource the generators run is kept under:
+ * `<SYSTEM>_<RESOURCE>_ADMIN_PASSWORD`. No app reads it, so names.json does not list it; a
+ * platform emitter that starts the server (the compose pack) sets the server up with it, and
+ * the provisioning step connects with it.
+ */
+export function adminKey(resource: MetaData): string {
+  return `${upper(sys(resource.parent!))}_${upper(resource.name)}_ADMIN_PASSWORD`;
+}
+
 function appVariables(root: MetaRoot, app: MetaData): NameVariable[] {
   const role = roleOf(app);
   const system = app.parent!;

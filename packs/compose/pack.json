@@ -1,0 +1,10 @@
+{
+  "id": "metaobjects-compose",
+  "version": "0.1.0",
+  "stability": "preview",
+  "description": "Docker Compose, one site: for each target whose platform's emitter is compose, a Compose project per environment and system that starts its relational databases (PostgreSQL) and key-value stores (Valkey), declares its volumes, runs its apps, and sets up roles, users and passwords from the grants.",
+  "requires": { "metamodel": ">=1.4 <2", "packs": { "metaobjects-delivery": ">=0.1.0 <0.2.0" } },
+  "ports": {
+    "typescript": { "package": "@metaobjectsdev/pack-compose", "core": ">=1.3.0 <2.0.0", "publish": false }
+  }
+}

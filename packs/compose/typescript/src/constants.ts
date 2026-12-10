@@ -1,0 +1,27 @@
+// The compose pack's names, one constant each. The pack registers no vocabulary: it reads the
+// delivery pack's estate and core's systems vocabulary, and writes Docker Compose projects.
+
+export const COMPOSE_PROVIDER_ID = "metaobjects-compose";
+
+/** The package the generated files name as their writer. */
+export const COMPOSE_PACKAGE = "@metaobjectsdev/pack-compose";
+
+/** A platform's `emitter` setting that hands its targets to this pack. */
+export const COMPOSE_EMITTER = "compose";
+
+/** Two services of one Compose project would share a name: a resource and an app of one system spelled alike. */
+export const ERR_COMPOSE_SERVICE_CLASH = "ERR_COMPOSE_SERVICE_CLASH";
+
+/** The products this pack starts, by kind: the settings name one (`resourceDefaults.<platform>.<kind>.product`). */
+export const PRODUCT_POSTGRES = "postgres";
+export const PRODUCT_VALKEY = "valkey";
+
+/** Where each product listens, inside the project's network. */
+export const POSTGRES_PORT = 5432;
+export const VALKEY_PORT = 6379;
+
+/** PostgreSQL 18's image keeps its data one level up from the older images' PGDATA. */
+export const POSTGRES_DATA_DIR_SINCE = 18;
+
+/** The profile a job's service is in: `docker compose up` leaves it alone, `docker compose run` starts it. */
+export const JOBS_PROFILE = "jobs";

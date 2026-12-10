@@ -4,6 +4,13 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **For platform emitters (the compose pack, plan row C1).** `estateTargets(root, settings)`
+  returns what runs on each target under the settings' placement (apps and kept resources), read
+  from the placement the settings rules already check, so an emitter places nothing itself.
+  `envRef`, `adminKey(resource)` and `roleSecretKey(role, resource, output)` are exported, and each
+  provisioning script now lists its `logins` with the key each password is kept under. No
+  generated file changes.
+
 - **Provisioning SQL (round 2 design slice 6, part 1).** `provisioningSql(root)`
   writes one PostgreSQL script per relational database the estate deploys, under the names
   contract's names: its roles (and the members of a group that holds a grant), memberships,

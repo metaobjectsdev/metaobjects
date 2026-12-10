@@ -1,0 +1,753 @@
+// Docker Compose, one site (design slice 8, part 1): one Compose project per environment, system
+// and target, for every target whose platform's `emitter` setting is `compose`.
+//
+// Nothing here names or places anything itself. What runs on each target is the delivery pack's
+// placement (`estateTargets`); every name, variable and key is the names contract's
+// (`namesContract`, `adminKey`); each database's roles and grants are the delivery pack's
+// provisioning script, copied byte for byte (`provisioningSql`); the product, version and sizes are
+// the settings' (`resolveResource`, `resolveApp`); the store a key is read from is the settings'
+// (`resolveGeneratedStore`, `resolveAdoptedStore`). This module lays those out as Compose files.
+//
+// It runs `resource.rdb` (PostgreSQL), `resource.keyValue` (Valkey) and `resource.volume`. Every
+// other kind, and a product it does not start, is left to the apps' variables and listed in
+// `unexpressed.md`, as is everything a single site cannot hold: copies on other targets, zones,
+// schedules and the address of an API run elsewhere.
+import {
+  APP_ATTR_SCHEDULE,
+  APP_SUBTYPE_CLIENT,
+  APP_SUBTYPE_JOB,
+  BUILD_SUBTYPE_IMAGE,
+  GRANT_ATTR_ACCESS,
+  GRANT_ATTR_KEY_PREFIX,
+  GRANT_SUBTYPE_KEY_VALUE,
+  RESOURCE_ATTR_VOLATILE,
+  RESOURCE_SUBTYPE_KEY_VALUE,
+  RESOURCE_SUBTYPE_RDB,
+  RESOURCE_SUBTYPE_VOLUME,
+  ROLE_SUBTYPE_GROUP,
+  TYPE_GRANT,
+  TYPE_ROLE,
+  toKebabCase,
+  toSnakeCase,
+  type MetaData,
+  type MetaRoot,
+} from "@metaobjectsdev/metadata";
+import {
+  ENVIRONMENT_ATTR_LIFESPAN,
+  RDB_ACCESS_READ_WRITE,
+  adminKey,
+  envRef,
+  estateTargets,
+  grantResource,
+  namesContract,
+  nodeAddress,
+  provisioningSql,
+  readBuild,
+  roleName,
+  roleOf,
+  roleSecretKey,
+  stringAttr,
+  type AppOnTarget,
+  type EstateTargets,
+  type KeySource,
+  type NameApp,
+  type NameResource,
+  type NameVariable,
+  type ProvisioningScript,
+  type ResourceOnTarget,
+} from "@metaobjectsdev/pack-delivery";
+import {
+  resolveAdoptedStore,
+  resolveApp,
+  resolveGeneratedStore,
+  resolveResource,
+  resolveTarget,
+  DEFAULT_METAOBJECTS_DIR,
+  SETTINGS_FILE,
+  type ResolvedStore,
+  type Settings,
+} from "@metaobjectsdev/sdk";
+import {
+  COMPOSE_EMITTER,
+  COMPOSE_PACKAGE,
+  ERR_COMPOSE_SERVICE_CLASH,
+  JOBS_PROFILE,
+  POSTGRES_DATA_DIR_SINCE,
+  POSTGRES_PORT,
+  PRODUCT_POSTGRES,
+  PRODUCT_VALKEY,
+  VALKEY_PORT,
+} from "./constants.js";
+import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
+import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
+
+/** One file of the tree, its path relative to the generator's output directory. */
+export interface ComposeFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+/** Two services of one project would share a name. Every clash is listed. */
+export class ComposeError extends Error {
+  readonly code = ERR_COMPOSE_SERVICE_CLASH;
+  constructor(readonly clashes: readonly string[]) {
+    super(`The Compose projects would give two services one name:\n${clashes.map((c) => `  - ${c}`).join("\n")}`);
+    this.name = "ComposeError";
+  }
+}
+
+const LIFESPAN_EPHEMERAL = "ephemeral";
+const SETTINGS_PATH = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
+const STORE_ENV_FILE = "env-file";
+const OUTPUT_HOST = "host";
+const OUTPUT_PORT = "port";
+const OUTPUT_ADDRESS = "address";
+
+const upper = (s: string): string => toSnakeCase(s).toUpperCase();
+const kebab = (s: string): string => toKebabCase(s);
+
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** A node's name without its package: `Rates.db` for `quillhaven::rates::Rates.db`. */
+function local(node: MetaData): string {
+  const names: string[] = [];
+  for (let n: MetaData | undefined = node; n?.parent !== undefined; n = n.parent) names.unshift(n.name);
+  return names.join(".");
+}
+
+/** The environment variable a key-store key is read from: the key itself when it is a valid name. */
+export function keyVariable(key: string): string {
+  const v = key.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase();
+  return /^[0-9]/.test(v) ? `_${v}` : v;
+}
+
+// ---------------------------------------------------------------------------------------------
+// What a project holds
+// ---------------------------------------------------------------------------------------------
+
+/** How this pack runs a resource kept on the project's target. */
+type Run =
+  | { readonly kind: "postgres"; readonly version?: string }
+  | { readonly kind: "valkey"; readonly version?: string }
+  | { readonly kind: "volume" }
+  | { readonly kind: "elsewhere"; readonly why: string };
+
+interface Resource {
+  readonly node: MetaData;
+  readonly kept: ResourceOnTarget;
+  readonly names: NameResource | undefined;
+  readonly service: string;
+  readonly run: Run;
+}
+
+interface App {
+  readonly node: MetaData;
+  readonly placed: AppOnTarget;
+  readonly names: NameApp | undefined;
+  readonly service: string;
+}
+
+/** One variable the project reads from its environment, and where its value comes from. */
+interface Needed {
+  readonly variable: string;
+  /** A key-store key, with the store it is kept in. */
+  readonly key?: { readonly key: string; readonly source: KeySource };
+  /** What a non-secret variable holds, when no key store keeps it. */
+  readonly holds?: string;
+  readonly usedBy: Set<string>;
+}
+
+interface Project {
+  readonly platform: string;
+  readonly environment: MetaData;
+  readonly system: MetaData;
+  readonly target: string;
+  readonly dir: string;
+  readonly name: string;
+  readonly resources: Resource[];
+  readonly apps: App[];
+  readonly needed: Map<string, Needed>;
+  readonly facts: string[];
+}
+
+function need(p: Project, variable: string, usedBy: string, from: { key?: { key: string; source: KeySource }; holds?: string }): string {
+  const n = p.needed.get(variable);
+  if (n !== undefined) n.usedBy.add(usedBy);
+  else p.needed.set(variable, { variable, ...from, usedBy: new Set([usedBy]) });
+  return variable;
+}
+
+function needKey(p: Project, key: string, source: KeySource, usedBy: string): string {
+  return need(p, keyVariable(key), usedBy, { key: { key, source } });
+}
+
+function runOf(kept: ResourceOnTarget, settings: Settings): Run {
+  const kind = kept.resource.subType;
+  if (kind === RESOURCE_SUBTYPE_VOLUME) return { kind: "volume" };
+  const env = envRef(kept.environment);
+  const values = resolveResource(settings, {
+    kind,
+    target: kept.target,
+    resource: nodeAddress(kept.resource),
+    ...(env !== undefined ? { environment: env } : {}),
+    ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
+  }).values;
+  const product = values.get("product")?.value;
+  const v = values.get("version")?.value;
+  const version = typeof v === "string" || typeof v === "number" ? String(v) : undefined;
+  const at = version !== undefined ? { version } : {};
+  if (kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_POSTGRES) return { kind: "postgres", ...at };
+  if (kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_VALKEY) return { kind: "valkey", ...at };
+  if (typeof product !== "string") return { kind: "elsewhere", why: "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)" };
+  return { kind: "elsewhere", why: `this pack starts no resource.${kind} on ${product} yet` };
+}
+
+const started = (r: Resource): boolean => r.run.kind === "postgres" || r.run.kind === "valkey";
+
+function projects(root: MetaRoot, settings: Settings, estate: EstateTargets): Project[] {
+  const platforms = settings.data.platforms ?? {};
+  const composeTargets = new Map<string, string>();
+  for (const name of Object.keys(settings.data.targets ?? {})) {
+    const t = resolveTarget(settings, name);
+    if (platforms[t.platform]?.emitter === COMPOSE_EMITTER) composeTargets.set(name, t.platform);
+  }
+  if (composeTargets.size === 0) return [];
+
+  const contract = namesContract(root);
+  const resourceNames = new Map<string, NameResource>();
+  const appNames = new Map<string, NameApp>();
+  for (const s of contract.systems) {
+    for (const r of s.resources) resourceNames.set(r.resource, r);
+    for (const a of s.apps) appNames.set(a.app, a);
+  }
+
+  const byKey = new Map<string, Project>();
+  const projectOf = (environment: MetaData, system: MetaData, target: string): Project => {
+    const platform = composeTargets.get(target)!;
+    const key = [platform, nodeAddress(environment), system.resolutionKey(), target].join("|");
+    let p = byKey.get(key);
+    if (p === undefined) {
+      const env = kebab(environment.name);
+      const sys = kebab(system.name);
+      p = {
+        platform,
+        environment,
+        system,
+        target,
+        dir: `deploy/${platform}/${env}/${sys}/${target}`,
+        name: `${sys}-${env}`,
+        resources: [],
+        apps: [],
+        needed: new Map(),
+        facts: [],
+      };
+      byKey.set(key, p);
+    }
+    return p;
+  };
+
+  for (const kept of estate.resources) {
+    if (!composeTargets.has(kept.target)) continue;
+    const p = projectOf(kept.environment, kept.resource.parent!, kept.target);
+    const names = resourceNames.get(nodeAddress(kept.resource));
+    p.resources.push({ node: kept.resource, kept, names, service: kebab(kept.resource.name), run: runOf(kept, settings) });
+  }
+  for (const placed of estate.apps) {
+    if (!composeTargets.has(placed.target)) continue;
+    const p = projectOf(placed.environment, placed.app.parent!, placed.target);
+    if (p.apps.some((a) => a.node === placed.app)) continue;
+    p.apps.push({ node: placed.app, placed, names: appNames.get(nodeAddress(placed.app)), service: kebab(placed.app.name) });
+  }
+
+  const clashes: string[] = [];
+  const out = [...byKey.values()].sort((a, b) => cmp(a.dir, b.dir));
+  for (const p of out) {
+    p.resources.sort((a, b) => cmp(a.service, b.service));
+    p.apps.sort((a, b) => cmp(a.service, b.service));
+    const twin = out.find((o) => o !== p && o.dir === p.dir);
+    if (twin !== undefined && cmp(twin.system.resolutionKey(), p.system.resolutionKey()) < 0) {
+      clashes.push(`${p.dir}: systems ${twin.system.resolutionKey()} and ${p.system.resolutionKey()} would share one project`);
+    }
+    const seen = new Map<string, MetaData>();
+    for (const n of [...p.resources.filter(started), ...p.apps.filter((a) => a.node.subType !== APP_SUBTYPE_CLIENT)]) {
+      const other = seen.get(n.service);
+      if (other !== undefined) clashes.push(`${p.dir}: ${other.type}.${other.subType} ${nodeAddress(other)} and ${n.node.type}.${n.node.subType} ${nodeAddress(n.node)} would both be service "${n.service}"`);
+      else seen.set(n.service, n.node);
+    }
+  }
+  if (clashes.length > 0) throw new ComposeError(clashes);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// compose.yaml
+// ---------------------------------------------------------------------------------------------
+
+/** The settings' tag, number or string, as a value. */
+function settingValue(values: ReadonlyMap<string, { value: unknown }>, key: string): string | number | undefined {
+  const v = values.get(key)?.value;
+  return typeof v === "string" || typeof v === "number" ? v : undefined;
+}
+
+function postgresDataDir(version: string | undefined): string {
+  const major = version === undefined ? undefined : Number.parseInt(version, 10);
+  return major === undefined || Number.isNaN(major) || major >= POSTGRES_DATA_DIR_SINCE ? "/var/lib/postgresql" : "/var/lib/postgresql/data";
+}
+
+function adminSecret(r: Resource): string {
+  return `${r.service}-admin`;
+}
+
+function resourceService(p: Project, r: Resource, lines: string[], volumes: string[]): void {
+  needKey(p, adminKey(r.node), "generated", `${local(r.node)} (its administrator)`);
+  if (r.run.kind === "postgres") {
+    const version = r.run.version;
+    lines.push(
+      "",
+      `  # resource.rdb ${local(r.node)} (database ${r.names?.database ?? "?"}), ${PRODUCT_POSTGRES}${version !== undefined ? ` ${version}` : ""}.`,
+      "  # provision.sh creates its roles, database, schemas and grants from the model, and sets each login's password.",
+      `  ${r.service}:`,
+      `    image: ${yamlString(version !== undefined ? `postgres:${version}` : "postgres")}`,
+      "    environment:",
+      `      POSTGRES_PASSWORD_FILE: ${yamlString(`/run/secrets/${adminSecret(r)}`)}`,
+      "    secrets:",
+      `      - ${adminSecret(r)}`,
+      "    volumes:",
+      `      - ${yamlString(`${r.service}-data:${postgresDataDir(version)}`)}`,
+      "    healthcheck:",
+      `      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]`,
+      "      interval: 5s",
+      "      timeout: 3s",
+      "      retries: 20",
+      "    restart: unless-stopped",
+    );
+    volumes.push(`${r.service}-data`);
+    return;
+  }
+  // Valkey keeps its users in an ACL file under /data, so a restart keeps what provision.sh set.
+  // The administrator is the default user: its password's hash is written into the file at each
+  // start, from the secret, so the plain password is never on disk or on a command line.
+  const volatile = r.node.attr(RESOURCE_ATTR_VOLATILE) === true;
+  const version = r.run.kind === "valkey" ? r.run.version : undefined;
+  lines.push(
+    "",
+    `  # resource.keyValue ${local(r.node)}${volatile ? " (volatile: nothing is saved)" : ""}, ${PRODUCT_VALKEY}${version !== undefined ? ` ${version}` : ""}.`,
+    "  # provision.sh creates a user per role granted on it; the administrator is the default user.",
+    `  ${r.service}:`,
+    `    image: ${yamlString(version !== undefined ? `valkey/valkey:${version}` : "valkey/valkey")}`,
+    "    command:",
+    "      - sh",
+    "      - -c",
+    "      - |",
+    "        set -eu",
+    "        acl=/data/users.acl",
+    '        touch "$$acl"',
+    `        hash=$$(tr -d '\\n' < /run/secrets/${adminSecret(r)} | sha256sum | cut -d' ' -f1)`,
+    `        { printf 'user default on #%s ~* &* +@all\\n' "$$hash"; grep -v '^user default ' "$$acl" || true; } > "$$acl.new"`,
+    '        mv "$$acl.new" "$$acl"',
+    volatile
+      ? '        exec valkey-server --aclfile "$$acl" --save "" --appendonly no'
+      : '        exec valkey-server --aclfile "$$acl" --appendonly yes',
+    "    secrets:",
+    `      - ${adminSecret(r)}`,
+  );
+  if (!volatile) {
+    lines.push("    volumes:", `      - ${yamlString(`${r.service}-data:/data`)}`);
+    volumes.push(`${r.service}-data`);
+  }
+  lines.push(
+    "    healthcheck:",
+    `      test: ["CMD-SHELL", "REDISCLI_AUTH=\\"$$(cat /run/secrets/${adminSecret(r)})\\" valkey-cli ping | grep -q PONG"]`,
+    "      interval: 5s",
+    "      timeout: 3s",
+    "      retries: 20",
+    "    restart: unless-stopped",
+  );
+}
+
+/** The value an app's variable is given here, written for Compose. */
+function variableValue(p: Project, app: App, v: NameVariable, byAddress: ReadonlyMap<string, Resource>, settings: Settings): string {
+  const usedBy = local(app.node);
+  if (v.secret === true && v.key !== undefined) return required(needKey(p, v.key, v.keySource ?? "generated", usedBy));
+  if (v.value !== undefined) return composeLiteral(v.value);
+  const r = byAddress.get(v.of);
+  if (r !== undefined && started(r)) {
+    if (v.output === OUTPUT_HOST) return r.service;
+    if (v.output === OUTPUT_PORT) return String(r.run.kind === "postgres" ? POSTGRES_PORT : VALKEY_PORT);
+  }
+  if (v.output === OUTPUT_ADDRESS) {
+    const given = settings.data.environments?.[p.environment.name]?.addresses?.[v.of];
+    if (typeof given === "string") return composeLiteral(given);
+    return required(need(p, `${upper(p.system.name)}_${v.name}`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
+  }
+  const ofNode = r?.node;
+  const owner = ofNode !== undefined ? ofNode.parent!.name : p.system.name;
+  const subject = ofNode !== undefined ? ofNode.name : v.name;
+  const holds = `the ${v.output} of ${v.of}, which ${r !== undefined ? "this pack does not start" : "this project does not run"}`;
+  return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
+}
+
+function appService(p: Project, a: App, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
+  const app = a.node;
+  const job = app.subType === APP_SUBTYPE_JOB;
+  const env = envRef(p.environment);
+  const values = resolveApp(settings, { app: nodeAddress(app), ...(env !== undefined ? { environment: env } : {}) });
+  const build = readBuild(app);
+  const tag = settingValue(values, "tag");
+  const prefix = `${upper(p.system.name)}_${upper(app.name)}`;
+  const image =
+    build?.kind === BUILD_SUBTYPE_IMAGE && build.repository !== undefined
+      ? `${composeLiteral(build.repository)}:${tag !== undefined ? composeLiteral(String(tag)) : required(need(p, `${prefix}_TAG`, local(app), { holds: `the image tag of ${local(app)}` }))}`
+      : required(need(p, `${prefix}_IMAGE`, local(app), { holds: `the image of ${local(app)}, which declares no build.image` }));
+  const role = roleOf(app);
+  const schedule = stringAttr(app, APP_ATTR_SCHEDULE);
+  lines.push(
+    "",
+    `  # app.${app.subType} ${local(app)}${role !== undefined ? `, runs as role.${role.subType} ${role.name}` : ""}${schedule !== undefined ? `, schedule "${schedule}"` : ""}.`,
+  );
+  if (job) lines.push(`  # A job: \`docker compose run --rm ${a.service}\` starts it; nothing here starts it on its schedule.`);
+  lines.push(`  ${a.service}:`, `    image: ${yamlString(image)}`);
+  if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
+  const vars = a.names?.variables ?? [];
+  if (vars.length > 0) {
+    lines.push("    environment:");
+    for (const v of vars) lines.push(`      ${yamlKey(v.name)}: ${yamlString(variableValue(p, a, v, byAddress, settings))}`);
+  }
+  const deps = [...new Set(vars.map((v) => byAddress.get(v.of)).filter((r): r is Resource => r !== undefined && started(r)))].sort((x, y) =>
+    cmp(x.service, y.service),
+  );
+  if (deps.length > 0) {
+    lines.push("    depends_on:");
+    for (const r of deps) lines.push(`      ${r.service}:`, "        condition: service_healthy");
+  }
+  const replicas = settingValue(values, "replicas");
+  if (!job && typeof replicas === "number") lines.push("    deploy:", `      replicas: ${replicas}`);
+  if (!job) lines.push("    restart: unless-stopped");
+}
+
+function header(p: Project, what: string, comment: string): string[] {
+  return [
+    `${comment} @generated by ${COMPOSE_PACKAGE} (${what}) — ${GENERATED_EDIT_NOTE}`,
+    `${comment} System ${p.system.resolutionKey()}, environment ${p.environment.name}, target ${p.target} (platform ${p.platform}), from the model and ${SETTINGS_PATH}.`,
+  ];
+}
+
+function composeYaml(p: Project, settings: Settings): string {
+  const lines = [
+    ...header(p, "compose.yaml", "#"),
+    "# Every docker compose command stops while a required variable is unset: README.md lists each and where it is kept.",
+    `name: ${yamlKey(p.name)}`,
+    "",
+    "services:",
+  ];
+  const volumes: string[] = [];
+  const byAddress = new Map(p.resources.map((r) => [nodeAddress(r.node), r] as const));
+  for (const r of p.resources.filter(started)) resourceService(p, r, lines, volumes);
+  for (const a of p.apps.filter((x) => x.node.subType !== APP_SUBTYPE_CLIENT)) appService(p, a, byAddress, settings, lines);
+  if (lines[lines.length - 1] === "services:") lines.push("  {}");
+
+  const started_ = p.resources.filter(started);
+  if (started_.length > 0) {
+    lines.push("", "secrets:");
+    for (const r of started_) lines.push(`  ${adminSecret(r)}:`, `    environment: ${keyVariable(adminKey(r.node))}`);
+  }
+  const declared = p.resources.filter((r) => r.run.kind === "volume");
+  if (volumes.length > 0 || declared.length > 0) {
+    lines.push("", "volumes:");
+    for (const v of volumes) lines.push(`  ${yamlKey(v)}: {}`);
+    for (const r of declared) {
+      lines.push(`  # resource.volume ${local(r.node)}: declared so it exists; no service mounts it, since the model does not say which app uses it.`);
+      lines.push(`  ${yamlKey(r.names?.volume ?? r.service)}: {}`);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// provision.sh and provision/<database>.sql
+// ---------------------------------------------------------------------------------------------
+
+interface KeyValueUser {
+  readonly name: string;
+  readonly variable: string;
+  readonly patterns: readonly string[];
+  readonly write: boolean;
+}
+
+/** Each role granted on a key-value resource, as a Valkey user; a group's grant is a fact, since Valkey has no groups. */
+function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] {
+  const byRole = new Map<MetaData, { prefixes: Set<string>; all: boolean; write: boolean }>();
+  // ADR-0039: resolving, every system's effective roles and each role's effective grants.
+  for (const system of root.children()) {
+    for (const role of system.children().filter((c) => c.type === TYPE_ROLE)) {
+      for (const g of role.children().filter((c) => c.type === TYPE_GRANT && c.subType === GRANT_SUBTYPE_KEY_VALUE)) {
+        if (grantResource(g) !== r.node) continue;
+        if (role.subType === ROLE_SUBTYPE_GROUP) {
+          p.facts.push(
+            `role.group ${local(role)} holds a grant.keyValue on ${local(r.node)}: Valkey has no groups, so its members get no user from it.`,
+          );
+          continue;
+        }
+        const u = byRole.get(role) ?? { prefixes: new Set<string>(), all: false, write: false };
+        const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX);
+        if (prefix === undefined) u.all = true;
+        else u.prefixes.add(prefix);
+        if (g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE) u.write = true;
+        byRole.set(role, u);
+      }
+    }
+  }
+  return [...byRole.entries()]
+    .map(([role, u]) => {
+      const { key, keySource } = roleSecretKey(role, r.node, "password");
+      return {
+        name: roleName(role),
+        variable: needKey(p, key, keySource, `provision.sh (${roleName(role)} on ${local(r.node)})`),
+        patterns: u.all ? ["~*"] : [...u.prefixes].sort().map((x) => `~${x}*`),
+        write: u.write,
+      };
+    })
+    .sort((a, b) => cmp(a.name, b.name));
+}
+
+/** A word for bash: bare when safe, else single-quoted. */
+function shellWord(s: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
+}
+
+function provisionSh(p: Project, root: MetaRoot, scripts: ReadonlyMap<string, ProvisioningScript>): string | undefined {
+  const runs = p.resources.filter(started);
+  if (runs.length === 0) return undefined;
+  const body: string[] = [];
+  const checks: string[] = [];
+  const check = (variable: string, why: string): void => {
+    const line = `: "\${${variable}:?${why}}"`;
+    if (!checks.includes(line)) checks.push(line);
+  };
+  let usesPg = false;
+  let usesValkey = false;
+  for (const r of runs) {
+    if (r.run.kind === "postgres") {
+      const script = scripts.get(nodeAddress(r.node));
+      if (script === undefined) continue;
+      usesPg = true;
+      body.push(
+        "",
+        `# resource.rdb ${local(r.node)}: its roles, database, schemas and grants (provision/${script.database}.sql).`,
+        `pg ${r.service} < provision/${script.database}.sql`,
+      );
+      if (script.logins.length > 0) {
+        const vars = script.logins.map((l) => needKey(p, l.key, l.keySource, `provision.sh (${l.name} on ${local(r.node)})`));
+        for (const [i, l] of script.logins.entries()) check(vars[i]!, `the password of ${l.name}`);
+        body.push(
+          "# Each login's password, read inside the container from the variable passed through by name.",
+          `pg ${[...new Set(vars)].map((v) => `-e ${v}`).join(" ")} ${r.service} <<'SQL'`,
+        );
+        for (const [i, l] of script.logins.entries()) body.push(`\\getenv pw ${vars[i]}`, `ALTER ROLE ${l.name} PASSWORD :'pw';`);
+        body.push("SQL");
+      }
+    } else {
+      usesValkey = true;
+      const admin = keyVariable(adminKey(r.node));
+      check(admin, `the administrator password of ${local(r.node)}`);
+      const users = keyValueUsers(p, root, r);
+      body.push("", `# resource.keyValue ${local(r.node)}: a user per role granted on it, then ACL SAVE so a restart keeps them.`, "{");
+      for (const u of users) {
+        check(u.variable, `the password of ${u.name}`);
+        const rights = ["+@read", ...(u.write ? ["+@write"] : [])];
+        body.push(`  acl_user ${u.name} "$${u.variable}" ${[...u.patterns, ...rights].map(shellWord).join(" ")}`);
+      }
+      body.push('  echo "ACL SAVE"', `} | REDISCLI_AUTH="$${admin}" valkey ${r.service}`);
+    }
+  }
+  const lines = [
+    "#!/usr/bin/env bash",
+    ...header(p, "provision.sh", "#"),
+    "# Starts the databases and caches of this project and sets them up from the model's grants. Run it before",
+    "# `docker compose up -d`, and again after any command that recreates one of them: running it again changes nothing.",
+    "# Every password comes from the environment (README.md says from which store) and never reaches a command line or a file.",
+    "set -euo pipefail",
+    'cd "$(dirname "$0")"',
+    "",
+    ...checks,
+  ];
+  if (usesPg) {
+    lines.push(
+      "",
+      "# Runs psql in a database's container as its administrator, over the local socket.",
+      'pg() { docker compose exec -T "$@" psql -v ON_ERROR_STOP=1 -U postgres -d postgres -q; }',
+    );
+  }
+  if (usesValkey) {
+    lines.push(
+      "",
+      "# One ACL SETUSER line. The password is quoted for valkey-cli and sent on its input, never as an argument.",
+      "acl_user() {",
+      "  local user=$1 pw=$2",
+      "  shift 2",
+      '  pw=${pw//\\\\/\\\\\\\\}',
+      '  pw=${pw//\\"/\\\\\\"}',
+      `  printf 'ACL SETUSER %s reset on ">%s" %s +@connection -@dangerous\\n' "$user" "$pw" "$*"`,
+      "}",
+      "",
+      "# Runs the commands on its input in a cache's container as the administrator (REDISCLI_AUTH); any reply but OK fails.",
+      "valkey() {",
+      "  local out",
+      '  out=$(docker compose exec -T -e REDISCLI_AUTH "$1" valkey-cli --no-auth-warning)',
+      `  if grep -qv '^OK$' <<<"$out"; then printf '%s\\n' "$out" >&2; return 1; fi`,
+      "}",
+    );
+  }
+  lines.push("", `docker compose up -d --wait ${runs.map((r) => r.service).join(" ")}`, ...body);
+  return `${lines.join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// README.md and unexpressed.md
+// ---------------------------------------------------------------------------------------------
+
+function storeText(s: ResolvedStore | undefined, missing: string): string {
+  if (s === undefined) return `no store: the settings name none (${missing})`;
+  const { product, ...rest } = s.store;
+  const details = Object.entries(rest).map(([k, v]) => `${k} ${v}`);
+  return `store ${s.name} (${[product, ...details].join(", ")})`;
+}
+
+function readme(p: Project, settings: Settings, hasProvision: boolean): string {
+  const target = resolveTarget(settings, p.target);
+  const host = target.target.host;
+  const generated = resolveGeneratedStore(settings, p.target);
+  const adopted = resolveAdoptedStore(settings);
+  const lines = [
+    ...header(p, "README.md", "<!--").map((l) => `${l} -->`),
+    "",
+    `# ${p.name} on ${p.target}`,
+    "",
+    `System \`${p.system.resolutionKey()}\` in environment ${p.environment.name}, on target \`${p.target}\`${
+      host !== undefined ? (host === "local" ? ", this machine" : `, host \`${host}\``) : ""
+    }.`,
+    "",
+    "## Run it",
+    "",
+    `1. Set every variable below${host !== undefined && host !== "local" ? `, with \`DOCKER_HOST=ssh://${host}\`` : ""}.`,
+  ];
+  const envFiles = [generated, adopted].filter(
+    (s, i, all): s is ResolvedStore => s !== undefined && s.store.product === STORE_ENV_FILE && all.findIndex((x) => x?.name === s.name) === i,
+  );
+  for (const s of envFiles) {
+    lines.push(`   Store ${s.name} is a file: from the project root, \`set -a; . ${s.store.path ?? "<path>"}; set +a\` loads it.`);
+  }
+  if (hasProvision) lines.push("2. `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.");
+  lines.push(`${hasProvision ? 3 : 2}. \`docker compose up -d\`.`);
+  if (p.apps.some((a) => a.node.subType === APP_SUBTYPE_JOB)) lines.push("", "Run a job with `docker compose run --rm <job>`.");
+  lines.push("", "## Variables", "", "| Variable | Holds | Kept in | Read by |", "|---|---|---|---|");
+  for (const n of [...p.needed.values()].sort((a, b) => cmp(a.variable, b.variable))) {
+    const holds = n.key !== undefined ? `key \`${n.key.key}\` (${n.key.source})` : n.holds!;
+    const kept =
+      n.key === undefined
+        ? "set by whoever deploys"
+        : n.key.source === "adopted"
+          ? storeText(adopted, "secrets.adopted")
+          : storeText(generated, `secrets.targets.${p.target} or secrets.generated.${p.platform}`);
+    lines.push(`| \`${n.variable}\` | ${holds} | ${kept} | ${[...n.usedBy].sort().join(", ")} |`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/** What the model and settings say that these files do not carry, per project. */
+function collectFacts(p: Project, settings: Settings, estateKept: readonly ResourceOnTarget[]): void {
+  const target = resolveTarget(settings, p.target);
+  const zones = target.target.zones;
+  if (zones !== undefined && Object.keys(zones).length > 0) {
+    p.facts.push(
+      `Target ${p.target} has zones (${Object.keys(zones).sort().join(", ")}): Compose runs one copy of each service on one Docker host, so which zone runs it is not written.`,
+    );
+  }
+  if (stringAttr(p.environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL) {
+    p.facts.push(
+      `Environment ${p.environment.name} is ephemeral: start one project per branch (\`docker compose -p ${p.name}-<branch>\`); the files do not name the branch.`,
+    );
+  }
+  for (const r of p.resources) {
+    const copies = new Set(
+      estateKept
+        .filter((k) => k.resource === r.node && k.environment === p.environment && k.provision?.node === r.kept.provision?.node)
+        .map((k) => k.target),
+    );
+    if (copies.size > 1) {
+      const via = r.kept.provision !== undefined ? `provision ${r.kept.provision.node.name}` : "no provision";
+      p.facts.push(
+        `${local(r.node)} is kept on ${[...copies].sort().join(", ")} (${via}): each project runs its own copy, and nothing copies data between them.`,
+      );
+    }
+    if (r.run.kind === "elsewhere") {
+      p.facts.push(`resource.${r.node.subType} ${local(r.node)} is not started: ${r.run.why}. Its apps read its outputs from variables README.md lists.`);
+    }
+    if (r.run.kind === "volume") {
+      p.facts.push(`resource.volume ${local(r.node)} is declared, and no service mounts it: the model does not say which app uses a volume.`);
+    }
+  }
+  for (const a of p.apps) {
+    if (a.node.subType === APP_SUBTYPE_CLIENT) {
+      p.facts.push(`app.client ${local(a.node)} is not a server: Compose does not run it.`);
+      continue;
+    }
+    const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
+    if (a.node.subType === APP_SUBTYPE_JOB) {
+      p.facts.push(
+        `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
+      );
+    }
+  }
+}
+
+function unexpressedMd(platform: string, ps: readonly Project[]): string {
+  const lines = [
+    `<!-- @generated by ${COMPOSE_PACKAGE} (unexpressed.md) — ${GENERATED_EDIT_NOTE} -->`,
+    "",
+    `# Not expressed in the ${platform} Compose files`,
+    "",
+    `What the model and ${SETTINGS_PATH} say that these files do not carry. Each project runs one site: copies on other`,
+    "targets, zones, schedules and the resources this pack does not start yet are listed so nobody reads their absence as a decision.",
+  ];
+  for (const p of ps) {
+    if (p.facts.length === 0) continue;
+    lines.push("", `## ${p.dir}`, "");
+    for (const f of [...new Set(p.facts)]) lines.push(`- ${f}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Every file of the Compose tree for `root` under `settings`: per project `compose.yaml`,
+ * `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
+ * database's provisioning script; per platform `unexpressed.md`. Empty when no target's platform
+ * names the compose emitter. Throws {@link ComposeError} when two services of a project would
+ * share a name, and whatever the names contract and the provisioning scripts throw.
+ */
+export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
+  const estate = estateTargets(root, settings);
+  const ps = projects(root, settings, estate);
+  if (ps.length === 0) return [];
+  const scripts = new Map(provisioningSql(root).map((s) => [s.resource, s] as const));
+  const files: ComposeFile[] = [];
+  for (const p of ps) {
+    files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings) });
+    const sh = provisionSh(p, root, scripts);
+    if (sh !== undefined) {
+      files.push({ path: `${p.dir}/provision.sh`, content: sh });
+      for (const r of p.resources.filter((x) => x.run.kind === "postgres")) {
+        const s = scripts.get(nodeAddress(r.node));
+        if (s !== undefined) files.push({ path: `${p.dir}/provision/${s.database}.sql`, content: s.sql });
+      }
+    }
+    collectFacts(p, settings, estate.resources);
+    files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined) });
+  }
+  for (const platform of [...new Set(ps.map((p) => p.platform))].sort()) {
+    files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, ps.filter((p) => p.platform === platform)) });
+  }
+  return files.sort((a, b) => cmp(a.path, b.path));
+}

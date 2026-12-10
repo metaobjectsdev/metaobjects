@@ -1,0 +1,31 @@
+{
+  "targets": {
+    "harbour-01": { "platform": "docker", "host": "harbour-01.harbour.example", "country": "NL" }
+  },
+  "placement": [
+    { "location": "Coast.North", "target": "harbour-01" }
+  ],
+  "platforms": {
+    "docker": { "emitter": "compose" }
+  },
+  "resourceDefaults": {
+    "docker": {
+      "rdb": { "product": "postgres", "version": "16" },
+      "keyValue": { "product": "valkey", "version": "9" }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "vault": { "product": "openbao", "address": "https://bao.harbour.example", "mount": "tides/" }
+    },
+    "generated": { "docker": "vault" }
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "harbour::Tides.web": { "tag": "2.1.0", "replicas": 3 },
+        "harbour::Tides.sweep": { "tag": "2.1.0" }
+      }
+    }
+  }
+}
