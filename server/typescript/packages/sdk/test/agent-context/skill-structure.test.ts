@@ -7,6 +7,7 @@
 import { test, expect, describe } from "bun:test";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { parse } from "yaml";
 
 const SKILLS_ROOT = join(import.meta.dir, "../../../../../../agent-context/skills");
 const SKILLS = readdirSync(SKILLS_ROOT).sort();
@@ -20,6 +21,26 @@ const referenceFiles = (skill: string): string[] => {
 describe("shipped skill structure", () => {
   test("there are skills to check", () => {
     expect(SKILLS.length).toBeGreaterThanOrEqual(7);
+  });
+
+  // A strict loader skips a skill whose frontmatter does not parse (an unquoted `: ` in a
+  // plain scalar is enough), so the skill is silently missing for that model.
+  test("every SKILL.md has frontmatter a strict YAML parser accepts", () => {
+    const broken: string[] = [];
+    for (const skill of SKILLS) {
+      const file = `agent-context/skills/${skill}/SKILL.md`;
+      const match = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(SKILLS_ROOT, skill, "SKILL.md"), "utf8"));
+      if (match === null) {
+        broken.push(`${file}: no frontmatter block`);
+        continue;
+      }
+      try {
+        parse(match[1]!);
+      } catch (error) {
+        broken.push(`${file}: ${(error as Error).message}`);
+      }
+    }
+    expect(broken).toEqual([]);
   });
 
   test("every SKILL.md is under 500 lines", () => {
