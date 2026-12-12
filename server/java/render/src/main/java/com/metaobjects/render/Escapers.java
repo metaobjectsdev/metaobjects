@@ -1,6 +1,7 @@
 package com.metaobjects.render;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
@@ -37,6 +38,11 @@ public final class Escapers {
         FORMAT_SPREADSHEET, s -> injectionGuard(escapeXml(s)),
         FORMAT_JSON,        Escapers::escapeJson
     );
+
+    /** Every format this registry escapes for. */
+    static Set<String> formats() {
+        return REGISTRY.keySet();
+    }
 
     /**
      * Escape {@code input} according to the given format. Unknown formats throw
