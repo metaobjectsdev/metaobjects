@@ -8,10 +8,10 @@ generators ship, from the model crate through the store, the rules, the service 
 to a typed client and its commands, and a project chooses which of them run in
 `metaobjects.config.json`. A generated service passes 77 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
-is a whole app built that way. The four crates are **ready to publish but not published**: they package and
-build from their packages (a `cargo publish --dry-run` runs in the `rust` lane), and there is no release
-on crates.io yet, so there is nothing to `cargo add` or `cargo install` from a registry. You work from a
-checkout of this repository until the first release.
+is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
+`metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.2 is the latest). Install the
+CLI with `cargo install metaobjects-cli`; it installs the `cargo-meta` binary, used as `cargo meta`. Add the
+library crates with `cargo add metaobjects` (and `metaobjects-render` for the prompt tier).
 
 This page says what runs today, what does not exist yet, and how to build and test it. For the
 decisions behind the port (why Rust, the layout, the conformance rules), read the ADR.
@@ -43,7 +43,13 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 
 `cargo meta` is a Cargo subcommand (a `cargo-meta` binary), the way the other build-tool-hosted ports
 spell theirs (`dotnet meta`, `mvn metaobjects:...`). A bare `meta` stays the Node schema CLI. Install it
-from the checkout:
+from crates.io:
+
+```bash
+cargo install metaobjects-cli
+```
+
+To install from a checkout instead:
 
 ```bash
 cargo install --path <repo-root>/server/rust/metaobjects-cli
@@ -136,9 +142,8 @@ The generated crates depend on each other by path and on ordinary crates.io crat
 `serde_json`, `reqwest`, `clap`, `sqlx`, `axum`). **The model, client and command crates import nothing from
 MetaObjects**: the shared code is written into the `meta_*` crates as source you can read and
 change. The three prompt-tier crates import `metaobjects-render`, an ordinary Apache-2.0 library (the
-render engine and the reply parser), as every port's prompt tier imports its render package. It is not
-on crates.io yet, so until it is, point a `[patch.crates-io]` entry at a checkout's
-`server/rust/metaobjects-render`. Add the crates you want to your
+render engine and the reply parser), as every port's prompt tier imports its render package. It is on
+crates.io, so a generated project resolves it from the registry. Add the crates you want to your
 workspace as path dependencies:
 
 ```toml
@@ -635,7 +640,7 @@ pinned to the exact engine its `Cargo.toml` names.
 
 The owned crate's `Cargo.toml` names no machine. By default the three engine crates are the crates.io
 release the tool is, pinned exactly (`metaobjects = "=<version>"`), since an owned copy is that release's
-source. Until a release exists, or to build against your own changes, eject with
+source. To build against your own changes, eject with
 `--engine <directory | git-url[#rev]>`: a directory is a checkout's `server/rust` (relative to the project
 root), and a git URL names a repository and an optional revision.
 
@@ -731,14 +736,12 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
 - **A metadata-driven runtime.** No `ObjectManager` and no web adapter over it: data access is the
   generated store crates, the generated `service` crates run the rules over them, and the generated
   `service-routes` crates serve them.
-- **Publication.** The crates are publishable and the lane proves they package (`cargo publish
-  --dry-run`), but nothing is published: there is no crates.io release yet, and publishing waits for
-  the owner's go ([ADR-0065](../../spec/decisions/ADR-0065-rust-is-the-sixth-port.md) Amendment 3).
+- **Publication.** The four crates are published on crates.io (since 1.3.0; 1.3.2 is the latest). The lane still
+  proves they package (`cargo publish --dry-run`) before each release.
 
 **A note on the name `cargo-meta`.** The crates.io name `cargo-meta` is held by an unrelated crate, so the
 CLI package is `metaobjects-cli` and installs a `cargo-meta` binary: the command you type is still
-`cargo meta`. Nothing is reserved on crates.io; reserving a name is a publish, and waits for the
-owner's go.
+`cargo meta`.
 
 The schema stays where it is for every port: migrations run in the project's own tool or the Node
 `meta migrate` reference helper, and database checks in the Node `meta`
