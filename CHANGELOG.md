@@ -10,6 +10,10 @@ here.**
 
 ## [Unreleased]
 
+- **The shipped `metaobjects-codegen` agent skill has valid YAML frontmatter.** Its
+  `description` held an unquoted `: `, so a strict skill loader skipped the whole skill. It is
+  now quoted, with the text unchanged, and a test parses every shipped skill's frontmatter.
+
 ## [1.3.1] — 2026-12-02
 
 _npm `1.3.1` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
