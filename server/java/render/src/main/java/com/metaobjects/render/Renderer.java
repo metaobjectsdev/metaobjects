@@ -1,6 +1,9 @@
 package com.metaobjects.render;
 
+import com.github.mustachejava.Binding;
+import com.github.mustachejava.Code;
 import com.github.mustachejava.DefaultMustacheFactory;
+import com.github.mustachejava.FragmentKey;
 import com.github.mustachejava.Iteration;
 import com.github.mustachejava.Mustache;
 import com.github.mustachejava.DefaultMustacheVisitor;
@@ -8,13 +11,14 @@ import com.github.mustachejava.MustacheException;
 import com.github.mustachejava.MustacheVisitor;
 import com.github.mustachejava.TemplateContext;
 import com.github.mustachejava.codes.ValueCode;
+import com.github.mustachejava.reflect.GuardedBinding;
+import com.github.mustachejava.reflect.GuardedWrapper;
 import com.github.mustachejava.reflect.MissingWrapper;
 import com.github.mustachejava.reflect.ReflectionObjectHandler;
 import com.github.mustachejava.util.GuardException;
 import com.github.mustachejava.util.Wrapper;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.Array;
@@ -24,7 +28,10 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Mustache-driven render pipeline for the {@code template.*} metatype (FR-004).
@@ -47,6 +54,17 @@ import java.util.function.Function;
 public final class Renderer {
 
     static final int MAX_DEPTH = 32;
+
+    /**
+     * The most compiled templates one shared engine holds. Far above what an application stores; it
+     * is there for a provider that returns new text on every call, and for a payload function that
+     * returns template text, either of which would otherwise grow the cache without end.
+     */
+    static final int MAX_COMPILED_TEMPLATES = 256;
+
+    /** One engine per output format, shared by every render of a stored template. */
+    private static final Map<String, Engine> ENGINES = Escapers.formats().stream()
+        .collect(Collectors.toUnmodifiableMap(format -> format, Engine::new));
 
     public String render(RenderRequest req) {
         validate(req);
@@ -83,32 +101,18 @@ public final class Renderer {
         // {{{var}}} bypasses it (raw form), and literal template text passes
         // through unmodified.
         String format = req.format() != null ? req.format() : Escapers.FORMAT_TEXT;
-        Function<String, String> escaper = v -> Escapers.escape(format, v);
 
         String rendered;
         try {
-            DefaultMustacheFactory factory = new DefaultMustacheFactory() {
-                @Override
-                public MustacheVisitor createMustacheVisitor() {
-                    return new DefaultMustacheVisitor(this) {
-                        @Override
-                        public void value(TemplateContext tc, String variable, boolean encoded) {
-                            list.add(new CheckedValueCode(tc, this.df, variable, encoded));
-                        }
-                    };
-                }
-
-                @Override
-                public void encode(String value, Writer writer) {
-                    try {
-                        writer.write(escaper.apply(value));
-                    } catch (IOException e) {
-                        throw new MustacheException(e);
-                    }
-                }
-            };
-            factory.setObjectHandler(new MissingVariableObjectHandler());
-            Mustache compiled = factory.compile(new StringReader(expanded), refOrInline(req));
+            // A ref names a stored template, so the engine keeps its compiled form, and with it the
+            // member lookups each tag has made. Inline text is the caller's to vary without limit,
+            // so it gets an engine of its own that is dropped after the render. So does an Optional
+            // payload: the engine remembers a lookup by the Optional's class, not by its content's.
+            boolean reusable = req.ref() != null && !(req.payload() instanceof Optional<?>);
+            Engine shared = reusable ? ENGINES.get(format) : null;
+            Engine engine = shared != null ? shared : new Engine(format);
+            Mustache compiled = engine.getFragment(new FragmentKey(
+                new TemplateContext("{{", "}}", refOrInline(req), 0, true), expanded));
             StringWriter writer = new StringWriter();
             // Derived `has<Field>` accessors are part of the payload contract, not of the
             // caller's object — see PayloadAccessors. A generated record already answers
@@ -209,10 +213,69 @@ public final class Renderer {
         return out.toString();
     }
 
+    /** Compiled templates held by the shared engine of {@code format}. */
+    static int compiledTemplates(String format) {
+        return ENGINES.get(format).compiled();
+    }
+
+    /** The Mustache engine for one output format, its template cache bounded. Safe for use by several threads. */
+    private static final class Engine extends DefaultMustacheFactory {
+        private final String format;
+
+        Engine(String format) {
+            this.format = format;
+            setObjectHandler(new MissingVariableObjectHandler());
+        }
+
+        int compiled() {
+            return templateCache.size();
+        }
+
+        @Override
+        public Mustache getFragment(FragmentKey key) {
+            // Starting again is enough of an eviction rule: the templates in use recompile once.
+            if (templateCache.size() >= MAX_COMPILED_TEMPLATES && !templateCache.containsKey(key)) {
+                templateCache.clear();
+            }
+            return super.getFragment(key);
+        }
+
+        /** Initialised before it is stored, so a template that fails to initialise fails every render. */
+        @Override
+        protected Function<FragmentKey, Mustache> getFragmentCacheFunction() {
+            Function<FragmentKey, Mustache> compile = super.getFragmentCacheFunction();
+            return key -> {
+                Mustache compiled = compile.apply(key);
+                compiled.init();
+                return compiled;
+            };
+        }
+
+        @Override
+        public MustacheVisitor createMustacheVisitor() {
+            return new DefaultMustacheVisitor(this) {
+                @Override
+                public void value(TemplateContext tc, String variable, boolean encoded) {
+                    list.add(new CheckedValueCode(tc, this.df, variable, encoded));
+                }
+            };
+        }
+
+        @Override
+        public void encode(String value, Writer writer) {
+            try {
+                writer.write(Escapers.escape(format, value));
+            } catch (IOException e) {
+                throw new MustacheException(e);
+            }
+        }
+    }
+
     /**
      * A variable tag whose name is absent from the payload raises, with the message the opt-in
      * verify gate uses, so a typo like {@code {{nmae}}} fails on every render path. Section tags
-     * stay silent: an absent section is simply falsy.
+     * stay silent: an absent section is simply falsy. The raise comes from the tag's binding, so the
+     * engine remembers a miss as it remembers a hit.
      */
     private static final class CheckedValueCode extends ValueCode {
         CheckedValueCode(TemplateContext tc, DefaultMustacheFactory df, String variable, boolean encoded) {
@@ -221,11 +284,16 @@ public final class Renderer {
 
         @Override
         public Writer execute(Writer writer, List<Object> scopes) {
-            if (!returnThis && ((MissingVariableObjectHandler) oh).absent(name, scopes)) {
-                throw new RenderException(
-                    "render verify failed: " + Verify.ERR_VAR_NOT_ON_PAYLOAD + " (" + name + ")");
+            // The binding of {{*name}} looks up another name, so the tag's own is checked here.
+            if (dynamic && ((MissingVariableObjectHandler) oh).absent(name, scopes)) {
+                throw notOnPayload(name);
             }
             return super.execute(writer, scopes);
+        }
+
+        static RenderException notOnPayload(String name) {
+            return new RenderException(
+                "render verify failed: " + Verify.ERR_VAR_NOT_ON_PAYLOAD + " (" + name + ")");
         }
     }
 
@@ -254,6 +322,36 @@ public final class Renderer {
             return name.indexOf('.') < 0
                 ? super.find(name, scopes) instanceof MissingWrapper
                 : resolve(name.split("\\.", -1), scopes) == ABSENT;
+        }
+
+        /** A variable tag's binding raises for a name on no scope; a section's reads it as null. */
+        @Override
+        public Binding createBinding(String name, TemplateContext tc, Code code) {
+            if (!(code instanceof CheckedValueCode) || !name.equals(code.getName())) {
+                return super.createBinding(name, tc, code);
+            }
+            return new GuardedBinding(this, name, tc, code) {
+                @Override
+                protected synchronized Wrapper getWrapper(String name, List<Object> scopes) {
+                    if (name.indexOf('.') >= 0) {
+                        String[] parts = name.split("\\.", -1);
+                        return calledWith -> {
+                            Object value = resolve(parts, calledWith);
+                            if (value == ABSENT) throw CheckedValueCode.notOnPayload(name);
+                            return value;
+                        };
+                    }
+                    Wrapper found = super.getWrapper(name, scopes);
+                    if (!(found instanceof MissingWrapper missing)) return found;
+                    return new GuardedWrapper(missing.getGuards()) {
+                        @Override
+                        public Object call(List<Object> calledWith) throws GuardException {
+                            guardCall(calledWith);
+                            throw CheckedValueCode.notOnPayload(name);
+                        }
+                    };
+                }
+            };
         }
 
         @Override
