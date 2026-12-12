@@ -9,6 +9,7 @@ import nunjucks from "nunjucks";
 import { JINJA_EXTENSIONS } from "../engine.js";
 import { ERR_VAR_NOT_ON_PAYLOAD } from "../verify-shared.js";
 import type { Provider } from "../provider.js";
+import { TemplateCache } from "../template-cache.js";
 
 /** A parsed nunjucks node. `fields` names the node's own child slots, in order. */
 export interface NjNode {
@@ -82,6 +83,47 @@ function safeCapture(original: CaptureCompiler["compileCapture"]): CaptureCompil
   };
 }
 
+/** What nunjucks takes in place of a template's text once the text is compiled. */
+interface CompiledTemplate {
+  readonly type: "code";
+  readonly obj: Record<string, unknown>;
+}
+
+const ENVIRONMENT_OPTIONS: nunjucks.ConfigureOptions = {
+  autoescape: true,
+  throwOnUndefined: true, // `{{ x }}` on an undefined value raises; see `ensureDefinedOnly`
+  trimBlocks: false,
+  lstripBlocks: false,
+};
+
+/**
+ * Only compiles: it has no loader, and compiled code reads its environment at render. Made on
+ * first use, because the explorer app bundles this module with a nunjucks that refuses every call.
+ */
+let compilerEnvironment: nunjucks.Environment | undefined;
+
+const compiledTemplates = new TemplateCache<CompiledTemplate>();
+
+/**
+ * `text` compiled, for the template named `path` (the compiled code carries that name). Called
+ * only inside `renderJinjaText`, whose compile hook the code is built with. The code holds no
+ * provider, escaper or payload: those are read at render.
+ */
+function compiled(text: string, path = ""): CompiledTemplate {
+  return compiledTemplates.get(`${path.length}:${path}${text}`, () => compile(text, path || undefined));
+}
+
+function compile(text: string, path: string | undefined): CompiledTemplate {
+  compilerEnvironment ??= new nunjucks.Environment(null, ENVIRONMENT_OPTIONS);
+  const t = new nunjucks.Template(text, compilerEnvironment, path, true) as unknown as {
+    rootRenderFunc: unknown;
+    blocks: Record<string, unknown>;
+  };
+  const obj: Record<string, unknown> = { root: t.rootRenderFunc };
+  for (const [name, block] of Object.entries(t.blocks)) obj[`b_${name}`] = block;
+  return { type: "code", obj };
+}
+
 /**
  * A nunjucks environment whose loader is `provider` and whose escaping is
  * `escaper`. `autoescape` is on so every `{{ … }}` goes through the escape hook —
@@ -90,17 +132,12 @@ function safeCapture(original: CaptureCompiler["compileCapture"]): CaptureCompil
  */
 function environment(provider: Provider): nunjucks.Environment {
   const loader = {
-    getSource(name: string): { src: string; path: string; noCache: boolean } | null {
+    getSource(name: string): { src: CompiledTemplate; path: string; noCache: boolean } | null {
       const src = provider.resolve(refOfTemplateName(name));
-      return src === undefined ? null : { src, path: name, noCache: true };
+      return src === undefined ? null : { src: compiled(src, name), path: name, noCache: true };
     },
   };
-  return new nunjucks.Environment(loader as unknown as nunjucks.ILoader, {
-    autoescape: true,
-    throwOnUndefined: true, // `{{ x }}` on an undefined value raises; see `ensureDefinedOnly`
-    trimBlocks: false,
-    lstripBlocks: false,
-  });
+  return new nunjucks.Environment(loader as unknown as nunjucks.ILoader, ENVIRONMENT_OPTIONS);
 }
 
 /**
@@ -126,8 +163,8 @@ export function renderJinjaText(
   const env = environment(provider);
   // nunjucks has no per-environment escape or compile hook, so both are swapped on the
   // module for the length of this call. The render is synchronous (no async loader or
-  // filter is registered, and every template compiles inside `renderString` because the
-  // loader returns `noCache`), so nothing else can observe the swap.
+  // filter is registered, and every template is compiled by `compiled`, inside this call), so
+  // nothing else can observe the swap.
   const compiler = internals.compiler.Compiler.prototype;
   const prevEscape = internals.lib.escape;
   const prevCapture = compiler.compileCapture;
@@ -136,7 +173,7 @@ export function renderJinjaText(
   internals.lib.escape = (v: unknown) => escaper(typeof v === "string" ? v : String(v));
   compiler.compileCapture = safeCapture(prevCapture);
   try {
-    return env.renderString(text, context);
+    return new nunjucks.Template(compiled(text) as unknown as string, env).render(context);
   } finally {
     internals.lib.escape = prevEscape;
     compiler.compileCapture = prevCapture;
