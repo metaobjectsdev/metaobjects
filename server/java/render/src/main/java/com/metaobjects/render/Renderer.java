@@ -233,8 +233,10 @@ public final class Renderer {
 
         @Override
         public Mustache getFragment(FragmentKey key) {
+            Mustache hit = templateCache.get(key);
+            if (hit != null) return hit;
             // Starting again is enough of an eviction rule: the templates in use recompile once.
-            if (templateCache.size() >= MAX_COMPILED_TEMPLATES && !templateCache.containsKey(key)) {
+            if (templateCache.size() >= MAX_COMPILED_TEMPLATES) {
                 templateCache.clear();
             }
             return super.getFragment(key);
