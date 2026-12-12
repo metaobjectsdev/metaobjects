@@ -43,7 +43,13 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 
 `cargo meta` is a Cargo subcommand (a `cargo-meta` binary), the way the other build-tool-hosted ports
 spell theirs (`dotnet meta`, `mvn metaobjects:...`). A bare `meta` stays the Node schema CLI. Install it
-from the checkout:
+from crates.io:
+
+```bash
+cargo install metaobjects-cli
+```
+
+To install from a checkout instead:
 
 ```bash
 cargo install --path <repo-root>/server/rust/metaobjects-cli
@@ -138,7 +144,7 @@ MetaObjects**: the shared code is written into the `meta_*` crates as source you
 change. The three prompt-tier crates import `metaobjects-render`, an ordinary Apache-2.0 library (the
 render engine and the reply parser), as every port's prompt tier imports its render package. It is on
 crates.io, so a generated project resolves it from the registry. Add the crates you want to your
-workspace as dependencies:
+workspace as path dependencies:
 
 ```toml
 [dependencies]
@@ -634,9 +640,9 @@ pinned to the exact engine its `Cargo.toml` names.
 
 The owned crate's `Cargo.toml` names no machine. By default the three engine crates are the crates.io
 release the tool is, pinned exactly (`metaobjects = "=<version>"`), since an owned copy is that release's
-source. Until a release exists, or to build against your own changes, eject with
+source. To build against your own changes, eject with
 `--engine <directory | git-url[#rev]>`: a directory is a checkout's `server/rust` (relative to the project
-root), and a git URL names a repository and an optional revision. Use `--engine` to build against your own changes.
+root), and a git URL names a repository and an optional revision.
 
 ### Conformance
 
