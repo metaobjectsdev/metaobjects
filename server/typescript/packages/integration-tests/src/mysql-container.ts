@@ -53,23 +53,32 @@ export async function startMysql(): Promise<MysqlContainerHandle> {
     await docker(["run", "-d", ...(await reaperLabelArgs()), "--name", name, ...ramVolume(MYSQL_8_DATA_DIR),
       "-e", `MYSQL_ROOT_PASSWORD=${PASSWORD}`,
       "-e", `MYSQL_DATABASE=${DATABASE}`, "-p", "127.0.0.1::3306", IMAGE, "--innodb-use-native-aio=0"]);
-    url = `mysql://root:${PASSWORD}@127.0.0.1:${await publishedPort(name)}/${DATABASE}`;
+    // MySQL 8.4 authenticates root with caching_sha2_password, which on a non-TLS connection
+    // needs the server's RSA key. mysql2 3.26 stopped fetching that key by default, so without
+    // this flag every connection is refused (PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED) and the readiness
+    // poll below waits out its whole deadline. The key-substitution risk it guards against does
+    // not apply to a throwaway server on 127.0.0.1. The flag rides in the URL so that every
+    // consumer — a bare URL or a `{ uri }` option — picks it up.
+    url = `mysql://root:${PASSWORD}@127.0.0.1:${await publishedPort(name)}/${DATABASE}?allowPublicKeyRetrieval=true`;
   } catch (e) {
     stop();
     throw e;
   }
 
   const deadline = Date.now() + READY_DEADLINE_MS;
+  let connectError = "(no connection attempted: the final server never logged port 3306)";
   while (Date.now() < deadline) {
     const text = await docker(["logs", name]).catch(() => "");
-    if (text.includes("ready for connections") && text.includes("port: 3306") && (await canConnect(url))) {
-      return { url, stop };
+    if (text.includes("ready for connections") && text.includes("port: 3306")) {
+      const failure = await connectFailure(url);
+      if (failure === undefined) return { url, stop };
+      connectError = failure;
     }
     await new Promise((r) => setTimeout(r, 500));
   }
   const logs = await docker(["logs", "--tail", "40", name]).catch((e: unknown) => String(e));
   stop();
-  throw new Error(`mysql container ${name} not ready in ${READY_DEADLINE_MS}ms:\n${logs}`);
+  throw new Error(`mysql container ${name} not ready in ${READY_DEADLINE_MS}ms; last connect error: ${connectError}\n${logs}`);
 }
 
 /** The host port docker bound to the container's 3306, as `docker port` prints it. */
@@ -80,14 +89,17 @@ async function publishedPort(name: string): Promise<number> {
   return Number(m[1]);
 }
 
-async function canConnect(url: string): Promise<boolean> {
+/** Undefined when a real connection to the database succeeds, otherwise why it did not: a
+ *  timeout report that shows only the server log reads as "never came up" when the server was
+ *  ready and the client was refusing it. */
+async function connectFailure(url: string): Promise<string | undefined> {
   try {
     const c = await mysql.createConnection(url);
     await c.query("SELECT 1");
     await c.end();
-    return true;
-  } catch {
-    return false;
+    return undefined;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
   }
 }
 
