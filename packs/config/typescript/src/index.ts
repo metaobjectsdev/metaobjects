@@ -29,6 +29,7 @@ export {
 } from "./generators.js";
 export {
   SETTINGS_INPUT,
+  infisicalPlace,
   loadProjectSettings,
   readStores,
   type InfisicalStore,

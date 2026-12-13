@@ -570,7 +570,7 @@ function readme(a: App, settings: Settings): string {
     `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
   ];
   const generated = resolveGeneratedStore(settings, target);
-  const adopted = resolveAdoptedStore(settings);
+  const adopted = resolveAdoptedStore(settings, a.environment.name);
   const lines = [
     ...header(a, "README.md", "<!--").map((l) => `${l} -->`),
     "",

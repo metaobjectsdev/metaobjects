@@ -81,6 +81,7 @@ export {
 } from "./placement.js";
 export {
   addressList,
+  providers,
   residencyFindings,
   residencyRule,
   type AddressEntry,
@@ -97,6 +98,7 @@ export {
   type ResourceOnTarget,
 } from "./settings-rules.js";
 export { appVariables, publicHosts } from "./app-settings.js";
+export { readCron, type Cron } from "./cron.js";
 export {
   NamesError,
   addressesMarkdown,

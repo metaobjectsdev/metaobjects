@@ -302,7 +302,7 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
         yield error(ERR_NAMES_CLASH, `${at(clash.name)} gives app "${address}" a variable that is already ${clash.with}. Remove it, or give it another name.`, { path: at(clash.name) });
       }
       const key = Object.entries(variables).find(([, v]) => typeof v === "object")?.[0];
-      if (key !== undefined && resolveAdoptedStore(settings) === undefined) {
+      if (key !== undefined && resolveAdoptedStore(settings, envName) === undefined) {
         yield error(ERR_SECRET_STORE_UNSET, `${at(key)} reads a key, and no store for adopted keys is named: add secrets.adopted.`, { path: at(key) });
       }
     }

@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
+import { loadSettingsFile, resolveAdoptedStore, type Settings } from "@metaobjectsdev/sdk";
 import { NamesError, appVariables, estateTargets, namesContract, nodeAddress, publicHosts } from "../src/index.js";
 import { ESTATE_CORPUS, estateFiles, loadEstate } from "./estate.js";
 
@@ -74,4 +74,14 @@ test("an app's public host is the one of the jurisdiction it runs in, or its one
   for (const a of planner(root, one)) expect(publicHosts(one, a.environment, a.app, a.locations)).toEqual(["routes.quillhaven.example"]);
   const none = await settings((d) => delete d.environments["Production"]!["hosts"]![PLANNER]);
   for (const a of planner(root, none)) expect(publicHosts(none, a.environment, a.app, a.locations)).toEqual([]);
+});
+
+test("an environment's adopted keys are in its own store when it names one", async () => {
+  const named = await settings((d) => ((d.environments["Staging"] as Record<string, unknown>)["secrets"] = { adopted: "datacentre" }));
+  expect(resolveAdoptedStore(named, "Staging")).toMatchObject({ name: "datacentre", chosenBy: ["environments", "Staging", "secrets", "adopted"] });
+  expect(resolveAdoptedStore(named, "Production")?.name).toBe("partners");
+  expect(resolveAdoptedStore(named)?.name).toBe("partners");
+  await expect(settings((d) => ((d.environments["Staging"] as Record<string, unknown>)["secrets"] = { adopted: "nowhere" }))).rejects.toThrow(
+    'environments.Staging.secrets.adopted names store "nowhere"',
+  );
 });

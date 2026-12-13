@@ -682,7 +682,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
   const target = resolveTarget(settings, p.target);
   const host = target.target.host;
   const generated = resolveGeneratedStore(settings, p.target);
-  const adopted = resolveAdoptedStore(settings);
+  const adopted = resolveAdoptedStore(settings, p.environment.name);
   const lines = [
     ...header(p, "README.md", "<!--").map((l) => `${l} -->`),
     "",
