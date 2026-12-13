@@ -15,11 +15,11 @@ build = "build.rs"
 
 [build-dependencies]
 # The build script hashes the engine's sources with the core crate's SHA-256.
-metaobjects = { path = "../metaobjects", version = "=1.3.2" }
+metaobjects = { path = "../metaobjects", version = "=1.3.3" }
 
 [dependencies]
-metaobjects = { path = "../metaobjects", version = "=1.3.2" }
-metaobjects-render = { path = "../metaobjects-render", version = "=1.3.2" }
+metaobjects = { path = "../metaobjects", version = "=1.3.3" }
+metaobjects-render = { path = "../metaobjects-render", version = "=1.3.3" }
 serde_json.workspace = true
 indexmap.workspace = true
 serde.workspace = true
