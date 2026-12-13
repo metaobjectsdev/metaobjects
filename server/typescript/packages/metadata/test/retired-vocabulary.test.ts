@@ -104,7 +104,8 @@ describe("the map itself", () => {
     const repoRoot = resolve(import.meta.dir, "../../../../..");
     for (const e of RETIRED_VOCABULARY) {
       if (e.migration === undefined) continue;
-      expect(e.migration).toStartWith("docs/features/migrations/");
+      // A guide of core's own, or the changelog of the independent pack whose type it was.
+      expect(e.migration).toMatch(/^(docs\/features\/migrations\/|packs\/[a-z0-9-]+\/CHANGELOG\.md$)/);
       const abs = join(repoRoot, e.migration);
       if (!existsSync(abs)) throw new Error(`${e.type}.${e.subType}: missing guide ${e.migration}`);
     }
