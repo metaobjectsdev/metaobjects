@@ -1,7 +1,7 @@
 - **Java (`metadata`, `omdb`): remove hot-path allocations and linear scans during row reads.**
   `MetaData.hasMetaAttr`/`getMetaAttr` now use type-indexed lookup, `MetaObject` caches resolved
   fields once frozen, `AbstractObjectRepresentation` caches absent `@objectAdapter` once frozen
-  and stores reflection method caches with weak `Class<?>` keys so unloaded classes are not
+  and stores reflection method caches in per-class `ClassValue` slots so unloaded classes are not
   retained, `DataObjectBase` resolves field metadata once on write and allocates `valueProperties`
   lazily, and `GenericSQLDriver` caches each frozen field's read plan on the field rather than on
   the driver so long-lived drivers do not retain metadata across reloads. Across five alternating

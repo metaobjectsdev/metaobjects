@@ -136,7 +136,6 @@ internal static class EfCoreFilterDispatchDbAssertions
     public static void VerifyProvider(string label, Action<DbContextOptionsBuilder<DispatchTestDbContext>> configure, ITestOutputHelper output)
     {
         var compilations = 0;
-        var executedSql = new List<string>();
 
         var optsBuilder = new DbContextOptionsBuilder<DispatchTestDbContext>();
         configure(optsBuilder);
@@ -145,10 +144,8 @@ internal static class EfCoreFilterDispatchDbAssertions
             {
                 if (msg.Contains("Compiling query expression", StringComparison.Ordinal))
                     compilations++;
-                if (msg.Contains("Executed DbCommand", StringComparison.Ordinal))
-                    executedSql.Add(msg);
             },
-            new[] { CoreEventId.QueryCompilationStarting, RelationalEventId.CommandExecuted });
+            new[] { CoreEventId.QueryCompilationStarting });
         var options = optsBuilder.Options;
 
         using (var setup = new DispatchTestDbContext(options))
@@ -220,12 +217,18 @@ internal static class EfCoreFilterDispatchDbAssertions
 
         var eqRotating = CountCompilationsFor(() =>
         {
-            foreach (var sku in new[] { "SKU-002", "SKU-003", "SKU-004", "SKU-999" })
+            foreach (var (sku, expected) in new[] {
+                ("SKU-002", new long[] { 2 }),
+                ("SKU-003", new long[] { 3 }),
+                ("SKU-004", new long[] { 4 }),
+                ("SKU-999", Array.Empty<long>()),
+            })
             {
                 using var db = new DispatchTestDbContext(options);
-                _ = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
+                var ids = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
                     new ListQuery(new FilterLeaf("sku", "eq", sku), null, null, null, null), Rules)
                     .Select(r => r.Id).ToArray();
+                Assert.Equal(expected, ids);
             }
         });
         Assert.Equal(0, eqRotating);
@@ -233,17 +236,18 @@ internal static class EfCoreFilterDispatchDbAssertions
         // Rotating `in` lists with different values AND different list lengths -> 0 additional compilations.
         var inRotating = CountCompilationsFor(() =>
         {
-            foreach (var vals in new object?[][] {
-                new object?[] { 10, 30 },
-                new object?[] { 20, 30, 40 },
-                new object?[] { 10 },
-                new object?[] { 99, 100 },
+            foreach (var (vals, expected) in new[] {
+                (new object?[] { 10, 30 }, new long[] { 1, 3 }),
+                (new object?[] { 20, 30, 40 }, new long[] { 2, 3, 4 }),
+                (new object?[] { 10 }, new long[] { 1 }),
+                (new object?[] { 99, 100 }, Array.Empty<long>()),
             })
             {
                 using var db = new DispatchTestDbContext(options);
-                _ = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
+                var ids = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
                     new ListQuery(new FilterLeaf("stock", "in", vals), null, null, null, null), Rules)
                     .OrderBy(r => r.Id).Select(r => r.Id).ToArray();
+                Assert.Equal(expected, ids);
             }
         });
         Assert.Equal(0, inRotating);
@@ -261,12 +265,17 @@ internal static class EfCoreFilterDispatchDbAssertions
 
         var likeRotating = CountCompilationsFor(() =>
         {
-            foreach (var pat in new[] { "SKU-002", "SKU-%", "%004" })
+            foreach (var (pat, expected) in new[] {
+                ("SKU-002", new long[] { 2 }),
+                ("SKU-%", new long[] { 1, 2, 3, 4 }),
+                ("%004", new long[] { 4 }),
+            })
             {
                 using var db = new DispatchTestDbContext(options);
-                _ = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
+                var ids = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
                     new ListQuery(new FilterLeaf("sku", "like", pat), null, null, null, null), Rules)
                     .Select(r => r.Id).ToArray();
+                Assert.Equal(expected, ids.OrderBy(id => id));
             }
         });
         Assert.Equal(0, likeRotating);
@@ -284,12 +293,17 @@ internal static class EfCoreFilterDispatchDbAssertions
 
         var searchRotating = CountCompilationsFor(() =>
         {
-            foreach (var term in new[] { "beta", "gamma", "a" })
+            foreach (var (term, expected) in new[] {
+                ("beta", new long[] { 2 }),
+                ("gamma", Array.Empty<long>()),
+                ("a", new long[] { 1, 2 }),
+            })
             {
                 using var db = new DispatchTestDbContext(options);
-                _ = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
+                var ids = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
                     new ListQuery(null, new ListSearch(term, new[] { "notes" }), null, null, null), Rules)
                     .Select(r => r.Id).ToArray();
+                Assert.Equal(expected, ids.OrderBy(id => id));
             }
         });
         Assert.Equal(0, searchRotating);

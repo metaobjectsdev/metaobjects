@@ -25,6 +25,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Shared base for the two object representations (entity / value).
@@ -52,7 +53,6 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     public static final String ATTR_OBJECT_ADAPTER = "objectAdapter";
     public static final String ATTR_ALLOWEXTENSIONS = "allowExtensions";
     public static final String ATTR_ISSTRICT = "isStrict";
-    private static final String CACHE_ADAPTER = "objectAdapterInstance";
     private static final Object NO_ADAPTER = new Object();
     private volatile Object resolvedAdapter = null;
 
@@ -123,18 +123,20 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
         return method;
     }
 
-    @SuppressWarnings("unchecked")
-    private static java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> methodCacheMap(MetaField f, String key) {
-        java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> map =
-                (java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>>) f.getCacheValue(key);
-        if (map == null) {
-            // Weak keys AND WeakReference<Method> values: Method strongly references its
-            // declaring Class<?>, so wrapping Method breaks the value->key cycle and allows
-            // reloaded/discarded classes to be garbage-collected.
-            map = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>(4));
-            f.setCacheValue(key, map);
+    private static final class MethodSlots extends ClassValue<AtomicReference<Object>> {
+        @Override
+        protected AtomicReference<Object> computeValue(Class<?> type) {
+            return new AtomicReference<>();
         }
-        return map;
+    }
+
+    private static AtomicReference<Object> methodSlot(MetaField f, String key, Class<?> objClass) {
+        MethodSlots slots = (MethodSlots) f.getCacheValue(key);
+        if (slots == null) {
+            slots = new MethodSlots();
+            f.setCacheValue(key, slots);
+        }
+        return slots.get(objClass);
     }
 
     /**
@@ -149,19 +151,16 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
         if ( IGNORE_GETTER_FIELD_NAMES.contains( f.getName() )) return null;
 
         boolean frozen = f.isFrozen();
-        java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> map = null;
+        AtomicReference<Object> slot = null;
         if (frozen) {
-            map = methodCacheMap(f, CACHE_PARAM_GETTER_METHOD);
-            java.lang.ref.WeakReference<Method> ref = map.get(objClass);
-            if (ref != null) {
-                Method cached = ref.get();
-                if (cached != null) return cached;
-            }
+            slot = methodSlot(f, CACHE_PARAM_GETTER_METHOD, objClass);
+            Object cached = slot.get();
+            if (cached != null) return (Method) cached;
         }
 
         Method method = findGetterName(objClass, f);
-        if (frozen && map != null && method != null) {
-            map.put(objClass, new java.lang.ref.WeakReference<>(method));
+        if (slot != null) {
+            slot.set(method);
         }
 
         return method;
@@ -187,14 +186,11 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     protected Method retrieveSetterMethod(MetaField f, Class<?> objClass) //throws MetaException
     {
         boolean frozen = f.isFrozen();
-        java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> map = null;
+        AtomicReference<Object> slot = null;
         if (frozen) {
-            map = methodCacheMap(f, CACHE_PARAM_SETTER_METHOD);
-            java.lang.ref.WeakReference<Method> ref = map.get(objClass);
-            if (ref != null) {
-                Method cached = ref.get();
-                if (cached != null) return cached;
-            }
+            slot = methodSlot(f, CACHE_PARAM_SETTER_METHOD, objClass);
+            Object cached = slot.get();
+            if (cached != null) return (Method) cached;
         }
 
         String name = getSetterName(f);
@@ -211,8 +207,8 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             throw new NoSuchMethodError("No setter with a single variable exists named [" + name + "] with argument class [" + argClass.getSimpleName() + "] on object [" + objClass.getName() + "]");
         }
 
-        if (frozen && map != null) {
-            map.put(objClass, new java.lang.ref.WeakReference<>(method));
+        if (slot != null) {
+            slot.set(method);
         }
 
         return method;
@@ -260,26 +256,14 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     ////////////////////////////////////////////////////
     // HAS-METHOD HELPERS
 
-    @SuppressWarnings("unchecked")
-    private static java.util.Map<Class<?>, Boolean> methodFlagMap(MetaField f, String key) {
-        java.util.Map<Class<?>, Boolean> map =
-                (java.util.Map<Class<?>, Boolean>) f.getCacheValue(key);
-        if (map == null) {
-            // Weak keys so reloaded/discarded classes are never pinned by long-lived metadata.
-            map = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>(4));
-            f.setCacheValue(key, map);
-        }
-        return map;
-    }
-
     protected boolean hasGetterMethod(MetaField f, Class<?> objClass) {
         boolean frozen = f.isFrozen();
-        java.util.Map<Class<?>, Boolean> map = null;
+        AtomicReference<Object> slot = null;
         if (frozen) {
-            map = methodFlagMap(f, CACHE_PARAM_HAS_GETTER_METHOD);
-            Boolean cached = map.get(objClass);
+            slot = methodSlot(f, CACHE_PARAM_HAS_GETTER_METHOD, objClass);
+            Object cached = slot.get();
             if (cached != null) {
-                return cached.booleanValue();
+                return (Boolean) cached;
             }
         }
 
@@ -290,20 +274,20 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             exists = false;
         }
 
-        if (frozen && map != null) {
-            map.put(objClass, exists);
+        if (slot != null) {
+            slot.set(exists);
         }
         return exists;
     }
 
     protected boolean hasSetterMethod(MetaField f, Class<?> objClass) {
         boolean frozen = f.isFrozen();
-        java.util.Map<Class<?>, Boolean> map = null;
+        AtomicReference<Object> slot = null;
         if (frozen) {
-            map = methodFlagMap(f, CACHE_PARAM_HAS_SETTER_METHOD);
-            Boolean cached = map.get(objClass);
+            slot = methodSlot(f, CACHE_PARAM_HAS_SETTER_METHOD, objClass);
+            Object cached = slot.get();
             if (cached != null) {
-                return cached.booleanValue();
+                return (Boolean) cached;
             }
         }
 
@@ -314,8 +298,8 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             exists = false;
         }
 
-        if (frozen && map != null) {
-            map.put(objClass, exists);
+        if (slot != null) {
+            slot.set(exists);
         }
         return exists;
     }
@@ -481,7 +465,6 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             ObjectAdapter a = (ObjectAdapter) c.getDeclaredConstructor().newInstance();
             if (frozen) {
                 resolvedAdapter = a;
-                setCacheValue(CACHE_ADAPTER, a);
             }
             return a;
         } catch (Exception e) {

@@ -13,6 +13,7 @@ import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 import java.io.File;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -63,6 +64,14 @@ public class HotPathCacheLifecycleTest {
 
         boolean callHasSetterMethod(MetaField f, Class<?> cls) {
             return hasSetterMethod(f, cls);
+        }
+
+        Method callRetrieveGetterMethod(MetaField f, Class<?> cls) {
+            return retrieveGetterMethod(f, cls);
+        }
+
+        Method callRetrieveSetterMethod(MetaField f, Class<?> cls) {
+            return retrieveSetterMethod(f, cls);
         }
     }
 
@@ -166,6 +175,39 @@ public class HotPathCacheLifecycleTest {
         obj.setProp("flag", "true");
         assertTrue(obj.isPropTrue("flag"));
         assertEquals("true", obj.getProp("flag"));
+    }
+
+    public static final class LivePojo {
+        private String label;
+
+        public String getLabel() {
+            return label;
+        }
+
+        public void setLabel(String label) {
+            this.label = label;
+        }
+    }
+
+    @Test
+    public void cachedAccessorsSurviveGcWhileClassIsReachable() throws Exception {
+        ExposedEntityMetaObject mo = new ExposedEntityMetaObject("LiveHost");
+        StringField f = new StringField("label");
+        mo.addChild(f);
+        mo.freeze();
+
+        WeakReference<Method> getter = new WeakReference<>(mo.callRetrieveGetterMethod(f, LivePojo.class));
+        WeakReference<Method> setter = new WeakReference<>(mo.callRetrieveSetterMethod(f, LivePojo.class));
+
+        for (int i = 0; i < 5; i++) {
+            System.gc();
+            Thread.sleep(25);
+        }
+
+        assertNotNull("cached getter must survive GC", getter.get());
+        assertNotNull("cached setter must survive GC", setter.get());
+        assertSame(getter.get(), mo.callRetrieveGetterMethod(f, LivePojo.class));
+        assertSame(setter.get(), mo.callRetrieveSetterMethod(f, LivePojo.class));
     }
 
     @Test

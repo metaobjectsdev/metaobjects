@@ -1435,7 +1435,7 @@ public class GenericSQLDriver implements DatabaseDriver {
             }
         }
 
-        if (log.isDebugEnabled()) {
+        if (valStr != null) {
             log.debug("SQL (" + c.hashCode()
                     + ") - getDeleteStatementWhere: [ " + query.toString()
                     + valStr.toString() + " ]");
@@ -1707,7 +1707,7 @@ public class GenericSQLDriver implements DatabaseDriver {
             //if (dirtyField != null)
             //	setStatementValue(s, dirtyField, j, dirtyFieldValue);
 
-            if (log.isDebugEnabled()) {
+            if (valStr != null) {
                 log.debug("SQL (" + c.hashCode() + ") - getUpdateStatement: ["
                         + query + valStr + "]");
             }
