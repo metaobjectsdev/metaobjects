@@ -7,17 +7,43 @@
 // every port's conformance test holds to its real generator list), and a row naming only types
 // reaches the ports the type registry says consume them. Only a behaviour row (a capability inside
 // a shared generator, a runtime or a command) types its ports, once, beside the evidence for it.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { checkLedgerLinks, type Ledger, ledgerNote, type LedgerNote, ledgerSentence } from "./ledger-link.js";
+import {
+  JOINED_CAPABILITIES_FILE,
+  REQUIREMENT_RULES_FILE,
+  SHARED_DIR,
+  expandPortTokens,
+  joinNames,
+  portDisplayNames,
+  portsPhrase,
+  readJoinedCapabilities,
+  withoutBlockMarkers,
+  type JoinedCapabilities,
+  type JoinedRow,
+  type LedgerNote,
+  type RowKind,
+} from "./joined-capabilities.js";
+import { checkLedgerLinks, type Ledger, ledgerNote, ledgerSentence } from "./ledger-link.js";
 
-/** Where the shared sources live, relative to the `agent-context/` content root. */
-export const SHARED_DIR = "shared";
+export {
+  JOINED_CAPABILITIES_FILE,
+  REQUIREMENT_RULES_FILE,
+  SHARED_DIR,
+  expandPortTokens,
+  joinNames,
+  portDisplayNames,
+  portsPhrase,
+  readJoinedCapabilities,
+  withoutBlockMarkers,
+  type JoinedCapabilities,
+  type JoinedRow,
+  type LedgerNote,
+  type RowKind,
+};
+
 export const CAPABILITIES_FILE = `${SHARED_DIR}/capabilities.yaml`;
-export const REQUIREMENT_RULES_FILE = `${SHARED_DIR}/requirements-rules.md`;
-/** The joined list the assembler reads; committed, and held current by the build's `--check`. */
-export const JOINED_CAPABILITIES_FILE = `${SHARED_DIR}/generated/capabilities.json`;
 
 /** Repo-relative paths of the two registries the join reads. */
 export const GENERATOR_MANIFEST_PATH = "fixtures/generator-registry-conformance/registry.json";
@@ -70,32 +96,6 @@ export interface TypeRegistryEntry {
   subType: string;
   ports?: string[];
   implementedIn?: string[];
-}
-
-export type RowKind = "generator" | "vocabulary" | "behaviour";
-
-export interface JoinedRow {
-  id: string;
-  capability: string;
-  kind: RowKind;
-  /** The ports that have it, in manifest port order. */
-  ports: string[];
-  types: string[];
-  generators: string[];
-  whenMissing?: string;
-  notAGap: boolean;
-  /** The checklist bullet: the hand-written shape the metadata describes. */
-  hunt?: string;
-  /** The code layers a hand-written copy lives in, in registry order; empty means every layer. */
-  layers: string[];
-  /** Present when a ledger node the row covers is not live: the status the installed text carries. */
-  ledger?: LedgerNote;
-}
-
-export interface JoinedCapabilities {
-  $comment: string;
-  ports: string[];
-  rows: JoinedRow[];
 }
 
 const ROW_KEYS = new Set([
@@ -281,37 +281,7 @@ export function joinCapabilities(
   };
 }
 
-/** Read the committed joined list (the assembler's only view of the capability list). */
-export function readJoinedCapabilities(contentRoot: string): JoinedCapabilities | undefined {
-  const p = join(contentRoot, JOINED_CAPABILITIES_FILE);
-  return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as JoinedCapabilities) : undefined;
-}
-
-// ── Port names ──────────────────────────────────────────────────────────────
-
-/** The display name of each port, from `servers/<port>.meta.json`. */
-export function portDisplayNames(contentRoot: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const f of readdirSync(join(contentRoot, "servers"))) {
-    const m = /^(\w+)\.meta\.json$/.exec(f);
-    if (m === null) continue;
-    out[m[1]!] = (JSON.parse(readFileSync(join(contentRoot, "servers", f), "utf8")) as { displayName: string }).displayName;
-  }
-  return out;
-}
-
-/** "TypeScript", "TypeScript and C#", "TypeScript, C# and Rust". */
-export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-/** A row's ports in prose: "every port", "no port", or the names. */
-export function portsPhrase(row: JoinedRow, allPorts: string[], names: Record<string, string>): string {
-  if (row.ports.length === allPorts.length) return "every port";
-  if (row.ports.length === 0) return "no port";
-  return joinNames(row.ports.map((p) => names[p] ?? p));
-}
+// ── Row labels ──────────────────────────────────────────────────────────────
 
 /** A row's name as a table or list shows it: with the ledger status when a promise it covers is not live. */
 function label(row: JoinedRow): string {
@@ -347,11 +317,6 @@ const BLOCK_RE = /<!-- shared:start ([\w-]+)[^\n]*-->\n([\s\S]*?)<!-- shared:end
 /** The names of the generated blocks a file carries, in order. */
 export function blockNames(text: string): string[] {
   return [...text.matchAll(BLOCK_RE)].map((m) => m[1]!);
-}
-
-/** Text with the block marker lines removed and each block's body kept (what an adopter installs). */
-export function withoutBlockMarkers(text: string): string {
-  return text.split("\n").filter((l) => !/^<!-- shared:(?:start|end) [^\n]*-->$/.test(l.trim())).join("\n");
 }
 
 /** Text with every generated block's body removed (what the claim lint reads). */
@@ -456,16 +421,6 @@ export function renderNotGenerated(joined: JoinedCapabilities): string {
     out.push(`- **${label(row)}** (${shown.join(", ")}).${row.whenMissing ? ` ${row.whenMissing}` : ""}`);
   }
   return out.join("\n") + "\n";
-}
-
-/** Replace each `{{ports:<row-id>}}` in a shared text with that row's ports in prose. */
-export function expandPortTokens(text: string, joined: JoinedCapabilities, names: Record<string, string>): string {
-  const byId = new Map(joined.rows.map((r) => [r.id, r]));
-  return text.replace(/\{\{ports:([\w-]+)\}\}/g, (_m, id: string) => {
-    const row = byId.get(id);
-    if (row === undefined) throw new Error(`{{ports:${id}}}: no capability row ${id}`);
-    return portsPhrase(row, joined.ports, names);
-  });
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────

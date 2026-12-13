@@ -3,9 +3,10 @@
 // static export built from the same sources. The bundle runs here in a bare VM context, with no
 // DOM, exactly as `globalThis.MoExplorer` documents.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { MetaDataLoader, buildDocsView, type DocsView } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
@@ -82,6 +83,23 @@ const CASES: Case[] = [
   { name: "fitness", view: fitnessView, title: "Fitness", texts: readPromptTexts(fitnessView, [join(FITNESS, "prompts"), FITNESS]) },
 ];
 
+// The real packer, over this package's `files` list and a stand-in tree, so no build is needed.
+function packedFiles(tree: string[]): string[] {
+  const { name, version, files } = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as Record<string, unknown>;
+  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "mo-pack-"));
+  try {
+    for (const file of tree) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), file);
+    }
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version, files }));
+    const out = execFileSync(process.execPath, ["pm", "pack", "--dry-run"], { cwd: dir, encoding: "utf8" });
+    return [...out.matchAll(/^packed \S+ (.+)$/gm)].map((m) => m[1]!).sort();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 describe("the explorer app's files", () => {
   test("explorer-app/ is what the sources build", async () => {
     const built = await buildExplorerApp();
@@ -93,6 +111,11 @@ describe("the explorer app's files", () => {
     expect(filesUnder(PKG_APP)).toEqual(want);
     for (const f of want) expect(readFileSync(join(PKG_APP, f))).toEqual(readFileSync(join(ROOT_APP, f)));
     expect([...EXPLORER_APP_FILES].sort()).toEqual(want);
+  });
+
+  test("the package ships the explorer theme once, under assets/", () => {
+    const kept = ["app/index.html", "assets/explorer.css", "assets/explorer.js"];
+    expect(packedFiles([...kept, "app/assets/explorer.css", "app/assets/explorer.js"])).toEqual([...kept, "package.json"].sort());
   });
 });
 

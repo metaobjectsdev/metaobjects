@@ -1,6 +1,8 @@
 import { test, expect, describe } from "bun:test";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const pkgDir = join(import.meta.dir, "../..");
@@ -34,6 +36,23 @@ function filesUnder(root: string): string[] {
   return out.sort();
 }
 
+// The real packer, over this package's `files` list and a stand-in tree, so no build is needed.
+function packedFiles(tree: string[]): string[] {
+  const { name, version, files } = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as Record<string, unknown>;
+  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "mo-pack-"));
+  try {
+    for (const file of tree) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), file);
+    }
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name, version, files }));
+    const out = execFileSync(process.execPath, ["pm", "pack", "--dry-run"], { cwd: dir, encoding: "utf8" });
+    return [...out.matchAll(/^packed \S+ (.+)$/gm)].map((m) => m[1]!).sort();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 describe("bundled agent-context content", () => {
   test("the bundle script copies the content into the package", () => {
     expect(existsSync(join(bundled, "skills", "metaobjects-authoring", "SKILL.md"))).toBe(true);
@@ -61,5 +80,15 @@ describe("bundled agent-context content", () => {
       (rel) => !readFileSync(join(source, rel)).equals(readFileSync(join(bundled, rel))),
     );
     expect(differing, hint).toEqual([]);
+  });
+
+  test("the package leaves out the repo-only agent-context modules", () => {
+    const built = (mod: string): string[] => [
+      `src/agent-context/${mod}.ts`,
+      ...["js", "js.map", "d.ts", "d.ts.map"].map((ext) => `dist/agent-context/${mod}.${ext}`),
+    ];
+    const kept = built("joined-capabilities");
+    const repoOnly = ["claim-lint", "capabilities", "ledger-link"].flatMap(built);
+    expect(packedFiles([...kept, ...repoOnly])).toEqual([...kept, "package.json"].sort());
   });
 });

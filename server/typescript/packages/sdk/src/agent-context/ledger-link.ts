@@ -22,6 +22,8 @@ import {
   type MetaData,
 } from "@metaobjectsdev/metadata";
 import type { CapabilityList, CapabilityRow } from "./capabilities.js";
+import type { LedgerNote } from "./joined-capabilities.js";
+export type { LedgerNote };
 
 /** The levels whose live promises a capability row must cover. */
 const COVERED_LEVELS = new Set([3, 4]);
@@ -40,12 +42,6 @@ export interface LedgerNode {
 
 export interface Ledger {
   nodes: LedgerNode[];
-}
-
-/** One linked node whose status is not `live`, as the build writes it into a row's text. */
-export interface LedgerNote {
-  status: string;
-  nodes: Array<{ ref: string; title: string; status: string }>;
 }
 
 interface RequirementLike extends MetaData {
