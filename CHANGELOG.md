@@ -10,6 +10,10 @@ here.**
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-12
+
+_npm `1.3.3` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+
 1.3.3 makes MetaObjects faster. It changes no metadata vocabulary (`metamodelVersion` stays `1.3`),
 removes no public name and needs no upgrade step. Generated files, rendered text, loaded models, SQL
 statements and rows are the same as in 1.3.2. A few edge cases behave differently, each stated in its
