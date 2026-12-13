@@ -3,7 +3,6 @@ package com.metaobjects.render.extract;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Stages 2–3: isolate and select the payload root span. JSON: Extract picks among jsonCandidates by the schema (fenced first, first object carrying a declared field); json() (first-closed-else-first-open) is its fallback. */
 public final class Locate {
@@ -85,12 +84,11 @@ public final class Locate {
      */
     public static String xml(String text, String rootName, boolean caseInsensitive) {
         if (text == null || rootName == null) return null;
-        int flags = caseInsensitive ? Pattern.CASE_INSENSITIVE : 0;
         String view = XmlForgivingReader.maskNonMarkup(text);
-        Matcher open = Pattern.compile("<" + Pattern.quote(rootName) + "(\\s[^>]*)?>", flags).matcher(view);
+        Matcher open = TagPatterns.of(caseInsensitive).open(rootName).matcher(view);
         if (!open.find()) return null;
         int start = open.start();
-        Matcher close = Pattern.compile("</" + Pattern.quote(rootName) + "\\s*>", flags).matcher(view);
+        Matcher close = TagPatterns.of(caseInsensitive).close(rootName).matcher(view);
         if (!close.find(open.end())) return text.substring(start);
         int at = open.end();
         while (open.find(at) && open.start() < close.start()) {

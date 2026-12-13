@@ -18,6 +18,7 @@ Mirrors ``server/java/render/.../Renderer.java`` and
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from . import escapers
@@ -28,7 +29,7 @@ from .engine import (
     partial_engine_mismatch,
     template_engine_of,
 )
-from .mustache_tags import KIND_PARTIAL, MustacheSyntaxError, delimiter_change, scan
+from .mustache_tags import KIND_PARTIAL, MustacheSyntaxError, Tag, delimiter_change, scan
 from .payload_accessors import with_derived_accessors
 from .verify import (
     ERR_REQUIRED_SLOT_UNUSED,
@@ -136,11 +137,14 @@ def _resolve_or_raise(provider: Provider, ref: str) -> str:
     return text
 
 
-def _pre_expand_partials(text: str, provider: Provider, stack: list[str]) -> str:
-    if len(stack) >= MAX_DEPTH:
-        raise RenderError(
-            f"partial depth exceeded {MAX_DEPTH} (chain: {' -> '.join(stack)})"
-        )
+#: Template texts kept parsed. A parsed template depends on its text alone, so one text is
+#: parsed once; the bound keeps a caller that builds templates at run time from growing it.
+TEMPLATE_CACHE_SIZE = 256
+
+
+@lru_cache(maxsize=TEMPLATE_CACHE_SIZE)
+def _partial_tags(text: str) -> tuple[Tag, ...]:
+    """The partial tags of *text*, once it is known to be a template this renderer accepts."""
     try:
         tags = scan(text)
     except MustacheSyntaxError as e:
@@ -149,11 +153,20 @@ def _pre_expand_partials(text: str, provider: Provider, stack: list[str]) -> str
         raise RenderError(
             "set-delimiter tags ({{=<% %>=}}) are not supported by the Python renderer"
         )
+    return tuple(t for t in tags if t.kind == KIND_PARTIAL)
+
+
+def _pre_expand_partials(text: str, provider: Provider, stack: list[str]) -> str:
+    if len(stack) >= MAX_DEPTH:
+        raise RenderError(
+            f"partial depth exceeded {MAX_DEPTH} (chain: {' -> '.join(stack)})"
+        )
+    tags = _partial_tags(text)
+    if not tags:
+        return text
     out: list[str] = []
     pos = 0
     for tag in tags:
-        if tag.kind != KIND_PARTIAL:
-            continue
         ref = tag.value
         if ref in stack:
             raise RenderError(f"partial cycle: {' -> '.join(stack)} -> {ref}")
@@ -200,6 +213,7 @@ class _Section:
 _Node = _Text | _Interp | _Section
 
 
+@lru_cache(maxsize=TEMPLATE_CACHE_SIZE)
 def _tokenize(text: str) -> tuple[_Node, ...]:
     tokens, _ = _parse(text, 0)
     return tokens

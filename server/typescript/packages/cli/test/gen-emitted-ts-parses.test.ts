@@ -6,7 +6,7 @@
 // zero-write regen and `verify --codegen` all passed, because none of them reads the output
 // as code; the adopter's build was the first thing to object.
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { run } from "../src/index.js";
 import { emittedTypeScriptProblems } from "../src/lib/emitted-ts-parse-check.js";
@@ -82,11 +82,46 @@ describe("emitted TypeScript must parse", () => {
     expect(emittedTypeScriptProblems(files, "/p")).toEqual([]);
   });
 
+  // Valid TypeScript (tsc accepts it); Babel's transform, not its parser, cannot emit it.
+  test("a namespace exporting a mutable binding passes", () => {
+    const files = [
+      { fullPath: "/p/gen/Let.ts", content: "namespace N { export let x }\n", generatedBy: "g" },
+      { fullPath: "/p/gen/Var.ts", content: "namespace N { export var x = 1 }\n", generatedBy: "g" },
+    ];
+    expect(emittedTypeScriptProblems(files, "/p")).toEqual([]);
+  });
+
   test("a file with an accessor field is still checked past it", () => {
     const content = "export class Store {\n  accessor count = 0;\n}\n" + DUP;
     const problems = emittedTypeScriptProblems([{ fullPath: "/p/gen/Store.ts", content, generatedBy: "store" }], "/p");
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("Identifier 'z' has already been declared");
+  });
+
+  test.each([
+    ["an unclosed brace", "export const a = {\n", "Unexpected token"],
+    ["a missing expression", "export const a = ;\n", "Unexpected token"],
+    ["an unterminated string", 'export const a = "x;\n', "Unterminated string constant"],
+    ["a class declared twice", "class A {}\nclass A {}\n", "Identifier 'A' has already been declared"],
+    ["an import redeclared", 'import { z } from "zod";\nconst z = 1;\n', 'Duplicate declaration "z"'],
+    ["an unknown export", "export { nope };\n", "Export 'nope' is not defined"],
+    ["return outside a function", "return 1;\n", "'return' outside of function"],
+  ])("refuses %s, with its message", (_what, content, message) => {
+    const problems = emittedTypeScriptProblems([{ fullPath: "/p/gen/Bad.ts", content, generatedBy: "g" }], "/p");
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(message);
+  });
+
+  test("meta gen writes output that parses byte for byte", async () => {
+    // Nothing here is laid out as the parser would print it.
+    const content = '// héllo\nimport  {z}  from "zod";\r\n\n\nexport const   S = z . string( ) ;;\n\tenum E { A=1 }\n';
+    const root = setupRepo(content);
+    try {
+      expect(await run(["gen", "--cwd", root, "--format", "text"])).toBe(0);
+      expect(readFileSync(join(root, "generated", "Note.ts"), "utf8")).toBe(content);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("meta gen refuses and writes nothing", async () => {

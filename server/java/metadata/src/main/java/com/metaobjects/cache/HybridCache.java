@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
 /**
@@ -21,6 +21,10 @@ import java.util.function.Supplier;
  *   <li>Dual cache strategy: a weak-key map for transient keys + concurrent maps for permanent references — prevents ClassLoader leaks under dynamic class loading</li>
  *   <li>Enhanced performance for read-heavy workloads</li>
  * </ul>
+ *
+ * <p>A read by string costs one concurrent-map lookup, whether it hits or misses. Keys are interned
+ * when they are stored, not when they are read, and the locked weak-key map is read only for a key
+ * that is not a string: every string entry is in the modern cache too, which never drops one.</p>
  */
 public class HybridCache implements CacheStrategy {
 
@@ -39,14 +43,14 @@ public class HybridCache implements CacheStrategy {
     private final Map<String, String> internedKeys = new ConcurrentHashMap<>();
     
     // Cache statistics
-    private final AtomicLong hitCount = new AtomicLong();
-    private final AtomicLong missCount = new AtomicLong();
-    private final AtomicLong loadCount = new AtomicLong();
-    private final AtomicLong identityHitCount = new AtomicLong();
-    private final AtomicLong internHitCount = new AtomicLong();
+    private final LongAdder hitCount = new LongAdder();
+    private final LongAdder missCount = new LongAdder();
+    private final LongAdder loadCount = new LongAdder();
+    private final LongAdder identityHitCount = new LongAdder();
+    private final LongAdder internHitCount = new LongAdder();
     
     /**
-     * Optimizes string keys by interning frequently used ones.
+     * Optimizes a string key that is about to be stored, by interning frequently used ones.
      * Reduces memory usage for repeated cache keys.
      */
     private String optimizeKey(String key) {
@@ -59,12 +63,12 @@ public class HybridCache implements CacheStrategy {
             if (isFrequentlyUsedKey(key)) {
                 interned = key.intern();
                 internedKeys.put(key, interned);
-                internHitCount.incrementAndGet();
+                internHitCount.increment();
             } else {
                 interned = key;
             }
         } else {
-            internHitCount.incrementAndGet();
+            internHitCount.increment();
         }
         
         return interned;
@@ -96,30 +100,14 @@ public class HybridCache implements CacheStrategy {
      */
     @Override
     public <T> Optional<T> get(String key, Class<T> type) {
-        String optimizedKey = optimizeKey(key);
-        
-        // Check modern cache first
-        Object value = modernCache.get(optimizedKey);
-        if (value != null) {
-            hitCount.incrementAndGet();
-            return value != null && type.isInstance(value) ? 
-                Optional.of(type.cast(value)) : 
-                Optional.empty();
-        }
-        
-        // Fallback to legacy cache for compatibility
-        value = legacyCache.get(optimizedKey);
-        if (value != null) {
-            hitCount.incrementAndGet();
-            // Promote to modern cache using optimized key
-            modernCache.put(optimizedKey, value);
-            return value != null && type.isInstance(value) ? 
-                Optional.of(type.cast(value)) : 
-                Optional.empty();
-        }
-        
-        missCount.incrementAndGet();
-        return Optional.empty();
+        Object value = getByString(key);
+        return type.isInstance(value) ? Optional.of(type.cast(value)) : Optional.empty();
+    }
+
+    private Object getByString(String key) {
+        Object value = modernCache.get(key);
+        (value != null ? hitCount : missCount).increment();
+        return value;
     }
     
     /**
@@ -127,41 +115,45 @@ public class HybridCache implements CacheStrategy {
      */
     @Override
     public Object get(Object key) {
+        if (key instanceof String stringKey) {
+            return getByString(stringKey);
+        }
+
         // Use identity cache for permanent objects like MetaData
         if (useIdentityCache(key)) {
             Object value = identityCache.get(key);
             if (value != null) {
-                identityHitCount.incrementAndGet();
-                hitCount.incrementAndGet();
+                identityHitCount.increment();
+                hitCount.increment();
                 return value;
             }
         }
         
-        String stringKey = optimizeKey(String.valueOf(key));
+        String stringKey = String.valueOf(key);
         
         // Check modern cache
         Object value = modernCache.get(stringKey);
         if (value != null) {
-            hitCount.incrementAndGet();
+            hitCount.increment();
             return value;
         }
         
         // Check legacy cache
         value = legacyCache.get(key);
         if (value != null) {
-            hitCount.incrementAndGet();
+            hitCount.increment();
             
             // Promote to appropriate cache based on key type
             if (useIdentityCache(key)) {
                 identityCache.put(key, value);
             } else {
-                modernCache.put(stringKey, value);
+                modernCache.put(optimizeKey(stringKey), value);
             }
             
             return value;
         }
         
-        missCount.incrementAndGet();
+        missCount.increment();
         return null;
     }
     
@@ -219,7 +211,7 @@ public class HybridCache implements CacheStrategy {
         T value = supplier.get();
         if (value != null) {
             put(key, value);
-            loadCount.incrementAndGet();
+            loadCount.increment();
         }
         
         return value;
@@ -245,6 +237,8 @@ public class HybridCache implements CacheStrategy {
         String stringKey = String.valueOf(key);
         Object modernValue = modernCache.remove(stringKey);
         Object legacyValue = legacyCache.remove(key);
+        // A string entry is never in the weak-key map alone: a read by string does not look there.
+        legacyCache.remove(stringKey);
         
         return modernValue != null ? modernValue : legacyValue;
     }
@@ -277,11 +271,11 @@ public class HybridCache implements CacheStrategy {
         internedKeys.clear();
         
         // Reset statistics
-        hitCount.set(0);
-        missCount.set(0);
-        loadCount.set(0);
-        identityHitCount.set(0);
-        internHitCount.set(0);
+        hitCount.reset();
+        missCount.reset();
+        loadCount.reset();
+        identityHitCount.reset();
+        internHitCount.reset();
         
         log.debug("Cleared hybrid cache (all cache types)");
     }
@@ -325,9 +319,9 @@ public class HybridCache implements CacheStrategy {
      */
     @Override
     public Optional<CacheStats> getStats() {
-        long hits = hitCount.get();
-        long misses = missCount.get();
-        long loads = loadCount.get();
+        long hits = hitCount.sum();
+        long misses = missCount.sum();
+        long loads = loadCount.sum();
         long total = hits + misses;
         
         double hitRate = total > 0 ? (double) hits / total : 0.0;
@@ -370,8 +364,8 @@ public class HybridCache implements CacheStrategy {
             identityCache.size(),
             internedKeys.size(),
             getStats().map(s -> s.hitRate() * 100).orElse(0.0),
-            identityHitCount.get(),
-            internHitCount.get());
+            identityHitCount.sum(),
+            internHitCount.sum());
     }
     
     /**
@@ -379,8 +373,8 @@ public class HybridCache implements CacheStrategy {
      */
     public OptimizationStats getOptimizationStats() {
         return new OptimizationStats(
-            identityHitCount.get(),
-            internHitCount.get(),
+            identityHitCount.sum(),
+            internHitCount.sum(),
             identityCache.size(),
             internedKeys.size()
         );
