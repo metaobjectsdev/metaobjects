@@ -8,9 +8,9 @@
  * - We deliberately avoid Kysely's built-in db.introspection.getTables() because
  *   it uses the `!~` regex operator in its internal query, which pg-mem (v3) does
  *   not support. We read information_schema directly via raw SQL instead.
- * - Primary keys come from information_schema.table_constraints +
- *   key_column_usage. Real Postgres returns rows; pg-mem (v3) returns empty rows
- *   for both views — so PK tests are gated on MIGRATE_TS_PG_URL in the test file.
+ * - Catalog reads are schema-wide, not per table. Primary keys come from pg_constraint
+ *   on real Postgres, with an information_schema fallback for pg-mem (v3), which returns
+ *   empty rows for those views — so PK tests are gated on MIGRATE_TS_PG_URL in the test file.
  * - Default values come from information_schema.columns.column_default. pg-mem
  *   always returns null for this column, so default tests are gated too.
  * - Type normalization (pgTypeToSqlType) is exported so it can be unit-tested
@@ -22,9 +22,9 @@
  *   - information_schema.table_constraints / key_column_usage → empty rows
  *   - bigserial appears as "integer" (no sequence differentiation)
  *   - array_position() not implemented → pg_index catalog query throws;
- *     readPgIndexes() catches and returns [] on pg-mem
- *   - information_schema.referential_constraints not supported →
- *     readPgForeignKeys() catches and returns [] on pg-mem
+ *     readAllPgIndexes() catches and returns [] on pg-mem
+ *   - pg_constraint not supported → readAllPgForeignKeys() and readAllPgChecks()
+ *     catch and return empty maps on pg-mem
  */
 import type { Kysely } from "kysely";
 import { sql } from "kysely";
@@ -48,24 +48,34 @@ export async function introspectPostgres(db: Kysely<Record<string, unknown>>): P
   const tableRefs = await readTableNames(k);
   const tables: TableDescriptor[] = [];
 
-  for (const { schema, name } of tableRefs) {
-    const columns = await readColumns(k, schema, name);
-    const { columns: primaryKey, name: primaryKeyName } = await readPrimaryKey(k, schema, name);
-    const description = await readPgCatalogColumnFacts(k, schema, name, columns);
-    await readPgColumnSequences(k, schema, name, columns);
-    tables.push({
-      name,
-      schema,
-      columns,
-      indexes: await readPgIndexes(k, schema, name),
-      foreignKeys: await readPgForeignKeys(k, schema, name),
-      checks: await readPgChecks(k, schema, name),
-      primaryKey,
-      // Only a name other than Postgres's default `<table>_pkey`, as the expected side
-      // records it — a database built without schema conventions reads back unchanged.
-      ...(primaryKeyName !== undefined && primaryKeyName !== `${name}_pkey` ? { primaryKeyName } : {}),
-      ...(description !== undefined ? { description } : {}),
-    });
+  if (tableRefs.length > 0) {
+    const columnsByTable = await readAllColumns(k);
+    const pkByTable = await readAllPrimaryKeys(k);
+    const descByTable = await readAllPgCatalogColumnFacts(k, columnsByTable);
+    await readAllPgColumnSequences(k, columnsByTable);
+    const indexesByTable = await readAllPgIndexes(k);
+    const fksByTable = await readAllPgForeignKeys(k);
+    const checksByTable = await readAllPgChecks(k);
+
+    for (const { schema, name } of tableRefs) {
+      const key = tableKey(schema, name);
+      const columns = columnsByTable.get(key) ?? [];
+      const pk = pkByTable.get(key) ?? { columns: [], name: undefined };
+      const description = descByTable.get(key);
+      tables.push({
+        name,
+        schema,
+        columns,
+        indexes: indexesByTable.get(key) ?? [],
+        foreignKeys: fksByTable.get(key) ?? [],
+        checks: checksByTable.get(key) ?? [],
+        primaryKey: pk.columns,
+        // Only a name other than Postgres's default `<table>_pkey`, as the expected side
+        // records it — a database built without schema conventions reads back unchanged.
+        ...(pk.name !== undefined && pk.name !== `${name}_pkey` ? { primaryKeyName: pk.name } : {}),
+        ...(description !== undefined ? { description } : {}),
+      });
+    }
   }
 
   const views = await readPgViews(k);
@@ -73,6 +83,10 @@ export async function introspectPostgres(db: Kysely<Record<string, unknown>>): P
     tables,
     views,
   };
+}
+
+function tableKey(schema: string, name: string): string {
+  return `${schema}\0${name}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -439,6 +453,8 @@ async function readPgViewDependents(k: RawKysely): Promise<Map<string, Omit<Depe
 }
 
 interface RawColumn {
+  table_schema: string;
+  table_name: string;
   column_name: string;
   data_type: string;
   udt_name: string;
@@ -450,7 +466,7 @@ interface RawColumn {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function readColumns(k: Kysely<any>, schema: string, tableName: string): Promise<ColumnDescriptor[]> {
+async function readAllColumns(k: Kysely<any>): Promise<Map<string, ColumnDescriptor[]>> {
   // numeric_precision/_scale are the ONLY place a NUMERIC(p,s) qualifier survives:
   // information_schema.columns.data_type reports a bare "numeric" for every
   // NUMERIC column regardless of its qualifier, and character_maximum_length is
@@ -460,6 +476,8 @@ async function readColumns(k: Kysely<any>, schema: string, tableName: string): P
   // BLOCKED) change-column-type on every single migrate, forever.
   const rows = await sql<RawColumn>`
     SELECT
+      table_schema,
+      table_name,
       column_name,
       data_type,
       udt_name,
@@ -469,12 +487,13 @@ async function readColumns(k: Kysely<any>, schema: string, tableName: string): P
       is_nullable,
       column_default
     FROM information_schema.columns
-    WHERE table_schema = ${schema}
-      AND table_name = ${tableName}
-    ORDER BY ordinal_position
+    WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+      AND table_schema NOT LIKE 'pg_%'
+    ORDER BY table_schema, table_name, ordinal_position
   `.execute(k);
 
-  return rows.rows.map((r) => {
+  const byTable = new Map<string, ColumnDescriptor[]>();
+  for (const r of rows.rows) {
     const sqlType = pgTypeToSqlType(r.data_type, r.character_maximum_length, r.udt_name, {
       precision: r.numeric_precision,
       scale: r.numeric_scale,
@@ -498,56 +517,83 @@ async function readColumns(k: Kysely<any>, schema: string, tableName: string): P
       /^(?:bigserial|serial8|serial4|serial|smallserial|serial2)$/i.test(r.udt_name);
     if (isSerial) col.identity = "increment";
 
-    return col;
-  });
+    const key = tableKey(r.table_schema, r.table_name);
+    let list = byTable.get(key);
+    if (list === undefined) {
+      list = [];
+      byTable.set(key, list);
+    }
+    list.push(col);
+  }
+  return byTable;
 }
 
 /**
- * What only the catalog holds about a table's columns: a GENERATED identity
+ * What only the catalog holds about every table's columns: a GENERATED identity
  * (`pg_attribute.attidentity`, which information_schema's column_default leaves NULL) and
  * the comments (`pg_description`). Sets `identity` and `description` on `columns` in place
- * and returns the table comment.
+ * and returns a map of table comments keyed by `tableKey(schema, table)`.
  */
-async function readPgCatalogColumnFacts(
-  k: RawKysely, schema: string, tableName: string, columns: ColumnDescriptor[],
-): Promise<string | undefined> {
+async function readAllPgCatalogColumnFacts(
+  k: RawKysely, columnsByTable: Map<string, ColumnDescriptor[]>,
+): Promise<Map<string, string>> {
+  const descriptions = new Map<string, string>();
   // pg-mem gap: pg_attribute / col_description are not supported — the query throws and
   // the columns stay as information_schema described them.
   try {
-    const rows = await sql<{ column_name: string; attidentity: string; comment: string | null; table_comment: string | null }>`
-      SELECT a.attname AS column_name,
+    const rows = await sql<{
+      table_schema: string;
+      table_name: string;
+      column_name: string;
+      attidentity: string;
+      comment: string | null;
+      table_comment: string | null;
+    }>`
+      SELECT n.nspname AS table_schema,
+             c.relname AS table_name,
+             a.attname AS column_name,
              a.attidentity::text AS attidentity,
              col_description(c.oid, a.attnum) AS comment,
              obj_description(c.oid, 'pg_class') AS table_comment
       FROM pg_attribute a
       JOIN pg_class c ON c.oid = a.attrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = ${schema}
-        AND c.relname = ${tableName}
+      WHERE c.relkind IN ('r', 'p')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg_%'
         AND a.attnum > 0
         AND NOT a.attisdropped
     `.execute(k);
-    const byName = new Map(columns.map((c) => [c.name, c] as const));
+    const colIndexByTable = new Map<string, Map<string, ColumnDescriptor>>();
     for (const r of rows.rows) {
+      const key = tableKey(r.table_schema, r.table_name);
+      if (r.table_comment !== null && !descriptions.has(key)) descriptions.set(key, r.table_comment);
+      const cols = columnsByTable.get(key);
+      if (cols === undefined) continue;
+      let byName = colIndexByTable.get(key);
+      if (byName === undefined) {
+        byName = new Map(cols.map((c) => [c.name, c] as const));
+        colIndexByTable.set(key, byName);
+      }
       const col = byName.get(r.column_name);
       if (col === undefined) continue;
       if (r.attidentity === "a" || r.attidentity === "d") col.identity = "increment";
       if (r.comment !== null) col.description = r.comment;
     }
-    return rows.rows[0]?.table_comment ?? undefined;
   } catch {
-    return undefined;
+    // pg-mem: pg_attribute / col_description unsupported.
   }
+  return descriptions;
 }
 
 /**
- * The sequence behind each auto-increment column — a GENERATED identity's or a legacy
- * serial's — found through `pg_depend` (the column OWNS it), with its name and start value
- * from `pg_sequence`. Sets `liveSequence` on `columns` in place (never `sequence`, which is
- * the model's declaration). Compared only against what the model declares.
+ * The sequence behind each auto-increment column across every table — a GENERATED identity's
+ * or a legacy serial's — found through `pg_depend` (the column OWNS it), with its name and
+ * start value from `pg_sequence`. Sets `liveSequence` on `columns` in place (never `sequence`,
+ * which is the model's declaration). Compared only against what the model declares.
  */
-async function readPgColumnSequences(
-  k: RawKysely, schema: string, tableName: string, columns: ColumnDescriptor[],
+async function readAllPgColumnSequences(
+  k: RawKysely, columnsByTable: Map<string, ColumnDescriptor[]>,
 ): Promise<void> {
   // pg-mem gap: pg_depend / pg_sequence do not exist there — the query throws and the
   // columns carry no sequence, so nothing about one is compared. Only that error is
@@ -555,8 +601,20 @@ async function readPgColumnSequences(
   // the diff would fall back to the default sequence name and could rename a sequence that
   // does not exist.
   try {
-    const rows = await sql<{ column_name: string; sequence_schema: string; sequence_name: string; seqstart: string | number }>`
-      SELECT a.attname AS column_name, sn.nspname AS sequence_schema, seq.relname AS sequence_name, ps.seqstart
+    const rows = await sql<{
+      table_schema: string;
+      table_name: string;
+      column_name: string;
+      sequence_schema: string;
+      sequence_name: string;
+      seqstart: string | number;
+    }>`
+      SELECT n.nspname AS table_schema,
+             c.relname AS table_name,
+             a.attname AS column_name,
+             sn.nspname AS sequence_schema,
+             seq.relname AS sequence_name,
+             ps.seqstart
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -566,15 +624,24 @@ async function readPgColumnSequences(
       JOIN pg_class seq ON seq.oid = d.objid AND seq.relkind = 'S'
       JOIN pg_namespace sn ON sn.oid = seq.relnamespace
       JOIN pg_sequence ps ON ps.seqrelid = seq.oid
-      WHERE n.nspname = ${schema}
-        AND c.relname = ${tableName}
+      WHERE c.relkind IN ('r', 'p')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg_%'
     `.execute(k);
-    const byName = new Map(columns.map((c) => [c.name, c] as const));
+    const colIndexByTable = new Map<string, Map<string, ColumnDescriptor>>();
     for (const r of rows.rows) {
+      const key = tableKey(r.table_schema, r.table_name);
+      const cols = columnsByTable.get(key);
+      if (cols === undefined) continue;
+      let byName = colIndexByTable.get(key);
+      if (byName === undefined) {
+        byName = new Map(cols.map((c) => [c.name, c] as const));
+        colIndexByTable.set(key, byName);
+      }
       const col = byName.get(r.column_name);
       if (col === undefined) continue;
       col.liveSequence = {
-        ...(r.sequence_schema !== schema ? { schema: r.sequence_schema } : {}),
+        ...(r.sequence_schema !== r.table_schema ? { schema: r.sequence_schema } : {}),
         name: r.sequence_name,
         start: Number(r.seqstart),
       };
@@ -595,34 +662,83 @@ function isMissingCatalogRelation(err: unknown, relations: readonly string[]): b
 type RawKysely = Kysely<any>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function readPrimaryKey(k: Kysely<any>, schema: string, tableName: string): Promise<{ columns: string[]; name: string | undefined }> {
-  // Uses information_schema only — avoids pg_attribute / pg_constraint joins
-  // that are either missing or return empty in pg-mem.
-  const rows = await sql<{ column_name: string; ordinal_position: number; constraint_name: string }>`
-    SELECT kcu.column_name, kcu.ordinal_position, tc.constraint_name
+async function readAllPrimaryKeys(k: Kysely<any>): Promise<Map<string, { columns: string[]; name: string | undefined }>> {
+  const byTable = new Map<string, { columns: string[]; name: string | undefined }>();
+  // Query pg_constraint directly on real Postgres (O(N) vs information_schema.key_column_usage's
+  // O(N^2) _pg_expandarray join); fall back to information_schema for pg-mem.
+  try {
+    const rows = await sql<{
+      table_schema: string;
+      table_name: string;
+      column_name: string;
+      ordinal_position: number;
+      constraint_name: string;
+    }>`
+      SELECT n.nspname AS table_schema,
+             t.relname AS table_name,
+             a.attname AS column_name,
+             k.ord AS ordinal_position,
+             con.conname AS constraint_name
+      FROM pg_constraint con
+      JOIN pg_class t ON t.oid = con.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+      JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+      WHERE con.contype = 'p'
+        AND t.relkind IN ('r', 'p')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg_%'
+      ORDER BY n.nspname, t.relname, k.ord
+    `.execute(k);
+    for (const r of rows.rows) {
+      const key = tableKey(r.table_schema, r.table_name);
+      let entry = byTable.get(key);
+      if (entry === undefined) {
+        entry = { columns: [], name: r.constraint_name };
+        byTable.set(key, entry);
+      }
+      entry.columns.push(r.column_name);
+    }
+    return byTable;
+  } catch {
+    // pg-mem fallback via information_schema
+  }
+  const rows = await sql<{
+    table_schema: string;
+    table_name: string;
+    column_name: string;
+    ordinal_position: number;
+    constraint_name: string;
+  }>`
+    SELECT tc.table_schema, tc.table_name, kcu.column_name, kcu.ordinal_position, tc.constraint_name
     FROM information_schema.table_constraints tc
     JOIN information_schema.key_column_usage kcu
       ON kcu.constraint_name = tc.constraint_name
       AND kcu.table_schema    = tc.table_schema
       AND kcu.table_name      = tc.table_name
     WHERE tc.constraint_type = 'PRIMARY KEY'
-      AND tc.table_schema    = ${schema}
-      AND tc.table_name      = ${tableName}
-    ORDER BY kcu.ordinal_position
+      AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')
+      AND tc.table_schema NOT LIKE 'pg_%'
+    ORDER BY tc.table_schema, tc.table_name, kcu.ordinal_position
   `.execute(k);
-  return { columns: rows.rows.map((r) => r.column_name), name: rows.rows[0]?.constraint_name };
+  for (const r of rows.rows) {
+    const key = tableKey(r.table_schema, r.table_name);
+    let entry = byTable.get(key);
+    if (entry === undefined) {
+      entry = { columns: [], name: r.constraint_name };
+      byTable.set(key, entry);
+    }
+    entry.columns.push(r.column_name);
+  }
+  return byTable;
 }
 
-async function readPgIndexes(k: RawKysely, schema: string, table: string): Promise<IndexDescriptor[]> {
-  // pg-mem gap: array_position() is not implemented, so this query throws on
-  // pg-mem. We catch and return [] so non-index tests still pass against pg-mem.
-  // Real PG (Postgres 16) handles this correctly.
-  // One row per index KEY, in key order, carrying: the column name (NULL for an
-  // expression key — attnum 0), the DESC bit from `indoption`, and the partial-index
-  // predicate (`indpred`, constant per index). unnest WITH ORDINALITY over indkey +
-  // indoption keeps the key order and pairs each key with its option flags.
+async function readAllPgIndexes(k: RawKysely): Promise<Map<string, IndexDescriptor[]>> {
+  const out = new Map<string, IndexDescriptor[]>();
   let rows: {
     rows: Array<{
+      table_schema: string;
+      table_name: string;
       index_name: string;
       is_unique: boolean;
       is_primary: boolean;
@@ -637,6 +753,8 @@ async function readPgIndexes(k: RawKysely, schema: string, table: string): Promi
   };
   try {
     rows = await sql<{
+      table_schema: string;
+      table_name: string;
       index_name: string;
       is_unique: boolean;
       is_primary: boolean;
@@ -648,7 +766,9 @@ async function readPgIndexes(k: RawKysely, schema: string, table: string): Promi
       indexdef: string;
       constraint_type: string | null;
     }>`
-      SELECT i.relname AS index_name,
+      SELECT n.nspname AS table_schema,
+             t.relname AS table_name,
+             i.relname AS index_name,
              ix.indisunique AS is_unique,
              ix.indisprimary AS is_primary,
              a.attname AS column_name,
@@ -672,30 +792,35 @@ async function readPgIndexes(k: RawKysely, schema: string, table: string): Promi
       -- catalog's own back-pointer, so this is exact rather than a name heuristic.
       LEFT JOIN pg_constraint con
         ON con.conindid = ix.indexrelid AND con.contype IN ('u', 'p', 'x')
-      WHERE n.nspname = ${schema}
-        AND t.relname = ${table}
-      ORDER BY i.relname, k.ord
+      WHERE t.relkind IN ('r', 'p')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg_%'
+      ORDER BY n.nspname, t.relname, i.relname, k.ord
     `.execute(k);
   } catch {
-    // pg-mem: unnest WITH ORDINALITY / pg_get_expr unsupported — return empty list.
-    return [];
+    // pg-mem: unnest WITH ORDINALITY / pg_get_expr unsupported — return empty map.
+    return out;
   }
 
-  const byName = new Map<
-    string,
-    {
-      isUnique: boolean;
-      isPrimary: boolean;
-      cols: string[];
-      orders: ("asc" | "desc")[];
-      predicate: string | null;
-      hasExpressionKey: boolean;
-      accessMethod: string;
-      indexdef: string;
-      constraintType: string | null;
-    }
-  >();
+  type RawIdx = {
+    isUnique: boolean;
+    isPrimary: boolean;
+    cols: string[];
+    orders: ("asc" | "desc")[];
+    predicate: string | null;
+    hasExpressionKey: boolean;
+    accessMethod: string;
+    indexdef: string;
+    constraintType: string | null;
+  };
+  const byTableAndName = new Map<string, Map<string, RawIdx>>();
   for (const r of rows.rows) {
+    const tKey = tableKey(r.table_schema, r.table_name);
+    let byName = byTableAndName.get(tKey);
+    if (byName === undefined) {
+      byName = new Map();
+      byTableAndName.set(tKey, byName);
+    }
     let entry = byName.get(r.index_name);
     if (!entry) {
       entry = {
@@ -724,27 +849,33 @@ async function readPgIndexes(k: RawKysely, schema: string, table: string): Promi
   const constraintKind = (t: string | null): IndexDescriptor["constraint"] =>
     t === "u" ? "unique" : t === "p" ? "primary" : t === "x" ? "exclude" : undefined;
 
-  return Array.from(byName.entries())
-    .filter(([, v]) => !v.isPrimary) // PK index excluded — PK lives in TableDescriptor.primaryKey
-    .map(([name, v]) => {
-      const using = v.accessMethod !== "btree" ? v.accessMethod : undefined;
-      const constraint = constraintKind(v.constraintType);
-      if (v.hasExpressionKey) {
-        // Functional/expression index: lift the raw key expression out of the
-        // index def (between `USING <am> (` and its matching `)`, before WHERE).
-        const ix: IndexDescriptor = { name, columns: [], unique: v.isUnique, expr: indexDefKeyExpr(v.indexdef) };
-        if (using) ix.using = using;
-        if (v.predicate !== null) ix.where = v.predicate;
-        if (constraint) ix.constraint = constraint;
-        return ix;
-      }
-      const ix: IndexDescriptor = { name, columns: v.cols, unique: v.isUnique };
-      if (using) ix.using = using;
-      if (v.orders.some((o) => o === "desc")) ix.orders = v.orders;
-      if (v.predicate !== null) ix.where = v.predicate;
-      if (constraint) ix.constraint = constraint;
-      return ix;
-    });
+  for (const [tKey, byName] of byTableAndName) {
+    out.set(
+      tKey,
+      Array.from(byName.entries())
+        .filter(([, v]) => !v.isPrimary) // PK index excluded — PK lives in TableDescriptor.primaryKey
+        .map(([name, v]) => {
+          const using = v.accessMethod !== "btree" ? v.accessMethod : undefined;
+          const constraint = constraintKind(v.constraintType);
+          if (v.hasExpressionKey) {
+            // Functional/expression index: lift the raw key expression out of the
+            // index def (between `USING <am> (` and its matching `)`, before WHERE).
+            const ix: IndexDescriptor = { name, columns: [], unique: v.isUnique, expr: indexDefKeyExpr(v.indexdef) };
+            if (using) ix.using = using;
+            if (v.predicate !== null) ix.where = v.predicate;
+            if (constraint) ix.constraint = constraint;
+            return ix;
+          }
+          const ix: IndexDescriptor = { name, columns: v.cols, unique: v.isUnique };
+          if (using) ix.using = using;
+          if (v.orders.some((o) => o === "desc")) ix.orders = v.orders;
+          if (v.predicate !== null) ix.where = v.predicate;
+          if (constraint) ix.constraint = constraint;
+          return ix;
+        }),
+    );
+  }
+  return out;
 }
 
 /** Extract the raw key-expression text from a pg index def — the balanced `(...)`
@@ -763,13 +894,25 @@ export function indexDefKeyExpr(indexdef: string): string {
   return indexdef.slice(open + 1).trim();
 }
 
-async function readPgForeignKeys(k: RawKysely, schema: string, table: string): Promise<FkDescriptor[]> {
-  // pg-mem gap: pg_constraint (and the information_schema views before it) is not supported —
-  // the query returns empty rows or throws. We catch and return [] so other
-  // tests still pass on pg-mem. Real PG (Postgres 16) handles this correctly.
-  let rows: { rows: Array<{ fk_name: string; column_name: string; ref_table: string; ref_column: string; update_rule: string; delete_rule: string; ordinal: number }> };
+async function readAllPgForeignKeys(k: RawKysely): Promise<Map<string, FkDescriptor[]>> {
+  const out = new Map<string, FkDescriptor[]>();
+  let rows: {
+    rows: Array<{
+      table_schema: string;
+      table_name: string;
+      fk_name: string;
+      column_name: string;
+      ref_table: string;
+      ref_column: string;
+      update_rule: string;
+      delete_rule: string;
+      ordinal: number;
+    }>;
+  };
   try {
     rows = await sql<{
+      table_schema: string;
+      table_name: string;
       fk_name: string;
       column_name: string;
       ref_table: string;
@@ -782,7 +925,9 @@ async function readPgForeignKeys(k: RawKysely, schema: string, table: string): P
       -- position, so joining it to key_column_usage paired every FK column with every
       -- referenced column (a two-column FK read back as four). conkey and confkey are
       -- parallel arrays; unnesting them together keeps each pair and the FK's order.
-      SELECT con.conname AS fk_name,
+      SELECT n.nspname AS table_schema,
+             t.relname AS table_name,
+             con.conname AS fk_name,
              a.attname AS column_name,
              rt.relname AS ref_table,
              ra.attname AS ref_column,
@@ -799,24 +944,35 @@ async function readPgForeignKeys(k: RawKysely, schema: string, table: string): P
       JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = key.attnum
       JOIN pg_attribute ra ON ra.attrelid = con.confrelid AND ra.attnum = key.refattnum
       WHERE con.contype = 'f'
-        AND n.nspname = ${schema}
-        AND t.relname = ${table}
+        AND t.relkind IN ('r', 'p')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg_%'
         -- Same-schema FKs only: FkDescriptor carries no referenced schema and the emitter
         -- assumes the holder's, so a cross-schema FK would read as one to a same-named
         -- table here. (The information_schema join this replaced excluded them too.)
         AND rt.relnamespace = t.relnamespace
-      ORDER BY con.conname, key.ord
+      ORDER BY n.nspname, t.relname, con.conname, key.ord
     `.execute(k);
   } catch {
-    // pg-mem: referential_constraints not supported — return empty FK list.
-    return [];
+    // pg-mem: pg_constraint unsupported — return empty map.
+    return out;
   }
 
-  const byName = new Map<string, {
-    cols: string[]; refTable: string; refCols: string[];
-    onDelete: FkAction; onUpdate: FkAction;
-  }>();
+  type RawFk = {
+    cols: string[];
+    refTable: string;
+    refCols: string[];
+    onDelete: FkAction;
+    onUpdate: FkAction;
+  };
+  const byTableAndName = new Map<string, Map<string, RawFk>>();
   for (const r of rows.rows) {
+    const tKey = tableKey(r.table_schema, r.table_name);
+    let byName = byTableAndName.get(tKey);
+    if (byName === undefined) {
+      byName = new Map();
+      byTableAndName.set(tKey, byName);
+    }
     let entry = byName.get(r.fk_name);
     if (!entry) {
       entry = {
@@ -829,17 +985,23 @@ async function readPgForeignKeys(k: RawKysely, schema: string, table: string): P
     entry.cols.push(r.column_name);
     entry.refCols.push(r.ref_column);
   }
-  return Array.from(byName.entries()).map(([name, v]) => {
-    const fk: FkDescriptor = {
-      name,
-      columns: v.cols,
-      refTable: v.refTable,
-      refColumns: v.refCols,
-    };
-    if (v.onDelete !== "no-action") fk.onDelete = v.onDelete;
-    if (v.onUpdate !== "no-action") fk.onUpdate = v.onUpdate;
-    return fk;
-  });
+  for (const [tKey, byName] of byTableAndName) {
+    out.set(
+      tKey,
+      Array.from(byName.entries()).map(([name, v]) => {
+        const fk: FkDescriptor = {
+          name,
+          columns: v.cols,
+          refTable: v.refTable,
+          refColumns: v.refCols,
+        };
+        if (v.onDelete !== "no-action") fk.onDelete = v.onDelete;
+        if (v.onUpdate !== "no-action") fk.onUpdate = v.onUpdate;
+        return fk;
+      }),
+    );
+  }
+  return out;
 }
 
 function pgRuleToAction(rule: string): FkAction {
@@ -851,23 +1013,37 @@ function pgRuleToAction(rule: string): FkAction {
 }
 
 /**
- * Read CHECK constraints for a table from pg_constraint. pg-mem does not support
- * pg_constraint, so this catches and returns [] there (same accepted gap as
- * readPgForeignKeys/readPgIndexes); real-DB coverage is the MIGRATE_TS_PG_URL-gated
+ * Read CHECK constraints for every table from pg_constraint. pg-mem does not support
+ * pg_constraint, so this catches and returns an empty map there (same accepted gap as
+ * readAllPgForeignKeys/readAllPgIndexes); real-DB coverage is the MIGRATE_TS_PG_URL-gated
  * integration test. `pg_get_constraintdef` returns `CHECK (<expr>)`; the wrapper is
  * stripped to the expression, compared via normalizeCheckExpr at diff time.
  */
-async function readPgChecks(k: RawKysely, schema: string, table: string): Promise<CheckDescriptor[]> {
+async function readAllPgChecks(k: RawKysely): Promise<Map<string, CheckDescriptor[]>> {
+  const out = new Map<string, CheckDescriptor[]>();
   try {
-    const rows = await sql<{ name: string; def: string }>`
-      SELECT con.conname AS name, pg_get_constraintdef(con.oid) AS def
+    const rows = await sql<{ table_schema: string; table_name: string; name: string; def: string }>`
+      SELECT ns.nspname AS table_schema, rel.relname AS table_name, con.conname AS name, pg_get_constraintdef(con.oid) AS def
       FROM pg_constraint con
       JOIN pg_class rel ON rel.oid = con.conrelid
       JOIN pg_namespace ns ON ns.oid = rel.relnamespace
-      WHERE con.contype = 'c' AND rel.relname = ${table} AND ns.nspname = ${schema}
+      WHERE con.contype = 'c'
+        AND rel.relkind IN ('r', 'p')
+        AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND ns.nspname NOT LIKE 'pg_%'
+      ORDER BY ns.nspname, rel.relname, con.conname
     `.execute(k);
-    return rows.rows.map((r) => ({ name: r.name, expression: stripCheckWrapper(r.def) }));
+    for (const r of rows.rows) {
+      const tKey = tableKey(r.table_schema, r.table_name);
+      let list = out.get(tKey);
+      if (list === undefined) {
+        list = [];
+        out.set(tKey, list);
+      }
+      list.push({ name: r.name, expression: stripCheckWrapper(r.def) });
+    }
   } catch {
-    return []; // pg-mem: pg_constraint unsupported
+    // pg-mem: pg_constraint unsupported
   }
+  return out;
 }
