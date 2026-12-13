@@ -747,7 +747,9 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
   }
   if (ephemeral(p)) {
     p.facts.push(
-      `Environment ${p.environment.name} is ephemeral: start one project per branch (\`docker compose -p ${p.name}-<branch>\`); the files do not name the branch.`,
+      throwawayTest(p)
+        ? `Environment ${p.environment.name} is ephemeral: start ${COMPOSE_TEST_FILE} once per test run, under a project name of that run's own (README.md has the commands); the files do not name the run.`
+        : `Environment ${p.environment.name} is ephemeral: start one project per branch (\`docker compose -p ${p.name}-<branch>\`); the files do not name the branch.`,
     );
   }
   for (const r of p.resources) {

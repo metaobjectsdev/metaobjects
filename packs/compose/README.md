@@ -88,7 +88,7 @@ An environment declared `purpose: test` and `lifespan: ephemeral` also gets `com
 whatever it is called. No other environment does, and its files do not change. It stands alone:
 the same services, variables, secrets and `provision.sh` as `compose.yaml`, with
 
-- each database's and cache's data on a tmpfs of at most 2 GB, and each `resource.volume` a tmpfs
+- each database's and cache's data on a tmpfs of at most 2 GiB, and each `resource.volume` a tmpfs
   volume of the same size, so nothing is written to a disk;
 - PostgreSQL's `fsync`, `synchronous_commit` and `full_page_writes` off, and no cache persistence;
 - each database and cache on 127.0.0.1 of the Docker host, on a free port Docker picks

@@ -30,8 +30,10 @@ clean_up() {
 trap clean_up EXIT
 trap 'exit 130' INT TERM
 
-( cd "$ROOT/packs/compose/typescript" && exec setsid bun test ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts ) &
+set -m # job control gives the tests a process group of their own
+( cd "$ROOT/packs/compose/typescript" && exec bun test ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts ) &
 tests_pid=$!
+set +m
 wait "$tests_pid"; rc=$?
 tests_pid=""
 exit "$rc"
