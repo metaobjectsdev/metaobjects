@@ -7,9 +7,10 @@
 //
 // The DDL is the one `meta migrate` emits for an empty database, run inside ONE transaction
 // that is always rolled back, so nothing is left behind even in a shared shadow database.
-// Each view is created under its own savepoint: a view whose body reads an object only the
-// live database has is left out of the shadow (and compared by its fingerprint instead)
-// without costing the run its table comparison.
+// Views are applied together under one savepoint first, falling back to one savepoint per
+// view if the batch fails: a view whose body reads an object only the live database has is
+// left out of the shadow (and compared by its fingerprint instead) without costing the run
+// its table comparison.
 //
 // When the shadow cannot be opened or the tables do not apply to it (an FK to a table outside
 // the run's scope, a missing extension), a `required` shadow (one the user configured) is an
@@ -65,13 +66,26 @@ export function postgresShadowSchema(open: ShadowOpener, opts: { required?: bool
       try {
         await handle.db.transaction().execute(async (trx) => {
           await sql.raw(up).execute(trx);
-          for (const view of views) {
+          if (views.length > 0) {
             await sql.raw(`SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
             try {
-              await sql.raw(emit([view], { dialect: "postgres" }).up).execute(trx);
+              await sql.raw(emit(views, { dialect: "postgres" }).up).execute(trx);
               await sql.raw(`RELEASE SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
             } catch {
               await sql.raw(`ROLLBACK TO SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
+              await sql.raw(`RELEASE SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
+              if (views.length > 1) {
+                for (const view of views) {
+                  await sql.raw(`SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
+                  try {
+                    await sql.raw(emit([view], { dialect: "postgres" }).up).execute(trx);
+                    await sql.raw(`RELEASE SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
+                  } catch {
+                    await sql.raw(`ROLLBACK TO SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
+                    await sql.raw(`RELEASE SAVEPOINT ${VIEW_SAVEPOINT}`).execute(trx);
+                  }
+                }
+              }
             }
           }
           shadow = await introspectPostgres(trx as unknown as Kysely<Record<string, unknown>>);
