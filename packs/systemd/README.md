@@ -108,7 +108,8 @@ address and certificate, databases and other resources on the host, `build.docke
 `bun test` in `typescript/` holds the golden tree to the generator, checks the schedules against
 systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on every generated file.
 `scripts/ci-local.sh --only estate` also deploys the golden apps for real, to a throwaway container
-whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer, and user units. The
+whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer, user units, and one app
+that writes and reads a PostgreSQL container as its own role, with a password only `app.env` holds. The
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Two things are not run there: `DynamicUser=`, which
 needs a privilege the container is not given, and a real image, for which a script stands in for Docker.

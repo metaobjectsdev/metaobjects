@@ -5,15 +5,24 @@
 // no mount, private cgroups (writable inside it only), tmpfs for /run and /tmp, no published port.
 // The server's deploy.sh runs here and reaches it through an `ssh` of this test's own, first on
 // PATH, that is `docker exec` into that container; the workstation's runs inside it.
+//
+// One test gives the deployed app a database: a PostgreSQL container beside the host, on Docker's
+// default network with no published port, set up by the delivery pack's script (beacon_db.sql).
+// That is all this pack shows of a deployed app's resources; the compose pack's live tests try the
+// grants. NOT PROVED HERE: object stores, SFTP, files and how a file's completion is signalled,
+// Kafka, MongoDB, OpenSearch and RabbitMQ.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GOLDEN, LIVE } from "./golden.js";
 
 const IMAGE = "mo-systemd-host:test";
-const container = `${process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`}-host`;
+const prefix = process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`;
+const container = `${prefix}-host`;
+const database = `${prefix}-db`;
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-live-"));
 const repo = join(scratch, "repo");
 const API = "/opt/apps/beacon-production-api";
@@ -24,7 +33,7 @@ interface Result {
   readonly out: string;
 }
 
-function run(cmd: string, args: readonly string[], options: { input?: string; cwd?: string; env?: NodeJS.ProcessEnv } = {}): Result {
+function run(cmd: string, args: readonly string[], options: { input?: string | undefined; cwd?: string; env?: NodeJS.ProcessEnv } = {}): Result {
   const r = spawnSync(cmd, args, { encoding: "utf8", ...options });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
@@ -63,12 +72,14 @@ const releases = (): string[] => ok(inHost(`ls -A ${API}/releases`)).split("\n")
 beforeAll(async () => {
   if (!LIVE) return;
   const dockerfile = join(import.meta.dir, "host");
-  ok(run("docker", ["build", "--quiet", "--tag", IMAGE, dockerfile]));
+  // Run by its id: another checkout's run may give the tag to its own build at any moment.
+  ok(run("docker", ["build", "--quiet", "--tag", IMAGE, "--iidfile", join(scratch, "image"), dockerfile]));
+  const image = readFileSync(join(scratch, "image"), "utf8").trim();
   ok(
     run("docker", [
       "run", "--detach", "--rm", "--name", container,
       "--cap-drop", "MKNOD", "--cap-drop", "NET_RAW", "--cgroupns", "private", "--security-opt", "writable-cgroups=true",
-      "--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", "--tmpfs", "/opt:mode=755,size=64m", "--env", "container=docker", IMAGE,
+      "--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", "--tmpfs", "/opt:mode=755,size=64m", "--env", "container=docker", image,
     ]),
   );
   for (let i = 0; ; i++) {
@@ -89,7 +100,7 @@ beforeAll(async () => {
 }, 300_000);
 
 afterAll(() => {
-  if (LIVE) run("docker", ["rm", "--force", container]);
+  if (LIVE) run("docker", ["rm", "--force", "--volumes", container, database]);
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -181,6 +192,44 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   expect(answer()["RELEASE_COMMIT"]).toBe(kept[0]);
   expect(ok(deploy("api", kept[0]!))).toContain("is the running release");
 }, 240_000);
+
+live("a server: the app reads and writes its database as its own role, with a password only app.env holds", async () => {
+  const password = `p $w"d-${randomBytes(12).toString("hex")}`;
+  ok(
+    run("docker", [
+      "run", "--detach", "--rm", "--name", database, "--tmpfs", "/var/lib/postgresql:size=2g", "--env", "POSTGRES_PASSWORD",
+      "postgres:18", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
+    ], { env: { ...process.env, POSTGRES_PASSWORD: randomBytes(12).toString("hex") } }),
+  );
+  // Over TCP: the server the image sets itself up with listens on the socket only.
+  for (let i = 0; run("docker", ["exec", database, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]).status !== 0; i++) {
+    if (i === 60) throw new Error(`PostgreSQL did not start:\n${run("docker", ["logs", database]).out}`);
+    await Bun.sleep(500);
+  }
+  const asAdmin = (sql: string): string => ok(run("docker", ["exec", "-i", database, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres"], { input: sql }));
+  asAdmin(readFileSync(join(import.meta.dir, "beacon_db.sql"), "utf8"));
+  // The model has no owner role, so the administrator migrates; the api's rights come from the script's default privileges.
+  asAdmin(`ALTER ROLE beacon_api PASSWORD '${password}';\n\\connect beacon_db\nCREATE TABLE app.lamps (id uuid PRIMARY KEY);\n`);
+  const address = ok(run("docker", ["inspect", "--format", "{{.NetworkSettings.Networks.bridge.IPAddress}}", database]));
+  const appEnv = (value: string) => ok(inHost(`mkdir -p ${API} && umask 077 && cat > ${API}/app.env`, `DB_HOST=${address}\nDB_PORT=5432\nDB_PASSWORD='${value}'\n`));
+  const lamps = (): unknown => JSON.parse(ok(inHost("curl -s http://127.0.0.1:8080/lamps")));
+
+  appEnv(password);
+  commit("reads its lamps");
+  expect(ok(deploy("api"))).not.toContain(password);
+  expect(lamps()).toEqual({ user: "beacon_api", rows: 1 });
+  expect(lamps()).toEqual({ user: "beacon_api", rows: 2 });
+
+  // The password is in app.env and in no other file of the host's, nor on any command line.
+  expect(ok(inHost("grep --recursive --files-with-matches --fixed-strings --devices=skip --file=- /opt /etc /srv /usr/local", `${password}\n`))).toBe(`${API}/app.env`);
+  expect(ok(inHost("cat /proc/[0-9]*/cmdline | tr '\\0' '\\n'"))).not.toContain(password);
+  // And it is what lets the app in: with another one there, PostgreSQL refuses the same release.
+  appEnv("not the password");
+  ok(inHost("systemctl restart beacon-production-api.service"));
+  ok(inHost("curl -s --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health"));
+  expect(lamps()).toEqual({ error: expect.stringContaining('password authentication failed for user "beacon_api"') });
+  ok(inHost(`cat > ${API}/app.env`, ENV));
+}, 180_000);
 
 live("a server: a scheduled job's timer waits, and its service runs the release", () => {
   ok(inHost("mkdir -p /opt/apps/beacon-production-tidy && umask 077 && cat > /opt/apps/beacon-production-tidy/app.env", ENV));

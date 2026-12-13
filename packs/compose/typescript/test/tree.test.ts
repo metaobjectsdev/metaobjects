@@ -72,7 +72,7 @@ test("a key prefix with a space and a quote stays one ACL rule when provision.sh
   const call = sh.split("\n").find((l) => l.includes("acl_user tides_web"))!.trim();
   // Bash builds the line the script would send; valkey-cli reads each double-quoted word as one argument.
   const r = spawnSync("bash", ["-c", `${acl}\n${call.replace('"$TIDES_WEB_SESSIONS_PASSWORD"', "'p w'")}`], { encoding: "utf8" });
-  expect(r.stdout).toBe('ACL SETUSER tides_web reset on ">p w" "~rate +@all \\"x*" "~session:*" "+@read" "+@write" +@connection -@dangerous\n');
+  expect(r.stdout).toBe('ACL SETUSER tides_web reset on ">p w" "%R~flag:*" "~rate +@all \\"x*" "~session:*" "+@read" "+@write" +@connection -@dangerous\n');
 });
 
 test("each target's project has its own Compose name, so two targets on one Docker host do not share containers", async () => {

@@ -1,13 +1,13 @@
 // The harbour project run for real, when MO_COMPOSE_LIVE=1 (the `estate` lane): provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
-// password, and the cache is restarted to show its users survive. PostgreSQL's data is on tmpfs
+// password, and the cache is restarted to show its users survive, and an app to show its volume does. PostgreSQL's data is on tmpfs
 // with fsync off. The cache's /data is a host directory under DEV_SCRATCH (RAM), which survives
 // the container restart the test checks; a tmpfs-backed volume would be emptied by it. The cache
 // runs as the test's user, so every file it writes there can be removed. Everything is removed
 // when the test ends, pass or fail.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dockerEnv, GOLDEN, LIVE, liveProject } from "./golden.js";
@@ -16,6 +16,7 @@ const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-comp
 const dir = join(scratch, "project");
 const project = liveProject("harbour");
 const cacheData = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-valkey-"));
+const uploads = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-uploads-"));
 
 // Passwords with a space, quotes, a backslash and a dollar sign: none may reach a command line.
 const PASSWORDS: Record<string, string> = {
@@ -27,6 +28,7 @@ const PASSWORDS: Record<string, string> = {
   TIDES_WEB_SESSIONS_PASSWORD: `web "kv\\ $z'`,
 };
 
+const USER = `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`;
 const OVERRIDE = `services:
   db:
     command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
@@ -34,9 +36,18 @@ const OVERRIDE = `services:
     tmpfs:
       - /var/lib/postgresql/data:size=512m
   sessions:
-    user: "${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}"
+    user: "${USER}"
     volumes: !override
       - "${cacheData}:/data"
+  web:
+    image: valkey/valkey:9
+    user: "${USER}"
+    tmpfs: ["/data:size=16m"]
+    volumes: ["tides-uploads:/mnt/uploads"]
+    deploy: !reset null
+volumes:
+  tides-uploads:
+    driver_opts: { type: none, o: bind, device: "${uploads}" }
 `;
 
 function run(cmd: string, args: string[], extra: Record<string, string> = {}, input?: string) {
@@ -52,6 +63,7 @@ function cleanUp(): void {
   if (LIVE) run("docker", ["compose", "down", "-v", "--remove-orphans"]);
   rmSync(scratch, { recursive: true, force: true });
   rmSync(cacheData, { recursive: true, force: true });
+  rmSync(uploads, { recursive: true, force: true });
 }
 
 afterAll(cleanUp);
@@ -71,12 +83,12 @@ function check(): void {
     const r = run("bash", ["provision.sh"]);
     expect({ attempt, status: r.status, stderr: r.status === 0 ? "" : r.stderr }).toEqual({ attempt, status: 0, stderr: "" });
   }
-  // Each login connects over TCP with its own password.
+  // Each login connects with its own password, to the container's network address: the image trusts 127.0.0.1.
+  const login = (role: string, password: string) =>
+    run("docker", ["compose", "exec", "-T", "-e", "PGPASSWORD", "db", "psql", "-h", "db", "-U", role, "-d", "tides_db", "-tAc", "select current_user"], { PGPASSWORD: password });
   for (const [role, variable] of [["tides_web", "TIDES_WEB_DB_PASSWORD"], ["tides_sweeper", "TIDES_SWEEPER_DB_PASSWORD"], ["tides_migrator", "TIDES_MIGRATOR_DB_PASSWORD"]] as const) {
-    const r = run("docker", ["compose", "exec", "-T", "-e", `PGPASSWORD`, "db", "psql", "-h", "127.0.0.1", "-U", role, "-d", "tides_db", "-tAc", "select current_user"], {
-      PGPASSWORD: PASSWORDS[variable]!,
-    });
-    expect(r.stdout.trim()).toBe(role);
+    expect(login(role, PASSWORDS[variable]!).stdout.trim()).toBe(role);
+    expect(login(role, "not the password").stderr).toContain("password authentication failed");
   }
   const kv = (): string =>
     run("docker", ["compose", "exec", "-T", "-e", "REDISCLI_AUTH", "sessions", "valkey-cli", "--user", "tides_web", "--no-auth-warning"], {
@@ -86,4 +98,20 @@ function check(): void {
   expect(run("docker", ["compose", "restart", "sessions"]).status).toBe(0);
   expect(run("docker", ["compose", "up", "-d", "--wait", "sessions"]).status).toBe(0);
   expect(kv()).toMatch(/^OK\n.*NOPERM/s);
+
+  // A resource.volume of a standing project: what an app writes is there after its container restarts, and after a new one replaces it.
+  // The file declares a plain named volume, kept until `down -v`; the override only moves it to RAM.
+  const asWritten = Bun.YAML.parse(readFileSync(join(dir, "compose.yaml"), "utf8")) as { volumes: Record<string, unknown> };
+  expect(Object.keys(asWritten.volumes)).toContain("tides-uploads");
+  expect(asWritten.volumes["tides-uploads"]).toEqual({});
+  const web = (...args: string[]): string => {
+    const r = run("docker", ["compose", ...args]);
+    return r.status === 0 ? r.stdout.trim() : `exit ${r.status}: ${r.stderr}`;
+  };
+  web("up", "-d", "--wait", "--no-deps", "web");
+  expect(web("exec", "-T", "web", "sh", "-c", "echo written by the app > /mnt/uploads/file")).toBe("");
+  web("restart", "web");
+  expect(web("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
+  web("up", "-d", "--wait", "--no-deps", "--force-recreate", "web"); // a restart alone keeps what is in the container itself
+  expect(web("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
 }

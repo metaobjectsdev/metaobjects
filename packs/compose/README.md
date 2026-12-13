@@ -77,7 +77,8 @@ first one missing; nothing secret is written into a file.
 `provision.sh` starts the project's databases and caches (`docker compose up -d --wait`), runs
 each database's script through `psql` over the container's local socket, sets each login's
 password, and creates a Valkey user per role holding a `grant.keyValue` on a cache, restricted to
-its key prefixes, with `+@read` (and `+@write` for `readWrite`), then `ACL SAVE`. Every password
+its key prefixes, with `+@read` (and `+@write` for `readWrite`), then `ACL SAVE`. Beside a prefix
+the role writes, one it only reads is `%R~<prefix>*`, so the write does not reach it. Every password
 is read from the environment and passed into the container by name, or on valkey-cli's input,
 never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
 again after any command that recreates a database or cache.
@@ -97,7 +98,11 @@ the same services, variables, secrets and `provision.sh` as `compose.yaml`, with
 - a project name of its own (`<project>-test`), so it never takes the place of the standing one.
 
 The project's `README.md` gives the commands, with a project name per run. Restarting a database or
-cache empties it, so run `provision.sh` again after one.
+cache empties it, so run `provision.sh` again after one. A volume is memory too: containers that
+have it at the same time share it, and it is empty again once the last of them stops, a restart
+included. No service mounts it here either, so add the mount in a file of your own, and give that file
+to `docker compose down -v` as well: Compose leaves a volume alone that no service in its files mounts.
+In the standing `compose.yaml` a volume keeps its data until you remove it.
 
 ## Not expressed
 
@@ -127,9 +132,24 @@ environment (`meta.trial.yaml`); each provisioning script equal to the
 delivery pack's; `docker compose config` on every `compose.yaml` and `compose.test.yaml`, with its variables set and with
 one missing; ShellCheck on every `provision.sh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
-cache user with its password, and a cache restart. It also starts every golden `compose.test.yaml`
-unedited, waits until each service is healthy, checks its tmpfs, ports and durability settings, and
-removes it. Where an app's image is a variable, a stand-in image runs in its place; an app whose
+cache user with its password, a cache restart, and a volume whose data outlives the app's container.
+It also starts every golden `compose.test.yaml` unedited, waits until each service is healthy, checks
+its tmpfs, ports and durability settings, and then whether the stack behaves as the model says:
+
+- migrations (`fixtures/migrations/`) run as the role that owns the database, one of them hand-written,
+  since nothing generates a materialized view;
+- every role does each thing its grants allow and gets PostgreSQL's or Valkey's own permission error
+  for the rest. The roles and grants come from the model (`stack-model.json`, which the pack's tests hold
+  to it), so one added later is tried too, and a role the server has and the model does not fails;
+- the export job (`fixtures/jobs/`, hand-written) refreshes that view and reads it, and a role with no
+  grant there can do neither;
+- a volume is shared memory and is gone with the stack;
+- `provision.sh` run again, on a database the migrations have filled, changes no role, membership, grant,
+  default privilege, owner, setting or cache user.
+
+Not proved by these runs, because no pack starts them yet: object stores, SFTP, files and how a file's
+completion is signalled, Kafka, MongoDB, OpenSearch and RabbitMQ.
+Where an app's image is a variable, a stand-in image runs in its place; an app whose
 image the model names is not started.
 
 The `estate` lane runs those Docker checks (`scripts/ci-local.sh --only estate`), and fails rather

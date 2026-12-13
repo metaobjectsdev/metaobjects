@@ -1,0 +1,221 @@
+{
+  "harbour-trial/deploy/docker/trial/tides/harbour-01": {
+    "databases": [
+      {
+        "service": "db",
+        "name": "tides_db",
+        "schemas": [
+          "app"
+        ],
+        "materializedViews": [],
+        "roles": [
+          {
+            "role": "Tides.migrator",
+            "name": "tides_migrator",
+            "passwordVariable": "TIDES_MIGRATOR_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "access": "owner"
+              }
+            ]
+          },
+          {
+            "role": "Tides.sweeper",
+            "name": "tides_sweeper",
+            "passwordVariable": "TIDES_SWEEPER_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "schema": "app",
+                "access": "read"
+              }
+            ]
+          },
+          {
+            "role": "Tides.web",
+            "name": "tides_web",
+            "passwordVariable": "TIDES_WEB_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "schema": "app",
+                "access": "readWrite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "caches": [
+      {
+        "service": "sessions",
+        "resource": "Tides.sessions",
+        "adminVariable": "TIDES_SESSIONS_ADMIN_PASSWORD",
+        "roles": [
+          {
+            "role": "Tides.readers",
+            "name": "tides_readers",
+            "group": true,
+            "memberOf": [],
+            "grants": [
+              {
+                "keyPrefix": "session:",
+                "access": "read"
+              }
+            ]
+          },
+          {
+            "role": "Tides.sweeper",
+            "name": "tides_sweeper",
+            "passwordVariable": "TIDES_SWEEPER_SESSIONS_PASSWORD",
+            "memberOf": [
+              "tides_readers"
+            ],
+            "grants": []
+          },
+          {
+            "role": "Tides.web",
+            "name": "tides_web",
+            "passwordVariable": "TIDES_WEB_SESSIONS_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "keyPrefix": "session:",
+                "access": "readWrite"
+              },
+              {
+                "keyPrefix": "rate:",
+                "access": "readWrite"
+              },
+              {
+                "keyPrefix": "flag:",
+                "access": "read"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "volumes": [
+      "tides-uploads"
+    ]
+  },
+  "quillhaven-c/deploy/docker/preview/parcels/lab-rotterdam": {
+    "databases": [
+      {
+        "service": "db",
+        "name": "parcels_db",
+        "schemas": [
+          "app",
+          "reporting"
+        ],
+        "materializedViews": [
+          {
+            "schema": "reporting",
+            "name": "daily_manifest_line",
+            "columns": [
+              "tracking_number",
+              "destination_country",
+              "weight_kg",
+              "ship_date"
+            ]
+          }
+        ],
+        "roles": [
+          {
+            "role": "Parcels.api",
+            "name": "parcels_api",
+            "passwordVariable": "PARCELS_API_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "schema": "app",
+                "access": "readWrite"
+              }
+            ]
+          },
+          {
+            "role": "Parcels.dana",
+            "name": "parcels_dana",
+            "passwordVariable": "PARCELS_DANA_DB_PASSWORD",
+            "memberOf": [
+              "parcels_support"
+            ],
+            "grants": []
+          },
+          {
+            "role": "Parcels.exporter",
+            "name": "parcels_exporter",
+            "passwordVariable": "PARCELS_EXPORTER_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "schema": "reporting",
+                "access": "read",
+                "maintain": true
+              }
+            ]
+          },
+          {
+            "role": "Parcels.importer",
+            "name": "parcels_importer",
+            "passwordVariable": "PARCELS_IMPORTER_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "schema": "app",
+                "access": "readWrite"
+              }
+            ]
+          },
+          {
+            "role": "Parcels.migrator",
+            "name": "parcels_migrator",
+            "passwordVariable": "PARCELS_MIGRATOR_DB_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "access": "owner"
+              }
+            ]
+          },
+          {
+            "role": "Parcels.support",
+            "name": "parcels_support",
+            "group": true,
+            "memberOf": [],
+            "grants": [
+              {
+                "schema": "app",
+                "access": "read"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "caches": [
+      {
+        "service": "cache",
+        "resource": "Parcels.cache",
+        "adminVariable": "PARCELS_CACHE_ADMIN_PASSWORD",
+        "roles": [
+          {
+            "role": "Parcels.api",
+            "name": "parcels_api",
+            "passwordVariable": "PARCELS_API_CACHE_PASSWORD",
+            "memberOf": [],
+            "grants": [
+              {
+                "keyPrefix": "session:",
+                "access": "readWrite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "volumes": []
+  }
+}

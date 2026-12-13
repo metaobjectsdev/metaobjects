@@ -55,6 +55,6 @@ SQL
 
 # resource.keyValue Tides.sessions: a user per role granted on it, then ACL SAVE so a restart keeps them.
 {
-  acl_user tides_web "$TIDES_WEB_SESSIONS_PASSWORD" '~rate:*' '~session:*' +@read +@write
+  acl_user tides_web "$TIDES_WEB_SESSIONS_PASSWORD" '%R~flag:*' '~rate:*' '~session:*' +@read +@write
   echo "ACL SAVE"
 } | REDISCLI_AUTH="$TIDES_SESSIONS_ADMIN_PASSWORD" valkey sessions

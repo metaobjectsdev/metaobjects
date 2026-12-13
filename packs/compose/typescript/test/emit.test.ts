@@ -9,6 +9,7 @@ import { quillhaven } from "./quillhaven.js";
 import { render } from "./render.js";
 import { GOLDEN, walk } from "./golden.js";
 import { SCENARIOS, settingsOf } from "./scenarios.js";
+import { stackModels } from "./stack-model.js";
 
 const UPDATE = process.env["UPDATE_GOLDEN"] === "1";
 
@@ -37,6 +38,14 @@ describe.each(Object.keys(SCENARIOS))("%s", (scenario) => {
     expect(sql.length).toBeGreaterThan(0);
     for (const p of sql) expect(readFileSync(p, "utf8")).toBe(byDatabase.get(basename(p, ".sql"))!);
   });
+});
+
+// After the trees, which say which test stacks there are.
+test("stack-model.json is what the model declares about each test stack, so the live test tries all of it", async () => {
+  const file = join(import.meta.dir, "stack-model.json");
+  const derived = `${JSON.stringify(await stackModels(), null, 2)}\n`;
+  if (UPDATE) writeFileSync(file, derived);
+  expect(readFileSync(file, "utf8")).toBe(derived);
 });
 
 test("setup A runs nothing on Compose, so the generator writes nothing", async () => {

@@ -523,7 +523,8 @@ interface KeyValueUser {
  * role's grants, so a user made for a member would be one no app reads.
  */
 function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] {
-  const byRole = new Map<MetaData, { prefixes: Set<string>; all: boolean; write: boolean }>();
+  // Per role, each key prefix its grants cover ("" is every key) and whether one of them may write there.
+  const byRole = new Map<MetaData, Map<string, boolean>>();
   // ADR-0039: resolving, every system's effective roles and each role's effective grants.
   for (const system of root.children()) {
     for (const role of system.children().filter((c) => c.type === TYPE_ROLE)) {
@@ -535,23 +536,26 @@ function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] 
           );
           continue;
         }
-        const u = byRole.get(role) ?? { prefixes: new Set<string>(), all: false, write: false };
-        const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX);
-        if (prefix === undefined) u.all = true;
-        else u.prefixes.add(prefix);
-        if (g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE) u.write = true;
-        byRole.set(role, u);
+        const prefixes = byRole.get(role) ?? new Map<string, boolean>();
+        const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX) ?? "";
+        prefixes.set(prefix, prefixes.get(prefix) === true || g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE);
+        byRole.set(role, prefixes);
       }
     }
   }
   return [...byRole.entries()]
-    .map(([role, u]) => {
+    .map(([role, prefixes]) => {
+      const write = [...prefixes.values()].includes(true);
       const { key, keySource } = roleSecretKey(role, r.node, PASSWORD_OUTPUT);
       return {
         name: roleName(role),
         variable: needKey(p, key, keySource, `provision.sh (${roleName(role)} on ${local(r.node)})`),
-        patterns: u.all ? ["~*"] : [...u.prefixes].sort().map((x) => `~${x}*`),
-        write: u.write,
+        // +@write is the user's, for every key it may touch, so beside a prefix it writes, one it only reads says so (%R~).
+        patterns: [...prefixes.entries()]
+          .filter(([prefix, w]) => prefix === "" || (prefixes.get("") !== true && (w || !prefixes.has(""))))
+          .sort(([a], [b]) => cmp(a, b))
+          .map(([prefix, w]) => `${write && !w ? "%R" : ""}~${prefix}*`),
+        write,
       };
     })
     .sort((a, b) => cmp(a.name, b.name));

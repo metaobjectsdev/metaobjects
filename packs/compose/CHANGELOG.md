@@ -19,3 +19,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   and cache port on 127.0.0.1. Every other environment's files are unchanged. The new `estate` lane
   of `scripts/ci-local.sh` starts each generated test stack on Docker, waits until it is healthy and
   removes it.
+- **The test stacks are tried against the model (plan row T2).** The `estate` lane runs migrations as the
+  owner, tries every declared role on what its grants allow and refuse, in PostgreSQL and Valkey, runs an
+  export job that refreshes and reads a materialized view, checks a volume, and runs `provision.sh` again
+  to show it changes nothing.
+- **Fixed: a cache role that writes one key prefix could also write one it was only granted to read.** The
+  read-only prefix is now `%R~<prefix>*` in `provision.sh`. A role whose grants all have one access gets
+  the same line as before.
