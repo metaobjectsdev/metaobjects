@@ -420,38 +420,57 @@ public abstract class MetaObject extends MetaData {
         return this;
     }
 
+    private final java.util.concurrent.ConcurrentHashMap<String, MetaField> fieldByNameCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    protected void flushCaches() {
+        fieldByNameCache.clear();
+        super.flushCaches();
+    }
+
+    /**
+     * Fast non-throwing lookup for a MetaField by name (local or inherited).
+     * Uses O(1) type-specific namespace lookup and caches resolved fields once frozen.
+     */
+    public MetaField findMetaFieldOrNull(String fieldName) {
+        if (fieldName == null) return null;
+        if (isFrozen()) {
+            MetaField cached = fieldByNameCache.get(fieldName);
+            if (cached != null) return cached;
+        }
+        MetaField f = null;
+        Optional<MetaData> local = findChildByNameAndType(fieldName, MetaField.TYPE_FIELD);
+        if (local.isPresent() && local.get() instanceof MetaField) {
+            f = (MetaField) local.get();
+        } else {
+            MetaObject sup = getSuperObject();
+            if (sup != null) {
+                f = sup.findMetaFieldOrNull(fieldName);
+            }
+        }
+        if (f != null && isFrozen()) {
+            fieldByNameCache.putIfAbsent(fieldName, f);
+        }
+        return f;
+    }
+
     /**
      * Whether the named MetaField exists
      */
     public boolean hasMetaField(String name) {
-        try {
-            getMetaField(name);
-            return true;
-        } catch (MetaDataNotFoundException e) {
-            return false;
-        }
+        return findMetaFieldOrNull(name) != null;
     }
 
     /**
      * Return the specified MetaField of the MetaObject
      */
     public MetaField getMetaField(String fieldName) {
-
-        return useCache( "getMetaField()", fieldName, name -> {
-            MetaField f = null;
-            try {
-                f = (MetaField) getChild(name, MetaField.class);
-            } catch (MetaDataNotFoundException e) {
-                if (getSuperObject() != null) {
-                    try {
-                        f = getSuperObject().getMetaField(name);
-                    } catch (MetaDataNotFoundException ex) {
-                    }
-                }
-                throw MetaDataNotFoundException.forField(name, this);
-            }
-            return f;
-        });
+        MetaField f = findMetaFieldOrNull(fieldName);
+        if (f == null) {
+            throw MetaDataNotFoundException.forField(fieldName, this);
+        }
+        return f;
     }
 
     /**

@@ -1,0 +1,4 @@
+- **TypeScript (`migrate-ts`): batch Postgres introspection into schema-wide catalog queries.**
+  `introspectPostgres` replaces seven per-table catalog queries and the quadratic `information_schema` primary-key query with schema-wide `pg_catalog`/`information_schema` queries grouped in memory (keeping a `pg-mem` fallback), producing byte-identical snapshots (`0/4` hash mismatches across five rounds).
+  Across five alternating rounds against Postgres 16, SQL queries dropped from `210` to `37` on `fitness` (21 tables, 27 views; process CPU `34.35–99.45` to `4.63–9.04 ms`, wall `244.1–332.3` to `28.0–40.9 ms`) and from `2502` to `10` on 250 tables (process CPU `482.50–619.30` to `11.18–34.17 ms`, wall `3003.0–3355.4` to `101.2–126.4 ms`).
+  SQLite/D1 introspection, diffing, SQL emission, and generated output are unchanged.

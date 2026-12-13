@@ -1154,7 +1154,7 @@ public class MetaData implements Cloneable, Serializable {
      */
     public MetaAttribute getMetaAttr(String name, boolean includeParentData) throws MetaDataNotFoundException {
         try {
-            return (MetaAttribute) getChild( name, MetaAttribute.class, includeParentData);
+            return (MetaAttribute) getChildOfTypeOrClass(MetaAttribute.TYPE_ATTR, name, MetaAttribute.class, includeParentData, true);
         } catch (MetaDataNotFoundException e) {
             throw MetaDataNotFoundException.forAttribute(name, this);
         }
@@ -1178,13 +1178,7 @@ public class MetaData implements Cloneable, Serializable {
      * @return true if the attribute exists, false otherwise
      */
     public boolean hasMetaAttr(String name, boolean includeParentData) {
-        try {
-            if (getChild(name, MetaAttribute.class, includeParentData, false) != null) {
-                return true;
-            }
-        } catch (MetaDataNotFoundException ignored) {}
-        
-        return false;
+        return getChildOfTypeOrClass(MetaAttribute.TYPE_ATTR, name, MetaAttribute.class, includeParentData, false) != null;
     }
 
     /**
@@ -1628,7 +1622,9 @@ public class MetaData implements Cloneable, Serializable {
     @SuppressWarnings("unchecked")
     private final <T extends MetaData> T getChildOfTypeOrClass( String type, String name, Class<T> c, boolean includeParentData, boolean shouldThrow) throws MetaDataNotFoundException {
 
-        // OPTIMIZED: Use type-specific namespace lookup when both type and name are provided
+        // OPTIMIZED: Use type-specific namespace lookup when both type and name are provided.
+        // IndexedMetaDataCollection indexes every child exhaustively by (type, name), so a miss
+        // here means no local child matches and we can skip the linear stream scan.
         if (type != null && name != null) {
             Optional<MetaData> found = children.findByNameAndType(name, type);
             if (found.isPresent()) {
@@ -1638,23 +1634,23 @@ public class MetaData implements Cloneable, Serializable {
                     return (T) d;
                 }
             }
-        }
+        } else {
+            // FALLBACK: Linear search when type or name is not specified
+            for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
+                MetaData d = it.next();
 
-        // FALLBACK: Linear search for complex queries or when type-specific lookup fails
-        for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
-            MetaData d = it.next();
+                // Make sure the types match if not null
+                if ( type != null && !d.isType(type)) continue;
 
-            // Make sure the types match if not null
-            if ( type != null && !d.isType(type)) continue;
+                // Make sure the class matches if not null
+                if ( c != null && !c.isInstance(d)) continue;
 
-            // Make sure the class matches if not null
-            if ( c != null && !c.isInstance(d)) continue;
+                // Make sure the name matches if it's not null
+                if ( name != null && !d.getName().equals(name)) continue;
 
-            // Make sure the name matches if it's not null
-            if ( name != null && !d.getName().equals(name)) continue;
-
-            // If we made it this far, then return the child
-            return (T) d;
+                // If we made it this far, then return the child
+                return (T) d;
+            }
         }
 
         // If it wasn't found above, see if it exists in the parent class

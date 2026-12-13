@@ -1,0 +1,4 @@
+- **C#: `EfCoreFilterDispatch` parameterizes filter values and caches reflection lookups.**
+  Predicates (`eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `like`, `search`) bind values via closure parameter boxes instead of `Expression.Constant` literals, and reflection metadata is cached with `ConditionalWeakTable`; SQL stays `1.0` query/req across Postgres, SQLite, and MySQL with identical responses (`0/20` hash mismatches).
+  Across five alternating rounds against Postgres 16 (20k rows), server process CPU dropped on rotating `eq` (`3.050–7.450` to `0.800–1.550 ms/req` at `c=1`; HTTP `2.253–5.360` to `0.515–1.550 ms`) and rotating `in` (`2.950–6.050` to `0.850–1.950 ms/req` at `c=1`, HTTP `2.481–4.095` to `0.767–1.180 ms`; `1.650–2.650` to `0.350–0.750 ms/req` at `c=8`, HTTP `2.660–3.408` to `1.016–2.705 ms`, overlapping).
+  Unfiltered lists, constant-value `eq`, `search`, `sort`, and `get` overlapped with no measurable gain; generated output is unchanged.
