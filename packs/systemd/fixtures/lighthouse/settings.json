@@ -24,7 +24,7 @@
       "apps": {
         "lighthouse::Beacon.api": { "migrate": "python3 dist/migrate.py", "user": "beacon", "keepReleases": 3 },
         "lighthouse::Beacon.tidy": { "user": "beacon" },
-        "lighthouse::Beacon.tiles": { "tag": "1.4.0" }
+        "lighthouse::Beacon.tiles": { "tag": "1.4.0", "migrate": "migrate-tiles", "user": "beacon" }
       }
     },
     "Development": {

@@ -17,9 +17,9 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 1. Builds: exports the commit to an empty directory and runs `sh app/build.sh` there. Uncommitted changes are not in it.
 2. Copies the built directory to `/opt/apps/beacon-production-reindex/releases/<commit>`, a new directory. Nothing is ever copied into the running one.
 3. Migrates nothing: the settings give no `migrate` command for this app.
-4. Points `/opt/apps/beacon-production-reindex/current` at the new release and restarts the timer. A run already started finishes in its own release.
+4. Points `/opt/apps/beacon-production-reindex/current` at the new release and updates the unit, ready to run by hand.
 5. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
-6. Keeps the newest 5 releases and removes older ones.
+6. After a deployment that succeeds, keeps 5 releases (the running one, the one it replaced and the newest others) and removes the rest.
 
 **A rollback swaps code only: the database schema stays as the migration left it.** Write migrations the previous release can run on.
 

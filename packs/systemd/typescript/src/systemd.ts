@@ -53,9 +53,11 @@ import {
   ERR_SYSTEMD_UNIT_CLASH,
   HOST_LOCAL,
   MIGRATE_ENV_FILE,
+  MIGRATE_NAMES_FILE,
   MIN_KEEP_RELEASES,
   RELEASE_DIR,
   RELEASE_FILE,
+  RELEASE_VARIABLES,
   SCOPES,
   SETTINGS_INPUT,
   STEADY_SECONDS,
@@ -308,7 +310,8 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
     const replicas = setting(APP_SETTING_REPLICAS);
     if (!job && typeof replicas === "number" && replicas > 1) fact(`has ${replicas} replicas in the settings: one unit runs one copy on the host's port. Run more on other targets.`);
     if (!image && setting(APP_SETTING_TAG) !== undefined) fact(`has a ${APP_SETTING_TAG} in the settings, which names an image's tag: its release takes its version from git instead.`);
-    if (user !== undefined && host.scope === "user") fact(`has a ${APP_SETTING_USER} in the settings: user units run as the account that installs them, so it is not used.`);
+    if (user !== undefined && image) fact(`has a ${APP_SETTING_USER} in the settings: its units only run the docker client, and an account that may use docker is root in practice, so it is not used. The image sets the account its process runs as.`);
+    else if (user !== undefined && host.scope === "user") fact(`has a ${APP_SETTING_USER} in the settings: user units run as the account that installs them, so it is not used.`);
 
     out.push({
       node,
@@ -321,7 +324,7 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
       units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
       ...(calendar !== undefined ? { calendar: calendar.onCalendar } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
-      ...(user !== undefined && host.scope === "system" ? { user } : {}),
+      ...(user !== undefined && host.scope === "system" && !image ? { user } : {}),
       keep,
       fixed,
       supplied,
@@ -368,9 +371,9 @@ function header(a: App, what: string, comment = "#"): string[] {
 /** The part of a `[Service]` block every unit of the app shares: who runs it, where, and with which variables. */
 function runIn(a: App, release: string): string[] {
   const dir = unitAppDir(a);
-  const asRoot = "image" in a.build; // the container runs the app; the unit runs the docker command
+  const docker = "image" in a.build; // the container runs the app; the unit runs the docker command
   return [
-    ...(a.on.scope === "user" || (asRoot && a.user === undefined) ? [] : [a.user !== undefined ? `User=${a.user}` : "DynamicUser=yes"]),
+    ...(a.on.scope === "user" || docker ? [] : [a.user !== undefined ? `User=${a.user}` : "DynamicUser=yes"]),
     `WorkingDirectory=${dir}/${release}`,
     `# Whoever operates the host writes ${ENV_FILE}: README.md lists every variable and where its value is kept.`,
     `EnvironmentFile=${a.supplied.length > 0 ? "" : "-"}${dir}/${ENV_FILE}`,
@@ -380,15 +383,16 @@ function runIn(a: App, release: string): string[] {
   ];
 }
 
+/** The names of the variables a container takes from its unit's environment: no value is on a command line. */
+const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.supplied.map((v) => v.name), ...RELEASE_VARIABLES].sort(cmp);
+
 /** The `Exec*=` lines that run `command` (the image's own when absent) in a release. */
-function exec(a: App, unit: string, command: string | undefined, extra: readonly string[] = []): string[] {
+function exec(a: App, container: string, command: string | undefined, environment: readonly string[] = passed(a).map((n) => `--env ${n}`)): string[] {
   if (!("image" in a.build)) return [`ExecStart=/bin/sh -c ${execWord(command!)}`];
-  // Each variable is passed by name, so no value is on a command line. systemd fills in
-  // RELEASE_IMAGE, the image by its digest, so a tag moved later changes no release.
-  const names = [...a.fixed.map((v) => v.name), ...a.supplied.map((v) => v.name), "RELEASE_PROJECT", "RELEASE_VERSION", "RELEASE_COMMIT"].sort(cmp);
-  const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${unit}`, ...names.map((n) => `--env ${n}`), ...extra];
+  // systemd fills in RELEASE_IMAGE, the image by its digest, so a tag moved later changes no release.
+  const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${container}`, ...environment];
   const start = command === undefined ? "${RELEASE_IMAGE}" : `--entrypoint /bin/sh \${RELEASE_IMAGE} -c ${execWord(command)}`;
-  return [`ExecStartPre=-/usr/bin/env docker rm --force ${unit}`, `ExecStart=${run.join(" ")} ${start}`];
+  return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${run.join(" ")} ${start}`];
 }
 
 function description(a: App, what = ""): string {
@@ -449,11 +453,19 @@ function migrateUnit(a: App): string {
     "[Service]",
     "Type=oneshot",
     ...runIn(a, "releases/%i"),
-    "# Optional: what only the migration reads, such as the password of the login that owns the schema.",
-    `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
-    ...exec(a, `${a.name}-migrate`, a.migrate, "image" in a.build ? [`--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`] : []),
+    ...("image" in a.build
+      ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
+      : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
+    ...exec(a, `${a.name}-migrate-%i`, a.migrate, [
+      `--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`,
+      `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
+    ]),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+function migrateNames(a: App): string {
+  return `${[...header(a, MIGRATE_NAMES_FILE), "# The variables the migration's container takes from its unit's environment, one name a line.", ...passed(a)].join("\n")}\n`;
 }
 
 interface HealthCheck {
@@ -515,6 +527,7 @@ function hostSh(a: App): string {
     ...(a.on.installRoot.startsWith("~") ? ["# shellcheck disable=SC2088 # the body expands it, to the home of whoever runs it there"] : []),
     `INSTALL_ROOT=${shell(a.on.installRoot)}`,
     `RUN_AS=${a.user ?? "''"}`,
+    `NEEDS_MIGRATE_ENV=${"image" in a.build && a.migrate !== undefined ? "1" : "''"}`,
     `KEEP=${a.keep}`,
     `TOOLS=(${tools.join(" ")})`,
     `REQUIRED=(${a.supplied.map((v) => v.name).join(" ")})`,
@@ -544,10 +557,16 @@ function readme(a: App, settings: Settings): string {
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
       : `Migrates: runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
-    `Points \`${dir}/current\` at the new release and ${service ? "restarts the service. The old process stops before the new one starts, so the port is closed in between" : "restarts the timer. A run already started finishes in its own release"}.`,
+    `Points \`${dir}/current\` at the new release and ${
+      service
+        ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
+        : a.calendar !== undefined
+          ? "restarts the timer. A run already started finishes in its own release"
+          : "updates the unit, ready to run by hand"
+    }.`,
     ...(service ? ["Checks health, as below."] : []),
     "Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.",
-    `Keeps the newest ${a.keep} releases and removes older ones.`,
+    `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
   ];
   const generated = resolveGeneratedStore(settings, target);
   const adopted = resolveAdoptedStore(settings);
@@ -579,7 +598,11 @@ function readme(a: App, settings: Settings): string {
     ...(a.supplied.length > 0
       ? [`- Write \`${dir}/${ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}: one \`NAME=value\` a line for each variable below. Whoever operates the host writes it; nothing here does.`]
       : [`- \`${dir}/${ENV_FILE}\` is optional: the model gives this app no variable that needs one.`]),
-    ...(a.migrate !== undefined ? [`- Where the migration needs more than the app reads, such as the password of the login that owns the schema, write it to \`${dir}/${MIGRATE_ENV_FILE}\` the same way.${image !== undefined ? " It has to exist, even empty." : ""}`] : []),
+    ...(a.migrate === undefined
+      ? []
+      : image === undefined
+        ? [`- Where the migration needs more than the app reads, such as the password of the login that owns the schema, write it to \`${dir}/${MIGRATE_ENV_FILE}\` the same way.`]
+        : [`- Write \`${dir}/${MIGRATE_ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}, with what only the migration reads, such as the password of the login that owns the schema. It has to exist, even empty. Docker reads this file and systemd reads \`${ENV_FILE}\`, so here each \`NAME=value\` line is taken literally, with no quotes.`]),
   ];
   if (a.supplied.length > 0) {
     lines.push("", "## Variables", "", "| Variable | Holds | Kept in |", "|---|---|---|");
@@ -660,6 +683,7 @@ export function systemdTree(root: MetaRoot, settings: Settings): HostFile[] {
     for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));
     if (a.calendar !== undefined) put(`release/units/${a.name}.timer`, timerUnit(a));
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));
+    if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
   }
   for (const platform of [...new Set([...facts.keys()].map((g) => g.split("/")[1]!))].sort()) {
     files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, facts) });

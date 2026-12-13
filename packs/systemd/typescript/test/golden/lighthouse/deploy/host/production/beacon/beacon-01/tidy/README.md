@@ -19,7 +19,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 3. Migrates nothing: the settings give no `migrate` command for this app.
 4. Points `/opt/apps/beacon-production-tidy/current` at the new release and restarts the timer. A run already started finishes in its own release.
 5. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
-6. Keeps the newest 5 releases and removes older ones.
+6. After a deployment that succeeds, keeps 5 releases (the running one, the one it replaced and the newest others) and removes the rest.
 
 **A rollback swaps code only: the database schema stays as the migration left it.** Write migrations the previous release can run on.
 

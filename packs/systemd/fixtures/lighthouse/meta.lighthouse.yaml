@@ -87,6 +87,7 @@ metadata:
 
           - app.service:
               name: tiles
+              runsAs: api
               children:
                 - build.image:
                     repository: registry.lighthouse.example/beacon/tiles

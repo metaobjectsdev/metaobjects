@@ -33,7 +33,7 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | target `scope` | `system`: root installs the units. `user`: one account's own units, no root |
 | target `installRoot` | The directory each app's releases are kept under; `~/` is allowed with `user` |
 | app `migrate` | The command that migrates the schema, run in the new release before the swap. None: nothing is migrated, and an app that uses a database is listed as unexpressed |
-| app `user` | The account a system unit runs as. None: `DynamicUser=`, an unprivileged account systemd makes |
+| app `user` | The account a system unit runs as. None: `DynamicUser=`, an unprivileged account systemd makes. Not used for a `build.image`: its units only run the docker client, and the image sets the account |
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
 | app `tag` | The image's tag, for a `build.image` |
 
@@ -62,6 +62,7 @@ deploy/<platform>/
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
         ├── health                               what each service has to answer, and by when
+        ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
         └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
 ```
 
@@ -70,10 +71,14 @@ On the host:
 ```
 <install root>/<system>-<environment>-<app>/
 ├── app.env                                      the variables, mode 600; whoever operates the host writes it
-├── migrate.env                                  optional: what only the migration reads
+├── migrate.env                                  what only the migration reads; a build.image that migrates needs it, even empty
 ├── current -> releases/<commit>
+├── previous -> releases/<commit>                the release the running one replaced
 └── releases/<commit>/                           the built files, and .release/release.env
 ```
+
+systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.image` Docker reads
+`migrate.env`, so there each `NAME=value` line is taken literally, with no quotes.
 
 - **A failed release does not break the running one.** A release is built from `git archive` in an
   empty directory and copied to a directory nothing runs from. A failed build, copy or migration
@@ -107,3 +112,4 @@ whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer, a
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Two things are not run there: `DynamicUser=`, which
 needs a privilege the container is not given, and a real image, for which a script stands in for Docker.
+The generated `--env-file` arguments of an image's migration are tried on the machine's own Docker.

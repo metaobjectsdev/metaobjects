@@ -11,7 +11,12 @@ const EXACT: Record<string, string[]> = {
   "5 4 * * *": ["*-*-* 04:05:00 UTC"],
   "0 9-17/4 * * 1-5": ["Mon..Fri *-*-* 09,13,17:00:00 UTC"],
   "0 0 1 jan,JUL *": ["*-01,07-01 00:00:00 UTC"],
-  "0 0 * * 5-7": ["Sun,Fri,Sat *-*-* 00:00:00 UTC"],
+  "0 0 * * 5-7": ["Fri..Sun *-*-* 00:00:00 UTC"],
+  "0 0 * * 0-2": ["Mon,Tue,Sun *-*-* 00:00:00 UTC"],
+  "0 0 * * sun-tue": ["Mon,Tue,Sun *-*-* 00:00:00 UTC"],
+  "0 0 * * 0-6": ["Mon..Sun *-*-* 00:00:00 UTC"],
+  "0 0 * * */1": ["Mon..Sun *-*-* 00:00:00 UTC"],
+  "0 0 * * mon-7": ["Mon..Sun *-*-* 00:00:00 UTC"],
   "0 0 * * 0": ["Sun *-*-* 00:00:00 UTC"],
   "0 0 * * 7": ["Sun *-*-* 00:00:00 UTC"],
   "30 2 1,15 * 1": ["*-*-01,15 02:30:00 UTC", "Mon *-*-* 02:30:00 UTC"],
@@ -52,7 +57,7 @@ function elapses(value: string, base: string, n: number): number[] {
 
 /** A second reading of cron, by minute, with the either-day rule. */
 function cronMatches(cron: string, at: Date): boolean {
-  const names = { jan: "1", jul: "7" } as Record<string, string>;
+  const names = { jan: "1", jul: "7", sun: "0", mon: "1", tue: "2" } as Record<string, string>;
   const [mi, h, d, mo, w] = cron.toLowerCase().replace(/[a-z]{3}/g, (s) => names[s]!).split(" ") as [string, string, string, string, string];
   const hit = (f: string, v: number, start: number): boolean =>
     f.split(",").some((p) => {

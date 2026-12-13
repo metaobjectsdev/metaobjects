@@ -31,7 +31,7 @@ export const APP_SETTING_TAG = "tag";
 export const APP_SETTING_REPLICAS = "replicas";
 /** The command that migrates the schema, run in the new release before the swap. */
 export const APP_SETTING_MIGRATE = "migrate";
-/** The account a system unit runs as; without it systemd makes an unprivileged one (`DynamicUser=`). */
+/** The account a system unit runs as; without it systemd makes an unprivileged one (`DynamicUser=`). An image's units take none. */
 export const APP_SETTING_USER = "user";
 /** How many releases the host keeps. */
 export const APP_SETTING_KEEP_RELEASES = "keepReleases";
@@ -53,6 +53,18 @@ export const MIGRATE_ENV_FILE = "migrate.env";
 /** In each release: what was deployed, its units and its health checks. */
 export const RELEASE_DIR = ".release";
 export const RELEASE_FILE = "release.env";
+/** What deploy.sh writes into release.env that each process of the app has in its environment. */
+export const RELEASE_VARIABLES = [
+  "RELEASE_PROJECT",
+  "RELEASE_APP",
+  "RELEASE_ENVIRONMENT",
+  "RELEASE_VERSION",
+  "RELEASE_COMMIT",
+  "RELEASE_REPOSITORY",
+  "RELEASE_DEPLOY_COMMIT",
+] as const;
+/** In each release of an image that migrates: the names Docker fills from the unit's environment. */
+export const MIGRATE_NAMES_FILE = "migrate.names";
 
 /** A target leaves out its host, scope or install root, or a setting this pack reads has a value it cannot use. */
 export const ERR_SYSTEMD_SETTING = "ERR_SYSTEMD_SETTING";

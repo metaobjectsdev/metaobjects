@@ -7,7 +7,7 @@
 // PATH, that is `docker exec` into that container; the workstation's runs inside it.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GOLDEN, LIVE } from "./golden.js";
@@ -169,6 +169,13 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   expect(releases()).toEqual([...kept].sort());
   expect(answer()["RELEASE_COMMIT"]).toBe(kept[2]);
 
+  // Neither a copy still arriving nor a modification time makes it remove the release it replaces.
+  ok(inHost(`cd ${API}/releases && mkdir -p .incoming-x/.release && touch .incoming-x/.release/release.env && touch -d 2100-01-01 .incoming-x/.release && touch -d 2000-01-01 ${kept[2]}/.release`));
+  const eight = commit("eight");
+  ok(deploy("api"));
+  expect(releases()).toEqual([".incoming-x", ...[kept[1]!, kept[2]!, eight].sort()]);
+  ok(inHost(`rm -rf ${API}/releases/.incoming-x`));
+
   // An earlier commit is deployed by name, and the running one again without a build.
   ok(deploy("api", kept[0]!));
   expect(answer()["RELEASE_COMMIT"]).toBe(kept[0]);
@@ -191,12 +198,18 @@ case "$1 $2 $4" in
   *RepoDigests*) echo registry.lighthouse.example/beacon/tiles@sha256:abc ;;
   *image.revision*) cat /tmp/image-revision 2>/dev/null || echo ;;
   *image.source*) echo https://git.lighthouse.example/tiles.git ;;
-  "run "*) echo "$@" > /tmp/docker-run; mkdir -p /tmp/tiles; : > /tmp/tiles/ready; exec python3 -m http.server 8090 --directory /tmp/tiles ;;
+  "run "*) case "$*" in *-migrate-*) echo "$@" > /tmp/docker-migrate; exit 0 ;; esac; echo "$@" > /tmp/docker-run; mkdir -p /tmp/tiles; : > /tmp/tiles/ready; exec python3 -m http.server 8090 --directory /tmp/tiles ;;
 esac
 `;
 
 live("a server: an image runs by its digest, and its release names the commit it was built from", () => {
   ok(inHost("cat > /usr/local/bin/docker && chmod 755 /usr/local/bin/docker", DOCKER));
+  const dir = "/opt/apps/beacon-production-tiles";
+  ok(inHost(`mkdir -p ${dir} && umask 077 && cat > ${dir}/app.env`, ENV));
+  expect(deploy("tiles").out).toContain(`${dir}/migrate.env does not exist`);
+  ok(inHost(`touch ${dir}/migrate.env && chmod 644 ${dir}/migrate.env`));
+  expect(deploy("tiles").out).toContain(`${dir}/migrate.env has mode 644`);
+  ok(inHost(`chmod 600 ${dir}/migrate.env`));
   const unlabelled = deploy("tiles");
   expect(unlabelled.status).toBe(1);
   expect(unlabelled.out).toContain("does not say which commit it was built from");
@@ -206,7 +219,23 @@ live("a server: an image runs by its digest, and its release names the commit it
   expect(record).toContain("RELEASE_VERSION=1.4.0\nRELEASE_COMMIT=0123abc\nRELEASE_REPOSITORY=https://git.lighthouse.example/tiles.git\n");
   expect(record).toContain("RELEASE_IMAGE=registry.lighthouse.example/beacon/tiles@sha256:abc");
   expect(ok(inHost("cat /tmp/docker-run"))).toEndWith("--env RELEASE_VERSION registry.lighthouse.example/beacon/tiles@sha256:abc");
+  expect(ok(inHost("cat /tmp/docker-migrate"))).toContain(`--name beacon-production-tiles-migrate-${git("rev-parse", "HEAD")} `);
 }, 120_000);
+
+live("an image's migration gets migrate.env's value as written, over the one the unit has", () => {
+  const release = join(GOLDEN, "deploy/host/production/beacon/beacon-01/tiles/release");
+  const unit = readFileSync(join(release, "units/beacon-production-tiles-migrate@.service"), "utf8");
+  const password = `p $w"d`;
+  const migrateEnv = join(scratch, "migrate.env");
+  writeFileSync(migrateEnv, `DB_PASSWORD=${password}\n`);
+  const args = [...unit.matchAll(/--env-file (\S+)/g)].flatMap(([, path]) => ["--env-file", path!.endsWith("/migrate.env") ? migrateEnv : join(release, "migrate.names")]);
+  const got = ok(
+    run("docker", ["run", "--rm", "--network", "none", ...args, "--entrypoint", "printenv", IMAGE, "DB_PASSWORD", "DB_HOST", "RELEASE_APP"], {
+      env: { ...process.env, DB_PASSWORD: "the app's", DB_HOST: "db.lighthouse.example", RELEASE_APP: "lighthouse::Beacon.tiles" },
+    }),
+  );
+  expect(got.split("\n")).toEqual([password, "db.lighthouse.example", "lighthouse::Beacon.tiles"]);
+}, 60_000);
 
 live("a workstation: user units, no root, deploy and roll back", () => {
   ok(inHost("systemctl start user@1000.service"));

@@ -40,7 +40,7 @@ function value(text: string, f: Field): number {
   return n;
 }
 
-/** The values one field matches, sorted; undefined for `*`, every value. */
+/** The values one field matches, sorted, Sunday as 7 (systemd's week starts on Monday); undefined for `*`, every value. */
 function matches(text: string, f: Field): number[] | undefined {
   if (text === "*") return undefined;
   const out = new Set<number>();
@@ -58,7 +58,7 @@ function matches(text: string, f: Field): number[] | undefined {
     const lo = from === "*" ? f.min : value(from!, f);
     const hi = from === "*" ? last : to === undefined ? lo : value(to, f);
     if (hi < lo) throw new NoExactForm(`"${part}" ends before it starts`);
-    for (let v = lo; v <= hi; v += step === undefined ? 1 : Number(step)) out.add(f.max === 7 ? v % 7 : v);
+    for (let v = lo; v <= hi; v += step === undefined ? 1 : Number(step)) out.add(f.max === 7 ? v % 7 || 7 : v);
   }
   return [...out].sort((a, b) => a - b);
 }
@@ -78,7 +78,7 @@ function written(values: readonly number[] | undefined, as: (v: number) => strin
 }
 
 const two = (v: number): string => String(v).padStart(2, "0");
-const weekday = (v: number): string => WEEKDAYS[v]!.charAt(0).toUpperCase() + WEEKDAYS[v]!.slice(1);
+const weekday = (v: number): string => WEEKDAYS[v % 7]!.charAt(0).toUpperCase() + WEEKDAYS[v % 7]!.slice(1);
 
 /** The `OnCalendar=` values that elapse exactly when `cron` runs, in UTC, or why there are none. */
 export function onCalendar(cron: string): Calendar {

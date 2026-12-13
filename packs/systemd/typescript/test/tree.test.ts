@@ -69,5 +69,5 @@ test("no file holds a key's value, and every key is named with its store", async
   const files = await tree(YAML, SETTINGS);
   const readme = files.find((f) => f.path.endsWith("beacon-01/api/README.md"))!.content;
   expect(readme).toContain("| `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault");
-  for (const f of files.filter((x) => x.path.includes("/units/"))) expect(f.content).not.toContain("DB_PASSWORD=");
+  for (const f of files.filter((x) => x.path.includes("/release/"))) expect(f.content).not.toContain("DB_PASSWORD=");
 });

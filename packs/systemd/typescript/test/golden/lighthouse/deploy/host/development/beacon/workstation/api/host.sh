@@ -7,6 +7,7 @@ SCOPE=user
 # shellcheck disable=SC2088 # the body expands it, to the home of whoever runs it there
 INSTALL_ROOT='~/apps'
 RUN_AS=''
+NEEDS_MIGRATE_ENV=''
 KEEP=5
 TOOLS=(curl flock tar)
 REQUIRED=(DB_HOST DB_PASSWORD DB_PORT)
@@ -37,11 +38,11 @@ case "$INSTALL_ROOT" in
 esac
 releases="$dir/releases"
 
-running() { if [ -L "$dir/current" ]; then basename "$(readlink "$dir/current")"; fi; }
+release_at() { if [ -L "$dir/$1" ]; then basename "$(readlink "$dir/$1")"; fi; } # <current or previous>
 
 # Everything that can be known to be missing before a build starts.
 check() {
-  local tool name mode absent=()
+  local tool name file mode absent=()
   for tool in "${TOOLS[@]}"; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
   if [ "$SCOPE" = user ]; then
     systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running: log in, or run loginctl enable-linger $(id -un)"
@@ -53,11 +54,14 @@ check() {
     for name in "${REQUIRED[@]}"; do grep -q "^$name=" "$dir/app.env" || absent+=("$name"); done
     [ "${#absent[@]}" -eq 0 ] || stop "$dir/app.env does not set ${absent[*]}"
   fi
-  if [ -f "$dir/app.env" ]; then
-    mode="$(stat -c %a "$dir/app.env")"
-    case "$mode" in *0) ;; *) stop "$dir/app.env has mode $mode, so any account can read it: chmod 600 it" ;; esac
-  fi
-  printf 'dir=%s\nrunning=%s\n' "$dir" "$(running)"
+  [ -z "$NEEDS_MIGRATE_ENV" ] || [ -f "$dir/migrate.env" ] ||
+    stop "$dir/migrate.env does not exist: write it as README.md says, even empty"
+  for file in "$dir/app.env" "$dir/migrate.env"; do
+    [ -f "$file" ] || continue
+    mode="$(stat -c %a "$file")"
+    case "$mode" in *0) ;; *) stop "$file has mode $mode, so any account can read it: chmod 600 it" ;; esac
+  done
+  printf 'dir=%s\nrunning=%s\n' "$dir" "$(release_at current)"
 }
 
 # Installs a release's units, points current at it and starts it; removes the units only the other release has.
@@ -131,15 +135,23 @@ explain() { # <release>
   done
 }
 
-# Keeps the newest $KEEP releases. The running one and the one it replaced are the two newest.
+# Keeps $KEEP releases: the running one, the one it replaced, and the newest of the others.
 prune() {
-  local old
+  local old current previous others
+  current="$(release_at current)"
+  previous="$(release_at previous)"
+  others=$((KEEP - 1))
+  [ -z "$previous" ] || others=$((others - 1))
   find "$releases" -mindepth 1 -maxdepth 1 -name '.incoming-*' -mmin +1440 -exec rm -rf {} +
-  find "$releases" -mindepth 3 -maxdepth 3 -path '*/.release/release.env' -printf '%h\n' |
-    while read -r old; do stat -c '%.Y %n' "$old"; done | sort -rn | tail -n "+$((KEEP + 1))" | cut -d' ' -f2- |
+  find "$releases" -mindepth 3 -maxdepth 3 -path '*/.release/release.env' ! -path "$releases/.*" -printf '%h\n' |
+    while read -r old; do stat -c '%.Y %n' "$old"; done | sort -rn | cut -d' ' -f2- |
     while read -r old; do
       old="${old%/.release}"
-      [ "${old##*/}" != "$(running)" ] || continue
+      [ "${old##*/}" != "$current" ] && [ "${old##*/}" != "$previous" ] || continue
+      if [ "$others" -gt 0 ]; then
+        others=$((others - 1))
+        continue
+      fi
       say "removing old release ${old##*/}"
       rm -rf "$old"
     done
@@ -149,7 +161,7 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   local sha="$1" staging="$2" previous migration="$NAME-migrate@.service" unit name
   exec 9> "$dir/.lock"
   flock -n 9 || stop "another deployment of this app is running"
-  previous="$(running)"
+  previous="$(release_at current)"
   if [ "$staging" != - ]; then
     if [ "$sha" = "$previous" ]; then
       rm -rf "$staging" # another deployment got here first; never write into the running release
@@ -176,6 +188,7 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
 
   say "starting release $sha"
   if start_release "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")" && healthy "$sha"; then
+    [ -z "$previous" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
     prune
     say "release $sha is running"
     return 0
@@ -194,7 +207,6 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   [ "$sha" != "$previous" ] || stop "release $sha failed. It was already the running release, so there is nothing to roll back to: deploy another commit."
   say "release $sha failed: rolling back to $previous. $ROLLBACK_NOTE" >&2
   if start_release "$previous" "$sha" && healthy "$previous"; then
-    prune
     stop "rolled back: release $previous is running again. The failed release is kept in $releases/$sha."
   fi
   explain "$previous"
