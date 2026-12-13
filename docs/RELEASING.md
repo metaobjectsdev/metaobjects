@@ -83,6 +83,10 @@ pass:
 gh workflow run local-ci.yml --ref <branch> -f tier=full
 ```
 
+`release.mjs` does not check a release that uses only the PyPI, NuGet or Maven workflow. For such a
+release, first run `gh run list --workflow local-ci.yml --commit <sha> --limit 1 --json databaseId,status,conclusion,url`
+and confirm that the run completed with `success`.
+
 **The eject pending list (1.1.0).** 1.1.0 does not ship while
 `fixtures/generator-registry-conformance/registry.json` has an entry in `eject.pending`
 (ADR-0034 Amendment 8). The scripted paths enforce it: `scripts/release.mjs` (first check of

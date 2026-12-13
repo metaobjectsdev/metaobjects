@@ -47,9 +47,7 @@ import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
 import {
   releaseBranchRefusal, newestNpmReleaseTag, latestRegressionRefusal, unmergedMaintenanceRefusal,
 } from "./lib/release-branch.mjs";
-import {
-  DEFAULT_GITHUB_REPO, fetchLocalCiRuns, githubRepoFromRemote, localCiRefusal, newestLocalCiRun,
-} from "./lib/release-ci.mjs";
+import { localCiRefusal, readLocalCiRuns } from "./lib/release-ci.mjs";
 
 const VERSION = process.argv[2];
 const DRY = process.argv.includes("--dry-run");
@@ -114,13 +112,10 @@ if (unmergedRefusal !== null) die(unmergedRefusal);
 // can sit red while every PR stays green. No bypass flag; on a `release/<major>.<minor>`
 // maintenance branch (where `local-ci` does not trigger on push), dispatch a full run first.
 const headSha = out("git rev-parse HEAD");
-const githubRepo = githubRepoFromRemote(out("git remote get-url origin 2>/dev/null || true")) ?? DEFAULT_GITHUB_REPO;
-const ciResponse = await fetchLocalCiRuns(headSha, { repo: githubRepo });
-const ciRefusal = localCiRefusal(headSha, branch, ciResponse);
+const ciRuns = readLocalCiRuns(headSha);
+const ciRefusal = localCiRefusal(headSha, branch, ciRuns);
 if (ciRefusal !== null) die(ciRefusal);
-const ciRun = ciResponse.ok ? newestLocalCiRun(headSha, ciResponse.payload) : null;
-const ciUrl = typeof ciRun?.html_url === "string" && ciRun.html_url.trim() !== "" ? ` (${ciRun.html_url.trim()})` : "";
-ok(`local-ci: green on ${headSha.slice(0, 9)}${ciUrl}`);
+ok(`local-ci: green on ${headSha.slice(0, 9)} (${ciRuns[0].url})`);
 
 // Clean tree, except the CHANGELOG and its fragments (we assemble the fragments into it and
 // promote its [Unreleased] section, so an aborted run leaves both changed) and untracked noise.
