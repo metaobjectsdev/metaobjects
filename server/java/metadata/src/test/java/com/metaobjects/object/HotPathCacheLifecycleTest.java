@@ -210,6 +210,23 @@ public class HotPathCacheLifecycleTest {
         assertSame(setter.get(), mo.callRetrieveSetterMethod(f, LivePojo.class));
     }
 
+    /** A loader that only calls {@code init()} never freezes its tree; lookups must still be reused. */
+    @Test
+    public void accessorsAndAdapterAreReusedOnAnUnfrozenTree() {
+        ExposedEntityMetaObject mo = new ExposedEntityMetaObject("UnfrozenHost");
+        StringField f = new StringField("label");
+        mo.addChild(f);
+        StringAttribute attr = new StringAttribute(AbstractObjectRepresentation.ATTR_OBJECT_ADAPTER);
+        attr.setValue(DummyAdapter.class.getName());
+        mo.addChild(attr);
+        assertFalse(mo.isFrozen());
+
+        // Class.getMethod returns a new copy per call, so one instance proves one lookup.
+        assertSame(mo.callRetrieveGetterMethod(f, LivePojo.class), mo.callRetrieveGetterMethod(f, LivePojo.class));
+        assertSame(mo.callRetrieveSetterMethod(f, LivePojo.class), mo.callRetrieveSetterMethod(f, LivePojo.class));
+        assertSame(mo.callResolveAdapter(), mo.callResolveAdapter());
+    }
+
     @Test
     public void methodFlagCacheDoesNotPinUnloadedClasses() throws Exception {
         ExposedEntityMetaObject mo = new ExposedEntityMetaObject("DynamicHost");

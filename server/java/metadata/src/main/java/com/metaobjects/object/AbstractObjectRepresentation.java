@@ -150,18 +150,12 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     {
         if ( IGNORE_GETTER_FIELD_NAMES.contains( f.getName() )) return null;
 
-        boolean frozen = f.isFrozen();
-        AtomicReference<Object> slot = null;
-        if (frozen) {
-            slot = methodSlot(f, CACHE_PARAM_GETTER_METHOD, objClass);
-            Object cached = slot.get();
-            if (cached != null) return (Method) cached;
-        }
+        AtomicReference<Object> slot = methodSlot(f, CACHE_PARAM_GETTER_METHOD, objClass);
+        Object cached = slot.get();
+        if (cached != null) return (Method) cached;
 
         Method method = findGetterName(objClass, f);
-        if (slot != null) {
-            slot.set(method);
-        }
+        slot.set(method);
 
         return method;
     }
@@ -185,13 +179,9 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
      */
     protected Method retrieveSetterMethod(MetaField f, Class<?> objClass) //throws MetaException
     {
-        boolean frozen = f.isFrozen();
-        AtomicReference<Object> slot = null;
-        if (frozen) {
-            slot = methodSlot(f, CACHE_PARAM_SETTER_METHOD, objClass);
-            Object cached = slot.get();
-            if (cached != null) return (Method) cached;
-        }
+        AtomicReference<Object> slot = methodSlot(f, CACHE_PARAM_SETTER_METHOD, objClass);
+        Object cached = slot.get();
+        if (cached != null) return (Method) cached;
 
         String name = getSetterName(f);
 
@@ -207,9 +197,7 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             throw new NoSuchMethodError("No setter with a single variable exists named [" + name + "] with argument class [" + argClass.getSimpleName() + "] on object [" + objClass.getName() + "]");
         }
 
-        if (slot != null) {
-            slot.set(method);
-        }
+        slot.set(method);
 
         return method;
     }
@@ -257,14 +245,10 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     // HAS-METHOD HELPERS
 
     protected boolean hasGetterMethod(MetaField f, Class<?> objClass) {
-        boolean frozen = f.isFrozen();
-        AtomicReference<Object> slot = null;
-        if (frozen) {
-            slot = methodSlot(f, CACHE_PARAM_HAS_GETTER_METHOD, objClass);
-            Object cached = slot.get();
-            if (cached != null) {
-                return (Boolean) cached;
-            }
+        AtomicReference<Object> slot = methodSlot(f, CACHE_PARAM_HAS_GETTER_METHOD, objClass);
+        Object cached = slot.get();
+        if (cached != null) {
+            return (Boolean) cached;
         }
 
         boolean exists;
@@ -274,21 +258,15 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             exists = false;
         }
 
-        if (slot != null) {
-            slot.set(exists);
-        }
+        slot.set(exists);
         return exists;
     }
 
     protected boolean hasSetterMethod(MetaField f, Class<?> objClass) {
-        boolean frozen = f.isFrozen();
-        AtomicReference<Object> slot = null;
-        if (frozen) {
-            slot = methodSlot(f, CACHE_PARAM_HAS_SETTER_METHOD, objClass);
-            Object cached = slot.get();
-            if (cached != null) {
-                return (Boolean) cached;
-            }
+        AtomicReference<Object> slot = methodSlot(f, CACHE_PARAM_HAS_SETTER_METHOD, objClass);
+        Object cached = slot.get();
+        if (cached != null) {
+            return (Boolean) cached;
         }
 
         boolean exists;
@@ -298,9 +276,7 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             exists = false;
         }
 
-        if (slot != null) {
-            slot.set(exists);
-        }
+        slot.set(exists);
         return exists;
     }
 
@@ -440,13 +416,12 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
 
     /** Resolve + cache the @objectAdapter instance, or null when absent (→ built-in hybrid). */
     protected ObjectAdapter resolveAdapter() {
-        boolean frozen = isFrozen();
-        if (frozen) {
-            Object cached = resolvedAdapter;
-            if (cached != null) {
-                return cached == NO_ADAPTER ? null : (ObjectAdapter) cached;
-            }
+        Object cached = resolvedAdapter;
+        if (cached != null) {
+            return cached == NO_ADAPTER ? null : (ObjectAdapter) cached;
         }
+        // Absence is cached only once frozen: an @objectAdapter may still be attached before that.
+        boolean frozen = isFrozen();
         if (!hasMetaAttr(ATTR_OBJECT_ADAPTER)) {
             if (frozen) {
                 resolvedAdapter = NO_ADAPTER;
@@ -463,9 +438,7 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
         try {
             Class<?> c = Class.forName(fqn, true, getClass().getClassLoader());
             ObjectAdapter a = (ObjectAdapter) c.getDeclaredConstructor().newInstance();
-            if (frozen) {
-                resolvedAdapter = a;
-            }
+            resolvedAdapter = a;
             return a;
         } catch (Exception e) {
             throw new MetaDataException("@objectAdapter class not usable: " + fqn + " (on " + getName() + ")", e);
