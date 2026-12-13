@@ -460,7 +460,18 @@ def decoded_fields(fields: Iterable[MetaField], dialect: Dialect = POSTGRES) -> 
     by_name = {f.name: f for f in fields}
     if type(dialect).decode_value is not Dialect.decode_value:
         return by_name
-    return {name: f for name, f in by_name.items() if f.sub_type in _DECODED_SUBTYPES and not _is_verbatim_json(f)}
+    out: dict[str, MetaField] = {}
+    for name, f in by_name.items():
+        st = f.sub_type
+        if st not in _DECODED_SUBTYPES:
+            continue
+        if st == fc.FIELD_SUBTYPE_ENUM:
+            if _int_value_map(f) is None and _string_value_map(f) is None:
+                continue
+        elif _is_verbatim_json(f):
+            continue
+        out[name] = f
+    return out
 
 
 def _is_verbatim_json(field: MetaField) -> bool:
@@ -476,6 +487,8 @@ def decode_read_row(
 ) -> dict[str, Any]:
     """Apply the engine's storage decode, then :func:`decode_read_value`, to every
     field-keyed value in a mapped row."""
+    if not fields_by_name:
+        return dict(row)
     return {
         k: (
             decode_read_value(fields_by_name[k], dialect.decode_value(fields_by_name[k], v))

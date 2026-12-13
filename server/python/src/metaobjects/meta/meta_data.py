@@ -299,6 +299,10 @@ class MetaData:
         (which is own-only in Python; see the inversion note there) for any
         semantic property that may be inherited from an abstract parent.
         """
+        if self._frozen:
+            cached = self._cache.get("attrs")
+            if cached is not None:
+                return cached.get(name)
         return self.attrs().get(name)
 
     def authored_attr(self, name: str) -> object:
@@ -352,7 +356,14 @@ class MetaData:
 
         Cycle-guarded and cached.
         """
-        return self._cached("attrs", lambda: self._effective_attrs_inner({self}))
+        if self._frozen:
+            cached = self._cache.get("attrs")
+            if cached is not None:
+                return cached
+            value = self._effective_attrs_inner({self})
+            self._cache["attrs"] = value
+            return value
+        return self._effective_attrs_inner({self})
 
     def _effective_attrs_inner(self, visited: "set[MetaData]") -> dict[str, object]:
         """Compute effective attrs with cycle detection via *visited* set."""

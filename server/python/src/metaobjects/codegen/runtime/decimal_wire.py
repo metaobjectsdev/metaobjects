@@ -290,11 +290,23 @@ def coerce_decimal_predicates(
 DurationFormat = Callable[[timedelta], str]
 
 
+_PASSTHROUGH_TYPES = {str, int, float, bool, type(None)}
+
+
 def _render(value: Any, decimal: Callable[[Decimal], str], duration: DurationFormat | None = None) -> Any:
     """*value* with every ``Decimal`` (at any depth of a dict, list or Pydantic model) as the
     string *decimal* makes of it, and, when *duration* is given, every ``timedelta`` as the
     string it makes of it (FastAPI's own encoder would write a float count of seconds);
     everything else is left for the framework's encoder."""
+    t = type(value)
+    if t in _PASSTHROUGH_TYPES:
+        return value
+    if t is dict:
+        if all(type(v) in _PASSTHROUGH_TYPES for v in value.values()):
+            return value.copy()
+        return {k: _render(v, decimal, duration) for k, v in value.items()}
+    if t is list:
+        return [_render(v, decimal, duration) for v in value]
     if isinstance(value, Decimal):
         return decimal(value)
     if duration is not None and isinstance(value, timedelta):
