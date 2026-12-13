@@ -8,9 +8,9 @@
  * - We deliberately avoid Kysely's built-in db.introspection.getTables() because
  *   it uses the `!~` regex operator in its internal query, which pg-mem (v3) does
  *   not support. We read information_schema directly via raw SQL instead.
- * - Primary keys come from information_schema.table_constraints +
- *   key_column_usage. Real Postgres returns rows; pg-mem (v3) returns empty rows
- *   for both views — so PK tests are gated on MIGRATE_TS_PG_URL in the test file.
+ * - Catalog reads are schema-wide, not per table. Primary keys come from pg_constraint
+ *   on real Postgres, with an information_schema fallback for pg-mem (v3), which returns
+ *   empty rows for those views — so PK tests are gated on MIGRATE_TS_PG_URL in the test file.
  * - Default values come from information_schema.columns.column_default. pg-mem
  *   always returns null for this column, so default tests are gated too.
  * - Type normalization (pgTypeToSqlType) is exported so it can be unit-tested
@@ -22,9 +22,9 @@
  *   - information_schema.table_constraints / key_column_usage → empty rows
  *   - bigserial appears as "integer" (no sequence differentiation)
  *   - array_position() not implemented → pg_index catalog query throws;
- *     readPgIndexes() catches and returns [] on pg-mem
- *   - information_schema.referential_constraints not supported →
- *     readPgForeignKeys() catches and returns [] on pg-mem
+ *     readAllPgIndexes() catches and returns [] on pg-mem
+ *   - pg_constraint not supported → readAllPgForeignKeys() and readAllPgChecks()
+ *     catch and return empty maps on pg-mem
  */
 import type { Kysely } from "kysely";
 import { sql } from "kysely";
