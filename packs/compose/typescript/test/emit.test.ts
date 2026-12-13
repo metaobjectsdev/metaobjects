@@ -7,7 +7,8 @@ import { basename, dirname, join, relative } from "node:path";
 import { provisioningSql } from "@metaobjectsdev/pack-delivery";
 import { quillhaven } from "./quillhaven.js";
 import { render } from "./render.js";
-import { GOLDEN, SCENARIOS, settingsOf, walk } from "./scenarios.js";
+import { GOLDEN, walk } from "./golden.js";
+import { SCENARIOS, settingsOf } from "./scenarios.js";
 
 const UPDATE = process.env["UPDATE_GOLDEN"] === "1";
 

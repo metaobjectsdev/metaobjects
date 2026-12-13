@@ -1,0 +1,26 @@
+# Harbour's throwaway test environment, in a file of its own so the estate can be loaded with and
+# without it. Its name says nothing about tests: purpose and lifespan are what give it compose.test.yaml.
+metadata:
+  package: harbour
+  children:
+
+    - environment.stage:
+        name: Trial
+        owner: Harbour
+        purpose: test
+        lifespan: ephemeral
+
+    - deployment.system:
+        name: tides-trial
+        system: Tides
+        environment: Trial
+        locations:
+          - Coast.North
+
+    - provision.resource:
+        name: tides-uploads-trial
+        resource: Tides.uploads
+        environment: Trial
+        replication: none
+        locations:
+          - Coast.North

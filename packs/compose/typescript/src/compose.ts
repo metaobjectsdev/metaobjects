@@ -34,6 +34,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import {
   ENVIRONMENT_ATTR_LIFESPAN,
+  ENVIRONMENT_ATTR_PURPOSE,
   RDB_ACCESS_READ_WRITE,
   adminKey,
   envRef,
@@ -53,10 +54,12 @@ import {
   type AppOnTarget,
   type EstateTargets,
   type KeySource,
+  type Lifespan,
   type NameApp,
   type NameResource,
   type NameVariable,
   type ProvisioningScript,
+  type Purpose,
   type ResourceOnTarget,
 } from "@metaobjectsdev/pack-delivery";
 import {
@@ -71,6 +74,7 @@ import {
 import {
   COMPOSE_EMITTER,
   COMPOSE_PACKAGE,
+  COMPOSE_TEST_FILE,
   ERR_COMPOSE_SERVICE_CLASH,
   JOBS_PROFILE,
   POSTGRES_DATA_DIR_SINCE,
@@ -80,6 +84,8 @@ import {
   PRODUCT_VALKEY,
   VALKEY_PORT,
   SETTINGS_INPUT,
+  TEST_DATA_CAP,
+  TEST_PROJECT_SUFFIX,
 } from "./constants.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
@@ -99,7 +105,8 @@ export class ComposeError extends Error {
   }
 }
 
-const LIFESPAN_EPHEMERAL = "ephemeral";
+const LIFESPAN_EPHEMERAL: Lifespan = "ephemeral";
+const PURPOSE_TEST: Purpose = "test";
 const STORE_ENV_FILE = "env-file";
 const OUTPUT_HOST = "host";
 const OUTPUT_PORT = "port";
@@ -211,6 +218,10 @@ function runOf(kept: ResourceOnTarget, settings: Settings): Run {
   return { kind: "elsewhere", why: `this pack starts no resource.${kind} on ${product} yet` };
 }
 
+const ephemeral = (p: Project): boolean => stringAttr(p.environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL;
+/** A throwaway test environment, by its typed attributes and never its name: it also gets compose.test.yaml. */
+const throwawayTest = (p: Project): boolean => ephemeral(p) && stringAttr(p.environment, ENVIRONMENT_ATTR_PURPOSE) === PURPOSE_TEST;
+
 const started = (r: Resource): boolean => r.run.kind === "postgres" || r.run.kind === "valkey";
 /** An app this pack runs: every kind but app.client. */
 const served = (a: App): boolean => a.node.subType !== APP_SUBTYPE_CLIENT;
@@ -290,7 +301,7 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
 }
 
 // ---------------------------------------------------------------------------------------------
-// compose.yaml
+// compose.yaml, and compose.test.yaml for a throwaway test environment
 // ---------------------------------------------------------------------------------------------
 
 /** The settings' tag, number or string, as a value. */
@@ -304,16 +315,31 @@ function postgresDataDir(version: string | undefined): string {
   return major === undefined || Number.isNaN(major) || major >= POSTGRES_DATA_DIR_SINCE ? "/var/lib/postgresql" : "/var/lib/postgresql/data";
 }
 
-/** A server's health check (a shell test) and restart policy. */
-function healthAndRestart(test: string): string[] {
-  return ["    healthcheck:", `      test: ["CMD-SHELL", "${test}"]`, "      interval: 5s", "      timeout: 3s", "      retries: 20", "    restart: unless-stopped"];
+/** Which file a service is written for: the environment's own, or its throwaway test stack. */
+type Stack = "standing" | "test";
+
+/** A server's health check (a shell test) and restart policy; a test stack's server stays down once it stops. */
+function healthAndRestart(test: string, stack: Stack): string[] {
+  return [
+    "    healthcheck:",
+    `      test: ["CMD-SHELL", "${test}"]`,
+    "      interval: 5s",
+    "      timeout: 3s",
+    "      retries: 20",
+    ...(stack === "standing" ? ["    restart: unless-stopped"] : []),
+  ];
+}
+
+/** A test server's data in capped memory, and its port on this machine only, on a free port Docker picks. */
+function testDataAndPort(dataDir: string, port: number): string[] {
+  return ["    tmpfs:", `      - ${yamlString(`${dataDir}:size=${TEST_DATA_CAP}`)}`, "    ports:", `      - ${yamlString(`127.0.0.1::${port}`)}`];
 }
 
 function adminSecret(r: Resource): string {
   return `${r.service}-admin`;
 }
 
-function resourceService(p: Project, r: Resource, lines: string[], volumes: string[]): void {
+function resourceService(p: Project, r: Resource, stack: Stack, lines: string[], volumes: string[]): void {
   needKey(p, adminKey(r.node), "generated", `${local(r.node)} (its administrator)`);
   if (r.run.kind === "postgres") {
     const version = r.run.version;
@@ -323,15 +349,17 @@ function resourceService(p: Project, r: Resource, lines: string[], volumes: stri
       "  # provision.sh creates its roles, database, schemas and grants from the model, and sets each login's password.",
       `  ${r.service}:`,
       `    image: ${yamlString(version !== undefined ? `postgres:${version}` : "postgres")}`,
+      ...(stack === "test" ? ['    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]'] : []),
       "    environment:",
       `      POSTGRES_PASSWORD_FILE: ${yamlString(`/run/secrets/${adminSecret(r)}`)}`,
       "    secrets:",
       `      - ${adminSecret(r)}`,
-      "    volumes:",
-      `      - ${yamlString(`${r.service}-data:${postgresDataDir(version)}`)}`,
-      ...healthAndRestart("pg_isready -h 127.0.0.1 -U postgres -d postgres"),
+      ...(stack === "test"
+        ? testDataAndPort(postgresDataDir(version), POSTGRES_PORT)
+        : ["    volumes:", `      - ${yamlString(`${r.service}-data:${postgresDataDir(version)}`)}`]),
+      ...healthAndRestart("pg_isready -h 127.0.0.1 -U postgres -d postgres", stack),
     );
-    volumes.push(`${r.service}-data`);
+    if (stack === "standing") volumes.push(`${r.service}-data`);
     return;
   }
   // Valkey keeps its users in an ACL file under /data, so a restart keeps what provision.sh set.
@@ -355,17 +383,18 @@ function resourceService(p: Project, r: Resource, lines: string[], volumes: stri
     `        hash=$$(tr -d '\\n' < /run/secrets/${adminSecret(r)} | sha256sum | cut -d' ' -f1)`,
     `        { printf 'user default on #%s ~* &* +@all\\n' "$$hash"; grep -v '^user default ' "$$acl" || true; } > "$$acl.new"`,
     '        mv "$$acl.new" "$$acl"',
-    volatile
+    volatile || stack === "test"
       ? '        exec valkey-server --aclfile "$$acl" --save "" --appendonly no'
       : '        exec valkey-server --aclfile "$$acl" --appendonly yes',
     "    secrets:",
     `      - ${adminSecret(r)}`,
   );
-  if (!volatile) {
+  if (stack === "test") lines.push(...testDataAndPort("/data", VALKEY_PORT));
+  else if (!volatile) {
     lines.push("    volumes:", `      - ${yamlString(`${r.service}-data:/data`)}`);
     volumes.push(`${r.service}-data`);
   }
-  lines.push(...healthAndRestart(`REDISCLI_AUTH=\\"$$(cat /run/secrets/${adminSecret(r)})\\" valkey-cli ping | grep -q PONG`));
+  lines.push(...healthAndRestart(`REDISCLI_AUTH=\\"$$(cat /run/secrets/${adminSecret(r)})\\" valkey-cli ping | grep -q PONG`, stack));
 }
 
 /** The value an app's variable is given here, written for Compose. */
@@ -392,7 +421,7 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
   return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
 }
 
-function appService(p: Project, a: App, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
+function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
   const app = a.node;
   const job = app.subType === APP_SUBTYPE_JOB;
   const env = envRef(p.environment);
@@ -427,7 +456,7 @@ function appService(p: Project, a: App, byAddress: ReadonlyMap<string, Resource>
   }
   const replicas = settingValue(values, "replicas");
   if (!job && typeof replicas === "number") lines.push("    deploy:", `      replicas: ${replicas}`);
-  if (!job) lines.push("    restart: unless-stopped");
+  if (!job && stack === "standing") lines.push("    restart: unless-stopped");
 }
 
 function header(p: Project, what: string, comment: string): string[] {
@@ -437,19 +466,26 @@ function header(p: Project, what: string, comment: string): string[] {
   ];
 }
 
-function composeYaml(p: Project, settings: Settings): string {
+function composeYaml(p: Project, settings: Settings, stack: Stack): string {
+  const test = stack === "test";
   const lines = [
-    ...header(p, "compose.yaml", "#"),
+    ...header(p, test ? COMPOSE_TEST_FILE : "compose.yaml", "#"),
+    ...(test
+      ? [
+          `# A throwaway test stack (purpose ${PURPOSE_TEST}, lifespan ${LIFESPAN_EPHEMERAL}): compose.yaml's services with their data in memory (at most`,
+          `# ${TEST_DATA_CAP} each), PostgreSQL's durability off, and each database and cache on a free port of 127.0.0.1. README.md says how to run it.`,
+        ]
+      : []),
     "# Every docker compose command stops while a required variable is unset: README.md lists each and where it is kept.",
-    `name: ${yamlKey(p.name)}`,
+    `name: ${yamlKey(test ? `${p.name}${TEST_PROJECT_SUFFIX}` : p.name)}`,
     "",
     "services:",
   ];
   const volumes: string[] = [];
   const byAddress = new Map(p.resources.map((r) => [nodeAddress(r.node), r] as const));
   const servers = p.resources.filter(started);
-  for (const r of servers) resourceService(p, r, lines, volumes);
-  for (const a of p.apps.filter(served)) appService(p, a, byAddress, settings, lines);
+  for (const r of servers) resourceService(p, r, stack, lines, volumes);
+  for (const a of p.apps.filter(served)) appService(p, a, stack, byAddress, settings, lines);
   if (lines[lines.length - 1] === "services:") lines.push("  {}");
 
   if (servers.length > 0) {
@@ -462,7 +498,9 @@ function composeYaml(p: Project, settings: Settings): string {
     for (const v of volumes) lines.push(`  ${yamlKey(v)}: {}`);
     for (const r of declared) {
       lines.push(`  # resource.volume ${local(r.node)}: declared so it exists; no service mounts it, since the model does not say which app uses it.`);
-      lines.push(`  ${yamlKey(r.names?.volume ?? r.service)}: {}`);
+      const name = yamlKey(r.names?.volume ?? r.service);
+      if (!test) lines.push(`  ${name}: {}`);
+      else lines.push(`  ${name}:`, "    driver_opts:", "      type: tmpfs", "      device: tmpfs", `      o: ${yamlString(`size=${TEST_DATA_CAP}`)}`);
     }
   }
   return `${lines.join("\n")}\n`;
@@ -662,6 +700,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
   if (hasProvision) lines.push("2. `bash provision.sh`: starts the databases and caches and sets up their roles, users and passwords.");
   lines.push(`${hasProvision ? 3 : 2}. \`docker compose up -d\`.`);
   if (p.apps.some((a) => a.node.subType === APP_SUBTYPE_JOB)) lines.push("", "Run a job with `docker compose run --rm <job>`.");
+  if (throwawayTest(p)) lines.push(...testStackReadme(p));
   lines.push("", "## Variables", "", "| Variable | Holds | Kept in | Read by |", "|---|---|---|---|");
   for (const n of [...p.needed.values()].sort((a, b) => cmp(a.variable, b.variable))) {
     const holds = n.key !== undefined ? `key \`${n.key.key}\` (${n.key.source})` : n.holds!;
@@ -676,6 +715,27 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** How to run compose.test.yaml: provision.sh is the same script, pointed at it by COMPOSE_FILE. */
+function testStackReadme(p: Project): string[] {
+  const servers = p.resources.filter(started);
+  return [
+    "",
+    "## Throwaway test stack",
+    "",
+    `\`${COMPOSE_TEST_FILE}\` is the same project for a test run: each database's and cache's data in memory (at most ${TEST_DATA_CAP} each),`,
+    "PostgreSQL's durability off, and each of their ports on 127.0.0.1 of the Docker host, on a free port Docker picks. With the variables below set:",
+    "",
+    "```bash",
+    `export COMPOSE_FILE=${COMPOSE_TEST_FILE} COMPOSE_PROJECT_NAME=${p.name}${TEST_PROJECT_SUFFIX}-$$   # a name of this run's own`,
+    "trap 'docker compose down -v' EXIT",
+    ...(servers.length > 0 ? ["bash provision.sh"] : []),
+    "docker compose up -d --wait",
+    ...servers.map((r) => `docker compose port ${r.service} ${r.run.kind === "postgres" ? POSTGRES_PORT : VALKEY_PORT}`),
+    "```",
+    ...(servers.length > 0 ? ["", "Restarting a database or cache empties it: run `bash provision.sh` again."] : []),
+  ];
+}
+
 /** What the model and settings say that these files do not carry, per project. */
 function collectFacts(p: Project, settings: Settings, estateKept: readonly ResourceOnTarget[]): void {
   const target = resolveTarget(settings, p.target);
@@ -685,9 +745,11 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
       `Target ${p.target} has zones (${Object.keys(zones).sort().join(", ")}): Compose runs one copy of each service on one Docker host, so which zone runs it is not written.`,
     );
   }
-  if (stringAttr(p.environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL) {
+  if (ephemeral(p)) {
     p.facts.push(
-      `Environment ${p.environment.name} is ephemeral: start one project per branch (\`docker compose -p ${p.name}-<branch>\`); the files do not name the branch.`,
+      throwawayTest(p)
+        ? `Environment ${p.environment.name} is ephemeral: start ${COMPOSE_TEST_FILE} once per test run, under a project name of that run's own (README.md has the commands); the files do not name the run.`
+        : `Environment ${p.environment.name} is ephemeral: start one project per branch (\`docker compose -p ${p.name}-<branch>\`); the files do not name the branch.`,
     );
   }
   for (const r of p.resources) {
@@ -742,7 +804,7 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
 
 /**
  * Every file of the Compose tree for `root` under `settings`: per project `compose.yaml`,
- * `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
+ * `compose.test.yaml` when its environment is a throwaway test one, `README.md`, and when it starts a database or cache `provision.sh` with a copy of each
  * database's provisioning script; per platform `unexpressed.md`. Empty when no target's platform
  * names the compose emitter. Throws one {@link ComposeError} listing every clash of every project
  * (two services sharing a name, two projects sharing a directory, one variable given two values),
@@ -756,7 +818,8 @@ export function composeTree(root: MetaRoot, settings: Settings): ComposeFile[] {
   const scripts = new Map(provisioningSql(root, contract).map((s) => [s.resource, s] as const));
   const files: ComposeFile[] = [];
   for (const p of ps) {
-    files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings) });
+    files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings, "standing") });
+    if (throwawayTest(p)) files.push({ path: `${p.dir}/${COMPOSE_TEST_FILE}`, content: composeYaml(p, settings, "test") });
     const sh = provisionSh(p, root, scripts);
     if (sh !== undefined) {
       files.push({ path: `${p.dir}/provision.sh`, content: sh });

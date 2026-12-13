@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { keyVariable } from "@metaobjectsdev/pack-delivery";
 import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, composeTree } from "../src/index.js";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
-import { HARBOUR, harbour, harbourSettings } from "./harbour.js";
+import { GOLDEN, walk } from "./golden.js";
+import { HARBOUR, harbour, harbourSettings, harbourTrial } from "./harbour.js";
 
 const YAML = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8");
 
@@ -106,4 +107,34 @@ test("every clash of every project is named in one refusal: a service clash and 
   const service = (target: string): string =>
     `deploy/docker/production/tides/${target}: resource.keyValue harbour::Tides.sessions and app.service harbour::Tides.sessions would both be service "sessions"`;
   expect([...(err as ComposeError).clashes].sort()).toEqual([service("harbour-01"), variable("harbour-01"), service("harbour-02"), variable("harbour-02")].sort());
+});
+
+const TRIAL = readFileSync(join(HARBOUR, "meta.trial.yaml"), "utf8");
+const testFiles = (files: ReturnType<typeof composeTree>): string[] => files.map((f) => f.path).filter((p) => p.endsWith("compose.test.yaml"));
+
+test("purpose test with lifespan ephemeral gives compose.test.yaml, whatever the environment is called", async () => {
+  const settings = await harbourSettings();
+  expect(testFiles(composeTree(await harbourTrial(), settings))).toEqual(["deploy/docker/trial/tides/harbour-01/compose.test.yaml"]);
+  // Either attribute alone does not, even for an environment named Test; nor does a lifespan left to its default.
+  const named = TRIAL.replace("name: Trial", "name: Test").replace("environment: Trial", "environment: Test").replace("environment: Trial", "environment: Test");
+  for (const [from, to] of [
+    ["purpose: test", "purpose: development"],
+    ["lifespan: ephemeral", "lifespan: standing"],
+    ["        lifespan: ephemeral\n", ""],
+  ] as const) {
+    const changed = named.replace(from, to);
+    expect(changed).not.toBe(named);
+    const files = composeTree(await harbourTrial(changed), settings);
+    expect(files.some((f) => f.path.startsWith("deploy/docker/test/"))).toBe(true);
+    expect(testFiles(files)).toEqual([]);
+    expect(file(files.filter((f) => f.path.startsWith("deploy/docker/test/")), "README.md")).not.toContain("Throwaway test stack");
+  }
+});
+
+test("a test environment changes no other environment's files", () => {
+  const production = (scenario: string): Map<string, string> => {
+    const dir = join(GOLDEN, scenario, "deploy/docker/production");
+    return new Map(walk(dir).map((p) => [p.slice(dir.length), readFileSync(p, "utf8")]));
+  };
+  expect(production("harbour-trial")).toEqual(production("harbour"));
 });

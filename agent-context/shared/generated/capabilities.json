@@ -1501,6 +1501,19 @@
       "layers": []
     },
     {
+      "id": "deploy-compose-test",
+      "capability": "A throwaway Docker Compose test stack per ephemeral test environment (compose pack `compose.test.yaml`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The compose pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which only the Node `meta` reads (ADR-0070): tests in any language can start the file it writes.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "secret-store-files",
       "capability": "Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)",
       "kind": "behaviour",

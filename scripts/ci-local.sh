@@ -16,7 +16,8 @@
 # Usage:
 #   scripts/ci-local.sh              # FULL parity: all-port conformance + full Java
 #                                    #   reactor + drift/mutation gates + docker
-#                                    #   integration suite + the cube live check.
+#                                    #   integration suite + the cube and estate live
+#                                    #   checks.
 #                                    #   Run before a PR or tag.
 #   scripts/ci-local.sh --quick      # FAST inner-loop tier: the cheap TS-centric
 #                                    #   gates only (leak-scan, pom parity, fixture-
@@ -83,6 +84,15 @@
 #                                    #            parallel lane; --quick and
 #                                    #            --no-integration drop it; no other
 #                                    #            section includes it
+#                                    #   estate → generated deployments run for real
+#                                    #            (scripts/estate-check.sh): `docker compose
+#                                    #            config` on every file the compose pack
+#                                    #            writes, then each generated test stack
+#                                    #            started until every service is healthy,
+#                                    #            then removed. Needs docker and bun, no
+#                                    #            install or build. Its own lane, dropped by
+#                                    #            --quick and --no-integration as cube is;
+#                                    #            local-ci.yml's packs job runs it
 #                                    #   packs  → the independent packs under packs/
 #                                    #            (ADR-0069): per pack with a TypeScript
 #                                    #            port, its typecheck, its pinned
@@ -137,8 +147,8 @@
 # Then it runs the rest as independent LANES side by side, at most MO_CI_JOBS at once
 # (default 8): java (the reactor, which already holds every java/kotlin conformance
 # class), python, mutation, csharp, rust, ts, ts-integ, java-integ and kotlin-integ (both
-# after java, which installs the jars they read), showcase (after java and csharp), cube
-# and gates. Each lane writes to its own log; the log prints as one block when the lane
+# after java, which installs the jars they read), showcase (after java and csharp), cube,
+# estate and gates. Each lane writes to its own log; the log prints as one block when the lane
 # ends, so output never interleaves. The summary lists every step with its time, the
 # slowest steps and each lane's wall time. Every step still runs and still fails the
 # run; only the order changes. --quick and --only run serially as before.
@@ -185,7 +195,7 @@
 # --no-integration) · conformance.yml (--only gates /
 # ts-fast / csharp / java-fast / python, and java-slow for the reactor, all with
 # --no-integration) · integration-tests.yml (--integration-only, one job per lane) ·
-# local-ci.yml (one job per lane).
+# local-ci.yml (one job per lane; its packs job also runs estate).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -200,8 +210,8 @@ while [ $# -gt 0 ]; do
     --no-integration) NO_INTEG=1 ;;
     --integration-only) INTEG_ONLY=1 ;;
     --only) shift; case "${1:-}" in
-        gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|packs) ONLY="$ONLY ${1}" ;;
-        *) echo "--only expects gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|packs, got '${1:-}'" >&2; exit 2 ;;
+        gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|packs) ONLY="$ONLY ${1}" ;;
+        *) echo "--only expects gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|packs, got '${1:-}'" >&2; exit 2 ;;
       esac ;;
     -h|--help) awk 'NR==1{next} /^set -uo/{exit} {sub(/^# ?/,""); print}' "$0"; exit 0 ;;
     *) echo "unknown arg: $1 (see --help)" >&2; exit 2 ;;
@@ -1229,6 +1239,26 @@ run_cube_lane() {
   fi
 }
 
+# The estate check: generated deployments handed to the tool that runs them, on the cube lane's
+# terms. Without docker or its compose plugin it is a SKIP with a banner, and a FAIL under
+# --strict-toolchains. It owns its containers and never uses the Postgres sidecar below.
+run_estate_lane() {
+  if docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+    step_if bun "estate check (generated test stacks)" scripts/estate-check.sh
+    return
+  fi
+  echo "" >&2
+  echo "  ════════════════════════════════════════════════════════════════════════" >&2
+  echo "  ESTATE CHECK NOT RUN: docker is DOWN, or has no compose plugin. No generated" >&2
+  echo "  deployment was started. Start docker and run: scripts/ci-local.sh --only estate" >&2
+  echo "  ════════════════════════════════════════════════════════════════════════" >&2
+  if [ "$STRICT" -eq 1 ]; then
+    record FAIL 0 "estate check (docker down, strict)"
+  else
+    record SKIP 0 "estate check (docker down)"
+  fi
+}
+
 # The Postgres SIDECAR every integration lane shares.
 #
 # This is the single biggest wall-clock lever in the repo and it used to exist ONLY in
@@ -1642,6 +1672,7 @@ lane_ts_integ() {
   step "integration-tests (ts)" gate_integration_port ts
 }
 lane_cube() { [ "$NO_INTEG" -eq 0 ] && run_cube_lane; return 0; }
+lane_estate() { [ "$NO_INTEG" -eq 0 ] && run_estate_lane; return 0; }
 lane_csharp() {
   if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi
   if want csharp; then step_if dotnet "export surface (csharp)" gate_export_surface_csharp; fi
@@ -1816,6 +1847,7 @@ if [ "${MO_CI_LIST_ONLY:-0}" = "1" ]; then
   step_if() { local t="$1" n="$2"; have "$t" && echo "  + $n" || echo "  ⊘ $n (no $t, would skip)"; }
   run_integration_for() { local label="$1"; shift; local r; for r in "$@"; do echo "  + integration-tests ($r)"; done; }
   run_cube_lane() { echo "  + cube-model live check (Cube + Postgres)"; }
+  run_estate_lane() { echo "  + estate check (generated test stacks)"; }
   start_pg_sidecar() { :; }
   use_pg_sidecar() { :; }
   echo "Steps that would run:"
@@ -1918,13 +1950,14 @@ elif [ "$PARALLEL" -eq 0 ]; then
   if [ "$QUICK" -eq 1 ]; then
     echo ""
     echo "── ⊘ --quick: SKIPPING the other-language ports (csharp/java/python/kotlin/rust),"
-    echo "        the full Java reactor, the docker integration suite and the cube live"
-    echo "        check. Run the full \`scripts/ci-local.sh\` (no flag) before opening/merging"
+    echo "        the full Java reactor, the docker integration suite, and the cube and"
+    echo "        estate live checks. Run the full \`scripts/ci-local.sh\` (no flag) before opening/merging"
     echo "        a PR or tagging."
     record SKIP 0 "csharp/java/python/kotlin/rust conformance (--quick)"
     record SKIP 0 "java-reactor (--quick)"
     record SKIP 0 "integration-tests (--quick)"
     record SKIP 0 "cube-model live check (--quick)"
+    record SKIP 0 "estate check (--quick)"
   else
     # Heavy tier for --only — other-language ports + full reactor + docker integration.
     #
@@ -1981,6 +2014,7 @@ elif [ "$PARALLEL" -eq 0 ]; then
         fi
         run_cube_lane
       fi
+      in_lane estate             && run_estate_lane
     fi
   fi
 else
@@ -2037,6 +2071,7 @@ else
   lane rust         ""            run_rust_steps
   lane packs        ""            run_packs_steps
   lane cube         ""            lane_cube
+  lane estate       ""            lane_estate
   lane gates        ""            lane_gates
 
   run_or_list_lanes

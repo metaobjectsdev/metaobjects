@@ -192,6 +192,7 @@ run it, and the project writes it):
 | The names an app reads, derived from the model (`names.json`, `addresses.md`) | yes | — | — | — | — | — |
 | Each relational database's roles and grants as a PostgreSQL script that can run again | yes | — | — | — | — | — |
 | A Docker Compose project per site, with provisioning from the grants (compose pack) | yes | — | — | — | — | — |
+| A throwaway Docker Compose test stack per ephemeral test environment (compose pack `compose.test.yaml`) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |

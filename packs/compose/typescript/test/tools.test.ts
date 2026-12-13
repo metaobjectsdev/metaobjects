@@ -1,11 +1,12 @@
 // The golden trees checked by the tools that run them: Docker Compose parses and validates every
-// compose.yaml once the variables it requires are set, and refuses it while one is missing;
-// ShellCheck finds nothing in any provision.sh. A tool that is not installed skips its test.
+// compose.yaml and compose.test.yaml once the variables it requires are set, and refuses it while one is missing;
+// ShellCheck finds nothing in any provision.sh. A tool that is not installed skips its
+// test, except Docker Compose in the `estate` lane (MO_COMPOSE_LIVE=1), which fails without it.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { GOLDEN, SCENARIOS, walk } from "./scenarios.js";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+import { COMPOSE_FILE, COMPOSE_TEST_FILE, GOLDEN, LIVE, walk } from "./golden.js";
 
 const has = (cmd: string, ...args: string[]): boolean => spawnSync(cmd, args, { stdio: "ignore" }).status === 0;
 const DOCKER_COMPOSE = has("docker", "compose", "version");
@@ -29,13 +30,13 @@ function composeConfig(file: string, vars: Record<string, string>): { status: nu
   return { status: r.status, stderr: r.stderr };
 }
 
-for (const scenario of Object.keys(SCENARIOS)) {
+for (const scenario of readdirSync(GOLDEN).sort()) {
   const files = walk(join(GOLDEN, scenario));
-  const composeFiles = files.filter((f) => f.endsWith("compose.yaml"));
+  const composeFiles = files.filter((f) => [COMPOSE_FILE, COMPOSE_TEST_FILE].includes(basename(f)));
   const scripts = files.filter((f) => f.endsWith(".sh"));
 
   describe(`${scenario}: docker compose config`, () => {
-    test.skipIf(!DOCKER_COMPOSE).each(composeFiles.map((f) => [f.slice(GOLDEN.length + 1), f]))("%s", (_name, file) => {
+    test.skipIf(!DOCKER_COMPOSE && !LIVE).each(composeFiles.map((f) => [f.slice(GOLDEN.length + 1), f]))("%s", (_name, file) => {
       const yaml = readFileSync(file, "utf8");
       const vars = Object.fromEntries(requiredVariables(yaml).map((v) => [v, `value of ${v}`]));
       const ok = composeConfig(file, vars);

@@ -13,3 +13,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   the environment. `README.md` lists each project's variables with the secret store the settings
   keep them in; `unexpressed.md` lists what one site does not carry. Two services that would share a
   name are refused (`ERR_COMPOSE_SERVICE_CLASH`).
+- **A throwaway test stack (plan row T1).** An environment declared `purpose: test` and
+  `lifespan: ephemeral` also gets `compose.test.yaml`: the same services, variables and
+  `provision.sh`, with data on a size-capped tmpfs, PostgreSQL's durability off and each database
+  and cache port on 127.0.0.1. Every other environment's files are unchanged. The new `estate` lane
+  of `scripts/ci-local.sh` starts each generated test stack on Docker, waits until it is healthy and
+  removes it.

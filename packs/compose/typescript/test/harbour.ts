@@ -1,4 +1,5 @@
-// Loads the compose pack's own small estate (packs/compose/fixtures/harbour/) and its settings.
+// Loads the compose pack's own small estate (packs/compose/fixtures/harbour/) and its settings,
+// with or without its throwaway test environment (meta.trial.yaml).
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaRoot } from "@metaobjectsdev/metadata";
@@ -8,11 +9,19 @@ import { provider as composeProvider } from "../src/index.js";
 
 export const HARBOUR = resolve(import.meta.dir, "../../fixtures/harbour");
 
-export async function harbour(yaml: string = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8")): Promise<MetaRoot> {
+export async function harbour(yaml: string = readFileSync(join(HARBOUR, "meta.harbour.yaml"), "utf8"), trial?: string): Promise<MetaRoot> {
   const registry = composeRegistry([...coreProviders, deliveryProvider, composeProvider]);
-  const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.harbour.yaml", format: "yaml" })]);
+  const res = await new MetaDataLoader({ registry, strict: true }).load([
+    new InMemoryStringSource(yaml, { id: "meta.harbour.yaml", format: "yaml" }),
+    ...(trial === undefined ? [] : [new InMemoryStringSource(trial, { id: "meta.trial.yaml", format: "yaml" })]),
+  ]);
   if (res.errors.length > 0) throw new Error(`harbour does not load:\n${res.errors.map((e) => e.message).join("\n")}`);
   return res.root;
+}
+
+/** The estate with its throwaway test environment added by a second file. */
+export function harbourTrial(trial: string = readFileSync(join(HARBOUR, "meta.trial.yaml"), "utf8")): Promise<MetaRoot> {
+  return harbour(undefined, trial);
 }
 
 export function harbourSettings(): Promise<Settings> {

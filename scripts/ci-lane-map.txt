@@ -11,8 +11,9 @@
 #              ALL   every lane below
 #              NONE  no test lane (the `gates` lane still runs; see below)
 #   Lanes: ts-fast ts-unit java-slow python csharp rust packs. These are the ci-local sections a
-#   change can select. ts-slow, cube and mutation are not selectable here:
-#   the first two need docker, and mutation is diff-scoped
+#   change can select. ts-slow, cube, estate and mutation are not selectable
+#   here: the first three need docker (local-ci.yml's packs job runs estate on every push to main
+#   that selects the ts port, which packs/* does), and mutation is diff-scoped
 #   inside ts-fast already (gate_completeness_diff in ci-local.sh), which this map neither
 #   widens nor narrows.
 #

@@ -44,6 +44,7 @@ deploy/<platform>/
 ├── unexpressed.md                               what the files do not carry, per project
 └── <environment>/<system>/<target>/
     ├── compose.yaml                             project <system>-<environment>-<target>
+    ├── compose.test.yaml                        for a throwaway test environment only
     ├── provision.sh                             when the project starts a database or cache
     ├── provision/<database>.sql                 the delivery pack's script for each database
     └── README.md                                how to run it, and every variable with its store
@@ -81,6 +82,23 @@ is read from the environment and passed into the container by name, or on valkey
 never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
 again after any command that recreates a database or cache.
 
+## A throwaway test stack
+
+An environment declared `purpose: test` and `lifespan: ephemeral` also gets `compose.test.yaml`,
+whatever it is called. No other environment does, and its files do not change. It stands alone:
+the same services, variables, secrets and `provision.sh` as `compose.yaml`, with
+
+- each database's and cache's data on a tmpfs of at most 2 GiB, and each `resource.volume` a tmpfs
+  volume of the same size, so nothing is written to a disk;
+- PostgreSQL's `fsync`, `synchronous_commit` and `full_page_writes` off, and no cache persistence;
+- each database and cache on 127.0.0.1 of the Docker host, on a free port Docker picks
+  (`docker compose port db 5432` prints it). An app publishes no port: the model names none;
+- no restart policy, so a server that stops stays stopped and the run sees it;
+- a project name of its own (`<project>-test`), so it never takes the place of the standing one.
+
+The project's `README.md` gives the commands, with a project name per run. Restarting a database or
+cache empties it, so run `provision.sh` again after one.
+
 ## Not expressed
 
 `unexpressed.md` lists, per project, what a single site cannot hold, so nobody reads its absence
@@ -104,11 +122,19 @@ unchanged. A model with no object is not generated at all by `meta gen` (plan ro
 
 `typescript/test/`: the golden trees for Quillhaven setups B and C (the delivery pack's corpus) and
 this pack's own small estate (`fixtures/harbour/`: a durable cache with key prefixes and a group,
-a volume, images with a repository, a job, PostgreSQL 16); each provisioning script equal to the
-delivery pack's; `docker compose config` on every `compose.yaml`, with its variables set and with
+a volume, images with a repository, a job, PostgreSQL 16), the latter also with a throwaway test
+environment (`meta.trial.yaml`); each provisioning script equal to the
+delivery pack's; `docker compose config` on every `compose.yaml` and `compose.test.yaml`, with its variables set and with
 one missing; ShellCheck on every `provision.sh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
-cache user with its password, and a cache restart.
+cache user with its password, and a cache restart. It also starts every golden `compose.test.yaml`
+unedited, waits until each service is healthy, checks its tmpfs, ports and durability settings, and
+removes it. Where an app's image is a variable, a stand-in image runs in its place; an app whose
+image the model names is not started.
+
+The `estate` lane runs those Docker checks (`scripts/ci-local.sh --only estate`), and fails rather
+than skips without Docker under `--strict-toolchains`. `local-ci.yml`'s `packs` job runs it on the
+pushes to `main` that select the TypeScript port, which a change under `packs/` does, and nightly.
 
 ## Ports
 

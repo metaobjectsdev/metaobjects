@@ -1,4 +1,4 @@
-// The harbour project run for real, when MO_COMPOSE_LIVE=1 and Docker is present: provision.sh
+// The harbour project run for real, when MO_COMPOSE_LIVE=1 (the `estate` lane): provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
 // password, and the cache is restarted to show its users survive. PostgreSQL's data is on tmpfs
 // with fsync off. The cache's /data is a host directory under DEV_SCRATCH (RAM), which survives
@@ -10,12 +10,11 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GOLDEN } from "./scenarios.js";
+import { dockerEnv, GOLDEN, LIVE, liveProject } from "./golden.js";
 
-const LIVE = process.env["MO_COMPOSE_LIVE"] === "1" && spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-"));
 const dir = join(scratch, "project");
-const project = `mo-compose-live-${process.pid}`;
+const project = liveProject("harbour");
 const cacheData = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-valkey-"));
 
 // Passwords with a space, quotes, a backslash and a dollar sign: none may reach a command line.
@@ -45,7 +44,7 @@ function run(cmd: string, args: string[], extra: Record<string, string> = {}, in
     cwd: dir,
     encoding: "utf8",
     input,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: "compose.yaml:test-override.yaml", ...PASSWORDS, ...extra },
+    env: { ...dockerEnv(), COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: "compose.yaml:test-override.yaml", ...PASSWORDS, ...extra },
   });
 }
 

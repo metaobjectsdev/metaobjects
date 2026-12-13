@@ -31,5 +31,15 @@ export const POSTGRES_DATA_DIR_SINCE = 18;
 /** The profile a job's service is in: `docker compose up` leaves it alone, `docker compose run` starts it. */
 export const JOBS_PROFILE = "jobs";
 
+/**
+ * The file a throwaway test environment (`purpose: test`, `lifespan: ephemeral`) gets beside its
+ * compose.yaml, and what sets its project's name apart from the standing one's.
+ */
+export const COMPOSE_TEST_FILE = "compose.test.yaml";
+export const TEST_PROJECT_SUFFIX = "-test";
+
+/** The most memory each database, cache or volume of a test stack may fill (a tmpfs `size`). */
+export const TEST_DATA_CAP = "2g";
+
 /** The oldest PostgreSQL provision.sh runs on: psql's `\getenv` arrived in 15. */
 export const POSTGRES_SINCE = 15;

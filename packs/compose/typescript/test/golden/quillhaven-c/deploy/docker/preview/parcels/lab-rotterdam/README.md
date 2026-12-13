@@ -13,6 +13,22 @@ System `quillhaven::parcels::Parcels` in environment Preview, on target `lab-rot
 
 Run a job with `docker compose run --rm <job>`.
 
+## Throwaway test stack
+
+`compose.test.yaml` is the same project for a test run: each database's and cache's data in memory (at most 2g each),
+PostgreSQL's durability off, and each of their ports on 127.0.0.1 of the Docker host, on a free port Docker picks. With the variables below set:
+
+```bash
+export COMPOSE_FILE=compose.test.yaml COMPOSE_PROJECT_NAME=parcels-preview-lab-rotterdam-test-$$   # a name of this run's own
+trap 'docker compose down -v' EXIT
+bash provision.sh
+docker compose up -d --wait
+docker compose port cache 6379
+docker compose port db 5432
+```
+
+Restarting a database or cache empties it: run `bash provision.sh` again.
+
 ## Variables
 
 | Variable | Holds | Kept in | Read by |
