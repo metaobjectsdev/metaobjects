@@ -96,6 +96,7 @@ export {
   type EstateTargets,
   type ResourceOnTarget,
 } from "./settings-rules.js";
+export { appVariables, publicHosts } from "./app-settings.js";
 export {
   NamesError,
   addressesMarkdown,

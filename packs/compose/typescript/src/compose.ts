@@ -37,6 +37,7 @@ import {
   ENVIRONMENT_ATTR_PURPOSE,
   RDB_ACCESS_READ_WRITE,
   adminKey,
+  appVariables,
   envRef,
   estateTargets,
   grantResource,
@@ -442,7 +443,7 @@ function appService(p: Project, a: App, stack: Stack, byAddress: ReadonlyMap<str
   if (job) lines.push(`  # A job: \`docker compose run --rm ${a.service}\` starts it; nothing here starts it on its schedule.`);
   lines.push(`  ${a.service}:`, `    image: ${yamlString(image)}`);
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
-  const vars = a.names?.variables ?? [];
+  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? []);
   if (vars.length > 0) {
     lines.push("    environment:");
     for (const v of vars) lines.push(`      ${yamlKey(v.name)}: ${yamlString(variableValue(p, a, v, byAddress, settings))}`);

@@ -22,6 +22,7 @@
 //   The product can do what the provision asks (products.ts).               ERR_PRODUCT_CANNOT
 //   The product speaks the protocol a binding of an API it carries pins.    ERR_PRODUCT_PROTOCOL_MISMATCH
 //   What a product gives up to offer what it offers (advisory).             WARN_PRODUCT_LIMITATION
+//   A variable the settings give an app has a name nothing else uses.        ERR_NAMES_CLASH
 //   Every target in use has a store for generated credentials; a model
 //   that adopts a key names a store for adopted keys.                       ERR_SECRET_STORE_UNSET
 //
@@ -67,6 +68,7 @@ import {
   CONSISTENCY_STRONG,
   ENVIRONMENT_ATTR_PURPOSE,
   ERR_LOCATION_UNPLACED,
+  ERR_NAMES_CLASH,
   ERR_PLACEMENT_AMBIGUOUS,
   ERR_PRODUCT_CANNOT,
   ERR_PRODUCT_PROTOCOL_MISMATCH,
@@ -91,6 +93,8 @@ import {
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
 import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
+import { variableClashes } from "./app-settings.js";
+import { contractVariables } from "./names.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
 
 /** The country a target may give for a lab or a laptop: accepted for these purposes only. */
@@ -263,6 +267,9 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
         }
       }
     }
+    for (const app of Object.keys(env.variables ?? {})) {
+      if (!model.apps.has(app)) yield nothing(["environments", envName, "variables", app], "an app", app);
+    }
     for (const [api, address] of Object.entries(env.addresses ?? {})) {
       if (!model.apis.has(api)) yield nothing(["environments", envName, "addresses", api], "an API", api);
       if (typeof address === "object" && !model.environmentBlocks.has(address.borrow)) {
@@ -279,6 +286,26 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
   }
   for (const resource of Object.keys(d.resources ?? {})) {
     if (!model.resources.has(resource)) yield nothing(["resources", resource], "a resource", resource);
+  }
+}
+
+/** The variables settings give an app: none may take a name that already has a meaning, and a key needs the adopted store. */
+function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
+  for (const [envName, env] of Object.entries(settings.data.environments ?? {})) {
+    const environment = model.environmentBlocks.get(envName)[0];
+    if (environment === undefined) continue;
+    for (const [address, variables] of Object.entries(env.variables ?? {})) {
+      const app = model.apps.get(address)[0];
+      if (app === undefined) continue;
+      const at = (name: string): string => pointer(["environments", envName, "variables", address, name]);
+      for (const clash of variableClashes(settings, environment, app, contractVariables(app))) {
+        yield error(ERR_NAMES_CLASH, `${at(clash.name)} gives app "${address}" a variable that is already ${clash.with}. Remove it, or give it another name.`, { path: at(clash.name) });
+      }
+      const key = Object.entries(variables).find(([, v]) => typeof v === "object")?.[0];
+      if (key !== undefined && resolveAdoptedStore(settings) === undefined) {
+        yield error(ERR_SECRET_STORE_UNSET, `${at(key)} reads a key, and no store for adopted keys is named: add secrets.adopted.`, { path: at(key) });
+      }
+    }
   }
 }
 
@@ -713,7 +740,13 @@ export function settingsFindings(root: MetaRoot, settings: Settings | undefined)
   if (settings === undefined) return [];
   const model = new Model(root, new Estate(root));
   const placements = place(model, settings);
-  return [...checkNames(model, settings), ...placements.findings, ...checkProducts(model, settings, placements), ...checkSecrets(model, settings, placements)];
+  return [
+    ...checkNames(model, settings),
+    ...checkVariables(model, settings),
+    ...placements.findings,
+    ...checkProducts(model, settings, placements),
+    ...checkSecrets(model, settings, placements),
+  ];
 }
 
 /** The settings rules as one model rule, registered by the delivery provider. */

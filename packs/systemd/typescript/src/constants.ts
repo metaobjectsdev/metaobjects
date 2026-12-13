@@ -54,15 +54,7 @@ export const MIGRATE_ENV_FILE = "migrate.env";
 export const RELEASE_DIR = ".release";
 export const RELEASE_FILE = "release.env";
 /** What deploy.sh writes into release.env that each process of the app has in its environment. */
-export const RELEASE_VARIABLES = [
-  "RELEASE_PROJECT",
-  "RELEASE_APP",
-  "RELEASE_ENVIRONMENT",
-  "RELEASE_VERSION",
-  "RELEASE_COMMIT",
-  "RELEASE_REPOSITORY",
-  "RELEASE_DEPLOY_COMMIT",
-] as const;
+export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 /** In each release of an image that migrates: the names Docker fills from the unit's environment. */
 export const MIGRATE_NAMES_FILE = "migrate.names";
 

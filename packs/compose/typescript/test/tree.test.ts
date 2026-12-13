@@ -138,3 +138,14 @@ test("a test environment changes no other environment's files", () => {
   };
   expect(production("harbour-trial")).toEqual(production("harbour"));
 });
+
+test("an app's own variables in the settings join the ones its grants give it: a value is written, a key is taken from the environment", async () => {
+  const settings = await harbourSettings();
+  const [envName, env] = Object.entries(settings.data.environments!)[0]!;
+  const app = Object.keys(env.apps!)[0]!;
+  const variables = { [app]: { LOG_LEVEL: "info", MAPS_KEY: { key: "TIDES_MAPS_KEY" } } };
+  const data = { ...settings.data, environments: { ...settings.data.environments, [envName]: { ...env, variables } } };
+  const compose = composeTree(await harbour(), { ...settings, data }).find((f) => f.path.endsWith("/compose.yaml") && f.content.includes("LOG_LEVEL"))!.content;
+  expect(compose).toContain('      LOG_LEVEL: "info"\n');
+  expect(compose).toMatch(/      MAPS_KEY: "\$\{TIDES_MAPS_KEY:\?.*\}"\n/);
+});

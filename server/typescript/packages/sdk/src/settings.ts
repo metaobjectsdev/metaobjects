@@ -68,6 +68,10 @@ const Name = z.string().min(1);
 const SettingValue = z.union([z.string(), z.number(), z.boolean()]);
 export type SettingValue = z.infer<typeof SettingValue>;
 
+/** What an environment variable may be called. */
+const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const VARIABLE_NAME_TEXT = "an environment variable's name has letters, digits and _, and does not start with a digit";
+
 /** A node's settings: a flat record of plain values (`replicas`, `memoryMb`, `instanceClass`). */
 const NodeSettings = z.record(Name, SettingValue);
 
@@ -101,6 +105,14 @@ function settingsSchema(complete: boolean) {
 
   const address = z.union([Name, z.object({ borrow: Name }).strict()]);
 
+  /** One variable of an app: its value, or the key the adopted store (`secrets.adopted`) keeps it under. */
+  const variable = z.union([SettingValue, z.object({ key: Name }).strict()]);
+  const variables = z.record(Name, variable).superRefine((own, ctx) => {
+    for (const name of Object.keys(own)) {
+      if (!VARIABLE_NAME.test(name)) ctx.addIssue({ code: "custom", path: [name], message: VARIABLE_NAME_TEXT });
+    }
+  });
+
   const environment = z
     .object({
       apps: z.record(Name, NodeSettings).optional(),
@@ -109,6 +121,8 @@ function settingsSchema(complete: boolean) {
       hosts: z.record(Name, z.union([Name, z.record(Name, Name)])).optional(),
       /** The address of each API on this environment's address list, or the environment it borrows it from. */
       addresses: z.record(Name, address).optional(),
+      /** An app's own environment variables, beside the ones its grants give it: keyed by app, then by variable name. */
+      variables: z.record(Name, variables).optional(),
     })
     .strict();
 
