@@ -9,6 +9,8 @@
 # and shellcheck, then deploys, swaps and rolls back in a container whose PID 1 is systemd, and
 # gives a deployed app a PostgreSQL container to read and write. The systemd container gets no
 # privilege, no added capability and no mount, and no unit is installed here.
+# For the Railway pack's (packs/railway/typescript/test/golden/), it runs shellcheck, and each script
+# against a stand-in for the Railway CLI and the key store. Nothing here calls Railway.
 #
 # The tests import no package, so nothing needs installing or building first, and a change to
 # core cannot turn this red: the `packs` lane holds the committed files to the generator.
@@ -21,6 +23,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export MO_COMPOSE_LIVE=1
 export MO_COMPOSE_LIVE_PROJECT="mo-estate-$$-$RANDOM"
 export MO_SYSTEMD_LIVE=1
+export MO_RAILWAY_LIVE=1
 export MO_SYSTEMD_LIVE_PREFIX="$MO_COMPOSE_LIVE_PROJECT-systemd"
 tests_pid=""
 # The tests put their working copies here, so a killed run's go too.
@@ -58,4 +61,5 @@ run_tests() {
 }
 run_tests compose ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts
 run_tests systemd ./test/tools.test.ts ./test/live.test.ts
+run_tests railway ./test/tools.test.ts ./test/scripts.test.ts
 exit "$rc"

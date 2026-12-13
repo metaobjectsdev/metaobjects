@@ -1,147 +1,104 @@
 /**
- * The files beside `.railway/railway.ts`: the facts that file cannot hold, the scripts that
- * copy secrets to Railway, deploy and check, and the skill an agent follows to deploy.
+ * Every file of the Railway tree: `.railway/railway.ts`, the scripts beside it that set up the
+ * databases, copy secrets, deploy and check, the skill an agent follows to deploy, and the facts
+ * the file cannot hold.
  *
  * The scripts call `railway`, `keys-axi`, `jq`, `npm` and `curl`; MetaObjects writes them and
- * stops. A secret's value only ever passes from `keys-axi run`'s environment through a pipe
- * into `railway variable set --stdin`: no script prints one or puts one on a command line.
+ * stops. A secret's value only ever passes through a pipe, or through the environment `keys-axi
+ * run` gives a command: no script prints one, writes one to a file or puts one on a command line.
  */
-import { RAILWAY_SDK_VERSION } from "./constants.js";
-import { BUILD_SUBTYPE_IMAGE } from "@metaobjectsdev/metadata";
-import { BUILD_SUBTYPE_STATIC } from "@metaobjectsdev/pack-delivery";
-import type { RailwayDeployment, RailwayProject } from "./model.js";
+import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
+import { toKebabCase, type MetaRoot } from "@metaobjectsdev/metadata";
+import type { Settings } from "@metaobjectsdev/sdk";
+import {
+  FILE_DEPLOY,
+  FILE_DOCTOR,
+  FILE_PROVISION,
+  FILE_RAILWAY_TS,
+  FILE_SYNC_SECRETS,
+  FILE_UNEXPRESSED,
+  RAILWAY_PACKAGE,
+  RAILWAY_SDK_VERSION,
+  SETTINGS_INPUT,
+} from "./constants.js";
+import { cmp, local, railwayProjects, shellWord as sh, type Project, type RailwayEnvironment, type Service } from "./plan.js";
+import { renderRailwayTs } from "./railway-ts.js";
 
-/** A shell word: bare when it is safe, else single-quoted. */
-function sh(s: string): string {
-  return /^[A-Za-z0-9_./:@-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+/** One file, its path relative to the generator's output directory. */
+export interface RailwayFile {
+  readonly path: string;
+  readonly content: string;
 }
 
-function md(s: string): string {
-  return `\`${s}\``;
-}
+const md = (s: string): string => `\`${s}\``;
+const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`;
+const services = (p: Project): Service[] => p.environments.flatMap((e) => e.services);
+const logins = (p: Project) => p.environments.flatMap((e) => e.databases.flatMap((d) => d.logins));
+const copies = (p: Project): boolean => services(p).some((s) => s.variables.some((v) => v.copy !== undefined));
+const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
+const healthUrls = (s: Service): string[] => (s.process?.healthPath === undefined ? [] : s.hosts.map((host) => `https://${host}${s.process!.healthPath!}`));
 
-// ── deploy/unexpressed.md ────────────────────────────────────────────────────
-
-interface Fact {
-  readonly fact: string;
-  readonly how: string;
-}
-
-/** The facts of one deployment `.railway/railway.ts` does not carry, and how each is carried instead. */
-export function unexpressedFacts(d: RailwayDeployment, manageVariables: boolean): Fact[] {
-  const out: Fact[] = [];
-  const b = d.build;
-  if (b?.context !== undefined && b.context !== "." && b.context !== "/") {
-    out.push({
-      fact: `Build context ${md(b.context)} (build.${b.kind})`,
-      how: "Railway builds from the repository root; the file has no build context. Set the service's root directory in Railway, or build from the root.",
-    });
-  }
-  if (b?.kind === BUILD_SUBTYPE_STATIC && b.directory !== undefined) {
-    out.push({
-      fact: `Static directory ${md(b.directory)} (build.static)`,
-      how: "Railway has no setting that serves a directory of files. Serve it with a process (runtime.process @command), or deploy the app on a static host.",
-    });
-  }
-  if (b?.kind === BUILD_SUBTYPE_IMAGE && b.repository !== undefined) {
-    out.push({
-      fact: `Image ${md(b.repository)} (build.image)`,
-      how: "The file takes the service's source only from deployment.railway @repo or @image, so it does not use the app's build.image. Set @image on the deployment to deploy this image.",
-    });
-  }
-  for (const p of d.processes.slice(1)) {
-    out.push({
-      fact: `Second process ${md(p.name)} (runtime.process)`,
-      how: "A Railway service runs one process; the file declares the first. Run this one as its own app with its own deployment.",
-    });
-  }
-  for (const r of d.resources) {
-    const what = [r.engine, r.version].filter((x) => x !== undefined).join(" ");
-    out.push({
-      fact: `${r.kind} ${md(r.name)}${what === "" ? "" : ` (${what})`}`,
-      how: `Not declared, so the partial neither creates nor deletes it. It must exist in the Railway project under the name ${md(r.name)}, which every reference to it uses.`,
-    });
-  }
-  if (d.image !== undefined && d.branch !== undefined) {
-    out.push({
-      fact: `Branch ${md(d.branch)} (deployment.railway @branch)`,
-      how: `The service's source is the image ${md(d.image)}, which has no branch to deploy from. The file leaves the branch out.`,
-    });
-  }
-  if (d.image !== undefined && d.checkSuites !== undefined) {
-    out.push({
-      fact: `Check suites ${md(String(d.checkSuites))} (deployment.railway @checkSuites)`,
-      how: `The service's source is the image ${md(d.image)}, which has no check suites to wait for. The file leaves the setting out.`,
-    });
-  }
-  const port = d.processes.find((p) => p.port !== undefined)?.port;
-  if (port !== undefined && d.domains.length === 0) {
-    out.push({
-      fact: `Port ${md(String(port))} (runtime.process @port)`,
-      how: `The file carries a port only beside a domain, and this deployment has none. Railway takes the port from the service's PORT variable (or a domain's target port): set PORT=${port} on the service in Railway. References from other services to this port use the model's value.`,
-    });
-  }
-  if (d.domains.length > 0) {
-    out.push({
-      fact: `DNS for ${d.domains.map(md).join(", ")}`,
-      how: "The file attaches the domains to the service; the DNS record each needs (the CNAME Railway shows for it) is set at the DNS provider. deploy/doctor.sh checks each answers on the health path.",
-    });
-  }
-  const secrets = d.secrets;
-  if (secrets.length > 0 && d.vault !== undefined) {
-    out.push({
-      fact: `Secret values: ${secrets.map(md).join(", ")}`,
-      how: `Never in the file. deploy/sync-secrets.sh ${d.environment} copies them from the vault scope ${md(`${d.vault.scope.project}/${d.vault.scope.env}`)}; deploy/doctor.sh checks the names are in the vault and on Railway.`,
-    });
-  }
-  const plain = d.settings.filter((s) => !s.secret).map((s) => s.envName);
-  if (!manageVariables && plain.length > 0) {
-    out.push({
-      fact: `Non-secret settings: ${plain.map(md).join(", ")}`,
-      how: "The file leaves variables unmanaged, so these keep the value set on Railway (or the application's default). Declare a value.* node on the deployment to have the file manage variables.",
-    });
-  }
-  return out;
-}
-
-export function renderUnexpressed(project: RailwayProject, header: string): string {
-  const lines = [
-    header,
-    "",
-    `# What \`.railway/railway.ts\` does not hold: Railway project ${md(project.name)}`,
-    "",
-    "Facts the model declares that Railway's Infrastructure as Code file cannot carry, or that this",
-    "file leaves to something else, each with how it is carried instead. Generated from the model:",
-    "change the model, not this file.",
+function header(p: Project, what: string, comment: string): string[] {
+  return [
+    `${comment} @generated by ${RAILWAY_PACKAGE} (${what}) — ${GENERATED_EDIT_NOTE}`,
+    `${comment} Railway project ${p.name} (platform ${p.platform}), from the model and ${SETTINGS_INPUT}.`,
   ];
-  for (const d of project.deployments) {
-    const facts = unexpressedFacts(d, project.manageVariables);
-    lines.push("", `## ${d.service} in ${d.environment}`, "", `From deployment.railway ${md(d.key)}.`, "");
-    if (facts.length === 0) {
-      lines.push("Nothing: the file holds every fact the model declares for this deployment.");
-      continue;
-    }
-    lines.push("| Fact | How it is carried |", "|---|---|");
-    for (const f of facts) lines.push(`| ${f.fact} | ${f.how} |`);
-  }
-  return `${lines.join("\n")}\n`;
 }
 
 // ── shared shell pieces ──────────────────────────────────────────────────────
 
-function shellHead(header: string, purpose: readonly string[], usage: string): string[] {
-  return ["#!/usr/bin/env bash", header, ...purpose.map((l) => (l === "" ? "#" : `# ${l}`)), "#", `#   ${usage}`];
+interface Script {
+  readonly project: Project;
+  readonly file: string;
+  /** The directory the script is in, relative to the output directory, for its usage line. */
+  readonly dir: string;
+  readonly args: string;
 }
 
-function caseBlock(project: RailwayProject, body: (ds: readonly RailwayDeployment[], env: string) => string[], usage: string): string[] {
-  const lines = ['case "$ENVIRONMENT" in'];
-  for (const env of project.environments) {
-    const ds = project.deployments.filter((d) => d.environment === env);
-    lines.push(`  ${sh(env)})`, ...body(ds, env).map((l) => `    ${l}`), "    ;;");
-  }
-  lines.push(`  *) echo ${sh(`usage: ${usage} (environments: ${project.environments.join(", ")})`)} >&2; exit 2 ;;`, "esac");
-  return lines;
+const usage = (s: Script): string => `bash ${s.dir}/${s.file} ${s.args}`;
+
+function head(s: Script, purpose: readonly string[], strict: string): string[] {
+  return [
+    "#!/usr/bin/env bash",
+    ...header(s.project, s.file, "#"),
+    "#",
+    ...purpose.map((l) => (l === "" ? "#" : `# ${l}`)),
+    "#",
+    `#   ${usage(s)}`,
+    strict,
+    'cd "$(dirname "$0")" || exit 2',
+    "",
+    `PROJECT=${sh(s.project.name)}`,
+    'ENVIRONMENT="${1:-}"',
+  ];
 }
+
+/** The loop that reads the flags after the environment: each sets its variable. */
+function flags(s: Script, of: Readonly<Record<string, string>>): string[] {
+  return [
+    'for arg in "${@:2}"; do',
+    '  case "$arg" in',
+    ...Object.entries(of).map(([flag, set]) => `    ${flag}) ${set} ;;`),
+    `    *) echo ${sh(`usage: ${usage(s)}`)} >&2; exit 2 ;;`,
+    "  esac",
+    "done",
+  ];
+}
+
+function perEnvironment(s: Script, body: (env: RailwayEnvironment) => string[]): string[] {
+  return [
+    'case "$ENVIRONMENT" in',
+    ...s.project.environments.flatMap((env) => [`  ${sh(env.name)})`, ...body(env).map((l) => (l === "" ? "" : `    ${l}`)), "    ;;"]),
+    `  *) echo ${sh(`usage: ${usage(s)} (environments: ${s.project.environments.map((e) => e.name).join(", ")})`)} >&2; exit 2 ;;`,
+    "esac",
+  ];
+}
+
+/** Points this directory at the project, so a command can never reach another one's services. */
+const LINK = [
+  "# link <environment>: points this directory at the Railway project and environment",
+  'link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }',
+];
 
 const ENSURE_SDK = [
   "ensure_sdk() {",
@@ -149,291 +106,432 @@ const ENSURE_SDK = [
   "}",
 ];
 
-// ── deploy/sync-secrets.sh ───────────────────────────────────────────────────
+// ── provision.sh ─────────────────────────────────────────────────────────────
 
-const SYNC_USAGE = "bash deploy/sync-secrets.sh <environment> [--dry-run]";
-
-export function renderSyncSecrets(project: RailwayProject, header: string): string {
-  const lines = [
-    ...shellHead(
-      header,
+function provisionSh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_PROVISION, dir, args: "<environment> [--passwords]" };
+  const generates = logins(project).some((l) => l.password.kind === "generate");
+  const reads = logins(project).some((l) => l.password.kind === "copy");
+  return text([
+    ...head(
+      s,
       [
-        `Copies every secret setting the model declares from the vault to Railway project ${project.name},`,
-        "for one environment. A value goes from keys-axi's environment through a pipe into",
-        "`railway variable set --stdin`: it is never printed and never on a command line. It sets",
-        "with --skip-deploys, so the next deploy picks the values up.",
+        "Sets up the project's PostgreSQL databases from the model's grants: the roles, databases, schemas",
+        `and privileges of provision/*.sql, sent through \`railway ssh\` to psql in each database's container.`,
+        "Running it again changes nothing. Run it after the first apply, and before a deploy that needs a",
+        "new grant.",
         "",
-        "Needs: keys-axi (an identity that may read the vault scope) and railway (logged in, run",
-        "from the linked repository).",
+        "--passwords also sets each login's password: a new one, given to every service that runs as the",
+        "login, where Railway is the store, and the store's own where a script can read it. Each service",
+        `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment> --redeploy\` next.`,
+        "",
+        `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? " and keys-axi (an identity that may read the keys)" : ""}.`,
       ],
-      SYNC_USAGE,
+      "set -euo pipefail",
     ),
-    "set -euo pipefail",
-    'cd "$(dirname "$0")/.."',
+    "PASSWORDS=0",
+    ...flags(s, { "--passwords": "PASSWORDS=1" }),
     "",
-    'ENVIRONMENT="${1:-}"',
+    ...LINK,
+    "",
+    "# sql <database service> <environment>: runs the SQL on its input as the database's administrator",
+    'sql() { railway ssh --service "$1" --environment "$2" -- psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres; }',
+    "",
+    "# ready <database service> <environment>: waits until the database takes a connection",
+    "ready() {",
+    "  local deadline=$((SECONDS + 300))",
+    `  until echo 'SELECT 1;' | sql "$1" "$2" >/dev/null 2>&1; do`,
+    '    [ "$SECONDS" -lt "$deadline" ] || { echo "provision: $1 took no connection over railway ssh within 300 seconds" >&2; return 1; }',
+    "    sleep 5",
+    "  done",
+    "}",
+    ...(generates || reads
+      ? [
+          "",
+          "# password <database service> <environment> <login>: sets the login's password to its input",
+          "password() {",
+          `  local value q="'"`,
+          "  value=$(cat)",
+          '  [ -n "$value" ] || { echo "provision: no password for $3" >&2; return 1; }',
+          `  printf "ALTER ROLE %s PASSWORD '%s';\\n" "$3" "\${value//$q/$q$q}" | sql "$1" "$2"`,
+          '  echo "set the password of $3 on $1 ($2)"',
+          "}",
+        ]
+      : []),
+    ...(generates
+      ? [
+          "",
+          "# new_password <database service> <environment> <login> [<service> <variable>]...",
+          "new_password() {",
+          "  local database=$1 environment=$2 login=$3 value",
+          "  shift 3",
+          "  value=$(od -An -vtx1 -N32 /dev/urandom | tr -d ' \\n')",
+          '  printf %s "$value" | password "$database" "$environment" "$login"',
+          '  while [ "$#" -gt 0 ]; do',
+          '    printf %s "$value" | railway variable set "$2" --stdin --service "$1" --environment "$environment" --skip-deploys >/dev/null',
+          '    echo "set $2 on service $1 ($environment)"',
+          "    shift 2",
+          "  done",
+          "}",
+        ]
+      : []),
+    ...(reads
+      ? [
+          "",
+          "# stored <vault project> <vault environment> <KEY>: the key's value, for a pipe",
+          "stored() {",
+          "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
+          `  keys-axi run --project "$1" --env "$2" --only "$3" -- bash -c 'printf %s "\${!1:?is not in the vault}"' stored "$3"`,
+          "}",
+        ]
+      : []),
+    "",
+    ...perEnvironment(s, (env) => {
+      const body: string[] = [];
+      for (const d of env.databases) {
+        if (d.script === undefined) continue;
+        const at = `${sh(d.name)} ${sh(env.name)}`;
+        body.push(`# resource.${d.node.subType} ${local(d.node)}`, `ready ${at}`, `sql ${at} < provision/${d.script.database}.sql`);
+        if (d.logins.length === 0) continue;
+        body.push('if [ "$PASSWORDS" = 1 ]; then');
+        for (const l of d.logins) {
+          if (l.password.kind === "generate") body.push(`  new_password ${at} ${l.name}${l.password.to.map((t) => ` ${sh(t.service)} ${t.variable}`).join("")}`);
+          else body.push(`  stored ${sh(l.password.from.project)} ${sh(l.password.from.env)} ${l.password.from.key} | password ${at} ${l.name}`);
+        }
+        body.push("fi");
+      }
+      return body.length === 0 ? [`echo ${sh(`no database to set up in ${env.name}`)}`] : [`link ${sh(env.name)}`, ...body];
+    }),
+  ]);
+}
+
+// ── sync-secrets.sh ──────────────────────────────────────────────────────────
+
+function syncSecretsSh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_SYNC_SECRETS, dir, args: "<environment> [--dry-run]" };
+  return text([
+    ...head(
+      s,
+      [
+        "Copies every key the services read from its Infisical store to their Railway variables, for one",
+        "environment. A value goes from keys-axi's environment through a pipe into `railway variable set",
+        "--stdin`: it is never printed and never on a command line. It sets with --skip-deploys, so the",
+        "next deploy picks the values up.",
+        "",
+        "Needs: keys-axi (an identity that may read the keys) and railway (logged in).",
+      ],
+      "set -euo pipefail",
+    ),
     "DRY_RUN=0",
-    'for arg in "${@:2}"; do',
-    '  case "$arg" in',
-    "    --dry-run) DRY_RUN=1 ;;",
-    `    *) echo ${sh(`usage: ${SYNC_USAGE}`)} >&2; exit 2 ;;`,
-    "  esac",
-    "done",
+    ...flags(s, { "--dry-run": "DRY_RUN=1" }),
     "",
-    "# copy <vault project> <vault environment> <railway service> <railway environment> <NAME>",
+    ...LINK,
+    "",
+    "# copy <vault project> <vault environment> <KEY> <service> <railway environment> <VARIABLE>",
     "copy() {",
-    '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $5 from $1/$2 to service $3 ($4)"; return; fi',
+    '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on service $4 ($5)"; return; fi',
     "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
-    `  keys-axi run --project "$1" --env "$2" --only "$5" -- bash -c '`,
-    `    [ -n "\${!1+set}" ] || { echo "sync-secrets: $1 is not in the vault scope" >&2; exit 1; }`,
-    `    printf %s "\${!1}" | railway variable set "$1" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
-    `  ' sync-secret "$5" "$3" "$4"`,
-    '  echo "copied $5 to service $3 ($4)"',
+    `  keys-axi run --project "$1" --env "$2" --only "$3" -- bash -c '`,
+    `    [ -n "\${!1:-}" ] || { echo "sync-secrets: $1 is not in the vault" >&2; exit 1; }`,
+    `    printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
+    `  ' sync-secrets "$3" "$4" "$5" "$6"`,
+    '  echo "copied $3 to $6 on service $4 ($5)"',
     "}",
     "",
-    ...caseBlock(
-      project,
-      (ds, env) => {
-        const body: string[] = [];
-        for (const d of ds) {
-          const secrets = d.secrets;
-          if (secrets.length === 0 || d.vault === undefined) continue;
-          for (const s of secrets) body.push(`copy ${sh(d.vault.scope.project)} ${sh(d.vault.scope.env)} ${sh(d.service)} ${sh(env)} ${s}`);
-        }
-        return body.length > 0 ? body : [`echo ${sh(`no secret settings to copy in ${env}`)}`];
-      },
-      SYNC_USAGE,
-    ),
-  ];
-  return `${lines.join("\n")}\n`;
+    ...perEnvironment(s, (env) => {
+      const body = env.services.flatMap((x) =>
+        x.variables.flatMap((v) => (v.copy === undefined ? [] : [`copy ${sh(v.copy.project)} ${sh(v.copy.env)} ${v.copy.key} ${sh(x.name)} ${sh(env.name)} ${v.name}`])),
+      );
+      return body.length === 0 ? [`echo ${sh(`no key to copy in ${env.name}`)}`] : [`[ "$DRY_RUN" = 1 ] || link ${sh(env.name)}`, ...body];
+    }),
+  ]);
 }
 
-// ── deploy/doctor.sh ─────────────────────────────────────────────────────────
+// ── doctor.sh ────────────────────────────────────────────────────────────────
 
-const DOCTOR_USAGE = "bash deploy/doctor.sh <environment>";
-
-function healthUrls(d: RailwayDeployment): string[] {
-  const path = d.processes[0]?.healthPath;
-  return path === undefined ? [] : d.domains.map((domain) => `https://${domain}${path}`);
-}
-
-export function renderDoctor(project: RailwayProject, header: string): string {
-  const lines = [
-    ...shellHead(
-      header,
+function doctorSh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_DOCTOR, dir, args: "<environment>" };
+  const vault = copies(project);
+  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined).map((v) => v.name);
+  const anyKept = services(project).some((x) => kept(x).length > 0);
+  const fix = [...(vault ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
+  return text([
+    ...head(
+      s,
       [
-        `Checks Railway project ${project.name} against the model, for one environment, by name only:`,
-        "every secret the model declares is in the vault and on Railway; `.railway/railway.ts`",
-        "matches what Railway runs (`railway config plan`); each domain answers on the health path.",
-        "Exits 1 when a check fails. It prints names, never a value.",
+        "Checks the project against the model, for one environment, by name only:",
+        `${vault ? "every key the services read is in its store; " : ""}every variable whose value Railway holds is set;`,
+        `\`${FILE_RAILWAY_TS}\` matches what Railway runs (\`railway config plan\`); each domain answers on the`,
+        "health path. Exits 1 when a check fails. It prints names, never a value.",
         "",
-        "Needs: railway (logged in, run from the linked repository), keys-axi, jq, npm, curl.",
+        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}jq, npm, curl.`,
       ],
-      DOCTOR_USAGE,
+      "set -uo pipefail",
     ),
-    "set -uo pipefail",
-    'cd "$(dirname "$0")/.." || exit 2',
-    "",
-    'ENVIRONMENT="${1:-}"',
     "FAIL=0",
-    "ok() { echo \"ok   $*\"; }",
-    "bad() { echo \"FAIL $*\"; FAIL=1; }",
-    "for tool in railway keys-axi jq npm curl; do",
+    'ok() { echo "ok   $*"; }',
+    'bad() { echo "FAIL $*"; FAIL=1; }',
+    `for tool in railway${vault ? " keys-axi" : ""} jq npm curl; do`,
     '  command -v "$tool" >/dev/null || { echo "doctor: $tool is not installed" >&2; exit 2; }',
     "done",
+    ...LINK,
     ...ENSURE_SDK,
-    "",
-    "# in_vault <vault project> <vault environment> <NAME>...",
-    "in_vault() {",
-    "  local names",
-    `  names=$(keys-axi ls --project "$1" --env "$2" --json | jq -r '.secrets[].name') || { bad "cannot list vault scope $1/$2"; return; }`,
-    "  local where=\"$1/$2\"; shift 2",
-    '  for n in "$@"; do',
-    '    if grep -qx "$n" <<<"$names"; then ok "$n is in the vault ($where)"; else bad "$n is declared secret and is not in the vault ($where)"; fi',
-    "  done",
-    "}",
-    "",
-    "# on_railway <service> <environment> <NAME>...",
-    "on_railway() {",
-    "  local names",
-    `  names=$(railway variable list --service "$1" --environment "$2" --json | jq -r 'if type == "object" then keys[] else .[].name end') || { bad "cannot list the variables of service $1 ($2)"; return; }`,
-    "  local where=\"service $1 ($2)\"; shift 2",
-    '  for n in "$@"; do',
-    '    if grep -qx "$n" <<<"$names"; then ok "$n is set on $where"; else bad "$n is declared and not set on $where (run deploy/sync-secrets.sh)"; fi',
-    "  done",
-    "}",
+    ...(vault
+      ? [
+          "",
+          "# in_vault <vault project> <vault environment> <KEY>...",
+          "in_vault() {",
+          "  local names",
+          `  names=$(keys-axi ls --project "$1" --env "$2" --json | jq -r '.secrets[].name') || { bad "cannot list the keys of $1/$2"; return; }`,
+          '  local where="$1/$2"; shift 2',
+          '  for n in "$@"; do',
+          '    if grep -qx "$n" <<<"$names"; then ok "$n is in the vault ($where)"; else bad "$n is read by a service and is not in the vault ($where)"; fi',
+          "  done",
+          "}",
+        ]
+      : []),
+    ...(anyKept
+      ? [
+          "",
+          "# on_railway <service> <environment> <NAME>...",
+          "on_railway() {",
+          "  local names",
+          `  names=$(railway variable list --service "$1" --environment "$2" --json | jq -r 'if type == "object" then keys[] else .[].name end') || { bad "cannot list the variables of service $1 ($2)"; return; }`,
+          '  local where="service $1 ($2)"; shift 2',
+          '  for n in "$@"; do',
+          `    if grep -qx "$n" <<<"$names"; then ok "$n is set on $where"; else bad "$n is not listed on $where: set it (${fix.join(", ")}), or see in Railway that it is sealed"; fi`,
+          "  done",
+          "}",
+        ]
+      : []),
     "",
     "# plan_clean <environment>: the file matches Railway",
     "plan_clean() {",
-    '  railway environment "$1" >/dev/null || { bad "cannot link Railway environment $1"; return; }',
-    "  ensure_sdk || { bad \"cannot install the railway SDK into .railway\"; return; }",
+    '  ensure_sdk || { bad "cannot install the railway SDK into .railway"; return; }',
     "  railway config plan --detailed-exit-code >/dev/null 2>&1",
     "  case $? in",
-    '    0) ok ".railway/railway.ts matches Railway ($1)" ;;',
-    '    2) bad ".railway/railway.ts differs from Railway ($1): run deploy/deploy.sh $1" ;;',
+    `    0) ok "${FILE_RAILWAY_TS} matches Railway ($1)" ;;`,
+    `    2) bad "${FILE_RAILWAY_TS} differs from Railway ($1): run ${FILE_DEPLOY} $1" ;;`,
     '    *) bad "railway config plan failed ($1): run it by hand to see why" ;;',
     "  esac",
     "}",
-    "",
     // Only when some domain is checked: shellcheck flags a function nothing calls.
-    ...(project.deployments.some((d) => healthUrls(d).length > 0)
-      ? [
-          "# answers <url>",
-          "answers() {",
-          '  if curl -fsS -o /dev/null --max-time 10 "$1"; then ok "$1 answers"; else bad "$1 does not answer 2xx"; fi',
-          "}",
-          "",
-        ]
+    ...(services(project).some((x) => healthUrls(x).length > 0)
+      ? ["", "# answers <url>", "answers() {", '  if curl -fsS -o /dev/null --max-time 10 "$1"; then ok "$1 answers"; else bad "$1 does not answer 2xx"; fi', "}"]
       : []),
-    ...caseBlock(
-      project,
-      (ds, env) => {
-        const body: string[] = [];
-        for (const d of ds) {
-          if (d.secrets.length > 0 && d.vault !== undefined) {
-            body.push(`in_vault ${sh(d.vault.scope.project)} ${sh(d.vault.scope.env)} ${d.secrets.join(" ")}`);
-            body.push(`on_railway ${sh(d.service)} ${sh(env)} ${d.secrets.join(" ")}`);
-          }
-        }
-        body.push(`plan_clean ${sh(env)}`);
-        for (const d of ds) for (const url of healthUrls(d)) body.push(`answers ${sh(url)}`);
-        return body;
-      },
-      DOCTOR_USAGE,
-    ),
+    "",
+    ...perEnvironment(s, (env) => {
+      const body = [`link ${sh(env.name)} || { echo ${sh(`doctor: cannot link environment ${env.name} of Railway project ${project.name}`)} >&2; exit 2; }`];
+      const keys = new Map<string, Set<string>>();
+      for (const v of env.services.flatMap((x) => x.variables)) {
+        if (v.copy === undefined) continue;
+        const at = `${sh(v.copy.project)} ${sh(v.copy.env)}`;
+        keys.set(at, (keys.get(at) ?? new Set()).add(v.copy.key));
+      }
+      for (const [at, names] of [...keys].sort(([a], [b]) => cmp(a, b))) body.push(`in_vault ${at} ${[...names].sort().join(" ")}`);
+      for (const x of env.services) if (kept(x).length > 0) body.push(`on_railway ${sh(x.name)} ${sh(env.name)} ${kept(x).join(" ")}`);
+      body.push(`plan_clean ${sh(env.name)}`);
+      for (const x of env.services) for (const url of healthUrls(x)) body.push(`answers ${sh(url)}`);
+      return body;
+    }),
     "",
     'exit "$FAIL"',
-  ];
-  return `${lines.join("\n")}\n`;
+  ]);
 }
 
-// ── deploy/deploy.sh ─────────────────────────────────────────────────────────
+// ── deploy.sh ────────────────────────────────────────────────────────────────
 
-const DEPLOY_USAGE = "bash deploy/deploy.sh <environment> [--yes] [--redeploy]";
+/** Railway's own default wait for a health check, when the process declares none. */
+const HEALTH_SECONDS = 300;
 
-export function renderDeploy(project: RailwayProject, header: string): string {
-  const lines = [
-    ...shellHead(
-      header,
+function deploySh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
+  const sync = copies(project);
+  const provision = provisions(project);
+  const steps = [
+    ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
+    `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
+    "with --redeploy, deploys each service again and waits for its health path,",
+    `runs ${FILE_DOCTOR}.`,
+  ];
+  const first = [...(provision ? [`sets up the databases (${FILE_PROVISION} --passwords)`] : []), ...(sync ? ["copies the keys"] : []), "deploys each service again"];
+  return text([
+    ...head(
+      s,
       [
-        `Deploys Railway project ${project.name} to one environment from the model:`,
-        "  1. copies the secrets from the vault (deploy/sync-secrets.sh),",
-        "  2. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),",
-        "  3. with --redeploy, redeploys each service and waits for its health path,",
-        "  4. runs deploy/doctor.sh.",
-        "A push to the deployment's branch also deploys on Railway; this script is for settings and",
-        "secrets, and for a deploy that cannot wait for a push. --yes applies without the prompt",
-        "(never a destructive change: Railway refuses one without --confirm-destructive).",
+        "Deploys the project to one environment from the model:",
+        ...steps.map((x, i) => `  ${i + 1}. ${x}`),
+        "--first is for an environment nothing has been deployed to yet: it applies the file, which creates",
+        `the services${provision ? " and databases" : ""}, then ${first.length === 1 ? first[0] : `${first.slice(0, -1).join(", ")} and ${first[first.length - 1]}`}.`,
+        "A push to a service's GitHub branch also deploys it on Railway; this script is for settings and",
+        "keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the",
+        "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         "",
-        "Needs: railway (logged in, run from the linked repository), keys-axi, jq, npm, curl.",
+        `Needs: railway (logged in), ${sync ? "keys-axi, " : ""}jq, npm, curl.`,
       ],
-      DEPLOY_USAGE,
+      "set -euo pipefail",
     ),
-    "set -euo pipefail",
-    'cd "$(dirname "$0")/.."',
-    "",
-    'ENVIRONMENT="${1:-}"',
-    'YES=""; REDEPLOY=0',
-    'for arg in "${@:2}"; do',
-    '  case "$arg" in',
-    "    --yes) YES=--yes ;;",
-    "    --redeploy) REDEPLOY=1 ;;",
-    `    *) echo ${sh(`usage: ${DEPLOY_USAGE}`)} >&2; exit 2 ;;`,
-    "  esac",
-    "done",
+    'FIRST=0; YES=""; REDEPLOY=0',
+    ...flags(s, { "--first": "FIRST=1; REDEPLOY=1", "--yes": "YES=--yes", "--redeploy": "REDEPLOY=1" }),
+    ...LINK,
     ...ENSURE_SDK,
+    ...(services(project).some((x) => healthUrls(x).length > 0)
+      ? [
+          "",
+          "# wait_healthy <url> <seconds>",
+          "wait_healthy() {",
+          "  local deadline=$((SECONDS + $2))",
+          '  until curl -fsS -o /dev/null --max-time 10 "$1"; do',
+          '    [ "$SECONDS" -lt "$deadline" ] || { echo "deploy: $1 did not answer 2xx within $2 seconds" >&2; return 1; }',
+          "    sleep 10",
+          "  done",
+          '  echo "healthy: $1"',
+          "}",
+        ]
+      : []),
     "",
-    "# wait_healthy <url> <seconds>",
-    "wait_healthy() {",
-    '  local deadline=$((SECONDS + $2))',
-    '  until curl -fsS -o /dev/null --max-time 10 "$1"; do',
-    '    [ "$SECONDS" -lt "$deadline" ] || { echo "deploy: $1 did not answer 2xx within $2 seconds" >&2; return 1; }',
-    "    sleep 10",
-    "  done",
-    '  echo "healthy: $1"',
-    "}",
-    "",
-    "# settle <environment>: sync secrets, then plan and apply the file",
+    "# settle <environment>: plans and applies the file",
     "settle() {",
-    '  bash deploy/sync-secrets.sh "$1"',
-    '  railway environment "$1" >/dev/null',
+    '  link "$1"',
     "  ensure_sdk",
     "  railway config plan",
     "  # shellcheck disable=SC2086 # YES is empty or one word",
     "  railway config apply $YES",
     "}",
     "",
-    ...caseBlock(
-      project,
-      (ds, env) => {
-        const body = [`settle ${sh(env)}`, 'if [ "$REDEPLOY" = 1 ]; then'];
-        for (const d of ds) {
-          body.push(`  railway redeploy --service ${sh(d.service)} --yes`);
-          const wait = d.processes[0]?.healthTimeoutSeconds ?? 300;
-          for (const url of healthUrls(d)) body.push(`  wait_healthy ${sh(url)} ${wait}`);
+    ...perEnvironment(s, (env) => {
+      const at = sh(env.name);
+      const body = [...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
+      if (provision || sync) {
+        body.push('if [ "$FIRST" = 1 ]; then', ...(provision ? [`  bash ${FILE_PROVISION} ${at} --passwords`] : []), ...(sync ? [`  bash ${FILE_SYNC_SECRETS} ${at}`] : []), "fi");
+      }
+      if (env.services.length > 0) {
+        body.push('if [ "$REDEPLOY" = 1 ]; then');
+        for (const x of env.services) {
+          // A service with no source has nothing to deploy again until somebody has uploaded it.
+          const guard = x.source === undefined ? '[ "$FIRST" = 1 ] || ' : "";
+          body.push(`  ${guard}railway redeploy --service ${sh(x.name)} --yes`);
+          for (const url of healthUrls(x)) body.push(`  ${guard}wait_healthy ${sh(url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
         }
-        body.push("fi", `bash deploy/doctor.sh ${sh(env)}`);
-        return body;
-      },
-      DEPLOY_USAGE,
-    ),
-  ];
-  return `${lines.join("\n")}\n`;
+        body.push("fi");
+      }
+      body.push(`bash ${FILE_DOCTOR} ${at}`);
+      return body;
+    }),
+  ]);
 }
 
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
-export function renderDeploySkill(project: RailwayProject, header: string): string {
-  const services = [...new Set(project.deployments.map((d) => d.service))];
-  const rows = project.deployments.map((d) => {
-    const secrets = d.secrets;
-    const vault = d.vault === undefined ? "none" : md(`${d.vault.scope.project}/${d.vault.scope.env}`);
-    return `| ${md(d.environment)} | ${md(d.service)} | ${d.branch === undefined ? "none" : md(d.branch)} | ${d.domains.length === 0 ? "none" : d.domains.map(md).join(", ")} | ${vault} (${secrets.length} secret${secrets.length === 1 ? "" : "s"}) |`;
-  });
-  const lines = [
+function sourceText(s: Service): string {
+  if (s.source === undefined) return "an upload";
+  if ("image" in s.source) return md(s.source.image);
+  return `${md(s.source.repo)}${s.source.branch === undefined ? "" : `, branch ${md(s.source.branch)}`}`;
+}
+
+function skillMd(project: Project, dir: string): string {
+  const names = [...new Set(services(project).map((s) => s.name))].sort();
+  const envs = project.environments.map((e) => e.name);
+  const sync = copies(project);
+  const provision = provisions(project);
+  const script = (file: string): string => `bash ${dir}/${file}`;
+  return text([
     "---",
-    "name: deploy",
-    `description: Deploy Railway project ${project.name} (${services.join(", ")}) to ${project.environments.join(" or ")} from the generated deploy scripts. Use when asked to deploy, ship to Railway, rotate a secret on Railway, or check a Railway deployment.`,
+    `name: ${skillName(project)}`,
+    `description: Deploy Railway project ${project.name}${names.length === 0 ? "" : ` (${names.join(", ")})`} to ${envs.join(" or ")} from the generated deploy scripts. Use when asked to deploy it, ship it to Railway, rotate one of its secrets, or check its Railway deployment.`,
     "---",
     "",
-    header,
+    ...header(project, "SKILL.md", "<!--").map((l) => `${l} -->`),
     "",
     `# Deploy ${project.name} to Railway`,
     "",
-    "Generated from the model (railway pack). Every deploy fact lives in the model; the files in",
-    "`.railway/` and `deploy/` are written from it. To change a deploy setting, change the model and",
-    "regenerate, never the generated files.",
+    `Every deploy fact is in the model and in \`${SETTINGS_INPUT}\`; the files in \`${dir}/\` are written from`,
+    "them. To change a deployment, change those and run `meta gen`, never the generated files.",
     "",
-    "| Environment | Service | Deploys on push to | Domains | Secrets from |",
+    "| Environment | Service | Runs | Domains | Variables Railway holds |",
     "|---|---|---|---|---|",
-    ...rows,
+    ...project.environments.flatMap((e) =>
+      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined).map((v) => md(v.name)).join(", ") || "none"} |`),
+    ),
     "",
     "## Before the first deploy",
     "",
-    "- `railway login`, then `railway link` in the repository (it writes `.railway/config.json`).",
-    "- A `keys-axi` identity that may read each vault scope above (`keys-axi` with no arguments shows it).",
+    `- \`railway login\`. Each script links \`${dir}/\` to project ${project.name} itself; keep`,
+    "  `.railway/node_modules/` and `.railway/config.json` there out of git.",
+    `- The project and its environments (${envs.map(md).join(", ")}) exist: \`railway environment new <name>\` makes one.`,
+    ...(provision ? ["- An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`."] : []),
+    ...(sync ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
     "- `jq`, `npm` and `curl` on the path.",
-    "- If the service still has a Config as Code file (`railway.json` or `railway.toml`): Railway",
-    "  stops reading it on 2026-12-01. Run `railway config migrate cutover` before the first plan, and",
-    "  delete the old file only after cutover and the first apply.",
+    "- If the project has services or databases already: an apply takes over every one of the same name, and",
+    "  deletes each variable of it the file does not name. Read the plan first. A variable set by hand in",
+    `  Railway goes under \`environments.<Env>.variables\` in \`${SETTINGS_INPUT}\`.`,
+    "- If a service still has a Config as Code file (`railway.json` or `railway.toml`): Railway stops reading",
+    "  it on 2027-01-01. Run `railway config migrate cutover` before the first plan, and delete the old file",
+    "  only after the cutover and the first apply.",
+    `- \`${script(FILE_DEPLOY)} <environment> --first\`.`,
     "",
     "## Deploy",
     "",
-    "1. `bash deploy/doctor.sh <environment>` to see where things stand. It prints names, never values.",
-    "2. `bash deploy/sync-secrets.sh <environment> --dry-run` to see which secrets will be copied.",
-    "3. `bash deploy/deploy.sh <environment>`: copies the secrets, shows the plan of `.railway/railway.ts`",
-    "   and applies it after confirmation. Read the plan before confirming: stop if it deletes a",
-    "   service, a database or a volume. Add `--redeploy` to redeploy now and wait for the health",
-    "   check instead of waiting for the next push.",
-    "4. `bash deploy/doctor.sh <environment>` again. Every line should be `ok`.",
+    `1. \`${script(FILE_DOCTOR)} <environment>\` to see where things stand. It prints names, never values.`,
+    ...(sync ? [`2. \`${script(FILE_SYNC_SECRETS)} <environment> --dry-run\` to see which keys will be copied.`] : []),
+    `${sync ? 3 : 2}. \`${script(FILE_DEPLOY)} <environment>\`: shows the plan of \`${FILE_RAILWAY_TS}\` and applies it after`,
+    "   confirmation. Read the plan before confirming: stop if it deletes a service, a database or a volume.",
+    "   Add `--redeploy` to deploy again now and wait for the health check.",
+    `${sync ? 4 : 3}. \`${script(FILE_DOCTOR)} <environment>\` again. Every line should be \`ok\`.`,
     "",
     "## Rules",
     "",
-    "- Never print a secret value, put one on a command line, or paste one into a file. The vault is",
-    "  the source of truth: rotate a key there, then run `deploy/sync-secrets.sh`.",
+    "- Never print a secret value, put one on a command line, or paste one into a file.",
+    ...(sync ? [`- To rotate a key, change it in its store, then run \`${FILE_SYNC_SECRETS}\` and deploy with \`--redeploy\`.`] : []),
+    ...(provision ? [`- To rotate a database password: \`${FILE_PROVISION} <environment> --passwords\`, then \`${FILE_DEPLOY} <environment> --redeploy\`. Between`, "  the two, a service that opens a new connection is refused."] : []),
     "- Never pass `--confirm-destructive` without a person's explicit go-ahead for that plan.",
-    "- A fact Railway's file cannot hold is listed in `deploy/unexpressed.md` with how it is carried.",
+    `- What Railway's file cannot hold is in \`${dir.slice(0, dir.lastIndexOf("/"))}/${FILE_UNEXPRESSED}\`, each with what to do instead.`,
+  ]);
+}
+
+const skillName = (p: Project): string => `${toKebabCase(p.platform)}-${toKebabCase(p.slug)}`.replace(/[^a-z0-9-]+/g, "-");
+
+// ── unexpressed.md ───────────────────────────────────────────────────────────
+
+function unexpressedMd(platform: string, projects: readonly Project[]): string {
+  return text([
+    `<!-- @generated by ${RAILWAY_PACKAGE} (${FILE_UNEXPRESSED}) — ${GENERATED_EDIT_NOTE} -->`,
     "",
-  ];
-  return lines.join("\n");
+    `# Not expressed in the ${platform} files`,
+    "",
+    `What the model and ${SETTINGS_INPUT} say that \`${FILE_RAILWAY_TS}\` cannot hold, or leaves to something`,
+    "else, and what to do instead. Each is listed so nobody reads its absence as a decision.",
+    ...projects.flatMap((p) =>
+      p.environments.flatMap((e) => (e.facts.length === 0 ? [] : ["", `## ${p.name}, ${e.node.name}`, "", ...[...new Set(e.facts)].map((f) => `- ${f}`)])),
+    ),
+  ]);
+}
+
+/**
+ * Every file for `root` under `settings`, each path under `prefix` except the skills'. Empty when
+ * no target's platform names this pack's emitter. Throws one RailwayError listing every setting,
+ * schedule and name Railway would refuse, and whatever the names contract and the provisioning
+ * scripts throw.
+ */
+export function railwayTree(root: MetaRoot, settings: Settings, prefix = ""): RailwayFile[] {
+  const projects = railwayProjects(root, settings);
+  const files: RailwayFile[] = [];
+  for (const p of projects) {
+    const dir = `${prefix}deploy/${p.platform}/${p.slug}`;
+    const add = (file: string, content: string): void => void files.push({ path: `${dir}/${file}`, content });
+    add(FILE_RAILWAY_TS, renderRailwayTs(p, header(p, FILE_RAILWAY_TS, "//")));
+    add(FILE_DEPLOY, deploySh(p, dir));
+    add(FILE_DOCTOR, doctorSh(p, dir));
+    if (copies(p)) add(FILE_SYNC_SECRETS, syncSecretsSh(p, dir));
+    if (provisions(p)) {
+      add(FILE_PROVISION, provisionSh(p, dir));
+      const scripts = new Map(p.environments.flatMap((e) => e.databases.flatMap((d) => (d.script === undefined ? [] : [[d.script.database, d.script.sql] as const]))));
+      for (const [database, sql] of scripts) add(`provision/${database}.sql`, sql);
+    }
+    files.push({ path: `.claude/skills/${skillName(p)}/SKILL.md`, content: skillMd(p, dir) });
+  }
+  for (const platform of [...new Set(projects.map((p) => p.platform))]) {
+    files.push({ path: `${prefix}deploy/${platform}/${FILE_UNEXPRESSED}`, content: unexpressedMd(platform, projects.filter((p) => p.platform === platform)) });
+  }
+  return files.sort((a, b) => cmp(a.path, b.path));
 }

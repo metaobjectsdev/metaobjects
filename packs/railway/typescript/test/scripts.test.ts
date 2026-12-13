@@ -1,0 +1,207 @@
+// The golden scripts run for real, against stand-ins for every command that would reach outside:
+// `railway`, `keys-axi`, `npm` and `curl` are small scripts that write what they were given to a
+// log. Nothing here calls Railway or a key store. It checks order, what each command is told, and
+// that no secret value is ever on a command line or printed.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { GOLDEN } from "./golden.js";
+
+const SIGNALS = "switchyard/deploy/railway/signals";
+const WAYFINDER = "quillhaven-b/deploy/railway/wayfinder-eu";
+/** What the stand-in key store holds under every name: it has what a shell or SQL would trip on. */
+const SECRET = `p'a"ss $word\\1`;
+
+const RAILWAY = `#!/usr/bin/env bash
+stdin=""
+case "$1 $2" in
+  "variable set"|"ssh --service") stdin=$(cat) ;;
+esac
+printf 'railway' >> "$LOG"; printf ' %s' "$@" >> "$LOG"; printf '\\n' >> "$LOG"
+if [ -n "$stdin" ]; then printf '%s\\n' "$stdin" >> "$STDIN_LOG"; fi
+case "$1 $2" in
+  "config plan") if [ "\${3:-}" = --detailed-exit-code ]; then exit "\${PLAN_EXIT:-0}"; fi ;;
+  "variable list") printf '%s' "\${VARIABLES:-{\\}}" ;;
+esac
+`;
+const KEYS_AXI = `#!/usr/bin/env bash
+printf 'keys-axi' >> "$LOG"; printf ' %s' "$@" | head -n 1 >> "$LOG"
+if [ "$1" = ls ]; then printf '%s' "$VAULT"; exit 0; fi
+while [ "$1" != -- ]; do [ "$1" = --only ] && name=$2; shift; done
+shift
+[ "$name" = "\${MISSING:-}" ] || export "$name=$SECRET"
+exec "$@"
+`;
+const LOGGED = (name: string): string => `#!/usr/bin/env bash\nprintf '${name}' >> "$LOG"; printf ' %s' "$@" >> "$LOG"; printf '\\n' >> "$LOG"\n`;
+
+let dir = "";
+beforeAll(() => {
+  dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-railway-scripts-"));
+  mkdirSync(join(dir, "bin"));
+  for (const [name, text] of Object.entries({ railway: RAILWAY, "keys-axi": KEYS_AXI, npm: LOGGED("npm"), curl: LOGGED("curl") })) {
+    writeFileSync(join(dir, "bin", name), text, { mode: 0o755 });
+  }
+  for (const p of [SIGNALS, WAYFINDER]) cpSync(join(GOLDEN, p), join(dir, p), { recursive: true });
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+interface Run {
+  readonly status: number | null;
+  readonly output: string;
+  /** Each command the script ran, as it was given. */
+  readonly calls: string[];
+  /** Everything piped into `railway`. */
+  readonly piped: string;
+}
+
+function run(project: string, script: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): Run {
+  const log = join(dir, "log");
+  const stdinLog = join(dir, "stdin");
+  for (const f of [log, stdinLog]) rmSync(f, { force: true });
+  const r = spawnSync("bash", [join(dir, project, script), ...args], {
+    encoding: "utf8",
+    input: "",
+    env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, SECRET, ...env },
+  });
+  const read = (f: string): string => (existsSync(f) ? readFileSync(f, "utf8") : "");
+  return { status: r.status, output: r.stdout + r.stderr, calls: read(log).split("\n").filter((l) => l !== ""), piped: read(stdinLog) };
+}
+
+/** The secret is in no argument and in nothing printed. */
+function keptSecret(r: Run): void {
+  expect(r.calls.join("\n")).not.toContain(SECRET);
+  expect(r.output).not.toContain(SECRET);
+}
+
+describe("every script refuses what it does not know, before it reaches anything", () => {
+  test.each(["deploy.sh", "doctor.sh", "provision.sh", "sync-secrets.sh"])("%s", (script) => {
+    for (const args of [[], ["prod"], ["production", "--force"]]) {
+      // doctor.sh takes no flag after the environment; the rest name the one they do not know.
+      if (script === "doctor.sh" && args.length === 2) continue;
+      const r = run(SIGNALS, script, args);
+      expect(r.status).toBe(2);
+      expect(r.output).toContain("usage: bash deploy/railway/signals/");
+      expect(r.calls).toEqual([]);
+    }
+  });
+});
+
+describe("sync-secrets.sh", () => {
+  test("links the project first, then pipes each key to its variable", () => {
+    const r = run(SIGNALS, "sync-secrets.sh", ["production"]);
+    expect(r.status).toBe(0);
+    expect(r.calls[0]).toBe("railway link --project signals --environment production");
+    expect(r.calls).toContain("railway variable set SESSION_SECRET --stdin --service console --environment production --skip-deploys");
+    expect(r.output).toContain("copied CONSOLE_SESSION_SECRET to SESSION_SECRET on service console (production)");
+    expect(r.piped.split("\n")[0]).toBe(SECRET);
+    keptSecret(r);
+  });
+
+  test("--dry-run names them and calls nothing", () => {
+    const r = run(SIGNALS, "sync-secrets.sh", ["staging", "--dry-run"]);
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual([]);
+    expect(r.output).toContain("would copy CONSOLE_SESSION_SECRET from signals/staging to SESSION_SECRET on service console (staging)");
+  });
+
+  test("stops at a key the store does not have, and sets nothing for it", () => {
+    const r = run(SIGNALS, "sync-secrets.sh", ["production"], { MISSING: "CONSOLE_SESSION_SECRET" });
+    expect(r.status).not.toBe(0);
+    expect(r.output).toContain("CONSOLE_SESSION_SECRET is not in the vault");
+    expect(r.calls.some((c) => c.includes("variable set SESSION_SECRET"))).toBe(false);
+  });
+});
+
+describe("provision.sh", () => {
+  test("sends the model's SQL to the database, and leaves passwords alone", () => {
+    const r = run(WAYFINDER, "provision.sh", ["production"]);
+    expect(r.status).toBe(0);
+    expect(r.piped).toContain(readFileSync(join(GOLDEN, WAYFINDER, "provision/wayfinder_db.sql"), "utf8").trim());
+    expect(r.piped).not.toContain("PASSWORD '");
+    expect(r.calls.some((c) => c.includes("variable set"))).toBe(false);
+  });
+
+  test("--passwords gives a login one new password, and the same one to the service that runs as it", () => {
+    const r = run(WAYFINDER, "provision.sh", ["production", "--passwords"]);
+    expect(r.status).toBe(0);
+    const made = /ALTER ROLE wayfinder_planner PASSWORD '([0-9a-f]{64})';\n([0-9a-f]{64})\n/.exec(r.piped);
+    expect(made?.[1]).toBeDefined();
+    expect(made![2]).toBe(made![1]!);
+    expect(r.calls).toContain("railway variable set DB_PASSWORD --stdin --service wayfinder-planner --environment production --skip-deploys");
+    expect(r.calls.join("\n") + r.output).not.toContain(made![1]!);
+    // Each login has its own.
+    expect(/ALTER ROLE wayfinder_solver PASSWORD '([0-9a-f]{64})'/.exec(r.piped)![1]).not.toBe(made![1]!);
+  });
+
+  test("a stored password reaches the database quoted, and nothing else", () => {
+    const r = run(SIGNALS, "provision.sh", ["production", "--passwords"]);
+    expect(r.status).toBe(0);
+    expect(r.piped).toContain(`ALTER ROLE signals_yard PASSWORD '${SECRET.replace("'", "''")}';`);
+    keptSecret(r);
+  });
+
+  test("a password the store does not have is an error, not an empty password", () => {
+    const r = run(SIGNALS, "provision.sh", ["production", "--passwords"], { MISSING: "SIGNALS_YARD_DB_PASSWORD" });
+    expect(r.status).not.toBe(0);
+    expect(r.piped).not.toContain("ALTER ROLE signals_yard PASSWORD");
+  });
+});
+
+describe("deploy.sh", () => {
+  const VAULT = JSON.stringify({ secrets: [] });
+  const steps = (r: Run): string[] => r.calls.map((c) => c.split(" ").slice(0, 3).join(" ")).filter((c, i, all) => c !== all[i - 1]);
+
+  test("copies the keys, plans, applies, then checks", () => {
+    const r = run(SIGNALS, "deploy.sh", ["staging"], { VAULT });
+    const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
+    expect(at("railway variable set")).toBeGreaterThan(-1);
+    expect(at("railway config plan")).toBeGreaterThan(at("railway variable set"));
+    expect(at("railway config apply")).toBeGreaterThan(at("railway config plan"));
+    expect(at("railway variable list")).toBeGreaterThan(at("railway config apply"));
+    expect(r.calls.some((c) => c.startsWith("railway redeploy"))).toBe(false);
+    keptSecret(r);
+  });
+
+  test("--first applies before anything is set on a service, then provisions, copies and deploys again", () => {
+    const r = run(SIGNALS, "deploy.sh", ["production", "--first", "--yes"], { VAULT });
+    const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
+    expect(r.calls).toContain("railway config apply --yes");
+    expect(at("railway ssh")).toBeGreaterThan(at("railway config apply"));
+    expect(at("railway variable set")).toBeGreaterThan(at("railway ssh"));
+    expect(at("railway redeploy")).toBeGreaterThan(at("railway variable set"));
+    expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(
+      ["console", "signals-lamps", "signals-seed", "signals-tidy", "signals-yard"].map((s) => `railway redeploy --service ${s} --yes`),
+    );
+    expect(r.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health");
+    expect(steps(r).at(-1)).toBe("curl -fsS -o");
+  });
+
+  test("--first leaves a service with no source to the upload that gives it one", () => {
+    const r = run(SIGNALS, "deploy.sh", ["staging", "--first"], { VAULT });
+    expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(["railway redeploy --service console --yes"]);
+  });
+});
+
+describe("doctor.sh", () => {
+  const KEYS = ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD"];
+  const NAMES = ["DB_PASSWORD", "SESSION_SECRET", "TIMES_API_CREDENTIAL", "YARD_API_CREDENTIAL", "MOVES_HOST", "MOVES_PASSWORD", "MOVES_PORT"];
+  const vault = (keys: readonly string[]): string => JSON.stringify({ secrets: keys.map((name) => ({ name })) });
+  const variables = (names: readonly string[]): string => JSON.stringify(Object.fromEntries(names.map((n) => [n, SECRET])));
+
+  test("passes when every name is there and the plan is clean, and prints no value", () => {
+    const r = run(SIGNALS, "doctor.sh", ["production"], { VAULT: vault(KEYS), VARIABLES: variables(NAMES) });
+    expect(r.output).not.toContain("FAIL");
+    expect(r.status).toBe(0);
+    keptSecret(r);
+  });
+
+  test("names what is missing and what differs", () => {
+    const r = run(SIGNALS, "doctor.sh", ["production"], { VAULT: vault(KEYS.slice(1)), VARIABLES: variables(NAMES.slice(1)), PLAN_EXIT: "2" });
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("FAIL SIGNALS_CONSOLE_DB_PASSWORD is read by a service and is not in the vault (signals/prod)");
+    expect(r.output).toContain("FAIL DB_PASSWORD is not listed on service console (production)");
+    expect(r.output).toContain("FAIL .railway/railway.ts differs from Railway (production): run deploy.sh production");
+  });
+});
