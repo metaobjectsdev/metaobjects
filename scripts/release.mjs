@@ -47,6 +47,7 @@ import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
 import {
   releaseBranchRefusal, newestNpmReleaseTag, latestRegressionRefusal, unmergedMaintenanceRefusal,
 } from "./lib/release-branch.mjs";
+import { localCiRefusal, readLocalCiRuns } from "./lib/release-ci.mjs";
 
 const VERSION = process.argv[2];
 const DRY = process.argv.includes("--dry-run");
@@ -105,6 +106,16 @@ const maintenanceBranches = out("git branch -r --format='%(refname:short)'")
 const unmergedRefusal = unmergedMaintenanceRefusal(VERSION, maintenanceBranches,
   (b) => Number(out(`git rev-list --count HEAD..origin/${b}`)));
 if (unmergedRefusal !== null) die(unmergedRefusal);
+
+// Full CI (`local-ci`) on HEAD's exact commit must have completed with success before
+// anything is written or published. PR checks do not run `ts-slow`, so a failure on main
+// can sit red while every PR stays green. No bypass flag; on a `release/<major>.<minor>`
+// maintenance branch (where `local-ci` does not trigger on push), dispatch a full run first.
+const headSha = out("git rev-parse HEAD");
+const ciRuns = readLocalCiRuns(headSha);
+const ciRefusal = localCiRefusal(headSha, branch, ciRuns);
+if (ciRefusal !== null) die(ciRefusal);
+ok(`local-ci: green on ${headSha.slice(0, 9)} (${ciRuns[0].url})`);
 
 // Clean tree, except the CHANGELOG and its fragments (we assemble the fragments into it and
 // promote its [Unreleased] section, so an aborted run leaves both changed) and untracked noise.
