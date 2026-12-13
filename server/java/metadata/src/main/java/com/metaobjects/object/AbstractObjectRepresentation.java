@@ -53,6 +53,14 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     public static final String ATTR_ALLOWEXTENSIONS = "allowExtensions";
     public static final String ATTR_ISSTRICT = "isStrict";
     private static final String CACHE_ADAPTER = "objectAdapterInstance";
+    private static final Object NO_ADAPTER = new Object();
+    private volatile Object resolvedAdapter = null;
+
+    @Override
+    protected void flushCaches() {
+        resolvedAdapter = null;
+        super.flushCaches();
+    }
 
     // Reflection method caches (getter/setter Method, and has-getter/setter miss bypass)
     private static final String CACHE_PARAM_GETTER_METHOD = "getterMethod";
@@ -115,6 +123,20 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
         return method;
     }
 
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> methodCacheMap(MetaField f, String key) {
+        java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> map =
+                (java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>>) f.getCacheValue(key);
+        if (map == null) {
+            // Weak keys AND WeakReference<Method> values: Method strongly references its
+            // declaring Class<?>, so wrapping Method breaks the value->key cycle and allows
+            // reloaded/discarded classes to be garbage-collected.
+            map = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>(4));
+            f.setCacheValue(key, map);
+        }
+        return map;
+    }
+
     /**
      * Retrieve GET Method.
      *
@@ -126,11 +148,20 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     {
         if ( IGNORE_GETTER_FIELD_NAMES.contains( f.getName() )) return null;
 
-        Method method = (Method) f.getCacheValue(CACHE_PARAM_GETTER_METHOD + "." + objClass.getName());
-        if (method == null) {
-            method = findGetterName(objClass, f);
+        boolean frozen = f.isFrozen();
+        java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> map = null;
+        if (frozen) {
+            map = methodCacheMap(f, CACHE_PARAM_GETTER_METHOD);
+            java.lang.ref.WeakReference<Method> ref = map.get(objClass);
+            if (ref != null) {
+                Method cached = ref.get();
+                if (cached != null) return cached;
+            }
+        }
 
-            f.setCacheValue(CACHE_PARAM_GETTER_METHOD + "." + objClass.getName(), method);
+        Method method = findGetterName(objClass, f);
+        if (frozen && map != null && method != null) {
+            map.put(objClass, new java.lang.ref.WeakReference<>(method));
         }
 
         return method;
@@ -155,28 +186,36 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
      */
     protected Method retrieveSetterMethod(MetaField f, Class<?> objClass) //throws MetaException
     {
-        synchronized (f) {
-            Method method = (Method) f.getCacheValue(CACHE_PARAM_SETTER_METHOD + "." + objClass.getName());
-            if (method == null) {
-
-                String name = getSetterName(f);
-
-                // Honor the universal @isArray pattern: an array field's bound setter
-                // takes a List (getEffectiveValueClass() -> List.class), not the scalar
-                // element type. Scalar fields are unaffected (effective == base class).
-                Class<?> argClass = f.getEffectiveValueClass();
-
-                try {
-                    method = objClass.getMethod( name, argClass );
-                } catch (NoSuchMethodException e) {
-                    throw new NoSuchMethodError("No setter with a single variable exists named [" + name + "] with argument class [" + argClass.getSimpleName() + "] on object [" + objClass.getName() + "]");
-                }
-
-                f.setCacheValue(CACHE_PARAM_SETTER_METHOD + "." + objClass.getName(), method);
+        boolean frozen = f.isFrozen();
+        java.util.Map<Class<?>, java.lang.ref.WeakReference<Method>> map = null;
+        if (frozen) {
+            map = methodCacheMap(f, CACHE_PARAM_SETTER_METHOD);
+            java.lang.ref.WeakReference<Method> ref = map.get(objClass);
+            if (ref != null) {
+                Method cached = ref.get();
+                if (cached != null) return cached;
             }
-
-            return method;
         }
+
+        String name = getSetterName(f);
+
+        // Honor the universal @isArray pattern: an array field's bound setter
+        // takes a List (getEffectiveValueClass() -> List.class), not the scalar
+        // element type. Scalar fields are unaffected (effective == base class).
+        Class<?> argClass = f.getEffectiveValueClass();
+
+        Method method;
+        try {
+            method = objClass.getMethod( name, argClass );
+        } catch (NoSuchMethodException e) {
+            throw new NoSuchMethodError("No setter with a single variable exists named [" + name + "] with argument class [" + argClass.getSimpleName() + "] on object [" + objClass.getName() + "]");
+        }
+
+        if (frozen && map != null) {
+            map.put(objClass, new java.lang.ref.WeakReference<>(method));
+        }
+
+        return method;
     }
 
     protected void setValueWithReflection(MetaField f, Object obj, Object val) {
@@ -221,12 +260,27 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
     ////////////////////////////////////////////////////
     // HAS-METHOD HELPERS
 
-    protected boolean hasGetterMethod(MetaField f, Class<?> objClass) {
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<Class<?>, Boolean> methodFlagMap(MetaField f, String key) {
+        java.util.Map<Class<?>, Boolean> map =
+                (java.util.Map<Class<?>, Boolean>) f.getCacheValue(key);
+        if (map == null) {
+            // Weak keys so reloaded/discarded classes are never pinned by long-lived metadata.
+            map = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>(4));
+            f.setCacheValue(key, map);
+        }
+        return map;
+    }
 
-        String cacheKey = CACHE_PARAM_HAS_GETTER_METHOD + "." + objClass.getName();
-        Boolean cached = (Boolean) f.getCacheValue(cacheKey);
-        if (cached != null) {
-            return cached.booleanValue();
+    protected boolean hasGetterMethod(MetaField f, Class<?> objClass) {
+        boolean frozen = f.isFrozen();
+        java.util.Map<Class<?>, Boolean> map = null;
+        if (frozen) {
+            map = methodFlagMap(f, CACHE_PARAM_HAS_GETTER_METHOD);
+            Boolean cached = map.get(objClass);
+            if (cached != null) {
+                return cached.booleanValue();
+            }
         }
 
         boolean exists;
@@ -236,16 +290,21 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             exists = false;
         }
 
-        f.setCacheValue(cacheKey, exists);
+        if (frozen && map != null) {
+            map.put(objClass, exists);
+        }
         return exists;
     }
 
     protected boolean hasSetterMethod(MetaField f, Class<?> objClass) {
-
-        String cacheKey = CACHE_PARAM_HAS_SETTER_METHOD + "." + objClass.getName();
-        Boolean cached = (Boolean) f.getCacheValue(cacheKey);
-        if (cached != null) {
-            return cached.booleanValue();
+        boolean frozen = f.isFrozen();
+        java.util.Map<Class<?>, Boolean> map = null;
+        if (frozen) {
+            map = methodFlagMap(f, CACHE_PARAM_HAS_SETTER_METHOD);
+            Boolean cached = map.get(objClass);
+            if (cached != null) {
+                return cached.booleanValue();
+            }
         }
 
         boolean exists;
@@ -255,7 +314,9 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
             exists = false;
         }
 
-        f.setCacheValue(cacheKey, exists);
+        if (frozen && map != null) {
+            map.put(objClass, exists);
+        }
         return exists;
     }
 
@@ -395,15 +456,33 @@ public abstract class AbstractObjectRepresentation extends MetaObject {
 
     /** Resolve + cache the @objectAdapter instance, or null when absent (→ built-in hybrid). */
     protected ObjectAdapter resolveAdapter() {
-        ObjectAdapter cached = (ObjectAdapter) getCacheValue(CACHE_ADAPTER);
-        if (cached != null) return cached;
-        if (!hasMetaAttr(ATTR_OBJECT_ADAPTER)) return null;
+        boolean frozen = isFrozen();
+        if (frozen) {
+            Object cached = resolvedAdapter;
+            if (cached != null) {
+                return cached == NO_ADAPTER ? null : (ObjectAdapter) cached;
+            }
+        }
+        if (!hasMetaAttr(ATTR_OBJECT_ADAPTER)) {
+            if (frozen) {
+                resolvedAdapter = NO_ADAPTER;
+            }
+            return null;
+        }
         String fqn = getMetaAttr(ATTR_OBJECT_ADAPTER).getValueAsString();
-        if (fqn == null || fqn.isEmpty()) return null;
+        if (fqn == null || fqn.isEmpty()) {
+            if (frozen) {
+                resolvedAdapter = NO_ADAPTER;
+            }
+            return null;
+        }
         try {
             Class<?> c = Class.forName(fqn, true, getClass().getClassLoader());
             ObjectAdapter a = (ObjectAdapter) c.getDeclaredConstructor().newInstance();
-            setCacheValue(CACHE_ADAPTER, a);
+            if (frozen) {
+                resolvedAdapter = a;
+                setCacheValue(CACHE_ADAPTER, a);
+            }
             return a;
         } catch (Exception e) {
             throw new MetaDataException("@objectAdapter class not usable: " + fqn + " (on " + getName() + ")", e);

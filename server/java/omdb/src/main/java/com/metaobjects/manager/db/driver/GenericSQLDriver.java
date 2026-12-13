@@ -1415,7 +1415,7 @@ public class GenericSQLDriver implements DatabaseDriver {
 
         int index = 1;
 
-        StringBuilder valStr = new StringBuilder(" ");
+        StringBuilder valStr = log.isDebugEnabled() ? new StringBuilder(" ") : null;
 
         if (where != null) {
             for (SQLArg arg : args) {
@@ -1423,13 +1423,15 @@ public class GenericSQLDriver implements DatabaseDriver {
                 MetaField f = arg.getMetaField();
                 Object value = arg.getValue();
 
-                if (index > 1) {
+                if (valStr != null && index > 1) {
                     valStr.append(", ");
                 }
 
                 setStatementValue(s, f, index++, value);
 
-                valStr.append("(" + value + ")");
+                if (valStr != null) {
+                    valStr.append("(").append(value).append(")");
+                }
             }
         }
 
@@ -1644,7 +1646,7 @@ public class GenericSQLDriver implements DatabaseDriver {
 
         // ystem.out.println( ">>> QUERY: " + query );
 
-        StringBuilder valStr = new StringBuilder(" ");
+        StringBuilder valStr = log.isDebugEnabled() ? new StringBuilder(" ") : null;
 
         try {
             // Set the update values
@@ -1665,7 +1667,9 @@ public class GenericSQLDriver implements DatabaseDriver {
 
                 setStatementValue(s, f, j++, f.getObject(o));
 
-                valStr.append("(" + f.getString(o) + ")");
+                if (valStr != null) {
+                    valStr.append("(").append(f.getString(o)).append(")");
+                }
             }
 
             // Set the WHERE clause arguments
@@ -1674,14 +1678,14 @@ public class GenericSQLDriver implements DatabaseDriver {
                 MetaField f = arg.getMetaField();
                 Object value = arg.getValue();
 
-                if (j > 1) {
+                if (valStr != null && j > 1) {
                     valStr.append(", ");
                 }
 
                 setStatementValue(s, f, j++, value);
 
                 // If we're logging, then get the values to log
-                if (log.isDebugEnabled()) {
+                if (valStr != null) {
 
                     String v = null;
                     if (value != null && value instanceof Date) {
@@ -1689,7 +1693,7 @@ public class GenericSQLDriver implements DatabaseDriver {
                     } else {
                         v = "" + value;
                     }
-                    valStr.append("(" + v + ")");
+                    valStr.append("(").append(v).append(")");
                 }
             }
 
@@ -1750,22 +1754,70 @@ public class GenericSQLDriver implements DatabaseDriver {
      * {@link #deserializeJsonb}), not on field subtype alone, and is gated on
      * {@code codec == defaultCodec()} so explicit per-subtype codecs always win.
      */
-    protected void parseField(Object o, MetaField f, ResultSet rs, int j) throws SQLException {
-        // R6 Plan 2b: open JSON (@dbColumnType: jsonb) is a field.string — the column
-        // holds JSON text and the field's logical value is that raw JSON string. We read
-        // it with getString (the value round-trips as a string; a consumer that wants the
-        // parsed structure parses the JSON itself). Reading directly here (rather than via
-        // the StringCodec) keeps the path explicit alongside the write side.
-        if (isOpenJsonbField(f)) {
-            f.setObject(o, rs.getString(j));
-            return;
+    private enum FieldReadMode { OPEN_JSONB, NATIVE_INT_ENUM_ARRAY, NATIVE_ARRAY, JSONB_ARRAY, JSONB_SCALAR, UUID, CODEC }
+
+    private static final class FieldReadPlan {
+        final FieldReadMode mode;
+        final String arrayElemType;
+        final com.metaobjects.manager.db.codec.JdbcFieldCodec codec;
+
+        FieldReadPlan(FieldReadMode mode, String arrayElemType, com.metaobjects.manager.db.codec.JdbcFieldCodec codec) {
+            this.mode = mode;
+            this.arrayElemType = arrayElemType;
+            this.codec = codec;
         }
-        // Native array column (dbColumnType slim-and-derive, Phase 1): read a Postgres
-        // text[] / uuid[] back into the field's List value. Checked BEFORE the uuid-column
-        // branch below, since a `field.uuid isArray` matches isUuidColumn on subtype too.
-        String arrayElemType = nativeArrayElementType(f);
-        if (arrayElemType != null) {
-            if (INT_ENUM_ARRAY_ELEMENT.equals(arrayElemType)) {
+    }
+
+    // Cache key stored on the MetaField's own HybridCache (not inside this driver),
+    // so long-lived drivers never pin old MetaField/MetaObject trees across reloads.
+    private final String readPlanCacheKey = "omdb.readPlan." + getClass().getName();
+
+    private FieldReadPlan resolveFieldReadPlan(MetaField f) {
+        if (f.isFrozen()) {
+            FieldReadPlan cached = (FieldReadPlan) f.getCacheValue(readPlanCacheKey);
+            if (cached != null) return cached;
+        }
+        FieldReadPlan plan;
+        if (isOpenJsonbField(f)) {
+            plan = new FieldReadPlan(FieldReadMode.OPEN_JSONB, null, null);
+        } else {
+            String arrayElemType = nativeArrayElementType(f);
+            if (arrayElemType != null) {
+                plan = new FieldReadPlan(
+                        INT_ENUM_ARRAY_ELEMENT.equals(arrayElemType)
+                                ? FieldReadMode.NATIVE_INT_ENUM_ARRAY
+                                : FieldReadMode.NATIVE_ARRAY,
+                        arrayElemType, null);
+            } else {
+                com.metaobjects.manager.db.codec.JdbcFieldCodec codec =
+                        com.metaobjects.manager.db.codec.JdbcCodecs.forField(f);
+                if (codec == com.metaobjects.manager.db.codec.JdbcCodecs.defaultCodec() && isJsonbField(f)) {
+                    plan = new FieldReadPlan(
+                            f.isArrayType() ? FieldReadMode.JSONB_ARRAY : FieldReadMode.JSONB_SCALAR,
+                            null, null);
+                } else if (isUuidColumn(f)) {
+                    plan = new FieldReadPlan(FieldReadMode.UUID, null, null);
+                } else {
+                    plan = new FieldReadPlan(FieldReadMode.CODEC, null, codec);
+                }
+            }
+        }
+        if (f.isFrozen()) {
+            f.setCacheValue(readPlanCacheKey, plan);
+        }
+        return plan;
+    }
+
+    protected void parseField(Object o, MetaField f, ResultSet rs, int j) throws SQLException {
+        FieldReadPlan plan = resolveFieldReadPlan(f);
+        switch (plan.mode) {
+            case CODEC:
+                plan.codec.readInto(o, f, rs, j);
+                return;
+            case OPEN_JSONB:
+                f.setObject(o, rs.getString(j));
+                return;
+            case NATIVE_INT_ENUM_ARRAY: {
                 java.sql.Array sqlArr = rs.getArray(j);
                 if (sqlArr == null || rs.wasNull()) {
                     f.setObjectArray(o, null);
@@ -1775,43 +1827,37 @@ public class GenericSQLDriver implements DatabaseDriver {
                 }
                 return;
             }
-            readNativeArrayInto(o, f, arrayElemType, rs, j);
-            return;
-        }
-        com.metaobjects.manager.db.codec.JdbcFieldCodec codec =
-                com.metaobjects.manager.db.codec.JdbcCodecs.forField(f);
-        if (codec == com.metaobjects.manager.db.codec.JdbcCodecs.defaultCodec() && isJsonbField(f)) {
-            // jsonb: read JSON text from the column, deserialize via deserializeJsonb().
-            // Step 1 consults ObjectClassRegistry for a bound class (registry wins for
-            // explicit POJO bindings); step 2 falls back to MetaObjectDeserializer which
-            // returns the MetaObject's declared class (e.g. ValueObject) when no binding
-            // is registered.
-            String json = rs.getString(j);
-            if (json == null || rs.wasNull()) {
-                f.setObject(o, null);
-            } else if (f.isArrayType()) {
-                // isArray:true → deserializeJsonb returns a List<VO>; store it via the array
-                // setter (setObject would coerce against the scalar OBJECT type and drop the List).
-                f.setObjectArray(o, (java.util.List<?>) deserializeJsonb(f, json));
-            } else {
-                f.setObject(o, deserializeJsonb(f, json));
+            case NATIVE_ARRAY:
+                readNativeArrayInto(o, f, plan.arrayElemType, rs, j);
+                return;
+            case JSONB_ARRAY: {
+                String json = rs.getString(j);
+                if (json == null || rs.wasNull()) {
+                    f.setObject(o, null);
+                } else {
+                    f.setObjectArray(o, (java.util.List<?>) deserializeJsonb(f, json));
+                }
+                return;
             }
-            return;
-        }
-        // uuid columns (field.uuid OR @dbColumnType: uuid): enforce the cross-port wire
-        // contract ("uuid round-trips lowercase-canonical") in the PORT, dialect-independently
-        // — do NOT rely on Postgres returning canonical lowercase. Derby stores a CHAR(36)
-        // verbatim, so a non-canonical (uppercase) value would otherwise round-trip uppercase.
-        if (isUuidColumn(f)) {
-            String v = rs.getString(j);
-            if (v == null || rs.wasNull()) {
-                f.setObject(o, null);
-            } else {
-                f.setObject(o, v.toLowerCase(java.util.Locale.ROOT));
+            case JSONB_SCALAR: {
+                String json = rs.getString(j);
+                if (json == null || rs.wasNull()) {
+                    f.setObject(o, null);
+                } else {
+                    f.setObject(o, deserializeJsonb(f, json));
+                }
+                return;
             }
-            return;
+            case UUID: {
+                String v = rs.getString(j);
+                if (v == null || rs.wasNull()) {
+                    f.setObject(o, null);
+                } else {
+                    f.setObject(o, v.toLowerCase(java.util.Locale.ROOT));
+                }
+                return;
+            }
         }
-        codec.readInto(o, f, rs, j);
     }
 
     // /////////////////////////////////////////////////////
