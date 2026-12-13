@@ -9,7 +9,7 @@ to a typed client and its commands, and a project chooses which of them run in
 `metaobjects.config.json`. A generated service passes 77 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
-`metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.3 is the latest). Install the
+`metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.4 is the latest). Install the
 CLI with `cargo install metaobjects-cli`; it installs the `cargo-meta` binary, used as `cargo meta`. Add the
 library crates with `cargo add metaobjects` (and `metaobjects-render` for the prompt tier).
 
@@ -736,7 +736,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
 - **A metadata-driven runtime.** No `ObjectManager` and no web adapter over it: data access is the
   generated store crates, the generated `service` crates run the rules over them, and the generated
   `service-routes` crates serve them.
-- **Publication.** The four crates are published on crates.io (since 1.3.0; 1.3.3 is the latest). The lane still
+- **Publication.** The four crates are published on crates.io (since 1.3.0; 1.3.4 is the latest). The lane still
   proves they package (`cargo publish --dry-run`) before each release.
 
 **A note on the name `cargo-meta`.** The crates.io name `cargo-meta` is held by an unrelated crate, so the
