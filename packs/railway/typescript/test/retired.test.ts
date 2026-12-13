@@ -15,7 +15,7 @@ test("deployment.railway is refused, and the error names what replaces it and wh
         name: server-production
 `;
   const { errors } = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.shop.yaml", format: "yaml" })]);
-  expect(errors.map((e) => e.code)).toEqual(["ERR_UNKNOWN_SUBTYPE"]);
+  expect(errors.map((e) => (e as { code?: unknown }).code)).toEqual(["ERR_UNKNOWN_SUBTYPE"]);
   const message = errors[0]!.message;
   expect(message).toContain("Use deployment.system (or deployment.app)");
   expect(message).toContain('"emitter": "railway-ts"');
