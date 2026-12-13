@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace MetaObjects.Render.Extract;
 
 /// <summary>
@@ -101,18 +99,16 @@ public static class Locate
     public static string? Xml(string? text, string? rootName, bool caseInsensitive)
     {
         if (text == null || rootName == null) return null;
-        var flags = caseInsensitive
-            ? RegexOptions.IgnoreCase
-            : RegexOptions.None;
         // Comments and CDATA are not searched; the view has the same length as the text.
         string view = XmlForgivingReader.MaskNonMarkup(text);
-        var openPattern = new Regex($"<{Regex.Escape(rootName)}(\\s[^>]*)?>", flags);
+        var patterns = TagPatterns.For(caseInsensitive);
+        var openPattern = patterns.Open(rootName);
         var openMatch = openPattern.Match(view);
         if (!openMatch.Success) return null;
         int start = openMatch.Index;
         int gt = openMatch.Index + openMatch.Length - 1; // position of the '>' closing the open tag
 
-        var closePattern = new Regex($"</{Regex.Escape(rootName)}\\s*>", flags);
+        var closePattern = patterns.Close(rootName);
         var closeMatch = closePattern.Match(view, openMatch.Index + openMatch.Length);
         // Guard: if close found but its end position <= gt, treat as no-close (shouldn't
         // normally occur, but protects against malformed input such as a bare close tag).

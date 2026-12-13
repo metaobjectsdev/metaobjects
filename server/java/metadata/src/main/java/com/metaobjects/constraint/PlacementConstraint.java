@@ -31,6 +31,8 @@ public class PlacementConstraint implements Constraint {
     private final String parentPattern;
     private final String childPattern;
     private final boolean allowed;
+    private final Pattern parent;
+    private final Pattern child;
 
     /**
      * Create a placement constraint using string patterns (legacy constructor)
@@ -49,6 +51,8 @@ public class PlacementConstraint implements Constraint {
         this.parentPattern = parentPattern != null ? parentPattern : "*";
         this.childPattern = childPattern != null ? childPattern : "*";
         this.allowed = allowed;
+        this.parent = Pattern.parse(this.parentPattern);
+        this.child = Pattern.parse(this.childPattern);
     }
 
     /**
@@ -71,6 +75,8 @@ public class PlacementConstraint implements Constraint {
         this.parentPattern = buildPattern(parentType, parentSubType, null);
         this.childPattern = buildPattern(childType, childSubType, childName);
         this.allowed = allowed;
+        this.parent = Pattern.parse(this.parentPattern);
+        this.child = Pattern.parse(this.childPattern);
     }
 
     /**
@@ -177,62 +183,45 @@ public class PlacementConstraint implements Constraint {
      * @return True if this constraint should be checked
      */
     public boolean appliesTo(MetaData parent, MetaData child) {
-        return matchesPattern(parent, parentPattern) && matchesPattern(child, childPattern);
+        return this.parent.matches(parent) && this.child.matches(child);
     }
 
     /**
-     * Check if a MetaData matches a pattern
-     * Supported patterns:
-     * - "type.*" - any subtype of type
-     * - "type.subtype" - specific type.subtype
-     * - "type.subtype[name]" - specific type.subtype with specific name
-     * - "*" - matches anything
-     *
-     * @param metaData MetaData to check
-     * @param pattern Pattern to match
-     * @return True if matches
+     * A pattern read once, when the constraint is built: every added child is checked against
+     * every placement constraint. A null part accepts anything.
      */
-    private boolean matchesPattern(MetaData metaData, String pattern) {
-        if ("*".equals(pattern)) return true;
-        if (metaData == null || pattern == null) return false;
+    private record Pattern(String type, String subType, String name, boolean valid) {
 
-        // Extract name constraint if present: "type.subtype[name]"
-        String nameConstraint = null;
-        String typePattern = pattern;
+        private static final Pattern ANY = new Pattern(null, null, null, true);
+        private static final Pattern NONE = new Pattern(null, null, null, false);
 
-        if (pattern.contains("[") && pattern.endsWith("]")) {
-            int bracketIndex = pattern.indexOf("[");
-            typePattern = pattern.substring(0, bracketIndex);
-            nameConstraint = pattern.substring(bracketIndex + 1, pattern.length() - 1);
-        }
-
-        // Parse type.subtype pattern
-        String[] parts = typePattern.split("\\.");
-        if (parts.length != 2) {
-            return false; // Invalid pattern
-        }
-
-        String patternType = parts[0];
-        String patternSubType = parts[1];
-
-        // Check type match
-        if (!"*".equals(patternType) && !patternType.equals(metaData.getType())) {
-            return false;
-        }
-
-        // Check subtype match
-        if (!"*".equals(patternSubType) && !patternSubType.equals(metaData.getSubType())) {
-            return false;
-        }
-
-        // Check name constraint if present
-        if (nameConstraint != null) {
-            if (!"*".equals(nameConstraint) && !nameConstraint.equals(metaData.getName())) {
-                return false;
+        /** Reads {@code *}, {@code type.subtype} or {@code type.subtype[name]}; anything else matches nothing. */
+        static Pattern parse(String pattern) {
+            if ("*".equals(pattern)) return ANY;
+            String name = null;
+            String typePattern = pattern;
+            if (pattern.contains("[") && pattern.endsWith("]")) {
+                int bracketIndex = pattern.indexOf("[");
+                typePattern = pattern.substring(0, bracketIndex);
+                name = pattern.substring(bracketIndex + 1, pattern.length() - 1);
             }
+            String[] parts = typePattern.split("\\.");
+            return parts.length == 2
+                ? new Pattern(unlessAny(parts[0]), unlessAny(parts[1]), unlessAny(name), true)
+                : NONE;
         }
 
-        return true;
+        private static String unlessAny(String part) {
+            return "*".equals(part) ? null : part;
+        }
+
+        boolean matches(MetaData metaData) {
+            if (this == ANY) return true;
+            return valid && metaData != null
+                && (type == null || type.equals(metaData.getType()))
+                && (subType == null || subType.equals(metaData.getSubType()))
+                && (name == null || name.equals(metaData.getName()));
+        }
     }
 
     @Override

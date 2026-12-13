@@ -23,12 +23,6 @@ public sealed class XmlForgivingReader
     /// </summary>
     public const string TextKey = "#text";
 
-    // tag name + everything up to the closing '>' (attributes and/or a trailing '/' for a
-    // self-closing tag). Non-greedy so the first '>' closes the open tag.
-    private const string OpenTagPattern = @"<([A-Za-z_][A-Za-z0-9_]*)([^>]*?)>";
-    // a closing tag. Used to spot a STRAY close (of an element whose open never appeared in
-    // the body) — LLMs commonly end a block with the wrong tag.
-    private const string CloseTagPattern = @"</([A-Za-z_][A-Za-z0-9_]*)\s*>";
     // one attribute: name = "double" | 'single' | bareword.
     private static readonly Regex AttrRegex = new(
         "([A-Za-z_:][A-Za-z0-9_:.\\-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s/>]+))",
@@ -171,9 +165,9 @@ public sealed class XmlForgivingReader
     private static void ParseChildren(string inner, bool ci, Dictionary<string, object?> out_, List<string>? loose,
         bool literalUnclosed)
     {
-        var flags = ci ? RegexOptions.IgnoreCase : RegexOptions.None;
-        var openTag = new Regex(OpenTagPattern, flags);
-        var anyClose = new Regex(CloseTagPattern, flags);
+        var patterns = TagPatterns.For(ci);
+        var openTag = patterns.AnyOpen;
+        var anyClose = patterns.AnyClose;
 
         int pos = 0;
         int scan = 0;
@@ -210,8 +204,7 @@ public sealed class XmlForgivingReader
             }
 
             int contentStart = m.Index + m.Length;
-            string closeRe = @"</" + Regex.Escape(tag) + @"\s*>";
-            var closeRegex = new Regex(closeRe, ci ? RegexOptions.IgnoreCase : RegexOptions.None);
+            var closeRegex = patterns.Close(tag);
             Match close = closeRegex.Match(inner, contentStart);
 
             int contentEnd, next;
@@ -281,13 +274,13 @@ public sealed class XmlForgivingReader
     /// </summary>
     private static (int Start, int End)? FindStrayClose(string inner, int from, int to, bool ci)
     {
-        var flags = ci ? RegexOptions.IgnoreCase : RegexOptions.None;
         string scope = inner.Substring(0, to);
-        var closeRegex = new Regex(CloseTagPattern, flags);
+        var patterns = TagPatterns.For(ci);
+        var closeRegex = patterns.AnyClose;
         Match close = closeRegex.Match(scope, from);
         while (close.Success)
         {
-            var openRegex = new Regex("<" + Regex.Escape(close.Groups[1].Value) + "(?=[\\s/>])", flags);
+            var openRegex = patterns.OpenStart(close.Groups[1].Value);
             if (!openRegex.IsMatch(inner.Substring(from, close.Index - from)))
             {
                 return (close.Index, close.Index + close.Length);
@@ -326,7 +319,7 @@ public sealed class XmlForgivingReader
     /// trimmed, the non-empty ones joined with a single space.</summary>
     private static string MixedText(List<string> segments, bool ci)
     {
-        var closeRegex = new Regex(CloseTagPattern, ci ? RegexOptions.IgnoreCase : RegexOptions.None);
+        var closeRegex = TagPatterns.For(ci).AnyClose;
         var parts = new List<string>();
         foreach (string seg in segments)
         {
