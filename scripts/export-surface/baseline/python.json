@@ -1,6 +1,6 @@
 {
- "release": "1.3.2",
- "source": "metaobjects 1.3.2 from PyPI, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.3",
+ "source": "metaobjects 1.3.3 from PyPI, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "metaobjects": [
    "DirectorySource",
@@ -2228,6 +2228,7 @@
    "column_of",
    "decode_read_row",
    "decode_read_value",
+   "decoded_fields",
    "field_is_array",
    "read_fields"
   ],
