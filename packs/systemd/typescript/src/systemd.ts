@@ -634,7 +634,7 @@ function readme(a: App, settings: Settings): string {
     "",
     "## What is running",
     "",
-    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (\`RELEASE_PROJECT\`, \`RELEASE_VERSION\`, \`RELEASE_COMMIT\`).`,
+    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}).`,
     "",
     "```bash",
     `${ctl}status ${a.name}.${a.calendar === undefined ? "service" : "timer"}`,
