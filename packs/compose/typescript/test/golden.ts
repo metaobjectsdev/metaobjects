@@ -10,6 +10,12 @@ export const COMPOSE_TEST_FILE = "compose.test.yaml";
 /** Set by the `estate` lane: the checks that need Docker run, and fail rather than skip without it. */
 export const LIVE = process.env["MO_COMPOSE_LIVE"] === "1";
 
+/** What a docker command gets from the caller's environment: how to reach the caller's daemon, and nothing Compose reads. */
+export function dockerEnv(): NodeJS.ProcessEnv {
+  const names = ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "XDG_RUNTIME_DIR"];
+  return Object.fromEntries(names.filter((n) => process.env[n] !== undefined).map((n) => [n, process.env[n]]));
+}
+
 export function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);

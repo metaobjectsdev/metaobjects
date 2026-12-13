@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GOLDEN, LIVE, liveProject } from "./golden.js";
+import { dockerEnv, GOLDEN, LIVE, liveProject } from "./golden.js";
 
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-"));
 const dir = join(scratch, "project");
@@ -44,7 +44,7 @@ function run(cmd: string, args: string[], extra: Record<string, string> = {}, in
     cwd: dir,
     encoding: "utf8",
     input,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: "compose.yaml:test-override.yaml", ...PASSWORDS, ...extra },
+    env: { ...dockerEnv(), COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: "compose.yaml:test-override.yaml", ...PASSWORDS, ...extra },
   });
 }
 

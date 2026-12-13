@@ -143,7 +143,24 @@ check "1" "$(list --only estate --integration-only)"    "the estate check is par
 check "0" "$(list --only estate --no-integration)"      "--no-integration drops the estate check"
 check "0" "$(list --only packs)"                        "--only packs does not include it"
 check "1" "$(list)"                                     "the full run has an estate lane"
-check "1" "$(grep -cE '^ +run: scripts/ci-local\.sh .*--only estate( |$).*--strict-toolchains' .github/workflows/local-ci.yml)" "a local-ci job runs the estate lane, and a missing docker fails it"
+# The arguments of every strict ci-local.sh call that an enabled local-ci job makes on a push to
+# main, each handed to the dry run: at least one of them has to list the estate check.
+strict_calls="$(bun -e '
+  const w = Bun.YAML.parse(await Bun.file(".github/workflows/local-ci.yml").text());
+  const off = (n) => /^(\$\{\{ *)?false( *\}\})?$/.test(String(n.if));
+  const jobs = w.on?.push?.branches?.includes("main") ? Object.values(w.jobs).filter((j) => !off(j)) : [];
+  for (const step of jobs.flatMap((j) => j.steps ?? []).filter((s) => !off(s))) {
+    for (const line of (step.run ?? "").replace(/\\\n/g, " ").split("\n")) {
+      const [cmd, ...args] = line.trim().split(/\s+/);
+      if (cmd === "scripts/ci-local.sh" && args.includes("--strict-toolchains")) console.log(args.join(" "));
+    }
+  }
+')"
+estate_calls=0
+while read -r -a args; do
+  [ "${#args[@]}" -gt 0 ] && [ "$(list "${args[@]}" </dev/null)" = "1" ] && estate_calls=$((estate_calls+1))
+done <<<"$strict_calls"
+check "yes" "$([ "$estate_calls" -gt 0 ] && echo yes)" "a local-ci job runs the estate lane on a push to main, and a missing docker fails it"
 # Docker down (a stub `docker` that fails) is a banner and a recorded SKIP, or a FAIL when strict.
 mkdir -p "$tmp/nodocker"; printf '#!/bin/sh\nexit 1\n' > "$tmp/nodocker/docker"; chmod +x "$tmp/nodocker/docker"
 down() { ( cd "$tmp/repo" && PATH="$tmp/nodocker:$PATH" scripts/ci-local.sh --only estate "$@" 2>&1 ); }

@@ -4,10 +4,10 @@
 // 127.0.0.1, PostgreSQL's durability off. The files run unedited; only variables are given.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { COMPOSE_TEST_FILE, GOLDEN, LIVE, liveProject, walk } from "./golden.js";
+import { COMPOSE_TEST_FILE, dockerEnv, GOLDEN, LIVE, liveProject, walk } from "./golden.js";
 
 /** Runs in place of each app's own image, which no registry holds: it starts and stays up with no settings. */
 const STAND_IN_IMAGE = "valkey/valkey:9";
@@ -19,6 +19,7 @@ interface Service {
 interface Container {
   readonly Config: { readonly Labels: Record<string, string> };
   readonly State: { readonly Status: string; readonly Health?: { readonly Status: string } };
+  readonly Mounts: { readonly Type: string }[];
   readonly HostConfig: {
     readonly Tmpfs: Record<string, string> | null;
     readonly PortBindings: Record<string, { readonly HostIp: string }[]> | null;
@@ -43,7 +44,7 @@ describe("each compose.test.yaml starts, becomes healthy and goes away", () => {
       const r = spawnSync(cmd, args, {
         cwd: dir,
         encoding: "utf8",
-        env: { PATH: process.env["PATH"], HOME: process.env["HOME"], COMPOSE_FILE: COMPOSE_TEST_FILE, COMPOSE_PROJECT_NAME: project, ...vars },
+        env: { ...dockerEnv(), COMPOSE_FILE: COMPOSE_TEST_FILE, COMPOSE_PROJECT_NAME: project, ...vars },
       });
       if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed (${r.status ?? r.signal ?? r.error}):\n${r.stdout}${r.stderr}`);
       return r.stdout;
@@ -51,7 +52,7 @@ describe("each compose.test.yaml starts, becomes healthy and goes away", () => {
     try {
       cpSync(dirname(file), dir, { recursive: true });
       const services = (JSON.parse(run("docker", "compose", "config", "--format", "json")) as { services: Record<string, Service> }).services;
-      run("bash", "provision.sh");
+      if (existsSync(join(dir, "provision.sh"))) run("bash", "provision.sh");
       // An app whose image the model names (registry.harbour.example/…) cannot be pulled, so its stack
       // runs its databases and caches only; every other stack runs whole.
       const runnable = Object.keys(services).filter((s) => !services[s]!.image.includes(".example/"));
@@ -67,6 +68,7 @@ describe("each compose.test.yaml starts, becomes healthy and goes away", () => {
         if (!server) continue;
         expect({ name, health: c.State.Health?.Status }).toEqual({ name, health: "healthy" });
         expect(Object.values(c.HostConfig.Tmpfs ?? {})).toEqual(["size=2g"]);
+        expect({ name, volumes: c.Mounts.filter((m) => m.Type === "volume") }).toEqual({ name, volumes: [] });
         const bindings = Object.values(c.HostConfig.PortBindings ?? {}).flat();
         expect(bindings.map((b) => b.HostIp)).toEqual(["127.0.0.1"]);
       }
@@ -75,12 +77,12 @@ describe("each compose.test.yaml starts, becomes healthy and goes away", () => {
           expect(run("docker", "compose", "exec", "-T", name, "psql", "-U", "postgres", "-tAc", `SHOW ${setting}`).trim()).toBe("off");
         }
       }
+      run("docker", "compose", "down", "-v", "--remove-orphans");
     } finally {
-      try {
-        run("docker", "compose", "down", "-v", "--remove-orphans");
-      } finally {
-        rmSync(scratch, { recursive: true, force: true });
-      }
+      // After a failure: by project name alone, outside the project's directory, so no file or variable
+      // is read, and never throwing, so the first error stands.
+      spawnSync("docker", ["compose", "--project-name", project, "down", "-v", "--remove-orphans"], { cwd: scratch, env: dockerEnv() });
+      rmSync(scratch, { recursive: true, force: true });
     }
   }, 300_000);
 });
