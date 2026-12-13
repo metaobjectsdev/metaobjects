@@ -48,6 +48,11 @@ export async function loadProjectSettings(projectRoot: string | undefined): Prom
 
 const NO_STORES: Stores = { all: [], infisical: [] };
 
+/** Where an Infisical store keeps its keys: its project, undefined when the store names none, and its environment slug. */
+export function infisicalPlace(store: SecretStore): { project: string | undefined; env: string } {
+  return { project: store.values[STORE_KEY_PROJECT], env: store.values[STORE_KEY_ENV] ?? store.name };
+}
+
 /** The stores `settings` declare. Throws a {@link ConfigModelError} listing every problem. */
 export function readStores(settings: Settings | undefined): Stores {
   const secrets = settings?.data.secrets;
@@ -58,8 +63,7 @@ export function readStores(settings: Settings | undefined): Stores {
   const byEnv = new Map<string, string>();
   for (const s of all) {
     if (s.product !== STORE_PRODUCT_INFISICAL) continue;
-    const project = s.values[STORE_KEY_PROJECT];
-    const env = s.values[STORE_KEY_ENV] ?? s.name;
+    const { project, env } = infisicalPlace(s);
     if (project === undefined) problems.push(`secrets.stores.${s.name}: an ${STORE_PRODUCT_INFISICAL} store needs "${STORE_KEY_PROJECT}" (the Infisical project slug or id)`);
     const clash = byEnv.get(env);
     if (clash !== undefined) problems.push(`secrets.stores.${s.name}: stores ${clash} and ${s.name} both use the Infisical environment "${env}"`);

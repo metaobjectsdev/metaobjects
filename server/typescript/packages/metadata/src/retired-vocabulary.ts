@@ -265,6 +265,21 @@ export const RETIRED_VOCABULARY: readonly RetiredEntry[] = [
     migration: "docs/features/migrations/origin-collection-retirement.md",
   },
 
+  // ── ADR-0070: one deploy model for every platform (1.4.0) ──
+  //
+  // A preview extension's type, not one core registered. It is listed here because this is
+  // the only place the loader looks when a subtype is unknown, and `deployment` still is one.
+  {
+    type: "deployment", subType: "railway", isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "Railway is generated from the same model as every other platform, so a deployment " +
+         "says what runs in which environment and where, and the settings file says that the " +
+         "place is a Railway project",
+    replacedBy: "deployment.system (or deployment.app), with a target in .metaobjects/settings.json " +
+         "whose platform has \"emitter\": \"railway-ts\"",
+    migration: "packs/railway/CHANGELOG.md",
+  },
+
   // ── ADR-0040: uniqueness lives in the TYPE, not an attribute (0.15.1) ──
   {
     type: "identity", subType: "secondary", attr: "unique",

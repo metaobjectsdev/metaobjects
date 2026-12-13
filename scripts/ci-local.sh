@@ -92,7 +92,8 @@
 #                                    #            tried against the model's roles and
 #                                    #            grants, then removed; and the systemd pack's
 #                                    #            deploy scripts run against a throwaway
-#                                    #            container. Needs docker and bun, no
+#                                    #            container, and the railway pack's scripts
+#                                    #            against stand-in CLIs. Needs docker and bun, no
 #                                    #            install or build. Its own lane, dropped by
 #                                    #            --quick and --no-integration as cube is;
 #                                    #            local-ci.yml's packs job runs it

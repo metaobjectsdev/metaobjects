@@ -4,6 +4,16 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **An app's own variables and public hosts, read once (plan row W1).** `appVariables` adds the settings'
+  `environments.<Env>.variables.<app>` to the names contract's variables, so the compose, systemd and
+  Railway packs give an app the same names; one that already has a meaning is refused
+  (`ERR_NAMES_CLASH`). `publicHosts` reads `environments.<Env>.hosts` for the jurisdictions an app runs in.
+  `names.json` holds the model's variables alone and is unchanged.
+- **One cron reader (plan row W1).** `readCron` reads a five-field `app.job @schedule`, or says why it has
+  no one meaning; the systemd and Railway packs both use it. No generated file changes.
+- `deployment.railway` is gone from the examples here: the Railway pack generates from
+  `deployment.system` and `deployment.app`.
+
 - **For platform emitters (the compose pack, plan row C1).** `estateTargets(root, settings)`
   returns what runs on each target under the settings' placement (apps and kept resources), read
   from the placement the settings rules already check, so an emitter places nothing itself.

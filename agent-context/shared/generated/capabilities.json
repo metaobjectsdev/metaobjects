@@ -1527,6 +1527,19 @@
       "layers": []
     },
     {
+      "id": "deploy-railway",
+      "capability": "A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The railway pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which only the Node `meta` reads (ADR-0070): it writes the files for an app in any language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "secret-store-files",
       "capability": "Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)",
       "kind": "behaviour",

@@ -5,7 +5,7 @@
       "type": "resource",
       "subType": "database",
       "extendsBase": true,
-      "description": "A database an app stores records in. Core registers this kind as `resource.rdb` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
+      "description": "A database an app stores records in. Core registers this kind as `resource.rdb` (ADR-0070); this pack keeps the old name until the Cloudflare pack moves onto core's (plan row CF).",
       "whenToUse": "Postgres, MySQL, SQLite or any store an app queries.",
       "children": [
         {
@@ -15,51 +15,6 @@
           "min": 0,
           "max": 1,
           "description": "The product behind the resource, lower case: postgres, mysql, sqlite, redis, s3, r2. A platform generator reads it to pick the platform's own resource; this pack does not close the list."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "version",
-          "min": 0,
-          "max": 1,
-          "description": "The engine's major version, as a string (`18`)."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "managedBy",
-          "min": 0,
-          "max": 1,
-          "allowedValues": [
-            "platform",
-            "external"
-          ],
-          "description": "Who provisions it. platform: the platform an app deploys to creates it beside the app (a platform database). external: it exists outside that platform and is reached by settings (a bucket at another provider). Absent means platform."
-        }
-      ]
-    },
-    {
-      "type": "resource",
-      "subType": "cache",
-      "extendsBase": true,
-      "description": "A cache whose contents can be lost without losing data. Core registers this kind as `resource.keyValue with @volatile` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
-      "whenToUse": "Redis or Memcached used for speed, sessions or rate limits.",
-      "children": [
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "engine",
-          "min": 0,
-          "max": 1,
-          "description": "The product behind the resource, lower case: postgres, mysql, sqlite, redis, s3, r2. A platform generator reads it to pick the platform's own resource; this pack does not close the list."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "version",
-          "min": 0,
-          "max": 1,
-          "description": "The engine's major version, as a string (`18`)."
         },
         {
           "type": "attr",
@@ -79,7 +34,7 @@
       "type": "resource",
       "subType": "bucket",
       "extendsBase": true,
-      "description": "Object storage: files addressed by key. Core registers this kind as `resource.objectStore` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
+      "description": "Object storage: files addressed by key. Core registers this kind as `resource.objectStore` (ADR-0070); this pack keeps the old name until the Cloudflare pack moves onto core's (plan row CF).",
       "whenToUse": "Uploaded images, exports, static assets kept outside the app.",
       "children": [
         {
@@ -89,14 +44,6 @@
           "min": 0,
           "max": 1,
           "description": "The product behind the resource, lower case: postgres, mysql, sqlite, redis, s3, r2. A platform generator reads it to pick the platform's own resource; this pack does not close the list."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "version",
-          "min": 0,
-          "max": 1,
-          "description": "The engine's major version, as a string (`18`)."
         },
         {
           "type": "attr",
@@ -116,7 +63,7 @@
       "type": "resource",
       "subType": "keyvalue",
       "extendsBase": true,
-      "description": "A durable key-value store that is the source of its data, unlike a cache. Core registers this kind as `resource.keyValue` (ADR-0070); this pack keeps the old name until the Railway and Cloudflare packs move onto core's (plan rows W1 and CF).",
+      "description": "A durable key-value store that is the source of its data, unlike a cache. Core registers this kind as `resource.keyValue` (ADR-0070); this pack keeps the old name until the Cloudflare pack moves onto core's (plan row CF).",
       "whenToUse": "A platform key-value namespace an app reads and writes as its store.",
       "children": [
         {
@@ -126,14 +73,6 @@
           "min": 0,
           "max": 1,
           "description": "The product behind the resource, lower case: postgres, mysql, sqlite, redis, s3, r2. A platform generator reads it to pick the platform's own resource; this pack does not close the list."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "version",
-          "min": 0,
-          "max": 1,
-          "description": "The engine's major version, as a string (`18`)."
         },
         {
           "type": "attr",
@@ -166,7 +105,7 @@
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The resources this app uses, until the Railway and Cloudflare packs derive them from the grants of the app's @runsAs role (plan rows W1 and CF). Each entry names a resource.* node: a bare name is a resource of the same system; `System.resource` (or `pkg::System.resource`) names one in another. The loader resolves it through the reference facet: a name that resolves to nothing, or to a node that is not a resource, fails the load (ERR_SYSTEMS_UNRESOLVED_REF).",
+          "description": "The resources this app uses, until the Cloudflare pack derives them from the grants of the app's @runsAs role (plan row CF). Each entry names a resource.* node: a bare name is a resource of the same system; `System.resource` (or `pkg::System.resource`) names one in another. The loader resolves it through the reference facet: a name that resolves to nothing, or to a node that is not a resource, fails the load (ERR_SYSTEMS_UNRESOLVED_REF).",
           "ref": {
             "targetType": "resource",
             "errorCode": "ERR_SYSTEMS_UNRESOLVED_REF"
@@ -179,7 +118,7 @@
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The settings groups this app reads, by name (an object.settings of the config pack), until the Railway and Cloudflare packs move onto settings (plan rows W1 and CF). Recorded by name only: this pack does not require the config pack, so the name is not resolved here."
+          "description": "The settings groups this app reads, by name (an object.settings of the config pack), until the Cloudflare pack moves onto settings (plan row CF). Recorded by name only: this pack does not require the config pack, so the name is not resolved here."
         }
       ]
     },
@@ -197,14 +136,6 @@
           "min": 0,
           "max": 1,
           "description": "The product behind the resource, lower case: postgres, mysql, sqlite, redis, s3, r2. A platform generator reads it to pick the platform's own resource; this pack does not close the list."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "version",
-          "min": 0,
-          "max": 1,
-          "description": "The engine's major version, as a string (`18`)."
         },
         {
           "type": "attr",

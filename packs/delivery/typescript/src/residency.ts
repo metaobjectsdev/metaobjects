@@ -117,7 +117,7 @@ export interface ResolvedAddressEntry extends AddressEntryBase {
 export type AddressEntry = HandedAddressEntry | ResolvedAddressEntry;
 
 /** The jurisdiction a region or zone lies in. */
-function jurisdictionOf(location: MetaData): MetaData | undefined {
+export function jurisdictionOf(location: MetaData): MetaData | undefined {
   const j = regionOf(location).parent;
   return j?.type === TYPE_LOCATION && j.subType === LOCATION_SUBTYPE_JURISDICTION ? j : undefined;
 }
@@ -259,7 +259,7 @@ export function residencyFindings(root: MetaRoot): ModelRuleFinding[] {
 }
 
 /** The provider app of each API, among every app of the model (the first, when two claim one). */
-function providers(root: MetaRoot): Map<MetaData, MetaData> {
+export function providers(root: MetaRoot): Map<MetaData, MetaData> {
   const out = new Map<MetaData, MetaData>();
   // ADR-0039: resolving, the systems' effective apps.
   for (const top of root.children()) {

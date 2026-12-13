@@ -1,25 +1,49 @@
 import { RESTART_ALWAYS, RESTART_NEVER, RESTART_ON_FAILURE } from "@metaobjectsdev/pack-delivery";
+import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
 
-// The railway pack's vocabulary names and the Railway spellings it writes, one constant each
-// (metamodel/railway.json is the vocabulary's definition).
+// The settings this pack reads and the Railway spellings it writes, one constant each. The pack
+// registers no vocabulary: the model is the delivery pack's.
 
 export const RAILWAY_PROVIDER_ID = "metaobjects-railway";
-export const DEPLOYMENT_SUBTYPE_RAILWAY = "railway";
-export const RAILWAY_ATTR_PROJECT = "project";
-export const RAILWAY_ATTR_SERVICE = "service";
-export const RAILWAY_ATTR_REPO = "repo";
-export const RAILWAY_ATTR_IMAGE = "image";
-export const RAILWAY_ATTR_CHECK_SUITES = "checkSuites";
+export const RAILWAY_PACKAGE = "@metaobjectsdev/pack-railway";
 
-// The platform attributes of this pack's deployment subtypes. The delivery pack registered
-// them on deployment.base until its estate vocabulary (deployment.system, deployment.app)
-// replaced them; a platform-named deployment declares them itself until this pack moves
-// onto that vocabulary (ADR-0070).
-export const DEPLOYMENT_ATTR_DOMAINS = "domains";
-export const DEPLOYMENT_ATTR_REPLICAS = "replicas";
-export const DEPLOYMENT_ATTR_REGION = "region";
-export const DEPLOYMENT_ATTR_BRANCH = "branch";
-export const DEPLOYMENT_ATTR_SECRETS = "secrets";
+/** A target runs on Railway when its platform's `emitter` is this. */
+export const RAILWAY_EMITTER = "railway-ts";
+
+/** The settings file, relative to the project root: the generator declares it as an input. */
+export const SETTINGS_INPUT = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
+
+/** `targets.<name>` keys: the Railway project, its region, and the name this file manages its services under. */
+export const TARGET_PROJECT = "project";
+export const TARGET_REGION = "region";
+export const TARGET_PARTIAL = "partial";
+
+/** `environments.<Env>.apps.<app>` keys; `service` is also a key of `resources.<resource>`. */
+export const SETTING_SERVICE = "service";
+export const SETTING_TAG = "tag";
+export const SETTING_REPLICAS = "replicas";
+export const SETTING_GITHUB_REPO = "githubRepo";
+export const SETTING_BRANCH = "branch";
+export const SETTING_CHECK_SUITES = "checkSuites";
+export const SETTING_PRODUCT = "product";
+export const SETTING_VERSION = "version";
+
+/** The databases Railway keeps that this pack declares; any other product is kept elsewhere. */
+export const PRODUCT_RAILWAY_POSTGRES = "railway-postgres";
+export const PRODUCT_RAILWAY_REDIS = "railway-redis";
+
+/** The secret store that is Railway itself: a variable set to be sealed, whose value nobody reads back. */
+export const STORE_PRODUCT_RAILWAY = "railway-sealed-variables";
+
+/** A target key, a setting or a name Railway would refuse. */
+export const ERR_RAILWAY_SETTING = "ERR_RAILWAY_SETTING";
+/** A schedule Railway cannot keep. */
+export const ERR_RAILWAY_SCHEDULE = "ERR_RAILWAY_SCHEDULE";
+/** Two things would be one service, one environment or one skill. */
+export const ERR_RAILWAY_NAME_CLASH = "ERR_RAILWAY_NAME_CLASH";
+
+/** Railway starts scheduled runs at least this many minutes apart (docs.railway.com/cron-jobs). */
+export const MIN_CRON_MINUTES = 5;
 
 /** The `railway` npm package version the generated file and scripts were written against. */
 export const RAILWAY_SDK_VERSION = "3.17.0";
@@ -29,6 +53,9 @@ export const RAILWAY_IAC_MODULE = "railway/iac";
 
 /** A Railway named partial: 1 to 64 of `a-z A-Z 0-9 . _ -` (Railway's IaC page). */
 export const PARTIAL_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** `owner/name`, as GitHub spells a repository. */
+export const GITHUB_REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 
 /** The values of Railway's `deploy.restartPolicyType`. */
 export type RestartPolicyType = "ALWAYS" | "ON_FAILURE" | "NEVER";
@@ -40,26 +67,22 @@ export const RESTART_POLICY: Readonly<Record<string, RestartPolicyType>> = {
   [RESTART_NEVER]: "NEVER",
 };
 
-/**
- * The variable a Railway database template provides for each `value.ref @output`, by
- * `resource.* @engine`. Railway names them on its database templates (and the `railway`
- * SDK's `PostgresVariable` / `RedisVariable` / `MySqlVariable` / `MongoVariable` types).
- */
-export const DATABASE_OUTPUTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  postgres: { url: "DATABASE_URL", publicUrl: "DATABASE_PUBLIC_URL", host: "PGHOST", port: "PGPORT", user: "PGUSER", password: "PGPASSWORD" },
-  mysql: { url: "MYSQL_URL", publicUrl: "MYSQL_PUBLIC_URL", host: "MYSQLHOST", port: "MYSQLPORT", user: "MYSQLUSER", password: "MYSQLPASSWORD" },
-  redis: { url: "REDIS_URL", publicUrl: "REDIS_PUBLIC_URL", host: "REDISHOST", port: "REDISPORT", user: "REDISUSER", password: "REDISPASSWORD" },
-  mongo: { url: "MONGO_URL", publicUrl: "MONGO_PUBLIC_URL", host: "MONGOHOST", port: "MONGOPORT", user: "MONGOUSER", password: "MONGOPASSWORD" },
-};
+/** The variable Railway's own databases give for each output of the names contract. */
+export const DATABASE_OUTPUTS = {
+  postgres: { host: "PGHOST", port: "PGPORT" },
+  redis: { host: "REDISHOST", port: "REDISPORT", username: "REDISUSER", password: "REDISPASSWORD" },
+} as const;
 
-/** Railway's variables for another service's addresses. */
+/** Railway's variable for a service's address inside its project. */
 export const RAILWAY_PRIVATE_DOMAIN = "RAILWAY_PRIVATE_DOMAIN";
-export const RAILWAY_PUBLIC_DOMAIN = "RAILWAY_PUBLIC_DOMAIN";
+/** The commit of the running deployment; set only when a push to GitHub started it. */
+export const RAILWAY_GIT_COMMIT_SHA = "RAILWAY_GIT_COMMIT_SHA";
 
-/** Default output paths, relative to the generator's target (the repository root). */
-export const PATH_RAILWAY_TS = ".railway/railway.ts";
-export const PATH_UNEXPRESSED = "deploy/unexpressed.md";
-export const PATH_SYNC_SECRETS = "deploy/sync-secrets.sh";
-export const PATH_DEPLOY = "deploy/deploy.sh";
-export const PATH_DOCTOR = "deploy/doctor.sh";
-export const PATH_DEPLOY_SKILL = ".claude/skills/deploy/SKILL.md";
+/** The files of one project's directory (`deploy/<platform>/<project>/`). */
+export const FILE_RAILWAY_TS = ".railway/railway.ts";
+export const FILE_DEPLOY = "deploy.sh";
+export const FILE_DOCTOR = "doctor.sh";
+export const FILE_PROVISION = "provision.sh";
+export const FILE_SYNC_SECRETS = "sync-secrets.sh";
+/** Per platform, beside the projects. */
+export const FILE_UNEXPRESSED = "unexpressed.md";

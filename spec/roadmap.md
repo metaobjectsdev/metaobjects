@@ -691,8 +691,8 @@ the breaking half at `1.1`.
 
 #### 1.4 — Deploys and APIs first, then the metadata API + runtime-driven UI
 
-The 1.4.0 work runs in this order: the deploy packs (the estate vocabulary, then the Railway,
-Cloudflare and compose packs that read it, ADR-0070) and the API metadata first; the UI slice
+The 1.4.0 work runs in this order: the deploy packs (the estate vocabulary, then the Compose,
+systemd, Railway and Cloudflare packs that read it, ADR-0070) and the API metadata first; the UI slice
 after them. The API metadata is FR-021 (api metadata + contract projections) together with
 FR-024's declared-API port work: the V3 API vocabulary (shipped, PR #713) plus the H1/H2 API
 rules.

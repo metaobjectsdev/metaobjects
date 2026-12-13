@@ -7,19 +7,23 @@ Core registers the systems vocabulary from 1.4.0
 ([ADR-0070](../../spec/decisions/ADR-0070-systems-estates-and-apis.md)): `system.software` with
 `@owner`, `app.service`, `.client`, `.job`, the resource kinds, roles and grants. The loader
 resolves references to a system's children (`System.child`, `pkg::System.child`) through the
-reference facet. What is left here is only what the [`railway`](../railway/README.md) and
-[`cloudflare`](../cloudflare/README.md) emitters still read, and it goes when they move onto core.
+reference facet. What is left here is only what the
+[`cloudflare`](../cloudflare/README.md) emitter still reads, and it goes when that pack moves onto core.
 
 ## What is left, and what removes it
 
 | Node | Attributes | Replaced by | Removed by |
 |---|---|---|---|
-| `resource.database`, `.cache`, `.bucket`, `.keyvalue` | `@engine`, `@version`, `@managedBy` | core's `resource.rdb`, `.keyValue` (a cache with `@volatile: true`), `.objectStore`; product and version from settings (`resourceDefaults`) | plan rows W1 (Railway) and CF (Cloudflare) |
-| core's `resource.queue`, `.volume` | this pack adds `@engine`, `@version`, `@managedBy` | settings | W1, CF |
-| core's `app.service`, `.client`, `.job` | this pack adds `@needs` | derived from the grants of the app's `@runsAs` role | W1, CF |
-| core's `app.service`, `.client`, `.job` | this pack adds `@settings` | no replacement on main yet; settled with W1 and CF | W1, CF |
+| `resource.database`, `.bucket`, `.keyvalue` | `@engine`, `@managedBy` | core's `resource.rdb`, `.objectStore`, `.keyValue`; the product from settings (`resourceDefaults`), and a resource nobody places is managed elsewhere | plan row CF (Cloudflare) |
+| core's `resource.queue`, `.volume` | this pack adds `@engine`, `@managedBy` | settings | CF |
+| core's `app.service`, `.client`, `.job` | this pack adds `@needs` | derived from the grants of the app's `@runsAs` role | CF |
+| core's `app.service`, `.client`, `.job` | this pack adds `@settings` | the names contract for what a grant or a call gives an app, and the settings' `variables` for the rest | CF |
 
-`@managedBy` has no replacement on main either; W1 and CF settle it with the rest.
+## Removed in 0.1.0 (plan row W1)
+
+`resource.cache` (use core's `resource.keyValue` with `@volatile: true`) and `@version` on a resource
+(use `version` under the settings' `resourceDefaults`): only the Railway emitter read them, and it
+now reads core's kinds, grants and settings.
 
 ## Removed in 0.1.0 (plan row D2)
 
@@ -44,7 +48,7 @@ recorded by name only.
 { "metadata.root": { "package": "acme::shop", "children": [
   { "system.software": { "name": "Shop", "children": [
     { "app.service": { "name": "api", "@needs": ["db"], "@settings": ["Database"] } },
-    { "resource.database": { "name": "db", "@engine": "postgres", "@version": "18" } }
+    { "resource.database": { "name": "db", "@engine": "postgres" } }
   ] } }
 ] } }
 ```
@@ -52,7 +56,7 @@ recorded by name only.
 ## Use it
 
 TypeScript: compose `provider` from `@metaobjectsdev/pack-systems` after the default bundle
-(`composeRegistry([...coreProviders, provider])`). The Railway and Cloudflare packs require it.
+(`composeRegistry([...coreProviders, provider])`). The Cloudflare pack requires it.
 
 ## Ports
 

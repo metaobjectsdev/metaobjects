@@ -4,35 +4,89 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
-- **Requires the systems pack directly, and metamodel 1.4.** The delivery pack no longer pulls it
-  in. The Railway emitter still reads what is left of it (`resource.database`, `.cache`, `.bucket`,
-  `.keyvalue`, `@engine`, `@version`, `@managedBy`, `@needs`, `@settings`) until plan row
-  W1 moves it onto core's kinds, grants and settings. Fixtures use core's
-  `system.software`; `@calls` and the outside systems it named are gone (`grant.api` replaces
-  them). References resolve through the loader's lookup (the delivery pack's `resolveIn`).
+- **Breaking: Railway is generated from the one deploy model (plan row W1).** `railwayFiles()` reads
+  `deployment.system` and `deployment.app`, the settings' placement, the names contract, the grants
+  and the settings' secret stores, as the compose and systemd packs do. `deployment.railway` is
+  retired: a model that still has one fails to load with an error that names what replaces it and
+  points here. The pack registers no vocabulary and requires the delivery and config packs only.
 
-- `deployment.railway` declares `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and
-  its `value.*` children itself: the delivery pack's `deployment.base` now holds only
-  `@environment`, which the loader resolves through the reference facet. Environments are the
-  delivery pack's `environment.stage` (`@owner`, `@purpose`, `@lifespan`); the fixtures and
-  tests declare an `organization.company` to own them. No generated file changes.
-- **First version.** `deployment.railway` (`@project`, `@service`) on the delivery pack's
-  `deployment.base`, held to its references. The worked example (an app's model plus an estate
-  repository's additions and overlay) is the `railway-worked-example` fixture. TypeScript port.
-- `@repo`, `@image` and `@checkSuites` on `deployment.railway`: the service's source.
-- An abstract `deployment.railway` is a template and is never rendered; each environment's
-  deployment `extends` it and holds only its differences. Fixture `railway-emit-environments`
-  renders both environments from one model (golden output); `abstract-deployment-with-environment`
-  loads a base that names an environment beside its concrete child.
-- `deploy/unexpressed.md` also lists `@branch` and `@checkSuites` on an `@image` source, and a
-  `runtime.process @port` on a deployment with no domain to carry it.
-- `deploy/unexpressed.md` lists an app's core `build.image`: the file takes the service's source
-  only from `deployment.railway @repo` or `@image`, so it never deploys from that image.
-- **Generators**: `.railway/railway.ts` in Railway's Infrastructure as Code format (the `railway`
-  npm package 3.17.0's `railway/iac` DSL, a named partial), `deploy/unexpressed.md` (the facts the
-  file does not hold), `deploy/sync-secrets.sh` (vault to Railway through `keys-axi`),
-  `deploy/deploy.sh`, `deploy/doctor.sh` and a deploy skill. The pack now requires the config pack,
-  for settings and vaults. Fixtures `railway-emit-one-service` and `railway-emit-two-services`,
-  with golden output, and a coverage test that holds the generated file to every fact of the
-  hand-written configuration the fixtures are modelled on. The generated file type-checks against
-  the SDK and names, beside each service and variable, the model node it comes from. TypeScript port.
+  Also removed: the six single-file generators (`railwayTsFile()`, `railwayUnexpressedFile()`,
+  `railwaySyncSecretsScript()`, `railwayDeployScript()`, `railwayDoctorScript()`,
+  `railwayDeploySkill()`) and the options `project` and `partial`. `railwayFiles({ dir?, target? })`
+  writes the whole tree, one directory per project.
+- **New: databases and caches.** A `resource.rdb` on `railway-postgres` and a `resource.keyValue` on
+  `railway-redis` are declared in the project, and `provision.sh` gives each role its own PostgreSQL
+  login from the grants.
+- **New: each service says which release it is**, in the `RELEASE_` variables the systemd pack writes.
+- **New: a schedule Railway cannot keep is refused** (`ERR_RAILWAY_SCHEDULE`).
+- **New: the build's `@context` becomes the service's root directory.** It used to be listed as
+  unexpressed.
+
+### Moving off `deployment.railway`
+
+These steps keep the running services. Do one Railway project at a time. `railway config plan` is
+read-only; nothing changes on Railway before step 9
+and no service changes before step 11.
+
+1. **Write down what Railway has.** For each environment, keep the service and database names, the name
+   in `export const partial = "..."` of the old `.railway/railway.ts`, and the variable **names** of
+   each service (`railway variable list --service <service> --environment <environment> --json | jq -r
+   'keys[]'`, which prints no value).
+2. **Say what runs where.** Replace every `deployment.railway` with one `deployment.system` per system
+   and environment (`@environment`, `@locations`), and a `deployment.app` only for an app that differs.
+   An app with no deployment of its own runs wherever its system does, so `@app` goes. An abstract
+   base shared by the environments goes too: what the environments share is in the model once.
+3. **Move each attribute to the settings** (`.metaobjects/settings.json`):
+
+   | `deployment.railway` | Now |
+   |---|---|
+   | `@project`, `@region` | `project`, `region` of a target whose platform has `"emitter": "railway-ts"` |
+   | `@service` | `environments.<Env>.apps.<app>.service` |
+   | `@repo`, `@branch`, `@checkSuites`, `@replicas` | `githubRepo`, `branch`, `checkSuites`, `replicas` in the same place |
+   | `@image` | `build.image @repository` on the app, and `tag` in the same place |
+   | `@domains` | `environments.<Env>.hosts.<app>` |
+   | `@secrets` (a `vault.infisical` with its `scope.env`) | `secrets.stores`, with `secrets.generated` or `secrets.targets` for passwords the estate makes and `secrets.adopted` for keys somebody else issued. Where each environment has its own: `environments.<Env>.secrets.adopted` |
+   | `value.literal` | `environments.<Env>.variables.<app>.<NAME>` |
+   | `value.ref` to a database or cache | nothing to write: the app's role grants give it the variables |
+   | `value.ref` to another app | a `grant.api` on the app's role: it gives `<API>_ADDRESS` |
+   | the `partial` option | `partial` on the target |
+
+4. **Move the resources and what apps use.** `resource.database` is core's `resource.rdb`,
+   `resource.cache` is `resource.keyValue` with `@volatile: true`, `resource.bucket` is
+   `resource.objectStore`. `@engine` and `@version` become `product` and `version` under
+   `resourceDefaults` (`railway-postgres`, `railway-redis`). `@managedBy: external` becomes a product
+   Railway does not run. `@needs` becomes a role (`@runsAs`) with a grant on each resource. `@settings`
+   goes: the names contract gives an app its variables, and the rest are in step 6.
+5. **Keep the names.** Set `service` for every app whose Railway service is not called `<system>-<app>`,
+   and `resources.<resource>.service` for a database that is not called `<system>-<resource>`. Set the
+   target's `partial` to the old name. A different name is a new, empty service or database.
+6. **Name every variable the file would otherwise delete.** The file owns all variables of its
+   services, where the old one could leave them alone (`managed: false`). Compare step 1's names with
+   the new file's. Each one left over is either a name the names contract changed (`DATABASE_URL` is now
+   `<RESOURCE>_HOST`, `_PORT`, `_NAME`, `_USERNAME` and `_PASSWORD`), which the app's code has to read,
+   or one of the app's own, which goes under `variables`: a value as it is, a secret as
+   `{ "key": "<its name in the store>" }`. Never put a secret's value in the settings file.
+7. **Generate and read.** Run `meta gen`. Delete the old `.railway/railway.ts`, `deploy/deploy.sh`,
+   `deploy/doctor.sh`, `deploy/sync-secrets.sh`, `deploy/unexpressed.md` and `.claude/skills/deploy/`.
+   Read `deploy/<platform>/unexpressed.md`: each line is a step or a limit.
+8. **Plan, and stop on a deletion.** In `deploy/<platform>/<project>/`, after
+   `npm install --no-save --prefix .railway railway@3.17.0`, run `railway config plan` against
+   the environment. A deleted service or database is a wrong name (step 5). A deleted variable is step 6.
+   Railway refuses a destructive apply without `--confirm-destructive`; never pass it to get past this.
+9. **Put the new keys in their store.** `bash doctor.sh <environment>` names each key that is missing. A
+   database login's password is made by `provision.sh --passwords` where Railway is the store, and
+   otherwise has to be in the store first.
+10. **Move an existing database's data.** The app now connects to the model's database
+    (`<system>_<resource>`), and the data is in the one Railway's template made (`PGDATABASE`). Run
+    `bash provision.sh <environment> --passwords`, which creates the new database, roles and
+    logins on the same server and leaves the old database alone. Then stop the app's writes and copy:
+    `pg_dump --no-owner --no-privileges -d "$PGDATABASE"`, restored with psql into the new database
+    after `SET ROLE <the role that owns the database>`, so that the role owns the tables. Keep the old
+    database until the app has run on the new one.
+11. **Deploy one environment, a staging one first**, with an app version that reads the new variable
+    names: `bash deploy.sh <environment> --redeploy`. It copies the keys, plans, asks, applies, deploys
+    and runs the doctor. An app that fails its health check leaves Railway's previous deployment serving.
+
+**Not carried over.** MySQL and MongoDB references (`value.ref` gave their URLs): neither is a product
+this pack declares, so such a database is listed and its variables are set by hand. A file that leaves
+its services' variables unmanaged. A single connection URL: the names contract gives its parts.

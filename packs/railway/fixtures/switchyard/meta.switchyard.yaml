@@ -1,0 +1,230 @@
+# The Railway pack's own small estate: one Railway project with a production and a staging
+# environment. It has each thing Quillhaven's Wayfinder does not: an app built from GitHub by a
+# Dockerfile and one by a command, watch patterns, a second process, an app called by another, a
+# partner's key, a job with Cron names in its schedule and one with no schedule, a client, a queue
+# kept elsewhere, and keys in a store a script can read.
+metadata:
+  package: switchyard
+  children:
+
+    - organization.company:
+        name: Switchyard
+
+    - organization.company:
+        name: Timetable
+
+    - location.jurisdiction:
+        name: Coast
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: North
+
+    - environment.stage:
+        name: Production
+        owner: Switchyard
+        purpose: production
+
+    - environment.stage:
+        name: Staging
+        owner: Switchyard
+        purpose: staging
+
+    - object.value:
+        name: TrainRef
+        children:
+          - field.string:
+              name: train
+              required: true
+
+    - api.operational:
+        name: YardApi
+        children:
+          - operation.command:
+              name: shunt
+              inputRef: TrainRef
+              outputRef: TrainRef
+              children:
+                - binding.rest:
+                    method: POST
+                    path: /api/shunts
+
+    - api.operational:
+        name: TimesApi
+        children:
+          - operation.command:
+              name: departures
+              inputRef: TrainRef
+              outputRef: TrainRef
+              children:
+                - binding.rest:
+                    method: POST
+                    path: /departures
+
+    # A partner runs this one.
+    - system.software:
+        name: Times
+        owner: Timetable
+        children:
+          - app.service:
+              name: feed
+              public: true
+              provides:
+                - TimesApi
+
+    - system.software:
+        name: Signals
+        owner: Switchyard
+        children:
+
+          - resource.rdb:
+              name: db
+              schemas:
+                - app
+
+          - resource.keyValue:
+              name: cache
+              volatile: true
+
+          - resource.queue:
+              name: moves
+
+          - role.service:
+              name: console
+              children:
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: readWrite
+                - grant.keyValue:
+                    resource: cache
+                    keyPrefix: "session:"
+                    access: readWrite
+                - grant.api:
+                    api: YardApi
+                - grant.api:
+                    api: TimesApi
+                    credential: keys/TIMETABLE_API_KEY
+
+          - role.service:
+              name: yard
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: owner
+                - grant.queue:
+                    resource: moves
+                    access: publish
+
+          # No app runs as it: a person's reporting tool does.
+          - role.service:
+              name: reports
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: read
+
+          - app.service:
+              name: console
+              runsAs: console
+              public: true
+              children:
+                - build.dockerfile:
+                    path: console/Dockerfile
+                    context: console
+                    watchInclude:
+                      - console/**
+                    watchExclude:
+                      - "**/*.md"
+                - runtime.process:
+                    name: web
+                    command: node dist/server.js --title "Signals & yard"
+                    port: 8080
+                    healthPath: /health
+                    healthTimeoutSeconds: 120
+                    drainSeconds: 30
+                    restart: onFailure
+                - runtime.process:
+                    name: worker
+                    command: node dist/worker.js
+
+          - app.service:
+              name: yard
+              runsAs: yard
+              provides:
+                - YardApi
+              children:
+                - build.command:
+                    command: sh yard/build.sh
+                    watchExclude:
+                      - docs/**
+                - runtime.process:
+                    name: web
+                    command: java -jar yard/build/yard.jar
+                    port: 8090
+                    healthPath: /ready
+                    restart: always
+
+          - app.service:
+              name: lamps
+              children:
+                - build.image:
+                    repository: registry.switchyard.example/signals/lamps
+                - runtime.process:
+                    name: web
+                    port: 8070
+
+          - app.job:
+              name: tidy
+              runsAs: yard
+              schedule: "*/20 6-22 * * mon-fri"
+              children:
+                - build.command:
+                    command: sh yard/build.sh
+                - runtime.process:
+                    name: run
+                    command: java -jar yard/build/yard.jar tidy
+                    restart: never
+
+          - app.job:
+              name: seed
+              runsAs: yard
+              children:
+                - build.command:
+                    command: sh yard/build.sh
+                - runtime.process:
+                    name: run
+                    command: java -jar yard/build/yard.jar seed
+
+          - app.client:
+              name: board
+              shell: browser
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Signal
+        children:
+          - source.rdb:
+              resource: Signals.db
+              table: signals
+          - field.uuid:
+              name: id
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: signals-production
+        system: Signals
+        environment: Production
+        locations:
+          - Coast.North
+
+    - deployment.system:
+        name: signals-staging
+        system: Signals
+        environment: Staging
+        locations:
+          - Coast.North

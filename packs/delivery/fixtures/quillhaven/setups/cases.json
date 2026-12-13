@@ -725,6 +725,152 @@
           }
         ]
       }
+    },
+    {
+      "name": "adopted-keys-in-each-environments-own-store",
+      "about": "Every environment names its own store for adopted keys, so no top-level one is needed.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Production/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Staging/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Preview/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Development/secrets",
+          "value": { "adopted": "partners" }
+        }
+      ],
+      "expect": {
+        "c": []
+      }
+    },
+    {
+      "name": "adopted-keys-with-one-environment-lacking-a-store",
+      "about": "Every environment but Development names a store for adopted keys, so Development has none.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Production/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Staging/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Preview/secrets",
+          "value": { "adopted": "partners" }
+        }
+      ],
+      "expectError": "ERR_SECRET_STORE_UNSET",
+      "expect": {
+        "c": [
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_STORE_UNSET",
+            "at": "/secrets/adopted"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-variable-for-an-app-that-does-not-exist",
+      "about": "A variable for an app the model does not hold.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.missing/LOG_LEVEL",
+          "value": "info"
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/environments/Production/variables/corvid::wayfinder::Wayfinder.missing"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-variable-a-grant-already-gives",
+      "about": "Wayfinder's planner reads DB_HOST from its grant on the database, and the settings give it another.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/DB_HOST",
+          "value": "db.example"
+        }
+      ],
+      "expectError": "ERR_NAMES_CLASH",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_NAMES_CLASH",
+            "at": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/DB_HOST"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-variable-that-says-which-release-runs",
+      "about": "RELEASE_VERSION is written by the platform packs.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/RELEASE_VERSION",
+          "value": "1"
+        }
+      ],
+      "expectError": "ERR_NAMES_CLASH",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_NAMES_CLASH",
+            "at": "/environments/Production/variables/corvid::wayfinder::Wayfinder.planner/RELEASE_VERSION"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          }
+        ]
+      }
     }
   ]
 }

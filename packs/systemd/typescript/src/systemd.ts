@@ -26,6 +26,7 @@ import {
   RESTART_ALWAYS,
   RESTART_NEVER,
   RESTART_ON_FAILURE,
+  appVariables,
   envRef,
   estateTargets,
   namesContract,
@@ -283,17 +284,17 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
 
     const name = `${kebab(system.name)}-${kebab(environment.name)}-${kebab(node.name)}`;
     const addresses = settings.data.environments?.[environment.name]?.addresses;
-    const appVariables = variables.get(nodeAddress(node)) ?? [];
+    const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? []);
     const fixed: { name: string; value: string }[] = [];
     const supplied: NameVariable[] = [];
-    for (const v of appVariables) {
+    for (const v of read) {
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
       const value = v.secret === true ? undefined : (v.value ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
       else supplied.push(v);
     }
 
-    const usesDatabase = appVariables.some((v) => v.output === OUTPUT_DATABASE);
+    const usesDatabase = read.some((v) => v.output === OUTPUT_DATABASE);
     if (migrate === undefined && usesDatabase) fact(`has no ${APP_SETTING_MIGRATE} setting, so a deployment migrates nothing for it. Where it owns a schema, set environments.${environment.name}.apps.${nodeAddress(node)}.${APP_SETTING_MIGRATE} to the command that migrates it, or migrate by hand before deploying.`);
     if (supplied.length > 0) fact(`reads ${supplied.map((v) => v.name).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.`);
     if (node.attr(APP_ATTR_PUBLIC) === true) fact("is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.");
@@ -569,7 +570,7 @@ function readme(a: App, settings: Settings): string {
     `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
   ];
   const generated = resolveGeneratedStore(settings, target);
-  const adopted = resolveAdoptedStore(settings);
+  const adopted = resolveAdoptedStore(settings, a.environment.name);
   const lines = [
     ...header(a, "README.md", "<!--").map((l) => `${l} -->`),
     "",

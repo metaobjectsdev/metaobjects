@@ -307,7 +307,8 @@ export function adminKey(resource: MetaData): string {
   return `${upper(sys(resource.parent!))}_${upper(resource.name)}_ADMIN_PASSWORD`;
 }
 
-function appVariables(root: MetaRoot, app: MetaData): NameVariable[] {
+/** The variables the model gives an app: what its role's grants are on. */
+export function contractVariables(app: MetaData): NameVariable[] {
   const role = roleOf(app);
   const system = app.parent!;
   const out: NameVariable[] = [];
@@ -402,7 +403,7 @@ export function namesContract(root: MetaRoot): NamesContract {
       .filter((c) => c.type === TYPE_APP)
       .map((a): NameApp => {
         const role = roleOf(a);
-        return { app: nodeAddress(a), ...(role !== undefined ? { runsAs: nodeAddress(role) } : {}), variables: appVariables(root, a) };
+        return { app: nodeAddress(a), ...(role !== undefined ? { runsAs: nodeAddress(role) } : {}), variables: contractVariables(a) };
       })
       .sort((a, b) => cmp(a.app, b.app));
     for (const r of roles) claim("role", r.name, r.role);

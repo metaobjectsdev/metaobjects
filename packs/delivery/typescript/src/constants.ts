@@ -154,6 +154,20 @@ export const GRANT_ACCESS_CONSUME = "consume";
 /** The names contract (names.ts) would give two things one name. */
 export const ERR_NAMES_CLASH = "ERR_NAMES_CLASH";
 
+/** The output name of a variable the settings give an app (`environments.<Env>.variables`): it is about the app itself. */
+export const OUTPUT_VARIABLE = "variable";
+
+/** What a platform pack puts in a deployed app's environment so that it can say which release is running. */
+export const RELEASE_VARIABLES = [
+  "RELEASE_PROJECT",
+  "RELEASE_APP",
+  "RELEASE_ENVIRONMENT",
+  "RELEASE_VERSION",
+  "RELEASE_COMMIT",
+  "RELEASE_REPOSITORY",
+  "RELEASE_DEPLOY_COMMIT",
+] as const;
+
 /** How the address list says a called API's provider is reached. */
 export const ADDRESS_ADOPTED = "adopted";
 export const ADDRESS_BORROWED = "borrowed";

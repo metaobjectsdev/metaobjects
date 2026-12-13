@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Breaking: `resource.cache` and `@version` are removed (plan row W1).** Only the Railway emitter read
+  them, and it now generates from core's model. A cache is core's `resource.keyValue` with
+  `@volatile: true`; a product's version is `version` under the settings' `resourceDefaults`. What is
+  left is read by the Cloudflare emitter alone, until plan row CF.
+
 - **Reduced to what the Railway and Cloudflare emitters still read (plan row D2).** Removed:
   `system.internal` and `system.external` (core's `system.software` with `@owner`), `app @calls`
   (derived from `grant.api`), the `metadata.root` entry for them, and the hand-written resolver

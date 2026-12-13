@@ -71,3 +71,13 @@ test("no file holds a key's value, and every key is named with its store", async
   expect(readme).toContain("| `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault");
   for (const f of files.filter((x) => x.path.includes("/release/"))) expect(f.content).not.toContain("DB_PASSWORD=");
 });
+
+test("an app's own variables in the settings join the ones its grants give it: a value is in the unit, a key is listed for the host's file", async () => {
+  const doc = JSON.parse(SETTINGS) as { secrets: Record<string, unknown>; environments: Record<string, Record<string, unknown>> };
+  doc.secrets["adopted"] = "vault";
+  doc.environments["Production"]!["variables"] = { "lighthouse::Beacon.api": { LOG_LEVEL: "info", MAPS_KEY: { key: "BEACON_MAPS_KEY" } } };
+  const files = await tree(YAML, JSON.stringify(doc));
+  const unit = files.find((f) => f.content.includes("LOG_LEVEL"))!;
+  expect(unit.content).toContain("LOG_LEVEL=info");
+  expect(files.some((f) => f.path.endsWith("README.md") && f.content.includes("BEACON_MAPS_KEY"))).toBe(true);
+});

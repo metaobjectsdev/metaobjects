@@ -6,8 +6,9 @@ their own file, `.metaobjects/settings.json`, beside `config.json` (ADR-0070, ca
 
 **TypeScript only, and experimental.** Only TypeScript reads the settings file, so no other port's
 config reader changes and `config.json` gains no keys. The reader and the resolver ship in
-`@metaobjectsdev/sdk` in 1.4.0; no generator reads them yet, and the file's shape may change in a
-minor release while the systems work lands. A project with no settings file has no settings,
+`@metaobjectsdev/sdk` in 1.4.0. The independent packs' generators read them (Compose, systemd,
+Railway and the config pack), and the file's shape may change in a minor release while the systems
+work lands. A project with no settings file has no settings,
 and nothing changes for it.
 
 ## The file
@@ -48,7 +49,7 @@ and nothing changes for it.
 | `platforms` | For each platform, its `emitter`, and how it runs apps, schedules jobs and routes traffic | Platform |
 | `resourceDefaults` | The `product` and `version` for each kind of resource | Platform, then resource kind |
 | `purposes` | Sizes and counts for every environment of that purpose: plain values for apps, a block per resource kind | `production`, `staging`, `test`, `development` |
-| `environments` | What differs in one environment: an app's size or tag (`apps`), a provision's size (`provisions`), public `hosts`, and API `addresses` | Environment, then node name |
+| `environments` | What differs in one environment: an app's size or tag (`apps`), a provision's size (`provisions`), public `hosts`, API `addresses`, an app's own `variables`, and the store that keeps its adopted keys (`secrets.adopted`) | Environment, then node name |
 | `resources` | One resource's own settings over its platform's defaults: chiefly a `product` chosen for that resource alone | `pkg::System.resource` |
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
@@ -60,6 +61,30 @@ change. Any other top-level key is an error.
 `pkg::System.resource`); a full address where a bare name belongs (an environment's key, a
 `borrow`) names nothing. A location or system may be named with or without its package. A key that
 names no node is `ERR_SETTING_NAMES_NOTHING` (see "Checked against the model").
+
+## An app's own variables
+
+Most of what an app reads follows from the model: a grant on a database or a cache gives its
+connection, and a grant on an API gives its address and credential. What no grant gives it (a log
+level, a feature switch, a key somebody else issued) goes under `environments.<environment>.variables`,
+keyed by the app's address and then by the variable's name:
+
+```json
+"environments": {
+  "Production": {
+    "variables": {
+      "shop::Shop.api": { "LOG_LEVEL": "info", "MAIL_KEY": { "key": "SHOP_MAIL_KEY" } }
+    },
+    "secrets": { "adopted": "production" }
+  }
+}
+```
+
+A plain value is written into the generated files. `{ "key": "..." }` is the name a secret is kept
+under, never its value, in the store that keeps adopted keys: the environment's own
+`secrets.adopted` when it names one, else the file's. Every platform gives the app the same names. A
+name the model already gives the app, or one a platform writes to say which release runs
+(`RELEASE_...`), is refused with `ERR_NAMES_CLASH`.
 
 ## `extends` and the layers
 
@@ -106,6 +131,12 @@ The resolver is told the target by name. Which target a location means is decide
 `placement` rules; the delivery pack's settings rules check that every location has exactly one
 (see "Checked against the model" below).
 
+## Railway
+
+A target whose platform's `emitter` is `railway-ts` names its Railway `project`, and may name a
+`region` and a `partial`. An app there may set `service`, `githubRepo`, `branch`, `checkSuites`, `tag`
+and `replicas`. See [packs/railway/README.md](../../packs/railway/README.md#settings).
+
 ## Secret stores and the config pack
 
 Where a secret lives is a setting, never a model node (ADR-0070, call 13): one model's secrets
@@ -137,7 +168,7 @@ an Infisical environment slug and is not checked against the model's environment
 | `ERR_SETTINGS_EXTENDS_NOT_FOUND` | `extends` names a file or package that cannot be found |
 | `ERR_SETTINGS_EXTENDS_CYCLE` | Settings files extend each other in a cycle |
 | `ERR_SETTINGS_UNKNOWN_PLATFORM` | A target, a `resourceDefaults` key or a `secrets.generated` key names a platform `platforms` does not declare |
-| `ERR_SETTINGS_UNKNOWN_STORE` | `secrets.generated`, `secrets.targets`, `secrets.adopted` or `secrets.default` names a store `secrets.stores` does not declare (an exact name: case counts) |
+| `ERR_SETTINGS_UNKNOWN_STORE` | `secrets.generated`, `secrets.targets`, `secrets.adopted`, an environment's `secrets.adopted` or `secrets.default` names a store `secrets.stores` does not declare (an exact name: case counts) |
 | `ERR_SETTINGS_UNKNOWN_TARGET` | `secrets.targets` or a `placement` rule names, or a resolver is asked for, a target `targets` does not declare |
 
 These are settings errors, raised by the TypeScript reader, and not loader codes. `meta verify`

@@ -1,0 +1,54 @@
+{
+  "targets": {
+    "signals-production": { "platform": "railway", "project": "signals", "partial": "signals-estate", "region": "europe-west4-drams3a", "country": "NL" },
+    "signals-staging": { "platform": "railway", "project": "signals", "partial": "signals-estate", "country": "NL" }
+  },
+  "placement": [
+    { "purpose": "production", "location": "Coast.North", "target": "signals-production" },
+    { "purpose": "staging", "location": "Coast.North", "target": "signals-staging" }
+  ],
+  "platforms": {
+    "railway": { "emitter": "railway-ts" }
+  },
+  "resourceDefaults": {
+    "railway": {
+      "rdb": { "product": "railway-postgres", "version": "18" },
+      "keyValue": { "product": "railway-redis" },
+      "queue": { "product": "rabbitmq" }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "production": { "product": "infisical", "project": "signals", "env": "prod" },
+      "staging": { "product": "infisical", "project": "signals", "env": "staging" }
+    },
+    "targets": { "signals-production": "production", "signals-staging": "staging" },
+    "adopted": "production"
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "switchyard::Signals.console": { "service": "console", "githubRepo": "switchyard/signals", "branch": "main", "checkSuites": true, "replicas": 2, "memoryMb": 1024 },
+        "switchyard::Signals.yard": { "githubRepo": "switchyard/signals", "branch": "main" },
+        "switchyard::Signals.lamps": { "tag": "1.4.0" },
+        "switchyard::Signals.tidy": { "githubRepo": "switchyard/signals", "branch": "main" },
+        "switchyard::Signals.seed": { "githubRepo": "switchyard/signals", "branch": "main" }
+      },
+      "variables": {
+        "switchyard::Signals.console": { "LOG_LEVEL": "info", "SESSION_SECRET": { "key": "CONSOLE_SESSION_SECRET" } }
+      },
+      "hosts": { "switchyard::Signals.console": "signals.switchyard.example" },
+      "addresses": { "switchyard::TimesApi": "https://api.timetable.example" }
+    },
+    "Staging": {
+      "secrets": { "adopted": "staging" },
+      "apps": {
+        "switchyard::Signals.console": { "service": "console", "githubRepo": "switchyard/signals", "branch": "staging" }
+      },
+      "variables": {
+        "switchyard::Signals.console": { "LOG_LEVEL": "debug", "SESSION_SECRET": { "key": "CONSOLE_SESSION_SECRET" } }
+      },
+      "addresses": { "switchyard::TimesApi": "https://sandbox.timetable.example" }
+    }
+  }
+}

@@ -65,7 +65,7 @@ deploy/<platform>/
 - **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
   `tag`, or a required `<SYSTEM>_<APP>_IMAGE` variable; the environment is the names contract's
   variables, with each host and port pointing at the project's own service, each fixed value
-  written, each secret a required variable named after its key, and every other value (an output
+  written, each secret a required variable named after its key, the app's own `variables` from the settings, and every other value (an output
   of a resource this pack does not start, an API address the settings do not give) a required
   variable. A job is in the `jobs` profile: `docker compose run --rm <job>` starts it. Each app
   waits for the database and cache it uses to be healthy. `replicas` from the settings becomes
@@ -82,6 +82,13 @@ the role writes, one it only reads is `%R~<prefix>*`, so the write does not reac
 is read from the environment and passed into the container by name, or on valkey-cli's input,
 never as an argument. Running it again changes nothing. Run it before `docker compose up -d`, and
 again after any command that recreates a database or cache.
+
+### What a cache grant limits
+
+A cache grant limits reading and writing values, and only that. On Valkey, `SCAN`, `RANDOMKEY` and
+`DBSIZE` still show a role the names and the number of keys outside its prefixes, because Valkey
+cannot limit those commands by key pattern. Put no private data in a key's name, and where the names
+themselves must stay private, use a separate `resource.keyValue`, which is a cache instance of its own.
 
 ## A throwaway test stack
 

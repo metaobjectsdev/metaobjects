@@ -217,6 +217,19 @@ Plan row D2 likewise left a reduced systems pack (its resource subtypes and the 
 `@version`, `@managedBy`, `@needs` and `@settings` attributes) that the same two emitters still
 read. W1 and CF also remove it, so this record covers both holdovers.
 
+### Amendment 2 (2026-12-13): Railway reads the one deploy model
+
+Plan row W1 is done. The Railway pack generates from `deployment.system`, `deployment.app`,
+placement, grants and settings, and registers no vocabulary. `deployment.railway` is retired: a model
+that has one is refused by the loader with its replacement and the steps
+(`packs/railway/CHANGELOG.md`). Of the holdovers in Amendment 1, `resource.cache` and `@version` went
+with it; the rest is read by the Cloudflare emitter alone and goes with plan row CF.
+
+Two facts the old vocabulary held needed no new vocabulary. `@managedBy: external` is a resource whose
+product the platform does not run, which its settings already say. App `@settings` is the names
+contract, plus `environments.<Env>.variables` in the settings file for what no grant gives an app.
+An environment may also name its own store for adopted keys (`environments.<Env>.secrets.adopted`).
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names
