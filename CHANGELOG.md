@@ -10,6 +10,50 @@ here.**
 
 ## [Unreleased]
 
+## [1.3.4] — 2026-12-13
+
+_npm `1.3.4` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
+
+- **C#: filtered lists answer faster when the filter value changes, with the same results.** Against a
+  real Postgres with 20,000 rows and one client, a whole HTTP request that filters on a different value
+  each time went from 2.3-5.4 ms to 0.5-1.6 ms with `eq`, and from 2.5-4.1 ms to 0.8-1.2 ms with `in`. The
+  machine was shared and busy, so read the figures as ranges. `EfCoreFilterDispatch` wrote each filter
+  value into the query as a constant, so EF Core compiled the query again for every new value. It now
+  passes the value as a parameter, and the compiled query is reused. Lists without a filter, filters that
+  repeat the same value, `search`, sorting and reads of one row showed no clear difference. Responses were
+  identical, and each request still sends one SQL statement. Generated output is unchanged.
+
+- **Java: OMDB spends less time on each row it reads, with the same statements and rows.** Against a real
+  Postgres, server CPU for a request that lists 50 rows, with eight clients, went from 2.3-3.5 ms to
+  1.1-1.8 ms. The time of a whole HTTP request showed no clear difference on a shared, busy machine, and
+  nor did reads of one row, many-to-many reads, or filtered and counted lists. Counting only the CPU of
+  the reading thread, 600 reads of 50 rows went from 97-108 ms to 59-66 ms in four of five rounds; the
+  fifth ran during a burst of other work. The library looked through the metadata again for each value it
+  read. Fields, accessor methods and the plan for reading a row are now kept with the loaded metadata or
+  the class they belong to, so a reloaded model is read afresh and a discarded one can be freed. Generated
+  output is unchanged.
+
+- **Python: reading many rows and preparing them for JSON takes less time, with the same output.** Against
+  a real Postgres, 600 reads of 50 rows, each made ready for a JSON response, went from 143-185 ms to
+  98-108 ms, and process CPU from 118-142 ms to 75-79 ms. Over HTTP only a sorted list showed a gain, from
+  4.1-5.0 ms to 3.5-4.0 ms a request with eight clients. Other requests, the default list and reads of one
+  row included, showed no clear difference on a shared, busy machine. Plain string enums and rows that
+  hold only simple values now skip work they never needed. Each row returned is still its own copy, so
+  changing one does not change another. Generated output is unchanged.
+
+- **TypeScript: the published packages are smaller.** `@metaobjectsdev/codegen-ts` no longer ships its
+  JavaScript source maps, and `@metaobjectsdev/docs-site` no longer ships a second copy of the model
+  explorer's theme files. The type declarations, their maps and the TypeScript source are still in the
+  packages, so go-to-definition works as before. Commands and generated output are unchanged.
+
+- **TypeScript: reading the schema of a Postgres database is many times faster, with the same result.**
+  `meta verify --db`, and `meta migrate` with `--from-db` or `--apply`, read the live schema before they
+  compare it. Against a real Postgres, that read went from 3.0-3.4 s to 0.10-0.13 s for 250 tables (2,502 queries to 10), and from
+  0.24-0.33 s to 0.03-0.04 s for a model of 21 tables and 27 views (210 queries to 37). The figures are the
+  schema read alone, on a shared, busy machine; the rest of the command is unchanged. It asked the database
+  about each table separately, and now asks once for all of them. The schema it reads was identical in
+  every test. SQLite and D1 are unchanged, and so are the SQL that is written and generated output.
+
 ## [1.3.3] — 2026-12-12
 
 _npm `1.3.3` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
