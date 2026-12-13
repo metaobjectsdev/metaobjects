@@ -230,6 +230,23 @@
         "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
       },
     },
+    "packs/systemd/typescript": {
+      "name": "@metaobjectsdev/pack-systemd",
+      "version": "0.1.0",
+      "dependencies": {
+        "@metaobjectsdev/pack-delivery": "workspace:*",
+      },
+      "devDependencies": {
+        "@metaobjectsdev/codegen-ts": "workspace:*",
+        "@metaobjectsdev/metadata": "workspace:*",
+        "@metaobjectsdev/sdk": "workspace:*",
+      },
+      "peerDependencies": {
+        "@metaobjectsdev/codegen-ts": ">=1.3.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.3.0 <2.0.0",
+      },
+    },
     "packs/systems/typescript": {
       "name": "@metaobjectsdev/pack-systems",
       "version": "0.1.0",
@@ -844,6 +861,8 @@
     "@metaobjectsdev/pack-delivery": ["@metaobjectsdev/pack-delivery@workspace:packs/delivery/typescript"],
 
     "@metaobjectsdev/pack-railway": ["@metaobjectsdev/pack-railway@workspace:packs/railway/typescript"],
+
+    "@metaobjectsdev/pack-systemd": ["@metaobjectsdev/pack-systemd@workspace:packs/systemd/typescript"],
 
     "@metaobjectsdev/pack-systems": ["@metaobjectsdev/pack-systems@workspace:packs/systems/typescript"],
 

@@ -3,17 +3,22 @@
 # For the compose pack's committed output (packs/compose/typescript/test/golden/), it runs
 # `docker compose config` on every file, then starts every compose.test.yaml and the pack's own
 # live check, waits until each service is healthy, and removes them.
+# For the systemd pack's (packs/systemd/typescript/test/golden/), it runs `systemd-analyze verify`
+# and shellcheck, then deploys, swaps and rolls back in a container whose PID 1 is systemd. That
+# container gets no privilege, no added capability and no mount, and no unit is installed here.
 #
 # The tests import no package, so nothing needs installing or building first, and a change to
 # core cannot turn this red: the `packs` lane holds the committed files to the generator.
 #
-# Every Compose project is named with this run's own prefix. The tests remove what they start;
+# Every Compose project and container is named with this run's own prefix. The tests remove what they start;
 # the trap removes what a killed run left, by that prefix and nothing else.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 export MO_COMPOSE_LIVE=1
 export MO_COMPOSE_LIVE_PROJECT="mo-estate-$$-$RANDOM"
+export MO_SYSTEMD_LIVE=1
+export MO_SYSTEMD_LIVE_PREFIX="$MO_COMPOSE_LIVE_PROJECT-systemd"
 tests_pid=""
 # The tests put their working copies here, so a killed run's go too.
 run_dir="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/mo-estate.XXXXXX")" || exit 1
@@ -28,15 +33,26 @@ clean_up() {
     echo "estate: removing $p, which the tests left" >&2
     docker compose --project-name "$p" down --volumes --remove-orphans >&2
   done
+  if [ -n "$(docker ps --all --quiet --filter "name=^$MO_SYSTEMD_LIVE_PREFIX-" 2>/dev/null)" ]; then
+    echo "estate: removing the systemd container the tests left" >&2
+    docker rm --force "$MO_SYSTEMD_LIVE_PREFIX-host" >&2
+  fi
   rm -rf "$run_dir"
 }
 trap clean_up EXIT
 trap 'exit 130' INT TERM
 
-set -m # job control gives the tests a process group of their own
-( cd "$ROOT/packs/compose/typescript" && DEV_SCRATCH="$run_dir" exec bun test ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts ) &
-tests_pid=$!
-set +m
-wait "$tests_pid"; rc=$?
-tests_pid=""
+rc=0
+# run_tests <pack> <test file>...
+run_tests() {
+  local pack="$1"; shift
+  set -m # job control gives the tests a process group of their own
+  ( cd "$ROOT/packs/$pack/typescript" && DEV_SCRATCH="$run_dir" exec bun test "$@" ) &
+  tests_pid=$!
+  set +m
+  wait "$tests_pid" || rc=1
+  tests_pid=""
+}
+run_tests compose ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts
+run_tests systemd ./test/tools.test.ts ./test/live.test.ts
 exit "$rc"

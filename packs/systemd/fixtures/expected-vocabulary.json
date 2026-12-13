@@ -1,0 +1,7 @@
+{
+  "pack": "metaobjects-systemd",
+  "types": [],
+  "extends": [],
+  "commonAttrs": [],
+  "defaultSubTypes": {}
+}

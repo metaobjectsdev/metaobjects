@@ -1,0 +1,296 @@
+// The bodies of deploy.sh (runs where the repository is) and host.sh (runs on the host, handed to
+// bash over ssh). They are the same for every app: what differs is the block of variables the tree
+// writes above each. Neither copies into a directory a release runs from. In these templates a
+// shell `\${` is written with its backslash, and a bare one is this module's.
+import { ENV_FILE, HOST_LOCAL, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
+
+export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema stays as the migration left it.";
+
+export const DEPLOY_SH = String.raw`
+set -euo pipefail
+
+say() { printf '%s: %s\n' "$NAME" "$*"; }
+stop() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 1; }
+
+# Runs one command on the host, its input and output passed through, as root when the units are the system's.
+as_root=""
+on_host() {
+  local words
+  words="$as_root$(printf '%q ' "$@")"
+  if [ "$HOST" = ${HOST_LOCAL} ]; then
+    bash -c "$words"
+  else
+    # shellcheck disable=SC2029 # the words are quoted here for the shell there
+    ssh -o BatchMode=yes "$HOST" "$words"
+  fi
+}
+
+# A value for ${RELEASE_FILE}: systemd reads that file, so nothing it would quote or expand stays in.
+plain() { printf '%s' "$1" | tr -c 'A-Za-z0-9._/@:+-' '_'; }
+
+main() {
+  local here repo prefix commit version source_commit repository image="" facts dir running staging="-" tree
+  here="$(cd "$(dirname "$0")" && pwd)"
+  repo="$(git -C "$here" rev-parse --show-toplevel)"
+  prefix="$(git -C "$here" rev-parse --show-prefix)"
+  commit="$(git -C "$repo" rev-parse --verify --quiet "$1^{commit}")" || stop "no commit $1 in $repo"
+  git -C "$repo" cat-file -e "$commit:\${prefix}release" 2>/dev/null ||
+    stop "commit $commit does not hold \${prefix}release/: commit the generated files, then deploy"
+  [ -z "$(git -C "$repo" status --porcelain)" ] || say "note: uncommitted changes are not deployed; this deploys commit $commit"
+  version="$(git -C "$repo" describe --tags --always "$commit")"
+  source_commit="$commit"
+  repository="$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#^([a-z+]+://)[^/@]*@#\1#' || true)"
+
+  if [ "$SCOPE" = system ] && [ "$(on_host id -u)" != 0 ]; then as_root="sudo -n "; fi
+  facts="$(on_host bash -s -- check < "$here/host.sh")"
+  dir="$(sed -n 's/^dir=//p' <<<"$facts")"
+  running="$(sed -n 's/^running=//p' <<<"$facts")"
+  [ -n "$dir" ] || stop "the host did not say where the app is installed"
+
+  if [ "$running" = "$commit" ]; then
+    say "commit $commit is the running release: migrating and restarting it, nothing to build or copy"
+  else
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    mkdir "$work/source" "$work/empty"
+    git -C "$repo" archive --format=tar "$commit" | tar -xf - -C "$work/source"
+    if [ -n "$IMAGE" ]; then
+      tree="$work/empty"
+      on_host docker pull --quiet "$IMAGE" >/dev/null
+      image="$(on_host docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
+      source_commit="$(on_host docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
+      [ -n "$source_commit" ] ||
+        stop "image $IMAGE does not say which commit it was built from: build it with --label org.opencontainers.image.revision=<commit>"
+      repository="$(on_host docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE")"
+      version="$IMAGE_TAG"
+    else
+      tree="$work/source"
+      [ ! -e "$tree/${RELEASE_DIR}" ] || stop "the repository holds ${RELEASE_DIR}, the name a release keeps its own record under"
+      say "building commit $commit ($version)"
+      (cd "$tree" && bash -c "$BUILD_COMMAND")
+    fi
+    cp -R "$work/source/\${prefix}release" "$tree/${RELEASE_DIR}"
+    {
+      printf 'RELEASE_PROJECT=%s\n' "$PROJECT"
+      printf 'RELEASE_APP=%s\n' "$APP"
+      printf 'RELEASE_ENVIRONMENT=%s\n' "$ENVIRONMENT"
+      printf 'RELEASE_VERSION=%s\n' "$(plain "$version")"
+      printf 'RELEASE_COMMIT=%s\n' "$(plain "$source_commit")"
+      printf 'RELEASE_REPOSITORY=%s\n' "$(plain "$repository")"
+      printf 'RELEASE_DEPLOY_COMMIT=%s\n' "$commit"
+      [ -z "$image" ] || printf 'RELEASE_IMAGE=%s\n' "$(plain "$image")"
+    } > "$tree/${RELEASE_DIR}/${RELEASE_FILE}"
+    staging="$dir/releases/.incoming-$commit-$$"
+    say "copying the release to $staging"
+    # shellcheck disable=SC2016 # the host's shell expands these
+    if ! tar -czf - -C "$tree" . | on_host sh -c 'umask 022 && mkdir -p "$1" && tar -xzf - --no-same-owner -C "$1"' sh "$staging"; then
+      on_host rm -rf "$staging" || true
+      stop "the copy failed; the running release was not touched"
+    fi
+  fi
+  on_host bash -s -- activate "$commit" "$staging" < "$here/host.sh"
+}
+
+main "\${1:-HEAD}"
+`.replaceAll("\\${", "${");
+
+export const HOST_SH = String.raw`
+set -euo pipefail
+
+say() { printf '%s: %s\n' "$NAME" "$*"; }
+stop() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 1; }
+
+# Whose units: root's under /etc, or one account's under its home.
+if [ "$SCOPE" = system ]; then
+  [ "$(id -u)" -eq 0 ] || stop "system units need root"
+  units=/etc/systemd/system
+  systemctl() { command systemctl "$@"; }
+  journal() { journalctl --no-pager "$@"; }
+else
+  [ "$(id -u)" -ne 0 ] || stop "user units belong to an account: run this as that account, not as root"
+  export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  units="$HOME/.config/systemd/user"
+  systemctl() { command systemctl --user "$@"; }
+  journal() { journalctl --user --no-pager "$@"; }
+fi
+# shellcheck disable=SC2088 # the settings' own spelling of the account's home, not a path to expand
+case "$INSTALL_ROOT" in
+  "~/"*) dir="$HOME/\${INSTALL_ROOT#"~/"}/$NAME" ;;
+  *) dir="$INSTALL_ROOT/$NAME" ;;
+esac
+releases="$dir/releases"
+
+running() { if [ -L "$dir/current" ]; then basename "$(readlink "$dir/current")"; fi; }
+
+# Everything that can be known to be missing before a build starts.
+check() {
+  local tool name mode absent=()
+  for tool in "\${TOOLS[@]}"; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
+  if [ "$SCOPE" = user ]; then
+    systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running: log in, or run loginctl enable-linger $(id -un)"
+    [ -e "/var/lib/systemd/linger/$(id -un)" ] || say "note: these units stop when $(id -un) logs out; loginctl enable-linger $(id -un) keeps them" >&2
+  fi
+  [ -z "$RUN_AS" ] || id "$RUN_AS" >/dev/null 2>&1 || stop "the host has no account $RUN_AS"
+  if [ "\${#REQUIRED[@]}" -gt 0 ]; then
+    [ -f "$dir/${ENV_FILE}" ] || stop "$dir/${ENV_FILE} does not exist: write it with the variables README.md lists"
+    for name in "\${REQUIRED[@]}"; do grep -q "^$name=" "$dir/${ENV_FILE}" || absent+=("$name"); done
+    [ "\${#absent[@]}" -eq 0 ] || stop "$dir/${ENV_FILE} does not set \${absent[*]}"
+  fi
+  if [ -f "$dir/${ENV_FILE}" ]; then
+    mode="$(stat -c %a "$dir/${ENV_FILE}")"
+    case "$mode" in *0) ;; *) stop "$dir/${ENV_FILE} has mode $mode, so any account can read it: chmod 600 it" ;; esac
+  fi
+  printf 'dir=%s\nrunning=%s\n' "$dir" "$(running)"
+}
+
+# Installs a release's units, points current at it and starts it; removes the units only the other release has.
+start_release() { # <release> <the release it replaces, or nothing>
+  local from="$releases/$1/${RELEASE_DIR}/units" other="$releases/$2/${RELEASE_DIR}/units" unit name
+  touch "$releases/$1/${RELEASE_DIR}" || return 1
+  mkdir -p "$units" || return 1
+  for unit in "$from"/*; do install -m 644 "$unit" "$units/" || return 1; done
+  if [ -n "$2" ]; then
+    for unit in "$other"/*; do
+      name="\${unit##*/}"
+      [ ! -e "$from/$name" ] || continue
+      case "$name" in *@.service) ;; *) systemctl disable --quiet --now "$name" || true ;; esac
+      rm -f "$units/$name"
+    done
+  fi
+  ln -sfn "releases/$1" "$dir/.current" || return 1
+  mv -Tf "$dir/.current" "$dir/current" || return 1
+  systemctl daemon-reload || return 1
+  for unit in "$from"/*; do
+    grep -q '^\[Install\]' "$unit" || continue # started by its timer, or by the migration step
+    name="\${unit##*/}"
+    systemctl reset-failed "$name" 2>/dev/null || true
+    systemctl enable --quiet "$name" || return 1
+    systemctl restart "$name" || return 1
+  done
+}
+
+# Waits until a service answers 2xx on its health URL, or, with none, until one process of it has stayed up ${STEADY_SECONDS} seconds.
+wait_for() { # <unit> <seconds> <url or ->
+  local deadline=$((SECONDS + $2)) pid last="" steady=0 code
+  while :; do
+    pid="$(systemctl show --property=MainPID --value "$1")"
+    if systemctl is-active --quiet "$1" && [ "$pid" != 0 ]; then
+      if [ "$3" != - ]; then
+        code="$(curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "$3" || true)"
+        # The same process is still there, so it was this release that answered.
+        case "$code" in 2??) [ "$(systemctl show --property=MainPID --value "$1")" != "$pid" ] || return 0 ;; esac
+      elif [ "$pid" = "$last" ]; then
+        steady=$((steady + 1))
+        [ "$steady" -lt ${STEADY_SECONDS} ] || return 0
+      else
+        steady=0
+      fi
+      last="$pid"
+    else
+      steady=0
+      last=""
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      say "$1 was not healthy within $2 seconds$([ "$3" = - ] || printf ' (GET %s: %s)' "$3" "\${code:-no answer}")" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+healthy() { # <release>
+  local unit timeout url
+  while read -r unit timeout url; do
+    case "$unit" in "#"*) continue ;; esac
+    wait_for "$unit" "$timeout" "$url" || return 1
+  done < "$releases/$1/${RELEASE_DIR}/health"
+}
+
+# The end of what each of a release's services wrote, to show why it failed.
+explain() { # <release>
+  local unit
+  for unit in "$releases/$1/${RELEASE_DIR}/units"/*.service; do
+    case "$unit" in *@.service) ;; *) journal --lines=20 --unit "\${unit##*/}" >&2 || true ;; esac
+  done
+}
+
+# Keeps the newest $KEEP releases. The running one and the one it replaced are the two newest.
+prune() {
+  local old
+  find "$releases" -mindepth 1 -maxdepth 1 -name '.incoming-*' -mmin +1440 -exec rm -rf {} +
+  find "$releases" -mindepth 3 -maxdepth 3 -path '*/${RELEASE_DIR}/${RELEASE_FILE}' -printf '%h\n' |
+    while read -r old; do stat -c '%.Y %n' "$old"; done | sort -rn | tail -n "+$((KEEP + 1))" | cut -d' ' -f2- |
+    while read -r old; do
+      old="\${old%/${RELEASE_DIR}}"
+      [ "\${old##*/}" != "$(running)" ] || continue
+      say "removing old release \${old##*/}"
+      rm -rf "$old"
+    done
+}
+
+activate() { # <release> <where its files were copied, or -, when it is the running one>
+  local sha="$1" staging="$2" previous migration="$NAME-migrate@.service" unit name
+  exec 9> "$dir/.lock"
+  flock -n 9 || stop "another deployment of this app is running"
+  previous="$(running)"
+  if [ "$staging" != - ]; then
+    if [ "$sha" = "$previous" ]; then
+      rm -rf "$staging" # another deployment got here first; never write into the running release
+    else
+      if [ "$SCOPE" = system ]; then chmod -R a+rX,go-w "$staging"; fi
+      rm -rf "\${releases:?}/$sha"
+      mv -T "$staging" "$releases/$sha"
+    fi
+  fi
+
+  if [ -e "$releases/$sha/${RELEASE_DIR}/units/$migration" ]; then
+    say "migrating. $ROLLBACK_NOTE"
+    mkdir -p "$units"
+    install -m 644 "$releases/$sha/${RELEASE_DIR}/units/$migration" "$units/"
+    systemctl daemon-reload
+    if ! systemctl start "$NAME-migrate@$sha.service"; then
+      journal --lines=20 --unit "$NAME-migrate@$sha.service" >&2 || true
+      systemctl reset-failed "$NAME-migrate@$sha.service" 2>/dev/null || true
+      stop "the migration failed. The running release (\${previous:-none}) was not touched; the schema is as the failed migration left it."
+    fi
+  else
+    say "no migration command is set, so none ran. $ROLLBACK_NOTE"
+  fi
+
+  say "starting release $sha"
+  if start_release "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")" && healthy "$sha"; then
+    prune
+    say "release $sha is running"
+    return 0
+  fi
+  explain "$sha"
+  if [ -z "$previous" ]; then
+    for unit in "$releases/$sha/${RELEASE_DIR}/units"/*; do
+      name="\${unit##*/}"
+      case "$name" in *@.service) ;; *) systemctl disable --quiet --now "$name" || true ;; esac
+      rm -f "$units/$name"
+    done
+    systemctl daemon-reload
+    rm -f "$dir/current"
+    stop "release $sha failed and was stopped. It was the first, so there is nothing to roll back to."
+  fi
+  [ "$sha" != "$previous" ] || stop "release $sha failed. It was already the running release, so there is nothing to roll back to: deploy another commit."
+  say "release $sha failed: rolling back to $previous. $ROLLBACK_NOTE" >&2
+  if start_release "$previous" "$sha" && healthy "$previous"; then
+    prune
+    stop "rolled back: release $previous is running again. The failed release is kept in $releases/$sha."
+  fi
+  explain "$previous"
+  stop "THE ROLLBACK FAILED TOO: release $previous is installed and is not healthy."
+}
+
+# Read whole before it runs, and given no input, so nothing it starts can read the script that follows.
+main() {
+  case "$1" in
+    check) check ;;
+    activate) activate "$2" "$3" ;;
+    *) stop "host.sh takes check or activate" ;;
+  esac
+}
+main "$@" < /dev/null
+`.replaceAll("\\${", "${");

@@ -1,0 +1,138 @@
+# The systemd pack's own small estate: one system on a server's system units (Production) and on a
+# workstation's user units (Development). It has each thing a host does differently: a service
+# built by a command with a health path and a second process, scheduled and unscheduled jobs, an
+# image, and a build kind, a client, a database and a key that nothing here puts on the host.
+metadata:
+  package: lighthouse
+  children:
+
+    - organization.company:
+        name: Lighthouse
+
+    - location.jurisdiction:
+        name: Coast
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: North
+
+    - environment.stage:
+        name: Production
+        owner: Lighthouse
+        purpose: production
+
+    - environment.stage:
+        name: Development
+        owner: Lighthouse
+        purpose: development
+
+    - system.software:
+        name: Beacon
+        owner: Lighthouse
+        children:
+
+          - resource.rdb:
+              name: db
+              schemas:
+                - app
+
+          - role.service:
+              name: api
+              children:
+                - grant.rdb:
+                    resource: db
+                    schema: app
+                    access: readWrite
+
+          - app.service:
+              name: api
+              runsAs: api
+              public: true
+              children:
+                - build.command:
+                    command: sh app/build.sh
+                - runtime.process:
+                    name: web
+                    command: exec python3 -u dist/server.py 8080
+                    port: 8080
+                    healthPath: /health
+                    healthTimeoutSeconds: 10
+                    drainSeconds: 5
+                - runtime.process:
+                    name: worker
+                    command: exec python3 -u dist/worker.py "100%" "$DB_USERNAME"
+                    restart: onFailure
+
+          # Either day field matches: the 1st and 15th, and every Monday.
+          - app.job:
+              name: tidy
+              runsAs: api
+              schedule: "*/15 3 1,15 * 1"
+              children:
+                - build.command:
+                    command: sh app/build.sh
+                - runtime.process:
+                    name: run
+                    command: exec python3 dist/tidy.py
+
+          - app.job:
+              name: reindex
+              children:
+                - build.command:
+                    command: sh app/build.sh
+                - runtime.process:
+                    name: run
+                    command: exec python3 dist/tidy.py
+
+          - app.service:
+              name: tiles
+              children:
+                - build.image:
+                    repository: registry.lighthouse.example/beacon/tiles
+                - runtime.process:
+                    name: web
+                    port: 8090
+                    healthPath: /ready
+
+          - app.service:
+              name: charts
+              children:
+                - build.dockerfile:
+                    path: charts/Dockerfile
+                - runtime.process:
+                    name: web
+                    port: 8091
+
+          - app.client:
+              name: viewer
+              shell: browser
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Lamp
+        children:
+          - source.rdb:
+              resource: Beacon.db
+              table: lamps
+          - field.uuid:
+              name: id
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: beacon-production
+        system: Beacon
+        environment: Production
+        locations:
+          - Coast.North
+
+    # One app of the system, on the workstation.
+    - deployment.app:
+        name: beacon-api-development
+        app: Beacon.api
+        environment: Development
+        locations:
+          - Coast.North

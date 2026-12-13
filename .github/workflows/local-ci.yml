@@ -341,10 +341,10 @@ jobs:
   # means this push; on the nightly and on dispatch it is empty and every pack is a
   # canary. With no pack under packs/ the lane passes with a note.
   #
-  # It also runs the ESTATE lane: the compose pack's generated test stacks, started on this
-  # runner's docker. It is here rather than in a job of its own because it needs no install or
-  # build and takes under a minute. It reads only the pack's committed output, so it can go
-  # red for that output and never for a core change.
+  # It also runs the ESTATE lane: the compose pack's generated test stacks and the systemd
+  # pack's deploy scripts, run in containers on this runner's docker. It is here rather than in a
+  # job of its own because it needs no install or build and takes about three minutes. It reads only
+  # the packs' committed output, so it can go red for that output and never for a core change.
   packs:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
