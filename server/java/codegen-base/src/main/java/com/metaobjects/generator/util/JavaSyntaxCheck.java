@@ -10,6 +10,8 @@ import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 
 import com.metaobjects.generator.GeneratorException;
@@ -25,6 +27,14 @@ import com.sun.source.util.JavacTask;
 final class JavaSyntaxCheck implements GeneratedSyntaxCheck {
     private final Supplier<JavaCompiler> compilers;
 
+    /**
+     * The compiler and the file manager every file is parsed with. A task without one opens its own,
+     * and then searches the build's whole classpath for compiler plugins, which costs ten times the
+     * parse; this one has an empty plugin path. It is held for the life of this check.
+     */
+    private JavaCompiler compiler;
+    private StandardJavaFileManager files;
+
     JavaSyntaxCheck() {
         this(ToolProvider::getSystemJavaCompiler);
     }
@@ -39,8 +49,8 @@ final class JavaSyntaxCheck implements GeneratedSyntaxCheck {
     }
 
     @Override
-    public Optional<Error> firstError(String fileName, String content) {
-        JavaCompiler compiler = compilers.get();
+    public synchronized Optional<Error> firstError(String fileName, String content) {
+        if (compiler == null) compiler = compilers.get();
         if (compiler == null) {
             throw new GeneratorException("ERR_GEN_SYNTAX: no JDK compiler is available (this JVM is a bare JRE), so "
                 + fileName + " cannot be parsed. Generation needs a JDK to parse generated Java: run the build "
@@ -55,7 +65,11 @@ final class JavaSyntaxCheck implements GeneratedSyntaxCheck {
         };
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try {
-            JavacTask task = (JavacTask) compiler.getTask(null, null, diagnostics, List.of("-proc:none"), null,
+            if (files == null) {
+                files = compiler.getStandardFileManager(null, null, null);
+                files.setLocation(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
+            }
+            JavacTask task = (JavacTask) compiler.getTask(null, files, diagnostics, List.of("-proc:none"), null,
                     List.of(source));
             task.parse();
         } catch (java.io.IOException e) {
