@@ -83,7 +83,7 @@ pass:
 gh workflow run local-ci.yml --ref <branch> -f tier=full
 ```
 
-`release.mjs` does not check a release that uses only the PyPI, NuGet or Maven workflow. For such a
+`release.mjs` does not check a release that uses only the npm, PyPI, NuGet or Maven workflow. For such a
 release, first run `gh run list --workflow local-ci.yml --commit <sha> --limit 1 --json databaseId,status,conclusion,url`
 and confirm that the run completed with `success`.
 
