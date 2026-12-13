@@ -19,6 +19,21 @@ const ERROR_MARK = "__JITI_ERROR__ = ";
 /** Babel's message for valid syntax behind a parser plugin it was not given: its limit, not the output's. */
 const MISSING_PLUGIN = "Support for the experimental syntax";
 
+/**
+ * Stops Babel once the file is parsed and its bindings are collected, which is where every error
+ * this check reports is raised, and calls `onParsed`. A plugin's `pre` runs after that and before
+ * the transform, whose output nobody reads here and which is most of the work.
+ */
+function stopAfterParse(onParsed: () => void): () => { name: string; pre(): never } {
+  return () => ({
+    name: "metaobjects-stop-after-parse",
+    pre() {
+      onParsed();
+      throw new Error("parsed");
+    },
+  });
+}
+
 interface JitiParseError {
   line?: number;
   column?: number;
@@ -39,18 +54,23 @@ function parseError(fullPath: string, content: string): JitiParseError | undefin
   const prepareStackTraceBefore = Error.prepareStackTrace;
   const stackTraceLimitBefore = Error.stackTraceLimit;
   let out: string;
+  let parsedWhole = false;
   try {
     out = parser.transform({
       source: content,
       filename: fullPath,
       ts: true,
       jsx: true,
-      babel: { parserOpts: { plugins: ["decoratorAutoAccessors"] } },
+      babel: {
+        parserOpts: { plugins: ["decoratorAutoAccessors"] },
+        plugins: [stopAfterParse(() => { parsedWhole = true; })],
+      },
     });
   } finally {
     if (Error.prepareStackTrace !== prepareStackTraceBefore) Error.prepareStackTrace = prepareStackTraceBefore;
     if (Error.stackTraceLimit !== stackTraceLimitBefore) Error.stackTraceLimit = stackTraceLimitBefore;
   }
+  if (parsedWhole) return undefined;
   const at = out.indexOf(ERROR_MARK);
   if (at === -1) return undefined;
   const json = out.slice(at + ERROR_MARK.length).split("\n")[0]!.replace(/;\s*$/, "");

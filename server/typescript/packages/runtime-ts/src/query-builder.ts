@@ -87,11 +87,31 @@ function getField(entity: MetaData, fieldName: string): MetaData {
   return f;
 }
 
+/**
+ * The column name of each field, kept per entity and naming strategy: every statement names every
+ * column, and the rule is a chain of string replacements. Only a FROZEN entity is remembered (its
+ * fields and their @column can no longer change), as `MetaData.cached` does.
+ */
+const columnNames = new WeakMap<MetaData, Map<ColumnNamingStrategy, Map<string, string>>>();
+
+function columnOf(entity: MetaData, fieldName: string, strategy: ColumnNamingStrategy): string {
+  const known = columnNames.get(entity)?.get(strategy)?.get(fieldName);
+  if (known !== undefined) return known;
+  const column = resolveColumnName(getField(entity, fieldName), strategy);
+  if (entity.isFrozen()) {
+    let byStrategy = columnNames.get(entity);
+    if (byStrategy === undefined) columnNames.set(entity, (byStrategy = new Map()));
+    let byField = byStrategy.get(strategy);
+    if (byField === undefined) byStrategy.set(strategy, (byField = new Map()));
+    byField.set(fieldName, column);
+  }
+  return column;
+}
+
 function rowToColumns(entity: MetaData, data: Row, strategy: ColumnNamingStrategy): Row {
   const out: Row = {};
   for (const [k, v] of Object.entries(data)) {
-    const field = getField(entity, k);
-    out[resolveColumnName(field, strategy)] = v;
+    out[columnOf(entity, k, strategy)] = v;
   }
   return out;
 }
@@ -232,8 +252,7 @@ function normalizeOrderBy(
   if (input === undefined) return undefined;
   const arr = Array.isArray(input[0]) ? (input as [string, "asc" | "desc"][]) : [input as [string, "asc" | "desc"]];
   return arr.map(([fieldName, dir]) => {
-    const field = getField(entity, fieldName);
-    return { column: resolveColumnName(field, strategy), direction: dir };
+    return { column: columnOf(entity, fieldName, strategy), direction: dir };
   });
 }
 
@@ -263,7 +282,7 @@ export function buildSelectSpec(
   const fieldSet = new Set<string>(allFields);
   for (const pk of pkFields) fieldSet.add(pk);
 
-  const columns = [...fieldSet].map((f) => resolveColumnName(getField(entity, f), strategy));
+  const columns = [...fieldSet].map((f) => columnOf(entity, f, strategy));
   const orderBy = normalizeOrderBy(opts.orderBy, entity, strategy);
 
   const spec: SelectSpec = {
@@ -298,7 +317,7 @@ export function buildInsertSpec(
   return {
     ...tableTarget(entity),
     values,
-    returning: allFields.map((f) => resolveColumnName(getField(entity, f), strategy)),
+    returning: allFields.map((f) => columnOf(entity, f, strategy)),
     key: primaryKeyColumns(entity, strategy),
   };
 }
@@ -308,7 +327,7 @@ export function primaryKeyColumns(
   entity: MetaData,
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
 ): string[] {
-  return resolvePkFields(entity).map((f) => resolveColumnName(getField(entity, f), strategy));
+  return resolvePkFields(entity).map((f) => columnOf(entity, f, strategy));
 }
 
 /**
@@ -326,10 +345,10 @@ function byIdWhere(
   entity: MetaData, id: unknown, scope: DiscriminatorScope | undefined,
   strategy: ColumnNamingStrategy,
 ): WhereClause {
-  const pkColumn = resolveColumnName(getField(entity, resolvePkFields(entity)[0]!), strategy);
+  const pkColumn = columnOf(entity, resolvePkFields(entity)[0]!, strategy);
   const pkEq: WhereClause = { kind: "eq", column: pkColumn, value: id as PrimitiveValue };
   if (scope === undefined) return pkEq;
-  const discColumn = resolveColumnName(getField(entity, scope.field), strategy);
+  const discColumn = columnOf(entity, scope.field, strategy);
   return { kind: "and", clauses: [pkEq, { kind: "eq", column: discColumn, value: scope.value }] };
 }
 
@@ -350,7 +369,7 @@ export function buildUpdateSpec(
     ...tableTarget(entity),
     values,
     where: byIdWhere(entity, id, scope, strategy),
-    returning: listFieldNames(entity).map((f) => resolveColumnName(getField(entity, f), strategy)),
+    returning: listFieldNames(entity).map((f) => columnOf(entity, f, strategy)),
   };
 }
 
@@ -385,7 +404,7 @@ export function buildGuardedUpdateSpec(
   ];
   if (guard.condition !== undefined) {
     clauses.push(compileCondition(guard.condition, {
-      column: (f) => resolveColumnName(getField(entity, f), strategy),
+      column: (f) => columnOf(entity, f, strategy),
       encode: (f, v) => encodeFilterValue(getField(entity, f), v, dialect),
     }));
   }

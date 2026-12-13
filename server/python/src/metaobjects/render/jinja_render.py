@@ -22,12 +22,13 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
 
 from . import escapers
 from .engine import TEMPLATE_ENGINE_JINJA, partial_engine_message, partial_engine_mismatch
 from .jinja_verify import jinja2_module, parse_jinja, ref_of_template_name
-from .renderer import _stringify
+from .renderer import TEMPLATE_CACHE_SIZE, _stringify
 from .verify import ERR_VAR_NOT_ON_PAYLOAD, MAX_DEPTH, Provider
 
 
@@ -61,7 +62,8 @@ def _context(payload: Any) -> dict[str, Any]:
     raise JinjaRenderError(f"a Jinja payload must be a mapping or an object, not {type(payload).__name__}")
 
 
-def _template_refs(text: str) -> list[tuple[str, bool]]:
+@lru_cache(maxsize=TEMPLATE_CACHE_SIZE)
+def _template_refs(text: str) -> tuple[tuple[str, bool], ...]:
     jinja2 = jinja2_module()
     nodes = jinja2.nodes
     out: list[tuple[str, bool]] = []
@@ -69,7 +71,7 @@ def _template_refs(text: str) -> list[tuple[str, bool]]:
         t = n.template
         if isinstance(t, nodes.Const) and isinstance(t.value, str):
             out.append((ref_of_template_name(t.value), bool(getattr(n, "ignore_missing", False))))
-    return out
+    return tuple(out)
 
 
 def _check_template_graph(text: str, provider: Provider, path: list[str]) -> None:
@@ -88,15 +90,12 @@ def _check_template_graph(text: str, provider: Provider, path: list[str]) -> Non
         _check_template_graph(body, provider, [*path, ref])
 
 
-def render_jinja(body: str, ref: str | None, payload: Any, provider: Provider, format_: str) -> str:
-    """Render Jinja ``body`` (whose own ref, when it has one, is ``ref``) against ``payload``."""
+@lru_cache(maxsize=16)
+def _environment(format_: str) -> Any:
+    """The engine set up for *format_*. Built once per format: nothing in it depends on the
+    template, the payload or the provider (the provider's loader goes on an overlay)."""
     jinja2 = jinja2_module()
     from markupsafe import Markup
-
-    try:
-        _check_template_graph(body, provider, [ref] if ref is not None else [])
-    except jinja2.TemplateSyntaxError as e:
-        raise JinjaRenderError(f"template syntax error: {e.message}") from e
 
     def forceescape(value: Any) -> Markup:
         if value is None or isinstance(value, jinja2.Undefined):
@@ -114,12 +113,7 @@ def render_jinja(body: str, ref: str | None, payload: Any, provider: Provider, f
             raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
         return str(escape(value))
 
-    def load(name: str) -> tuple[str, None, Any] | None:
-        src = provider.resolve(ref_of_template_name(name))
-        return None if src is None else (src, None, lambda: False)
-
     env = jinja2.Environment(
-        loader=jinja2.FunctionLoader(load),
         autoescape=False,
         keep_trailing_newline=True,
         finalize=finalize,
@@ -127,9 +121,45 @@ def render_jinja(body: str, ref: str | None, payload: Any, provider: Provider, f
     )
     env.concat = _concat
     env.filters.update(escape=escape, e=escape, forceescape=forceescape)
+    return env
+
+
+@lru_cache(maxsize=TEMPLATE_CACHE_SIZE)
+def _compiled(format_: str, text: str, name: str | None) -> Any:
+    """The code of one template text. The format is part of the key because the compiler
+    prints a template's constants through the format's escaper."""
+    return _environment(format_).compile(text, name)
+
+
+class _ProviderLoader:
+    """What jinja2 asks of an environment's loader, answered by one render's *provider*."""
+
+    def __init__(self, provider: Provider, format_: str) -> None:
+        self._provider = provider
+        self._format = format_
+
+    def load(self, environment: Any, name: str, globals: Any = None) -> Any:
+        src = self._provider.resolve(ref_of_template_name(name))
+        if src is None:
+            raise jinja2_module().TemplateNotFound(name)
+        code = _compiled(self._format, src, name)
+        return environment.template_class.from_code(environment, code, globals or {}, lambda: False)
+
+
+def render_jinja(body: str, ref: str | None, payload: Any, provider: Provider, format_: str) -> str:
+    """Render Jinja ``body`` (whose own ref, when it has one, is ``ref``) against ``payload``."""
+    jinja2 = jinja2_module()
+
+    try:
+        _check_template_graph(body, provider, [ref] if ref is not None else [])
+    except jinja2.TemplateSyntaxError as e:
+        raise JinjaRenderError(f"template syntax error: {e.message}") from e
+
+    env = _environment(format_).overlay(loader=_ProviderLoader(provider, format_))
     context = _context(payload)
     try:
-        return str(env.from_string(body).render(**context))
+        code = _compiled(format_, body, None)
+        return str(env.template_class.from_code(env, code, env.make_globals(None)).render(**context))
     except jinja2.TemplateSyntaxError as e:
         raise JinjaRenderError(f"template syntax error: {e.message}") from e
     except (jinja2.TemplateError, TypeError, ValueError, AttributeError, KeyError) as e:

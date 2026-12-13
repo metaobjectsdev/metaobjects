@@ -23,6 +23,7 @@ second config key. Every other place a rule used to be configured REFUSES; see
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable
 
@@ -126,6 +127,7 @@ def naming_rules_of(node: MetaData) -> NamingRules:
     return rules if isinstance(rules, NamingRules) else NamingRules()
 
 
+@functools.lru_cache(maxsize=4096)
 def to_snake_case(name: str) -> str:
     """``displayName`` → ``display_name``, ``URLPath`` → ``url_path``.
 
