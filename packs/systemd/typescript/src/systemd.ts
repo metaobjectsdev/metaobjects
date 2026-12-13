@@ -1,0 +1,692 @@
+// An app as a systemd service on a Linux host (plan row HS1): per environment, system and target
+// whose platform's `emitter` setting is `systemd`, a directory per app holding its units, a
+// deploy script and a README.
+//
+// Nothing here names or places anything itself. What runs on each target is the delivery pack's
+// placement (`estateTargets`); every variable and key is the names contract's (`namesContract`);
+// the build and the processes are the model's (`readBuild`, `readProcesses`); the tag, migrate
+// command and account are the settings' (`resolveApp`); the store a key is read from is the
+// settings' (`resolveGeneratedStore`, `resolveAdoptedStore`).
+//
+// What the host needs and these files do not do (the variables' file, databases and caches, a
+// public address, a build kind with no host form) is listed in `unexpressed.md` with the manual step.
+import {
+  APP_ATTR_PUBLIC,
+  APP_ATTR_SCHEDULE,
+  APP_SUBTYPE_CLIENT,
+  APP_SUBTYPE_JOB,
+  BUILD_SUBTYPE_IMAGE,
+  toKebabCase,
+  type MetaData,
+  type MetaRoot,
+} from "@metaobjectsdev/metadata";
+import {
+  BUILD_SUBTYPE_COMMAND,
+  ENVIRONMENT_ATTR_LIFESPAN,
+  RESTART_ALWAYS,
+  RESTART_NEVER,
+  RESTART_ON_FAILURE,
+  envRef,
+  estateTargets,
+  namesContract,
+  nodeAddress,
+  readBuild,
+  readProcesses,
+  stringAttr,
+  type Lifespan,
+  type NameVariable,
+  type Process,
+} from "@metaobjectsdev/pack-delivery";
+import { resolveAdoptedStore, resolveApp, resolveGeneratedStore, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
+import {
+  APP_SETTING_KEEP_RELEASES,
+  APP_SETTING_MIGRATE,
+  APP_SETTING_REPLICAS,
+  APP_SETTING_TAG,
+  APP_SETTING_USER,
+  DEFAULT_HEALTH_TIMEOUT_SECONDS,
+  DEFAULT_KEEP_RELEASES,
+  ENV_FILE,
+  ERR_SYSTEMD_SCHEDULE,
+  ERR_SYSTEMD_SETTING,
+  ERR_SYSTEMD_UNIT_CLASH,
+  HOST_LOCAL,
+  MIGRATE_ENV_FILE,
+  MIGRATE_NAMES_FILE,
+  MIN_KEEP_RELEASES,
+  RELEASE_DIR,
+  RELEASE_FILE,
+  RELEASE_VARIABLES,
+  SCOPES,
+  SETTINGS_INPUT,
+  STEADY_SECONDS,
+  SYSTEMD_EMITTER,
+  SYSTEMD_PACKAGE,
+  TARGET_HOST,
+  TARGET_INSTALL_ROOT,
+  TARGET_SCOPE,
+  type Scope,
+  type SystemdErrorCode,
+} from "./constants.js";
+import { onCalendar } from "./schedule.js";
+import { DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
+import { assignment, execWord, unitText } from "./unit.js";
+
+/** One file of the tree, its path relative to the generator's output directory. */
+export interface HostFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+export interface SystemdProblem {
+  readonly code: SystemdErrorCode;
+  readonly message: string;
+}
+
+/** What keeps the host tree from being written. Every problem is listed; `code` is the first one's. */
+export class SystemdError extends Error {
+  readonly code: SystemdErrorCode;
+  constructor(readonly problems: readonly [SystemdProblem, ...SystemdProblem[]]) {
+    super(`The systemd files cannot be written:\n${problems.map((p) => `  - ${p.code}: ${p.message}`).join("\n")}`);
+    this.name = "SystemdError";
+    this.code = problems[0].code;
+  }
+}
+
+const LIFESPAN_EPHEMERAL: Lifespan = "ephemeral";
+const OUTPUT_ADDRESS = "address";
+const OUTPUT_DATABASE = "database";
+const RESTARTS: Readonly<Record<string, string>> = { [RESTART_ALWAYS]: "always", [RESTART_ON_FAILURE]: "on-failure", [RESTART_NEVER]: "no" };
+
+// What a host, an install root and an account may be spelled with: they are written into unit files
+// and shell scripts, and everything else would need quoting in both.
+const HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$/;
+const ROOT_PATTERN = /^(~|\/[A-Za-z0-9_.-]+)(\/[A-Za-z0-9_.-]+)*$/;
+const ACCOUNT_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+const kebab = (s: string): string => toKebabCase(s);
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A node's name without its package: `Tides.web` for `harbour::Tides.web`. */
+const local = (node: MetaData): string => {
+  const address = nodeAddress(node);
+  return address.slice(address.lastIndexOf("::") + 2);
+};
+
+/** A word for bash, single-quoted. */
+const shell = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
+
+interface Host {
+  readonly target: string;
+  readonly platform: string;
+  readonly host: string;
+  readonly scope: Scope;
+  readonly installRoot: string;
+  /** The target's zone names, sorted; the files say only that the host is in them. */
+  readonly zones: readonly string[];
+}
+
+/** One app on one host, with everything its files are written from. */
+interface App {
+  readonly node: MetaData;
+  readonly environment: MetaData;
+  readonly on: Host;
+  /** The unit's and the install directory's name: `<system>-<environment>-<app>`. */
+  readonly name: string;
+  /** The directory of its system's files, and of its own inside that. */
+  readonly group: string;
+  readonly dir: string;
+  readonly build: { readonly command: string } | { readonly image: string; readonly tag: string };
+  readonly units: readonly { readonly name: string; readonly process: Process }[];
+  readonly calendar?: readonly string[];
+  readonly migrate?: string;
+  readonly user?: string;
+  readonly keep: number;
+  /** The variables these files fix, and the ones the environment file supplies. */
+  readonly fixed: readonly { readonly name: string; readonly value: string }[];
+  readonly supplied: readonly NameVariable[];
+}
+
+/** What the model and settings say that the files do not carry, by the directory it is about. */
+type Facts = Map<string, string[]>;
+
+function addFact(facts: Facts, group: string, fact: string): void {
+  const list = facts.get(group) ?? [];
+  if (!list.includes(fact)) list.push(fact);
+  facts.set(group, list);
+}
+
+function hosts(settings: Settings, problems: SystemdProblem[]): Map<string, Host> {
+  const out = new Map<string, Host>();
+  for (const name of Object.keys(settings.data.targets ?? {}).sort()) {
+    const { target, platform, platformSettings } = resolveTarget(settings, name);
+    if (platformSettings.emitter !== SYSTEMD_EMITTER) continue;
+    const problem = (key: string, message: string): void => void problems.push({ code: ERR_SYSTEMD_SETTING, message: `targets.${name}.${key} ${message}` });
+    const host = target[TARGET_HOST];
+    const scope = SCOPES.find((s) => s === target[TARGET_SCOPE]);
+    const installRoot = target[TARGET_INSTALL_ROOT]?.replace(/(?<=.)\/+$/, "");
+    if (host === undefined) problem(TARGET_HOST, `is not set: give what ssh connects to, or "${HOST_LOCAL}" for the machine deploy.sh runs on`);
+    else if (!HOST_PATTERN.test(host)) problem(TARGET_HOST, `is "${host}", which is not a name ssh connects to ([user@]host, or a Host of your ssh configuration)`);
+    if (scope === undefined) problem(TARGET_SCOPE, `is ${target[TARGET_SCOPE] === undefined ? "not set" : `"${target[TARGET_SCOPE]}"`}: give "system" (root installs the units) or "user" (one account's own units, no root)`);
+    if (installRoot === undefined) problem(TARGET_INSTALL_ROOT, "is not set: give the directory each app's releases are kept under");
+    else if (!ROOT_PATTERN.test(installRoot) || installRoot === "~" || installRoot.split("/").some((p) => p === "." || p === "..")) {
+      problem(TARGET_INSTALL_ROOT, `is "${installRoot}": give an absolute directory, or one under ~/ with scope "user", spelled with letters, digits, ".", "_" and "-"`);
+    } else if (installRoot.startsWith("~") && scope === "system") {
+      problem(TARGET_INSTALL_ROOT, `is "${installRoot}": system units have no home directory, so give an absolute directory`);
+    } else if (host !== undefined && scope !== undefined) {
+      const zones = Object.keys(target.zones ?? {}).sort();
+      out.set(name, { target: name, platform, host, scope, installRoot, zones });
+    }
+  }
+  return out;
+}
+
+/** How the app is built for a host, or why these files do not deploy it. */
+function buildOf(node: MetaData, tag: unknown): App["build"] | string {
+  const build = readBuild(node);
+  if (build?.kind === BUILD_SUBTYPE_COMMAND && build.command !== undefined) return { command: build.command };
+  if (build?.kind === BUILD_SUBTYPE_IMAGE && build.repository !== undefined) {
+    if (tag === undefined) return `the settings give its image no ${APP_SETTING_TAG}. Set environments.<environment>.apps.${nodeAddress(node)}.${APP_SETTING_TAG}`;
+    return { image: build.repository, tag: String(tag) };
+  }
+  if (build === undefined) return "it declares no build. Give it a build.command or a build.image";
+  return `this pack deploys build.command and build.image, and it declares build.${build.kind}. Build and install it by hand, or declare the command that builds it`;
+}
+
+function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], facts: Facts): App[] {
+  const on = hosts(settings, problems);
+  if (on.size === 0) return [];
+  const estate = estateTargets(root, settings);
+  const variables = new Map(namesContract(root).systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
+  const out: App[] = [];
+  const groupOf = (environment: MetaData, system: MetaData, host: Host): string =>
+    `deploy/${host.platform}/${kebab(environment.name)}/${kebab(system.name)}/${host.target}`;
+
+  for (const kept of estate.resources) {
+    const host = on.get(kept.target);
+    if (host === undefined) continue;
+    addFact(
+      facts,
+      groupOf(kept.environment, kept.resource.parent!, host),
+      `resource.${kept.resource.subType} ${local(kept.resource)} is not created on the host. Install and set it up by hand, with its roles and grants, and put its outputs in each app's ${ENV_FILE}.`,
+    );
+  }
+
+  for (const placed of estate.apps) {
+    const host = on.get(placed.target);
+    if (host === undefined) continue;
+    const { app: node, environment } = placed;
+    const system = node.parent!;
+    const group = groupOf(environment, system, host);
+    if (out.some((a) => a.node === node && a.environment === environment && a.on === host)) continue;
+    const what = `app.${node.subType} ${local(node)}`;
+    const fact = (text: string): void => addFact(facts, group, `${what} ${text}`);
+    if (node.subType === APP_SUBTYPE_CLIENT) {
+      fact("is files a browser or a device loads, not a process: nothing here serves it. Copy its build to a web server by hand.");
+      continue;
+    }
+
+    const env = envRef(environment);
+    const values = resolveApp(settings, {
+      app: nodeAddress(node),
+      generatorDefaults: { [APP_SETTING_KEEP_RELEASES]: DEFAULT_KEEP_RELEASES },
+      ...(env !== undefined ? { environment: env } : {}),
+    });
+    const setting = (key: string): unknown => values.get(key)?.value;
+    const invalid = (key: string, message: string): void =>
+      void problems.push({ code: ERR_SYSTEMD_SETTING, message: `${(values.get(key)?.path ?? [key]).join(".")} is ${JSON.stringify(setting(key))}: ${message}` });
+
+    const job = node.subType === APP_SUBTYPE_JOB;
+    const schedule = stringAttr(node, APP_ATTR_SCHEDULE);
+    const calendar = job && schedule !== undefined ? onCalendar(schedule) : undefined;
+    if (calendar !== undefined && "why" in calendar) {
+      problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: systemd has no exact form of @schedule "${schedule}": ${calendar.why}` });
+      continue;
+    }
+
+    const build = buildOf(node, setting(APP_SETTING_TAG));
+    if (typeof build === "string") {
+      fact(`is not deployed: ${build}.`);
+      continue;
+    }
+    const image = "image" in build;
+    const declared = readProcesses(node);
+    // An image starts its own command; a built directory has none but the model's.
+    const processes = declared.length === 0 && image ? [{ name: "" }] : declared;
+    const runnable = processes.filter((p, i) => {
+      if (job && i > 0) fact(`declares a second process, ${p.name}: a job runs one command to completion, so only the first is started.`);
+      else if (!image && p.command === undefined) fact(`has a process, ${p.name}, with no @command: nothing says how to start it, so it gets no unit. Declare its command.`);
+      else return true;
+      return false;
+    });
+    if (runnable.length === 0) {
+      if (processes.length === 0) fact("is not deployed: it declares no runtime.process, so nothing says how to start it. Declare one with its @command.");
+      continue;
+    }
+
+    const keep = setting(APP_SETTING_KEEP_RELEASES);
+    if (typeof keep !== "number" || !Number.isInteger(keep) || keep < MIN_KEEP_RELEASES) {
+      invalid(APP_SETTING_KEEP_RELEASES, `give a whole number, ${MIN_KEEP_RELEASES} or more (the running release and the one a rollback returns to)`);
+      continue;
+    }
+    const migrate = setting(APP_SETTING_MIGRATE);
+    if (migrate !== undefined && (typeof migrate !== "string" || migrate.trim() === "")) {
+      invalid(APP_SETTING_MIGRATE, "give the command that migrates the schema");
+      continue;
+    }
+    const user = setting(APP_SETTING_USER);
+    if (user !== undefined && (typeof user !== "string" || !ACCOUNT_PATTERN.test(user))) {
+      invalid(APP_SETTING_USER, "give the name of an account on the host");
+      continue;
+    }
+
+    const name = `${kebab(system.name)}-${kebab(environment.name)}-${kebab(node.name)}`;
+    const addresses = settings.data.environments?.[environment.name]?.addresses;
+    const appVariables = variables.get(nodeAddress(node)) ?? [];
+    const fixed: { name: string; value: string }[] = [];
+    const supplied: NameVariable[] = [];
+    for (const v of appVariables) {
+      const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
+      const value = v.secret === true ? undefined : (v.value ?? (typeof address === "string" ? address : undefined));
+      if (value !== undefined) fixed.push({ name: v.name, value });
+      else supplied.push(v);
+    }
+
+    const usesDatabase = appVariables.some((v) => v.output === OUTPUT_DATABASE);
+    if (migrate === undefined && usesDatabase) fact(`has no ${APP_SETTING_MIGRATE} setting, so a deployment migrates nothing for it. Where it owns a schema, set environments.${environment.name}.apps.${nodeAddress(node)}.${APP_SETTING_MIGRATE} to the command that migrates it, or migrate by hand before deploying.`);
+    if (supplied.length > 0) fact(`reads ${supplied.map((v) => v.name).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.`);
+    if (node.attr(APP_ATTR_PUBLIC) === true) fact("is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.");
+    if (!job) {
+      for (const p of runnable) {
+        if (p.healthPath === undefined || p.port === undefined) {
+          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. Declare both to have its answer checked.`);
+        }
+        if (p.drainSeconds !== undefined) {
+          fact(`asks for ${p.drainSeconds} seconds in which the old process and the new one both run. One unit runs one process, so the old one stops first, with that long to finish its requests, and the port is closed until the new one listens.`);
+        }
+      }
+    } else if (schedule === undefined) fact(`has no schedule, so nothing starts it. Run it by hand: systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service.`);
+    const replicas = setting(APP_SETTING_REPLICAS);
+    if (!job && typeof replicas === "number" && replicas > 1) fact(`has ${replicas} replicas in the settings: one unit runs one copy on the host's port. Run more on other targets.`);
+    if (!image && setting(APP_SETTING_TAG) !== undefined) fact(`has a ${APP_SETTING_TAG} in the settings, which names an image's tag: its release takes its version from git instead.`);
+    if (user !== undefined && image) fact(`has a ${APP_SETTING_USER} in the settings: its units only run the docker client, and an account that may use docker is root in practice, so it is not used. The image sets the account its process runs as.`);
+    else if (user !== undefined && host.scope === "user") fact(`has a ${APP_SETTING_USER} in the settings: user units run as the account that installs them, so it is not used.`);
+
+    out.push({
+      node,
+      environment,
+      on: host,
+      name,
+      group,
+      dir: `${group}/${kebab(node.name)}`,
+      build,
+      units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
+      ...(calendar !== undefined ? { calendar: calendar.onCalendar } : {}),
+      ...(migrate !== undefined ? { migrate } : {}),
+      ...(user !== undefined && host.scope === "system" && !image ? { user } : {}),
+      keep,
+      fixed,
+      supplied,
+    });
+    if (host.zones.length > 0) addFact(facts, group, `Target ${host.target} has zones (${host.zones.join(", ")}): these units run on its one host, and which zone that is in is not written.`);
+    if (stringAttr(environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL) {
+      addFact(facts, group, `Environment ${environment.name} is ephemeral: the units have one name, so one branch at a time runs on the host. Stop and remove them by hand when the branch is gone.`);
+    }
+  }
+  return out.sort((a, b) => cmp(a.dir, b.dir));
+}
+
+/** One host runs one unit per name, whichever target, environment or system asked for it. */
+function checkClashes(all: readonly App[], problems: SystemdProblem[]): void {
+  const taken = new Map<string, App>();
+  const of = (x: App): string => `${nodeAddress(x.node)} in ${x.environment.name} on target ${x.on.target}`;
+  for (const a of all) {
+    for (const unit of [a.name, ...a.units.slice(1).map((u) => u.name)]) {
+      const key = `${a.on.host}|${a.on.scope}|${unit}`;
+      const first = taken.get(key);
+      if (first === undefined) taken.set(key, a);
+      else problems.push({ code: ERR_SYSTEMD_UNIT_CLASH, message: `${of(first)} and ${of(a)} would both be unit "${unit}" on host ${a.on.host}` });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The units
+// ---------------------------------------------------------------------------------------------
+
+/** The install root as a unit spells it: `%h` is the account's home. */
+const unitRoot = (h: Host): string => h.installRoot.replace(/^~/, "%h");
+
+/** The app's directory on its host, as the units name it. */
+const unitAppDir = (a: App): string => `${unitRoot(a.on)}/${a.name}`;
+
+function header(a: App, what: string, comment = "#"): string[] {
+  return [
+    `${comment} @generated by ${SYSTEMD_PACKAGE} (${what}) — ${GENERATED_EDIT_NOTE}`,
+    `${comment} app.${a.node.subType} ${nodeAddress(a.node)}, environment ${a.environment.name}, target ${a.on.target} (platform ${a.on.platform}), from the model and ${SETTINGS_INPUT}.`,
+  ];
+}
+
+/** The part of a `[Service]` block every unit of the app shares: who runs it, where, and with which variables. */
+function runIn(a: App, release: string): string[] {
+  const dir = unitAppDir(a);
+  const docker = "image" in a.build; // the container runs the app; the unit runs the docker command
+  return [
+    ...(a.on.scope === "user" || docker ? [] : [a.user !== undefined ? `User=${a.user}` : "DynamicUser=yes"]),
+    `WorkingDirectory=${dir}/${release}`,
+    `# Whoever operates the host writes ${ENV_FILE}: README.md lists every variable and where its value is kept.`,
+    `EnvironmentFile=${a.supplied.length > 0 ? "" : "-"}${dir}/${ENV_FILE}`,
+    `# What is deployed: project, version and commit. deploy.sh writes it into each release.`,
+    `EnvironmentFile=${dir}/${release}/${RELEASE_DIR}/${RELEASE_FILE}`,
+    ...a.fixed.map((v) => `Environment=${assignment(v.name, v.value)}`),
+  ];
+}
+
+/** The names of the variables a container takes from its unit's environment: no value is on a command line. */
+const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.supplied.map((v) => v.name), ...RELEASE_VARIABLES].sort(cmp);
+
+/** The `Exec*=` lines that run `command` (the image's own when absent) in a release. */
+function exec(a: App, container: string, command: string | undefined, environment: readonly string[] = passed(a).map((n) => `--env ${n}`)): string[] {
+  if (!("image" in a.build)) return [`ExecStart=/bin/sh -c ${execWord(command!)}`];
+  // systemd fills in RELEASE_IMAGE, the image by its digest, so a tag moved later changes no release.
+  const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${container}`, ...environment];
+  const start = command === undefined ? "${RELEASE_IMAGE}" : `--entrypoint /bin/sh \${RELEASE_IMAGE} -c ${execWord(command)}`;
+  return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${run.join(" ")} ${start}`];
+}
+
+function description(a: App, what = ""): string {
+  return `Description=${unitText(`${nodeAddress(a.node)}${what} (${a.environment.name})`)}`;
+}
+
+function serviceUnit(a: App, unit: string, p: Process): string {
+  const job = a.node.subType === APP_SUBTYPE_JOB;
+  const restart = RESTARTS[p.restart ?? (job ? RESTART_NEVER : RESTART_ALWAYS)]!;
+  const network = a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : [];
+  const lines = [
+    ...header(a, `${unit}.service`),
+    "",
+    "[Unit]",
+    description(a, a.units[0]!.name === unit ? "" : `, process ${p.name}`),
+    ...network,
+    "",
+    "[Service]",
+    `Type=${job ? "oneshot" : "exec"}`,
+    ...runIn(a, "current"),
+    ...exec(a, unit, p.command),
+    // A oneshot that systemd restarted after success would never complete.
+    ...(restart === "no" || (job && restart === "always") ? [] : [`Restart=${restart}`, "RestartSec=2"]),
+    ...(p.drainSeconds !== undefined ? [`TimeoutStopSec=${p.drainSeconds}`] : []),
+    ...(job ? [] : ["", "[Install]", `WantedBy=${a.on.scope === "system" ? "multi-user.target" : "default.target"}`]),
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+function timerUnit(a: App): string {
+  const lines = [
+    ...header(a, `${a.name}.timer`),
+    "",
+    "[Unit]",
+    description(a, ", schedule"),
+    "",
+    "[Timer]",
+    `# @schedule ${JSON.stringify(stringAttr(a.node, APP_ATTR_SCHEDULE))}, in UTC.${a.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
+    ...a.calendar!.map((c) => `OnCalendar=${c}`),
+    "# On the minute, as cron is: systemd's default may start it up to a minute late.",
+    "AccuracySec=1s",
+    "",
+    "[Install]",
+    "WantedBy=timers.target",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+function migrateUnit(a: App): string {
+  const lines = [
+    ...header(a, `${a.name}-migrate@.service`),
+    "# deploy.sh starts it with the new release's commit as its instance, before that release is current.",
+    "",
+    "[Unit]",
+    description(a, ", migration"),
+    ...(a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : []),
+    "",
+    "[Service]",
+    "Type=oneshot",
+    ...runIn(a, "releases/%i"),
+    ...("image" in a.build
+      ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
+      : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
+    ...exec(a, `${a.name}-migrate-%i`, a.migrate, [
+      `--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`,
+      `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
+    ]),
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+function migrateNames(a: App): string {
+  return `${[...header(a, MIGRATE_NAMES_FILE), "# The variables the migration's container takes from its unit's environment, one name a line.", ...passed(a)].join("\n")}\n`;
+}
+
+interface HealthCheck {
+  readonly unit: string;
+  readonly seconds: number;
+  /** What has to answer 2xx; undefined: the process has to stay up. */
+  readonly url?: string;
+}
+
+/** One check per service. A job has none: it is not running when it is deployed. */
+function healthChecks(a: App): HealthCheck[] {
+  if (a.node.subType === APP_SUBTYPE_JOB) return [];
+  return a.units.map(({ name, process: p }) => {
+    const seconds = p.healthTimeoutSeconds ?? DEFAULT_HEALTH_TIMEOUT_SECONDS;
+    return p.port !== undefined && p.healthPath !== undefined
+      ? { unit: `${name}.service`, seconds, url: `http://127.0.0.1:${p.port}${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}` }
+      : { unit: `${name}.service`, seconds: Math.max(seconds, 2 * STEADY_SECONDS) };
+  });
+}
+
+function healthFile(a: App): string {
+  const rows = healthChecks(a).map((h) => `${h.unit} ${h.seconds} ${h.url ?? "-"}`);
+  return `${[...header(a, "health"), "# <unit> <seconds it may take> <URL that answers 2xx, or - for a process that only has to stay up>", ...rows].join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// deploy.sh, host.sh, README.md and unexpressed.md
+// ---------------------------------------------------------------------------------------------
+
+function deploySh(a: App): string {
+  const image = "image" in a.build ? a.build : undefined;
+  return [
+    "#!/usr/bin/env bash",
+    ...header(a, "deploy.sh"),
+    "# Deploys a commit of this repository: bash deploy.sh [<commit, tag or branch>], HEAD by default.",
+    "# It builds, copies to a new release directory, migrates, swaps the `current` symlink, checks the new release's",
+    "# health and rolls back when the check fails. README.md describes each step.",
+    `NAME=${a.name}`,
+    `HOST=${a.on.host}`,
+    `SCOPE=${a.on.scope}`,
+    `PROJECT=${shell(a.node.parent!.resolutionKey())}`,
+    `APP=${shell(nodeAddress(a.node))}`,
+    `ENVIRONMENT=${shell(a.environment.name)}`,
+    // Both kinds of build are assigned, so the body reads no unset variable; only one is non-empty.
+    "# shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty",
+    `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
+    `IMAGE=${shell(image === undefined ? "" : `${image.image}:${image.tag}`)} IMAGE_TAG=${shell(image?.tag ?? "")}`,
+  ].join("\n") + `\n${DEPLOY_SH}`;
+}
+
+function hostSh(a: App): string {
+  const tools = ["flock", "tar", ...(healthChecks(a).some((h) => h.url !== undefined) ? ["curl"] : []), ...("image" in a.build ? ["docker"] : [])].sort(cmp);
+  return [
+    "#!/usr/bin/env bash",
+    ...header(a, "host.sh"),
+    "# The host's half of deploy.sh, which hands it to bash over ssh. Nothing else runs it.",
+    `NAME=${a.name}`,
+    `SCOPE=${a.on.scope}`,
+    ...(a.on.installRoot.startsWith("~") ? ["# shellcheck disable=SC2088 # the body expands it, to the home of whoever runs it there"] : []),
+    `INSTALL_ROOT=${shell(a.on.installRoot)}`,
+    `RUN_AS=${a.user ?? "''"}`,
+    `NEEDS_MIGRATE_ENV=${"image" in a.build && a.migrate !== undefined ? "1" : "''"}`,
+    `KEEP=${a.keep}`,
+    `TOOLS=(${tools.join(" ")})`,
+    `REQUIRED=(${a.supplied.map((v) => v.name).join(" ")})`,
+    `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
+  ].join("\n") + `\n${HOST_SH}`;
+}
+
+function storeText(s: ResolvedStore | undefined, missing: string): string {
+  if (s === undefined) return `no store: the settings name none (${missing})`;
+  const { product, ...rest } = s.store;
+  return `store ${s.name} (${[product, ...Object.entries(rest).map(([k, v]) => `${k} ${v}`)].join(", ")})`;
+}
+
+function readme(a: App, settings: Settings): string {
+  const { scope, host, installRoot, target, platform } = a.on;
+  const user = scope === "user";
+  const dir = `${installRoot}/${a.name}`;
+  const ctl = `systemctl ${user ? "--user " : ""}`;
+  const where = host === HOST_LOCAL ? "this machine" : `host \`${host}\``;
+  const service = a.node.subType !== APP_SUBTYPE_JOB;
+  const image = "image" in a.build ? a.build : undefined;
+  const steps = [
+    image === undefined
+      ? `Builds: exports the commit to an empty directory and runs \`${("command" in a.build ? a.build.command : "").replace(/\s*\n\s*/g, "; ")}\` there. Uncommitted changes are not in it.`
+      : `Pulls \`${image.image}:${image.tag}\` on the host and pins its digest. The image has to say which commit it was built from (label \`org.opencontainers.image.revision\`).`,
+    `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
+    a.migrate === undefined
+      ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
+      : `Migrates: runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
+    `Points \`${dir}/current\` at the new release and ${
+      service
+        ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
+        : a.calendar !== undefined
+          ? "restarts the timer. A run already started finishes in its own release"
+          : "updates the unit, ready to run by hand"
+    }.`,
+    ...(service ? ["Checks health, as below."] : []),
+    "Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.",
+    `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
+  ];
+  const generated = resolveGeneratedStore(settings, target);
+  const adopted = resolveAdoptedStore(settings);
+  const lines = [
+    ...header(a, "README.md", "<!--").map((l) => `${l} -->`),
+    "",
+    `# ${a.name} on ${target}`,
+    "",
+    `\`${nodeAddress(a.node)}\` in environment ${a.environment.name}, as ${user ? "a user" : "a system"} unit on ${where}${user ? ": no root, and it belongs to the account that deploys it" : ""}.`,
+    "",
+    "## Deploy",
+    "",
+    "```bash",
+    "bash deploy.sh            # the current commit",
+    "bash deploy.sh <commit>   # another commit, tag or branch",
+    "```",
+    "",
+    `The commit has to hold this directory's \`release/\`, so commit what \`meta gen\` writes first.${host === HOST_LOCAL ? "" : " It connects with `ssh`, without a password prompt."}${user ? "" : " Every step on the host runs as root: the account connects as root, or may run `sudo` without a password."}`,
+    "",
+    ...steps.map((s, i) => `${i + 1}. ${s}`),
+    "",
+    `**${ROLLBACK_NOTE}** Write migrations the previous release can run on.`,
+    "",
+    "## Before the first deployment",
+    "",
+    ...(user ? [`- \`loginctl enable-linger <account>\` on the host, once, so the units run while the account is not logged in.`] : []),
+    ...(a.user !== undefined ? [`- Create the account \`${a.user}\`, which the unit runs as.`] : []),
+    ...(image !== undefined ? [`- Install Docker${user ? ", and let the account use it" : ""}; log in to the registry if it needs one.`] : []),
+    ...(a.supplied.length > 0
+      ? [`- Write \`${dir}/${ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}: one \`NAME=value\` a line for each variable below. Whoever operates the host writes it; nothing here does.`]
+      : [`- \`${dir}/${ENV_FILE}\` is optional: the model gives this app no variable that needs one.`]),
+    ...(a.migrate === undefined
+      ? []
+      : image === undefined
+        ? [`- Where the migration needs more than the app reads, such as the password of the login that owns the schema, write it to \`${dir}/${MIGRATE_ENV_FILE}\` the same way.`]
+        : [`- Write \`${dir}/${MIGRATE_ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}, with what only the migration reads, such as the password of the login that owns the schema. It has to exist, even empty. Docker reads this file and systemd reads \`${ENV_FILE}\`, so here each \`NAME=value\` line is taken literally, with no quotes.`]),
+  ];
+  if (a.supplied.length > 0) {
+    lines.push("", "## Variables", "", "| Variable | Holds | Kept in |", "|---|---|---|");
+    for (const v of a.supplied) {
+      const holds = v.key !== undefined ? `key \`${v.key}\` (${v.keySource ?? "generated"})` : `the ${v.output} of ${v.of}`;
+      const kept =
+        v.key === undefined
+          ? "set by whoever operates the host"
+          : v.keySource === "adopted"
+            ? storeText(adopted, "secrets.adopted")
+            : storeText(generated, `secrets.targets.${target} or secrets.generated.${platform}`);
+      lines.push(`| \`${v.name}\` | ${holds} | ${kept} |`);
+    }
+  }
+  if (service) {
+    lines.push("", "## Health", "", "| Unit | Healthy when | Within |", "|---|---|---|");
+    for (const h of healthChecks(a)) {
+      lines.push(`| \`${h.unit}\` | ${h.url === undefined ? `one process has stayed up for ${STEADY_SECONDS} seconds` : `\`GET ${h.url}\` answers 2xx`} | ${h.seconds} s |`);
+    }
+  } else if (a.calendar !== undefined) {
+    lines.push(
+      "",
+      "## Schedule",
+      "",
+      `\`${stringAttr(a.node, APP_ATTR_SCHEDULE)}\` in UTC, as \`${a.name}.timer\`. A run that is still going when the next is due is not started twice, and a run missed while the host was off is not made up.`,
+    );
+  }
+  lines.push(
+    "",
+    "## What is running",
+    "",
+    `\`${dir}/current/${RELEASE_DIR}/${RELEASE_FILE}\` names the project, version, git commit and repository of the running release; every process of the app has the same values in its environment (${RELEASE_VARIABLES.map((v) => `\`${v}\``).join(", ")}).`,
+    "",
+    "```bash",
+    `${ctl}status ${a.name}.${a.calendar === undefined ? "service" : "timer"}`,
+    `journalctl ${user ? "--user " : ""}--unit ${a.name}.service`,
+    "```",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function unexpressedMd(platform: string, facts: Facts): string {
+  const lines = [
+    `<!-- @generated by ${SYSTEMD_PACKAGE} (unexpressed.md) — ${GENERATED_EDIT_NOTE} -->`,
+    "",
+    `# Not expressed in the ${platform} systemd files`,
+    "",
+    `What the model and ${SETTINGS_INPUT} say that these files do not carry, and what to do by hand instead.`,
+  ];
+  for (const [group, list] of [...facts].filter(([g]) => g.startsWith(`deploy/${platform}/`)).sort(([a], [b]) => cmp(a, b))) {
+    lines.push("", `## ${group}`, "", ...list.map((f) => `- ${f}`));
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `host.sh`,
+ * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
+ * per platform `unexpressed.md`. Empty when no target's platform names the systemd emitter.
+ * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
+ * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
+ */
+export function systemdTree(root: MetaRoot, settings: Settings): HostFile[] {
+  const problems: SystemdProblem[] = [];
+  const facts: Facts = new Map();
+  const all = apps(root, settings, problems, facts);
+  checkClashes(all, problems);
+  const [first, ...rest] = problems;
+  if (first !== undefined) throw new SystemdError([first, ...rest]);
+
+  const files: HostFile[] = [];
+  for (const a of all) {
+    const put = (path: string, content: string): void => void files.push({ path: `${a.dir}/${path}`, content });
+    put("README.md", readme(a, settings));
+    put("deploy.sh", deploySh(a));
+    put("host.sh", hostSh(a));
+    put("release/health", healthFile(a));
+    for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));
+    if (a.calendar !== undefined) put(`release/units/${a.name}.timer`, timerUnit(a));
+    if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));
+    if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
+  }
+  for (const platform of [...new Set([...facts.keys()].map((g) => g.split("/")[1]!))].sort()) {
+    files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, facts) });
+  }
+  return files.sort((x, y) => cmp(x.path, y.path));
+}

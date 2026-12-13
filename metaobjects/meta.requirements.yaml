@@ -1699,6 +1699,26 @@ metadata.root:
                       A hand-kept test compose file that still creates last month's database role, so the tests pass against grants production no longer has.
 
                 - requirement.functional:
+                    name: systemdHostDeploy
+                    title: An app deployed as a systemd service, and rolled back when it is not healthy
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every app placed on a target whose platform's emitter is systemd, and built by a command or an image, gets its unit files and a deploy script that puts a commit in a release directory of its own, migrates, swaps a symlink, checks the health path and, when a step from the swap on fails, brings the previous release back; a failed build, copy or migration never touches the running release, every release records its project, version and git commit, a rollback says that it leaves the schema as migrated, user units need no root, and what a host still needs is listed as unexpressed.
+                    counterexample: >-
+                      A hand-kept script that copies over the running directory, so that a build that does not start leaves no version to go back to.
+
+                - requirement.functional:
+                    name: systemdNothingGuessed
+                    title: No host, schedule or unit is guessed
+                    level: 3
+                    status: live
+                    statement: >-
+                      A systemd target that leaves out its host, scope or install root is refused (ERR_SYSTEMD_SETTING), as are a schedule systemd cannot run at exactly the times the cron expression names (ERR_SYSTEMD_SCHEDULE) and two apps that would share a unit on one host (ERR_SYSTEMD_UNIT_CLASH), every case named at once.
+                    counterexample: >-
+                      A job scheduled for the 1st and every Monday that systemd runs only when the 1st is a Monday.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3

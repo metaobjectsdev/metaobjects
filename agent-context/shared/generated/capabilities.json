@@ -1514,6 +1514,19 @@
       "layers": []
     },
     {
+      "id": "deploy-systemd",
+      "capability": "A systemd service or timer per app on a Linux host, with a deploy script that checks health and rolls back (systemd pack)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The systemd pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which only the Node `meta` reads (ADR-0070): it writes the units and scripts for an app in any language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "secret-store-files",
       "capability": "Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)",
       "kind": "behaviour",

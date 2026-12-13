@@ -804,6 +804,17 @@ rows:
       The compose pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which
       only the Node `meta` reads (ADR-0070): tests in any language can start the file it writes.
 
+  - id: deploy-systemd
+    capability: A systemd service or timer per app on a Linux host, with a deploy script that checks health and rolls back (systemd pack)
+    requirements: [systemdHostDeploy, systemdNothingGuessed]
+    ports: [typescript]
+    evidence: [packs/systemd/typescript/test/golden/lighthouse/deploy/host/production/beacon/beacon-01/api/deploy.sh]
+    aliases: [systemd, deploy.sh]
+    whenMissing: >-
+      The systemd pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which
+      only the Node `meta` reads (ADR-0070): it writes the units and scripts for an app in any
+      language.
+
   - id: secret-store-files
     capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
     requirements: [secretStoreFiles, secretsDefaultUnknownStore]

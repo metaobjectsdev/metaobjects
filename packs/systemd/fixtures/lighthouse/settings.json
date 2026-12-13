@@ -1,0 +1,36 @@
+{
+  "targets": {
+    "beacon-01": { "platform": "host", "host": "deploy@beacon-01.lighthouse.example", "scope": "system", "installRoot": "/opt/apps", "country": "NL" },
+    "workstation": { "platform": "host", "host": "local", "scope": "user", "installRoot": "~/apps", "country": "NL" }
+  },
+  "placement": [
+    { "purpose": "production", "location": "Coast.North", "target": "beacon-01" },
+    { "purpose": "development", "location": "Coast.North", "target": "workstation" }
+  ],
+  "platforms": {
+    "host": { "emitter": "systemd" }
+  },
+  "resourceDefaults": {
+    "host": { "rdb": { "product": "postgres", "version": "18" } }
+  },
+  "secrets": {
+    "stores": {
+      "vault": { "product": "openbao", "address": "https://bao.lighthouse.example", "mount": "beacon/" }
+    },
+    "generated": { "host": "vault" }
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "lighthouse::Beacon.api": { "migrate": "python3 dist/migrate.py", "user": "beacon", "keepReleases": 3 },
+        "lighthouse::Beacon.tidy": { "user": "beacon" },
+        "lighthouse::Beacon.tiles": { "tag": "1.4.0", "migrate": "migrate-tiles", "user": "beacon" }
+      }
+    },
+    "Development": {
+      "apps": {
+        "lighthouse::Beacon.api": { "migrate": "python3 dist/migrate.py" }
+      }
+    }
+  }
+}

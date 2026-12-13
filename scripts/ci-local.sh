@@ -89,7 +89,9 @@
 #                                    #            config` on every file the compose pack
 #                                    #            writes, then each generated test stack
 #                                    #            started until every service is healthy,
-#                                    #            then removed. Needs docker and bun, no
+#                                    #            then removed; and the systemd pack's
+#                                    #            deploy scripts run against a throwaway
+#                                    #            container. Needs docker and bun, no
 #                                    #            install or build. Its own lane, dropped by
 #                                    #            --quick and --no-integration as cube is;
 #                                    #            local-ci.yml's packs job runs it

@@ -1,0 +1,10 @@
+{
+  "id": "metaobjects-systemd",
+  "version": "0.1.0",
+  "stability": "preview",
+  "description": "Systemd on a Linux host: for each target whose platform's emitter is systemd, unit files for its services and scheduled jobs and a deploy script per app that builds a commit, copies it to a release directory, migrates, swaps a symlink, checks the health path and rolls back, for a server's system units or a workstation's user units.",
+  "requires": { "metamodel": ">=1.4 <2", "packs": { "metaobjects-delivery": ">=0.1.0 <0.2.0" } },
+  "ports": {
+    "typescript": { "package": "@metaobjectsdev/pack-systemd", "core": ">=1.3.0 <2.0.0", "publish": false }
+  }
+}
