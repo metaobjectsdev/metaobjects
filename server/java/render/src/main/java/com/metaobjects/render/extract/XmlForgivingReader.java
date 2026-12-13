@@ -42,10 +42,14 @@ public final class XmlForgivingReader {
     // tag name + everything up to the closing '>' (attributes and/or a trailing '/' for a
     // self-closing tag). Non-greedy so the first '>' closes the open tag.
     private static final String OPEN_TAG_RE = "<([A-Za-z_][A-Za-z0-9_]*)([^>]*?)>";
+    private static final Pattern OPEN_TAG = Pattern.compile(OPEN_TAG_RE);
+    private static final Pattern OPEN_TAG_ANY_CASE = Pattern.compile(OPEN_TAG_RE, Pattern.CASE_INSENSITIVE);
 
     // a closing tag. Used to spot a STRAY close (of an element whose open never appeared in
     // the body) — LLMs commonly end a block with the wrong tag.
     private static final String CLOSE_TAG_RE = "</([A-Za-z_][A-Za-z0-9_]*)\\s*>";
+    private static final Pattern CLOSE_TAG = Pattern.compile(CLOSE_TAG_RE);
+    private static final Pattern CLOSE_TAG_ANY_CASE = Pattern.compile(CLOSE_TAG_RE, Pattern.CASE_INSENSITIVE);
 
     // one attribute: name = "double" | 'single' | bareword. Tolerant of surrounding whitespace.
     private static final Pattern ATTR = Pattern.compile(
@@ -189,8 +193,8 @@ public final class XmlForgivingReader {
      */
     private void parseChildren(String inner, boolean ci, Map<String, Object> out, List<String> loose,
                                boolean literalUnclosed) {
-        Pattern openTag = Pattern.compile(OPEN_TAG_RE, ci ? Pattern.CASE_INSENSITIVE : 0);
-        Pattern closeTag = Pattern.compile(CLOSE_TAG_RE, ci ? Pattern.CASE_INSENSITIVE : 0);
+        Pattern openTag = ci ? OPEN_TAG_ANY_CASE : OPEN_TAG;
+        Pattern closeTag = anyCloseTag(ci);
         Matcher m = openTag.matcher(inner);
         int pos = 0;
         int scan = 0;
@@ -218,8 +222,7 @@ public final class XmlForgivingReader {
             }
 
             int contentStart = m.end();
-            String closeRe = "</" + Pattern.quote(tag) + "\\s*>";
-            Matcher close = Pattern.compile(closeRe, ci ? Pattern.CASE_INSENSITIVE : 0).matcher(inner);
+            Matcher close = TagPatterns.of(ci).close(tag).matcher(inner);
             int contentEnd, next;
             boolean closed = close.find(contentStart);
             if (closed) {
@@ -273,11 +276,10 @@ public final class XmlForgivingReader {
      * open DID appear is a nested child's own close, not stray.
      */
     private static int[] findStrayClose(String inner, int from, int to, boolean ci) {
-        int flags = ci ? Pattern.CASE_INSENSITIVE : 0;
-        Matcher close = Pattern.compile(CLOSE_TAG_RE, flags).matcher(inner.substring(0, to));
+        Matcher close = anyCloseTag(ci).matcher(inner.substring(0, to));
         int at = from;
         while (close.find(at)) {
-            Pattern open = Pattern.compile("<" + Pattern.quote(close.group(1)) + "(?=[\\s/>])", flags);
+            Pattern open = TagPatterns.of(ci).openStart(close.group(1));
             if (!open.matcher(inner.substring(from, close.start())).find()) {
                 return new int[] {close.start(), close.end()};
             }
@@ -308,10 +310,12 @@ public final class XmlForgivingReader {
         return textValue(attrs, content);
     }
 
+    private static Pattern anyCloseTag(boolean ci) { return ci ? CLOSE_TAG_ANY_CASE : CLOSE_TAG; }
+
     /** The text segments between child elements: stray close tags dropped, each trimmed, the
      *  non-empty ones joined with a single space. */
     private static String mixedText(List<String> segments, boolean ci) {
-        Pattern close = Pattern.compile(CLOSE_TAG_RE, ci ? Pattern.CASE_INSENSITIVE : 0);
+        Pattern close = anyCloseTag(ci);
         List<String> parts = new ArrayList<>();
         for (String seg : segments) {
             String t = decodeEntities(close.matcher(seg).replaceAll("").trim());

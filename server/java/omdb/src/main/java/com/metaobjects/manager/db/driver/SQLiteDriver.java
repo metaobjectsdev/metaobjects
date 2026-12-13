@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import com.metaobjects.MetaDataException;
 import com.metaobjects.database.CoreDBMetaDataProvider;
@@ -262,12 +263,15 @@ public class SQLiteDriver extends GenericSQLDriver {
         return LocalDate.parse(t.length() > 10 ? t.substring(0, 10) : t);
     }
 
+    private static final Pattern EPOCH_MILLIS = Pattern.compile("-?\\d+");
+    private static final Pattern ENDS_WITH_OFFSET = Pattern.compile(".*[+-]\\d{2}:\\d{2}$");
+
     /** Reads the spellings a SQLite TEXT or INTEGER timestamp column holds; no zone means UTC. */
     static Instant parseInstant(String text) {
         String t = text.trim();
-        if (t.matches("-?\\d+")) return Instant.ofEpochMilli(Long.parseLong(t));
+        if (EPOCH_MILLIS.matcher(t).matches()) return Instant.ofEpochMilli(Long.parseLong(t));
         String iso = t.indexOf('T') < 0 && t.length() > 10 ? t.substring(0, 10) + "T" + t.substring(11) : t;
-        if (iso.endsWith("Z") || iso.matches(".*[+-]\\d{2}:\\d{2}$")) {
+        if (iso.endsWith("Z") || ENDS_WITH_OFFSET.matcher(iso).matches()) {
             return java.time.OffsetDateTime.parse(iso).toInstant();
         }
         return LocalDateTime.parse(iso).toInstant(ZoneOffset.UTC);

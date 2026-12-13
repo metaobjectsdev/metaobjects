@@ -40,6 +40,7 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -411,6 +412,10 @@ public class MetaData implements Cloneable, Serializable {
 
     // Type definition methods removed - using unified registry via ServiceLoader providers
     
+    private static final Pattern DOTTED_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_.]*$");
+    private static final Pattern HYPHENATED_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_-]*$");
+    private static final Pattern PLAIN_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*$");
+
     /**
      * Validate MetaData name during construction
      */
@@ -425,13 +430,13 @@ public class MetaData implements Cloneable, Serializable {
         if ("attr".equals(type) || "operation".equals(type)) {
             if (name.contains("::")) {
                 for (String part : name.split("::")) {
-                    if (!part.matches("^[a-zA-Z][a-zA-Z0-9_.]*$")) {
+                    if (!DOTTED_NAME.matcher(part).matches()) {
                         throw new IllegalArgumentException(
                             "Invalid " + type + " name part '" + part + "' in '" + name
                                 + "': must follow pattern ^[a-zA-Z][a-zA-Z0-9_.]*$");
                     }
                 }
-            } else if (!name.matches("^[a-zA-Z][a-zA-Z0-9_.]*$")) {
+            } else if (!DOTTED_NAME.matcher(name).matches()) {
                 throw new IllegalArgumentException(
                     "Invalid " + type + " name '" + name + "': must follow pattern ^[a-zA-Z][a-zA-Z0-9_.]*$");
             }
@@ -443,13 +448,13 @@ public class MetaData implements Cloneable, Serializable {
         if ("loader".equals(type) || "view".equals(type)) {
             if (name.contains("::")) {
                 for (String part : name.split("::")) {
-                    if (!part.matches("^[a-zA-Z][a-zA-Z0-9_-]*$")) {
+                    if (!HYPHENATED_NAME.matcher(part).matches()) {
                         throw new IllegalArgumentException(
                             "Invalid " + type + " name part '" + part + "' in '" + name
                                 + "': must follow pattern ^[a-zA-Z][a-zA-Z0-9_-]*$");
                     }
                 }
-            } else if (!name.matches("^[a-zA-Z][a-zA-Z0-9_-]*$")) {
+            } else if (!HYPHENATED_NAME.matcher(name).matches()) {
                 throw new IllegalArgumentException(
                     "Invalid " + type + " name '" + name + "': must follow pattern ^[a-zA-Z][a-zA-Z0-9_-]*$");
             }
@@ -459,14 +464,14 @@ public class MetaData implements Cloneable, Serializable {
                 // Package-qualified name - validate each part separately
                 String[] parts = name.split("::");
                 for (String part : parts) {
-                    if (!part.matches("^[a-zA-Z][a-zA-Z0-9_]*$")) {
+                    if (!PLAIN_NAME.matcher(part).matches()) {
                         throw new IllegalArgumentException(
                             "Constraint violation: Invalid MetaData name part '" + part + "' in '" + name + "': must follow identifier pattern ^[a-zA-Z][a-zA-Z0-9_]*$");
                     }
                 }
             } else {
                 // Simple name - strict identifier pattern for fields and objects
-                if (!name.matches("^[a-zA-Z][a-zA-Z0-9_]*$")) {
+                if (!PLAIN_NAME.matcher(name).matches()) {
                     throw new IllegalArgumentException(
                         "Constraint violation: Invalid MetaData name '" + name + "': must follow identifier pattern ^[a-zA-Z][a-zA-Z0-9_]*$");
                 }
@@ -1470,7 +1475,8 @@ public class MetaData implements Cloneable, Serializable {
 
         // A hash set, not a list: the dedup check runs once per child, and a list made
         // every walk over a large root quadratic (1,160 objects took longer than 30 s).
-        Set<String> keys = new HashSet<>();
+        // It is needed only when there is a super node to repeat a child of this one.
+        Set<String> keys = includeParentData && getSuperData() != null ? new HashSet<>() : null;
         List<T> items = new ArrayList<>();
         addChildren( keys, items, type, c, includeParentData, false, false );
         return items;
@@ -1488,11 +1494,16 @@ public class MetaData implements Cloneable, Serializable {
      */
     @SuppressWarnings("unchecked")
     private <T extends MetaData> void addLocalChildren(Set<String> keys, List<T> items, String type, Class<T> c, boolean isParent, boolean firstOnly) {
-        children.stream()
-            .filter(child -> !shouldStopEarly(firstOnly, items))
-            .filter(child -> matchesSearchCriteria(child, type, c))
-            .filter(child -> shouldIncludeChild(child, isParent, keys))
-            .forEach(child -> addChildToResults(child, keys, items));
+        for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
+            MetaData child = it.next();
+            if (shouldStopEarly(firstOnly, items)) return;
+            if (!matchesSearchCriteria(child, type, c)) continue;
+            if (isParent && filterWhenParentData(child)) continue;
+            // A node holds one child per (type, name), so a repeat only comes from the extends chain.
+            if (keys == null || keys.add(createChildKey(child))) {
+                items.add((T) child);
+            }
+        }
     }
     
     /**
@@ -1530,33 +1541,12 @@ public class MetaData implements Cloneable, Serializable {
     }
     
     /**
-     * Determines if a child should be included based on parent filtering and uniqueness
-     */
-    private boolean shouldIncludeChild(MetaData child, boolean isParent, Set<String> keys) {
-        if (isParent && filterWhenParentData(child)) {
-            return false;
-        }
-        
-        String key = createChildKey(child);
-        return !keys.contains(key);
-    }
-    
-    /**
      * Creates a unique key for a child MetaData object
      */
     private String createChildKey(MetaData child) {
         return child.getType() + "-" + child.getName();
     }
     
-    /**
-     * Adds a child to the results collections
-     */
-    @SuppressWarnings("unchecked")
-    private <T extends MetaData> void addChildToResults(MetaData child, Set<String> keys, List<T> items) {
-        keys.add(createChildKey(child));
-        items.add((T) child);
-    }
-
     /**
      * Returns the first child record
      * @param <T> the type of metadata to return
@@ -1651,7 +1641,8 @@ public class MetaData implements Cloneable, Serializable {
         }
 
         // FALLBACK: Linear search for complex queries or when type-specific lookup fails
-        for (MetaData d : children.getAll()) {
+        for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
+            MetaData d = it.next();
 
             // Make sure the types match if not null
             if ( type != null && !d.isType(type)) continue;
@@ -1669,13 +1660,11 @@ public class MetaData implements Cloneable, Serializable {
         // If it wasn't found above, see if it exists in the parent class
         if (getSuperData() != null && includeParentData) {
 
-            try {
-                T md = (T) getSuperData().getChildOfTypeOrClass( type, name, c, true, shouldThrow);
+            // A miss there is this node's to report, so the super never throws.
+            T md = (T) getSuperData().getChildOfTypeOrClass( type, name, c, true, false);
 
-                // Filter out Attributes that are prefixed with _ as they do not get inherited
-                if (md != null && !filterWhenParentData(md)) return md;
-            }
-            catch (MetaDataNotFoundException ignore ) {}
+            // Filter out Attributes that are prefixed with _ as they do not get inherited
+            if (md != null && !filterWhenParentData(md)) return md;
         }
         
         if (shouldThrow) {

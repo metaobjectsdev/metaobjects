@@ -10,6 +10,8 @@
 // tree verifies the resolved body before it renders, and a mismatch throws RenderException.
 
 using System.Collections;
+using System.Collections.Concurrent;
+using Stubble.Core;
 using Stubble.Core.Builders;
 using Stubble.Core.Settings;
 
@@ -50,6 +52,38 @@ public static class Renderer
 {
     private const int MaxDepth = 32;
 
+    // A template's tags and its engine text depend on its text alone.
+    private static readonly BoundedCache<string, List<MustacheTag>> Tags = new();
+    private static readonly BoundedCache<string, string> EngineText = new();
+
+    // One engine per format: a format's escaper is all that differs. An engine holds no payload and
+    // no provider, only the templates it parsed, whose partials are already part of the text.
+    private static readonly ConcurrentDictionary<string, (StubbleVisitorRenderer Engine, ParsedTemplates Parsed)> Engines =
+        new(StringComparer.Ordinal);
+
+    internal static int ParsedTemplateCount(string format) =>
+        Engines.TryGetValue(format, out var made) ? made.Parsed.Count : 0;
+
+    private static (StubbleVisitorRenderer Engine, ParsedTemplates Parsed) BuildEngine(string format)
+    {
+        var escaper = Escapers.For(format);
+        // Every list the view carries is a List<object?> (see PayloadAccessors.Derive). A list's
+        // `length` is a property to a JavaScript read, so the engine answers it here.
+        var elementAt = RendererSettingsDefaults.DefaultValueGetters()[typeof(System.Collections.IList)];
+        var parsed = new ParsedTemplates();
+        var engine = new StubbleBuilder()
+            .Configure(settings => settings
+                .SetMustacheParser(parsed)
+                .SetEncodingFunction(v => escaper(v))
+                .AddValueGetter(PayloadAccessors.ViewType, PayloadAccessors.ViewLookup)
+                .AddValueGetter(typeof(List<object?>), (value, key, ignoreCase) =>
+                    key == LengthProperty ? ((System.Collections.IList)value).Count : elementAt(value, key, ignoreCase))
+                .AddValueGetter(typeof(object), WholePathGetter)
+                .AddTruthyCheck<ResolvedNull>(_ => false))
+            .Build();
+        return (engine, parsed);
+    }
+
     // Resolve `{{> group/source }}` partials by inlining their text, recursively,
     // BEFORE Mustache parses — giving deterministic whitespace and true, path-based
     // cycle/depth detection. Partial tags are located by the shared scanner
@@ -57,7 +91,7 @@ public static class Renderer
     private static string Expand(string text, IProvider provider, IReadOnlyList<string> path, string? inlinedAs = null)
     {
         List<MustacheTag> tags;
-        try { tags = MustacheTags.Scan(text); }
+        try { tags = Tags.Get(text, MustacheTags.Scan); }
         catch (MustacheSyntaxException e) { throw new RenderException($"template syntax error: {e.Message}"); }
         if (MustacheTags.DelimiterConflict(tags, inlinedAs) is not null)
             throw new RenderException("a template that uses partials cannot also change delimiters ({{=<% %>=}})");
@@ -105,26 +139,14 @@ public static class Renderer
         var startPath = request.Ref is not null ? new[] { request.Ref } : [];
         string expanded = Expand(body, request.Provider, startPath);
 
-        var escaper = Escapers.For(request.Format);
-        // Every list the view carries is a List<object?> (see PayloadAccessors.Derive). A list's
-        // `length` is a property to a JavaScript read, so the engine answers it here.
-        var elementAt = RendererSettingsDefaults.DefaultValueGetters()[typeof(System.Collections.IList)];
-        var stubble = new StubbleBuilder()
-            .Configure(settings => settings
-                .SetEncodingFunction(v => escaper(v))
-                .AddValueGetter(PayloadAccessors.ViewType, PayloadAccessors.ViewLookup)
-                .AddValueGetter(typeof(List<object?>), (value, key, ignoreCase) =>
-                    key == LengthProperty ? ((System.Collections.IList)value).Count : elementAt(value, key, ignoreCase))
-                .AddValueGetter(typeof(object), WholePathGetter)
-                .AddTruthyCheck<ResolvedNull>(_ => false))
-            .Build();
+        var stubble = Engines.GetOrAdd(request.Format, BuildEngine).Engine;
 
         // Derived `has<Field>` accessors are part of the payload contract, not of the
         // caller's object — see PayloadAccessors. Injected here so a `{{#hasFoo}}` section
         // resolves the same way it does against a generated JVM payload record.
         object? view = PayloadAccessors.WithDerivedAccessors(request.Payload);
         FailOnMissingVariable(expanded, view);
-        string result = stubble.Render(JoinDottedNames(expanded), view);
+        string result = stubble.Render(EngineText.Get(expanded, JoinDottedNames), view);
 
         if (request.MaxChars is int cap && result.Length > cap)
             throw new RenderException(
@@ -141,7 +163,7 @@ public static class Renderer
     private static void FailOnMissingVariable(string template, object? payload)
     {
         List<MustacheTag> tags;
-        try { tags = MustacheTags.Scan(template); }
+        try { tags = Tags.Get(template, MustacheTags.Scan); }
         catch (MustacheSyntaxException) { return; } // the engine reports a malformed template itself
         CheckTags(tags, 0, tags.Count, [payload]);
     }

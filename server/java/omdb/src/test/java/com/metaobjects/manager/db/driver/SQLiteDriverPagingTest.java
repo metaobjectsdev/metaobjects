@@ -46,5 +46,7 @@ public class SQLiteDriverPagingTest {
         assertEquals(expected, SQLiteDriver.parseInstant("2026-03-04 05:06:07.250"));
         assertEquals(expected, SQLiteDriver.parseInstant("2026-03-04T05:06:07.250+00:00"));
         assertEquals(expected, SQLiteDriver.parseInstant(Long.toString(expected.toEpochMilli())));
+        assertEquals(expected, SQLiteDriver.parseInstant("2026-03-03 23:36:07.250-05:30"));
+        assertEquals(java.time.Instant.ofEpochMilli(-1500), SQLiteDriver.parseInstant(" -1500 "));
     }
 }
