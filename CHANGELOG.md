@@ -14,6 +14,23 @@ here.**
 
 _npm `1.3.4` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
 
+1.3.4 makes MetaObjects faster at run time and its npm packages smaller. It changes no metadata
+vocabulary (`metamodelVersion` stays `1.3`), removes no public name and needs no upgrade step.
+Generated output, SQL results, rows and responses are the same as in 1.3.3.
+
+### Faster in real use
+
+Measured against a real Postgres, on a shared and busy machine, so read the figures as ranges. An
+entry says so where a figure counts only the library's own CPU.
+
+- **TypeScript: reading the schema of a Postgres database is many times faster, with the same result.**
+  `meta verify --db`, and `meta migrate` with `--from-db` or `--apply`, read the live schema before they
+  compare it. Against a real Postgres, that read went from 3.0-3.4 s to 0.10-0.13 s for 250 tables (2,502 queries to 10), and from
+  0.24-0.33 s to 0.03-0.04 s for a model of 21 tables and 27 views (210 queries to 37). The figures are the
+  schema read alone, on a shared, busy machine; the rest of the command is unchanged. It asked the database
+  about each table separately, and now asks once for all of them. The schema it reads was identical in
+  every test. SQLite and D1 are unchanged, and so are the SQL that is written and generated output.
+
 - **C#: filtered lists answer faster when the filter value changes, with the same results.** Against a
   real Postgres with 20,000 rows and one client, a whole HTTP request that filters on a different value
   each time went from 2.3-5.4 ms to 0.5-1.6 ms with `eq`, and from 2.5-4.1 ms to 0.8-1.2 ms with `in`. The
@@ -41,18 +58,12 @@ _npm `1.3.4` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates
   hold only simple values now skip work they never needed. Each row returned is still its own copy, so
   changing one does not change another. Generated output is unchanged.
 
+### Smaller packages
+
 - **TypeScript: the published packages are smaller.** `@metaobjectsdev/codegen-ts` no longer ships its
   JavaScript source maps, and `@metaobjectsdev/docs-site` no longer ships a second copy of the model
   explorer's theme files. The type declarations, their maps and the TypeScript source are still in the
   packages, so go-to-definition works as before. Commands and generated output are unchanged.
-
-- **TypeScript: reading the schema of a Postgres database is many times faster, with the same result.**
-  `meta verify --db`, and `meta migrate` with `--from-db` or `--apply`, read the live schema before they
-  compare it. Against a real Postgres, that read went from 3.0-3.4 s to 0.10-0.13 s for 250 tables (2,502 queries to 10), and from
-  0.24-0.33 s to 0.03-0.04 s for a model of 21 tables and 27 views (210 queries to 37). The figures are the
-  schema read alone, on a shared, busy machine; the rest of the command is unchanged. It asked the database
-  about each table separately, and now asks once for all of them. The schema it reads was identical in
-  every test. SQLite and D1 are unchanged, and so are the SQL that is written and generated output.
 
 ## [1.3.3] — 2026-12-12
 
