@@ -68,6 +68,21 @@ while the highest `release/<M>.<m>` below `X.Y` on origin holds a commit `HEAD` 
 is not gated. To clear it, merge the maintenance branch into `main` by PR (see "Then bring the
 branch to `main`" in the maintenance-branch section).
 
+**Green `local-ci` on `HEAD` (every `scripts/release.mjs` cut).** PR checks do not run `ts-slow`,
+so a failure on `main` can sit red while every PR stays green. Right after the branch checks and
+before anything is written, `scripts/release.mjs` queries GitHub for `.github/workflows/local-ci.yml`
+runs on `HEAD`'s exact commit (`scripts/lib/release-ci.mjs`) and refuses unless the newest run
+completed with `success`. It refuses on failure, cancellation, a still-running run, no run for that
+commit, and an unreadable answer from GitHub, with no bypass flag. It applies to every version
+`scripts/release.mjs` publishes (private-registry candidates via `scripts/prerelease.mjs` are
+separate). Because `local-ci` triggers automatically on pushes to `main` only, a commit on a
+`release/<major>.<minor>` maintenance branch has no automatic run — dispatch one and wait for it to
+pass:
+
+```bash
+gh workflow run local-ci.yml --ref <branch> -f tier=full
+```
+
 **The eject pending list (1.1.0).** 1.1.0 does not ship while
 `fixtures/generator-registry-conformance/registry.json` has an entry in `eject.pending`
 (ADR-0034 Amendment 8). The scripted paths enforce it: `scripts/release.mjs` (first check of
@@ -628,7 +643,9 @@ are its check.
 ### 3. Promote to `latest`
 
 **Before `bun publish`: run the FULL local CI on the release commit and confirm it is
-green.** Its `ts-slow` section carries the real-Postgres migrate gate. Publishing is
+green.** Its `ts-slow` section carries the real-Postgres migrate gate, and `scripts/release.mjs`
+enforces in Phase 0 (before anything is written, with no bypass flag) that the newest `local-ci`
+workflow run on GitHub for `HEAD`'s exact commit completed with `success`. Publishing is
 irreversible on all five registries, and the `v*` tag is pushed *after* `bun publish`, so
 even though Actions is on (since 2026-09-20), a tag-triggered `integration-tests` run could
 never be the pre-publish gate. This is the last gate that can precede the irreversible step,
@@ -717,6 +734,10 @@ accept `release/<major>.<minor>` as well as `main` (the rule is
   and refuses anything else, such as `1.3.0`.
 - Every push goes to that branch (`git push origin release/1.2`), never `main`.
 - `finish-release`'s sync check compares HEAD with `origin/release/1.2`, not `origin/main`.
+- `local-ci` runs automatically on pushes to `main` only, so `scripts/release.mjs`'s Phase 0
+  `local-ci` gate refuses a maintenance-branch commit until you dispatch a full run on that branch
+  (`gh workflow run local-ci.yml --ref release/<major>.<minor> -f tier=full`) and wait for it to
+  complete with `success`.
 
 Every other gate is unchanged. Bump the PyPI/NuGet/Maven manifests, run `bun run site:payload`,
 commit and push on the maintenance branch, and push the `python-v*` / `csharp-v*` / `java-v*`
