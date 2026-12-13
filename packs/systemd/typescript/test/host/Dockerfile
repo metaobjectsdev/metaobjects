@@ -3,7 +3,7 @@
 # masked, and the test gives the container no privilege, no host mount and its own cgroups.
 FROM debian:trixie-slim
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session curl git python3 \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session curl git python3 python3-psycopg2 \
  && rm -rf /var/lib/apt/lists/*
 RUN ln -sf /dev/null /etc/systemd/system/getty.target \
  && for u in getty@ autovt@ serial-getty@ container-getty@ console-getty getty-static \

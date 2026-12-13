@@ -2,10 +2,13 @@
 # The `estate` lane of scripts/ci-local.sh: generated deployments handed to the tool that runs them.
 # For the compose pack's committed output (packs/compose/typescript/test/golden/), it runs
 # `docker compose config` on every file, then starts every compose.test.yaml and the pack's own
-# live check, waits until each service is healthy, and removes them.
+# live check, waits until each service is healthy, tries what the model declares about each test
+# stack (migrations as the owner, every role's grants, a volume, provision.sh run again), and
+# removes them.
 # For the systemd pack's (packs/systemd/typescript/test/golden/), it runs `systemd-analyze verify`
-# and shellcheck, then deploys, swaps and rolls back in a container whose PID 1 is systemd. That
-# container gets no privilege, no added capability and no mount, and no unit is installed here.
+# and shellcheck, then deploys, swaps and rolls back in a container whose PID 1 is systemd, and
+# gives a deployed app a PostgreSQL container to read and write. The systemd container gets no
+# privilege, no added capability and no mount, and no unit is installed here.
 #
 # The tests import no package, so nothing needs installing or building first, and a change to
 # core cannot turn this red: the `packs` lane holds the committed files to the generator.
@@ -33,10 +36,10 @@ clean_up() {
     echo "estate: removing $p, which the tests left" >&2
     docker compose --project-name "$p" down --volumes --remove-orphans >&2
   done
-  if [ -n "$(docker ps --all --quiet --filter "name=^$MO_SYSTEMD_LIVE_PREFIX-" 2>/dev/null)" ]; then
-    echo "estate: removing the systemd container the tests left" >&2
-    docker rm --force "$MO_SYSTEMD_LIVE_PREFIX-host" >&2
-  fi
+  for p in $(docker ps --all --format '{{.Names}}' --filter "name=^$MO_SYSTEMD_LIVE_PREFIX-" 2>/dev/null); do
+    echo "estate: removing $p, which the tests left" >&2
+    docker rm --force --volumes "$p" >&2
+  done
   rm -rf "$run_dir"
 }
 trap clean_up EXIT

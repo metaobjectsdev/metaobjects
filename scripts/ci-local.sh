@@ -89,7 +89,8 @@
 #                                    #            config` on every file the compose pack
 #                                    #            writes, then each generated test stack
 #                                    #            started until every service is healthy,
-#                                    #            then removed; and the systemd pack's
+#                                    #            tried against the model's roles and
+#                                    #            grants, then removed; and the systemd pack's
 #                                    #            deploy scripts run against a throwaway
 #                                    #            container. Needs docker and bun, no
 #                                    #            install or build. Its own lane, dropped by

@@ -12,4 +12,5 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   becomes a timer that elapses exactly when the cron expression does, or is refused
   (`ERR_SYSTEMD_SCHEDULE`). Each release records its project, version, git commit and repository, in
   a file and in the process's environment. `unexpressed.md` lists what a host still needs by hand.
-  The `estate` lane of `scripts/ci-local.sh` deploys, swaps and rolls back in a throwaway container.
+  The `estate` lane of `scripts/ci-local.sh` deploys, swaps and rolls back in a throwaway container, where
+  a deployed app also writes and reads a database as its own role (plan row T2).

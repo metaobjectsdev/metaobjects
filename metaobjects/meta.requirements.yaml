@@ -1674,7 +1674,7 @@ metadata.root:
                     level: 3
                     status: live
                     statement: >-
-                      Every target whose platform's emitter is compose gets a Docker Compose project per environment and system that starts its relational databases and key-value stores, declares its volumes and runs its apps, with every name, variable and key from the names contract, each database's roles and grants from its provisioning script byte for byte, each cache user from its grants, and every password read from the environment the settings' secret store fills, never written to a file or a command line; running the provisioning step again changes nothing, and what one site cannot carry is listed as unexpressed.
+                      Every target whose platform's emitter is compose gets a Docker Compose project per environment and system that starts its relational databases and key-value stores, declares its volumes and runs its apps, with every name, variable and key from the names contract, each database's roles and grants from its provisioning script byte for byte, each cache user held to the keys its grants name and to reading where a grant only reads, and every password read from the environment the settings' secret store fills, never written to a file or a command line; running the provisioning step again changes nothing, and what one site cannot carry is listed as unexpressed.
                     counterexample: >-
                       A hand-kept compose file whose database user, password variable and cache ACL each drift from the model, found when the app fails to log in after a role is renamed.
 
