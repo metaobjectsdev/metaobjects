@@ -666,6 +666,26 @@ public class MetaDataRegistry {
     }
     
     /**
+     * The constructor each metadata class is built with: (type, subType, name), else
+     * (subType, name), else (name), else null. Found once per class; a load builds every node this way.
+     */
+    private static final ClassValue<Constructor<?>> CONSTRUCTORS = new ClassValue<>() {
+        @Override
+        protected Constructor<?> computeValue(Class<?> type) {
+            for (int parameters = 3; parameters > 0; parameters--) {
+                Class<?>[] names = new Class<?>[parameters];
+                java.util.Arrays.fill(names, String.class);
+                try {
+                    return type.getConstructor(names);
+                } catch (NoSuchMethodException tryTheNextShape) {
+                    // the loop goes on to the next shape
+                }
+            }
+            return null;
+        }
+    };
+
+    /**
      * Create a new MetaData instance
      * 
      * @param <T> Expected MetaData type
@@ -694,23 +714,16 @@ public class MetaDataRegistry {
         try {
             Class<? extends MetaData> implClass = definition.getImplementationClass();
             
-            // Try the standard 3-parameter constructor first
-            try {
-                Constructor<? extends MetaData> constructor = implClass.getConstructor(
-                    String.class, String.class, String.class);
-                return (T) constructor.newInstance(type, subType, name);
-            } catch (NoSuchMethodException e) {
-                // Fall back to other constructor patterns
-                try {
-                    Constructor<? extends MetaData> constructor = implClass.getConstructor(
-                        String.class, String.class);
-                    return (T) constructor.newInstance(subType, name);
-                } catch (NoSuchMethodException e2) {
-                    Constructor<? extends MetaData> constructor = implClass.getConstructor(String.class);
-                    return (T) constructor.newInstance(name);
-                }
+            Constructor<?> constructor = CONSTRUCTORS.get(implClass);
+            if (constructor == null) {
+                throw new NoSuchMethodException(implClass.getName() + " has no constructor taking a name");
             }
-            
+            return (T) switch (constructor.getParameterCount()) {
+                case 3 -> constructor.newInstance(type, subType, name);
+                case 2 -> constructor.newInstance(subType, name);
+                default -> constructor.newInstance(name);
+            };
+
         } catch (Exception e) {
             throw new MetaDataException(
                 "Failed to create instance of type: " + typeId.toQualifiedName() +

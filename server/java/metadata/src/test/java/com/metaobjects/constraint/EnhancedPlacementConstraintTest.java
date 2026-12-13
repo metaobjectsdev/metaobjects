@@ -150,4 +150,32 @@ public class EnhancedPlacementConstraintTest {
         assertEquals(legacyConstraint.getParentPattern(), newConstraint.getParentPattern());
         assertEquals(legacyConstraint.getChildPattern(), newConstraint.getChildPattern());
     }
+
+    @Test
+    public void testPatternsMatchOnEachPartTheyName() {
+        MetaData string = new StringField("title");
+        MetaData maxLength = new IntAttribute(StringField.ATTR_MAX_LENGTH);
+        // parent pattern, child pattern, whether it applies to string + maxLength
+        Object[][] cases = {
+            {"*", "*", true}, {"*.*", "*.*", true}, {"field.*", "attr.*", true}, {"*.string", "*.int", true},
+            {"field.string", "attr.int", true}, {"field.string", "attr.int[maxLength]", true},
+            {"field.string", "attr.int[*]", true}, {"field.string[title]", "*.*[maxLength]", true},
+            {"object.*", "*", false}, {"field.int", "*", false}, {"field.string[other]", "*", false},
+            {"*", "field.*", false}, {"*", "attr.string", false}, {"*", "attr.int[maxlength]", false},
+            {"*", "attr.int[]", false},
+            // Not "type.subtype": matches nothing.
+            {"field", "*", false}, {"", "*", false}, {"*", "attr.int.more", false}, {"*", "[maxLength]", false},
+            // A pattern left out accepts anything.
+            {null, "attr.*", true}, {"field.*", null, true}, {null, "field.*", false},
+        };
+        for (Object[] c : cases) {
+            PlacementConstraint constraint = new PlacementConstraint("id", "d", (String) c[0], (String) c[1], true);
+            assertEquals(c[0] + " > " + c[1], c[2], constraint.appliesTo(string, maxLength));
+            assertEquals(c[0] == null ? "*" : c[0], constraint.getParentPattern());
+            assertEquals(c[1] == null ? "*" : c[1], constraint.getChildPattern());
+        }
+        PlacementConstraint any = new PlacementConstraint("id", "d", "*", "field.*", true);
+        assertTrue(any.appliesTo(null, string));
+        assertFalse(any.appliesTo(string, null));
+    }
 }
