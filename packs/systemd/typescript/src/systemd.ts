@@ -107,7 +107,10 @@ const kebab = (s: string): string => toKebabCase(s);
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** A node's name without its package: `Tides.web` for `harbour::Tides.web`. */
-const local = (node: MetaData): string => nodeAddress(node).slice(nodeAddress(node).lastIndexOf("::") + 2);
+const local = (node: MetaData): string => {
+  const address = nodeAddress(node);
+  return address.slice(address.lastIndexOf("::") + 2);
+};
 
 /** A word for bash, single-quoted. */
 const shell = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
@@ -118,6 +121,8 @@ interface Host {
   readonly host: string;
   readonly scope: Scope;
   readonly installRoot: string;
+  /** The target's zone names, sorted; the files say only that the host is in them. */
+  readonly zones: readonly string[];
 }
 
 /** One app on one host, with everything its files are written from. */
@@ -167,7 +172,10 @@ function hosts(settings: Settings, problems: SystemdProblem[]): Map<string, Host
       problem(TARGET_INSTALL_ROOT, `is "${installRoot}": give an absolute directory, or one under ~/ with scope "user", spelled with letters, digits, ".", "_" and "-"`);
     } else if (installRoot.startsWith("~") && scope === "system") {
       problem(TARGET_INSTALL_ROOT, `is "${installRoot}": system units have no home directory, so give an absolute directory`);
-    } else if (host !== undefined && scope !== undefined) out.set(name, { target: name, platform, host, scope, installRoot });
+    } else if (host !== undefined && scope !== undefined) {
+      const zones = Object.keys(target.zones ?? {}).sort();
+      out.set(name, { target: name, platform, host, scope, installRoot, zones });
+    }
   }
   return out;
 }
@@ -273,16 +281,17 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
 
     const name = `${kebab(system.name)}-${kebab(environment.name)}-${kebab(node.name)}`;
     const addresses = settings.data.environments?.[environment.name]?.addresses;
+    const appVariables = variables.get(nodeAddress(node)) ?? [];
     const fixed: { name: string; value: string }[] = [];
     const supplied: NameVariable[] = [];
-    for (const v of variables.get(nodeAddress(node)) ?? []) {
+    for (const v of appVariables) {
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
       const value = v.secret === true ? undefined : (v.value ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
       else supplied.push(v);
     }
 
-    const usesDatabase = (variables.get(nodeAddress(node)) ?? []).some((v) => v.output === OUTPUT_DATABASE);
+    const usesDatabase = appVariables.some((v) => v.output === OUTPUT_DATABASE);
     if (migrate === undefined && usesDatabase) fact(`has no ${APP_SETTING_MIGRATE} setting, so a deployment migrates nothing for it. Where it owns a schema, set environments.${environment.name}.apps.${nodeAddress(node)}.${APP_SETTING_MIGRATE} to the command that migrates it, or migrate by hand before deploying.`);
     if (supplied.length > 0) fact(`reads ${supplied.map((v) => v.name).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.`);
     if (node.attr(APP_ATTR_PUBLIC) === true) fact("is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.");
@@ -317,8 +326,7 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
       fixed,
       supplied,
     });
-    const zones = Object.keys(resolveTarget(settings, host.target).target.zones ?? {}).sort();
-    if (zones.length > 0) addFact(facts, group, `Target ${host.target} has zones (${zones.join(", ")}): these units run on its one host, and which zone that is in is not written.`);
+    if (host.zones.length > 0) addFact(facts, group, `Target ${host.target} has zones (${host.zones.join(", ")}): these units run on its one host, and which zone that is in is not written.`);
     if (stringAttr(environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL) {
       addFact(facts, group, `Environment ${environment.name} is ephemeral: the units have one name, so one branch at a time runs on the host. Stop and remove them by hand when the branch is gone.`);
     }
@@ -329,11 +337,11 @@ function apps(root: MetaRoot, settings: Settings, problems: SystemdProblem[], fa
 /** One host runs one unit per name, whichever target, environment or system asked for it. */
 function checkClashes(all: readonly App[], problems: SystemdProblem[]): void {
   const taken = new Map<string, App>();
+  const of = (x: App): string => `${nodeAddress(x.node)} in ${x.environment.name} on target ${x.on.target}`;
   for (const a of all) {
     for (const unit of [a.name, ...a.units.slice(1).map((u) => u.name)]) {
       const key = `${a.on.host}|${a.on.scope}|${unit}`;
       const first = taken.get(key);
-      const of = (x: App): string => `${nodeAddress(x.node)} in ${x.environment.name} on target ${x.on.target}`;
       if (first === undefined) taken.set(key, a);
       else problems.push({ code: ERR_SYSTEMD_UNIT_CLASH, message: `${of(first)} and ${of(a)} would both be unit "${unit}" on host ${a.on.host}` });
     }
@@ -347,6 +355,9 @@ function checkClashes(all: readonly App[], problems: SystemdProblem[]): void {
 /** The install root as a unit spells it: `%h` is the account's home. */
 const unitRoot = (h: Host): string => h.installRoot.replace(/^~/, "%h");
 
+/** The app's directory on its host, as the units name it. */
+const unitAppDir = (a: App): string => `${unitRoot(a.on)}/${a.name}`;
+
 function header(a: App, what: string, comment = "#"): string[] {
   return [
     `${comment} @generated by ${SYSTEMD_PACKAGE} (${what}) — ${GENERATED_EDIT_NOTE}`,
@@ -356,7 +367,7 @@ function header(a: App, what: string, comment = "#"): string[] {
 
 /** The part of a `[Service]` block every unit of the app shares: who runs it, where, and with which variables. */
 function runIn(a: App, release: string): string[] {
-  const dir = `${unitRoot(a.on)}/${a.name}`;
+  const dir = unitAppDir(a);
   const asRoot = "image" in a.build; // the container runs the app; the unit runs the docker command
   return [
     ...(a.on.scope === "user" || (asRoot && a.user === undefined) ? [] : [a.user !== undefined ? `User=${a.user}` : "DynamicUser=yes"]),
@@ -439,8 +450,8 @@ function migrateUnit(a: App): string {
     "Type=oneshot",
     ...runIn(a, "releases/%i"),
     "# Optional: what only the migration reads, such as the password of the login that owns the schema.",
-    `EnvironmentFile=-${unitRoot(a.on)}/${a.name}/${MIGRATE_ENV_FILE}`,
-    ...exec(a, `${a.name}-migrate`, a.migrate, "image" in a.build ? [`--env-file ${unitRoot(a.on)}/${a.name}/${MIGRATE_ENV_FILE}`] : []),
+    `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
+    ...exec(a, `${a.name}-migrate`, a.migrate, "image" in a.build ? [`--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`] : []),
   ];
   return `${lines.join("\n")}\n`;
 }
