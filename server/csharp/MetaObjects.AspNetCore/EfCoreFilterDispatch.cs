@@ -19,11 +19,13 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
 namespace MetaObjects.AspNetCore;
@@ -183,13 +185,13 @@ public static class EfCoreFilterDispatch
                 parts.Add(LeafBody(x, entityType, field, "in", matched.Cast<object>().ToList(), propertyByField));
                 continue;
             }
-            if (underlying != typeof(string)) member = Expression.Call(member, typeof(object).GetMethod(nameof(object.ToString))!);
-            var lowered = Expression.Call(member, typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!);
-            var call = Expression.Call(LikeMethod, EfFunctions, lowered, Expression.Constant(pattern.ToLowerInvariant(), typeof(string)));
+            if (underlying != typeof(string)) member = Expression.Call(member, ObjectToStringMethod);
+            var lowered = Expression.Call(member, StringToLowerMethod);
+            var call = Expression.Call(LikeMethod, EfFunctions, lowered, ParamExpression(typeof(string), pattern.ToLowerInvariant()));
             // A null column matches nothing (and is not dereferenced in memory).
             parts.Add(prop.PropertyType.IsValueType && Nullable.GetUnderlyingType(prop.PropertyType) is null
                 ? call
-                : Expression.AndAlso(Expression.NotEqual(Expression.Convert(Expression.Property(x, prop), typeof(object)), Expression.Constant(null)), call));
+                : Expression.AndAlso(Expression.NotEqual(Expression.Convert(Expression.Property(x, prop), typeof(object)), NullObjectConstant), call));
         }
         return parts.Count == 0 ? Expression.Constant(false) : parts.Aggregate(Expression.OrElse);
     }
@@ -197,7 +199,59 @@ public static class EfCoreFilterDispatch
     private static readonly MethodInfo LikeMethod = typeof(DbFunctionsExtensions).GetMethod(
         nameof(DbFunctionsExtensions.Like), new[] { typeof(DbFunctions), typeof(string), typeof(string) })!;
 
+    private static readonly MethodInfo ObjectToStringMethod = typeof(object).GetMethod(nameof(object.ToString))!;
+
+    private static readonly MethodInfo StringToLowerMethod = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
+
     private static readonly Expression EfFunctions = Expression.Property(null, typeof(EF).GetProperty(nameof(EF.Functions))!);
+
+    private static readonly Expression NullObjectConstant = Expression.Constant(null, typeof(object));
+
+    // Closure-style holder matching C# compiler display classes so EF Core's
+    // ParameterExtractingExpressionVisitor binds the value as a SQL parameter instead of
+    // inlining a literal constant and missing the compiled-query cache on every distinct value.
+    private sealed class ParamBox<TVal>
+    {
+        public readonly TVal Value;
+        public ParamBox(TVal value) => Value = value;
+    }
+
+    private sealed class MemberTypeHelpers
+    {
+        public required Func<object?, Expression> MakeParam { get; init; }
+        public required Func<IList> CreateList { get; init; }
+        public required Func<IList, Expression> MakeListParam { get; init; }
+        public required MethodInfo ListContains { get; init; }
+    }
+
+    private static readonly ConditionalWeakTable<Type, ConcurrentDictionary<string, PropertyInfo?>> PropertyCache = new();
+    private static readonly ConditionalWeakTable<Type, MemberTypeHelpers> TypeHelperCache = new();
+
+    private static MemberTypeHelpers GetTypeHelpers(Type memberType) =>
+        TypeHelperCache.GetValue(memberType, static t =>
+        {
+            var helperMethod = typeof(EfCoreFilterDispatch)
+                .GetMethod(nameof(BuildTypeHelpers), BindingFlags.NonPublic | BindingFlags.Static)!
+                .MakeGenericMethod(t);
+            return (MemberTypeHelpers)helperMethod.Invoke(null, null)!;
+        });
+
+    private static MemberTypeHelpers BuildTypeHelpers<TMember>()
+    {
+        var valueField = typeof(ParamBox<TMember>).GetField(nameof(ParamBox<TMember>.Value))!;
+        var listBoxField = typeof(ParamBox<List<TMember>>).GetField(nameof(ParamBox<List<TMember>>.Value))!;
+        var containsMethod = typeof(List<TMember>).GetMethod(nameof(List<TMember>.Contains), new[] { typeof(TMember) })!;
+        return new MemberTypeHelpers
+        {
+            MakeParam = val => Expression.Field(Expression.Constant(new ParamBox<TMember>((TMember)val!)), valueField),
+            CreateList = static () => new List<TMember>(),
+            MakeListParam = list => Expression.Field(Expression.Constant(new ParamBox<List<TMember>>((List<TMember>)list)), listBoxField),
+            ListContains = containsMethod,
+        };
+    }
+
+    private static Expression ParamExpression(Type memberType, object? value) =>
+        GetTypeHelpers(memberType).MakeParam(value);
 
     // A SQL LIKE pattern (`%` any run, `_` one character) matched case-insensitively in memory.
     private static bool LikeMatches(string value, string pattern)
@@ -245,22 +299,20 @@ public static class EfCoreFilterDispatch
                 // null comparison translatable for both value- and ref-typed
                 // members.
                 var asObj = Expression.Convert(member, typeof(object));
-                var nullConst = Expression.Constant(null, typeof(object));
-                return value is true ? Expression.Equal(asObj, nullConst) : Expression.NotEqual(asObj, nullConst);
+                return value is true ? Expression.Equal(asObj, NullObjectConstant) : Expression.NotEqual(asObj, NullObjectConstant);
             }
 
             case "in":
             {
-                var items = ((IEnumerable)value!).Cast<object?>().ToList();
-                if (items.Count == 0) return Expression.Constant(false);
+                var helpers = GetTypeHelpers(memberType);
+                var typedList = helpers.CreateList();
+                foreach (var item in (IEnumerable)value!)
+                    typedList.Add(CoerceTo(OperandText(item), memberType, underlying));
+                if (typedList.Count == 0) return Expression.Constant(false);
 
-                // Build a typed List<TMember> and call list.Contains(x.Property),
-                // which EF translates to SQL `IN (...)`.
-                var listType = typeof(List<>).MakeGenericType(memberType);
-                var typedList = (IList)Activator.CreateInstance(listType)!;
-                foreach (var item in items) typedList.Add(CoerceTo(OperandText(item), memberType, underlying));
-                var containsMethod = listType.GetMethod("Contains", new[] { memberType })!;
-                return Expression.Call(Expression.Constant(typedList, listType), containsMethod, member);
+                // Closure-boxed List<TMember>.Contains(x.Property) so EF Core parameterizes
+                // the list (e.g. `= ANY ($1)` on Postgres) and reuses its compiled query plan.
+                return Expression.Call(helpers.MakeListParam(typedList), helpers.ListContains, member);
             }
 
             case "like":
@@ -268,24 +320,24 @@ public static class EfCoreFilterDispatch
                 // EF.Functions.Like(x.Property, pattern) — member must be string.
                 var memberStr = (underlying == typeof(string))
                     ? member
-                    : Expression.Call(member, typeof(object).GetMethod(nameof(object.ToString))!);
-                var pattern = Expression.Constant(OperandText(value), typeof(string));
+                    : Expression.Call(member, ObjectToStringMethod);
+                var pattern = ParamExpression(typeof(string), OperandText(value));
                 return Expression.Call(LikeMethod, EfFunctions, memberStr, pattern);
             }
 
             default:
             {
                 // eq / ne / gt / gte / lt / lte — typed comparison against the
-                // coerced constant. EF translates each to the SQL operator.
-                var constant = Expression.Constant(CoerceTo(OperandText(value), memberType, underlying), memberType);
+                // parameterized coerced value. EF translates each to a SQL parameter.
+                var param = ParamExpression(memberType, CoerceTo(OperandText(value), memberType, underlying));
                 return op switch
                 {
-                    "eq"  => Expression.Equal(member, constant),
-                    "ne"  => Expression.NotEqual(member, constant),
-                    "gt"  => Expression.GreaterThan(member, constant),
-                    "gte" => Expression.GreaterThanOrEqual(member, constant),
-                    "lt"  => Expression.LessThan(member, constant),
-                    "lte" => Expression.LessThanOrEqual(member, constant),
+                    "eq"  => Expression.Equal(member, param),
+                    "ne"  => Expression.NotEqual(member, param),
+                    "gt"  => Expression.GreaterThan(member, param),
+                    "gte" => Expression.GreaterThanOrEqual(member, param),
+                    "lt"  => Expression.LessThan(member, param),
+                    "lte" => Expression.LessThanOrEqual(member, param),
                     _ => throw new InvalidOperationException("unknown filter op: " + op),
                 };
             }
@@ -299,9 +351,13 @@ public static class EfCoreFilterDispatch
     /// allowlist carries a field-to-property map (a property-naming resolver renamed a property
     /// beyond case), the mapped property name is the one looked up.
     /// </summary>
-    private static PropertyInfo? ResolveProperty(Type entityType, string fieldName, IReadOnlyDictionary<string, string>? propertyByField = null) =>
-        entityType.GetProperty(propertyByField is not null && propertyByField.TryGetValue(fieldName, out var mapped) ? mapped : fieldName,
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+    private static PropertyInfo? ResolveProperty(Type entityType, string fieldName, IReadOnlyDictionary<string, string>? propertyByField = null)
+    {
+        var lookup = propertyByField is not null && propertyByField.TryGetValue(fieldName, out var mapped) ? mapped : fieldName;
+        var perType = PropertyCache.GetOrCreateValue(entityType);
+        return perType.GetOrAdd(lookup, static (name, type) =>
+            type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase), entityType);
+    }
 
     /// <summary>
     /// Coerce a raw URL string into <paramref name="targetType"/> (the property's
