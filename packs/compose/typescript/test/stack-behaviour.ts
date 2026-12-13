@@ -325,17 +325,17 @@ export function testVolumes(s: Stack, app: string, image: string): string[] {
   const files = ["compose.test.yaml"];
   for (const volume of s.model.volumes) {
     const file = `with-${volume}.yaml`;
-    writeFileSync(join(s.dir, file), `services:\n  ${app}:\n    image: ${image}\n    tmpfs: ["/data:size=16m"]\n    volumes: ["${volume}:/mnt/volume"]\n`);
+    writeFileSync(join(s.dir, file), `services:\n  ${app}:\n    image: ${image}\n    tmpfs: ["/data:size=16m"]\n    volumes: ["${volume}:/mnt/${volume}"]\n`);
     files.push(file);
     const env = { COMPOSE_FILE: files.join(":") };
     const compose = (...args: string[]): string => s.run("docker", ["compose", ...args], { env });
     const inApp = (script: string): string => compose("exec", "-T", app, "sh", "-c", script).trim();
     compose("up", "-d", "--wait", "--no-deps", app);
-    expect(inApp("echo written by the app > /mnt/volume/file && stat -f -c %T /mnt/volume && df -k /mnt/volume | awk 'END { print $2 }'")).toBe(`tmpfs\n${2 * 1024 * 1024}`);
-    expect(compose("run", "--rm", "--no-deps", "-T", app, "cat", "/mnt/volume/file").trim()).toBe("written by the app");
+    expect(inApp(`echo written by the app > /mnt/${volume}/file && stat -f -c %T /mnt/${volume} && df -k /mnt/${volume} | awk 'END { print $2 }'`)).toBe(`tmpfs\n${2 * 1024 * 1024}`);
+    expect(compose("run", "--rm", "--no-deps", "-T", app, "cat", `/mnt/${volume}/file`).trim()).toBe("written by the app");
     compose("restart", app);
-    expect(inApp("ls -A /mnt/volume")).toBe("");
-    inApp("echo again > /mnt/volume/file");
+    expect(inApp(`ls -A /mnt/${volume}`)).toBe("");
+    inApp(`echo again > /mnt/${volume}/file`);
   }
   return files;
 }

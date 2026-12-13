@@ -106,7 +106,8 @@ function check(): void {
   expect(asWritten.volumes["tides-uploads"]).toEqual({});
   const web = (...args: string[]): string => {
     const r = run("docker", ["compose", ...args]);
-    return r.status === 0 ? r.stdout.trim() : `exit ${r.status}: ${r.stderr}`;
+    if (r.status !== 0) throw new Error(`docker compose ${args.join(" ")} failed (${r.status ?? r.signal ?? r.error}):\n${r.stdout}${r.stderr}`);
+    return r.stdout.trim();
   };
   web("up", "-d", "--wait", "--no-deps", "web");
   expect(web("exec", "-T", "web", "sh", "-c", "echo written by the app > /mnt/uploads/file")).toBe("");
