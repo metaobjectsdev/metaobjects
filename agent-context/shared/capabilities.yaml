@@ -794,6 +794,16 @@ rows:
       only the Node `meta` reads (ADR-0070): it writes the Compose files for a project in any
       language.
 
+  - id: deploy-compose-test
+    capability: A throwaway Docker Compose test stack per ephemeral test environment (compose pack `compose.test.yaml`)
+    requirements: [composeTestStack]
+    ports: [typescript]
+    evidence: [packs/compose/typescript/test/golden/harbour-trial/deploy/docker/trial/tides/harbour-01/compose.test.yaml]
+    aliases: [compose.test.yaml]
+    whenMissing: >-
+      The compose pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which
+      only the Node `meta` reads (ADR-0070): tests in any language can start the file it writes.
+
   - id: secret-store-files
     capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
     requirements: [secretStoreFiles, secretsDefaultUnknownStore]

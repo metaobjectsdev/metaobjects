@@ -1689,6 +1689,16 @@ metadata.root:
                       An app's service silently replacing the database service it was meant to connect to, because both were called db.
 
                 - requirement.functional:
+                    name: composeTestStack
+                    title: A throwaway test stack from the same model
+                    level: 3
+                    status: live
+                    statement: >-
+                      A Compose project whose environment is declared purpose test and lifespan ephemeral also gets a compose.test.yaml with the same services, roles, grants and variables, its data in size-capped memory, PostgreSQL's durability off and each database and cache port on localhost only; the two attributes decide it, never the environment's name, and every other environment's files are unchanged.
+                    counterexample: >-
+                      A hand-kept test compose file that still creates last month's database role, so the tests pass against grants production no longer has.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3
