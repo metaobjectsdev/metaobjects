@@ -1,6 +1,6 @@
 {
- "release": "1.3.3",
- "source": "the com.metaobjects jars published to Maven Central as 8.3.3, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.4",
+ "source": "the com.metaobjects jars published to Maven Central as 8.3.4, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "com.metaobjects.DataTypeAware": [
    "getDataType"
@@ -6928,6 +6928,7 @@
    "AbstractObjectRepresentation",
    "allowExtensions",
    "findGetterName",
+   "flushCaches",
    "getDefaultObjectClass",
    "getGetterName",
    "getObjectClass",
@@ -6997,11 +6998,13 @@
    "findFieldsByType",
    "findIdentity",
    "findMetaField",
+   "findMetaFieldOrNull",
    "findPrimaryIdentity",
    "findPrimaryReadOnlySource",
    "findPrimaryWritableSource",
    "findRelationship",
    "findSecondaryIdentity",
+   "flushCaches",
    "getAggregationRelationships",
    "getAssociationRelationships",
    "getCompositionRelationships",
