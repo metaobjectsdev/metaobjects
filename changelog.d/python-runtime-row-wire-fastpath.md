@@ -1,4 +1,7 @@
-- **Python (`runtime`, `codegen.runtime`, `meta`): reduce per-row decoding and wire-rendering CPU.**
-  Plain string enums skip `decoded_fields`, `find_many` and `decimal_wire` copy scalar-only row dicts without per-field comprehensions or recursion (keeping callers isolated from shared state), and frozen `MetaData` attribute lookups read the cache directly; SQL stays `1.0` query/req (`2.0` on counted list and M2M) with identical responses (`0/18` hash mismatches).
-  Across five alternating rounds against Postgres 16 (20k rows), 600x 50-row `find_many` + `render_wire` process CPU dropped from `118.41–142.00` to `74.78–78.86 ms` (wall `142.57–185.48` to `98.03–108.00 ms`), and live HTTP `sort` dropped process CPU at `c=1` (`0.542–0.625` to `0.458–0.500 ms/req`; HTTP `0.648–0.781` to `0.574–0.663 ms`, overlapping) and HTTP latency at `c=8` (`4.077–4.969` to `3.544–3.977 ms`).
-  Other whole-request FastAPI + `pg8000` endpoints (including default list, single-row gets, and M2M) overlapped with no clear end-to-end gain; generated output is unchanged.
+- **Python: reading many rows and preparing them for JSON takes less time, with the same output.** Against
+  a real Postgres, 600 reads of 50 rows, each made ready for a JSON response, went from 143-185 ms to
+  98-108 ms, and process CPU from 118-142 ms to 75-79 ms. Over HTTP only a sorted list showed a gain, from
+  4.1-5.0 ms to 3.5-4.0 ms a request with eight clients. Other requests, the default list and reads of one
+  row included, showed no clear difference on a shared, busy machine. Plain string enums and rows that
+  hold only simple values now skip work they never needed. Each row returned is still its own copy, so
+  changing one does not change another. Generated output is unchanged.

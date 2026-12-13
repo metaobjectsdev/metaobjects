@@ -1,4 +1,8 @@
-- **C#: `EfCoreFilterDispatch` parameterizes filter values and caches reflection lookups.**
-  Predicates (`eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `like`, `search`) bind values via closure parameter boxes instead of `Expression.Constant` literals, and reflection metadata is cached with `ConditionalWeakTable`; SQL stays `1.0` query/req across Postgres, SQLite, and MySQL with identical responses (`0/20` hash mismatches).
-  Across five alternating rounds against Postgres 16 (20k rows), server process CPU dropped on rotating `eq` (`3.050–7.450` to `0.800–1.550 ms/req` at `c=1`; HTTP `2.253–5.360` to `0.515–1.550 ms`) and rotating `in` (`2.950–6.050` to `0.850–1.950 ms/req` at `c=1`, HTTP `2.481–4.095` to `0.767–1.180 ms`; `1.650–2.650` to `0.350–0.750 ms/req` at `c=8`, HTTP `2.660–3.408` to `1.016–2.705 ms`, overlapping).
-  Unfiltered lists, constant-value `eq`, `search`, `sort`, and `get` overlapped with no measurable gain; generated output is unchanged.
+- **C#: filtered lists answer faster when the filter value changes, with the same results.** Against a
+  real Postgres with 20,000 rows and one client, a whole HTTP request that filters on a different value
+  each time went from 2.3-5.4 ms to 0.5-1.6 ms with `eq`, and from 2.5-4.1 ms to 0.8-1.2 ms with `in`. The
+  machine was shared and busy, so read the figures as ranges. `EfCoreFilterDispatch` wrote each filter
+  value into the query as a constant, so EF Core compiled the query again for every new value. It now
+  passes the value as a parameter, and the compiled query is reused. Lists without a filter, filters that
+  repeat the same value, `search`, sorting and reads of one row showed no clear difference. Responses were
+  identical, and each request still sends one SQL statement. Generated output is unchanged.

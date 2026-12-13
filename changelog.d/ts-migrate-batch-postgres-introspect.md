@@ -1,4 +1,7 @@
-- **TypeScript (`migrate-ts`): batch Postgres introspection into schema-wide catalog queries.**
-  `introspectPostgres` replaces seven per-table catalog queries and the quadratic `information_schema` primary-key query with schema-wide `pg_catalog`/`information_schema` queries grouped in memory (keeping a `pg-mem` fallback), producing byte-identical snapshots (`0/4` hash mismatches across five rounds).
-  Across five alternating rounds against Postgres 16, SQL queries dropped from `210` to `37` on `fitness` (21 tables, 27 views; process CPU `34.35–99.45` to `4.63–9.04 ms`, wall `244.1–332.3` to `28.0–40.9 ms`) and from `2502` to `10` on 250 tables (process CPU `482.50–619.30` to `11.18–34.17 ms`, wall `3003.0–3355.4` to `101.2–126.4 ms`).
-  SQLite/D1 introspection, diffing, SQL emission, and generated output are unchanged.
+- **TypeScript: reading the schema of a Postgres database is many times faster, with the same result.**
+  `meta migrate` and `meta verify --db` read the live schema before they compare it. Against a real
+  Postgres, that read went from 3.0-3.4 s to 0.10-0.13 s for 250 tables (2,502 queries to 10), and from
+  0.24-0.33 s to 0.03-0.04 s for a model of 21 tables and 27 views (210 queries to 37). The figures are the
+  schema read alone, on a shared, busy machine; the rest of the command is unchanged. It asked the database
+  about each table separately, and now asks once for all of them. The schema it reads was identical in
+  every test. SQLite and D1 are unchanged, and so are the SQL that is written and generated output.

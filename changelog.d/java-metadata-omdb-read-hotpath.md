@@ -1,4 +1,9 @@
-- **Java (`metadata`, `omdb`): remove read hot-path scans and allocations.**
-  `MetaData` indexes attributes by type, `MetaObject` and `AbstractObjectRepresentation` cache resolved fields and reflection accessors (`ClassValue` per class), `DataObjectBase` resolves fields once and allocates `valueProperties` lazily, and `GenericSQLDriver` caches frozen field read plans on the field; SQL stays `1.0` query/req (`2.0` on counted list and M2M) with identical responses (`0/18` hash mismatches).
-  Across five alternating rounds against Postgres 16 (20k rows), server process CPU on 50-row `list` at `c=8` fell from `2.333–3.500` to `1.117–1.750 ms/req` (HTTP `1.810–5.789` to `0.939–2.519 ms`, overlapping), and warm 600x 50-row OMDB reads dropped thread CPU in all five paired rounds (`97.10–108.22` to `59.03–65.88 ms` across R1–R4; `97.10–243.06` to `59.03–213.03 ms` including a R5 host burst, overlapping).
-  Single-row lookups, M2M, filtered/counted lists, and whole-request HTTP times overlapped under shared-host load; generated output is unchanged.
+- **Java: OMDB spends less time on each row it reads, with the same statements and rows.** Against a real
+  Postgres, server CPU for a request that lists 50 rows, with eight clients, went from 2.3-3.5 ms to
+  1.1-1.8 ms. The time of a whole HTTP request showed no clear difference on a shared, busy machine, and
+  nor did reads of one row, many-to-many reads, or filtered and counted lists. Counting only the CPU of
+  the reading thread, 600 reads of 50 rows went from 97-108 ms to 59-66 ms in four of five rounds; the
+  fifth ran during a burst of other work. The library looked through the metadata again for each value it
+  read. Fields, accessor methods and the plan for reading a row are now kept with the loaded metadata or
+  the class they belong to, so a reloaded model is read afresh and a discarded one can be freed. Generated
+  output is unchanged.
