@@ -1,13 +1,4 @@
 - **Python (`runtime`, `codegen.runtime`, `meta`): reduce per-row decoding and wire-rendering CPU.**
-  Plain string `field.enum` fields without value maps are skipped by `decoded_fields`, `find_many`
-  and `decode_read_row` avoid extra per-row dictionary comprehensions while still returning
-  independent copies so callers cannot mutate shared state, `decimal_wire._render` copies
-  scalar-only row dicts without recursing over each scalar, and frozen `MetaData.attrs` /
-  `get_meta_attr` reads hit the cache directly without allocating a lambda. Whole HTTP request
-  times across five alternating rounds against Postgres 16 overlapped under host load (for example
-  `list_default` at `c=1`: `0.992–2.618 ms` to `0.812–2.078 ms`; at `c=8`: `9.598–29.412 ms` to
-  `6.714–34.682 ms`). The clear gain is in row reading and wire rendering CPU: over five
-  alternating rounds of 600 fifty-row `find_many` + `render_wire` calls against Postgres 16
-  (identical responses), process CPU fell from `92.91–101.51 ms` to `32.85–48.83 ms` and wall time
-  from `113.54–128.06 ms` to `53.08–73.97 ms` (server-side `cProfile` MetaObjects self-time fell
-  from 499 ms to 180 ms). Generated output is unchanged.
+  Plain string enums skip `decoded_fields`, `find_many` and `decimal_wire` copy scalar-only row dicts without per-field comprehensions or recursion (keeping callers isolated from shared state), and frozen `MetaData` attribute lookups read the cache directly; SQL stays `1.0` query/req (`2.0` on counted list and M2M) with identical responses (`0/18` hash mismatches).
+  Across five alternating rounds against Postgres 16 (20k rows), 600x 50-row `find_many` + `render_wire` process CPU dropped from `118.41–142.00` to `74.78–78.86 ms` (wall `142.57–185.48` to `98.03–108.00 ms`), and live HTTP `sort` dropped process CPU at `c=1` (`0.542–0.625` to `0.458–0.500 ms/req`; HTTP `0.648–0.781` to `0.574–0.663 ms`, overlapping) and HTTP latency at `c=8` (`4.077–4.969` to `3.544–3.977 ms`).
+  Other whole-request FastAPI + `pg8000` endpoints (including default list, single-row gets, and M2M) overlapped with no clear end-to-end gain; generated output is unchanged.

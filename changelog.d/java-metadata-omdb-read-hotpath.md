@@ -1,15 +1,4 @@
-- **Java (`metadata`, `omdb`): remove hot-path allocations and linear scans during row reads.**
-  `MetaData.hasMetaAttr`/`getMetaAttr` now use type-indexed lookup, `MetaObject` caches resolved
-  fields once frozen, `AbstractObjectRepresentation` caches absent `@objectAdapter` once frozen
-  and stores reflection method caches in per-class `ClassValue` slots so unloaded classes are not
-  retained, `DataObjectBase` resolves field metadata once on write and allocates `valueProperties`
-  lazily, and `GenericSQLDriver` caches each frozen field's read plan on the field rather than on
-  the driver so long-lived drivers do not retain metadata across reloads. Across five alternating
-  rounds against a 20,000-row Postgres 16 table (Spring MVC + Tomcat + OMDB, identical responses),
-  whole-request latency improved with zero overlap on 50-row `list` at `c=1` (`0.308–0.464 ms` to
-  `0.235–0.288 ms`), filtered list at `c=1` (`0.350–0.383 ms` to `0.250–0.332 ms`), projection
-  list at `c=1` (`0.201–0.239 ms` to `0.142–0.199 ms`), and counted list at `c=8`
-  (`1.068–1.135 ms` to `0.991–1.045 ms`); single-row lookups, `c=8` lists, and CRUD cycles
-  overlapped within host noise (`crud_cycle` at `c=1`: `0.887–1.471 ms` to `0.959–1.549 ms`). In
-  JFR profiling of the request mix, MetaObjects self-CPU fell from 29.4% to 9.4%. Generated output
-  is unchanged.
+- **Java (`metadata`, `omdb`): remove read hot-path scans and allocations.**
+  `MetaData` indexes attributes by type, `MetaObject` and `AbstractObjectRepresentation` cache resolved fields and reflection accessors (`ClassValue` per class), `DataObjectBase` resolves fields once and allocates `valueProperties` lazily, and `GenericSQLDriver` caches frozen field read plans on the field; SQL stays `1.0` query/req (`2.0` on counted list and M2M) with identical responses (`0/18` hash mismatches).
+  Across five alternating rounds against Postgres 16 (20k rows), server process CPU on 50-row `list` at `c=8` fell from `2.333–3.500` to `1.117–1.750 ms/req` (HTTP `1.810–5.789` to `0.939–2.519 ms`, overlapping), and warm 600x 50-row OMDB reads dropped thread CPU in all five paired rounds (`97.10–108.22` to `59.03–65.88 ms` across R1–R4; `97.10–243.06` to `59.03–213.03 ms` including a R5 host burst, overlapping).
+  Single-row lookups, M2M, filtered/counted lists, and whole-request HTTP times overlapped under shared-host load; generated output is unchanged.
