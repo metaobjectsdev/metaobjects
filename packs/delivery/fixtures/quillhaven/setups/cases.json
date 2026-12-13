@@ -727,6 +727,74 @@
       }
     },
     {
+      "name": "adopted-keys-in-each-environments-own-store",
+      "about": "Every environment names its own store for adopted keys, so no top-level one is needed.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Production/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Staging/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Preview/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Development/secrets",
+          "value": { "adopted": "partners" }
+        }
+      ],
+      "expect": {
+        "c": []
+      }
+    },
+    {
+      "name": "adopted-keys-with-one-environment-lacking-a-store",
+      "about": "Every environment but Development names a store for adopted keys, so Development has none.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Production/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Staging/secrets",
+          "value": { "adopted": "partners" }
+        },
+        {
+          "op": "set",
+          "pointer": "/environments/Preview/secrets",
+          "value": { "adopted": "partners" }
+        }
+      ],
+      "expectError": "ERR_SECRET_STORE_UNSET",
+      "expect": {
+        "c": [
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_STORE_UNSET",
+            "at": "/secrets/adopted"
+          }
+        ]
+      }
+    },
+    {
       "name": "a-variable-for-an-app-that-does-not-exist",
       "about": "A variable for an app the model does not hold.",
       "settings": [

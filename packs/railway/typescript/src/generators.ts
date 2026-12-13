@@ -9,6 +9,8 @@ import { railwayTree } from "./files.js";
 export interface RailwayGeneratorOptions {
   /** The directory `deploy/` is written under, relative to the output directory. Default: none. The skills stay in `.claude/skills/` of the output directory. */
   readonly dir?: string;
+  /** The named output target the files are written under. Default: the top-level `outDir`. */
+  readonly target?: string;
 }
 
 async function load(ctx: GenContext): Promise<Settings | undefined> {
@@ -26,6 +28,7 @@ export function railwayFiles(options: RailwayGeneratorOptions = {}): Generator {
   const dir = options.dir === undefined || options.dir === "" ? "" : `${options.dir.replace(/\/+$/, "")}/`;
   return {
     name: "railway",
+    ...(options.target !== undefined ? { target: options.target } : {}),
     inputs: [SETTINGS_INPUT],
     async generate(ctx) {
       const settings = await load(ctx);

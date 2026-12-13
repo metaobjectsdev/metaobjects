@@ -15,9 +15,17 @@ export async function render(metadata: MetaRoot, settingsJson: string | undefine
       mkdirSync(join(project, DEFAULT_METAOBJECTS_DIR), { recursive: true });
       writeFileSync(join(project, DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE), settingsJson);
     }
-    const out = join(project, "out");
+    const target = options?.target;
+    const out = join(project, target ?? "out");
     const res = await runGen({
-      config: defineConfig({ outDir: out, extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [railwayFiles(options)] }),
+      config: defineConfig({
+        outDir: join(project, "out"),
+        ...(target !== undefined ? { targets: { [target]: { outDir: out } } } : {}),
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "sqlite",
+        generators: [railwayFiles(options)],
+      }),
       metadata,
       projectRoot: project,
       dryRun: true,

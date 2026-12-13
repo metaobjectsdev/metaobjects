@@ -50,6 +50,7 @@ describe("refused", () => {
     ["check suites that are not on or off", [["environments", "Production", "apps", CONSOLE, "checkSuites"], "yes"], 'checkSuites is "yes": give true or false'],
     ["two services of one name", [["environments", "Production", "apps", YARD, "service"], "console"], `ERR_RAILWAY_NAME_CLASH: app.service ${CONSOLE} and app.service ${YARD} would both be service "console"`],
     ["a database and a service of one name", [["environments", "Production", "apps", YARD, "service"], "signals-db"], 'would both be service "signals-db"'],
+    ["two projects of one skill", [["targets", "signals-staging", "project"], "Signals"], 'would both be written to .claude/skills/railway-signals/SKILL.md'],
     ["an Infisical store with no project", [["secrets", "stores", "production", "project"], undefined], "secrets.stores.production.project is not set"],
   ];
   test.each(CASES)("%s", async (_name, change, message) => {
@@ -105,6 +106,25 @@ describe("builds", () => {
     expect(files.get(RAILWAY_TS)).not.toContain("rootDirectory");
     expect(files.get(RAILWAY_TS)).toContain('dockerfilePath: "docker/console.Dockerfile"');
     expect(files.get("deploy/railway/unexpressed.md")).toContain("builds in `console`, and its Dockerfile `docker/console.Dockerfile` is outside it");
+  });
+});
+
+describe("builds and ports as written", () => {
+  test("a Dockerfile path that starts with ./ is still inside its context", async () => {
+    const files = await tree(SETTINGS, YAML.replace("path: console/Dockerfile", "path: ./console/Dockerfile"));
+    expect(files.get(RAILWAY_TS)).toContain('rootDirectory: "/console"');
+    expect(files.get(RAILWAY_TS)).toContain('dockerfilePath: "Dockerfile"');
+  });
+
+  test("the port of a second process, which no service runs, is not the service's", async () => {
+    const yaml = YAML.replace("                    port: 8080\n", "").replace("command: node dist/worker.js\n", "command: node dist/worker.js\n                    port: 9100\n");
+    const ts = (await tree(SETTINGS, yaml)).get(RAILWAY_TS)!;
+    expect(ts).not.toContain("9100");
+  });
+
+  test("a login no service runs as still names the store that keeps its password", async () => {
+    const files = await tree(changed([["secrets", "stores", "production"], { product: "openbao", address: "https://bao.switchyard.example" }]));
+    expect(files.get("deploy/railway/unexpressed.md")).toContain("Login signals_reports of Signals.db: its password is key `SIGNALS_REPORTS_DB_PASSWORD` in store production");
   });
 });
 

@@ -3,7 +3,7 @@
 # Railway project signals (platform railway), from the model and .metaobjects/settings.json.
 #
 # Checks the project against the model, for one environment, by name only:
-# every key the services read is in its store; every variable whose value Railway holds is set;
+# every key the services and logins read is in its store; every variable whose value Railway holds is set;
 # `.railway/railway.ts` matches what Railway runs (`railway config plan`); each domain answers on the
 # health path. Exits 1 when a check fails. It prints names, never a value.
 #
@@ -33,7 +33,7 @@ in_vault() {
   names=$(keys-axi ls --project "$1" --env "$2" --json | jq -r '.secrets[].name') || { bad "cannot list the keys of $1/$2"; return; }
   local where="$1/$2"; shift 2
   for n in "$@"; do
-    if grep -qx "$n" <<<"$names"; then ok "$n is in the vault ($where)"; else bad "$n is read by a service and is not in the vault ($where)"; fi
+    if grep -qx "$n" <<<"$names"; then ok "$n is in the vault ($where)"; else bad "$n is read from the vault and is not in it ($where)"; fi
   done
 }
 
@@ -66,7 +66,7 @@ answers() {
 case "$ENVIRONMENT" in
   production)
     link production || { echo 'doctor: cannot link environment production of Railway project signals' >&2; exit 2; }
-    in_vault signals prod CONSOLE_SESSION_SECRET SIGNALS_CONSOLE_DB_PASSWORD SIGNALS_CONSOLE_YARD_API_CREDENTIAL SIGNALS_YARD_DB_PASSWORD SIGNALS_YARD_MOVES_PASSWORD
+    in_vault signals prod CONSOLE_SESSION_SECRET SIGNALS_CONSOLE_DB_PASSWORD SIGNALS_CONSOLE_YARD_API_CREDENTIAL SIGNALS_REPORTS_DB_PASSWORD SIGNALS_YARD_DB_PASSWORD SIGNALS_YARD_MOVES_PASSWORD
     on_railway console production DB_PASSWORD SESSION_SECRET TIMES_API_CREDENTIAL YARD_API_CREDENTIAL
     on_railway signals-seed production DB_PASSWORD MOVES_HOST MOVES_PASSWORD MOVES_PORT
     on_railway signals-tidy production DB_PASSWORD MOVES_HOST MOVES_PASSWORD MOVES_PORT
@@ -76,7 +76,7 @@ case "$ENVIRONMENT" in
     ;;
   staging)
     link staging || { echo 'doctor: cannot link environment staging of Railway project signals' >&2; exit 2; }
-    in_vault signals staging CONSOLE_SESSION_SECRET SIGNALS_CONSOLE_DB_PASSWORD SIGNALS_CONSOLE_YARD_API_CREDENTIAL SIGNALS_YARD_DB_PASSWORD SIGNALS_YARD_MOVES_PASSWORD
+    in_vault signals staging CONSOLE_SESSION_SECRET SIGNALS_CONSOLE_DB_PASSWORD SIGNALS_CONSOLE_YARD_API_CREDENTIAL SIGNALS_REPORTS_DB_PASSWORD SIGNALS_YARD_DB_PASSWORD SIGNALS_YARD_MOVES_PASSWORD
     on_railway console staging DB_PASSWORD SESSION_SECRET TIMES_API_CREDENTIAL YARD_API_CREDENTIAL
     on_railway signals-seed staging DB_PASSWORD MOVES_HOST MOVES_PASSWORD MOVES_PORT
     on_railway signals-tidy staging DB_PASSWORD MOVES_HOST MOVES_PASSWORD MOVES_PORT

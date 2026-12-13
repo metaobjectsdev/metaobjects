@@ -166,6 +166,9 @@ class Names {
   has(name: string): boolean {
     return this.byName.has(name);
   }
+  keys(): string[] {
+    return [...this.byName.keys()];
+  }
 }
 
 function descendants(node: MetaData): MetaData[] {
@@ -303,7 +306,7 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
       }
       const key = Object.entries(variables).find(([, v]) => typeof v === "object")?.[0];
       if (key !== undefined && resolveAdoptedStore(settings, envName) === undefined) {
-        yield error(ERR_SECRET_STORE_UNSET, `${at(key)} reads a key, and no store for adopted keys is named: add secrets.adopted.`, { path: at(key) });
+        yield error(ERR_SECRET_STORE_UNSET, `${at(key)} reads a key, and no store for adopted keys is named: add secrets.adopted or environments.${envName}.secrets.adopted.`, { path: at(key) });
       }
     }
   }
@@ -667,12 +670,16 @@ function checkSecrets(model: Model, settings: Settings, placements: Placements):
       ),
     );
   }
-  if (model.adopting.length > 0 && resolveAdoptedStore(settings) === undefined) {
+  const environments = model.environmentBlocks.keys();
+  const adoptedUnset =
+    resolveAdoptedStore(settings) === undefined &&
+    (environments.length === 0 || environments.some((e) => resolveAdoptedStore(settings, e) === undefined));
+  if (model.adopting.length > 0 && adoptedUnset) {
     const first = model.adopting[0]!;
     findings.push(
       error(
         ERR_SECRET_STORE_UNSET,
-        `the model adopts ${model.adopting.length === 1 ? "a key" : `${model.adopting.length} keys`} (first: ${where(first)} in "${nodeAddress(first.name !== "" ? first : (first.parent ?? first))}", @credential "${String(first.attr(ROLE_ATTR_CREDENTIAL) ?? first.attr(GRANT_ATTR_CREDENTIAL))}"), and no store for adopted keys is named: add secrets.adopted.`,
+        `the model adopts ${model.adopting.length === 1 ? "a key" : `${model.adopting.length} keys`} (first: ${where(first)} in "${nodeAddress(first.name !== "" ? first : (first.parent ?? first))}", @credential "${String(first.attr(ROLE_ATTR_CREDENTIAL) ?? first.attr(GRANT_ATTR_CREDENTIAL))}"), and no store for adopted keys is named: add secrets.adopted, or environments.<Env>.secrets.adopted for every environment.`,
         { path: pointer(["secrets", "adopted"]) },
       ),
     );

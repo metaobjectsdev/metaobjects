@@ -178,6 +178,9 @@ const SHELL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const kebab = (s: string): string => toKebabCase(s);
 export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** The name of a project's deploy skill, and its directory under `.claude/skills/`. */
+export const skillName = (p: Project): string => `${toKebabCase(p.platform)}-${toKebabCase(p.slug)}`.replace(/[^a-z0-9-]+/g, "-");
+
 /** A node's name without its package: `Rates.db` for `quillhaven::rates::Rates.db`. */
 export function local(node: MetaData): string {
   const names: string[] = [];
@@ -220,7 +223,14 @@ class Planner {
         .flatMap((a) => a.locations);
       this.service(env, placed.app, locations);
     }
+    const skills = new Map<string, Project>();
     for (const p of this.projects) {
+      if (p.environments.length > 0) {
+        const skill = skillName(p);
+        const other = skills.get(skill);
+        if (other !== undefined) this.clash(`Railway projects "${other.name}" (platform ${other.platform}) and "${p.name}" (platform ${p.platform}) would both be written to .claude/skills/${skill}/SKILL.md`);
+        else skills.set(skill, p);
+      }
       p.environments.sort((a, b) => cmp(a.name, b.name));
       for (const env of p.environments) {
         env.databases.sort((a, b) => cmp(a.name, b.name));
@@ -383,7 +393,7 @@ class Planner {
       if (from !== undefined) d.logins.push({ name: l.name, password: { kind: "copy", from } });
       else if (l.keySource === "generated" && store?.store.product === STORE_PRODUCT_RAILWAY && to.length > 0) d.logins.push({ name: l.name, password: { kind: "generate", to } });
       else {
-        const where = to.length === 0 ? `no service here runs as it, so its password is kept nowhere on Railway` : `its password is key \`${l.key}\` in ${storeText(store)}, which ${FILE_PROVISION} cannot read`;
+        const where = l.keySource === "generated" && store?.store.product === STORE_PRODUCT_RAILWAY && to.length === 0 ? `no service here runs as it, so its password is kept nowhere on Railway` : `its password is key \`${l.key}\` in ${storeText(store)}, which ${FILE_PROVISION} cannot read`;
         env.facts.push(`Login ${l.name} of ${local(d.node)}: ${where}. Run \`${FILE_PROVISION} ${env.name}\`, then set it by hand: \`railway connect ${shellWord(d.name)} --environment ${env.name}\`, and \`\\password ${l.name}\` there.`);
       }
     }
@@ -432,7 +442,7 @@ class Planner {
 
     const image = build?.kind === BUILD_SUBTYPE_IMAGE ? build.repository : undefined;
     const context = build?.context?.replace(/^\.?\/+|\/+$/g, "").replace(/^\.$/, "") ?? "";
-    let dockerfile = build?.path;
+    let dockerfile = build?.path?.replace(/^\.?\/+/, "");
     let source: Service["source"];
     if (image !== undefined) {
       if (tag === undefined) {
@@ -470,7 +480,7 @@ class Planner {
       }
     } else if (job) fact("has no schedule: Railway runs it once at each deployment. Run it again with `railway redeploy`.");
 
-    const port = processes.find((p) => p.port !== undefined)?.port;
+    const port = processes[0]?.port;
     const hosts = publicHosts(this.settings, env.node, node, locations);
     if (hosts.length > 0) {
       fact(`answers at ${hosts.join(", ")}: the file attaches ${hosts.length === 1 ? "the domain" : "the domains"}, and the DNS record Railway shows for ${hosts.length === 1 ? "it" : "each"} is set by hand at the DNS provider.`);

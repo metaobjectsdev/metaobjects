@@ -8,7 +8,7 @@
  * run` gives a command: no script prints one, writes one to a file or puts one on a command line.
  */
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
-import { toKebabCase, type MetaRoot } from "@metaobjectsdev/metadata";
+import { type MetaRoot } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
@@ -21,7 +21,7 @@ import {
   RAILWAY_SDK_VERSION,
   SETTINGS_INPUT,
 } from "./constants.js";
-import { cmp, local, railwayProjects, shellWord as sh, type Project, type RailwayEnvironment, type Service } from "./plan.js";
+import { cmp, local, railwayProjects, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
 
 /** One file, its path relative to the generator's output directory. */
@@ -35,6 +35,7 @@ const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`;
 const services = (p: Project): Service[] => p.environments.flatMap((e) => e.services);
 const logins = (p: Project) => p.environments.flatMap((e) => e.databases.flatMap((d) => d.logins));
 const copies = (p: Project): boolean => services(p).some((s) => s.variables.some((v) => v.copy !== undefined));
+const readsVault = (p: Project): boolean => copies(p) || logins(p).some((l) => l.password.kind === "copy");
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const healthUrls = (s: Service): string[] => (s.process?.healthPath === undefined ? [] : s.hosts.map((host) => `https://${host}${s.process!.healthPath!}`));
 
@@ -251,16 +252,16 @@ function syncSecretsSh(project: Project, dir: string): string {
 
 function doctorSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_DOCTOR, dir, args: "<environment>" };
-  const vault = copies(project);
+  const vault = readsVault(project);
   const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined).map((v) => v.name);
   const anyKept = services(project).some((x) => kept(x).length > 0);
-  const fix = [...(vault ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
+  const fix = [...(copies(project) ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
   return text([
     ...head(
       s,
       [
         "Checks the project against the model, for one environment, by name only:",
-        `${vault ? "every key the services read is in its store; " : ""}every variable whose value Railway holds is set;`,
+        `${vault ? "every key the services and logins read is in its store; " : ""}every variable whose value Railway holds is set;`,
         `\`${FILE_RAILWAY_TS}\` matches what Railway runs (\`railway config plan\`); each domain answers on the`,
         "health path. Exits 1 when a check fails. It prints names, never a value.",
         "",
@@ -285,7 +286,7 @@ function doctorSh(project: Project, dir: string): string {
           `  names=$(keys-axi ls --project "$1" --env "$2" --json | jq -r '.secrets[].name') || { bad "cannot list the keys of $1/$2"; return; }`,
           '  local where="$1/$2"; shift 2',
           '  for n in "$@"; do',
-          '    if grep -qx "$n" <<<"$names"; then ok "$n is in the vault ($where)"; else bad "$n is read by a service and is not in the vault ($where)"; fi',
+          '    if grep -qx "$n" <<<"$names"; then ok "$n is in the vault ($where)"; else bad "$n is read from the vault and is not in it ($where)"; fi',
           "  done",
           "}",
         ]
@@ -323,10 +324,13 @@ function doctorSh(project: Project, dir: string): string {
     ...perEnvironment(s, (env) => {
       const body = [`link ${sh(env.name)} || { echo ${sh(`doctor: cannot link environment ${env.name} of Railway project ${project.name}`)} >&2; exit 2; }`];
       const keys = new Map<string, Set<string>>();
-      for (const v of env.services.flatMap((x) => x.variables)) {
-        if (v.copy === undefined) continue;
-        const at = `${sh(v.copy.project)} ${sh(v.copy.env)}`;
-        keys.set(at, (keys.get(at) ?? new Set()).add(v.copy.key));
+      const read = [
+        ...env.services.flatMap((x) => x.variables.flatMap((v) => (v.copy === undefined ? [] : [v.copy]))),
+        ...env.databases.flatMap((d) => d.logins.flatMap((l) => (l.password.kind === "copy" ? [l.password.from] : []))),
+      ];
+      for (const k of read) {
+        const at = `${sh(k.project)} ${sh(k.env)}`;
+        keys.set(at, (keys.get(at) ?? new Set()).add(k.key));
       }
       for (const [at, names] of [...keys].sort(([a], [b]) => cmp(a, b))) body.push(`in_vault ${at} ${[...names].sort().join(" ")}`);
       for (const x of env.services) if (kept(x).length > 0) body.push(`on_railway ${sh(x.name)} ${sh(env.name)} ${kept(x).join(" ")}`);
@@ -347,6 +351,7 @@ const HEALTH_SECONDS = 300;
 function deploySh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
   const sync = copies(project);
+  const vault = readsVault(project);
   const provision = provisions(project);
   const steps = [
     ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
@@ -367,7 +372,7 @@ function deploySh(project: Project, dir: string): string {
         "keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the",
         "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         "",
-        `Needs: railway (logged in), ${sync ? "keys-axi, " : ""}jq, npm, curl.`,
+        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}jq, npm, curl.`,
       ],
       "set -euo pipefail",
     ),
@@ -460,7 +465,7 @@ function skillMd(project: Project, dir: string): string {
     "  `.railway/node_modules/` and `.railway/config.json` there out of git.",
     `- The project and its environments (${envs.map(md).join(", ")}) exist: \`railway environment new <name>\` makes one.`,
     ...(provision ? ["- An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`."] : []),
-    ...(sync ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
+    ...(readsVault(project) ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
     "- `jq`, `npm` and `curl` on the path.",
     "- If the project has services or databases already: an apply takes over every one of the same name, and",
     "  deletes each variable of it the file does not name. Read the plan first. A variable set by hand in",
@@ -488,8 +493,6 @@ function skillMd(project: Project, dir: string): string {
     `- What Railway's file cannot hold is in \`${dir.slice(0, dir.lastIndexOf("/"))}/${FILE_UNEXPRESSED}\`, each with what to do instead.`,
   ]);
 }
-
-const skillName = (p: Project): string => `${toKebabCase(p.platform)}-${toKebabCase(p.slug)}`.replace(/[^a-z0-9-]+/g, "-");
 
 // ── unexpressed.md ───────────────────────────────────────────────────────────
 

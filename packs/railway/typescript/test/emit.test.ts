@@ -42,3 +42,7 @@ test("`dir` moves the deploy tree and every path the files name, and leaves the 
   expect(files.get(".claude/skills/railway-signals/SKILL.md")).toContain("bash ops/deploy/railway/signals/deploy.sh");
   expect(files.get("ops/deploy/railway/signals/deploy.sh")).toContain("bash ops/deploy/railway/signals/deploy.sh <environment>");
 });
+
+test("`target` writes the same tree under that output target", async () => {
+  expect(await render(await switchyard(), SETTINGS, { target: "root" })).toEqual(await render(await switchyard(), SETTINGS));
+});

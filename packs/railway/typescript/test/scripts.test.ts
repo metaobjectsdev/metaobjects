@@ -185,7 +185,7 @@ describe("deploy.sh", () => {
 });
 
 describe("doctor.sh", () => {
-  const KEYS = ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD"];
+  const KEYS = ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD", "SIGNALS_REPORTS_DB_PASSWORD"];
   const NAMES = ["DB_PASSWORD", "SESSION_SECRET", "TIMES_API_CREDENTIAL", "YARD_API_CREDENTIAL", "MOVES_HOST", "MOVES_PASSWORD", "MOVES_PORT"];
   const vault = (keys: readonly string[]): string => JSON.stringify({ secrets: keys.map((name) => ({ name })) });
   const variables = (names: readonly string[]): string => JSON.stringify(Object.fromEntries(names.map((n) => [n, SECRET])));
@@ -197,10 +197,16 @@ describe("doctor.sh", () => {
     keptSecret(r);
   });
 
+  test("names a missing password that only provision.sh reads", () => {
+    const r = run(SIGNALS, "doctor.sh", ["production"], { VAULT: vault(KEYS.filter((k) => k !== "SIGNALS_REPORTS_DB_PASSWORD")), VARIABLES: variables(NAMES) });
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("FAIL SIGNALS_REPORTS_DB_PASSWORD is read from the vault and is not in it (signals/prod)");
+  });
+
   test("names what is missing and what differs", () => {
     const r = run(SIGNALS, "doctor.sh", ["production"], { VAULT: vault(KEYS.slice(1)), VARIABLES: variables(NAMES.slice(1)), PLAN_EXIT: "2" });
     expect(r.status).toBe(1);
-    expect(r.output).toContain("FAIL SIGNALS_CONSOLE_DB_PASSWORD is read by a service and is not in the vault (signals/prod)");
+    expect(r.output).toContain("FAIL SIGNALS_CONSOLE_DB_PASSWORD is read from the vault and is not in it (signals/prod)");
     expect(r.output).toContain("FAIL DB_PASSWORD is not listed on service console (production)");
     expect(r.output).toContain("FAIL .railway/railway.ts differs from Railway (production): run deploy.sh production");
   });
