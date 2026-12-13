@@ -29,8 +29,8 @@ final class JavaSyntaxCheck implements GeneratedSyntaxCheck {
 
     /**
      * The compiler and the file manager every file is parsed with. A task without one opens its own,
-     * and then searches the build's whole classpath for compiler plugins, which costs ten times the
-     * parse; this one has an empty plugin path. It is held for the life of this check.
+     * and then searches the JVM's class path for compiler plugins; with many jars there that costs
+     * ten times the parse. This one has an empty plugin path. It is held for the life of this check.
      */
     private JavaCompiler compiler;
     private StandardJavaFileManager files;
