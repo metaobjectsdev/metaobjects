@@ -10,6 +10,126 @@ here.**
 
 ## [Unreleased]
 
+1.3.3 makes MetaObjects faster. It changes no metadata vocabulary (`metamodelVersion` stays `1.3`),
+removes no public name and needs no upgrade step. Generated files, rendered text, loaded models, SQL
+statements and rows are the same as in 1.3.2. A few edge cases behave differently, each stated in its
+entry: a form of valid TypeScript that `meta gen` refused, a syntax error in a Jinja template included
+by a computed name (TypeScript), and two details of the Java `HybridCache`.
+
+### Faster in real use
+
+Measured on a whole command, or against a real Postgres. The machine was shared, so read the
+figures as ranges.
+
+- **TypeScript: `meta gen` takes about half the time, with the same output.** Before it writes, `gen`
+  parses every emitted TypeScript file, and `meta verify --codegen` does the same. That check ran
+  Babel's whole transform and threw the result away. It now stops once the file is parsed. A
+  generation of 944 objects (5,665 files) on a shared, loaded machine went from 28-40 s to 14-19 s,
+  byte-identical. Output that does not parse is still refused, with the same message. One verdict
+  changes: a namespace that exports a `let` or `var` (`namespace N { export let x }`) is valid
+  TypeScript that the old check refused, and it is now accepted.
+
+- **TypeScript: `ObjectManager` spends less time around each statement, with the same statements and
+  rows.** Against a real Postgres, a 50-row `findMany` is about 2 times faster (about 2.0 ms to 0.8 ms),
+  and a `create`, `findById` or `update` about 1.1 to 1.4 times. Counting only the library's own CPU, with
+  no database, reads and writes are 2 to 4 times cheaper: on a 22-field entity a 50-row `findMany` went
+  from 0.27-0.38 ms to 0.10-0.11 ms, and a `findById` from 30-38 µs to 14-16 µs. It worked out every
+  column name for every statement, and looked through every field several times for every row. Both are
+  now kept per entity. Only loaded (frozen) metadata is remembered, per naming strategy, so a reloaded
+  model is read afresh and a discarded one is freed.
+
+- **Python: `ObjectManager` spends less time on each row it reads, with the same statements and rows.**
+  Against a real Postgres, a 50-row `find_many` is about 1.2 times faster, and the change to a one-row
+  read or a write is within measurement noise. Counting only the library's own CPU, with no database,
+  reads are 1.5 to 2.3 times cheaper and writes 1.4 to 1.8 times: on a 22-field entity a 50-row
+  `find_many` went from 0.33-0.35 ms to 0.15-0.17 ms. A column name is now worked out once per field name,
+  and a read of many rows looks only at the columns whose stored value needs decoding. No metadata is
+  kept, so a reloaded or discarded model is unaffected.
+
+### Less work inside the library
+
+These figures count only the library call, in one warm process: no database, no model call and no
+start-up time. They matter to an application that renders prompts, reads replies or loads metadata
+many times in one process. A whole command or request gains less, and whole `dotnet meta gen` and
+`mvn metaobjects:generate` runs showed no clear difference.
+
+- **Python: rendering a template again no longer parses it again, with the same output.** A template that
+  loops over 40 items renders about 7 times faster with Jinja (about 0.7 ms to 0.1 ms) and about 1.1 times
+  with Mustache. Small templates gain more, because parsing was most of their cost: over the shared test
+  cases, Jinja is 16 to 31 times faster (1.1-1.4 ms to 35-82 µs) and Mustache 2 to 4 times (31-38 µs to
+  10-14 µs). Every render parsed its template and each partial, and a Jinja render also built a new engine
+  and compiled them. The parsed and compiled forms are now kept by template text, at most 256 of each, and
+  there is one Jinja engine per output format. Renders are safe to run from several threads, and the
+  provider and payload are still each render's own.
+
+- **TypeScript: rendering a Jinja template again no longer compiles it again, with the same output.** Over
+  the shared test cases, which are small templates, a render is 6 to 9 times faster (125-178 µs to
+  14-24 µs). That counts the render call alone, and a template with long loops gains less. Every render
+  parsed and compiled its template and each template it includes. The compiled form is now kept by template
+  text, at most 256 of them, the one used longest ago going first. The provider, the format's escaping and
+  the payload are still each render's own. A syntax error in a template that is included by a name worked
+  out at run time is now thrown by `render`; before, `render` returned `null` and the error was raised
+  later, outside the caller.
+
+- **Java: rendering a stored template is many times faster, with the same output.** `Renderer` built
+  a Mustache engine for every render, so each one compiled its template again and searched the
+  payload for every name again. Renders of a template given by `ref` now share one engine per output
+  format, which keeps the compiled template and the lookups each tag has made, a name that is not
+  there included. On a benchmark prompt of 40 sections, CPU per render went from 3.3 ms to 0.07 ms.
+  Output is byte-identical, a variable missing from the payload still raises on every render, and a
+  `Renderer` is safe to use from several threads. The engine holds at most 256 compiled templates
+  per format. A template given inline is still compiled per render. Kotlin runs on the same
+  renderer.
+
+- **C#: prompts render and XML replies are read several times faster, with the same output.**
+  `Renderer` built a Mustache engine and parsed its template again for every render, and reading an
+  XML reply compiled the pattern for each tag again at each lookup. Renders now share one engine per
+  output format, which keeps the templates it parsed, and replies share the compiled patterns.
+  The figures are library CPU in one warm process. Summed over the 24 render conformance cases, median
+  CPU of whole `Renderer.Render` calls went from 0.38 ms to 0.13 ms; summed over the 20 XML reply
+  cases, median CPU of whole reply-extract calls went from 0.52 ms to 0.09 ms. `dotnet` start and
+  compile time are not included, so a whole command gains less. Output is byte-identical, a missing variable
+  still raises on every render, partials are read from the provider on every render, and both are
+  safe to use from several threads. Each cache holds at most 256 entries.
+
+- **Java: metadata loads in less than half the library CPU time.** The figures are whole loader calls
+  in one warm JVM. Adding a node compiled the name
+  pattern and parsed every placement rule again, looked its constructor up by trial, and copied the
+  parent's child list for each search. Each of those is now done once or not at all. Median CPU of a
+  whole loader call went from 25 ms to 10 ms for the conformance model, and from 644
+  ms to 263 ms for 16 copies of it, with 71% less memory allocated. Process, Maven and JVM start are
+  not included, so a whole command gains less. The loaded model, its order, what inherits and every
+  refusal are unchanged. Kotlin loads through the same code.
+
+- **Java: XML replies and SQLite timestamps are read with less work.** Reading an XML reply compiled
+  the pattern for each tag again at each lookup; replies now share the compiled patterns, at most
+  256 of each kind. The XML figure is library CPU: summed over the 20 XML reply conformance cases,
+  median CPU of whole reply-extract calls in one warm JVM went from 0.092 ms to 0.044 ms, with the same
+  values and the same report. `SQLiteDriver` likewise compiles its two timestamp patterns once. The
+  SQLite figure is the timestamp parse alone, not a query: CPU to parse one timestamp went from 640 ns
+  to 491 ns. Kotlin reads replies
+  through the same code.
+
+- **Java: a metadata cache read does one map lookup.** `HybridCache`, behind
+  `MetaData.getCacheValue`, looked a string key up twice, took a lock on every miss, and kept its
+  hit counts in fields that threads contend for. In a microbenchmark a hit went from 12 to 6 ns (a plain
+  `ConcurrentHashMap` takes 4), a miss from 19 to 5 ns, and a hit under eight threads from over
+  120 to 6 ns. The weak-key map is unchanged. Two side effects: `getOptimizationStats().internHits()`
+  now counts stored keys, not reads, and `remove(Object)` also drops the string entry of that
+  name from the weak-key map, so a removed value no longer comes back.
+
+- **Java codegen: checking that generated Java parses no longer searches the JVM's class path for
+  every file.** Each generated `.java` file is parsed before it is written, and each parse looked
+  through the JVM's own class path for compiler plugins it never used. The check now parses every
+  file with one file manager that has no plugin path. The gain depends on how the generators are
+  run. The figures are library CPU for the six Spring generators writing the 257 files of the
+  conformance model in one warm JVM. In a program with all 64 entries on its class path, median CPU
+  went from 1008 ms to 96 ms. Maven's JVM has only its launcher there, so little was searched: set up
+  that way, the same call took 123 to 165 ms before and 101 to 121 ms after, and whole
+  `mvn metaobjects:generate` runs showed no clear difference. The generated files are byte-identical,
+  and a file that does not parse is still refused with `ERR_GEN_SYNTAX` and the same line, column and
+  message.
+
 ## [1.3.2] — 2026-12-12
 
 _npm `1.3.2` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates)._
