@@ -1,0 +1,2 @@
+- **TypeScript (`migrate-ts`): batch Postgres shadow view application under a single savepoint.**
+  `postgresShadowSchema` now applies all expected views together under one `SAVEPOINT` / `RELEASE SAVEPOINT` (3 statements per shadow pass on a clean schema instead of 3 per view) and falls back to the per-view savepoint loop only when the batch throws, keeping views that reference live-only relations isolated with identical shadow catalogs and drift results.

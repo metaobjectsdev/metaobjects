@@ -176,6 +176,60 @@ describe("shadow-database canon (live PG)", () => {
     expect(r.changes.map((c) => c.kind)).toEqual(["create-view"]);
   });
 
+  test("a clean multi-view schema applies all views under one savepoint", async () => {
+    const { expected } = await declared(AUTHORED);
+    expected.views.push(
+      { name: `${TABLE}_v2`, schema: "public", sql: `SELECT id, a FROM ${TABLE}`, fingerprint: "f2" },
+      { name: `${TABLE}_v3`, schema: "public", sql: `SELECT id, b FROM ${TABLE}`, fingerprint: "f3" },
+    );
+    const queries: string[] = [];
+    const recordingOpener: ShadowOpener = async () => {
+      const pool = new Pool({ connectionString: shadowUrl() });
+      const db = new Kysely<Record<string, unknown>>({
+        dialect: new PostgresDialect({ pool }),
+        log(event) {
+          queries.push(event.query.sql);
+        },
+      });
+      return { db, close: async () => { await db.destroy(); } };
+    };
+    const res = await postgresShadowSchema(recordingOpener)(expected);
+    expect("catalog" in res).toBe(true);
+    if (!("catalog" in res)) return;
+    expect(res.catalog.views.map((v) => v.name).sort()).toEqual([`${TABLE}_v`, `${TABLE}_v2`, `${TABLE}_v3`]);
+    expect(queries.filter((q) => q === "SAVEPOINT mo_shadow_view")).toHaveLength(1);
+    expect(queries.filter((q) => q === "RELEASE SAVEPOINT mo_shadow_view")).toHaveLength(1);
+    expect(queries.filter((q) => q === "ROLLBACK TO SAVEPOINT mo_shadow_view")).toHaveLength(0);
+    expect(queries.filter((q) => q.includes("CREATE VIEW "))).toHaveLength(1);
+  });
+
+  test("a multi-view schema with one live-only view falls back per view and keeps the valid views", async () => {
+    const { expected } = await declared(AUTHORED);
+    expected.views.push(
+      { name: `${TABLE}_lost_v`, schema: "public", sql: "SELECT id FROM only_on_live_table", fingerprint: "f_lost" },
+      { name: `${TABLE}_v2`, schema: "public", sql: `SELECT id, a FROM ${TABLE}`, fingerprint: "f2" },
+    );
+    const queries: string[] = [];
+    const recordingOpener: ShadowOpener = async () => {
+      const pool = new Pool({ connectionString: shadowUrl() });
+      const db = new Kysely<Record<string, unknown>>({
+        dialect: new PostgresDialect({ pool }),
+        log(event) {
+          queries.push(event.query.sql);
+        },
+      });
+      return { db, close: async () => { await db.destroy(); } };
+    };
+    const res = await postgresShadowSchema(recordingOpener)(expected);
+    expect("catalog" in res).toBe(true);
+    if (!("catalog" in res)) return;
+    expect(res.catalog.views.map((v) => v.name).sort()).toEqual([`${TABLE}_v`, `${TABLE}_v2`]);
+    // 1 batch attempt (rolled back) + 3 per-view attempts (2 succeed, 1 rolled back).
+    expect(queries.filter((q) => q === "SAVEPOINT mo_shadow_view")).toHaveLength(4);
+    expect(queries.filter((q) => q === "ROLLBACK TO SAVEPOINT mo_shadow_view")).toHaveLength(2);
+    expect(queries.filter((q) => q === "RELEASE SAVEPOINT mo_shadow_view")).toHaveLength(4);
+  });
+
   test("an opener that cannot open reads as unavailable", async () => {
     const { live, expected } = await declared(AUTHORED);
     const r = await diff({
