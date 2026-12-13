@@ -20,7 +20,7 @@ import json as _json
 import math as _math
 import re as _re
 import uuid as _uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from ..codegen.runtime.duration_wire import (
@@ -440,6 +440,35 @@ def _decode_enum_int(field: MetaField, int_map: dict[Any, Any], value: Any) -> A
         f"@{fc.FIELD_ATTR_INT_VALUE_MAP} (declared: {int_map}) — the database holds "
         f"a value the model does not describe."
     )
+
+
+#: The subtypes :func:`decode_read_value` may change. Every other value is returned as read.
+_DECODED_SUBTYPES = frozenset(
+    {
+        fc.FIELD_SUBTYPE_DURATION,
+        fc.FIELD_SUBTYPE_OBJECT,
+        fc.FIELD_SUBTYPE_MAP,
+        fc.FIELD_SUBTYPE_CURRENCY,
+        fc.FIELD_SUBTYPE_ENUM,
+    }
+)
+
+
+def decoded_fields(fields: Iterable[MetaField], dialect: Dialect = POSTGRES) -> dict[str, MetaField]:
+    """The fields of a row whose stored value :func:`decode_read_row` can change, by name: what
+    a multi-row read passes it, so the other columns are not looked at again on every row."""
+    by_name = {f.name: f for f in fields}
+    if type(dialect).decode_value is not Dialect.decode_value:
+        return by_name
+    return {name: f for name, f in by_name.items() if f.sub_type in _DECODED_SUBTYPES and not _is_verbatim_json(f)}
+
+
+def _is_verbatim_json(field: MetaField) -> bool:
+    """A jsonb value object or map with no ``field.duration`` member, read back as stored."""
+    if field.sub_type not in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
+        return False
+    target = ref_target(field, fc.FIELD_ATTR_OBJECT_REF)  # ADR-0039 resolving @objectRef
+    return not isinstance(target, MetaObject) or not _vo_has_duration(target)
 
 
 def decode_read_row(

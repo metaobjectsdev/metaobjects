@@ -47,6 +47,49 @@ import {
   durationToStoredMicros, durationToWire, formatDuration, formatPostgresInterval, parseDurationLiteral,
 } from "./duration-wire.js";
 
+/**
+ * The fields of `entity` one coercion pass acts on, kept per entity: the passes run for every row,
+ * and most of them apply to no field of most entities. Only a FROZEN entity is remembered (its
+ * children and attributes can no longer change), as `MetaData.cached` does.
+ */
+const passFields = new WeakMap<MetaData, Map<(field: MetaData) => boolean, readonly MetaData[]>>();
+
+function fieldsFor(entity: MetaData, applies: (field: MetaData) => boolean): readonly MetaData[] {
+  let byPass = passFields.get(entity);
+  const known = byPass?.get(applies);
+  if (known !== undefined) return known;
+  // ADR-0039: resolving — a field may be inherited from a base via extends (a TPH subtype included).
+  const fields = entity.children().filter((c) => c.type === TYPE_FIELD && applies(c));
+  if (entity.isFrozen()) {
+    if (byPass === undefined) passFields.set(entity, (byPass = new Map()));
+    byPass.set(applies, fields);
+  }
+  return fields;
+}
+
+const isStringMappedEnum = (f: MetaData): boolean => f.subType === FIELD_SUBTYPE_ENUM && stringValueMapOf(f) !== undefined;
+const isIntBackedEnum = (f: MetaData): boolean => intValueMapOf(f) !== undefined;
+const isJsonbWritten = (f: MetaData): boolean => isJsonbObjectField(f) || isJsonbColumnTypeField(f);
+const isBoolean = (f: MetaData): boolean => f.subType === FIELD_SUBTYPE_BOOLEAN;
+const isTimestamp = (f: MetaData): boolean => f.subType === FIELD_SUBTYPE_TIMESTAMP;
+// ADR-0039: resolving — an array field may be inherited via extends.
+const isScalarArray = (f: MetaData): boolean => f.subType !== FIELD_SUBTYPE_OBJECT && f.resolvedIsArray();
+const carriesDecimal = (f: MetaData): boolean => carries(f, FIELD_SUBTYPE_DECIMAL);
+const carriesDuration = (f: MetaData): boolean => carries(f, FIELD_SUBTYPE_DURATION);
+
+/**
+ * True when `field` is of `subType`, or reaches a field that is through its value object. A value
+ * object that can still change counts as reaching one, so a remembered answer never goes stale.
+ */
+function carries(field: MetaData, subType: string, seen: Set<MetaData> = new Set()): boolean {
+  if (field.subType === subType) return true;
+  const vo = valueObjectOf(field);
+  if (vo === undefined || seen.has(vo)) return false;
+  if (!vo.isFrozen()) return true;
+  seen.add(vo);
+  return vo.children().some((c) => c.type === TYPE_FIELD && carries(c, subType, seen));
+}
+
 export function coerceRowOnRead(entity: MetaData, row: Row, dialect: Dialect): Row {
   const hydrated = parseJsonTextArrays(entity, deserializeJsonbObjectFields(entity, row));
   const decoded = canonicalizeDurations(entity, canonicalizeDecimals(entity, decodeStoredStringEnums(entity, decodeIntBackedEnums(entity, hydrated))));
@@ -111,8 +154,7 @@ function encodeIntBackedEnum(intMap: Record<string, number>, value: unknown): un
 function decodeStoredStringEnums(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — the enum may be inherited from a base via extends.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD || child.subType !== FIELD_SUBTYPE_ENUM) continue;
+  for (const child of fieldsFor(entity, isStringMappedEnum)) {
     const map = stringValueMapOf(child);
     if (map === undefined || !(child.name in row)) continue;
     const raw = row[child.name];
@@ -133,8 +175,7 @@ function decodeStoredStringEnums(entity: MetaData, row: Row): Row {
 /** rc.21 — the write side of {@link decodeStoredStringEnums}: member → stored string. */
 function encodeStoredStringEnums(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD || child.subType !== FIELD_SUBTYPE_ENUM) continue;
+  for (const child of fieldsFor(entity, isStringMappedEnum)) {
     const map = stringValueMapOf(child);
     if (map === undefined || !(child.name in row)) continue;
     const raw = row[child.name];
@@ -156,8 +197,7 @@ function encodeStoredStringEnums(entity: MetaData, row: Row): Row {
 function decodeIntBackedEnums(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — an int-backed enum may be inherited from a base via extends.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD) continue;
+  for (const child of fieldsFor(entity, isIntBackedEnum)) {
     const intMap = intValueMapOf(child);
     if (intMap === undefined) continue;
     if (!(child.name in row)) continue;
@@ -211,8 +251,7 @@ function decodeArrayElement(fieldName: string, intMap: Record<string, number>, e
 
 function encodeIntBackedEnums(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD) continue;
+  for (const child of fieldsFor(entity, isIntBackedEnum)) {
     const intMap = intValueMapOf(child);
     if (intMap === undefined) continue;
     if (!(child.name in row)) continue;
@@ -284,9 +323,7 @@ function isJsonbColumnTypeField(child: MetaData): boolean {
 function serializeJsonbColumns(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — a jsonb field may be inherited from a base via extends.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD) continue;
-    if (!isJsonbObjectField(child) && !isJsonbColumnTypeField(child)) continue;
+  for (const child of fieldsFor(entity, isJsonbWritten)) {
     if (!(child.name in row)) continue;
     const v = row[child.name];
     // Only objects/arrays need stringifying; an already-serialized string passes
@@ -311,9 +348,7 @@ function serializeJsonbColumns(entity: MetaData, row: Row): Row {
 function deserializeJsonbObjectFields(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — a jsonb field may be inherited from a base via extends.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD) continue;
-    if (!isJsonbObjectField(child)) continue;
+  for (const child of fieldsFor(entity, isJsonbObjectField)) {
     if (!(child.name in row)) continue;
     const v = row[child.name];
     if (typeof v !== "string") continue;
@@ -331,9 +366,7 @@ function deserializeJsonbObjectFields(entity: MetaData, row: Row): Row {
 function mapBooleansFromInt(entity: MetaData, row: Row): Row {
   const out: Row = { ...row };
   // Effective children so a TPH subtype coerces inherited boolean fields too.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD) continue;
-    if (child.subType !== FIELD_SUBTYPE_BOOLEAN) continue;
+  for (const child of fieldsFor(entity, isBoolean)) {
     const v = out[child.name];
     // A report's boolean measure (`@agg: any` / `all`) under a condition is a MySQL BIGINT, which
     // the pool's `bigNumberStrings` hands back as text; a plain TINYINT(1) arrives as a number.
@@ -346,9 +379,7 @@ function mapBooleansFromInt(entity: MetaData, row: Row): Row {
 function mapBooleansToInt(entity: MetaData, row: Row): Row {
   const out: Row = { ...row };
   // Effective children so a TPH subtype coerces inherited boolean fields too.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD) continue;
-    if (child.subType !== FIELD_SUBTYPE_BOOLEAN) continue;
+  for (const child of fieldsFor(entity, isBoolean)) {
     const v = out[child.name];
     if (v === true) out[child.name] = 1;
     else if (v === false) out[child.name] = 0;
@@ -366,8 +397,7 @@ function mapBooleansToInt(entity: MetaData, row: Row): Row {
 function isoTimestampsToDates(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — a timestamp may be inherited from a base via extends.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD || child.subType !== FIELD_SUBTYPE_TIMESTAMP) continue;
+  for (const child of fieldsFor(entity, isTimestamp)) {
     if (!(child.name in row)) continue;
     const v = row[child.name];
     if (typeof v !== "string") continue;
@@ -388,9 +418,7 @@ function isoTimestampsToDates(entity: MetaData, row: Row): Row {
 function parseJsonTextArrays(entity: MetaData, row: Row): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — an array field may be inherited via extends.
-  for (const child of entity.children()) {
-    if (child.type !== TYPE_FIELD || child.subType === FIELD_SUBTYPE_OBJECT) continue;
-    if (!child.resolvedIsArray()) continue;
+  for (const child of fieldsFor(entity, isScalarArray)) {
     const v = row[child.name];
     if (typeof v !== "string" || !v.startsWith("[")) continue;
     try {
@@ -428,8 +456,7 @@ function mapDecimals(
   let out: Row | null = null;
   // Effective children (ADR-0039): a decimal may be inherited via extends, and a report's
   // derived ratio / average / sum is a decimal field of the report itself.
-  for (const child of owner.children()) {
-    if (child.type !== TYPE_FIELD) continue;
+  for (const child of fieldsFor(owner, carriesDecimal)) {
     if (!(child.name in row)) continue;
     const v = row[child.name];
     if (v === null || v === undefined) continue;
@@ -516,8 +543,7 @@ function mapDurations(
 ): Row {
   let out: Row | null = null;
   // ADR-0039: resolving — a duration may be inherited via extends.
-  for (const child of owner.children()) {
-    if (child.type !== TYPE_FIELD) continue;
+  for (const child of fieldsFor(owner, carriesDuration)) {
     if (!(child.name in row)) continue;
     const v = row[child.name];
     if (v === null || v === undefined) continue;

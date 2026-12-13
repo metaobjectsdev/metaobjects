@@ -39,6 +39,7 @@ from .values import (
     coerce_write_value,
     column_of,
     decode_read_row,
+    decoded_fields,
     read_fields,
 )
 
@@ -364,9 +365,9 @@ class ObjectManagerDb(ObjectManager):
         col_to_field = {column_of(f, self._column_naming): f.name for f in fields}
         self.last_column_oids = self._type_codes(result, col_to_field, fields)
         # int-backed enums come back as integers; hand the caller the symbol.
-        fields_by_name = {f.name: f for f in fields}
+        decoded = decoded_fields(fields, self._d)
         return [
-            decode_read_row(fields_by_name, {col_to_field.get(k, k): v for k, v in row.items()}, self._d)
+            decode_read_row(decoded, {col_to_field.get(k, k): v for k, v in row.items()}, self._d)
             for row in result.rows
         ]
 
