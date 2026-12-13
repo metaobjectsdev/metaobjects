@@ -71,13 +71,13 @@ public abstract class DataObjectBase implements Serializable, MetaObjectAware, V
     }
 
     private final Map<String, Value> valueAttributes = new java.util.concurrent.ConcurrentHashMap<String, Value>();
-    private final Map<String, String> valueProperties = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private volatile Map<String, String> valueProperties = null;
 
     private boolean allowExtensions = false;
     private boolean enforceStrictness = true;
 
     // The MetaObject is transient, but the loader name, and object name are needed
-    private transient MetaObject metaObject = null;
+    private transient volatile MetaObject metaObject = null;
     private transient List<String> metaFieldNamesCache = null;
     private transient boolean metaObjectForNameFailed = false;
     private boolean hasMetaData = false;
@@ -184,9 +184,16 @@ public abstract class DataObjectBase implements Serializable, MetaObjectAware, V
      * Return the MetaObject associated with this DataObject
      */
     @Override
-    public synchronized MetaObject getMetaData() {
+    public MetaObject getMetaData() {
 
-        // If we have the meta object, then return it
+        // Lock-free fast path for the common case where MetaObject is already attached
+        MetaObject mo = metaObject;
+        if ( mo != null ) return mo;
+
+        return getMetaDataSlow();
+    }
+
+    private synchronized MetaObject getMetaDataSlow() {
         if ( metaObject != null ) return metaObject;
 
         // If we don't have the MetaObject, but we already tried looking it up before, return null
@@ -272,15 +279,42 @@ public abstract class DataObjectBase implements Serializable, MetaObjectAware, V
      */
     public void _setObjectAttribute(String name, Object value ) {
 
-        // Do not store invalid field values
-        if (!isValidFieldName( name )) return;
+        Value v = valueAttributes.get(name);
+        if (v != null) {
+            if (!isValidFieldName(name)) return;
+            v.setValue(value);
+            return;
+        }
 
-        Value v = (Value) getObjectAttributeValue( name, value );
+        // Resolve MetaField once for both validation and DataType
+        MetaObject mo = metaObject;
+        if (mo == null) {
+            try { mo = getMetaData(); } catch (MetaDataNotFoundException ignored) { mo = null; }
+        }
+        DataTypes dataType;
+        if (mo != null) {
+            MetaField mf = mo.findMetaFieldOrNull(name);
+            if (mf != null) {
+                dataType = mf.getEffectiveDataType();
+            } else if (allowExtensions) {
+                dataType = (value != null) ? DataTypes.forValueClass(value.getClass()) : DataTypes.OBJECT;
+            } else {
+                // Delegate to isValidFieldName for strict exception / warn-once handling
+                if (!isValidFieldName(name)) return;
+                dataType = DataTypes.OBJECT;
+            }
+        } else {
+            if (!allowExtensions) {
+                if (!isValidFieldName(name)) return;
+            }
+            dataType = (value != null) ? DataTypes.forValueClass(value.getClass()) : DataTypes.OBJECT;
+        }
 
-        value = DataConverter.toType( v.dataType, value );
-
-        // Set the value
-        v.setValue(value);
+        Value created = new Value(this, DataConverter.toType(dataType, value), dataType);
+        Value existing = valueAttributes.putIfAbsent(name, created);
+        if (existing != null) {
+            existing.setValue(value);
+        }
     }
 
     /**
@@ -289,7 +323,9 @@ public abstract class DataObjectBase implements Serializable, MetaObjectAware, V
      * @return Whether the property has a value of "true"
      */
     protected boolean _isObjectPropertyTrue(String name) {
-        String s = valueProperties.get( name );
+        Map<String, String> props = valueProperties;
+        if (props == null) return false;
+        String s = props.get( name );
         if ( s != null && s.equalsIgnoreCase( "true" )) return true;
         return false;
     }
@@ -298,14 +334,25 @@ public abstract class DataObjectBase implements Serializable, MetaObjectAware, V
      * Get a property associated with this object.  Properties are used for special operations, not to define fields
      */
     protected String _getObjectProperty(String name ) {
-        return valueProperties.get( name );
+        Map<String, String> props = valueProperties;
+        return props == null ? null : props.get( name );
     }
 
     /**
      * Sets a property to be associated with this object.  Properties are used for special operations, not to define fields
      */
     protected void _setObjectProperty(String name, String key ) {
-        valueProperties.put( name, key );
+        Map<String, String> props = valueProperties;
+        if (props == null) {
+            synchronized (this) {
+                props = valueProperties;
+                if (props == null) {
+                    props = new java.util.concurrent.ConcurrentHashMap<>();
+                    valueProperties = props;
+                }
+            }
+        }
+        props.put( name, key );
     }
 
     /**

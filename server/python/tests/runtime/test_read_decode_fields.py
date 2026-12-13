@@ -89,7 +89,7 @@ def test_a_row_reads_as_the_full_decode_reads_it(name: str, dialect: Dialect) ->
 
 def test_only_the_columns_a_decode_can_change_are_kept() -> None:
     assert set(decoded_fields(_entity().fields(), POSTGRES)) == {
-        "cur", "dur", "e", "eInt", "eStr", "timed", "outer", "m",
+        "cur", "dur", "eInt", "eStr", "timed", "outer", "m",
     }
 
 

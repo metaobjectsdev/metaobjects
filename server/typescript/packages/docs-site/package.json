@@ -18,6 +18,8 @@
     "templates",
     "assets",
     "app",
+    "!app/assets/explorer.css",
+    "!app/assets/explorer.js",
     "README.md",
     "LICENSE"
   ],

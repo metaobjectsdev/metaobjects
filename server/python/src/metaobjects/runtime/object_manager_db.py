@@ -362,10 +362,17 @@ class ObjectManagerDb(ObjectManager):
         result = self._driver.select(sql, tuple(params))
         # Map raw column → metadata field name for cross-port row-shape parity.
         # Values stay native (ADR-0019); the boundary canonicalizes them.
-        col_to_field = {column_of(f, self._column_naming): f.name for f in fields}
+        col_to_field = {c: f.name for c, f in zip(cols, fields)}
         self.last_column_oids = self._type_codes(result, col_to_field, fields)
         # int-backed enums come back as integers; hand the caller the symbol.
         decoded = decoded_fields(fields, self._d)
+        identity_cols = all(c == f.name for c, f in zip(cols, fields))
+        if identity_cols:
+            if not decoded:
+                return [row.copy() for row in result.rows]
+            return [decode_read_row(decoded, row, self._d) for row in result.rows]
+        if not decoded:
+            return [{col_to_field.get(k, k): v for k, v in row.items()} for row in result.rows]
         return [
             decode_read_row(decoded, {col_to_field.get(k, k): v for k, v in row.items()}, self._d)
             for row in result.rows
