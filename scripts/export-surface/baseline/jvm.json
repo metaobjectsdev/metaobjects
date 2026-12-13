@@ -1,6 +1,6 @@
 {
- "release": "1.3.2",
- "source": "the com.metaobjects jars published to Maven Central as 8.3.2, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.3.3",
+ "source": "the com.metaobjects jars published to Maven Central as 8.3.3, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "com.metaobjects.DataTypeAware": [
    "getDataType"
