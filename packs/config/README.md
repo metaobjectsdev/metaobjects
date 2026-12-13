@@ -25,7 +25,7 @@ packs, which refer to this pack's nodes by name.
 | `@secret` (field, boolean) | The value is a secret: it lives in a secret store, never in the model or in generated output. A secret setting may not declare `@default`. |
 | `@envName` (field, string) | The environment variable name, when the derived one is wrong. Derived: `<GROUP>_<FIELD>` in upper snake case, so `Database.url` is `DATABASE_URL` and `Database.poolSize` is `DATABASE_POOL_SIZE`. |
 | `@phase` (field, `runtime` \| `build`) | When the setting is read. Absent means `runtime`; `build` is a build-time variable, such as a Docker build argument. |
-| `vault.infisical` | **Holdover.** An Infisical secret store at the document root, read only by the `railway` and `cloudflare` emitters (a deployment's `@secrets` / `@tokenVault`). This pack's generators do not read it. |
+| `vault.infisical` | **Holdover.** An Infisical secret store at the document root, read only by the `cloudflare` emitter (a deployment's `@secrets` / `@tokenVault`). This pack's generators do not read it. |
 | `scope.env` | **Holdover**, with `vault.infisical`: where the vault keeps one environment's secrets (`@project`, `@env`). |
 
 The three field attributes are registered on every field subtype (a pack may add optional
@@ -39,12 +39,12 @@ environment name, in the store the settings give it.
 ### Holdover
 
 Which store holds which secrets became a setting in 1.4.0 (ADR-0070, call 13), so a vault is no
-longer a model node. `vault.infisical` and `scope.env` stay registered only because two emitters
-still read them, and each goes with the plan row that moves its reader onto `secrets.stores`:
+longer a model node. `vault.infisical` and `scope.env` stay registered only because one emitter
+still reads them, and they go with the plan row that moves it onto `secrets.stores`:
 
 | Piece | Still read by | Removed by |
 |---|---|---|
-| `vault.infisical`, `@defaultScope` | `railway` (`@secrets`), `cloudflare` (`@secrets`, `@tokenVault`, the deploy-token fallback) | W1 (railway) and CF (cloudflare); the later of the two retires it |
+| `vault.infisical`, `@defaultScope` | `cloudflare` (`@secrets`, `@tokenVault`, the deploy-token fallback) | CF |
 | `scope.env`, `@project`, `@env` | the same | the same |
 | `readVaults`, `MetaVault`, `MetaVaultScope`, `isVault`, `isVaultScope` (exports) | the same | the same |
 

@@ -43,7 +43,7 @@
     {
       "type": "scope",
       "subType": "env",
-      "description": "Holdover with vault.infisical, read only by the railway and cloudflare emitters until W1 and CF. Where a vault keeps one environment's secrets. Its name is the environment's name in the model (the same name a deployment's environment uses), so a deployment finds its scope by name.",
+      "description": "Holdover with vault.infisical, read only by the cloudflare emitter until CF. Where a vault keeps one environment's secrets. Its name is the environment's name in the model (the same name a deployment's environment uses), so a deployment finds its scope by name.",
       "whenToUse": "One per environment that reads secrets from the vault: dev, staging, production.",
       "attrs": [
         {
@@ -66,8 +66,8 @@
     {
       "type": "vault",
       "subType": "infisical",
-      "description": "Holdover, read only by the railway and cloudflare emitters (their deployment @secrets and @tokenVault) until W1 and CF move them onto settings. Where secrets live is a setting: secrets.stores in .metaobjects/settings.json, which this pack's generators read (ADR-0070 call 13). An Infisical secret store, naming where the values of @secret settings live per environment through its scope.env children.",
-      "whenToUse": "Only for a deployment of the railway or cloudflare pack that names a vault. Anything else declares its stores under secrets.stores in the settings file.",
+      "description": "Holdover, read only by the cloudflare emitter (its deployment @secrets and @tokenVault) until CF moves it onto settings. Where secrets live is a setting: secrets.stores in .metaobjects/settings.json, which this pack's generators read (ADR-0070 call 13). An Infisical secret store, naming where the values of @secret settings live per environment through its scope.env children.",
+      "whenToUse": "Only for a deployment of the cloudflare pack that names a vault. Anything else declares its stores under secrets.stores in the settings file.",
       "attrs": [
         {
           "name": "defaultScope",

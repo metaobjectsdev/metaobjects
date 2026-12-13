@@ -6,9 +6,9 @@ export const CONFIG_PROVIDER_ID = "metaobjects-config";
 export const OBJECT_SUBTYPE_SETTINGS = "settings";
 
 // Holdover (ADR-0070 call 13, plan row D3): `vault.infisical` and `scope.env` stay registered only
-// because the railway and cloudflare emitters still read them (deployment @secrets / @tokenVault).
-// This pack's generators read `secrets.stores` from the settings file instead. W1 removes the
-// railway reader and CF the cloudflare one; the last of them retires these seven constants.
+// because the cloudflare emitter still reads them (deployment @secrets / @tokenVault).
+// This pack's generators read `secrets.stores` from the settings file instead. Plan row
+// CF removes that reader and these seven constants.
 export const TYPE_VAULT = "vault";
 export const VAULT_SUBTYPE_INFISICAL = "infisical";
 export const VAULT_ATTR_DEFAULT_SCOPE = "defaultScope";

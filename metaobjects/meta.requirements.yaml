@@ -1719,6 +1719,26 @@ metadata.root:
                       A job scheduled for the 1st and every Monday that systemd runs only when the 1st is a Monday.
 
                 - requirement.functional:
+                    name: railwayFromModel
+                    title: A Railway project from the one deploy model
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every app and database placed on a target whose platform's emitter is railway-ts gets its service in that project's Railway Infrastructure as Code file, with the same variable names it has under Compose and systemd, each secret named and never written, the release it runs where Railway knows it, and scripts that copy keys, set up database roles, deploy and check; what the file cannot hold is listed as unexpressed with the manual step, a cache grant nothing enforces included, and a model that still uses deployment.railway is refused with its replacement named.
+                    counterexample: >-
+                      An app that has to be rebuilt to move to Railway, because its database address has another name there.
+
+                - requirement.functional:
+                    name: railwayNothingGuessed
+                    title: No Railway project, schedule or name is guessed
+                    level: 3
+                    status: live
+                    statement: >-
+                      A Railway target with no project, or a setting Railway could not use, is refused (ERR_RAILWAY_SETTING), as are a schedule Railway cannot keep (ERR_RAILWAY_SCHEDULE) and two things that would be one service, environment or directory (ERR_RAILWAY_NAME_CLASH), every case named at once.
+                    counterexample: >-
+                      A job declared for every seventh minute that Railway refuses only when somebody deploys it.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3
@@ -2619,7 +2639,7 @@ metadata.root:
                       The config pack's `keyManifestFile()` and `keysAxiTomlFile()` read
                       `secrets.stores` (ADR-0070, call 13), TypeScript only (ADR-0069). The
                       `vault.infisical` node they used to read stays only as a holdover for the
-                      railway and cloudflare emitters, removed by plan rows W1 and CF.
+                      cloudflare emitter, removed by plan row CF.
 
           - requirement.functional:
               name: runtimeMetadata

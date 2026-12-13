@@ -342,7 +342,8 @@ jobs:
   # canary. With no pack under packs/ the lane passes with a note.
   #
   # It also runs the ESTATE lane: the compose pack's generated test stacks and the systemd
-  # pack's deploy scripts, run in containers on this runner's docker. It is here rather than in a
+  # pack's deploy scripts, run in containers on this runner's docker, and the railway pack's
+  # scripts, run against stand-ins for its CLIs (nothing reaches Railway). It is here rather than in a
   # job of its own because it needs no install or build and takes about three minutes. It reads only
   # the packs' committed output, so it can go red for that output and never for a core change.
   packs:

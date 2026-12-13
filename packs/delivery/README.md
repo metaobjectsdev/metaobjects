@@ -54,9 +54,8 @@ environment and name no platform, so they stay with the app. `deployment.base` i
 authored `deployment.base` fails to load (`ERR_ABSTRACT_SUBTYPE_AUTHORED`). It holds
 `@environment`, which every deployment kind shares.
 
-**Platform deployments, until they move.** The [`railway`](../railway/README.md) and
-[`cloudflare`](../cloudflare/README.md) packs still register `deployment.railway`,
-`deployment.worker` and `deployment.pages` on `deployment.base`. Each declares its own `@app`,
+**Platform deployments, until they move.** The [`cloudflare`](../cloudflare/README.md)
+pack still registers `deployment.worker` and `deployment.pages` on `deployment.base`. Each declares its own `@app`,
 `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and `value.*` children; this pack no
 longer registers them on `deployment.base`. ADR-0070 retires those subtypes in favour of
 `deployment.system` and `deployment.app` with the platform as a setting, and the `value.*` kinds
@@ -307,6 +306,19 @@ stops with `ERR_PRODUCT_CANNOT` before it changes anything: there is no `MAINTAI
 ownership would let the role refresh. A database that no `grant.rdb` names is created with
 nobody but the administrator able to connect.
 
+## Cache grants
+
+A `grant.keyValue` gives a role `read` or `readWrite` on the keys under a prefix. Nothing here writes a
+script for it: each platform pack sets it up as far as its cache allows.
+
+A cache grant limits reading and writing values, and only that. On Valkey, `SCAN`, `RANDOMKEY` and
+`DBSIZE` still show a role the names and the number of keys outside its prefixes, because Valkey
+cannot limit those commands by key pattern. Put no private data in a key's name, and where the names
+themselves must stay private, use a separate `resource.keyValue`, which is a cache instance of its own.
+
+On Railway the cache has one login for every app, so a grant's prefix and access are not enforced there at
+all ([`packs/railway`](../railway/README.md#cache-grants-are-not-enforced-here)).
+
 ## The estate pattern
 
 Shown here with a platform deployment. The app's repository declares its own deployments. A
@@ -315,11 +327,9 @@ environment), and overrides the ones it did by overlay, using the loader's exist
 
 ```json
 { "metadata.root": { "package": "acme::game", "children": [
-  { "deployment.railway": { "name": "server-production", "overlay": true, "@replicas": 2 } }
+  { "deployment.worker": { "name": "site-production", "overlay": true, "@domains": ["www.game.example"] } }
 ] } }
 ```
-
-The `railway` pack's `railway-worked-example` fixture is the whole example, both sides.
 
 ### One abstract deployment, one per environment
 
@@ -332,8 +342,7 @@ and holds only the differences: its `@environment`, `@branch`, `@domains`, `@rep
 `value.*` children. A child value that reuses the base value's name overrides it. An abstract deployment may
 omit `@app` and `@environment`, a concrete one must resolve both (its own or inherited), and an
 abstract one is never counted by the one-deployment-per-(`@app`, `@environment`) check or
-deployed. The `railway` pack's `railway-emit-environments` fixture shows it, and
-`abstract-deployment-with-environment` is the case where the base also names an environment.
+deployed. The `cloudflare` pack's `cloudflare-worker-environments` fixture shows it.
 
 ## Readers
 

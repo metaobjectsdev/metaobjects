@@ -14,3 +14,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   a file and in the process's environment. `unexpressed.md` lists what a host still needs by hand.
   The `estate` lane of `scripts/ci-local.sh` deploys, swaps and rolls back in a throwaway container, where
   a deployed app also writes and reads a database as its own role (plan row T2).
+- **An app's own variables (plan row W1).** `environments.<Env>.variables.<app>` in the settings joins the
+  names contract's variables: a plain value is written in the unit, and `{ "key": "..." }` is listed for
+  `app.env` with its store, which an environment may name for itself
+  (`environments.<Env>.secrets.adopted`). The schedule reader moved to the delivery pack. Nothing changes for
+  settings that have neither.

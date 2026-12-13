@@ -6,7 +6,7 @@
  */
 export { configProvider, configProvider as provider } from "./provider.js";
 export * from "./constants.js";
-// Holdover until W1 (railway) and CF (cloudflare): the vault nodes and readVaults are read only by those emitters.
+// Holdover until plan row CF: the vault nodes and readVaults are read only by the cloudflare emitter.
 export { MetaVault, MetaVaultScope, isVault, isVaultScope } from "./nodes.js";
 export {
   ConfigModelError,

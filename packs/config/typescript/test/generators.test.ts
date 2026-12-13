@@ -230,7 +230,7 @@ describe("config pack generators", () => {
     expect(clean.filter((w) => w.includes("only mean something"))).toEqual([]);
   });
 
-  test("a model that still declares a vault (the railway and cloudflare holdover) does not change the files", async () => {
+  test("a model that still declares a vault (the cloudflare holdover) does not change the files", async () => {
     const withVault = { "metadata.root": { package: "acme::app", children: [
       { "object.settings": { name: "App", children: [{ "field.string": { name: "mode" } }] } },
       { "vault.infisical": { name: "keys", children: [{ "scope.env": { name: "dev", "@project": "other" } }] } },

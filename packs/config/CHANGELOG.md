@@ -16,8 +16,11 @@ First version. TypeScript only.
   `defaultStore`. `keysAxiTomlFile({ vault })` and `KeysAxiTomlOptions` are gone. New exports:
   `loadProjectSettings`, `readStores`, `SETTINGS_INPUT` and their types. `.env.example` is
   unchanged.
-- `vault.infisical` and `scope.env` stay registered as a holdover read only by the `railway` and
-  `cloudflare` emitters; W1 and CF remove them (README, "Holdover").
+- `vault.infisical` and `scope.env` stay registered as a holdover read only by the
+  `cloudflare` emitter; plan row CF removes them (README, "Holdover"). The Railway emitter reads
+  `secrets.stores` (plan row W1).
+- `infisicalPlace(store)` is exported: the Infisical project and environment a store names, read
+  the same way by `.keys-axi.toml` and by a platform pack's secret scripts.
 
 - `object.settings`: a settings group whose fields are the settings, scalar field subtypes only.
 - `@secret`, `@envName` and `@phase` (`runtime` | `build`), optional attributes on every field

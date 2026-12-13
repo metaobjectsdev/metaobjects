@@ -1,142 +1,178 @@
 # railway pack
 
-`metaobjects-railway`, version 0.1.0, **preview**, unpublished. An independent pack
-([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)). Requires
-[`delivery`](../delivery/README.md) and [`config`](../config/README.md).
+Railway as a deployment platform. For every target whose platform's `emitter` setting is
+`railway-ts`, the pack writes Railway's Infrastructure as Code file for the target's project, the
+scripts that deploy it, and the list of what that file cannot hold. It reads the same model and
+settings as the [`compose`](../compose/README.md) and [`systemd`](../systemd/README.md) packs, and
+registers no vocabulary of its own. Preview, unpublished, TypeScript only
+([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
 
-Railway as a deployment platform. It registers `deployment.railway`, and it generates Railway's
-Infrastructure as Code file `.railway/railway.ts` with the files beside it: the facts that file
-cannot hold, a script that copies the declared secrets from the vault to Railway, a deploy script,
-a doctor script and a deploy skill. The generators write files and stop: MetaObjects never talks to
-Railway or to a vault. The scripts do, with the `railway` and `keys-axi` CLIs, when someone runs
-them.
+The generator writes files and stops: MetaObjects never talks to Railway or to a key store. The
+scripts do, with the `railway` and `keys-axi` CLIs, when someone runs them.
 
-## Vocabulary
-
-| Node | Attributes |
-|---|---|
-| `deployment.railway` | `@environment` (from `deployment.base`), its own `@app`, `@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and `value.*` children, plus `@project` (required), `@service` (absent: the app's name), `@repo` (GitHub `owner/name`) or `@image` (a container image), and `@checkSuites` (whether a deploy waits for GitHub check suites; absent leaves Railway's setting alone) |
-
-A `deployment.railway` is held to the delivery pack's references: `@app` must name an `app.*`,
-`@environment` an `environment.stage` (`ERR_DELIVERY_UNRESOLVED_REF`). It is a platform-named
-subtype carrying platform facts, which ADR-0070 retires in favour of the delivery pack's
-`deployment.system` and `deployment.app` with the platform as a setting; until this pack moves
-onto them it declares those attributes itself.
-
-## Generators
-
-| Generator | Writes | What it is |
-|---|---|---|
-| `railwayTsFile()` | `.railway/railway.ts` | The Railway project in the `railway/iac` DSL (`railway` npm package 3.17.0): one named partial, one branch per environment, one `service()` per deployment |
-| `railwayUnexpressedFile()` | `deploy/unexpressed.md` | Per deployment, each fact the file does not hold and how it is carried instead |
-| `railwaySyncSecretsScript()` | `deploy/sync-secrets.sh` | Copies each secret setting from its vault scope to the Railway service (`keys-axi run`, then `railway variable set --stdin --skip-deploys`) |
-| `railwayDeployScript()` | `deploy/deploy.sh` | Syncs the secrets, then `railway config plan` and `apply`; `--redeploy` redeploys and waits for the health path; then runs the doctor |
-| `railwayDoctorScript()` | `deploy/doctor.sh` | Checks, by name only, that each secret is in the vault and on Railway, that the file matches Railway (`railway config plan --detailed-exit-code`), and that each domain answers on the health path |
-| `railwayDeploySkill()` | `.claude/skills/deploy/SKILL.md` | How an agent deploys with those scripts, and the rules it keeps |
-| `railwayFiles()` | all six | The six generators with the same options |
-
-Each takes `{ path?, target?, project?, partial? }`. A model that deploys to more than one
-Railway project needs `project`, since one file declares one project. `partial` defaults to the
-service's name when the project has one service, else the project's name.
-
-### What the file says
-
-| Model | `.railway/railway.ts` |
-|---|---|
-| `@repo` / `@branch` / `@checkSuites`, or `@image` | `source: github(repo, { branch, checkSuites })` or `image(ref)`. One of `@repo` and `@image` is required: a plan of a service with no source disconnects it |
-| `build.* @watchInclude` / `@watchExclude` | `build.watchPatterns`: the inclusions (`**` when there are none), then each exclusion with `!` |
-| `build.dockerfile @path` | `build.builder: "DOCKERFILE"`, `build.dockerfilePath` |
-| `build.command @command` | `build.buildCommand` |
-| the first `runtime.process` | `deploy.startCommand`, `healthcheckPath`, `healthcheckTimeout`, `restartPolicyType` (`always` `ALWAYS`, `onFailure` `ON_FAILURE`, `never` `NEVER`), `drainingSeconds` |
-| `app.job @schedule` | `deploy.cronSchedule` |
-| `@domains` | `domains`, each with the process's `@port` when it has one |
-| `@replicas`, `@region` | `replicas`, per region when `@region` is set |
-| `value.literal` | an `env` entry with the literal |
-| `value.ref` of a database or cache | the Railway reference to its template's variable (`${{db.DATABASE_URL}}`; postgres, mysql, redis, mongo) |
-| `value.ref` of another app | `host` `${{svc.RAILWAY_PRIVATE_DOMAIN}}`, `port` its `@port`, `privateUrl` `http://${{svc.RAILWAY_PRIVATE_DOMAIN}}:port`, `publicUrl` `https://${{svc.RAILWAY_PUBLIC_DOMAIN}}`, with `@path` appended |
-
-Variables: when no deployment in the project declares a `value.*` node, the file says
-`variables: { managed: false }` and an apply changes no variable. The CLI reads that key and the
-railway 3.17.0 SDK's types do not declare it yet, so the file spreads it from a constant
-(`...unmanagedVariables`): the file type-checks against the SDK, where an object literal would not.
-When one does, the file manages every variable of its services: each setting of the app's
-`@settings` groups is declared, a secret as `preserve()` (the sync script sets it), a non-secret
-with no value as its `@default` or `preserve()`. An apply deletes a variable a managed file does not
-declare, so in that case every app in the project must read its settings groups.
-
-The file is a named partial: databases, volumes and anything else it does not declare are left as
-they are. Railway does not read the file during a deploy; `railway config apply` does, against the
-linked environment, with the SDK installed beside it
-(`npm install --no-save --prefix .railway railway@3.17.0`, which `deploy.sh` and `doctor.sh` run).
-
-### Checks
-
-The generators refuse, naming each node, a model whose deploy Railway could not do: a deployment
-with no source or two, a secret setting with no vault (`@secrets`) or no scope for the
-environment, a vault other than `vault.infisical`, a value for a secret setting or for a setting
-nobody declared, a reference to a resource managed outside Railway or to an output its engine does
-not supply, an `@settings` group that is not in the model, an app with no settings in a managed
-file, and a partial name Railway refuses. (A `value.ref` asking for an output its producer lacks,
-such as `@path` on a non-URL output, fails the load in the delivery pack.)
-
-### Wiring
-
-These files belong at the repository root, so give them a target whose `outDir` is `"."`. As for
-the config pack, `meta gen` runs no generator over a model with no object at all: systems,
-deployments and vaults are not objects, so the model needs its settings groups (`object.settings`)
-for these files to be written.
+**Coming from `deployment.railway`?** The steps are in [CHANGELOG.md](CHANGELOG.md#moving-off-deploymentrailway).
 
 ```ts
 import { defineConfig } from "@metaobjectsdev/cli";
-import { configProvider } from "@metaobjectsdev/pack-config";
 import { provider as deliveryProvider } from "@metaobjectsdev/pack-delivery";
 import { provider as railwayProvider, railwayFiles } from "@metaobjectsdev/pack-railway";
-import { provider as systemsProvider } from "@metaobjectsdev/pack-systems";
 
 export default defineConfig({
-  outDir: "src/generated", // the project's existing setting
-  providers: [systemsProvider, deliveryProvider, configProvider, railwayProvider],
+  providers: [deliveryProvider, railwayProvider],
   targets: { root: { outDir: "." } },
-  generators: [...railwayFiles({ target: "root" })],
+  generators: [railwayFiles({ target: "root" })],
 });
 ```
 
-## Fixtures
+```jsonc
+// .metaobjects/settings.json
+{
+  "targets": {
+    "shop-eu": { "platform": "railway", "project": "shop", "region": "europe-west4-drams3a", "country": "NL" }
+  },
+  "placement": [{ "target": "shop-eu" }],
+  "platforms": { "railway": { "emitter": "railway-ts" } },
+  "resourceDefaults": { "railway": { "rdb": { "product": "railway-postgres" },
+                                      "keyValue": { "product": "railway-redis" } } },
+  "environments": { "Production": {
+    "apps": { "acme::Shop.api": { "githubRepo": "acme/shop", "branch": "main", "replicas": 2 } },
+    "hosts": { "acme::Shop.api": "api.shop.example" },
+    "variables": { "acme::Shop.api": { "LOG_LEVEL": "info", "MAIL_KEY": { "key": "SHOP_MAIL_KEY" } } }
+  } },
+  "secrets": {
+    "stores": { "vault": { "product": "infisical", "project": "shop", "env": "prod" } },
+    "generated": { "railway": "vault" },
+    "adopted": "vault"
+  }
+}
+```
 
-- [`railway-worked-example/`](fixtures/conformance/railway-worked-example/): an app's systems model
-  (one service with its build and process facts, a database, a cache, an outside bucket, a
-  production deployment with a database URL by reference and a literal profile)
-  and an estate repository's additions (a staging environment and deployment it declares itself,
-  and an overlay that runs production on two replicas).
-- [`railway-emit-one-service/`](fixtures/conformance/railway-emit-one-service/): one Spring service
-  from one repository, unmanaged variables, secrets from the vault. Its generated files are in
-  [`typescript/test/golden/`](typescript/test/golden/).
-- [`railway-emit-two-services/`](fixtures/conformance/railway-emit-two-services/): two services
-  from one monorepo, each built from its own directory, one calling the other over Railway's
-  private network, managed variables.
-- [`railway-emit-environments/`](fixtures/conformance/railway-emit-environments/): one service in
-  production and staging from one abstract `deployment.railway` that holds what both share (app,
-  project, service, repository, a value); each environment's deployment `extends` it and holds its
-  own `@environment`, `@branch`, `@domains`, `@replicas` and values, and staging overrides the base
-  value by reusing its name. The abstract base is never rendered as a service. The pattern is
-  described in the delivery pack's README ("One abstract deployment, one per environment").
+Give the files a target whose `outDir` is the repository root: `deploy/` and `.claude/skills/` belong
+there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 
-Names, domains, repositories and project names are placeholders.
+## Settings
 
-The `railway-emit-one-service` and `railway-emit-two-services` fixtures are modelled on two
-adopters' hand-written Railway configuration (a hand-migrated `.railway/railway.ts`, and two
-`railway.json` files). The bar is coverage, not identity: `typescript/test/coverage.test.ts`
-evaluates the generated file and checks that every
-fact of that configuration is in it, fact by fact (source, watch patterns, Dockerfile path, health
-check, restart policy, draining, variable policy). Where the generated file goes further:
+| Setting | Means |
+|---|---|
+| target `project` | The Railway project's name. Required |
+| target `region` | Where its services and databases run. Absent: Railway's default |
+| target `partial` | The name the file manages its services under (Railway's [named partial](https://docs.railway.com/infrastructure-as-code)). Absent: the project's name. Two targets of one project give one name. An apply deletes what that partial declared before and no longer does, so keep the name |
+| app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
+| app `githubRepo`, `branch`, `checkSuites` | The GitHub repository (`owner/name`) Railway builds the app from, the branch whose pushes deploy it, and whether a deploy waits for GitHub's check suites |
+| app `tag` | The tag of a `build.image` |
+| app `replicas` | How many copies run. 1 unless set |
 
-- it type-checks against the railway SDK;
-- each service carries a comment naming the app and deployment it comes from, and each variable
-  the node it comes from;
-- secrets are never written: they are `preserve()` and the sync script copies them from the vault;
-- the facts the format cannot hold are listed in `deploy/unexpressed.md` instead of dropped;
-- domains, the health path and every reference to another service come from the model.
+The rest is the shared settings format ([docs/features/settings.md](../../docs/features/settings.md)):
+`hosts` gives the public names, `variables` an app's own variables, `addresses` the APIs outside the
+model, `resourceDefaults` the products, `secrets` the stores.
 
-## Ports
+## One source for each fact
 
-TypeScript only.
+| Fact | From |
+|---|---|
+| What runs on each target | the delivery pack's placement (`estateTargets`) |
+| Every variable, role, database and key name | the names contract (`namesContract`) and the settings' `variables` (`appVariables`). An app gets the same names here as under Compose and systemd |
+| Each database's roles, schemas and grants | the delivery pack's provisioning script, copied byte for byte (`provisioningSql`) |
+| The build and the process | the model's `build.*` and `runtime.process` (`readBuild`, `readProcesses`) |
+| The schedule | `app.job @schedule`, through the reader every platform pack shares (`readCron`) |
+| The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`) |
+| An API's address | a service in the same project by its private domain, one elsewhere by its public host, one outside the model by the settings' `addresses` |
+
+## What is written
+
+```
+deploy/<platform>/
+├── unexpressed.md                 what the files cannot hold, per project and environment, with the manual step
+└── <project>/
+    ├── .railway/railway.ts        the project, one branch per environment
+    ├── deploy.sh                  bash deploy.sh <environment> [--first] [--yes] [--redeploy]
+    ├── sync-secrets.sh            copies each key from its Infisical store to Railway
+    ├── provision.sh               sets up each database's roles, schemas and passwords
+    ├── provision/<database>.sql   the delivery pack's script for each database
+    └── doctor.sh                  keys, variables, the plan and the health paths, by name only
+.claude/skills/<platform>-<project>/SKILL.md   how an agent deploys with them, and the rules it keeps
+```
+
+`sync-secrets.sh` is written when a service reads a key from an Infisical store, `provision.sh` when
+the project has a PostgreSQL database.
+
+| Model or settings | `.railway/railway.ts` |
+|---|---|
+| `githubRepo`, `branch`, `checkSuites`, the build's `@context` | `source: github(repo, { branch, rootDirectory, checkSuites })` |
+| `build.image` and `tag` | `source: image("<repository>:<tag>")` |
+| `build.* @watchInclude` / `@watchExclude` | `build.watchPatterns`, each exclusion with `!` |
+| `build.dockerfile @path`, `build.command @command` | `build.builder: "DOCKERFILE"` with `dockerfilePath`; `buildCommand` |
+| the first `runtime.process` | `startCommand`, `healthcheckPath`, `healthcheckTimeout`, `restartPolicyType`, `drainingSeconds`, and `PORT` |
+| `app.job @schedule` | `deploy.cronSchedule` |
+| `hosts` | `domains`, each with the process's port |
+| target `region`, app `replicas` | `replicas`, per region when there is one |
+| `resource.rdb` on `railway-postgres`, `resource.keyValue` on `railway-redis` | `postgres()`, `redis()` in the project |
+| a secret variable | `preserve()`: Railway holds the value and the file never does |
+
+**The file owns every variable of its services.** An apply deletes a variable it does not name, so a
+variable an app needs that no grant or API gives it belongs under `variables` in the settings.
+
+**A kept name is a kept service.** Railway matches services and databases by name.
+
+## Schedules
+
+Railway's [cron jobs](https://docs.railway.com/cron-jobs) take a five-field expression in UTC
+([`deploy.cronSchedule`](https://docs.railway.com/config-as-code/reference)) and start runs no less
+than five minutes apart. A schedule with runs closer than that, across the hour included (`*/7` runs
+at :56 and :00), or one cron reads more than one way, is refused (`ERR_RAILWAY_SCHEDULE`). Railway
+may start a run some minutes late and skips one that is due while the last is still going;
+`unexpressed.md` says so for each job.
+
+## Which release is running
+
+Each service has the same variables the systemd pack records: `RELEASE_PROJECT`, `RELEASE_APP` and
+`RELEASE_ENVIRONMENT` always, and `RELEASE_VERSION`, `RELEASE_COMMIT` and `RELEASE_REPOSITORY` as far
+as Railway knows them:
+
+| Source | Version | Commit | Repository |
+|---|---|---|---|
+| GitHub | the commit | Railway's `RAILWAY_GIT_COMMIT_SHA`, empty unless a push started the deployment | yes |
+| image | the tag | listed: read the image's labels | listed |
+| upload (`railway up`) | listed | listed | listed |
+
+`RELEASE_DEPLOY_COMMIT` is always listed: naming the deploying repository's commit in the file would
+change the file at every commit.
+
+## Cache grants are not enforced here
+
+Railway's Redis gives every app its one login, which reads and writes every key. A `grant.keyValue`'s
+key prefix and access (`read`, `readWrite`) therefore limit nothing on Railway, and `unexpressed.md`
+names each role this is true of. Where the limit matters, give the role a cache of its own, or run the
+cache where its grants are enforced (the compose pack's Valkey; see
+[what a cache grant limits](../compose/README.md#what-a-cache-grant-limits)).
+
+## Not expressed
+
+`unexpressed.md` gives each of these with the manual step: an app with no source, which is uploaded
+with `railway up`; a database's version, memory and backups; a resource Railway does not run (a queue,
+a bucket, a volume, a database on another product), whose variables are set by hand; an
+app's second process; an `app.client`; a DNS record; a key in a store no script reads.
+
+## Refusals
+
+Every case is listed at once.
+
+| Code | When |
+|---|---|
+| `ERR_RAILWAY_SETTING` | A target with no `project`, a partial name Railway refuses, or a setting whose value Railway could not use (`githubRepo` that is not `owner/name`, `replicas` that is not a whole number) |
+| `ERR_RAILWAY_SCHEDULE` | A schedule Railway cannot keep |
+| `ERR_RAILWAY_NAME_CLASH` | Two things would be one service, one environment or one directory |
+
+The names contract's `ERR_NAMES_CLASH`, the provisioning script's refusals and the settings rules of
+the delivery pack reach the generator unchanged. A model with no object is not generated at all by
+`meta gen`.
+
+## Tests
+
+`bun test` in `typescript/` holds two golden trees to the generator: Quillhaven under setup B (the
+delivery pack's corpus) and this pack's own [`switchyard`](fixtures/switchyard/) fixture. It compiles
+each `railway.ts`, runs `bash -n` and ShellCheck on every script, runs the scripts against stand-ins
+for `railway`, `keys-axi`, `npm` and `curl`, and checks that an app has the same variables under
+Compose, systemd and Railway. Nothing in the tests reaches Railway: no generated file has been applied
+to a real project by them. The compile check uses a hand-written copy of the part of the `railway`
+3.17.0 types the file uses (`typescript/test/railway-iac.d.ts`).

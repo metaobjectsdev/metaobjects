@@ -23,6 +23,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   owner, tries every declared role on what its grants allow and refuse, in PostgreSQL and Valkey, runs an
   export job that refreshes and reads a materialized view, checks a volume, and runs `provision.sh` again
   to show it changes nothing.
+- **An app's own variables (plan row W1).** `environments.<Env>.variables.<app>` in the settings joins the
+  names contract's variables in `compose.yaml` and `README.md`: a plain value is written, and
+  `{ "key": "..." }` is a required variable whose value comes from the adopted store, which an
+  environment may now name for itself (`environments.<Env>.secrets.adopted`). Nothing changes for
+  settings that have neither.
 - **Fixed: a cache role that writes one key prefix could also write one it was only granted to read.** The
   read-only prefix is now `%R~<prefix>*` in `provision.sh`. A role whose grants all have one access gets
   the same line as before.

@@ -44,12 +44,11 @@
             {
               "resource.database": {
                 "name": "db",
-                "@engine": "postgres",
-                "@version": "18"
+                "@engine": "postgres"
               }
             },
             {
-              "resource.cache": {
+              "resource.keyvalue": {
                 "name": "sessions",
                 "@engine": "redis"
               }
