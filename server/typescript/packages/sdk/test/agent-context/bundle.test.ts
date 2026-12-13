@@ -62,4 +62,13 @@ describe("bundled agent-context content", () => {
     );
     expect(differing, hint).toEqual([]);
   });
+
+  test("package.json files excludes repo-only agent-context build and lint modules", () => {
+    const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { files?: string[] };
+    const files = new Set(pkg.files ?? []);
+    for (const mod of ["claim-lint", "capabilities", "ledger-link"]) {
+      expect(files.has(`!src/agent-context/${mod}.ts`), `missing !src/agent-context/${mod}.ts`).toBe(true);
+      expect(files.has(`!dist/agent-context/${mod}.*`), `missing !dist/agent-context/${mod}.*`).toBe(true);
+    }
+  });
 });

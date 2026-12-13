@@ -94,6 +94,13 @@ describe("the explorer app's files", () => {
     for (const f of want) expect(readFileSync(join(PKG_APP, f))).toEqual(readFileSync(join(ROOT_APP, f)));
     expect([...EXPLORER_APP_FILES].sort()).toEqual(want);
   });
+
+  test("package.json files omits duplicate app/assets theme files that site.ts reads from assets/", () => {
+    const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as { files?: string[] };
+    const files = new Set(pkg.files ?? []);
+    expect(files.has("!app/assets/explorer.css")).toBe(true);
+    expect(files.has("!app/assets/explorer.js")).toBe(true);
+  });
 });
 
 describe("explorer app output", () => {

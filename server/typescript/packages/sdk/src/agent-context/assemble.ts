@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pinDocsRefs } from "@metaobjectsdev/metadata";
-import { JOINED_CAPABILITIES_FILE, joinNames, portDisplayNames, readJoinedCapabilities, withoutBlockMarkers } from "./capabilities.js";
+import { JOINED_CAPABILITIES_FILE, joinNames, portDisplayNames, readJoinedCapabilities, withoutBlockMarkers } from "./joined-capabilities.js";
 import {
   CONFORMANCE_CHECK_PATH, CONFORMANCE_CHECK_TEMPLATE, CONFORMANCE_REVIEW_PATH, CONFORMANCE_REVIEW_TEMPLATE,
   conformanceVars,

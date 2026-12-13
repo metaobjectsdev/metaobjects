@@ -13,7 +13,7 @@ import {
   JOINED_CAPABILITIES_FILE, REQUIREMENT_RULES_FILE,
   expandPortTokens, joinNames, portDisplayNames, readJoinedCapabilities,
   type JoinedCapabilities, type JoinedRow,
-} from "./capabilities.js";
+} from "./joined-capabilities.js";
 import type { Stack } from "./types.js";
 
 /** Where the two files go, relative to the project root. */
