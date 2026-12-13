@@ -12,5 +12,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Stubble.Core" Version="1.10.8" />
+    <InternalsVisibleTo Include="MetaObjects.Render.Tests" />
   </ItemGroup>
 </Project>
