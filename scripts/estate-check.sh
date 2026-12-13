@@ -15,6 +15,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export MO_COMPOSE_LIVE=1
 export MO_COMPOSE_LIVE_PROJECT="mo-estate-$$-$RANDOM"
 tests_pid=""
+# The tests put their working copies here, so a killed run's go too.
+run_dir="$(mktemp -d "${DEV_SCRATCH:-${TMPDIR:-/tmp}}/mo-estate.XXXXXX")" || exit 1
 
 # shellcheck disable=SC2329 # the trap below calls it
 clean_up() {
@@ -26,12 +28,13 @@ clean_up() {
     echo "estate: removing $p, which the tests left" >&2
     docker compose --project-name "$p" down --volumes --remove-orphans >&2
   done
+  rm -rf "$run_dir"
 }
 trap clean_up EXIT
 trap 'exit 130' INT TERM
 
 set -m # job control gives the tests a process group of their own
-( cd "$ROOT/packs/compose/typescript" && exec bun test ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts ) &
+( cd "$ROOT/packs/compose/typescript" && DEV_SCRATCH="$run_dir" exec bun test ./test/tools.test.ts ./test/live.test.ts ./test/test-stack.live.test.ts ) &
 tests_pid=$!
 set +m
 wait "$tests_pid"; rc=$?
