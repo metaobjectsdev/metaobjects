@@ -82,6 +82,15 @@ describe("emitted TypeScript must parse", () => {
     expect(emittedTypeScriptProblems(files, "/p")).toEqual([]);
   });
 
+  // Valid TypeScript (tsc accepts it); Babel's transform, not its parser, cannot emit it.
+  test("a namespace exporting a mutable binding passes", () => {
+    const files = [
+      { fullPath: "/p/gen/Let.ts", content: "namespace N { export let x }\n", generatedBy: "g" },
+      { fullPath: "/p/gen/Var.ts", content: "namespace N { export var x = 1 }\n", generatedBy: "g" },
+    ];
+    expect(emittedTypeScriptProblems(files, "/p")).toEqual([]);
+  });
+
   test("a file with an accessor field is still checked past it", () => {
     const content = "export class Store {\n  accessor count = 0;\n}\n" + DUP;
     const problems = emittedTypeScriptProblems([{ fullPath: "/p/gen/Store.ts", content, generatedBy: "store" }], "/p");
