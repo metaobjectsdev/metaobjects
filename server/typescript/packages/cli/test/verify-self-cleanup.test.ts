@@ -6,7 +6,7 @@
  * with one imported file and many unimported ones is in use and is not reported.
  */
 import { describe, test, expect, afterAll } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { genCommand } from "../src/commands/gen.js";
@@ -128,6 +128,22 @@ describe("unconsumed generator categories", () => {
     expect(rows.map((r) => r.construct)).toContain("extra");
   });
 
+  test("a component file, a glob, and another MetaObjects project's code are consumers", async () => {
+    for (const [file, text] of [
+      ["src/App.vue", `<script setup>\nimport { x } from "./generated/Customer.extra";\n</script>\n`],
+      ["drizzle.config.ts", `export default { schema: "./src/generated/*.extra.ts" };\n`],
+      ["apps/web/src/a.ts", `import { x } from "../../../src/generated/Customer.extra";\n`],
+    ] as const) {
+      const root = project();
+      await capture(() => genCommand([], root));
+      mkdirSync(join(root, "apps", "web", ".metaobjects"), { recursive: true });
+      mkdirSync(join(root, "apps", "web", "src"), { recursive: true });
+      writeFileSync(join(root, file), text);
+      const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+      expect(rows.map((r) => r.construct)).not.toContain("extra");
+    }
+  });
+
   test("turning the category off stops the finding and the next gen removes its files", async () => {
     const root = project();
     await capture(() => genCommand([], root));
@@ -171,8 +187,43 @@ describe("retyped generated names", () => {
     await capture(() => genCommand([], root));
     writeFileSync(join(root, "src", "repo.ts"), `export const q = db.from("work_orders").select("customer_ref");\n// "customers" in a comment is not a literal finding\nexport const n = "id";\n`);
     const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name");
-    expect(rows.map((r) => r.construct).sort()).toEqual(["WorkOrderNames.fields.customerRef.column", "WorkOrderNames.sources.primary.table"]);
+    expect(rows.map((r) => r.construct).sort()).toEqual(["customer_ref", "work_orders"]);
     expect(rows[0]!.file).toBe("src/repo.ts");
+    const { out } = await capture(() => verifyCommand(RENDER, root));
+    expect(out).toContain("WorkOrderNames.fields.customerRef.column");
+    expect(out).toContain("WorkOrderNames.sources.primary.table");
+  });
+
+  test("a column an entity declares on top of an extended base is still known", async () => {
+    const root = project();
+    writeFileSync(join(root, "metaobjects", "meta.base.json"), JSON.stringify({ "metadata.root": {
+      package: "acme::shop",
+      children: [
+        { "object.entity": { name: "Tenanted", abstract: true, children: [
+          { "field.string": { name: "tenantRef", "@column": "tenant_ref" } },
+        ] } },
+        { "object.entity": { name: "Invoice", extends: "Tenanted", children: [
+          { "source.rdb": { "@table": "shop_invoices" } },
+          { "field.long": { name: "id" } },
+          { "field.string": { name: "dueOn", "@column": "due_on" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"] } },
+        ] } },
+      ],
+    } }), "utf8");
+    expect((await capture(() => genCommand([], root))).code).toBe(0);
+    writeFileSync(join(root, "src", "repo.ts"), `export const q = ["due_on", "tenant_ref"];\n`);
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name");
+    expect(rows.map((r) => r.construct).sort()).toEqual(["due_on", "tenant_ref"]);
+  });
+
+  test("ignore globs and migrations are not scanned", async () => {
+    const root = project(`verify: { antiPatternIgnore: ["vendor"] },`);
+    await capture(() => genCommand([], root));
+    for (const dir of ["vendor", "db/migrations"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, "a.ts"), `export const t = "work_orders";\n`);
+    }
+    expect(cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name")).toEqual([]);
   });
 
   test("a file that imports the names module is not flagged", async () => {
@@ -234,7 +285,7 @@ describe("declines and the baseline", () => {
     // A new literal is new; the old one, moved to another line, is not.
     writeFileSync(join(root, "src", "repo.ts"), `\n\nexport const t = "work_orders";\nexport const c = "customer_ref";\n`);
     const fresh = cleanup(await json(root, [...RENDER, "--new-only"]));
-    expect(fresh.map((r) => r.construct)).toEqual(["WorkOrderNames.fields.customerRef.column"]);
+    expect(fresh.map((r) => r.construct)).toEqual(["customer_ref"]);
     const text = await capture(() => verifyCommand([...RENDER, "--new-only"], root));
     expect(text.out).toContain("already in .metaobjects/advisory-baseline.json, not listed (--new-only)");
   });
@@ -258,7 +309,6 @@ describe("declines and the baseline", () => {
     ]);
     const more = [...rows, { file: "a.ts", line: 7, rule: "r", construct: "X", message: "" }];
     expect(rowsBeyondBaseline(more, baselineOf(rows))).toEqual({ fresh: [more[3]!], known: 3 });
-    expect(readFileSync).toBeDefined();
   });
 
   test("a path-only decline matches by glob", () => {

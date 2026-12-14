@@ -726,7 +726,8 @@ to change. Narrowing inside a category (a generator's `filter`, an entity filter
 available and is never required.
 
 **Only new findings: the advisory baseline.** `meta verify --write-advisory-baseline`
-records the current advisory findings, counted per rule, file and construct, in
+records the current advisory findings, counted per rule, file and construct (each unindexed
+foreign key by its reference, each retyped name by its literal), in
 `.metaobjects/advisory-baseline.json` (written only when its bytes change; commit it).
 `meta verify --new-only` then lists only the findings beyond it — what a pull-request
 review reads (`.metaobjects/conformance-check.sh` runs it). Without a baseline it says so

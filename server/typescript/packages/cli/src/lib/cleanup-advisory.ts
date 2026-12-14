@@ -21,13 +21,14 @@
 // re-exports; a string that names a generated file or its directory counts (a plugin
 // autoloader reads a directory, not an import); a bare specifier counts when its last segment
 // is a generated module's name (path aliases, importBase package paths). The scan covers the
-// whole repository the project sits in, so a consumer in a sibling package counts too.
+// workspace the project sits in, so a consumer in a sibling package counts too.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import {
   listGeneratedPaths, listGeneratedProvenance, NAMES_FILE_SUFFIX, stableNameIndex, type GeneratorRegistryEntry,
 } from "@metaobjectsdev/codegen-ts";
+import { globToRegExp, isExcludedSource } from "./anti-patterns.js";
 import { looksBundled } from "./authored-source.js";
 import { relPosix } from "./rel-posix.js";
 
@@ -50,6 +51,8 @@ export interface CleanupFinding {
 }
 
 const CODE_EXT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+/** Component files that import code, read when looking for consumers. */
+const COMPONENT_EXT = /\.(?:vue|svelte|astro|mdx)$/;
 const DECL_FILE = /\.d\.(?:ts|mts|cts)$/;
 const TEST_FILE = /(?:\.test\.|\.spec\.|\.e2e\.)/;
 const TEST_DIRS = new Set(["test", "tests", "__tests__", "__mocks__", "e2e", "spec"]);
@@ -104,13 +107,15 @@ function isMetaObjectsProject(entries: readonly { name: string }[]): boolean {
 
 /**
  * Every hand-written, non-test source file under `scanRoot`, lazily, so a caller that has its
- * answer stops reading. Another MetaObjects project nested in the tree is skipped: its code uses
- * its own output. Returns `"capped"` past {@link MAX_FILES}.
+ * answer stops reading. Looking for `consumers` reads component files and other MetaObjects
+ * projects in the tree too; otherwise those projects are skipped, since their code uses their own
+ * output. Returns `"capped"` past {@link MAX_FILES}.
  */
 function* authoredFiles(
   scanRoot: string,
   projectRoot: string,
   generated: ReadonlySet<string>,
+  consumers: boolean,
 ): Generator<AuthoredFile, "done" | "capped"> {
   const project = resolve(projectRoot);
   const onProjectPath = (dir: string): boolean => dir === project || project.startsWith(dir + sep);
@@ -124,7 +129,7 @@ function* authoredFiles(
     } catch {
       continue;
     }
-    if (!onProjectPath(dir) && isMetaObjectsProject(entries)) continue;
+    if (!consumers && !onProjectPath(dir) && isMetaObjectsProject(entries)) continue;
     entries.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
     for (const e of entries) {
       const abs = join(dir, e.name);
@@ -136,7 +141,8 @@ function* authoredFiles(
       const json = e.name === "package.json";
       // The codegen config names the output directories; that is where output goes, not a use.
       if (CODEGEN_CONFIG.test(e.name)) continue;
-      if (!json && (!CODE_EXT.test(e.name) || DECL_FILE.test(e.name) || TEST_FILE.test(e.name))) continue;
+      const source = CODE_EXT.test(e.name) || (consumers && COMPONENT_EXT.test(e.name));
+      if (!json && (!source || DECL_FILE.test(e.name) || TEST_FILE.test(e.name))) continue;
       if (generated.has(abs)) continue;
       if (++seen > MAX_FILES) return "capped";
       let text: string;
@@ -156,7 +162,7 @@ function* authoredFiles(
 /** Every authored file, or undefined when the walk was capped (a partial read could over-flag). */
 function allAuthoredFiles(scanRoot: string, projectRoot: string, generated: ReadonlySet<string>): AuthoredFile[] | undefined {
   const out: AuthoredFile[] = [];
-  const it = authoredFiles(scanRoot, projectRoot, generated);
+  const it = authoredFiles(scanRoot, projectRoot, generated, false);
   for (let r = it.next(); ; r = it.next()) {
     if (r.done === true) return r.value === "capped" ? undefined : out;
     out.push(r.value);
@@ -219,11 +225,14 @@ class GeneratedIndex {
   resolvePath(value: string, fromDir: string, projectRoot: string): Set<string> {
     const hits = new Set<string>();
     if (value.length === 0 || value.length > 300 || value.includes("\n")) return hits;
-    const v = value.replace(/^file:\/\//, "").replace(/[\\/]+$/, "");
+    const path = value.replace(/^file:\/\//, "");
+    // A glob names the directory before its first wildcard.
+    const wildcard = path.search(/[*{]/);
+    const v = (wildcard < 0 ? path : path.slice(0, path.lastIndexOf("/", wildcard) + 1)).replace(/[\\/]+$/, "");
     if (v === "" || v === "." || v === "..") return hits;
     for (const base of [fromDir, projectRoot]) {
       const abs = resolve(base, v);
-      const named = this.byPath.get(stripCodeExt(abs));
+      const named = wildcard < 0 ? this.byPath.get(stripCodeExt(abs)) : undefined;
       // A directory that is a module (its index) is that module; any other directory a
       // string names is read whole (a plugin autoloader), so every file directly in it counts.
       for (const f of named ?? this.byDir.get(abs) ?? []) hits.add(f);
@@ -373,7 +382,7 @@ export function scanUnconsumedCategories(opts: UnconsumedScanOptions): CleanupFi
   };
   const allUsed = (): boolean => [...candidates].every((c) => used.has(c));
   // Read authored files until every candidate category is used; a capped walk proves nothing.
-  const files = authoredFiles(opts.scanRoot ?? scanRootOf(opts.projectRoot), opts.projectRoot, generated);
+  const files = authoredFiles(opts.scanRoot ?? scanRootOf(opts.projectRoot), opts.projectRoot, generated, true);
   for (let r = files.next(); !allUsed(); r = files.next()) {
     if (r.done === true) {
       if (r.value === "capped") return [];
@@ -453,7 +462,8 @@ function walkLiteral(text: string, at: number, path: string[], onString: (v: str
       if (text[i] === close) return i + 1;
       if (text[i] === ",") { i++; continue; }
       let key = String(n++);
-      if (!array) {
+      // A `...Super.fields` spread has no key; its value is skipped like any identifier.
+      if (!array && !text.startsWith("...", i)) {
         const km = /^(?:"([^"]*)"|'([^']*)'|([A-Za-z_$][\w$]*))\s*:/.exec(text.slice(i, i + 200));
         if (km === null) return text.length; // not a shape this reader knows
         key = km[1] ?? km[2] ?? km[3]!;
@@ -487,11 +497,16 @@ export interface RetypedScanOptions {
   projectRoot: string;
   catalog: Record<string, GeneratorRegistryEntry>;
   scanRoot?: string;
+  /** What finding paths and `ignore` globs are relative to. Defaults to `projectRoot`. */
+  reportRoot?: string;
+  /** Path globs never scanned (`verify.antiPatternIgnore`). */
+  ignore?: readonly string[];
 }
 
 /**
  * String literals in hand-written source equal to a name a generated names module exports, in
- * files that import none of the modules defining it. One finding per literal.
+ * files that import none of the modules defining it. One finding per literal. Migrations are
+ * left alone: an applied one must not change when the model is renamed.
  */
 export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFinding[] {
   const genStateDir = join(opts.projectRoot, ".metaobjects", ".gen-state");
@@ -527,22 +542,24 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
   const barrels = new Set(generatedModules(opts.projectRoot, opts.catalog).filter((m) => m.category === undefined && !namesModule.test(m.abs)).map((m) => m.abs));
   const moduleIndex = new GeneratedIndex(new Set([...[...defined.values()].flatMap((d) => [...d.modules]), ...barrels]));
 
+  const reportRoot = opts.reportRoot ?? opts.projectRoot;
+  const ignore = (opts.ignore ?? []).map(globToRegExp);
   const out: CleanupFinding[] = [];
   for (const file of files) {
-    if (file.json) continue;
+    const rel = relPosix(reportRoot, file.abs);
+    if (file.json || isExcludedSource(rel, ignore)) continue;
     let imported: Set<string> | undefined;
     for (const { value, line } of stringLiterals(file.text)) {
       const d = defined.get(value);
       if (d === undefined) continue;
       imported ??= referencedFiles(file, moduleIndex, opts.projectRoot);
       if ([...d.modules].some((m) => imported!.has(m)) || [...barrels].some((b) => imported!.has(b))) continue;
-      const rel = relPosix(opts.projectRoot, file.abs);
-      const from = relPosix(opts.projectRoot, d.module);
+      const from = relPosix(reportRoot, d.module);
       out.push({
         file: rel,
         line,
         rule: RULE_RETYPED_GENERATED_NAME,
-        construct: d.path,
+        construct: value,
         message:
           `${rel}:${line} — "${value}" retypes ${d.path}, which ${from} exports. Import it from there ` +
           `instead, so a rename in the model reaches this line.`,

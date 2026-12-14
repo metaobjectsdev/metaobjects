@@ -121,6 +121,20 @@ function isImmutableMigrationFile(basename: string): boolean {
   return IMMUTABLE_MIGRATION_FILE.some((re) => re.test(basename));
 }
 
+/**
+ * True for a relative path a source scan leaves alone: a migration, or one that a declared glob
+ * names, itself or through a parent directory.
+ */
+export function isExcludedSource(rel: string, ignore: readonly RegExp[]): boolean {
+  const parts = rel.split("/");
+  const dirs = parts.slice(0, -1);
+  return (
+    isImmutableMigrationFile(parts[parts.length - 1]!) ||
+    dirs.some((d) => d === "migrations" || d === "migration" || IMMUTABLE_MIGRATION_DIR.test(d)) ||
+    parts.some((_, i) => ignore.some((re) => re.test(parts.slice(0, i + 1).join("/"))))
+  );
+}
+
 // --- project-declared ignore globs --------------------------------------------
 
 /** Options for {@link scanSourceForAntiPatterns}. */

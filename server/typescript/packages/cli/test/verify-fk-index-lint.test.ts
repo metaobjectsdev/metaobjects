@@ -189,6 +189,45 @@ describe("meta verify — the suggested FK index name is unique per table", () =
     expect(out).not.toContain("name: byAuditEntryId");
   });
 
+  test("the baseline and a decline judge each key, not the summary of them", async () => {
+    const root = await mkdtemp(join(tmpdir(), "verify-fk-index-baseline-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    const entity = (name: string, table: string) => ({ "object.entity": { name, children: [
+      { "source.rdb": { "@table": table } },
+      { "field.long": { name: "id" } },
+      { "field.long": { name: "auditEntryId", "@required": true } },
+      { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+      { "identity.reference": { name: "fkAudit", "@fields": ["auditEntryId"], "@references": "AuditEntry" } },
+    ] } });
+    const write = (...entities: object[]) =>
+      writeFile(join(root, "metaobjects", "meta.audit.json"), JSON.stringify({ "metadata.root": {
+        package: "audit",
+        children: [
+          { "object.entity": { name: "AuditEntry", children: [
+            { "source.rdb": { "@table": "audit_entries" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ] } },
+          ...entities,
+        ],
+      } }), "utf8");
+
+    await write(entity("Citation", "citations"), entity("Approval", "approvals"));
+    await capture(() => verifyCommand(["--write-advisory-baseline"], root));
+
+    // One key fewer is nothing new.
+    await write(entity("Citation", "citations"));
+    const fewer = await capture(() => verifyCommand(["--new-only"], root));
+    expect(fewer.out).not.toContain("Citation.fkAudit");
+
+    // One key more reports that key alone.
+    await write(entity("Citation", "citations"), entity("Review", "reviews"));
+    const more = await capture(() => verifyCommand(["--new-only"], root));
+    expect(more.out).toContain("Review.fkAudit");
+    expect(more.out).not.toContain("Citation.fkAudit");
+  });
+
   test("several unindexed keys are one summary finding that still names each", async () => {
     const root = await mkdtemp(join(tmpdir(), "verify-fk-index-summary-"));
     dirs.push(root);

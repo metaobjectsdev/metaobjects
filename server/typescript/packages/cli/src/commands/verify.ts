@@ -1315,16 +1315,23 @@ export async function verifyCommand(
         // advisory only — never breaks verify.
       }
       try {
-        retyped = scanRetypedGeneratedNames({ projectRoot: genConfigDir, catalog });
+        retyped = scanRetypedGeneratedNames({
+          projectRoot: genConfigDir, catalog, reportRoot: projectRoot, ignore: ignoreList.globs,
+        });
       } catch {
         // advisory only — never breaks verify.
       }
     }
 
-    const unindexedFkSummary = summarizeUnindexedFks(unindexedFks);
     // One list per kind, printed under its own header; the structured payload carries them as
-    // one row list keyed by `rule`.
-    const groups: { rows: AdvisoryFindingRow[]; header: (n: number) => string; suffix?: string }[] = [
+    // one row list keyed by `rule`. Declines and the baseline judge `rows`; `summarize` folds
+    // what is left into the rows that are reported.
+    const groups: {
+      rows: AdvisoryFindingRow[];
+      header: (n: number) => string;
+      suffix?: string;
+      summarize?: (rows: readonly AdvisoryFindingRow[]) => AdvisoryFindingRow[];
+    }[] = [
       { rows: antiPatternRows(findings), header: (n) => `${n} place(s) hand-roll what MetaObjects can model` },
       {
         rows: missingBaseUrlRows(baseUrl),
@@ -1337,8 +1344,13 @@ export async function verifyCommand(
       },
       { rows: libraryPrefixRows(libraryPrefix), header: (n) => `${n} node(s) declared under "metaobjects::" with no ejection provenance` },
       {
-        rows: unindexedFkRows(unindexedFkSummary === undefined ? [] : [unindexedFkSummary]),
-        header: () => `${unindexedFks.length} foreign key(s) with no index on the referencing column(s)`,
+        rows: unindexedFkRows(unindexedFks),
+        header: (n) => `${n} foreign key(s) with no index on the referencing column(s)`,
+        summarize: (rows) => {
+          const left = new Set(rows.map((r) => r.construct));
+          const summary = summarizeUnindexedFks(unindexedFks.filter((f) => left.has(f.construct)));
+          return unindexedFkRows(summary === undefined ? [] : [summary]);
+        },
       },
       {
         rows: referentialActionConflictRows(actionConflicts),
@@ -1386,11 +1398,12 @@ export async function verifyCommand(
       }
     }
 
-    antiPatternSection = ranSection(groups.flatMap((g) => g.rows));
-    for (const g of groups) {
+    const reported = groups.map((g) => ({ ...g, shown: g.summarize?.(g.rows) ?? g.rows }));
+    antiPatternSection = ranSection(reported.flatMap((g) => g.shown));
+    for (const g of reported) {
       if (g.rows.length === 0) continue;
       log.warn(`meta verify — ${g.header(g.rows.length)} ${g.suffix ?? "(advisory — does not fail the build)"}:`);
-      warnAdvisory(g.rows.map((r) => `  ${r.message}`), flags.limit, { structured });
+      warnAdvisory(g.shown.map((r) => `  ${r.message}`), flags.limit, { structured });
     }
     if (declinedCount > 0) {
       say(`meta verify — ${declinedCount} advisory finding(s) declined with a reason in verify.antiPatternIgnore.`);
