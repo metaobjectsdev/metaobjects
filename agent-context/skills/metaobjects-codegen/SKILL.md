@@ -108,6 +108,39 @@ about emitted output, not about your generators, which are edited like any other
 **Wire a generator only for output you will consume.** An emitted file nobody imports reads
 as an invitation to adopt a surface you decided against.
 
+## Before you write code the model describes
+
+Before writing a query, route, client, form or list of values, run `meta gen --list` and `meta types`. Import generated names; never retype one. A new deploy or settings file starts from the 1.4.0 packs.
+
+## Turning a whole category off, and back on (TypeScript)
+
+A generator's stable name (`entity`, `queries`, `routes`, `form`, `names`, …) is a category:
+everything it emits. When nothing in the project uses a category, turn the category off
+rather than deleting files or narrowing it one file at a time:
+
+1. **See what is on.** `meta gen --list` marks each wired generator `WIRED`, and one you
+   turned off `OFF (generatorsOff)`. `meta verify` names any category that is on and that
+   nothing outside generated code and tests imports, with the line to add.
+2. **Turn it off.** Add its stable name to `generatorsOff` in `metaobjects.config.ts`, and
+   leave the entry in `generators` where it is:
+
+   ```ts
+   export default defineConfig({
+     generators: [entityFile(), queriesFile(), routesFile(), barrel()],
+     generatorsOff: ["queries"],   // nothing writes queries; the next full `meta gen` removes their files
+   });
+   ```
+
+   The next full `meta gen` writes nothing for it and deletes the files it wrote before (an
+   edited one is kept and named, for you to delete). `meta verify --codegen` stops expecting
+   them.
+3. **Turn it back on.** Remove the name from `generatorsOff`. The next `meta gen` writes every
+   file of the category again, so code that starts needing it gets all of it.
+
+Narrowing inside a category (a generator's `filter`, or an entity filter on one run) stays
+available when you want it; it is never required, and no check asks you to prove a file is
+imported one by one.
+
 ## Need an output? Write the generator
 
 **When.** You need an output the model fully describes and no reference generator emits, or

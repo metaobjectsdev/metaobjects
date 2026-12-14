@@ -121,6 +121,26 @@ function isImmutableMigrationFile(basename: string): boolean {
   return IMMUTABLE_MIGRATION_FILE.some((re) => re.test(basename));
 }
 
+/** True when a declared glob names a relative path, itself or through a parent directory. */
+export function isIgnoredPath(rel: string, ignore: readonly RegExp[]): boolean {
+  const parts = rel.split("/");
+  return parts.some((_, i) => ignore.some((re) => re.test(parts.slice(0, i + 1).join("/"))));
+}
+
+/**
+ * True for a relative path a source scan leaves alone: a migration, or one that a declared glob
+ * names, itself or through a parent directory.
+ */
+export function isExcludedSource(rel: string, ignore: readonly RegExp[]): boolean {
+  const parts = rel.split("/");
+  const dirs = parts.slice(0, -1);
+  return (
+    isImmutableMigrationFile(parts[parts.length - 1]!) ||
+    dirs.some((d) => d === "migrations" || d === "migration" || IMMUTABLE_MIGRATION_DIR.test(d)) ||
+    isIgnoredPath(rel, ignore)
+  );
+}
+
 // --- project-declared ignore globs --------------------------------------------
 
 /** Options for {@link scanSourceForAntiPatterns}. */
@@ -155,7 +175,7 @@ export interface AntiPatternScanOptions {
  * scan used for `verify.testFiles`, kept identical so a project that learned one
  * spelling does not have to learn a second.)
  */
-function globToRegExp(glob: string): RegExp {
+export function globToRegExp(glob: string): RegExp {
   let out = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;

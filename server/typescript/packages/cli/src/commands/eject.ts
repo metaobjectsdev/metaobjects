@@ -645,8 +645,7 @@ function isStockRow(r: GeneratorListRow): boolean {
  * they could. Undefined when there are none, and free when the project owns no copy.
  */
 export async function stockCopyNotice(cwd: string): Promise<string | undefined> {
-  if (!existsSync(join(cwd, OWNED_GENERATORS_DIR))) return undefined;
-  const stock = (await generatorListGroups(cwd)).flatMap((g) => g.rows).filter(isStockRow).map((r) => r.name);
+  const stock = await stockCopyNames(cwd);
   if (stock.length === 0) return undefined;
   const one = stock.length === 1;
   return (
@@ -654,6 +653,15 @@ export async function stockCopyNotice(cwd: string): Promise<string | undefined> 
     `(${stock.join(", ")}): ${one ? "it" : "they"} will miss the fixes later releases make. ` +
     `\`meta eject --undo\` removes ${one ? "it" : "them"} and prints the import to restore.`
   );
+}
+
+/**
+ * The owned generator copies that are the shipped reference, unchanged (the same verdict
+ * `meta eject --undo` acts on). Empty, and free, when the project owns no copy.
+ */
+export async function stockCopyNames(cwd: string): Promise<string[]> {
+  if (!existsSync(join(cwd, OWNED_GENERATORS_DIR))) return [];
+  return (await generatorListGroups(cwd)).flatMap((g) => g.rows).filter(isStockRow).map((r) => r.name);
 }
 
 /** One owned copy `--undo` took back. */

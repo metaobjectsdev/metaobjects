@@ -146,6 +146,12 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
   --limit <n|all>       How many advisory lines TEXT output prints per section before
                         it truncates (default 20). Never applies to --format
                         toon/json, which carry every finding and every diagnostic.
+  --new-only            Report only advisory findings beyond the committed baseline
+                        (.metaobjects/advisory-baseline.json): what this change added.
+                        For a pull-request review. Never changes the exit code.
+  --write-advisory-baseline
+                        Write every advisory finding to .metaobjects/advisory-baseline.json
+                        (stable order; untouched when nothing changed). Commit it.
 
 PROMPT-SNAPSHOT FLAGS:
   --check               Compare against committed snapshots; exit 1 on drift (CI gate)

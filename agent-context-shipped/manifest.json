@@ -15,7 +15,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -27,7 +27,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -43,7 +43,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -127,7 +127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -207,7 +207,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -223,15 +223,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2b6676cc6e914490.md"
+          "file": "1ef3ad93560a62e4.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -245,7 +245,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -257,7 +257,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -273,7 +273,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -357,7 +357,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -437,7 +437,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -453,15 +453,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "9ac25fdc25f30ae2.md"
+          "file": "5cbe80dc03d3e23e.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -477,7 +477,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -489,7 +489,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -505,7 +505,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -589,7 +589,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -673,7 +673,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -689,15 +689,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "dd974ce09c3c6c07.md"
+          "file": "0c6ca3fc6ca832a9.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -713,7 +713,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -725,7 +725,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -741,7 +741,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -825,7 +825,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -909,7 +909,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -925,15 +925,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "35a9be6b28422bc7.md"
+          "file": "825bc337cc8497c8.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -950,7 +950,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -962,7 +962,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -978,7 +978,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1062,7 +1062,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1150,7 +1150,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1166,15 +1166,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a4b3b06a57f7d5cb.md"
+          "file": "fd30ba01456b7f95.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -1191,7 +1191,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1203,7 +1203,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1219,7 +1219,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1303,7 +1303,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1391,7 +1391,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1407,15 +1407,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "29069a6ac04a317e.md"
+          "file": "ca8c7dcc4e7ebb0d.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -1431,7 +1431,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1443,7 +1443,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1459,7 +1459,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1543,7 +1543,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1623,7 +1623,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1639,15 +1639,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "31d3fc586fa33862.md"
+          "file": "23cad66da3539709.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -1663,7 +1663,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1675,7 +1675,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1691,7 +1691,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "251d6890fdb4b9cf.md"
+          "file": "8c5bc36527668522.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1775,7 +1775,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1855,7 +1855,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1871,15 +1871,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "9eac9139672ec663.md"
+          "file": "eb67d333fda22506.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "bbd5a7ebbd365bbf.md"
+          "file": "7b3a29e0eb92d03d.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "36587c11028f54c8.md"
+          "file": "973c849cd663b68a.md"
         }
       ]
     },
@@ -1893,7 +1893,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1905,7 +1905,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2005,7 +2005,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2061,7 +2061,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2077,7 +2077,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "56defd46fffe1567.md"
+          "file": "29c4da8d4f969787.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -2085,7 +2085,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "58916cba0c7611d6.md"
+          "file": "10d2bf6b386a2bf1.md"
         }
       ]
     },
@@ -2099,7 +2099,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2111,7 +2111,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2211,7 +2211,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2267,7 +2267,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2283,7 +2283,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c90ffee1a3ed82be.md"
+          "file": "37b3c5c762eccf76.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -2291,7 +2291,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "58916cba0c7611d6.md"
+          "file": "10d2bf6b386a2bf1.md"
         }
       ]
     },
@@ -2307,7 +2307,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2319,7 +2319,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2419,7 +2419,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2479,7 +2479,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2495,15 +2495,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7d158967ba9d38f1.md"
+          "file": "c97c2413580b41cd.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "cce4d292a83b88f6.md"
+          "file": "2e00bf1051f9c52f.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b4dc6bc7df07266d.md"
+          "file": "c2bb6238796612db.md"
         }
       ]
     },
@@ -2519,7 +2519,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2531,7 +2531,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2631,7 +2631,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2691,7 +2691,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2707,15 +2707,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2ce9e9eff368470a.md"
+          "file": "ae3d92fe9aecf2bc.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "cce4d292a83b88f6.md"
+          "file": "2e00bf1051f9c52f.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b4dc6bc7df07266d.md"
+          "file": "c2bb6238796612db.md"
         }
       ]
     },
@@ -2732,7 +2732,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2744,7 +2744,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2844,7 +2844,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2908,7 +2908,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2924,15 +2924,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "0df99904026329ab.md"
+          "file": "fa2f5c796ac3f451.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "cce4d292a83b88f6.md"
+          "file": "2e00bf1051f9c52f.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b4dc6bc7df07266d.md"
+          "file": "c2bb6238796612db.md"
         }
       ]
     },
@@ -2949,7 +2949,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2961,7 +2961,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -3061,7 +3061,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3125,7 +3125,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3141,15 +3141,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "aeaa001adfac9219.md"
+          "file": "8ff222f1470f42fe.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "cce4d292a83b88f6.md"
+          "file": "2e00bf1051f9c52f.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b4dc6bc7df07266d.md"
+          "file": "c2bb6238796612db.md"
         }
       ]
     },
@@ -3165,7 +3165,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3177,7 +3177,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -3277,7 +3277,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3333,7 +3333,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3349,15 +3349,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "31ded9306dd64769.md"
+          "file": "276053ef765cce69.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "cce4d292a83b88f6.md"
+          "file": "2e00bf1051f9c52f.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b4dc6bc7df07266d.md"
+          "file": "c2bb6238796612db.md"
         }
       ]
     },
@@ -3373,7 +3373,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3385,7 +3385,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -3485,7 +3485,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3541,7 +3541,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3557,15 +3557,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "fc0ab02393bd3ca6.md"
+          "file": "6ce8e2d4895cc3b9.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "cce4d292a83b88f6.md"
+          "file": "2e00bf1051f9c52f.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b4dc6bc7df07266d.md"
+          "file": "c2bb6238796612db.md"
         }
       ]
     },
@@ -3579,7 +3579,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3591,7 +3591,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -3691,7 +3691,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3747,7 +3747,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3763,7 +3763,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b95c76956cec352f.md"
+          "file": "60a911f1922caf07.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3771,7 +3771,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "887a268cb0ec2ca0.md"
+          "file": "a67fa883a829efca.md"
         }
       ]
     },
@@ -3785,7 +3785,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3797,7 +3797,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -3897,7 +3897,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3953,7 +3953,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3969,7 +3969,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "42aa02b0e4e610ac.md"
+          "file": "c93c83e6358cc79e.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -3977,7 +3977,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "887a268cb0ec2ca0.md"
+          "file": "a67fa883a829efca.md"
         }
       ]
     },
@@ -3993,7 +3993,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4005,7 +4005,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4105,7 +4105,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4165,7 +4165,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4181,15 +4181,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8cb1d95b49e93cac.md"
+          "file": "fdbd6820b4d02164.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ae8f3bb64af184c6.md"
+          "file": "7143f62d5a81dbd1.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "71297f53ca032bbe.md"
+          "file": "dc64f475c2075694.md"
         }
       ]
     },
@@ -4205,7 +4205,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4217,7 +4217,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4317,7 +4317,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4377,7 +4377,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4393,15 +4393,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "a3b6e5a243252adb.md"
+          "file": "a0ebb94197625c85.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ae8f3bb64af184c6.md"
+          "file": "7143f62d5a81dbd1.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "71297f53ca032bbe.md"
+          "file": "dc64f475c2075694.md"
         }
       ]
     },
@@ -4418,7 +4418,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4430,7 +4430,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4530,7 +4530,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4594,7 +4594,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4610,15 +4610,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "f0c16b645f41bd46.md"
+          "file": "11f004e8f5a9aefd.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ae8f3bb64af184c6.md"
+          "file": "7143f62d5a81dbd1.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "71297f53ca032bbe.md"
+          "file": "dc64f475c2075694.md"
         }
       ]
     },
@@ -4635,7 +4635,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4647,7 +4647,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4747,7 +4747,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4811,7 +4811,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4827,15 +4827,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "9d87880f0b438fa7.md"
+          "file": "ba3a35669c87742d.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ae8f3bb64af184c6.md"
+          "file": "7143f62d5a81dbd1.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "71297f53ca032bbe.md"
+          "file": "dc64f475c2075694.md"
         }
       ]
     },
@@ -4851,7 +4851,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4863,7 +4863,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4963,7 +4963,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5019,7 +5019,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5035,15 +5035,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "60ec1996f3211f86.md"
+          "file": "416b33d0bba267cb.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ae8f3bb64af184c6.md"
+          "file": "7143f62d5a81dbd1.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "71297f53ca032bbe.md"
+          "file": "dc64f475c2075694.md"
         }
       ]
     },
@@ -5059,7 +5059,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5071,7 +5071,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -5171,7 +5171,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5227,7 +5227,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5243,15 +5243,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "73b54c4f5489dd8c.md"
+          "file": "6265f05a22f30c06.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ae8f3bb64af184c6.md"
+          "file": "7143f62d5a81dbd1.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "71297f53ca032bbe.md"
+          "file": "dc64f475c2075694.md"
         }
       ]
     },
@@ -5265,7 +5265,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5281,7 +5281,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -5377,7 +5377,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5433,7 +5433,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5449,7 +5449,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "d044c4c09f4e61aa.md"
+          "file": "9d02cb2059cc0235.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -5457,7 +5457,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1b55e4ae941d5e8b.md"
+          "file": "290941084fae82ba.md"
         }
       ]
     },
@@ -5471,7 +5471,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5487,7 +5487,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -5583,7 +5583,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5639,7 +5639,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5655,7 +5655,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6c969afc1e217bcf.md"
+          "file": "1fba9c47043b9a9d.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -5663,7 +5663,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1b55e4ae941d5e8b.md"
+          "file": "290941084fae82ba.md"
         }
       ]
     },
@@ -5679,7 +5679,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5695,7 +5695,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -5791,7 +5791,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5851,7 +5851,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5867,15 +5867,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8aa09e5ac41ec806.md"
+          "file": "65f05da937273325.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "2f3ec80f0df76819.md"
+          "file": "dc631505f67af38b.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8122d1d8e2486bd5.md"
+          "file": "5bc2d101cddc6a4c.md"
         }
       ]
     },
@@ -5891,7 +5891,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5907,7 +5907,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6003,7 +6003,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6063,7 +6063,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6079,15 +6079,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "1eac5fe44b5888fe.md"
+          "file": "8c508872079924e3.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "2f3ec80f0df76819.md"
+          "file": "dc631505f67af38b.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8122d1d8e2486bd5.md"
+          "file": "5bc2d101cddc6a4c.md"
         }
       ]
     },
@@ -6104,7 +6104,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6120,7 +6120,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6216,7 +6216,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6280,7 +6280,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6296,15 +6296,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7ece42e97b36cbc0.md"
+          "file": "e57c9e44e350a5ce.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "2f3ec80f0df76819.md"
+          "file": "dc631505f67af38b.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8122d1d8e2486bd5.md"
+          "file": "5bc2d101cddc6a4c.md"
         }
       ]
     },
@@ -6321,7 +6321,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6337,7 +6337,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6433,7 +6433,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6497,7 +6497,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6513,15 +6513,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b106bae71795b1f2.md"
+          "file": "8758c1b6dbf2b54e.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "2f3ec80f0df76819.md"
+          "file": "dc631505f67af38b.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8122d1d8e2486bd5.md"
+          "file": "5bc2d101cddc6a4c.md"
         }
       ]
     },
@@ -6537,7 +6537,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6553,7 +6553,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6649,7 +6649,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6705,7 +6705,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6721,15 +6721,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "6f42e7c2a522cc19.md"
+          "file": "ee38476c6b702a9d.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "2f3ec80f0df76819.md"
+          "file": "dc631505f67af38b.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8122d1d8e2486bd5.md"
+          "file": "5bc2d101cddc6a4c.md"
         }
       ]
     },
@@ -6745,7 +6745,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6761,7 +6761,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6857,7 +6857,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6913,7 +6913,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6929,15 +6929,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "eac82f2576a89a93.md"
+          "file": "ba616aa09ab5d4d4.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "2f3ec80f0df76819.md"
+          "file": "dc631505f67af38b.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "8122d1d8e2486bd5.md"
+          "file": "5bc2d101cddc6a4c.md"
         }
       ]
     },
@@ -6951,7 +6951,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6963,7 +6963,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7063,7 +7063,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7119,7 +7119,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7135,7 +7135,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "66bcf7df52486035.md"
+          "file": "0f95841fcea66fed.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7143,7 +7143,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "13f95e3d8b01cd06.md"
+          "file": "479fe50d414af9dc.md"
         }
       ]
     },
@@ -7157,7 +7157,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7169,7 +7169,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7269,7 +7269,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7325,7 +7325,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7341,7 +7341,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7a5da71a38ee9be4.md"
+          "file": "dbc2b987307f09a9.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -7349,7 +7349,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "13f95e3d8b01cd06.md"
+          "file": "479fe50d414af9dc.md"
         }
       ]
     },
@@ -7365,7 +7365,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7377,7 +7377,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7477,7 +7477,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7537,7 +7537,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7553,15 +7553,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e82845b86b8ef843.md"
+          "file": "e67f0bcff6aeddee.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ff706821bcbf8103.md"
+          "file": "f8dde480a01d1e81.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "55f9ca2aeb4ff9f6.md"
+          "file": "bd6d72bc01b9e151.md"
         }
       ]
     },
@@ -7577,7 +7577,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7589,7 +7589,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7689,7 +7689,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7749,7 +7749,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7765,15 +7765,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "0c964cfd4fac1714.md"
+          "file": "f9ee9db631d5c5df.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ff706821bcbf8103.md"
+          "file": "f8dde480a01d1e81.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "55f9ca2aeb4ff9f6.md"
+          "file": "bd6d72bc01b9e151.md"
         }
       ]
     },
@@ -7790,7 +7790,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7802,7 +7802,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7902,7 +7902,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7966,7 +7966,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7982,15 +7982,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b7ee2c89e86a308d.md"
+          "file": "87cb356508d48647.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ff706821bcbf8103.md"
+          "file": "f8dde480a01d1e81.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "55f9ca2aeb4ff9f6.md"
+          "file": "bd6d72bc01b9e151.md"
         }
       ]
     },
@@ -8007,7 +8007,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8019,7 +8019,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8119,7 +8119,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8183,7 +8183,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8199,15 +8199,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "b8693710288e1d16.md"
+          "file": "64131358bf4e60ac.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ff706821bcbf8103.md"
+          "file": "f8dde480a01d1e81.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "55f9ca2aeb4ff9f6.md"
+          "file": "bd6d72bc01b9e151.md"
         }
       ]
     },
@@ -8223,7 +8223,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8235,7 +8235,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8335,7 +8335,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8391,7 +8391,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8407,15 +8407,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "072a0017096dd13b.md"
+          "file": "77663c0b4b6a7a7f.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ff706821bcbf8103.md"
+          "file": "f8dde480a01d1e81.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "55f9ca2aeb4ff9f6.md"
+          "file": "bd6d72bc01b9e151.md"
         }
       ]
     },
@@ -8431,7 +8431,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8443,7 +8443,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8543,7 +8543,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8599,7 +8599,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8615,15 +8615,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8a796caf95c2728b.md"
+          "file": "2dcaf81146f57034.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "ff706821bcbf8103.md"
+          "file": "f8dde480a01d1e81.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "55f9ca2aeb4ff9f6.md"
+          "file": "bd6d72bc01b9e151.md"
         }
       ]
     },
@@ -8637,7 +8637,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8649,7 +8649,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8745,7 +8745,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8789,7 +8789,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8805,7 +8805,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "2474325af10424c7.md"
+          "file": "c9836116b8c278d8.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -8813,7 +8813,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6ef8c2cc8ae2f54b.md"
+          "file": "2d83e25404394ee7.md"
         }
       ]
     },
@@ -8827,7 +8827,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8839,7 +8839,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8935,7 +8935,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8979,7 +8979,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8995,7 +8995,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "7d1934f1acbff6ab.md"
+          "file": "6e48d8e21d35c49f.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -9003,7 +9003,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "6ef8c2cc8ae2f54b.md"
+          "file": "2d83e25404394ee7.md"
         }
       ]
     },
@@ -9019,7 +9019,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9031,7 +9031,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9127,7 +9127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9175,7 +9175,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9191,15 +9191,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "4c37b5439bdc0497.md"
+          "file": "27b5189c0105131c.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "27649db1a848fe2a.md"
+          "file": "a59dc2e07504a069.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "a50a562f0e4f4e91.md"
+          "file": "2e9525da325b4b8b.md"
         }
       ]
     },
@@ -9215,7 +9215,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9227,7 +9227,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9323,7 +9323,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9371,7 +9371,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9387,15 +9387,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "bf27fbad6320ca1e.md"
+          "file": "e50a4794a17ea025.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "27649db1a848fe2a.md"
+          "file": "a59dc2e07504a069.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "a50a562f0e4f4e91.md"
+          "file": "2e9525da325b4b8b.md"
         }
       ]
     },
@@ -9412,7 +9412,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9424,7 +9424,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9520,7 +9520,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9572,7 +9572,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9588,15 +9588,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "92c656fa61f38d12.md"
+          "file": "ea14e77f3408de71.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "27649db1a848fe2a.md"
+          "file": "a59dc2e07504a069.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "a50a562f0e4f4e91.md"
+          "file": "2e9525da325b4b8b.md"
         }
       ]
     },
@@ -9613,7 +9613,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9625,7 +9625,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9721,7 +9721,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9773,7 +9773,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9789,15 +9789,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "3b490079c6cf93f1.md"
+          "file": "613f32bebb5c7abb.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "27649db1a848fe2a.md"
+          "file": "a59dc2e07504a069.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "a50a562f0e4f4e91.md"
+          "file": "2e9525da325b4b8b.md"
         }
       ]
     },
@@ -9813,7 +9813,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9825,7 +9825,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9921,7 +9921,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9965,7 +9965,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9981,15 +9981,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "c96c8f75505530c6.md"
+          "file": "e46906a189a0331d.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "27649db1a848fe2a.md"
+          "file": "a59dc2e07504a069.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "a50a562f0e4f4e91.md"
+          "file": "2e9525da325b4b8b.md"
         }
       ]
     },
@@ -10005,7 +10005,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10017,7 +10017,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -10113,7 +10113,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10157,7 +10157,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10173,15 +10173,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "63896f3d0cac0725.md"
+          "file": "02977f6c4cd0f674.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "27649db1a848fe2a.md"
+          "file": "a59dc2e07504a069.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "a50a562f0e4f4e91.md"
+          "file": "2e9525da325b4b8b.md"
         }
       ]
     },
@@ -10196,7 +10196,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10208,7 +10208,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -10316,7 +10316,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10384,7 +10384,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10400,7 +10400,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "18d65a2e44e46b6f.md"
+          "file": "3020bedfa727995a.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10408,7 +10408,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "301bc1c722d70c3a.md"
+          "file": "adbc6495c9b0bc0e.md"
         }
       ]
     },
@@ -10423,7 +10423,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10435,7 +10435,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -10543,7 +10543,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10611,7 +10611,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10627,7 +10627,7 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e90e18bffcdb0e60.md"
+          "file": "8eca6f36c8dc21f5.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
@@ -10635,7 +10635,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "301bc1c722d70c3a.md"
+          "file": "adbc6495c9b0bc0e.md"
         }
       ]
     },
@@ -10652,7 +10652,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10664,7 +10664,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -10772,7 +10772,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10844,7 +10844,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10860,15 +10860,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "86d3fa08a7dd3516.md"
+          "file": "eb2fe570d7ce9ab0.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "0f47f2580cb4bda8.md"
+          "file": "0fac43b2c9c1d8f7.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3a17e5eaf343ea59.md"
+          "file": "313a5f5e592102e4.md"
         }
       ]
     },
@@ -10885,7 +10885,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10897,7 +10897,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11005,7 +11005,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11077,7 +11077,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11093,15 +11093,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "5f5bb0df15a3eea2.md"
+          "file": "c3a86192eda46024.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "0f47f2580cb4bda8.md"
+          "file": "0fac43b2c9c1d8f7.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3a17e5eaf343ea59.md"
+          "file": "313a5f5e592102e4.md"
         }
       ]
     },
@@ -11119,7 +11119,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11131,7 +11131,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11239,7 +11239,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11315,7 +11315,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11331,15 +11331,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "8f83805500ad4fd1.md"
+          "file": "be4b4713c3ab2d7c.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "0f47f2580cb4bda8.md"
+          "file": "0fac43b2c9c1d8f7.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3a17e5eaf343ea59.md"
+          "file": "313a5f5e592102e4.md"
         }
       ]
     },
@@ -11357,7 +11357,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11369,7 +11369,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11477,7 +11477,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11553,7 +11553,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11569,15 +11569,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "e31394a5a361c291.md"
+          "file": "5cd9916498bd245a.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "0f47f2580cb4bda8.md"
+          "file": "0fac43b2c9c1d8f7.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3a17e5eaf343ea59.md"
+          "file": "313a5f5e592102e4.md"
         }
       ]
     },
@@ -11594,7 +11594,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11606,7 +11606,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11714,7 +11714,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11782,7 +11782,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11798,15 +11798,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "92ef8fc2de64b81c.md"
+          "file": "75417663e1e7b7e5.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "0f47f2580cb4bda8.md"
+          "file": "0fac43b2c9c1d8f7.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3a17e5eaf343ea59.md"
+          "file": "313a5f5e592102e4.md"
         }
       ]
     },
@@ -11823,7 +11823,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "4052c766549e9749.md"
+          "file": "4b66fbc55135d724.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11835,7 +11835,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "58b508fbdea449ba.md"
+          "file": "4d8378f8d4f401b4.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11943,7 +11943,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "6b70a51ce9f712d0.md"
+          "file": "a886e0650470ee2e.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -12011,7 +12011,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "c9b300d8ce91a620.md"
+          "file": "043bf48784c03689.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -12027,15 +12027,15 @@
         },
         {
           "path": ".metaobjects/AGENTS.md",
-          "file": "196a4b4754516be2.md"
+          "file": "5e9d6d0181651e17.md"
         },
         {
           "path": ".metaobjects/conformance-check.sh",
-          "file": "0f47f2580cb4bda8.md"
+          "file": "0fac43b2c9c1d8f7.md"
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3a17e5eaf343ea59.md"
+          "file": "313a5f5e592102e4.md"
         }
       ]
     }

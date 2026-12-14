@@ -10,6 +10,7 @@
 import { ENUM_LENGTH_HINT, isEnumLengthRefusal } from "../lib/enum-length-refusal.js";
 import { existsSync } from "node:fs";
 import { join, relative, resolve as resolvePath } from "node:path";
+import { relPosix } from "../lib/rel-posix.js";
 import { parseVerifyArgs, type MigrateFlags, type VerifyFlags } from "../lib/args.js";
 import { log } from "../lib/log.js";
 import { requirementLedgerRows, type RequirementLedgerRow } from "../lib/requirement-ledger.js";
@@ -44,8 +45,15 @@ import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
-import { declaredGeneratorNames, modelHashTree, walkRequirements } from "@metaobjectsdev/codegen-ts";
-import { composeCatalog } from "../lib/catalog.js";
+import { declaredGeneratorNames, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
+import { composeCatalog, packagedWiring } from "../lib/catalog.js";
+import {
+  scanRetypedGeneratedNames, scanUnconsumedCategories, stockCopyFindings, type CleanupFinding, type UnconsumedScan,
+} from "../lib/cleanup-advisory.js";
+import {
+  ADVISORY_BASELINE_FILE, applyDeclines, parseAdvisoryIgnore, readAdvisoryBaseline, rowsBeyondBaseline, writeAdvisoryBaseline,
+} from "../lib/advisory-baseline.js";
+import { stockCopyNames } from "./eject.js";
 import { requirementTestsAdvice } from "../lib/requirement-tests-advice.js";
 import { hasLegacyDocsBlock, legacyDocsConfigMessage, REMOVED_VERIFY_DOCS } from "../lib/docs-removed.js";
 import { buildAgentSchemaInput } from "../lib/agent-schema.js";
@@ -460,6 +468,9 @@ export async function verifyCommand(
 
   const promptsDir = join(projectRoot, flags.prompts ?? DEFAULT_PROMPTS_DIR);
   const provider = new FileProvider(promptsDir);
+  /** What the codegen gate's fresh render produced, by generator: the self-cleanup advisory
+   *  groups output into categories from it. Unset when the gate did not render. */
+  let codegenRenderedBy: ReadonlyMap<string, string> | undefined;
 
   // The advisory sections, captured as the gates run so the structured payload
   // can carry them IN FULL. They were previously formatted straight to stderr and
@@ -1182,10 +1193,12 @@ export async function verifyCommand(
       antiPatternSection = skippedSection("suppressed by META_NO_ANTIPATTERNS=1");
       return;
     }
+    // Plain string entries prune the scans; an object entry declines matching rows, with a reason.
+    const ignoreList = parseAdvisoryIgnore(forgeConfig?.verify?.antiPatternIgnore);
+    for (const line of ignoreList.refused) log.warn(`meta verify — ${line}`);
     let findings;
     try {
-      const ignore = forgeConfig?.verify?.antiPatternIgnore;
-      findings = scanSourceForAntiPatterns(projectRoot, ignore !== undefined ? { ignore } : undefined);
+      findings = scanSourceForAntiPatterns(projectRoot, { ignore: ignoreList.globs });
     } catch (err) {
       // Never let an advisory scan break verify — and never report it as clean.
       antiPatternSection = skippedSection(`the scan failed: ${describeError(err)}`);
@@ -1262,71 +1275,158 @@ export async function verifyCommand(
     try {
       if (forgeConfig !== undefined) {
         unenforcedLifecycles = scanForUnenforcedLifecycles(
-          root, forgeConfig.generators as readonly GeneratorEntry[], { skip: collection.imported },
+          root,
+          partitionGeneratorsOff(forgeConfig.generators, forgeConfig.generatorsOff, composeCatalog()).on as readonly GeneratorEntry[],
+          { skip: collection.imported },
         );
       }
     } catch {
       // advisory only — never breaks verify.
     }
 
-    const unindexedFkSummary = summarizeUnindexedFks(unindexedFks);
-    antiPatternSection = ranSection([
-      ...antiPatternRows(findings),
-      ...missingBaseUrlRows(baseUrl),
-      ...removedPropRows(removedProps),
-      ...libraryPrefixRows(libraryPrefix),
-      ...unindexedFkRows(unindexedFkSummary === undefined ? [] : [unindexedFkSummary]),
-      ...referentialActionConflictRows(actionConflicts),
-      ...unenforcedLifecycleRows(unenforcedLifecycles),
-    ]);
-    if (findings.length > 0) {
-      log.warn(
-        `meta verify — ${findings.length} place(s) hand-roll what MetaObjects can model ` +
-          `(advisory — does not fail the build):`,
-      );
-      warnAdvisory(findings.map((f) => `  ${f.message}`), flags.limit, { structured });
+    // Self-cleanup: whole generator categories nothing uses, owned copies that are the shipped
+    // reference, and literals that retype a generated name. Only with a loaded TypeScript config,
+    // whose generator list and gen-state they read. Each is advisory, in its own try.
+    let unconsumed: CleanupFinding[] = [];
+    let unconsumedUnchecked: UnconsumedScan | undefined;
+    let stockCopies: CleanupFinding[] = [];
+    let retyped: CleanupFinding[] = [];
+    if (forgeConfig !== undefined) {
+      const catalog = composeCatalog();
+      const outputDirs = [forgeConfig.outDir, ...Object.values(forgeConfig.targets ?? {}).map((t) => t.outDir)];
+      try {
+        const scan = scanUnconsumedCategories({
+          projectRoot: genConfigDir,
+          catalog,
+          onNames: new Set(declaredGeneratorNames(forgeConfig, catalog)),
+          ...(codegenRenderedBy !== undefined && { renderedBy: codegenRenderedBy }),
+          configFile: relPosix(projectRoot, join(genConfigDir, "metaobjects.config.ts")),
+          outputDirs,
+          reportRoot: projectRoot,
+          ignore: [...ignoreList.globs, ...ignoreList.declines.flatMap((d) => d.entry.path ?? [])],
+        });
+        unconsumed = scan.findings;
+        if (scan.unchecked.length > 0) unconsumedUnchecked = scan;
+      } catch {
+        // advisory only — never breaks verify.
+      }
+      try {
+        stockCopies = stockCopyFindings(
+          (await stockCopyNames(genConfigDir)).map((name) => ({
+            name,
+            file: relPosix(projectRoot, join(genConfigDir, "codegen", "generators", `${name}.ts`)),
+            wiring: catalog[name] !== undefined ? packagedWiring(catalog[name]!)?.import : undefined,
+          })),
+        );
+      } catch {
+        // advisory only — never breaks verify.
+      }
+      try {
+        retyped = scanRetypedGeneratedNames({
+          projectRoot: genConfigDir, catalog, outputDirs, reportRoot: projectRoot, ignore: ignoreList.globs,
+        });
+      } catch {
+        // advisory only — never breaks verify.
+      }
     }
-    if (baseUrl.length > 0) {
-      log.warn(
-        `meta verify — ${baseUrl.length} entity-fetcher provider(s) mounted with no baseUrl ` +
-          `while apiPrefix is "${forgeConfig?.apiPrefix ?? ""}" (advisory — does not fail the build):`,
-      );
-      warnAdvisory(baseUrl.map((f) => `  ${f.message}`), flags.limit, { structured });
+
+    // One list per kind, printed under its own header; the structured payload carries them as
+    // one row list keyed by `rule`. Declines and the baseline judge `rows`; `summarize` folds
+    // what is left into the rows that are reported.
+    const groups: {
+      rows: AdvisoryFindingRow[];
+      header: (n: number) => string;
+      suffix?: string;
+      summarize?: (rows: readonly AdvisoryFindingRow[]) => AdvisoryFindingRow[];
+    }[] = [
+      { rows: antiPatternRows(findings), header: (n) => `${n} place(s) hand-roll what MetaObjects can model` },
+      {
+        rows: missingBaseUrlRows(baseUrl),
+        header: (n) => `${n} entity-fetcher provider(s) mounted with no baseUrl while apiPrefix is "${forgeConfig?.apiPrefix ?? ""}"`,
+      },
+      {
+        rows: removedPropRows(removedProps),
+        header: (n) => `${n} provider(s) still mounted with a prop 1.0 renamed away`,
+        suffix: "(advisory — does not fail the build, but the runtime will)",
+      },
+      { rows: libraryPrefixRows(libraryPrefix), header: (n) => `${n} node(s) declared under "metaobjects::" with no ejection provenance` },
+      {
+        rows: unindexedFkRows(unindexedFks),
+        header: (n) => `${n} foreign key(s) with no index on the referencing column(s)`,
+        summarize: (rows) => {
+          const left = new Set(rows.map((r) => r.construct));
+          const summary = summarizeUnindexedFks(unindexedFks.filter((f) => left.has(f.construct)));
+          return unindexedFkRows(summary === undefined ? [] : [summary]);
+        },
+      },
+      {
+        rows: referentialActionConflictRows(actionConflicts),
+        header: (n) => `${n} foreign key(s) whose two sides declare relationships that disagree on its referential action`,
+      },
+      { rows: unenforcedLifecycleRows(unenforcedLifecycles), header: (n) => `${n} entit(ies) declare a lifecycle no service generator enforces` },
+      {
+        rows: unconsumed,
+        header: (n) => `${n} generator categor(ies) whose output nothing outside generated code and tests imports`,
+      },
+      { rows: stockCopies, header: (n) => `${n} owned generator cop(ies) identical to the shipped generator` },
+      { rows: retyped, header: (n) => `${n} string literal(s) retype a name a generated module exports` },
+    ];
+
+    // Declined findings (an object entry in verify.antiPatternIgnore, with its reason) leave
+    // every list; the baseline is written from what remains.
+    let declinedCount = 0;
+    for (const g of groups) {
+      const { kept, declined } = applyDeclines(g.rows, ignoreList);
+      g.rows = kept;
+      declinedCount += declined;
     }
-    if (removedProps.length > 0) {
-      log.warn(
-        `meta verify — ${removedProps.length} provider(s) still mounted with a prop 1.0 ` +
-          `renamed away (advisory — does not fail the build, but the runtime will):`,
+    const allRows = groups.flatMap((g) => g.rows);
+    if (flags.writeAdvisoryBaseline) {
+      const wrote = writeAdvisoryBaseline(projectRoot, allRows);
+      say(
+        `meta verify — advisory baseline: ${allRows.length} finding(s) ${wrote ? "written to" : "already in"} ` +
+          `${ADVISORY_BASELINE_FILE}. Commit it; \`meta verify --new-only\` then reports only findings beyond it.`,
       );
-      warnAdvisory(removedProps.map((f) => `  ${f.message}`), flags.limit, { structured });
     }
-    if (unindexedFkSummary !== undefined) {
-      log.warn(
-        `meta verify — ${unindexedFks.length} foreign key(s) with no index on the referencing ` +
-          `column(s) (advisory — does not fail the build):`,
-      );
-      warnAdvisory([`  ${unindexedFkSummary.message}`], flags.limit, { structured });
+    let knownCount = 0;
+    if (flags.newOnly) {
+      const baseline = readAdvisoryBaseline(projectRoot);
+      if (baseline === undefined) {
+        log.warn(
+          `meta verify — --new-only: no ${ADVISORY_BASELINE_FILE}, so every advisory finding is new. ` +
+            "Write one with `meta verify --write-advisory-baseline` and commit it.",
+        );
+      } else {
+        for (const g of groups) {
+          const { fresh, known } = rowsBeyondBaseline(g.rows, baseline);
+          g.rows = fresh;
+          knownCount += known;
+        }
+      }
     }
-    if (actionConflicts.length > 0) {
-      log.warn(
-        `meta verify — ${actionConflicts.length} foreign key(s) whose two sides declare relationships ` +
-          `that disagree on its referential action (advisory — does not fail the build):`,
-      );
-      warnAdvisory(actionConflicts.map((f) => `  ${f.message}`), flags.limit, { structured });
+
+    const reported = groups.map((g) => ({ ...g, shown: g.summarize?.(g.rows) ?? g.rows }));
+    antiPatternSection = ranSection(reported.flatMap((g) => g.shown));
+    for (const g of reported) {
+      if (g.rows.length === 0) continue;
+      log.warn(`meta verify — ${g.header(g.rows.length)} ${g.suffix ?? "(advisory — does not fail the build)"}:`);
+      warnAdvisory(g.shown.map((r) => `  ${r.message}`), flags.limit, { structured });
     }
-    if (unenforcedLifecycles.length > 0) {
-      log.warn(
-        `meta verify — ${unenforcedLifecycles.length} entit(ies) declare a lifecycle no service generator ` +
-          `enforces (advisory — does not fail the build):`,
+    if (unconsumedUnchecked?.unresolved !== undefined) {
+      const u = unconsumedUnchecked.unresolved;
+      say(
+        `meta verify — could not check whether anything uses generator categor(ies) ` +
+          `${unconsumedUnchecked.unchecked.map((n) => `"${n}"`).join(", ")}: ` +
+          `${u.file}:${u.line} imports a computed path (${u.text}), ` +
+          `which may name any generated file. Nothing is advised off for them. If it cannot, add ` +
+          `{ path: "${u.file}", reason: "<why it cannot reach generated code>" } to verify.antiPatternIgnore.`,
       );
-      warnAdvisory(unenforcedLifecycles.map((f) => `  ${f.message}`), flags.limit, { structured });
     }
-    if (libraryPrefix.length > 0) {
-      log.warn(
-        `meta verify — ${libraryPrefix.length} node(s) declared under "metaobjects::" with ` +
-          `no ejection provenance (advisory — does not fail the build):`,
-      );
-      warnAdvisory(libraryPrefix.map((f) => `  ${f.message}`), flags.limit, { structured });
+    if (declinedCount > 0) {
+      say(`meta verify — ${declinedCount} advisory finding(s) declined with a reason in verify.antiPatternIgnore.`);
+    }
+    if (knownCount > 0) {
+      say(`meta verify — ${knownCount} advisory finding(s) already in ${ADVISORY_BASELINE_FILE}, not listed (--new-only).`);
     }
   }
 
@@ -2063,7 +2163,9 @@ export async function verifyCommand(
     // loaded model and every generator input) and a manifest whose every file still hashes to
     // its record answer "no drift" without rendering. Never in CI (it renders and compares
     // everything, which is the guard against a key that missed an input), and never with --full.
-    if (!flags.full && !isCi()) {
+    // --new-only and --write-advisory-baseline render too: the self-cleanup advisory groups the
+    // output by the render's generators, and a baseline must be compared on the same footing.
+    if (!flags.full && !flags.newOnly && !flags.writeAdvisoryBaseline && !isCi()) {
       const inputs = withModel(computeGenInputs(genConfigDir, collection, genCollection, {
         entities: [], generators: undefined, strict: false, baseline: "default",
       }), modelHashTree(codegenRoot));
@@ -2092,6 +2194,7 @@ export async function verifyCommand(
         requirementLedger,
         inLedger: genCollection.inLedger,
       });
+      codegenRenderedBy = result.renderedBy;
     } catch (err) {
       log.error(`verify --codegen: regeneration failed: ${describeError(err)}`);
       return 1;

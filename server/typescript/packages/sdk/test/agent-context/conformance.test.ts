@@ -159,7 +159,7 @@ describe("the review section, per stack", () => {
     expect(check).toContain("step 'Java / Kotlin' 'mvn metaobjects:verify' 'mvn metaobjects:generate'");
     expect(check.match(/^step /gm)).toHaveLength(1);
     expect(review).toContain("`mvn metaobjects:verify`, then `mvn metaobjects:generate`");
-    expect(render(["python"], ["react"]).check).toContain("step 'web client' 'npx meta verify --codegen' 'npx meta gen'");
+    expect(render(["python"], ["react"]).check).toContain("step 'web client' 'npx meta verify --codegen --new-only' 'npx meta gen'");
   });
 });
 

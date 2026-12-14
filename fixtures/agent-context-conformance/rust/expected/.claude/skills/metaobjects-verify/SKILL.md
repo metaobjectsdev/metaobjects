@@ -106,6 +106,33 @@ Three advisory passes ride along. None fails the build, and each finding names i
   the target is renamed, where a flagged overlay would fail loudly with
   `ERR_OVERLAY_NO_TARGET`. Mute with `--no-overlay-lint`.
 
+On TypeScript the anti-pattern pass also asks the project to clean up after itself, each
+finding naming the exact change:
+
+- `unconsumed-generator`: a whole generator category that nothing outside generated code and
+  tests imports. Add its name to `generatorsOff` in `metaobjects.config.ts`; remove it again
+  when code needs it, and the next `meta gen` writes every file back. It judges categories,
+  never single files.
+- `stock-generator-copy`: an owned copy identical to the shipped generator. Import it from
+  the package (the line is in the finding) and `meta eject --undo` the copy.
+- `retyped-generated-name`: a string literal equal to a name a generated names module
+  exports, in a file that does not import it. Import the constant.
+
+**Only new findings, and declining costs one line.** `meta verify --write-advisory-baseline`
+records today's advisory findings in `.metaobjects/advisory-baseline.json` (commit it);
+`meta verify --new-only` then lists only findings beyond it, which is what a pull-request
+review reads. To decline a finding, add one entry with a reason to `verify.antiPatternIgnore`
+in `metaobjects.config.ts`, which drops it from every run:
+
+```ts
+verify: { antiPatternIgnore: [
+  { rule: "unconsumed-generator", construct: "form", reason: "forms land with the admin UI next sprint" },
+] },
+```
+
+An entry without a `reason` declines nothing and is reported. Refresh the baseline only in a
+change that fixes or declines findings, never to hide new ones.
+
 **Read the whole report.** Text output caps each advisory section at 20 lines and says how
 many it held back (`--limit <n>`, `--limit all`). On a pipe the default format is TOON: one
 machine-readable document on stdout with every gate's verdict and every finding, uncapped,

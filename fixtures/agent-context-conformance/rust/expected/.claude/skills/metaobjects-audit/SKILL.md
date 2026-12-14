@@ -57,8 +57,31 @@ fails that cost test is acceptable, not a defect.
   `@metaobjectsdev/*` / `com.metaobjects:*` / `metaobjects` / `MetaObjects.*` dependencies.)
 - Count metadata source lines and every `@generated` / `DO NOT EDIT` file in the repo.
 - Run the owned-generators check and the version check below.
+- On TypeScript, run `npx meta verify --format json` and read its `antiPatterns` rows first:
+  three of them are this audit's findings already measured (below).
 - Classify the project **Greenfield** (none or minimal), **Partial** or **Deep**, and take
   the matching path.
+
+### What `meta verify` already measures (TypeScript)
+
+Never re-derive these by hand, and never check imports file by file: the tool judges a whole
+category at a time, and each row names the change that clears it.
+
+| Advisory rule | What it means | What the project does |
+|---|---|---|
+| `unconsumed-generator` | Generated output with no consumer: a whole category (one generator) that nothing outside generated code and tests imports | Add the name to `generatorsOff` in `metaobjects.config.ts`; remove it again when code needs the category (`metaobjects-codegen`, "Turning a whole category off") |
+| `stock-generator-copy` | An owned copy identical to the reference: upstream already ships the capability unchanged | Import the packaged generator (the row names the import line) and `meta eject --undo` the copy |
+| `retyped-generated-name` | A string literal equal to a name a generated names module exports, in a file that does not import it | Import the constant |
+
+Report them as findings in the audit (`generated-output-unconsumed`,
+`owned-generator-stock-copies`, and drift signature 11 in `references/drift-signatures.md`),
+with the tool's count, not a new hunt. A finding the project has declined carries a one-line reason in
+`verify.antiPatternIgnore`; read the reason before raising it again.
+
+**This skill is installed, not copied.** `meta init --docs-only --refresh-docs` installs it
+with the MetaObjects version stamped in the agent-context manifest, and refreshes it on
+upgrade. A copy committed by hand in another directory goes stale: report it as a finding
+and delete it.
 
 ### Owned generators
 
@@ -193,6 +216,14 @@ A demo-data route has nothing to replace: classify it "candidate (future), not D
   eject it and customize the copy; a new shape → author a declarative template-spec or a
   custom generator from the metadata; cannot be modelled → hand-write, still importing the
   generated types.
+- **An owned copy whose capability upstream now ships.** A generator the project wrote or
+  forked because the reference lacked something, where the current reference (or a
+  vocabulary it added since) now covers it, is a finding (`owned-generator-superseded`):
+  compare the copy's header and purpose with `meta gen --list` and `meta types` on the
+  installed release, and recommend the import plus any vocabulary that replaces project
+  attributes.
+- **Generated output with no consumer** is a finding per category, from the
+  `unconsumed-generator` advisory (Phase 0); never per file.
 - **Generator gaps.** Are missing generators blocking the biggest wins? Recommend per gap:
   own and customize, author a template-spec, fix upstream, or a stopgap. Cost-test every
   recommendation to generate (`metaobjects-codegen`, `references/owning-generators.md`): an

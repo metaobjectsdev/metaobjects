@@ -108,7 +108,7 @@ When the project serves the generated routes (any port):
   foreign keys, schema, migrations). Hand-write only what it cannot describe, on top (or a one-off not worth modeling).
 - Never hand-edit generated output: change the metadata and regenerate. Output wrong for you, or
   broken? Fix the generator: eject it and it is yours, no permission needed, nothing to wait on.
-- Never spell a table or column name as a string; use the generated table or names constants.
+- Before writing a query, route, client, form or list of values, run `meta gen --list` and `meta types`. Import generated names; never retype one. A new deploy or settings file starts from the 1.4.0 packs.
 - Wire a generator only for output you will import.
 - Business rules are declared, and only their bodies are hand-written: a status enum with
   allowed moves is a `transition.action` lifecycle on that field, a named action is an

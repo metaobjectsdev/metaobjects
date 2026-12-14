@@ -191,6 +191,20 @@ export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport"
    */
   generators: GeneratorSpec[];
   /**
+   * Generator categories turned OFF, by stable name (`"queries"`, `"form"`, `"grid"`,
+   * `"hooks"`, `"names"` — the names `meta gen --list` prints). An entry named here stays in
+   * `generators` with its options, and the run treats it as undeclared: nothing is written for
+   * it, and a full `meta gen` removes the files it wrote before (an edited one is kept and
+   * named), the same sweep that follows taking an entry out of the list. Delete the name to
+   * turn the category back on: the next `meta gen` writes every file again.
+   *
+   *   generatorsOff: ["queries", "form"]   // nothing imports them yet
+   *
+   * The unit is the whole category. Narrowing within one (a generator's `filter` option,
+   * `meta gen <Entity>`) still works and is never required.
+   */
+  generatorsOff?: string[];
+  /**
    * The project's own schema conventions for `meta migrate`: the names and physical choices
    * for database objects no code addresses (PK/FK constraint names, FK indexes, unique key
    * kind). Wins over a `migrate.conventions` preset name in `.metaobjects/config.json`.
@@ -349,8 +363,29 @@ export interface VerifyConfig {
    * recognise. It is deliberately narrower than `--no-antipatterns`: silencing the whole
    * scan to quiet one directory is how a useful advisory gets switched off wholesale, the
    * same failure `--no-requirement-lint` was carved out to avoid.
+   *
+   * An OBJECT entry declines findings of any advisory row, and needs a reason:
+   *
+   *   verify: { antiPatternIgnore: [
+   *     { rule: "unconsumed-generator", construct: "grid", reason: "the admin UI lands next" },
+   *   ] }
+   *
+   * Every field it names must match the row (`path` is a glob on the row's file). An entry
+   * with no `reason` is refused by name and declines nothing.
    */
-  antiPatternIgnore?: string[];
+  antiPatternIgnore?: Array<string | AdvisoryIgnoreEntry>;
+}
+
+/** One declined advisory finding in `verify.antiPatternIgnore`: what it matches, and why. */
+export interface AdvisoryIgnoreEntry {
+  /** A path glob on the finding's file. Absent matches every file. */
+  path?: string;
+  /** The finding's rule (`unconsumed-generator`, `retyped-generated-name`, ...). */
+  rule?: string;
+  /** The finding's construct (a generator category, a constant's access path, ...). */
+  construct?: string;
+  /** Why it is declined. Required. */
+  reason: string;
 }
 
 /**

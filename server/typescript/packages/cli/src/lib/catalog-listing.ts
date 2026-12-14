@@ -42,7 +42,7 @@ import {
   type RuntimeCopyRow,
 } from "./runtime-eject.js";
 import { closureOf, packagedTemplates, templateCopyStatus, type TemplateCopyRow } from "./template-eject.js";
-import { DEFAULT_DOCS_DIR, DOCS_TARGET_NAME, OWNED_RUNTIME_DIR } from "@metaobjectsdev/codegen-ts";
+import { DEFAULT_DOCS_DIR, DOCS_TARGET_NAME, OWNED_RUNTIME_DIR, partitionGeneratorsOff } from "@metaobjectsdev/codegen-ts";
 import { readPackageManifest, declaredDependencyNames } from "./package-manifest.js";
 import { describeError } from "./error-text.js";
 
@@ -99,8 +99,11 @@ export interface GeneratorCatalogRow {
     templateCopy?: TemplateCopyRow[];
   };
   project?: {
-    /** Wired in this project's `generators: [...]`. */
+    /** Wired in this project's `generators: [...]` and not turned off by `generatorsOff`. */
     wired: boolean;
+    /** Declared in `generators` but turned off by `generatorsOff`: nothing is written for it.
+     *  Absent when it is not off. */
+    off?: true;
     /** This generator's framework is a declared dependency. `null` when neutral or unknown. */
     frameworkDetected: boolean | null;
     /** Files this generator WOULD emit for this model. `null` unless --probe. */
@@ -184,6 +187,8 @@ export interface CatalogProject {
   config: MetaobjectsGenConfig;
   /** Stable names of the wired generators, as far as they can be identified. */
   wiredNames: ReadonlySet<string>;
+  /** Stable names declared in `generators` and turned off by `generatorsOff`. */
+  offNames?: ReadonlySet<string>;
   /** Owned copies present under `codegen/generators/`. */
   ownedNames: ReadonlySet<string>;
   /** Declared dependency names from package.json, for `frameworkDetected`. */
@@ -234,7 +239,8 @@ async function probeOne(
   const { metadata, scope, inLedger, sourceFiles, sourceRoots, agentSchema, schemaSettings } = probe;
   const count = async (config: MetaobjectsGenConfig): Promise<number> => {
     const result = await runGen({
-      config: { ...config, generators: [entry.factory()] },
+      // A category turned off is still probed: the count is what it WOULD emit if turned on.
+      config: { ...config, generators: [entry.factory()], generatorsOff: [] },
       metadata,
       projectRoot: project.projectRoot,
       dryRun: true,
@@ -411,6 +417,7 @@ export async function buildCatalogListing(opts: CatalogListingOpts = {}): Promis
 
       row.project = {
         wired: project.wiredNames.has(entry.name),
+        ...(project.offNames?.has(entry.name) === true ? { off: true as const } : {}),
         frameworkDetected,
         wouldEmit,
         ...(probeError !== undefined ? { probeError } : {}),
@@ -449,6 +456,7 @@ export async function buildCatalogListing(opts: CatalogListingOpts = {}): Promis
 export function wiredGeneratorNames(config: MetaobjectsGenConfig): Set<string> {
   const index = stableNameIndex(composeCatalog());
   const names = new Set<string>();
+  const off = offGeneratorNameSet(config);
   for (const spec of config.generators ?? []) {
     if (typeof spec === "string") names.add(spec);
     else if (typeof spec?.name === "string") {
@@ -456,7 +464,16 @@ export function wiredGeneratorNames(config: MetaobjectsGenConfig): Set<string> {
       if (stable !== undefined) names.add(stable);
     }
   }
+  for (const name of off) names.delete(name);
   return names;
+}
+
+/**
+ * The categories a config turns off with `generatorsOff` and also declares. A category that is
+ * off is not WIRED: nothing is written for it, and `meta gen --list` marks it OFF instead.
+ */
+export function offGeneratorNameSet(config: MetaobjectsGenConfig): Set<string> {
+  return new Set(partitionGeneratorsOff(config.generators ?? [], config.generatorsOff, composeCatalog()).off);
 }
 
 /** Owned copies present under `codegen/generators/` in this project. */
@@ -542,6 +559,7 @@ export function renderCatalogText(rows: CatalogRow[], probed: boolean): string {
     if (r.tier === "neutral") marks.push("neutral");
     if (!r.source.ejectable) marks.push("package-only");
     if (r.project?.wired) marks.push("WIRED");
+    if (r.project?.off === true) marks.push("OFF (generatorsOff)");
     if (r.source.owned) marks.push("owned");
     if (r.source.runtimeCopy !== undefined) {
       // The adapter source this generator's output imports, compared to the package.

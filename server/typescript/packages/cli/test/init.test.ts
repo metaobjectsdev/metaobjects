@@ -986,7 +986,7 @@ describe("init writes the per-change conformance check", () => {
     expect(await initCommand(["--server", "typescript"], project)).toBe(0);
     const check = read(".metaobjects/conformance-check.sh");
     expect(check.startsWith("#!/bin/sh\n")).toBe(true);
-    expect(check).toContain("step 'TypeScript' 'npx meta verify' 'npx meta gen'");
+    expect(check).toContain("step 'TypeScript' 'npx meta verify --new-only' 'npx meta gen'");
     const review = read(".metaobjects/conformance-review.md");
     expect(review).toContain("## 4. Flag a hand-written copy of what this project generates");
     expect(review).toContain("A commit that adds, changes or removes behaviour updates the ledger in the same commit");

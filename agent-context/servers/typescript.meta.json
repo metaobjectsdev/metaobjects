@@ -4,6 +4,7 @@
   "codegenCommand": "npx meta gen",
   "verifyStep": "`npx meta verify` (every code gate: the generated code and docs pages, the templates and the requirements)",
   "verifyCommand": "npx meta verify",
+  "reviewVerifyCommand": "npx meta verify --new-only",
   "verifyCodegenCommand": "npx meta verify --codegen",
   "verifyTemplatesCommand": "npx meta verify --templates",
   "verifyDepsCommand": "npx meta verify --deps",

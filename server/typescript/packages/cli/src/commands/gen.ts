@@ -18,7 +18,7 @@ import {
 } from "../lib/advisory.js";
 import { loadMemory, loadMemoryWithFindings, resolveCollection } from "@metaobjectsdev/sdk";
 import {
-  declaredGeneratorNames, modelHashTree, resolveGenerators, runGen, undeclaredGeneratorsMessage, walkRequirements,
+  declaredGeneratorNames, modelHashTree, offGeneratorNames, resolveGenerators, runGen, undeclaredGeneratorsMessage, walkRequirements,
 } from "@metaobjectsdev/codegen-ts";
 import type { Generator } from "@metaobjectsdev/codegen-ts";
 import type { WriteStatus } from "@metaobjectsdev/codegen-ts";
@@ -29,8 +29,9 @@ import type { Collection } from "@metaobjectsdev/sdk";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { STRICT_GEN_HINT, UNKNOWN_ATTR_GEN_ADVICE, unknownAttrWarnings } from "../lib/unknown-attr-warnings.js";
 import { stockCopyNotice } from "./eject.js";
+import { applyDeclines, parseAdvisoryIgnore } from "../lib/advisory-baseline.js";
 import {
-  buildCatalogListing, renderCatalogText, wiredGeneratorNames, ownedGeneratorNames,
+  buildCatalogListing, renderCatalogText, wiredGeneratorNames, offGeneratorNameSet, ownedGeneratorNames,
   declaredDepsOf,
 } from "../lib/catalog-listing.js";
 import { emitStructured, narrate } from "../lib/format.js";
@@ -212,7 +213,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
     }
     const unknown = flags.generators.filter((n) => !declared.includes(n));
     if (unknown.length > 0) {
-      log.error(`meta gen: ${undeclaredGeneratorsMessage(unknown, declared)}`);
+      log.error(`meta gen: ${undeclaredGeneratorsMessage(unknown, declared, offGeneratorNames(forgeConfig, catalog))}`);
       return 2;
     }
   }
@@ -563,7 +564,7 @@ function runAntiPatternScan(
   projectRoot: string,
   dryRun: boolean,
   noAntipatterns: boolean,
-  ignore: readonly string[] | undefined,
+  ignoreList: readonly unknown[] | undefined,
 ): AdvisorySection<AdvisoryFindingRow> {
   // A --dry-run writes nothing, so it teaches nothing; the scan is skipped, as it
   // always has been. The payload now says that instead of looking clean.
@@ -571,8 +572,10 @@ function runAntiPatternScan(
   if (noAntipatterns) return skippedSection("suppressed by --no-antipatterns");
   if (process.env.META_NO_ANTIPATTERNS === "1") return skippedSection("suppressed by META_NO_ANTIPATTERNS=1");
   try {
-    return ranSection(antiPatternRows(scanSourceForAntiPatterns(
-      projectRoot, ignore !== undefined ? { ignore } : undefined)));
+    // Plain string entries prune the scan; reasoned entries decline the rows they match.
+    const parsed = parseAdvisoryIgnore(ignoreList);
+    const rows = antiPatternRows(scanSourceForAntiPatterns(projectRoot, { ignore: parsed.globs }));
+    return ranSection(applyDeclines(rows, parsed).kept);
   } catch (err) {
     // Never let an advisory scan break gen — but never claim it found nothing either.
     return skippedSection(`the scan failed: ${describeError(err)}`);
@@ -641,6 +644,7 @@ async function listCatalogCommand(
         projectRoot,
         config: forgeConfig,
         wiredNames: wiredGeneratorNames(forgeConfig),
+        offNames: offGeneratorNameSet(forgeConfig),
         ownedNames: ownedGeneratorNames(projectRoot),
         declaredDeps: declaredDepsOf(projectRoot),
         // FR-043 — the library rows read the selection from the COLLECTION, which is
@@ -682,6 +686,7 @@ async function listCatalogCommand(
           projectRoot,
           config: forgeConfig,
           wiredNames: wiredGeneratorNames(forgeConfig),
+          offNames: offGeneratorNameSet(forgeConfig),
           ownedNames: ownedGeneratorNames(projectRoot),
           declaredDeps: declaredDepsOf(projectRoot),
           libraries: collection.libraries,

@@ -116,6 +116,11 @@ export const RULE_LIBRARY_PREFIX = "library-prefix-unprovenanced";
 export const RULE_UNINDEXED_FK = "unindexed-foreign-key";
 export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
+// The self-cleanup rows (cleanup-advisory.ts). Spelled here too so the help lines below need
+// no import from the scanner.
+export const RULE_UNCONSUMED_GENERATOR = "unconsumed-generator";
+export const RULE_STOCK_GENERATOR_COPY = "stock-generator-copy";
+export const RULE_RETYPED_GENERATED_NAME = "retyped-generated-name";
 
 /** The next-step line for `n` rows of one advisory kind, each naming what the rows are. */
 const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (n: number) => string }> = [
@@ -143,6 +148,21 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r.startsWith(RULE_REMOVED_PROP_PREFIX),
     line: (n) =>
       `${n} provider(s) still mounted with a prop 1.0 renamed away — see antiPatterns.rows[] (rule "${RULE_REMOVED_PROP_PREFIX}<prop>")`,
+  },
+  {
+    matches: (r) => r === RULE_UNCONSUMED_GENERATOR,
+    line: (n) =>
+      `${n} generator categor(ies) nothing outside generated code and tests imports — see antiPatterns.rows[] (rule "${RULE_UNCONSUMED_GENERATOR}"); each row names the generatorsOff line that stops it`,
+  },
+  {
+    matches: (r) => r === RULE_STOCK_GENERATOR_COPY,
+    line: (n) =>
+      `${n} owned generator cop(ies) identical to the shipped generator — see antiPatterns.rows[] (rule "${RULE_STOCK_GENERATOR_COPY}"); \`meta eject --undo\` takes them back`,
+  },
+  {
+    matches: (r) => r === RULE_RETYPED_GENERATED_NAME,
+    line: (n) =>
+      `${n} string literal(s) retype a generated name — see antiPatterns.rows[] (rule "${RULE_RETYPED_GENERATED_NAME}"); import the constant each row names`,
   },
   {
     matches: (r) => r === RULE_LIBRARY_PREFIX,

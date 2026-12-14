@@ -168,6 +168,12 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
   --limit <n|all>       How many advisory lines TEXT output prints per section before
                         it truncates (default 20). Never applies to --format
                         toon/json, which carry every finding and every diagnostic.
+  --new-only            Report only advisory findings beyond the committed baseline
+                        (.metaobjects/advisory-baseline.json): what this change added.
+                        For a pull-request review. Never changes the exit code.
+  --write-advisory-baseline
+                        Write every advisory finding to .metaobjects/advisory-baseline.json
+                        (stable order; untouched when nothing changed). Commit it.
 
 PROMPT-SNAPSHOT FLAGS:
   --check               Compare against committed snapshots; exit 1 on drift (CI gate)
@@ -437,6 +443,12 @@ FLAGS:
   --limit <n|all>       Advisory lines TEXT output prints PER SECTION before truncating
                         (default 20; per-section so the authoring lint can never push
                         the gate's own warnings off the end)
+  --new-only            List only advisory findings beyond the committed
+                        .metaobjects/advisory-baseline.json — what a pull request added.
+                        Renders the codegen gate in full. Never changes the exit code.
+  --write-advisory-baseline
+                        Record every advisory finding in .metaobjects/advisory-baseline.json
+                        (written only when it changes). Commit it.
   --format <toon|json|text>   Output format (global flag; default toon off-TTY).
                         Emits one machine-readable document on stdout — every gate's
                         verdict, every advisory finding, every requirement diagnostic,

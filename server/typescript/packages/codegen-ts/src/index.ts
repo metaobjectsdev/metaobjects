@@ -3,7 +3,9 @@
 // Architecture: Vite-style plugin model.
 // See docs/superpowers/specs/2026-05-12-pluggable-generators-design.md.
 
-export { runGen, declaredGeneratorNames, stableGeneratorName, undeclaredGeneratorsMessage } from "./runner.js";
+export { runGen, declaredGeneratorNames, offGeneratorNames, stableGeneratorName, undeclaredGeneratorsMessage } from "./runner.js";
+export { partitionGeneratorsOff, generatorsOffNote, generatorsOffUnmatchedWarning } from "./generators-off.js";
+export type { GeneratorsOffPartition } from "./generators-off.js";
 export type { RunGenOpts, RunGenResult } from "./runner.js";
 
 export type { Generator, GenContext, EmittedFile, GeneratorFactory, RunOutputFile, RunOutputCheck } from "./generator.js";
@@ -54,7 +56,7 @@ export {
   stableNameIndex,
 } from "./catalog-gates.js";
 
-export type { MetaobjectsGenConfig, NormalizedMetaobjectsGenConfig, ResolvedGenConfig, Dialect, ExtStyle, ColumnNamingStrategy, MetaDataTypeProvider, NamingStrategies, GeneratorSpec, VerifyConfig, Orm } from "./metaobjects-config.js";
+export type { MetaobjectsGenConfig, NormalizedMetaobjectsGenConfig, ResolvedGenConfig, Dialect, ExtStyle, ColumnNamingStrategy, MetaDataTypeProvider, NamingStrategies, GeneratorSpec, VerifyConfig, AdvisoryIgnoreEntry, Orm } from "./metaobjects-config.js";
 export { defineConfig, normalizeConfig, resolveGenerators, removedGeneratorMessage, resolveOrm, ORMS, ORM_DRIZZLE, ORM_PRISMA, DRIZZLE_BOUND_GENERATORS } from "./metaobjects-config.js";
 // The dialect every generator falls back to when a config declares none, and where a
 // project's documentation goes when it has not chosen (`targets.docs`).
@@ -95,7 +97,7 @@ export { decideAndWrite, GitMissingError, WRITE_STATUSES } from "./overwrite-pol
 // `listGeneratedPaths` answers the sibling question — WHICH paths we have ever
 // written — which is how the gate scopes itself to its own output instead of
 // convicting every stranger's file that happens to sit in the same directory.
-export { contentHash, readGeneratedHash, listGeneratedPaths, recordGeneratedProvenance } from "./overwrite-policy.js";
+export { contentHash, readGeneratedHash, listGeneratedPaths, listGeneratedProvenance, recordGeneratedProvenance } from "./overwrite-policy.js";
 export {
   HASHES_DIR,
   LEGACY_HASHES_FILE,
