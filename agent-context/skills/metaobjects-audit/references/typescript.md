@@ -50,6 +50,13 @@ meta verify --codegen --templates --db   # all three drift checks in one pass
 (never fails the build) flagging hand-rolled aggregates, money-as-float, and CHECK
 value-sets against the constructs that replace them.
 
+`meta verify` also emits three **self-cleanup advisories** (never fail the build):
+`unconsumed-generator` (a whole generator category nothing imports), `stock-generator-copy`
+(an owned generator copy byte-identical to upstream), and `retyped-generated-name` (a
+string literal equal to a generated name). To adopt them without fixing old findings, run
+`meta verify --write-advisory-baseline` once, then `meta verify --new-only` reports only
+findings new since that baseline. Decline a finding with one line and a reason in the ignore list.
+
 ---
 
 ## Drift signatures (what to grep for)
