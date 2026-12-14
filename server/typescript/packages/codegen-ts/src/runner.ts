@@ -46,6 +46,7 @@ import {
 import {
   stableNameIndex, warnUnsatisfiedRequires, warnMixedApiFrameworks, warnLibrarySelectionMismatch,
 } from "./catalog-gates.js";
+import { generatorsOffNote, generatorsOffUnmatchedWarning, partitionGeneratorsOff } from "./generators-off.js";
 import { libraryManifests, splitLayerToken } from "@metaobjectsdev/metadata/library";
 import { generatorRegistry, type GeneratorRegistryEntry } from "./generator-registry.js";
 import { DOCS_TARGET_NAME, docsRunFacts, onceAgentSchema, type DocsRunFacts } from "./docs-run.js";
@@ -264,6 +265,9 @@ export interface RunGenResult {
   /** On a dry run only: every rendered file's absolute path and content, so a caller can
    *  compare the output with disk in memory (`verify --codegen`, ADR-0064) with no temp tree. */
   rendered?: ReadonlyMap<string, string>;
+  /** On a dry run only: every rendered file's absolute path and the generator that rendered it
+   *  (its implementation name), so a caller can group the output by category. */
+  renderedBy?: ReadonlyMap<string, string>;
   /** The absolute paths this run wrote outside the project root. The manifest records none of
    *  them, so the stored skip key lists them and a later skip needs each to exist (ADR-0064). */
   outsidePaths?: readonly string[];
@@ -635,8 +639,20 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const dbImportUndeclaredFor = (targetName: string): boolean =>
     (opts.config.targets?.[targetName]?.dbImport ?? opts.config.dbImport) === undefined;
 
+  // `generatorsOff`: a category turned off runs as if undeclared, so its earlier output is
+  // swept like any generator taken out of the list. Applied before anything reads the list.
+  const offSplit = partitionGeneratorsOff(
+    opts.config.generators,
+    opts.config.generatorsOff,
+    opts.catalog ?? generatorRegistry,
+  );
+  if (offSplit.off.length > 0) warnings.push(generatorsOffNote(offSplit.off));
+  if (offSplit.unmatched.length > 0) warnings.push(generatorsOffUnmatchedWarning(offSplit.unmatched));
+
   // 2. Resolve targets + entity-module target.
-  const config = normalizeConfig(opts.config);
+  const config = normalizeConfig(
+    offSplit.off.length > 0 ? { ...opts.config, generators: offSplit.on } : opts.config,
+  );
 
   // FR-043 §6 — the opted-in manifests, resolved once per run. A token names its
   // library whether or not it carries a layer, and an unknown name contributes nothing
@@ -922,7 +938,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     const wanted = new Set(opts.generatorNames);
     const declared = config.generators.map((g) => stableGeneratorName(g, catalog));
     const unknown = [...wanted].filter((n) => !declared.includes(n));
-    if (unknown.length > 0) throw new Error(undeclaredGeneratorsMessage(unknown, declared));
+    if (unknown.length > 0) throw new Error(undeclaredGeneratorsMessage(unknown, declared, offSplit.off));
     selected = config.generators.filter((_, i) => wanted.has(declared[i]!));
   }
   // A generator that reads the run's output runs after every one that writes it, each group in
@@ -1511,6 +1527,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       handEditsOverwrite: handEditsOverwrite(),
       orphanSweepJobs: sweepJobs,
       rendered: new Map(emitted.map((f) => [f.fullPath, f.content])),
+      renderedBy: new Map(emitted.map((f) => [f.fullPath, f.generatedBy])),
     };
   }
 
@@ -1599,18 +1616,41 @@ export function declaredGeneratorNames(
   config: MetaobjectsGenConfig,
   catalog: Record<string, GeneratorRegistryEntry> = generatorRegistry,
 ): string[] {
-  return normalizeConfig(config).generators.map((g) => stableGeneratorName(g, catalog));
+  const on = partitionGeneratorsOff(config.generators, config.generatorsOff, catalog).on;
+  return normalizeConfig({ ...config, generators: on }).generators.map((g) => stableGeneratorName(g, catalog));
 }
 
-/** The refusal for `--generators` naming a generator the config does not declare. */
-export function undeclaredGeneratorsMessage(unknown: readonly string[], declared: readonly string[]): string {
-  return (
-    `--generators names ${unknown.map((n) => `"${n}"`).join(", ")}, which metaobjects.config.ts does ` +
-    "not declare. --generators narrows a run to declared entries and never adds one: declare it " +
-    "in `generators` first. Declared: " +
-    (declared.length > 0 ? declared.join(", ") : "none") +
-    "."
-  );
+/** The categories a config turns off with `generatorsOff` that it also declares, in that order. */
+export function offGeneratorNames(
+  config: MetaobjectsGenConfig,
+  catalog: Record<string, GeneratorRegistryEntry> = generatorRegistry,
+): string[] {
+  return partitionGeneratorsOff(config.generators, config.generatorsOff, catalog).off;
+}
+
+/** The refusal for `--generators` naming a generator the config does not declare, or turns off. */
+export function undeclaredGeneratorsMessage(
+  unknown: readonly string[],
+  declared: readonly string[],
+  off: readonly string[] = [],
+): string {
+  const offNamed = unknown.filter((n) => off.includes(n));
+  const missing = unknown.filter((n) => !off.includes(n));
+  const parts: string[] = [];
+  if (missing.length > 0) {
+    parts.push(
+      `--generators names ${missing.map((n) => `"${n}"`).join(", ")}, which metaobjects.config.ts does ` +
+        "not declare. --generators narrows a run to declared entries and never adds one: declare it " +
+        "in `generators` first.",
+    );
+  }
+  if (offNamed.length > 0) {
+    parts.push(
+      `--generators names ${offNamed.map((n) => `"${n}"`).join(", ")}, which generatorsOff turns off. ` +
+        "Remove the name from generatorsOff in metaobjects.config.ts to turn the category back on.",
+    );
+  }
+  return parts.join(" ") + " Declared: " + (declared.length > 0 ? declared.join(", ") : "none") + ".";
 }
 
 /** Memoize a zero-argument callback: called at most once, and only when first asked. */

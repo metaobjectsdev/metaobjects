@@ -39,7 +39,9 @@ import {
   generatorRegistry,
   normalizeConfig,
   stableGeneratorName,
+  partitionGeneratorsOff,
 } from "@metaobjectsdev/codegen-ts";
+import { composeCatalog } from "./catalog.js";
 import type { MetaobjectsGenConfig, RunGenOpts } from "@metaobjectsdev/codegen-ts";
 import { DEFAULT_TARGET_NAME } from "@metaobjectsdev/codegen-ts/engine";
 import { gitIgnored } from "./git-ignore.js";
@@ -101,6 +103,9 @@ export interface CodegenDriftResult {
   docsIgnoreUnavailable?: string;
   /** Set when the gate could not run (e.g. no outDir to compare against). */
   error?: string;
+  /** Every file the fresh render produced (absolute path) and the generator that rendered it
+   *  (implementation name). The self-cleanup advisory groups output by category from it. */
+  renderedBy?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -172,7 +177,7 @@ function listFiles(dir: string): string[] {
  *   the source directories (the docs site loads them) and the agent pages' schema builder.
  */
 export async function computeCodegenDrift(
-  config: MetaobjectsGenConfig,
+  declaredConfig: MetaobjectsGenConfig,
   metadata: MetaData,
   projectRoot: string,
   scope?: (fqn: string) => boolean,
@@ -180,6 +185,14 @@ export async function computeCodegenDrift(
   run?: Pick<RunGenOpts, "sourceRoots" | "agentSchema" | "schemaSettings" | "requirementLedger" | "inLedger">,
 ): Promise<CodegenDriftResult> {
   const root = isAbsolute(projectRoot) ? projectRoot : resolve(projectRoot);
+  // `generatorsOff` resolved against the COMPOSED catalog (the runner here gets only codegen-ts's
+  // slice), so a react or tanstack category turned off is off in this check as in `meta gen`:
+  // nothing is expected of it, and the files it wrote before read as orphans.
+  const config: MetaobjectsGenConfig = {
+    ...declaredConfig,
+    generators: partitionGeneratorsOff(declaredConfig.generators, declaredConfig.generatorsOff, composeCatalog()).on,
+    generatorsOff: [],
+  };
 
   // The PROJECT's snapshot manifest, never the temp one built below — that temp
   // manifest only describes the regen that just ran, so it can say nothing about
@@ -406,6 +419,7 @@ export async function computeCodegenDrift(
       docsIgnored,
       docsIgnoredDirs,
       ...(docsIgnoreUnavailable !== undefined ? { docsIgnoreUnavailable } : {}),
+      ...(regen.renderedBy !== undefined ? { renderedBy: regen.renderedBy } : {}),
     };
   }
 }

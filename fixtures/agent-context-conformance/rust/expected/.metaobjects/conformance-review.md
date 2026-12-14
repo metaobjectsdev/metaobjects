@@ -315,3 +315,24 @@ job is a finding.
 - **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 - **Generated constants for every metadata-derived value** (in TypeScript, C#, Java, Kotlin and Python only). Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 
+
+## 6. What agents skip: check these on every change
+
+Nothing fails the build for these, which is why they survive. Each is a finding.
+
+- **A retyped generated name.** A string literal equal to a name the project generates (a
+  table, a column, an enum member, a route path) in a file that does not import the constant.
+  Import it; never retype one.
+- **A newly wired generator with no consumer.** A change that adds a generator must import its
+  output, or leave the category off (`generatorsOff` in `metaobjects.config.ts` on TypeScript).
+  Judge whole categories; never ask for a file-by-file import check.
+- **An owned generator copy identical to the shipped one.** Import the packaged generator
+  instead, and undo the copy.
+- **Hash-file churn.** An edit under `.metaobjects/.gen-state/.hashes/` with no generated file
+  changing beside it. Regenerate and commit what the generator writes; never untrack or
+  git-ignore the hashes, which are what stop a regeneration overwriting a hand edit.
+- **A gate that checked nothing.** A gate named in CI that reports nothing to check (no
+  templates, no requirements) is not evidence; say so rather than counting it as a pass.
+- **A copied skill or rule.** MetaObjects skills are installed by `meta init --docs-only
+  --refresh-docs`, stamped with the version; a hand-copied one goes stale. A project rule whose
+  path glob matches no file in the repository protects nothing.

@@ -75,6 +75,8 @@ function project(extraConfig = "", baseUrlSites = 0): string {
     }
   }
   writeFileSync(join(dir, ".metaobjects", "config.json"), JSON.stringify({ schema_version: 1, sources: [] }));
+  // The project uses what it generates, so the self-cleanup advisory has nothing to say here.
+  writeFileSync(join(dir, "src", "orders.ts"), `export { Order } from "../generated/Order.js";\n`);
   writeFileSync(
     join(dir, "src", "checkout.ts"),
     Array.from({ length: FINDINGS }, (_, i) => `const priceCents${i} = Math.round(price * 100);`).join("\n"),

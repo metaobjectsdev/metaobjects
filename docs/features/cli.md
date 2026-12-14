@@ -705,6 +705,48 @@ be acted on. Flyway **repeatable** (`R__`) scripts are deliberately *not* in tha
 set: Flyway re-applies one when its checksum changes, so editing it is the
 sanctioned workflow and a finding on it is actionable.
 
+### Self-cleanup findings (`meta verify`)
+
+`meta verify` adds three rules that ask a project to clean up after itself. Each finding
+names the exact change, and none fails the build:
+
+| Rule | What it finds | The change it names |
+|---|---|---|
+| `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
+| `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
+| `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
+
+**Turning a category off, and back on.** `generatorsOff` lists stable generator names
+whose entries stay in `generators` but write nothing. A full `meta gen` then deletes the
+files the category wrote before (an edited one is kept and named, like any orphan), and
+`meta verify --codegen` stops expecting them. `meta gen --list` marks such an entry
+`OFF (generatorsOff)`. Removing the name turns it back on: the next `meta gen` writes every
+file of the category again. `--generators` naming an off category is refused with the line
+to change. Narrowing inside a category (a generator's `filter`, an entity filter) stays
+available and is never required.
+
+**Only new findings: the advisory baseline.** `meta verify --write-advisory-baseline`
+records the current advisory findings, counted per rule, file and construct, in
+`.metaobjects/advisory-baseline.json` (written only when its bytes change; commit it).
+`meta verify --new-only` then lists only the findings beyond it — what a pull-request
+review reads (`.metaobjects/conformance-check.sh` runs it). Without a baseline it says so
+and lists everything. Both flags render the codegen gate in full (as `--full` does), so a
+baseline written on a laptop and a review run in CI see the same findings.
+
+**Declining a finding costs one line with a reason.** An object entry in
+`antiPatternIgnore` declines matching findings on every run:
+
+```ts
+verify: { antiPatternIgnore: [
+  "vendor/sql/**",                                     // a glob: never scanned
+  { rule: "unconsumed-generator", construct: "form", reason: "forms land with the admin UI" },
+  { path: "src/reports/**", rule: "hand-rolled-aggregate", reason: "ad-hoc finance exports" },
+] },
+```
+
+An entry matches on every key it gives (`path` a glob, `rule`, `construct`). One with no
+`reason`, or with none of the three keys, declines nothing and is reported.
+
 ### Reading the whole report
 
 **Text output caps each advisory section at 20 lines** and then says how many it

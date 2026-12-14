@@ -60,7 +60,7 @@ mo_layers() {
 }
 
 step 'Java / Kotlin' 'mvn metaobjects:verify' 'mvn metaobjects:generate'
-step 'web client' 'npx meta verify --codegen' 'npx meta gen'
+step 'web client' 'npx meta verify --codegen --new-only' 'npx meta gen'
 
 base=${MO_CONFORMANCE_BASE:-}
 if [ -z "$base" ]; then

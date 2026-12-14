@@ -579,6 +579,17 @@ export interface VerifyFlags {
    * list is the worse failure. Pinned in advisory-structured-output.test.ts.
    */
   limit: number;
+  /**
+   * Report only the advisory findings beyond the committed baseline
+   * (`.metaobjects/advisory-baseline.json`): what a pull request added. The rest are counted,
+   * not listed. With no baseline every finding is new, and the run says so.
+   */
+  newOnly: boolean;
+  /**
+   * Write every advisory finding this run found to `.metaobjects/advisory-baseline.json`
+   * (stable order; the file is left alone when its bytes would not change).
+   */
+  writeAdvisoryBaseline: boolean;
 }
 
 /** The flag table `parseVerifyArgs` parses. Exported so the help text can be gated against it. */
@@ -613,6 +624,8 @@ export const VERIFY_OPTIONS = {
   "d1": { type: "string" },
   "remote": { type: "boolean", default: false },
   "limit": { type: "string" },
+  "new-only": { type: "boolean", default: false },
+  "write-advisory-baseline": { type: "boolean", default: false },
 } as const;
 
 /**
@@ -723,6 +736,8 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     // Throws on a bad value; the command layer reports it and exits 2, exactly as
     // it does for --dialect and --allow above.
     limit: parseAdvisoryLimit(values.limit as string | undefined),
+    newOnly: !!values["new-only"],
+    writeAdvisoryBaseline: !!values["write-advisory-baseline"],
   };
 }
 

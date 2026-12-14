@@ -8,7 +8,7 @@ describe("parseVerifyArgs", () => {
       prompts: undefined, db: undefined, dialect: undefined, allow: [], skipSchema: false, migrationFormat: undefined,
       templates: false, codegen: false, forbidHandEdits: false, allowHandEdits: false, full: false, docs: false, deps: false, uuidValues: false, anyExplicit: false, noAntipatterns: false, noRequirementLint: false, requireImplementers: false, noOverlayLint: false, noNameLint: false, noDeprecationLint: false, noFieldLint: false, lax: false,
       replay: false, replaySnapshot: false,
-      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT,
+      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT, newOnly: false, writeAdvisoryBaseline: false,
     });
   });
   test("--prompts <dir> is captured", () => {
@@ -16,7 +16,7 @@ describe("parseVerifyArgs", () => {
       prompts: "templates", db: undefined, dialect: undefined, allow: [], skipSchema: false, migrationFormat: undefined,
       templates: false, codegen: false, forbidHandEdits: false, allowHandEdits: false, full: false, docs: false, deps: false, uuidValues: false, anyExplicit: false, noAntipatterns: false, noRequirementLint: false, requireImplementers: false, noOverlayLint: false, noNameLint: false, noDeprecationLint: false, noFieldLint: false, lax: false,
       replay: false, replaySnapshot: false,
-      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT,
+      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT, newOnly: false, writeAdvisoryBaseline: false,
     });
   });
   test("--db / --dialect / --skip-schema are captured", () => {
@@ -24,7 +24,7 @@ describe("parseVerifyArgs", () => {
       prompts: undefined, db: "file:x.db", dialect: "sqlite", allow: [], skipSchema: true, migrationFormat: undefined,
       templates: false, codegen: false, forbidHandEdits: false, allowHandEdits: false, full: false, docs: false, deps: false, uuidValues: false, anyExplicit: true, noAntipatterns: false, noRequirementLint: false, requireImplementers: false, noOverlayLint: false, noNameLint: false, noDeprecationLint: false, noFieldLint: false, lax: false,
       replay: false, replaySnapshot: false,
-      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT,
+      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT, newOnly: false, writeAdvisoryBaseline: false,
     });
   });
   // #225 — --d1 <binding> and --remote, mirroring `meta migrate`'s spelling.
@@ -34,9 +34,10 @@ describe("parseVerifyArgs", () => {
       prompts: undefined, db: undefined, dialect: "d1", allow: [], skipSchema: false, migrationFormat: undefined,
       templates: false, codegen: false, forbidHandEdits: false, allowHandEdits: false, full: false, docs: false, deps: false, uuidValues: false, anyExplicit: true, noAntipatterns: false, noRequirementLint: false, requireImplementers: false, noOverlayLint: false, noNameLint: false, noDeprecationLint: false, noFieldLint: false, lax: false,
       replay: false, replaySnapshot: false,
-      d1: "DB", remote: true, limit: DEFAULT_ADVISORY_LIMIT,
+      d1: "DB", remote: true, limit: DEFAULT_ADVISORY_LIMIT, newOnly: false, writeAdvisoryBaseline: false,
     });
     const bare = parseVerifyArgs(["--dialect", "d1"]);
+    expect(parseVerifyArgs(["--new-only", "--write-advisory-baseline"])).toMatchObject({ newOnly: true, writeAdvisoryBaseline: true, anyExplicit: false });
     expect(bare.anyExplicit).toBe(true);
     expect(bare.d1).toBeUndefined();
     expect(bare.remote).toBe(false);
@@ -79,7 +80,7 @@ describe("parseVerifyArgs", () => {
       allow: ["drop-column", "drop-table"], skipSchema: false, migrationFormat: undefined,
       templates: false, codegen: false, forbidHandEdits: false, allowHandEdits: false, full: false, docs: false, deps: false, uuidValues: false, anyExplicit: false, noAntipatterns: false, noRequirementLint: false, requireImplementers: false, noOverlayLint: false, noNameLint: false, noDeprecationLint: false, noFieldLint: false, lax: false,
       replay: false, replaySnapshot: false,
-      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT,
+      d1: undefined, remote: false, limit: DEFAULT_ADVISORY_LIMIT, newOnly: false, writeAdvisoryBaseline: false,
     });
   });
 

@@ -155,7 +155,7 @@ export interface AntiPatternScanOptions {
  * scan used for `verify.testFiles`, kept identical so a project that learned one
  * spelling does not have to learn a second.)
  */
-function globToRegExp(glob: string): RegExp {
+export function globToRegExp(glob: string): RegExp {
   let out = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;

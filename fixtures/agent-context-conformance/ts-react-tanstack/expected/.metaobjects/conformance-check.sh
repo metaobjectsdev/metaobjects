@@ -59,7 +59,7 @@ mo_layers() {
   echo $out
 }
 
-step 'TypeScript' 'npx meta verify' 'npx meta gen'
+step 'TypeScript' 'npx meta verify --new-only' 'npx meta gen'
 
 base=${MO_CONFORMANCE_BASE:-}
 if [ -z "$base" ]; then
