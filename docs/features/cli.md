@@ -728,6 +728,7 @@ used are reported as **not checked**, naming that file and line, and nothing is 
 that import cannot reach generated code, the entry the message prints clears it:
 `{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }` in
 `verify.antiPatternIgnore`. The file's ordinary imports and path strings still count as uses.
+Like any such entry, it also declines every other advisory finding in that file.
 
 **Turning a category off, and back on.** `generatorsOff` lists stable generator names
 whose entries stay in `generators` but write nothing. A full `meta gen` then deletes the
