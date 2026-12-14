@@ -1027,9 +1027,11 @@ only agent pages are such gets no section. The section's template is the shipped
 uses, rendered for the stack from the capability list the skills share
 (`agent-context/shared/generated/capabilities.json`), so every port writes them:
 
-- `.metaobjects/conformance-check.sh`: for each declared port, its `verify` command and then its
+- `.metaobjects/conformance-check.sh`: for each declared port, its review `verify` command and then its
   generate command, which must leave the working tree as it found it (the generated code is
-  current and committed); the commands come from `agent-context/servers/<lang>.meta.json`. A tree
+  current and committed); the commands come from `agent-context/servers/<lang>.meta.json`. The review
+  command is `reviewVerifyCommand` where a port sets one (TypeScript: `meta verify --new-only`, see
+  "Only new findings" above), else `verifyCommand`. A tree
   with uncommitted changes fails the check, because it cannot show the generated code committed.
   When it knows the change's base (`MO_CONFORMANCE_BASE`, else `origin/HEAD`) it prints the layers
   the change touches; with neither, it says `origin/HEAD` is not set and how to set it.
