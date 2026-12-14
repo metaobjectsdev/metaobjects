@@ -48,7 +48,7 @@ import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/g
 import { declaredGeneratorNames, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
 import { composeCatalog, packagedWiring } from "../lib/catalog.js";
 import {
-  scanRetypedGeneratedNames, scanUnconsumedCategories, stockCopyFindings, type CleanupFinding,
+  scanRetypedGeneratedNames, scanUnconsumedCategories, stockCopyFindings, type CleanupFinding, type UnconsumedScan,
 } from "../lib/cleanup-advisory.js";
 import {
   ADVISORY_BASELINE_FILE, applyDeclines, parseAdvisoryIgnore, readAdvisoryBaseline, rowsBeyondBaseline, writeAdvisoryBaseline,
@@ -1288,18 +1288,21 @@ export async function verifyCommand(
     // reference, and literals that retype a generated name. Only with a loaded TypeScript config,
     // whose generator list and gen-state they read. Each is advisory, in its own try.
     let unconsumed: CleanupFinding[] = [];
+    let unconsumedUnchecked: UnconsumedScan | undefined;
     let stockCopies: CleanupFinding[] = [];
     let retyped: CleanupFinding[] = [];
     if (forgeConfig !== undefined) {
       const catalog = composeCatalog();
       try {
-        unconsumed = scanUnconsumedCategories({
+        const scan = scanUnconsumedCategories({
           projectRoot: genConfigDir,
           catalog,
           onNames: new Set(declaredGeneratorNames(forgeConfig, catalog)),
           ...(codegenRenderedBy !== undefined && { renderedBy: codegenRenderedBy }),
           configFile: relPosix(projectRoot, join(genConfigDir, "metaobjects.config.ts")),
         });
+        unconsumed = scan.findings;
+        if (scan.unchecked.length > 0) unconsumedUnchecked = scan;
       } catch {
         // advisory only — never breaks verify.
       }
@@ -1404,6 +1407,15 @@ export async function verifyCommand(
       if (g.rows.length === 0) continue;
       log.warn(`meta verify — ${g.header(g.rows.length)} ${g.suffix ?? "(advisory — does not fail the build)"}:`);
       warnAdvisory(g.shown.map((r) => `  ${r.message}`), flags.limit, { structured });
+    }
+    if (unconsumedUnchecked?.unresolved !== undefined) {
+      const u = unconsumedUnchecked.unresolved;
+      say(
+        `meta verify — could not check whether anything uses generator categor(ies) ` +
+          `${unconsumedUnchecked.unchecked.map((n) => `"${n}"`).join(", ")}: ` +
+          `${relPosix(projectRoot, join(genConfigDir, u.file))}:${u.line} imports a computed path (${u.text}), ` +
+          `which may name any generated file. Nothing is advised off for them.`,
+      );
     }
     if (declinedCount > 0) {
       say(`meta verify — ${declinedCount} advisory finding(s) declined with a reason in verify.antiPatternIgnore.`);

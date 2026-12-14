@@ -716,6 +716,14 @@ names the exact change, and none fails the build:
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
 
+`unconsumed-generator` advises a category off only when it proved nothing uses it, because
+the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
+glob that can reach a generated file (at any depth, so `./src/generated/**/*.ts` counts), a
+directory a plugin autoloader reads, and a dynamic import whose fixed part names the output
+directory. A dynamic import or `require` of a computed specifier (`import(name)`) may name any
+file, so in a project that has one, the categories the scan did not see used are reported as
+**not checked**, naming that line, and nothing is advised off.
+
 **Turning a category off, and back on.** `generatorsOff` lists stable generator names
 whose entries stay in `generators` but write nothing. A full `meta gen` then deletes the
 files the category wrote before (an edited one is kept and named, like any orphan), and

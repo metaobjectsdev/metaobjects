@@ -18,10 +18,17 @@
 //
 // ADVISORY ONLY, and biased to under-flag (a false-positive rate above 15% kills a check):
 // anything that might be a use counts as one. A barrel import counts every category it
-// re-exports; a string that names a generated file or its directory counts (a plugin
-// autoloader reads a directory, not an import); a bare specifier counts when its last segment
-// is a generated module's name (path aliases, importBase package paths). The scan covers the
-// workspace the project sits in, so a consumer in a sibling package counts too.
+// re-exports; a string that names a generated file or its directory counts, at any depth (a
+// plugin autoloader reads a directory tree, not an import); a glob counts every generated file
+// it can match, at any depth; a bare specifier counts when its last segment is a generated
+// module's name or one of their directories (path aliases, importBase package paths). The scan
+// covers the workspace the project sits in, so a consumer in a sibling package counts too.
+//
+// Turning a category off deletes its files on the next `meta gen`, so the advice is given only
+// when the scan PROVED nothing uses the category. A reference it cannot resolve (a dynamic
+// import or require of a computed specifier) might name any generated file: the categories it
+// has not seen used are then reported as not checked, with that reference, and no
+// `generatorsOff` line is advised for them.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
@@ -66,6 +73,25 @@ const MAX_FILE_BYTES = 512 * 1024;
 /** Past this many authored files the scan stops and reports nothing: a guess on a partial
  *  read could only over-flag. */
 const MAX_FILES = 20_000;
+
+/** A reference the unconsumed scan cannot resolve, so it cannot prove a category unused. */
+export interface UnresolvedReference {
+  /** Path relative to the project root. */
+  file: string;
+  line: number;
+  /** The reference as written, shortened. */
+  text: string;
+}
+
+/** What the unconsumed scan found: the advice, and what stopped it from judging. */
+export interface UnconsumedScan {
+  /** One finding per category proven unused. */
+  findings: CleanupFinding[];
+  /** Categories not seen used that the scan could not judge, sorted; empty when it judged all. */
+  unchecked: string[];
+  /** The first reference that made it unable to judge them. */
+  unresolved?: UnresolvedReference;
+}
 
 /** One hand-written source file the scans read. */
 interface AuthoredFile {
@@ -183,6 +209,42 @@ function importSpecifiers(text: string): string[] {
   return [...text.matchAll(IMPORT_SPEC)].map((m) => m[2]!);
 }
 
+/** `import(` or `require(` and the first character of its argument. */
+const DYNAMIC_IMPORT = /(?<![.\w$])(?:import|require)\s*\(\s*([^\s)])/g;
+
+/**
+ * The dynamic imports and requires whose specifier is computed. A template literal whose fixed
+ * part names a directory (`./generated/${name}`) is returned as that directory's glob, which the
+ * caller resolves; anything else is unresolvable. Comment lines are skipped.
+ */
+function computedImports(text: string): { line: number; text: string; glob?: string }[] {
+  const out: { line: number; text: string; glob?: string }[] = [];
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (COMMENT_LINE.test(line)) continue;
+    for (const m of line.matchAll(DYNAMIC_IMPORT)) {
+      const first = m[1]!;
+      if (first === '"' || first === "'") continue;
+      const at = m.index! + m[0].length - 1;
+      const shown = line.slice(m.index!, Math.min(line.length, m.index! + 80)).trim();
+      if (first === "`") {
+        const body = line.slice(at + 1, line.indexOf("`", at + 1) < 0 ? undefined : line.indexOf("`", at + 1));
+        const sub = body.indexOf("${");
+        if (sub < 0) continue; // a plain template string: read as a string literal
+        const fixed = body.slice(0, sub);
+        const dir = fixed.slice(0, fixed.lastIndexOf("/") + 1);
+        if ((dir.startsWith("./") || dir.startsWith("../") || dir.startsWith("/")) && dir.length > 2) {
+          out.push({ line: i + 1, text: shown, glob: `${dir}**/*` });
+          continue;
+        }
+      }
+      out.push({ line: i + 1, text: shown });
+    }
+  }
+  return out;
+}
+
 /** Every complete string literal in a text, with its 1-based line. Comment lines are skipped. */
 function stringLiterals(text: string): { value: string; line: number }[] {
   const out: { value: string; line: number }[] = [];
@@ -197,21 +259,53 @@ function stringLiterals(text: string): { value: string; line: number }[] {
 
 const stripCodeExt = (p: string): string => p.replace(CODE_EXT, "");
 
+/** The brace alternatives of a glob (`{a,b}/*.ts` → `a/*.ts`, `b/*.ts`); undefined when nested,
+ *  unbalanced or past 64 alternatives, so the caller counts the whole directory instead. */
+function expandBraces(glob: string): string[] | undefined {
+  const open = glob.indexOf("{");
+  if (open < 0) return glob.includes("}") ? undefined : [glob];
+  const close = glob.indexOf("}", open);
+  if (close < 0 || glob.slice(open + 1, close).includes("{")) return undefined;
+  const out: string[] = [];
+  for (const alt of glob.slice(open + 1, close).split(",")) {
+    const rest = expandBraces(glob.slice(0, open) + alt + glob.slice(close + 1));
+    if (rest === undefined) return undefined;
+    out.push(...rest);
+    if (out.length > 64) return undefined;
+  }
+  return out;
+}
+
+/** Glob syntax {@link globToRegExp} does not read: a class, an extglob or a negation. */
+const UNREAD_GLOB = /[[\]()!+@]/;
+
+/** A matcher for the part of a glob after its fixed directory; undefined matches everything. */
+function globMatcher(rest: string): ((rel: string) => boolean) | undefined {
+  const alts = UNREAD_GLOB.test(rest) ? undefined : expandBraces(rest);
+  if (alts === undefined) return undefined;
+  const res = alts.flatMap((a) => [globToRegExp(a), globToRegExp(stripCodeExt(a))]);
+  // `.js` in a glob names the `.ts` source too (ESM TypeScript writes `.js` specifiers).
+  return (rel) => res.some((re) => re.test(rel) || re.test(stripCodeExt(rel)));
+}
+
 /** Where generated modules live, keyed every way a reference may name them. */
 class GeneratedIndex {
   /** absolute path without its code extension (and a directory's `index`) → files */
   private readonly byPath = new Map<string, Set<string>>();
-  /** absolute directory → the files directly in it */
-  private readonly byDir = new Map<string, Set<string>>();
   /** last segment without extension (a file's name, an index's directory) → files */
   private readonly byBase = new Map<string, Set<string>>();
+  /** a directory's name → every generated file under a directory of that name */
+  private readonly byDirName = new Map<string, Set<string>>();
+  private readonly files: string[];
 
-  constructor(files: Iterable<string>) {
-    for (const abs of files) {
+  constructor(files: Iterable<string>, projectRoot: string) {
+    this.files = [...files];
+    const top = resolve(projectRoot);
+    for (const abs of this.files) {
+      for (let d = dirname(abs); d.startsWith(top + sep); d = dirname(d)) add(this.byDirName, d.slice(d.lastIndexOf(sep) + 1), abs);
       const noExt = stripCodeExt(abs);
       add(this.byPath, noExt, abs);
       const dir = dirname(abs);
-      add(this.byDir, dir, abs);
       const base = noExt.slice(noExt.lastIndexOf(sep) + 1);
       add(this.byBase, base, abs);
       if (base === "index") {
@@ -221,21 +315,32 @@ class GeneratedIndex {
     }
   }
 
+  /** Every generated file under `dir`, at any depth. */
+  private under(dir: string): string[] {
+    const prefix = dir + sep;
+    return this.files.filter((f) => f.startsWith(prefix));
+  }
+
   /** The generated files a path-like string names, read from `fromDir` and from `projectRoot`. */
   resolvePath(value: string, fromDir: string, projectRoot: string): Set<string> {
     const hits = new Set<string>();
     if (value.length === 0 || value.length > 300 || value.includes("\n")) return hits;
     const path = value.replace(/^file:\/\//, "");
-    // A glob names the directory before its first wildcard.
-    const wildcard = path.search(/[*{]/);
-    const v = (wildcard < 0 ? path : path.slice(0, path.lastIndexOf("/", wildcard) + 1)).replace(/[\\/]+$/, "");
+    // A glob names the directory before its first wildcard, and what follows it filters.
+    const wildcard = path.search(/[*?{[]/);
+    const cut = wildcard < 0 ? path.length : path.lastIndexOf("/", wildcard) + 1;
+    const v = path.slice(0, cut).replace(/[\\/]+$/, "");
     if (v === "" || v === "." || v === "..") return hits;
+    const match = wildcard < 0 ? undefined : globMatcher(path.slice(cut));
     for (const base of [fromDir, projectRoot]) {
       const abs = resolve(base, v);
-      const named = wildcard < 0 ? this.byPath.get(stripCodeExt(abs)) : undefined;
+      if (wildcard >= 0) {
+        for (const f of this.under(abs)) if (match === undefined || match(relPosix(abs, f))) hits.add(f);
+        continue;
+      }
       // A directory that is a module (its index) is that module; any other directory a
-      // string names is read whole (a plugin autoloader), so every file directly in it counts.
-      for (const f of named ?? this.byDir.get(abs) ?? []) hits.add(f);
+      // string names is read whole, subdirectories included (a plugin autoloader).
+      for (const f of this.byPath.get(stripCodeExt(abs)) ?? this.under(abs)) hits.add(f);
     }
     return hits;
   }
@@ -244,7 +349,10 @@ class GeneratedIndex {
   resolveBare(spec: string): Set<string> {
     if (spec.startsWith("node:")) return new Set();
     const last = stripCodeExt(spec.replace(/\/+$/, "")).split("/").pop() ?? "";
-    return new Set(this.byBase.get(last) ?? []);
+    // A specifier that ends in a directory of generated output (an importBase package path to
+    // a package directory) may reach any file under it.
+    const dirHits = spec.includes("/") ? this.byDirName.get(last) ?? [] : [];
+    return new Set([...(this.byBase.get(last) ?? []), ...dirHits]);
   }
 }
 
@@ -254,20 +362,31 @@ function add<K, V>(map: Map<K, Set<V>>, key: K, value: V): void {
   else set.add(value);
 }
 
-/** The generated files one source file references, by import or by a path-naming string. */
-function referencedFiles(file: AuthoredFile, index: GeneratedIndex, projectRoot: string): Set<string> {
+/**
+ * The generated files one source file references, by import or by a path-naming string, and
+ * the first reference it makes that cannot be resolved (a computed dynamic import).
+ */
+function referencedFiles(
+  file: AuthoredFile,
+  index: GeneratedIndex,
+  projectRoot: string,
+): { hits: Set<string>; unresolved?: { line: number; text: string } } {
   const hits = new Set<string>();
   const dir = dirname(file.abs);
   for (const { value } of stringLiterals(file.text)) {
     for (const f of index.resolvePath(value, dir, projectRoot)) hits.add(f);
   }
-  if (!file.json) {
-    for (const spec of importSpecifiers(file.text)) {
-      if (spec.startsWith(".") || spec.startsWith("/")) continue; // resolved above as a path
-      for (const f of index.resolveBare(spec)) hits.add(f);
-    }
+  if (file.json) return { hits };
+  for (const spec of importSpecifiers(file.text)) {
+    if (spec.startsWith(".") || spec.startsWith("/")) continue; // resolved above as a path
+    for (const f of index.resolveBare(spec)) hits.add(f);
   }
-  return hits;
+  let unresolved: { line: number; text: string } | undefined;
+  for (const c of computedImports(file.text)) {
+    if (c.glob !== undefined) for (const f of index.resolvePath(c.glob, dir, projectRoot)) hits.add(f);
+    else unresolved ??= { line: c.line, text: c.text };
+  }
+  return unresolved === undefined ? { hits } : { hits, unresolved };
 }
 
 // ---------------------------------------------------------------------------
@@ -321,7 +440,7 @@ export interface UnconsumedScanOptions {
   catalog: Record<string, GeneratorRegistryEntry>;
   /** The categories this run declares and has on: only these are judged. */
   onNames: ReadonlySet<string>;
-  /** Where consumers are looked for. Defaults to the repository root above `projectRoot`. */
+  /** Where consumers are looked for. Defaults to {@link scanRootOf} `projectRoot`. */
   scanRoot?: string;
   /** The config file's project-relative path, which every finding names. */
   configFile?: string;
@@ -333,19 +452,27 @@ export interface UnconsumedScanOptions {
  * The generator categories whose output nothing outside generated code and tests uses. One
  * finding per category; never a finding per file.
  */
-export function scanUnconsumedCategories(opts: UnconsumedScanOptions): CleanupFinding[] {
+export function scanUnconsumedCategories(opts: UnconsumedScanOptions): UnconsumedScan {
+  const none: UnconsumedScan = { findings: [], unchecked: [] };
   const all = generatedModules(opts.projectRoot, opts.catalog, opts.renderedBy);
   const modules = all.filter(
     (m): m is Required<GeneratedModule> =>
       m.category !== undefined && opts.onNames.has(m.category) && !isDocsCategory(m.category, opts.catalog) && !TEST_FILE.test(m.abs),
   );
-  if (modules.length === 0) return [];
+  if (modules.length === 0) return none;
   const categoryOf = new Map(all.map((m) => [m.abs, m.category]));
   const generated = new Set([
     ...listGeneratedPaths(join(opts.projectRoot, ".metaobjects", ".gen-state")).map((p) => resolve(opts.projectRoot, p)),
     ...(opts.renderedBy?.keys() ?? []),
   ]);
-  const index = new GeneratedIndex(categoryOf.keys());
+  const index = new GeneratedIndex(categoryOf.keys(), opts.projectRoot);
+  let unresolved: UnresolvedReference | undefined;
+  const take = (abs: string, refs: ReturnType<typeof referencedFiles>): void => {
+    if (refs.unresolved !== undefined && unresolved === undefined) {
+      unresolved = { file: relPosix(opts.projectRoot, abs), ...refs.unresolved };
+    }
+    for (const f of refs.hits) markFile(f);
+  };
   const candidates = new Set(modules.map((m) => m.category));
 
   const used = new Set<string>();
@@ -377,7 +504,7 @@ export function scanUnconsumedCategories(opts: UnconsumedScanOptions): CleanupFi
       } catch {
         continue;
       }
-      for (const f of referencedFiles({ abs, text, json: false }, index, opts.projectRoot)) markFile(f);
+      take(abs, referencedFiles({ abs, text, json: false }, index, opts.projectRoot));
     }
   };
   const allUsed = (): boolean => [...candidates].every((c) => used.has(c));
@@ -385,17 +512,22 @@ export function scanUnconsumedCategories(opts: UnconsumedScanOptions): CleanupFi
   const files = authoredFiles(opts.scanRoot ?? scanRootOf(opts.projectRoot), opts.projectRoot, generated, true);
   for (let r = files.next(); !allUsed(); r = files.next()) {
     if (r.done === true) {
-      if (r.value === "capped") return [];
+      if (r.value === "capped") return none;
       break;
     }
-    for (const f of referencedFiles(r.value, index, opts.projectRoot)) markFile(f);
+    take(r.value.abs, referencedFiles(r.value, index, opts.projectRoot));
     drain();
   }
 
   const counts = new Map<string, number>();
   for (const m of modules) if (!used.has(m.category)) counts.set(m.category, (counts.get(m.category) ?? 0) + 1);
+  // A reference the scan could not resolve might be the use: nothing it did not see used is
+  // proven unused, so nothing is advised off.
+  if (unresolved !== undefined) {
+    return { findings: [], unchecked: [...counts.keys()].sort(), ...(counts.size > 0 && { unresolved }) };
+  }
   const configFile = opts.configFile ?? "metaobjects.config.ts";
-  return [...counts.entries()]
+  const findings = [...counts.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([name, n]) => ({
       file: configFile,
@@ -407,6 +539,7 @@ export function scanUnconsumedCategories(opts: UnconsumedScanOptions): CleanupFi
         `any of them. Add generatorsOff: ["${name}"] in ${configFile}; the next meta gen removes them. ` +
         `Remove the name again when code needs the category: the next meta gen writes every file back.`,
     }));
+  return { findings, unchecked: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -540,7 +673,7 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
   // A file that imports a barrel (a generated module recorded with no provenance) may have the
   // constant through it, so it counts as importing every names module.
   const barrels = new Set(generatedModules(opts.projectRoot, opts.catalog).filter((m) => m.category === undefined && !namesModule.test(m.abs)).map((m) => m.abs));
-  const moduleIndex = new GeneratedIndex(new Set([...[...defined.values()].flatMap((d) => [...d.modules]), ...barrels]));
+  const moduleIndex = new GeneratedIndex(new Set([...[...defined.values()].flatMap((d) => [...d.modules]), ...barrels]), opts.projectRoot);
 
   const reportRoot = opts.reportRoot ?? opts.projectRoot;
   const ignore = (opts.ignore ?? []).map(globToRegExp);
@@ -552,7 +685,7 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
     for (const { value, line } of stringLiterals(file.text)) {
       const d = defined.get(value);
       if (d === undefined) continue;
-      imported ??= referencedFiles(file, moduleIndex, opts.projectRoot);
+      imported ??= referencedFiles(file, moduleIndex, opts.projectRoot).hits;
       if ([...d.modules].some((m) => imported!.has(m)) || [...barrels].some((b) => imported!.has(b))) continue;
       const from = relPosix(reportRoot, d.module);
       out.push({

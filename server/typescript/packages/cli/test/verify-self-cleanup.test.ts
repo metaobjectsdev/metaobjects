@@ -6,7 +6,7 @@
  * with one imported file and many unimported ones is in use and is not reported.
  */
 import { describe, test, expect, afterAll } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { genCommand } from "../src/commands/gen.js";
@@ -142,6 +142,52 @@ describe("unconsumed generator categories", () => {
       const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
       expect(rows.map((r) => r.construct)).not.toContain("extra");
     }
+  });
+
+  // Output nested by package (src/generated/acme/shop/...): a consumer naming the files through a
+  // recursive glob uses every file the glob can reach, so the category must not be advised off.
+  test("a recursive or brace glob reaching nested output is a consumer; a glob that cannot reach it is not", async () => {
+    for (const [glob, used] of [
+      ["./src/generated/**/*.extra.ts", true],
+      ["./src/generated/**/*.js", true],
+      ["./src/generated/{acme,other}/**/*.extra.ts", true],
+      ["./src/generated/**/*.routes.ts", false],
+    ] as const) {
+      const root = project();
+      // "extra" writes into a package directory, as the shipped generators do under outputLayout "package".
+      writeFileSync(
+        join(root, "metaobjects.config.ts"),
+        readFileSync(join(root, "metaobjects.config.ts"), "utf8").replace(`path: e.name + ".extra.ts"`, `path: "acme/shop/" + e.name + ".extra.ts"`),
+      );
+      await capture(() => genCommand([], root));
+      expect(existsSync(join(root, "src", "generated", "acme", "shop", "Customer.extra.ts"))).toBe(true);
+      writeFileSync(join(root, "src", "load.ts"), `export const modules = "${glob}";\n`);
+      const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+      if (used) expect(rows.map((r) => r.construct)).not.toContain("extra");
+      else expect(rows.map((r) => r.construct)).toContain("extra");
+    }
+  });
+
+  test("a computed dynamic import advises nothing off and says what it could not check", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    writeFileSync(join(root, "src", "plugins.ts"), `export async function load(name: string) {\n  return import(name);\n}\n`);
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+    expect(rows).toEqual([]);
+    const { code, out } = await capture(() => verifyCommand(RENDER, root));
+    expect(code).toBe(0);
+    expect(out).not.toContain("generatorsOff: [");
+    expect(out).toContain(`could not check whether anything uses generator categor(ies) "entity", "extra", "names"`);
+    expect(out).toContain("src/plugins.ts:2 imports a computed path");
+  });
+
+  test("a dynamic import whose fixed part names the output directory is a consumer, not a blocker", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    writeFileSync(join(root, "src", "lazy.ts"), "export const load = (n: string) => import(`./generated/${n}.extra`);\n");
+    const { out } = await capture(() => verifyCommand(RENDER, root));
+    expect(out).not.toContain(`generator "extra"`);
+    expect(out).not.toContain("could not check");
   });
 
   test("turning the category off stops the finding and the next gen removes its files", async () => {
