@@ -718,11 +718,16 @@ names the exact change, and none fails the build:
 
 `unconsumed-generator` advises a category off only when it proved nothing uses it, because
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
-glob that can reach a generated file (at any depth, so `./src/generated/**/*.ts` counts), a
-directory a plugin autoloader reads, and a dynamic import whose fixed part names the output
-directory. A dynamic import or `require` of a computed specifier (`import(name)`) may name any
-file, so in a project that has one, the categories the scan did not see used are reported as
-**not checked**, naming that line, and nothing is advised off.
+glob that can reach a generated file, a directory a plugin autoloader reads, and a dynamic
+import whose fixed part names an output directory. A directory or `**` glob is read at any depth
+only inside `outDir` or a target's `outDir` (so `./src/generated/**/*.ts` counts every file); a
+source root such as `./src` reaches only the generated files directly in it. A dynamic import or
+`require` of a computed specifier (`import(name)`, or a fixed part above the output, such as
+`../${name}`) may name any file, so in a project that has one, the categories the scan did not see
+used are reported as **not checked**, naming that file and line, and nothing is advised off. If
+that import cannot reach generated code, the entry the message prints clears it:
+`{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }` in
+`verify.antiPatternIgnore`. The file's ordinary imports and path strings still count as uses.
 
 **Turning a category off, and back on.** `generatorsOff` lists stable generator names
 whose entries stay in `generators` but write nothing. A full `meta gen` then deletes the

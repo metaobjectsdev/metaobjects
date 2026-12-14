@@ -1293,6 +1293,7 @@ export async function verifyCommand(
     let retyped: CleanupFinding[] = [];
     if (forgeConfig !== undefined) {
       const catalog = composeCatalog();
+      const outputDirs = [forgeConfig.outDir, ...Object.values(forgeConfig.targets ?? {}).map((t) => t.outDir)];
       try {
         const scan = scanUnconsumedCategories({
           projectRoot: genConfigDir,
@@ -1300,6 +1301,9 @@ export async function verifyCommand(
           onNames: new Set(declaredGeneratorNames(forgeConfig, catalog)),
           ...(codegenRenderedBy !== undefined && { renderedBy: codegenRenderedBy }),
           configFile: relPosix(projectRoot, join(genConfigDir, "metaobjects.config.ts")),
+          outputDirs,
+          reportRoot: projectRoot,
+          ignore: [...ignoreList.globs, ...ignoreList.declines.flatMap((d) => d.entry.path ?? [])],
         });
         unconsumed = scan.findings;
         if (scan.unchecked.length > 0) unconsumedUnchecked = scan;
@@ -1319,7 +1323,7 @@ export async function verifyCommand(
       }
       try {
         retyped = scanRetypedGeneratedNames({
-          projectRoot: genConfigDir, catalog, reportRoot: projectRoot, ignore: ignoreList.globs,
+          projectRoot: genConfigDir, catalog, outputDirs, reportRoot: projectRoot, ignore: ignoreList.globs,
         });
       } catch {
         // advisory only — never breaks verify.
@@ -1413,8 +1417,9 @@ export async function verifyCommand(
       say(
         `meta verify — could not check whether anything uses generator categor(ies) ` +
           `${unconsumedUnchecked.unchecked.map((n) => `"${n}"`).join(", ")}: ` +
-          `${relPosix(projectRoot, join(genConfigDir, u.file))}:${u.line} imports a computed path (${u.text}), ` +
-          `which may name any generated file. Nothing is advised off for them.`,
+          `${u.file}:${u.line} imports a computed path (${u.text}), ` +
+          `which may name any generated file. Nothing is advised off for them. If it cannot, add ` +
+          `{ path: "${u.file}", reason: "<why it cannot reach generated code>" } to verify.antiPatternIgnore.`,
       );
     }
     if (declinedCount > 0) {

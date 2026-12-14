@@ -190,6 +190,41 @@ describe("unconsumed generator categories", () => {
     expect(out).not.toContain("could not check");
   });
 
+  test("a source root, a glob on it, or a package subpath does not keep an unused category in use", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    writeFileSync(
+      join(root, "src", "app.ts"),
+      `import s from "next/src";\nexport const alias = { "@": "./src" };\nexport const coverage = ["src/**", "src/**/*.ts"];\n`,
+    );
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+    expect(rows.map((r) => r.construct)).toContain("extra");
+  });
+
+  test("a computed import whose fixed part is above the output advises nothing off", async () => {
+    for (const specifier of ["../${name}", "./${name}", "../../src/${name}"]) {
+      const root = project();
+      await capture(() => genCommand([], root));
+      mkdirSync(join(root, "src", "plugins"), { recursive: true });
+      writeFileSync(join(root, "src", "plugins", "load.ts"), `export const load = (name: string) => import(\`${specifier}\`);\n`);
+      const { out } = await capture(() => verifyCommand(RENDER, root));
+      expect(out).toContain("src/plugins/load.ts:1 imports a computed path");
+      expect(out).not.toContain("generatorsOff: [");
+    }
+  });
+
+  test("the printed antiPatternIgnore entry clears a computed import", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "scripts", "load.ts"), `export const load = (name: string) => import(name);\n`);
+    const blocked = await capture(() => verifyCommand(RENDER, root));
+    expect(blocked.out).toContain(`{ path: "scripts/load.ts", reason: "<why it cannot reach generated code>" }`);
+    writeConfig(root, `verify: { antiPatternIgnore: [{ path: "scripts/load.ts", reason: "loads fixtures only" }] },`);
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+    expect(rows.map((r) => r.construct)).toContain("extra");
+  });
+
   test("turning the category off stops the finding and the next gen removes its files", async () => {
     const root = project();
     await capture(() => genCommand([], root));

@@ -121,6 +121,12 @@ function isImmutableMigrationFile(basename: string): boolean {
   return IMMUTABLE_MIGRATION_FILE.some((re) => re.test(basename));
 }
 
+/** True when a declared glob names a relative path, itself or through a parent directory. */
+export function isIgnoredPath(rel: string, ignore: readonly RegExp[]): boolean {
+  const parts = rel.split("/");
+  return parts.some((_, i) => ignore.some((re) => re.test(parts.slice(0, i + 1).join("/"))));
+}
+
 /**
  * True for a relative path a source scan leaves alone: a migration, or one that a declared glob
  * names, itself or through a parent directory.
@@ -131,7 +137,7 @@ export function isExcludedSource(rel: string, ignore: readonly RegExp[]): boolea
   return (
     isImmutableMigrationFile(parts[parts.length - 1]!) ||
     dirs.some((d) => d === "migrations" || d === "migration" || IMMUTABLE_MIGRATION_DIR.test(d)) ||
-    parts.some((_, i) => ignore.some((re) => re.test(parts.slice(0, i + 1).join("/"))))
+    isIgnoredPath(rel, ignore)
   );
 }
 
