@@ -1012,7 +1012,7 @@ public final class RegistryManifest {
     /**
      * Append an attr's reference facet. Key order is fixed: {@code targetType} (a string for one type, a sorted list for several), then
      * {@code targetSubTypes} (sorted), {@code fieldPath} and {@code sameSystem} (each only when
-     * true), {@code errorCode}, {@code wrongSystemCode} (each only when present). An absent key is
+     * true), {@code within}, {@code errorCode}, {@code wrongSystemCode} (each only when present). An absent key is
      * the facet's default, so two ports that read the same facet write the same bytes.
      */
     private static void appendRef(StringBuilder sb, com.metaobjects.validation.ReferenceFacet r, String baseIndent) {
@@ -1032,6 +1032,7 @@ public final class RegistryManifest {
         }
         if (r.fieldPath()) lines.add(indent + "\"fieldPath\": true");
         if (r.sameSystem()) lines.add(indent + "\"sameSystem\": true");
+        if (r.within() != null) lines.add(indent + "\"within\": " + jsonString(r.within()));
         if (r.errorCode() != null) lines.add(indent + "\"errorCode\": " + jsonString(r.errorCode()));
         if (r.wrongSystemCode() != null) {
             lines.add(indent + "\"wrongSystemCode\": " + jsonString(r.wrongSystemCode()));

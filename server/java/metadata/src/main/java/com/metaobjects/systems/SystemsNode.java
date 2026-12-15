@@ -35,6 +35,9 @@ public class SystemsNode extends MetaData {
     /** The system type: inside one, a name is used once per type (ERR_DUPLICATE_NAME). */
     public static final String TYPE_SYSTEM = "system";
 
+    /** The credential type: what a role presents, a child of a system that never holds a value. */
+    public static final String TYPE_CREDENTIAL = "credential";
+
     /** The grant type: what a role may do on one resource or API. Unnamed, like a binding. */
     public static final String TYPE_GRANT = "grant";
 

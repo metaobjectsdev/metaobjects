@@ -328,17 +328,20 @@ public class ReferenceFacetTest {
     private static final List<String> SYSTEMS_FACETS = List.of(
         "app.base @runsAs", "app.client @runsAs", "app.job @extracts", "app.job @provides", "app.job @runsAs",
         "app.service @provides", "app.service @runsAs",
-        "grant.api @api", "grant.document @resource", "grant.keyValue @resource",
+        "credential.base @issuer", "credential.secret @issuer",
+        "grant.api @api", "grant.api @credential", "grant.api @operations", "grant.document @resource", "grant.keyValue @resource",
         "grant.objectStore @resource", "grant.queue @resource", "grant.rdb @resource",
         "grant.search @resource", "grant.stream @resource",
         "resource.objectStore @carries", "resource.queue @carries", "resource.stream @carries",
-        "role.base @memberOf", "role.group @memberOf", "role.service @memberOf",
-        "role.token @heldBy", "role.token @memberOf", "role.user @memberOf",
+        "role.base @credential", "role.base @memberOf", "role.group @credential", "role.group @memberOf",
+        "role.service @credential", "role.service @memberOf",
+        "role.token @credential", "role.token @heldBy", "role.token @memberOf",
+        "role.user @credential", "role.user @memberOf",
         "source.document @resource", "source.rdb @resource", "source.search @resource",
         "system.base @owner", "system.software @owner");
 
     private static final java.util.Set<String> SYSTEMS_TYPES =
-        java.util.Set.of("app", "build", "grant", "organization", "resource", "role", "system");
+        java.util.Set.of("app", "build", "credential", "grant", "organization", "resource", "role", "system");
 
     @Test
     public void theCoreDefinitionsDeclareExactlyTheFourCoreReferences() {
