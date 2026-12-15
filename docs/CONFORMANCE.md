@@ -7,7 +7,7 @@ is the inverse index**: fixture → feature doc + per-port pass status, and it i
 single place per-corpus counts are maintained (the port READMEs deliberately point
 here instead of restating them).
 
-Not every corpus is a five-port corpus, and that asymmetry is deliberate rather
+Not every corpus is a six-port corpus, and that asymmetry is deliberate rather
 than a gap — the reference migration helper is TypeScript's ([ADR-0015](../spec/decisions/ADR-0015-single-shared-migrate-engine.md)),
 Kotlin runs on the JVM and inherits the Java loader/render/extract engines instead
 of re-implementing them, and a few corpora gate tooling that only one port ships.

@@ -19,7 +19,7 @@ Throughout the doc the worked example is an `Author` entity in the
 
 The contract has two halves: the **URL grammar** (paths + query-string
 shape) and the **wire format** (JSON request / response bodies). Both
-halves are language-agnostic and stable across all five shipped
+halves are language-agnostic and stable across all six shipped
 language ports. Every port ships a generated route implementation today
 (see "Per-port route codegen status" below). That route code is a
 [reference helper](own-your-codegen.md): it implements this contract on the
@@ -102,7 +102,7 @@ service work.
 #### The `<entity>` segment
 
 `<entity>` is the **entity name** `snake_case`d and then pluralized. One rule, the
-same in all five ports, and derived from the NAME — never from the physical
+same in all six ports, and derived from the NAME — never from the physical
 `@table`. An object that declares `@collectionName` (or a project that configures
 `naming.collections`) names its segment instead, in every port; the rule and what
 each port names with it live in

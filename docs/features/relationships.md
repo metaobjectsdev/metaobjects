@@ -550,7 +550,7 @@ it is what
 [#368](https://github.com/metaobjectsdev/metaobjects/issues/368)'s loader fix
 established for validation and this rule extends to FK derivation.
 
-**Cross-package targets are safe.** All five ports resolve `@objectRef` and each junction
+**Cross-package targets are safe.** All six ports resolve `@objectRef` and each junction
 `identity.reference` to an ENTITY and compare identity — on **both** sides of the
 derivation, the source-side match and the target-side match alike. So a genuine
 cross-package hetero M:N whose target's short name happens to match the source's

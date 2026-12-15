@@ -3,9 +3,10 @@
 The Rust port is a full language of 1.3.0 ([ADR-0065](../../spec/decisions/ADR-0065-rust-is-the-sixth-port.md)).
 It reads a project, validates it, serializes it and generates code from it, and it is held to the
 same shared conformance corpora as the other five ports. Its command, `cargo meta`, runs the whole
-codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Eleven
-generators ship, from the model crate through the store, the rules, the service and its axum routes
-to a typed client and its commands, and a project chooses which of them run in
+codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Sixteen
+generators ship — from the model crate through the store, the rules, the service and its axum routes
+to a typed client, its commands, prompt helpers, the opt-in `shared-model` publisher and four opt-in
+docs generators — and a project chooses which of them run in
 `metaobjects.config.json`. A generated service passes 77 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
@@ -719,7 +720,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
 
 ## What does not exist yet
 
-- **Other generators.** The documentation generators are `metamodel-docs` and `docs-site`: there is no
+- **Other generators.** The documentation generators are `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`: there is no
   per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. Projections and reports get no route,
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.

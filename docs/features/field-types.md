@@ -75,7 +75,7 @@ Five rows need a footnote:
 - **`field.map`** is the typed dict: string keys, and a value type set by exactly one of
   `@valueType` (a scalar subtype) or `@objectRef` (a value object) — `V` above. It is one
   jsonb column holding the JSON object; `isArray` does not apply, so no port wraps the map
-  type in a list. **Codegen is now complete on all five ports.** Java emits
+  type in a list. **Codegen is now complete on all six ports.** Java emits
   `java.util.Map<String, V>` (and reaches a map's `@objectRef` value object in the
   value-object emission walk, so the referenced record is actually generated); C# emits the
   `Dictionary<string, V>` property AND the EF jsonb storage mapping — a column type plus an

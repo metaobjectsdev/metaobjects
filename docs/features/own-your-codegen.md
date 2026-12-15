@@ -907,12 +907,13 @@ language's own tool.)*
 - **Shared (the durable contract):** the metamodel vocabulary, the canonical/YAML
   format, the wire/normalization contract, and the *shape* of the generated artifacts
   (verified byte-for-byte by the codegen + api-contract conformance corpora across all
-  five ports). A given entity produces the same logical model, routes, and validation
+  six ports). A given entity produces the same logical model, routes, and validation
   everywhere.
 - **Per-port (idiomatic):** *how* you invoke codegen (npm CLI vs `dotnet` tool vs
-  Maven goal vs console-script) and how you take ownership of a generator. Every
+  Maven goal vs console-script vs `cargo meta`) and how you take ownership of a generator. Every
   port copies a reference generator into your repo with its own eject command
-  (`meta eject`, `metaobjects eject`, `mvn metaobjects:eject`, `dotnet meta eject`);
+  (`meta eject`, `metaobjects eject`, `mvn metaobjects:eject`, `dotnet meta eject`,
+  `cargo meta eject`);
   C# and Python also offer a declarative template surface for a shape no built-in
   generator emits. This split follows each ecosystem's norms rather than forcing a
   single mechanism.
