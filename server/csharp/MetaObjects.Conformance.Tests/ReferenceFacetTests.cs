@@ -289,6 +289,15 @@ public sealed class ReferenceFacetTests
         "app.service @provides api False ",
         "app.service @runsAs role/service False  sameSystem ERR_RUNSAS_OTHER_SYSTEM",
         "grant.api @api api False ",
+        "credential.base @issuer organization|system False ",
+        "credential.secret @issuer organization|system False ",
+        "grant.api @credential credential False  sameSystem ERR_CREDENTIAL_OTHER_SYSTEM",
+        "grant.api @operations operation False ERR_GRANT_OPERATION_UNKNOWN within api",
+        "role.base @credential credential False  sameSystem ERR_CREDENTIAL_OTHER_SYSTEM",
+        "role.group @credential credential False  sameSystem ERR_CREDENTIAL_OTHER_SYSTEM",
+        "role.service @credential credential False  sameSystem ERR_CREDENTIAL_OTHER_SYSTEM",
+        "role.token @credential credential False  sameSystem ERR_CREDENTIAL_OTHER_SYSTEM",
+        "role.user @credential credential False  sameSystem ERR_CREDENTIAL_OTHER_SYSTEM",
         "grant.rdb @resource resource/rdb False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.keyValue @resource resource/keyValue False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.objectStore @resource resource/objectStore False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
@@ -333,13 +342,14 @@ public sealed class ReferenceFacetTests
             foreach (var a in registry.AttrsOf(id.Type, id.SubType))
             {
                 if (a.Ref is not { } f) continue;
-                if (id.Type is "app" or "role" or "system" or "grant" or "source" or "resource")
+                if (id.Type is "app" or "role" or "system" or "grant" or "source" or "resource" or "credential")
                 {
                     // The systems vocabulary: the grants and @runsAs stay inside their system,
                     // each with its own wrong-system code; the other references do not.
                     found.Add($"{id.Type}.{id.SubType} @{a.Name} {string.Join("|", f.TargetTypes)}"
                         + $"{(f.TargetSubTypes is { } ts ? "/" + string.Join("|", ts) : "")} {f.FieldPath} {f.ErrorCode}"
-                        + $"{(f.SameSystem ? " sameSystem " + f.WrongSystemCode : "")}");
+                        + $"{(f.SameSystem ? " sameSystem " + f.WrongSystemCode : "")}"
+                        + $"{(f.Within is { } w ? " within " + w : "")}");
                     continue;
                 }
                 Assert.Null(f.TargetSubTypes);

@@ -507,7 +507,7 @@ public sealed class SpecMetamodelReader
 
     /// <summary>The facet's keys, in the format's order.</summary>
     private static readonly string[] FacetKeys =
-        ["targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode"];
+        ["targetType", "targetSubTypes", "fieldPath", "sameSystem", "within", "errorCode", "wrongSystemCode"];
 
     private static string Where(string? provider, string kind, string? name, string typeKey) =>
         $"provider definition ({provider ?? "?"}): {kind} \"{name}\" on \"{typeKey}\"";
@@ -570,6 +570,13 @@ public sealed class SpecMetamodelReader
         bool? fieldPath = OptBool("fieldPath");
         bool? sameSystem = OptBool("sameSystem");
         if (fieldPath == true && sameSystem == true) Fail("fieldPath and sameSystem cannot both be true");
+        string? within = null;
+        if (r.TryGetProperty("within", out JsonElement w))
+        {
+            within = w.ValueKind == JsonValueKind.String ? w.GetString() : null;
+            if (string.IsNullOrEmpty(within)) Fail("within must name another attribute of the same type");
+            if (fieldPath == true || sameSystem == true) Fail("within cannot be used with fieldPath or sameSystem");
+        }
 
         string? OptCode(string key)
         {
@@ -590,7 +597,8 @@ public sealed class SpecMetamodelReader
             fieldPath ?? false,
             sameSystem ?? false,
             errorCode,
-            wrongSystemCode);
+            wrongSystemCode)
+        { Within = within };
     }
 
     private const string SubTypesRule = "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";

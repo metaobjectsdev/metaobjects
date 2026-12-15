@@ -44,7 +44,7 @@ public static class RegisteredValidation
                 descriptors = [.. def.References, .. ReferenceAttrDescriptors(def, registry)];
                 descriptorCache[def] = descriptors;
             }
-            foreach (var desc in descriptors) CheckReference(root, node, desc, ctx);
+            foreach (var desc in descriptors) CheckReference(root, node, desc, ctx, descriptors);
             def.Validate?.Invoke(node, ctx);
         }
         foreach (var child in node.OwnChildren()) Walk(root, child, registry, ctx, descriptorCache);
@@ -66,7 +66,8 @@ public static class RegisteredValidation
 
     /// <summary>Enforce one reference attribute on <paramref name="node"/>, every value of it when it
     /// is a list (spec/metamodel-definitions.md, "What the loader checks, in order").</summary>
-    private static void CheckReference(MetaData root, MetaData node, ReferenceDescriptor desc, ValidationContext ctx)
+    private static void CheckReference(
+        MetaData root, MetaData node, ReferenceDescriptor desc, ValidationContext ctx, IReadOnlyList<ReferenceDescriptor> siblings)
     {
         var facet = desc.Facet;
         // ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be inherited via
@@ -93,6 +94,11 @@ public static class RegisteredValidation
             : targetTypes.Count == 1
                 ? string.Join(" or ", facet.TargetSubTypes.Select(s => $"{targetTypes[0]}.{s}"))
                 : $"{string.Join(" or ", targetTypes.Select(Article))} of subtype {string.Join(" or ", facet.TargetSubTypes)}";
+        if (facet.Within is not null)
+        {
+            CheckWithin(node, desc, values, siblings, ctx, Label, wantKind);
+            return;
+        }
         foreach (string value in values)
         {
             if (value.Length == 0) continue; // absence is the required-attr pass's job
@@ -122,7 +128,7 @@ public static class RegisteredValidation
                     continue;
                 }
                 ctx.Error(facet.ErrorCode ?? ReferenceFacet.UnresolvedCode, node,
-                    $"{Label(value)} does not resolve to {wantKind}.{hint}");
+                    $"{Label(value)} does not resolve to {wantKind}.{hint}{CredentialHint(targetTypes)}");
                 continue;
             }
             var target = path[^1];
@@ -147,6 +153,63 @@ public static class RegisteredValidation
                         $"{resolved}, but it must be in the same system as the node that declares it, which is in {from}.");
                 }
             }
+        }
+    }
+
+    /// <summary>What an unresolved credential reference adds to its message: how to declare the
+    /// credential. A value from before the credential type (<c>keys/LARKSPUR_API_KEY</c>, a key's
+    /// name in its store) lands here.</summary>
+    private static string CredentialHint(IReadOnlyList<string> targetTypes) =>
+        !targetTypes.Contains(TYPE_CREDENTIAL)
+            ? ""
+            : " A credential is a node: declare it as a `credential.secret` child of the system"
+              + " (`name: larkspurApiKey`, with `issuer` when another party issued it) and name that"
+              + " node here. The name of the key in its store is a setting, `credentials` keyed by the"
+              + " credential's fully qualified name (`key`, `store`), never part of the model.";
+
+    /// <summary>A facet with <c>within</c>: each value is the bare name of a child of the node the
+    /// sibling reference attribute <c>within</c> resolves to (spec/metamodel-definitions.md,
+    /// "within"). When that attribute is absent or does not resolve, its own check reports it and
+    /// the values here are not checked.</summary>
+    private static void CheckWithin(
+        MetaData node,
+        ReferenceDescriptor desc,
+        IReadOnlyList<string> values,
+        IReadOnlyList<ReferenceDescriptor> siblings,
+        ValidationContext ctx,
+        Func<string, string> label,
+        string wantKind)
+    {
+        var facet = desc.Facet;
+        var scopeDesc = siblings.FirstOrDefault(d => d.Attr == facet.Within);
+        // ADR-0039: resolving — the scope reference may be inherited.
+        if (scopeDesc is null || node.Attr(facet.Within!) is not string scopeRaw || scopeRaw.Length == 0) return;
+        var scopeDeclarer = NamingRefs.DeclaringNodeFor(node, scopeDesc.Attr);
+        string scopePkg = NamingRefs.EffectivePackageOf(NamingRefs.TopLevelNodeOf(scopeDeclarer));
+        var scopePath = ctx.Symbols.Lookup(scopeDeclarer, scopeRaw, scopeDesc.Facet, scopePkg).Path;
+        if (scopePath is not { Count: > 0 }) return;
+        var scope = scopePath[^1];
+        var targetTypes = facet.TargetTypes;
+        // ADR-0039: resolving — the scope's effective children, inherited ones included.
+        var children = scope.Children();
+        var declared = children.Where(c => targetTypes.Contains(c.Type)).Select(c => $"\"{c.Name}\"").ToList();
+        string of = $"{scope.Type}.{scope.SubType} \"{scope.Name}\"";
+        foreach (string value in values)
+        {
+            if (value.Length == 0) continue;
+            var named = children.Where(c => c.Name == value).ToList();
+            var typed = named.FirstOrDefault(c => targetTypes.Contains(c.Type));
+            if (typed is not null && (facet.TargetSubTypes is null || facet.TargetSubTypes.Contains(typed.SubType))) continue;
+            var wrong = typed ?? named.FirstOrDefault();
+            if (wrong is not null)
+            {
+                ctx.Error(facet.ErrorCode ?? ReferenceFacet.WrongKindCode, node,
+                    $"{label(value)} names {wrong.Type}.{wrong.SubType} \"{wrong.Name}\" of {of}, not {wantKind}.");
+                continue;
+            }
+            string listed = declared.Count == 0 ? "it declares none" : "it declares " + string.Join(", ", declared);
+            ctx.Error(facet.ErrorCode ?? ReferenceFacet.UnresolvedCode, node,
+                $"{label(value)} is not {wantKind} of {of} (@{facet.Within}): {listed}.");
         }
     }
 

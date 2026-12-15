@@ -39,6 +39,11 @@ public sealed record ReferenceFacet(
     {
     }
 
+    /// <summary>The value names a child of the node another reference attribute of the same node
+    /// resolves to: <see cref="Within"/> names that attribute (<c>grant.api @operations</c> within
+    /// <c>@api</c>). Never with <see cref="FieldPath"/> or <see cref="SameSystem"/>.</summary>
+    public string? Within { get; init; }
+
     /// <summary>The code a facet with no <see cref="ErrorCode"/> raises when its value names no node.</summary>
     public const string UnresolvedCode = "ERR_REF_UNRESOLVED";
 
