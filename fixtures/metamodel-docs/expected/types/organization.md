@@ -26,7 +26,7 @@ _No structural children._
 
 ### organization.company
 
-A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.
+A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -44,7 +44,7 @@ _No subtype-specific attributes._
 
 ### organization.unit
 
-A team or division inside a company. Units nest: a unit is a child of a company or of another unit.
+A team or division inside a company. Units nest: a unit is a child of a company or of another unit. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 

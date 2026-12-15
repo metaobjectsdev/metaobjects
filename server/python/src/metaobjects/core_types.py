@@ -1048,7 +1048,7 @@ core_providers: list[Provider] = [
     # Reporting (FR-044) and requirements are their own packs too, in the default bundle.
     reporting_provider,
     requirements_provider,
-    # Systems (ADR-0070): organization, system, app, build, resource, role, grant -- appended last.
+    # Systems (ADR-0070): organization, system, app, build, resource, role, grant, credential -- appended last.
     systems_provider,
 ]
 

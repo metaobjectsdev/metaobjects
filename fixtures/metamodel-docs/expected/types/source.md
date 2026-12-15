@@ -26,7 +26,7 @@ _No structural children._
 
 ### source.document
 
-The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.
+The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -76,7 +76,7 @@ _No structural children._
 
 ### source.search
 
-The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.
+The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 

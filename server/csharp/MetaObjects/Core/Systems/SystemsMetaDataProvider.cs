@@ -30,7 +30,7 @@ public sealed class SystemsMetaDataProvider : IMetaDataTypeProvider
     public string Id => ProviderId;
 
     public string? Description =>
-        "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.";
+        "Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.";
 
     public IReadOnlyList<string> Dependencies => ["metaobjects-core-types"];
 

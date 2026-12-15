@@ -23,7 +23,7 @@ export const systemsCoreProvider: MetaDataTypeProvider = {
   id: SYSTEMS_CORE_PROVIDER_ID,
   dependencies: ["metaobjects-core-types"],
   description:
-    "Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.",
+    "Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.",
   registerTypes(registry: TypeRegistry): void {
     const factories: FactoryMap = {};
     for (const def of SYSTEMS_DEFINITION.types ?? []) {

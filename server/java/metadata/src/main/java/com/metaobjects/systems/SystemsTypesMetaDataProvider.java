@@ -30,7 +30,7 @@ import java.util.function.Consumer;
 /**
  * Systems pack ({@code metaobjects-systems-core}, ADR-0070): the vocabulary that describes who
  * owns a system and what it is made of. {@code organization.*}, {@code system.*}, {@code app.*},
- * {@code build.*}, {@code resource.*} and {@code role.*}. Descriptions, structural children and
+ * {@code build.*}, {@code resource.*}, {@code role.*}, {@code grant.*} and {@code credential.*}. Descriptions, structural children and
  * the reference facet on {@code @owner} / {@code @runsAs} / {@code @memberOf} / {@code @heldBy}
  * come from {@code spec/metamodel/systems.json}; this class registers the shape the loader
  * needs. The pack's {@code extends} (an organization and a system under {@code metadata.root})
@@ -54,6 +54,7 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
             d.optionalChild("app", "*", "*");
             d.optionalChild("resource", "*", "*");
             d.optionalChild("role", "*", "*");
+            d.optionalChild("credential", "*", "*");
         });
 
         // app
@@ -120,6 +121,14 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
                 (m, v) -> true,
                 "Array constraint validation"));
         }
+
+        // A credential a role presents that the model cannot derive. It never holds a value:
+        // the key's name in its store is a setting. keyPair and certificate are reserved.
+        base(registry, "credential", d -> {
+            str(d, "issuer");
+            str(d, "maxAge");
+        });
+        sub(registry, "credential", "secret", d -> { });
 
         // What a role may do: one grant per resource or API it uses. A grant on a resource
         // names it in @resource; the reference facets (kind, same system) come from
@@ -223,6 +232,6 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
 
     @Override
     public String getDescription() {
-        return "Systems Types (organization, system, app, build, resource, role, grant) — ADR-0070";
+        return "Systems Types (organization, system, app, build, resource, role, grant, credential) — ADR-0070, experimental";
     }
 }

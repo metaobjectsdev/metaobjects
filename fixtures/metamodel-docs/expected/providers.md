@@ -177,9 +177,9 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 
 ## metaobjects-systems-core
 
-Systems (ADR-0070): organization, system.software, app (service, client, job), build.image, resource, role and grant, and the resource reference on source.rdb, source.document and source.search.
+Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.
 
-**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
+**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
 
 **Contributes attributes:**
 
@@ -188,6 +188,7 @@ Systems (ADR-0070): organization, system.software, app (service, client, job), b
 - `app.job`: `@extracts`, `@provides`, `@schedule`
 - `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
+- `credential.base`: `@issuer`, `@maxAge`
 - `grant.api`: `@api`, `@credential`, `@operations`
 - `grant.document`: `@access`, `@collection`, `@resource`
 - `grant.keyValue`: `@access`, `@keyPrefix`, `@resource`

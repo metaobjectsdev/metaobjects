@@ -57,7 +57,7 @@ public static class BaseTypes
     public const string TYPE_TRANSITION   = "transition";
     /// <summary>
     /// ADR-0070 — the systems vocabulary (<c>metaobjects-systems-core</c>): organization, system,
-    /// app, build, resource and role. The reference facet's <c>sameSystem</c> check reads
+    /// app, build, resource, role, grant and credential. The reference facet's <c>sameSystem</c> check reads
     /// <see cref="TYPE_SYSTEM"/> to find a node's system, its nearest ancestor of this type.
     /// </summary>
     public const string TYPE_ORGANIZATION = "organization";
@@ -67,6 +67,7 @@ public static class BaseTypes
     public const string TYPE_RESOURCE = "resource";
     public const string TYPE_ROLE = "role";
     public const string TYPE_GRANT = "grant";
+    public const string TYPE_CREDENTIAL = "credential";
 
     public static readonly string[] BASE_TYPES =
     [
@@ -98,6 +99,7 @@ public static class BaseTypes
         TYPE_RESOURCE,
         TYPE_ROLE,
         TYPE_GRANT,
+        TYPE_CREDENTIAL,
     ];
 
     // -----------------------------------------------------------------------

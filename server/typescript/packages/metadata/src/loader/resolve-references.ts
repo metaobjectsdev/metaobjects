@@ -184,6 +184,9 @@ export function resolveReferences(root: MetaData, registry?: TypeRegistry): void
       // attribute is resolved once, on the node that declares it.
       for (const attr of node.ownMetaAttrs()) {
         const facet = facetOf(node, attr.name);
+        // A `within` value is a bare child name of another reference's target: it is
+        // checked, and kept as written.
+        if (facet?.within !== undefined) continue;
         if (facet !== undefined) {
           symbols ??= SymbolTableImpl.build(root);
           bindAttr(node, attr, facetResolver(symbols, node, facet, declPkg));

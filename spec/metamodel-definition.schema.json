@@ -173,6 +173,11 @@
           "description": "The target must be in the same system as the node that declares the attribute. Default false.",
           "type": "boolean"
         },
+        "within": {
+          "description": "The value is the bare name of a child of the node that another reference attribute of the same type resolves to: within names that attribute (`grant.api @operations` within `@api`). Never with fieldPath or sameSystem.",
+          "type": "string",
+          "minLength": 1
+        },
         "errorCode": {
           "description": "The code raised when the reference does not resolve or resolves to the wrong kind. Absent: ERR_REF_UNRESOLVED and ERR_REF_WRONG_KIND.",
           "type": "string",
@@ -193,6 +198,17 @@
         {
           "if": { "required": ["fieldPath"], "properties": { "fieldPath": { "const": true } } },
           "then": { "not": { "required": ["sameSystem"], "properties": { "sameSystem": { "const": true } } } }
+        },
+        {
+          "if": { "required": ["within"], "properties": { "within": true } },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["fieldPath"], "properties": { "fieldPath": { "const": true } } },
+                { "required": ["sameSystem"], "properties": { "sameSystem": { "const": true } } }
+              ]
+            }
+          }
         }
       ]
     }

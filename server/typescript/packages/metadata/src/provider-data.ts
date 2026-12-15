@@ -523,10 +523,10 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
   };
   if (typeof ref !== "object" || ref === null || Array.isArray(ref)) return fail("ref must be an object");
   const r = ref as Record<string, unknown>;
-  const known = new Set(["targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode"]);
+  const known = new Set(["targetType", "targetSubTypes", "fieldPath", "sameSystem", "within", "errorCode", "wrongSystemCode"]);
   for (const key of Object.keys(r)) if (!known.has(key)) fail(`unknown key "${key}"`);
   if (child.subType !== ATTR_SUBTYPE_STRING) fail(`only a string attr may be a reference (this one is "${String(child.subType)}")`);
-  const { targetType, targetSubTypes, fieldPath, sameSystem, errorCode, wrongSystemCode } = r;
+  const { targetType, targetSubTypes, fieldPath, sameSystem, within, errorCode, wrongSystemCode } = r;
   const isTypeName = (t: unknown): boolean => typeof t === "string" && t !== "" && t !== CHILD_RULE_WILDCARD;
   if (
     !isTypeName(targetType) &&
@@ -552,6 +552,12 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
   if (fieldPath !== undefined && typeof fieldPath !== "boolean") fail("fieldPath must be a boolean");
   if (sameSystem !== undefined && typeof sameSystem !== "boolean") fail("sameSystem must be a boolean");
   if (fieldPath === true && sameSystem === true) fail("fieldPath and sameSystem cannot both be true");
+  if (within !== undefined) {
+    if (typeof within !== "string" || within === "" || within === child.name) {
+      fail("within must name another attribute of the same type");
+    }
+    if (fieldPath === true || sameSystem === true) fail("within cannot be used with fieldPath or sameSystem");
+  }
   for (const [key, code] of [["errorCode", errorCode], ["wrongSystemCode", wrongSystemCode]] as const) {
     if (code !== undefined && (typeof code !== "string" || !LOADER_CODE.test(code))) {
       fail(`${key} must be a loader code (ERR_ and upper case)`);
@@ -565,6 +571,7 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
     ...(targetSubTypes !== undefined ? { targetSubTypes: [...(targetSubTypes as string[])] } : {}),
     ...(fieldPath !== undefined ? { fieldPath: fieldPath as boolean } : {}),
     ...(sameSystem !== undefined ? { sameSystem: sameSystem as boolean } : {}),
+    ...(within !== undefined ? { within: within as string } : {}),
     ...(errorCode !== undefined ? { errorCode: errorCode as string } : {}),
     ...(wrongSystemCode !== undefined ? { wrongSystemCode: wrongSystemCode as string } : {}),
   };

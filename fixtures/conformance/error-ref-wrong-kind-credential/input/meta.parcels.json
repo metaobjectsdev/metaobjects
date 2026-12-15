@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "role.service": {
+                "name": "payments",
+                "@credential": "db"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

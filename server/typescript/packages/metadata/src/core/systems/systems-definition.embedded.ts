@@ -18,7 +18,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "organization",
       "subType": "company",
       "extendsBase": true,
-      "description": "A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.",
+      "description": "A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Every party that owns a system or holds a token. A party that publishes no metadata is written down by whoever depends on it, under the party's own package name.",
       "rules": "Lives at the document root. Its units are its children, addressed `Company.unit` (`pkg::Company.unit` from another package).",
       "children": [
@@ -36,7 +36,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "organization",
       "subType": "unit",
       "extendsBase": true,
-      "description": "A team or division inside a company. Units nest: a unit is a child of a company or of another unit.",
+      "description": "A team or division inside a company. Units nest: a unit is a child of a company or of another unit. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "When a system's owner is a team rather than the whole company.",
       "children": [
         {
@@ -71,7 +71,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "system",
       "subType": "software",
       "extendsBase": true,
-      "description": "A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package.",
+      "description": "A system: the apps it is made of, the resources they keep their state in, the roles that act in it and the credentials those roles present. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Every product or service, including one somebody else runs that an app calls: write it down under its owner's package name.",
       "rules": "Lives at the document root. Names are unique per type within the system, so an app and a role may share a name: every reference names the type it wants.",
       "children": [
@@ -98,6 +98,14 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": null,
           "description": "The identities that act in the system."
+        },
+        {
+          "type": "credential",
+          "subType": "*",
+          "name": "*",
+          "min": 0,
+          "max": null,
+          "description": "The credentials the system's roles present that the model cannot derive: a key another party issued, or one that exists already."
         }
       ]
     },
@@ -136,7 +144,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "app",
       "subType": "service",
       "extendsBase": true,
-      "description": "A long-running process that answers requests: a web server, an API, a socket server.",
+      "description": "A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Anything that listens on a port and stays up.",
       "children": [
         {
@@ -165,7 +173,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "app",
       "subType": "client",
       "extendsBase": true,
-      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.",
+      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A front end built and shipped as files, whatever serves them.",
       "children": [
         {
@@ -182,7 +190,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "app",
       "subType": "job",
       "extendsBase": true,
-      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
       "children": [
         {
@@ -231,7 +239,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "build",
       "subType": "image",
       "extendsBase": true,
-      "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.",
+      "description": "The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "An app whose image someone else builds: a product sold as images that the buyer deploys.",
       "children": [
         {
@@ -268,7 +276,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "resource",
       "subType": "rdb",
       "extendsBase": true,
-      "description": "A relational database: tables queried with SQL, the store of record.",
+      "description": "A relational database: tables queried with SQL, the store of record. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Any store an app queries with SQL, whatever the product.",
       "children": [
         {
@@ -286,7 +294,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "resource",
       "subType": "keyValue",
       "extendsBase": true,
-      "description": "A store of values fetched by key.",
+      "description": "A store of values fetched by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A key-value store that is the source of its data, or a cache (@volatile).",
       "children": [
         {
@@ -303,7 +311,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "resource",
       "subType": "objectStore",
       "extendsBase": true,
-      "description": "Files and blobs addressed by key.",
+      "description": "Files and blobs addressed by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Uploaded images, exports, static assets kept outside the app.",
       "children": [
         {
@@ -335,21 +343,21 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "resource",
       "subType": "document",
       "extendsBase": true,
-      "description": "A document store: records kept and fetched as whole documents.",
+      "description": "A document store: records kept and fetched as whole documents. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Records whose shape is a document rather than a row."
     },
     {
       "type": "resource",
       "subType": "search",
       "extendsBase": true,
-      "description": "A search index: documents found by text and filters.",
+      "description": "A search index: documents found by text and filters. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Full-text search over records kept elsewhere."
     },
     {
       "type": "resource",
       "subType": "queue",
       "extendsBase": true,
-      "description": "A message queue: each message is handed to one consumer and gone once it is handled.",
+      "description": "A message queue: each message is handed to one consumer and gone once it is handled. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Work handed from one app to another to run later.",
       "children": [
         {
@@ -389,7 +397,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "resource",
       "subType": "stream",
       "extendsBase": true,
-      "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again.",
+      "description": "A retained, ordered log that many consumers read, each at its own position. A message can be read again. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Events several consumers read independently, or read again.",
       "children": [
         {
@@ -413,7 +421,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "resource",
       "subType": "volume",
       "extendsBase": true,
-      "description": "A disk attached to an app that survives a restart.",
+      "description": "A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A file system path an app writes to and must keep."
     },
     {
@@ -442,7 +450,12 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "credential",
           "min": 0,
           "max": 1,
-          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+          "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         },
         {
           "type": "grant",
@@ -458,28 +471,28 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "role",
       "subType": "service",
       "extendsBase": true,
-      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).",
+      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Every identity an app or job of the system acts as."
     },
     {
       "type": "role",
       "subType": "user",
       "extendsBase": true,
-      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it.",
+      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A person who signs in to a resource directly."
     },
     {
       "type": "role",
       "subType": "group",
       "extendsBase": true,
-      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.",
+      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Several roles that share the same access."
     },
     {
       "type": "role",
       "subType": "token",
       "extendsBase": true,
-      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.",
+      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "Access handed to something that is not one of the system's apps.",
       "children": [
         {
@@ -507,7 +520,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "rdb",
       "extendsBase": true,
-      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.",
+      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that connects to the database: the app's service role, a reporting job, the role migrations run as (`access: owner`).",
       "rules": "@resource names a resource.rdb of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -562,7 +575,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "keyValue",
       "extendsBase": true,
-      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.",
+      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that reads or writes a cache or a key-value store.",
       "rules": "@resource names a resource.keyValue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -608,7 +621,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "objectStore",
       "extendsBase": true,
-      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.",
+      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that uploads, downloads or manages files and blobs.",
       "rules": "@resource names a resource.objectStore of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -656,7 +669,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "document",
       "extendsBase": true,
-      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.",
+      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that reads or writes documents.",
       "rules": "@resource names a resource.document of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -702,7 +715,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "search",
       "extendsBase": true,
-      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index.",
+      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that queries an index or keeps it up to date.",
       "rules": "@resource names a resource.search of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -749,7 +762,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "queue",
       "extendsBase": true,
-      "description": "Access to a message queue of the role's own system (`resource.queue`).",
+      "description": "Access to a message queue of the role's own system (`resource.queue`). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that sends work to a queue or takes work from it.",
       "rules": "@resource names a resource.queue of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -787,7 +800,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "stream",
       "extendsBase": true,
-      "description": "Access to a stream of the role's own system (`resource.stream`).",
+      "description": "Access to a stream of the role's own system (`resource.stream`). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role that appends to a stream or reads it.",
       "rules": "@resource names a resource.stream of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise).",
       "children": [
@@ -825,7 +838,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "grant",
       "subType": "api",
       "extendsBase": true,
-      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.",
+      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "A role whose app calls another system's API, or an outside party's token that consumes one of ours.",
       "children": [
         {
@@ -846,7 +859,12 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "isArray": true,
           "min": 0,
           "max": 1,
-          "description": "The operations of the API the role may call, by name. Absent: all of them."
+          "description": "The operations of the API the role may call, by name (`createShipment`): each an operation the API in @api declares. Absent: all of them. A name that is not an operation of that API is ERR_GRANT_OPERATION_UNKNOWN.",
+          "ref": {
+            "targetType": "operation",
+            "within": "api",
+            "errorCode": "ERR_GRANT_OPERATION_UNKNOWN"
+          }
         },
         {
           "type": "attr",
@@ -854,15 +872,56 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "credential",
           "min": 0,
           "max": 1,
-          "description": "The name of an existing key this grant uses (`keys/LARKSPUR_API_KEY`). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name."
+          "description": "The credential this grant calls the API with: a `credential` node of the role's own system, by name (`larkspurApiKey`). Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
+    },
+    {
+      "type": "credential",
+      "subType": "base",
+      "description": "Abstract credential base: something a role presents to prove who it is, and that the model cannot derive. A credential is a child of a system. It never holds a value, in metadata or in settings: where the value is kept, and the name of the key in that store, are settings (`credentials`, keyed by the credential's fully qualified name). The names `credential.keyPair` and `credential.certificate` are reserved, not registered. Not authored directly: a `credential.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "issuer",
+          "min": 0,
+          "max": 1,
+          "description": "Who issued the credential: an organization or a system node, by name (`larkspur::Larkspur`). Optional: absent, the owner of the credential's system issued it. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": [
+              "organization",
+              "system"
+            ]
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "maxAge",
+          "min": 0,
+          "max": 1,
+          "description": "The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. A setting may shorten it and may not lengthen it."
+        }
+      ]
+    },
+    {
+      "type": "credential",
+      "subType": "secret",
+      "extendsBase": true,
+      "description": "One shared secret: an API key, a password, a client secret, an opaque token. Whoever holds the value can use it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A key another party issued that a role of this system presents (an outside API's key), or an existing key the model adopts rather than creates. A credential the model creates for its own roles is implied and never declared."
     },
     {
       "type": "source",
       "subType": "document",
       "extendsBase": true,
-      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "An object kept as documents in a document store.",
       "children": [
         {
@@ -893,7 +952,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "type": "source",
       "subType": "search",
       "extendsBase": true,
-      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "whenToUse": "An object searched by text and filters.",
       "children": [
         {
