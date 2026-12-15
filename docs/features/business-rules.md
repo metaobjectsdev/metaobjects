@@ -9,7 +9,7 @@ Declare what your application *does*, beside the entities it does it to:
 The model never says *how* an operation works. That is code. The model says where a decision
 is needed, which moves are legal, and what a command may return, so all three can be checked.
 
-**What 1.3.0 ships.** The vocabulary, checked when it loads and by `verify`, in all five ports.
+**What 1.3.0 ships.** The vocabulary, checked when it loads and by `verify`, in all six ports.
 It is a provider pack, composed by default: see
 [Where vocabulary lives](extending-with-providers.md#where-vocabulary-lives).
 The Rust port loads the vocabulary and runs the same loader rules, and its `verify` runs the

@@ -149,7 +149,7 @@ declare costs nothing, generates nothing and diagnoses nothing:
 | requirements | declare `requirement.*` nodes | nothing — `verify` is silent |
 
 Cross-port rules still hold. Every port registers the same default composition, and
-`expected-registry.json` is what all five byte-match, so a pack leaves the default bundle only
+`expected-registry.json` is what all six byte-match, so a pack leaves the default bundle only
 by a decision recorded against that manifest, never per port.
 
 **Independent packs.** A provider maintained in this repository does not have to be in the
@@ -237,7 +237,7 @@ Adding an attr to a subtype the *library* itself registers (e.g. a
 consumer `@decimals` on the core `view.currency`) composes cleanly with a
 **strict** load of metadata that uses the new attr — no need to fall back
 to `--lax` for the whole file just because one attr came from a consumer
-provider. This is conformance-gated across all five ports (the
+provider. This is conformance-gated across all six ports (the
 `compose-load/` fixtures in
 [`../../fixtures/provider-composition-conformance/`](../../fixtures/provider-composition-conformance/)).
 
@@ -709,7 +709,7 @@ an attr is a one-line additive change.
 
 ### Why this hierarchy matters
 
-Every new subtype is a contract that all five ports must understand. A
+Every new subtype is a contract that all six ports must understand. A
 new attr is just a config knob the existing nodes already accept. An
 abstract is pure data the loader resolves at parse time. The marginal cost
 goes up sharply at each step: **attr (cheap) < abstract (free) < subtype
@@ -727,7 +727,7 @@ configuration rich.
 | Java | Maven plugin `<providers>`; Spring `MetaDataTypeProvider` beans | `LoaderOptions.setProviders(...)` | Shipped |
 | Kotlin | Maven plugin `<providers>`; Spring beans | `metadata-ktx` `loadUris(..., providers = listOf(...))` | Shipped |
 
-All five ports compose providers in **dependency order** (Kahn's algorithm)
+All six ports compose providers in **dependency order** (Kahn's algorithm)
 and emit the same stable error codes when composition fails.
 
 ## Defining a custom top-level node type

@@ -20,7 +20,7 @@ the [compatibility policy](../compatibility-policy.md), which stands as written.
 | Metamodel, loader, canonical format, registry | stable | [Compatibility policy](../compatibility-policy.md) |
 | `meta verify` and its drift gates | stable | [Compatibility policy](../compatibility-policy.md) |
 | Prompt render and the reply parser | stable | [Compatibility policy](../compatibility-policy.md) |
-| Generators and their generated code in TypeScript, Java, Kotlin, C#, Python and Rust (the Rust crates are ready to publish and not yet published) | supported helpers, compiled and tested against their fixtures; their internals are not a public API | [Own your codegen](own-your-codegen.md), ADR-0034 Amendment 11 |
+| Generators and their generated code in TypeScript, Java, Kotlin, C#, Python and Rust (Rust crates published on crates.io since 1.3.0) | supported helpers, compiled and tested against their fixtures; their internals are not a public API | [Own your codegen](own-your-codegen.md), ADR-0034 Amendment 11 |
 | Library `ai` | stable | [Libraries](libraries.md) |
 | Library `iam` | preview | [Libraries](libraries.md) |
 | Angular packages | source-only, on their own `0.6` line, not published | ADR-0048 |

@@ -488,7 +488,7 @@ Result-style "safe" variant where the language has an idiomatic precedent:
 The throwing API matches the substrate's native deserialization exception
 (Zod `ZodError`, `JsonException`, `ValidationError`, `JsonProcessingException` on
 both JVM ports). The Result-style API wraps the throwing API and
-does not throw on validation failure. All five shipped ports satisfy the same
+does not throw on validation failure. All six shipped ports satisfy the same
 conformance fixtures
 ([`template-prompt-response-json`](../../fixtures/conformance/template-prompt-response-json/)
 and its `-xml` sibling).

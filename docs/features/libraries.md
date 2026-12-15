@@ -171,7 +171,7 @@ Something new belongs in this project only if it passes **all five** tests:
 
 1. Most apps would otherwise re-derive it by hand.
 2. It is model-shaped: derivable from declared metadata.
-3. It can be carried in all five ports, each in its own language's standard way.
+3. It can be carried in all six ports, each in its own language's standard way.
 4. Its default needs no copyleft or commercial dependency.
 5. It ships as `preview` until one external adopter runs it with the drift gate enforced
    ([compatibility-policy.md](../compatibility-policy.md)).

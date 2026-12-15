@@ -9,15 +9,15 @@ Coding agents get context — rules files, memories, MCP servers — and context
 **advisory**: nothing fails when the code stops matching it. MetaObjects gives your
 agent one typed model of your application — data, API, UI, prompt payloads, and what
 the software is supposed to do — generates each layer's code from it in TypeScript,
-Java, Kotlin, C# and Python with **no proprietary runtime** in the output, and fails
+Java, Kotlin, C#, Python and Rust with **no proprietary runtime** in the output, and fails
 your build when generated code, a prompt, or a claimed capability drifts from that
 model. Your hand-written logic stays yours.
 
 **One typed model of your app** — data, API, UI, prompt payloads, and what it's
 supposed to do — that your agent reads and writes. Two things happen to it:
 
-- **Generate.** The boring parts are derived from it, in TypeScript, Java, Kotlin, C#
-  and Python — at build time by generators you write or copy into your repo and own,
+- **Generate.** The boring parts are derived from it, in TypeScript, Java, Kotlin, C#,
+  Python and Rust — at build time by generators you write or copy into your repo and own,
   or at runtime from the live model. Nothing proprietary in the output.
 - **Verify.** The build fails when generated code drifts from the model and when a
   prompt's payload no longer matches what it's told — and it fails or warns when a
@@ -54,9 +54,9 @@ generator you own (`npx meta generator new <name>`) is regenerated on every mode
 gated by `meta verify --codegen`, which is what keeps output from drifting. See
 [write your own generator](docs/recipes/write-your-own-generator.md).
 
-Java, Kotlin, C# and Python start the same way from their own package: see
+Java, Kotlin, C#, Python and Rust start the same way from their own package: see
 [`docs/ports/`](docs/ports/). **Their schema migrations run in the language's own tool**
-(Flyway, Liquibase, Alembic, EF Core Migrations), handed the schema `meta schema` prints; the Node
+(Flyway, Liquibase, Alembic, EF Core Migrations, sqlx), handed the schema `meta schema` prints; the Node
 `meta migrate` is the reference helper, one option. Only an adopter who takes the helper, or
 checks a live database with `meta verify --db`, needs Node. Where the ports behave differently (list defaults, error
 bodies, field names, data access) is listed in
@@ -68,21 +68,22 @@ JSON you own. The entity/model tier of the output is dependency-free, and the op
 client, prompt-render, and runtime tiers are ordinary Apache-2.0 packages you could
 vendor or fork. If the package ecosystem disappears tomorrow, you keep working code.
 
-Ships today for **TypeScript, Java, Kotlin, C# and Python** — the same gate in each,
+Ships today for **TypeScript, Java, Kotlin, C#, Python and Rust** — the same gate in each,
 byte-checked against the others. Per-port depth is in the
 [capability matrix](#capability-matrix); the [six pillars](#six-pillars) are what is
 underneath.
 
 > **Maintainer note.** MetaObjects is primarily a one-person, part-time project.
 > Issues and PRs are very welcome — expect responses on the order of days, not
-> hours. The metadata-driven *approach* has run in production for 20+ years; the
-> unified five-language *standard* in this repo is new and launching now. And by
-> design you are never blocked on the maintainer: the generated code carries no
-> proprietary runtime (see above), so you are never locked in.
+> hours. MetaObjects has been open source before, and the metadata-driven *approach*
+> has run in production for 20+ years; this repo holds its AI-first rebuild into a
+> unified six-language *standard*. And by design you are never blocked on the
+> maintainer: the generated code carries no proprietary runtime (see above), so you
+> are never locked in.
 
 > **Built AI-first, verified by construction.** This standard is developed with heavy
 > AI assistance under a disciplined review-and-verify process — nothing ships that
-> can't be explained. Breadth across five language ports is a deliberate choice, and
+> can't be explained. Breadth across six language ports is a deliberate choice, and
 > the architecture is what makes it safe: a single metadata spine, a cross-language
 > conformance corpus that byte-checks every port ([`fixtures/`](fixtures/)), and drift
 > that breaks the build. The same mechanism that keeps *your* AI-generated code
@@ -152,7 +153,7 @@ first-week wedge plan — and `meta init` picks up from there.
 - Already have a codebase? → Have your coding agent run the
   [fit assessment](#try-it-on-your-repo--nothing-to-install) — read-only, no
   install; it finds the drift already in your git history.
-- New here? Pick your language → [`docs/ports/`](docs/ports/) (TS / Java / Kotlin / C# / Python; Rust is the sixth, see [its page](docs/ports/rust.md)).
+- New here? Pick your language → [`docs/ports/`](docs/ports/) (TS / Java / Kotlin / C# / Python / Rust).
 - Want the metamodel feature reference? → [`docs/features/`](docs/features/).
 - Want the documentation index? → [`docs/README.md`](docs/README.md).
 - Want the design rationale? → [`spec/`](spec/) + [`docs/superpowers/specs/`](docs/superpowers/specs/).
@@ -176,30 +177,30 @@ first-week wedge plan — and `meta init` picks up from there.
 
 ## Capability matrix
 
-| Feature | TS | Java | Kotlin | C# | Python |
-|---|---|---|---|---|---|
-| Entities + fields | Yes | Yes | Yes | Yes | Yes |
-| Relationships + FK | Yes | Yes | Yes | Yes | Loader yes; codegen partial |
-| Source kinds (`table` / `view`) | Yes | Yes | Yes | Yes | Loader yes; codegen partial |
-| Source kinds (`storedProc` / `tableFunction` / `materializedView`) | Yes | Yes | Yes (storedProc generator) | Partial | Loader yes; codegen partial |
-| `field.currency` / `field.enum` | Yes | Yes | Yes | Yes | Yes |
-| `field.object` + `@storage=flattened` | Yes | Yes | Yes (per-sub-field columns) | Yes (EF Core `OwnsOne`) | Loader yes; codegen partial |
-| Templates + render (FR-004) | Yes | Yes | Yes (wraps Java) | Yes | Yes |
-| Payload-VO codegen (the value object's own type, ADR-0056) | Yes (`entityFile()`) | Yes (`SpringValueObjectGenerator`) | Yes (`KotlinEntityGenerator`) | Yes (`EntityGenerator`) | Yes (`entity`) |
-| Migration emission | `meta migrate` (Postgres / SQLite / D1) | Via TS toolchain (`@metaobjectsdev/cli migrate`) | Via TS toolchain (`@metaobjectsdev/cli migrate`) | Via TS toolchain (ADR-0015) | Via TS toolchain (ADR-0015) |
-| DB-drift verify | `meta verify --db <url>` | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) |
-| Codegen-drift verify | `meta verify` | `mvn metaobjects:verify` | `mvn metaobjects:verify` (via Java) | `dotnet meta verify` | `metaobjects verify` |
-| Prisma schema (`orm: "prisma"`, #479) | `prismaSchemaFile()` writes `schema.prisma` (Postgres / MySQL / SQLite); `verify --codegen` and `verify --db` gate it | No | No | No | No |
-| Template-drift verify | Yes | Yes (`Verify.check`) | Yes (via Java) | Yes (`dotnet meta verify`) | Yes (`metaobjects verify`) |
-| YAML authoring (sigil-free → JSON) | Yes | Yes | Yes (via Java) | Yes | Yes |
-| Capability requirements (`requirement.*`) | `meta verify` gate + authoring lint; `requirementTests()` stubs | `mvn metaobjects:verify` gate; JUnit Jupiter `requirement-tests` | Gate via the Java Maven goal; JUnit Jupiter `requirement-tests` | `dotnet meta verify` gate; xUnit `requirement-tests` | `metaobjects verify` gate; pytest `requirement-tests` |
-| Reporting vocabulary (`dimension` / `measure` / `segment` / `object.report`, FR-044) | Registered; a view-backed report becomes a SQL view in `meta migrate`, is read by `ObjectManager`, and gets generated read-only list routes and a TanStack list hook (no grid or form); the `cube-model` generator writes the vocabulary as Cube data-model files | Registered; OMDB reads a view-backed report; generates a read-only Spring controller, DTO, repository and filter allowlist | Registered (via Java); generates an Exposed table object, a row data class, a filter allowlist and a read-only Spring controller per view-backed report | Registered; generates a keyless EF Core row type, read-only routes and a filter allowlist per view-backed report | Registered; `ObjectManager` reads a view-backed report; generates a Pydantic row model, a read-only FastAPI router and a filter allowlist |
-| Libraries (`libraries: [...]`) | Yes | Yes | Yes (via Java) | Yes | Yes |
-| Metadata dependencies (`dependencies`) | Yes (`meta deps sync`: `path`, `npm`, `python`, `maven` and `nuget` transports) | Yes (loads the synced snapshot; `-Dmeta.verify.mode=deps` checks drift; `meta deps sync` is Node) | Yes (via Java) | Yes (loads the synced snapshot) | Yes (loads the synced snapshot) |
-| Runtime metadata (ObjectManager-style) | Yes (`runtime-ts`) | Yes (OMDB) | Yes (via Java OMDB + Exposed) | Roadmap | Yes (ObjectManager) |
-| React / Angular UI client (browser) | React: **published** (`@metaobjectsdev/react` + `@metaobjectsdev/tanstack`), codegen + runtime. Angular 18: **source-only by decision** ([ADR-0048](spec/decisions/ADR-0048-angular-tier-source-only.md)) — `@metaobjectsdev/angular` + `@metaobjectsdev/codegen-ts-angular` build in-repo on their own `0.6.x` line but are deliberately not on npm (`npm i @metaobjectsdev/angular` will 404) until they meet the ADR's promotion bar. Consume them from source. | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST |
-| Own a generator (`eject`) | Yes (`meta eject`) | Yes (`mvn metaobjects:eject`) | Yes (`mvn metaobjects:eject`) | Yes (`dotnet meta eject`) | Yes (`metaobjects eject`) |
-| Cross-port REST routes for the client (reference generators) | Generated (`routesFile()` → Fastify) | Generated (`SpringControllerGenerator` → Spring `@RestController`, incl. filter/sort) | Generated (`KotlinSpringControllerGenerator` → Spring `@RestController`, incl. filter/sort) | Generated (`RoutesGenerator` → ASP.NET Minimal API) | Generated (`router_generator` → FastAPI `APIRouter`, incl. filter/sort) |
+| Feature | TS | Java | Kotlin | C# | Python | Rust |
+|---|---|---|---|---|---|---|
+| Entities + fields | Yes | Yes | Yes | Yes | Yes | Yes |
+| Relationships + FK | Yes | Yes | Yes | Yes | Loader yes; codegen partial | Loader + store yes; HTTP M:N pending |
+| Source kinds (`table` / `view`) | Yes | Yes | Yes | Yes | Loader yes; codegen partial | Loader + store yes; projection/report HTTP routes pending |
+| Source kinds (`storedProc` / `tableFunction` / `materializedView`) | Yes | Yes | Yes (storedProc generator) | Partial | Loader yes; codegen partial | Loader yes; no codegen |
+| `field.currency` / `field.enum` | Yes | Yes | Yes | Yes | Yes | Yes |
+| `field.object` + `@storage=flattened` | Yes | Yes | Yes (per-sub-field columns) | Yes (EF Core `OwnsOne`) | Loader yes; codegen partial | Loader + model yes; flattened refused in store |
+| Templates + render (FR-004) | Yes | Yes | Yes (wraps Java) | Yes | Yes | Yes |
+| Payload-VO codegen (the value object's own type, ADR-0056) | Yes (`entityFile()`) | Yes (`SpringValueObjectGenerator`) | Yes (`KotlinEntityGenerator`) | Yes (`EntityGenerator`) | Yes (`entity`) | Yes (`entity`) |
+| Migration emission | `meta migrate` (Postgres / SQLite / D1) | Via TS toolchain (`@metaobjectsdev/cli migrate`) | Via TS toolchain (`@metaobjectsdev/cli migrate`) | Via TS toolchain (ADR-0015) | Via TS toolchain (ADR-0015) | Via TS toolchain (ADR-0015) |
+| DB-drift verify | `meta verify --db <url>` | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) |
+| Codegen-drift verify | `meta verify` | `mvn metaobjects:verify` | `mvn metaobjects:verify` (via Java) | `dotnet meta verify` | `metaobjects verify` | `cargo meta verify` |
+| Prisma schema (`orm: "prisma"`, #479) | `prismaSchemaFile()` writes `schema.prisma` (Postgres / MySQL / SQLite); `verify --codegen` and `verify --db` gate it | No | No | No | No | No |
+| Template-drift verify | Yes | Yes (`Verify.check`) | Yes (via Java) | Yes (`dotnet meta verify`) | Yes (`metaobjects verify`) | Yes (`cargo meta verify --templates`) |
+| YAML authoring (sigil-free → JSON) | Yes | Yes | Yes (via Java) | Yes | Yes | Yes |
+| Capability requirements (`requirement.*`) | `meta verify` gate + authoring lint; `requirementTests()` stubs | `mvn metaobjects:verify` gate; JUnit Jupiter `requirement-tests` | Gate via the Java Maven goal; JUnit Jupiter `requirement-tests` | `dotnet meta verify` gate; xUnit `requirement-tests` | `metaobjects verify` gate; pytest `requirement-tests` | Loader + docs pages; verify gate and `requirement-tests` planned |
+| Reporting vocabulary (`dimension` / `measure` / `segment` / `object.report`, FR-044) | Registered; a view-backed report becomes a SQL view in `meta migrate`, is read by `ObjectManager`, and gets generated read-only list routes and a TanStack list hook (no grid or form); the `cube-model` generator writes the vocabulary as Cube data-model files | Registered; OMDB reads a view-backed report; generates a read-only Spring controller, DTO, repository and filter allowlist | Registered (via Java); generates an Exposed table object, a row data class, a filter allowlist and a read-only Spring controller per view-backed report | Registered; generates a keyless EF Core row type, read-only routes and a filter allowlist per view-backed report | Registered; `ObjectManager` reads a view-backed report; generates a Pydantic row model, a read-only FastAPI router and a filter allowlist | Registered; generates a read-only struct and sqlx repository read per view-backed report; HTTP routes and client pending |
+| Libraries (`libraries: [...]`) | Yes | Yes | Yes (via Java) | Yes | Yes | Yes |
+| Metadata dependencies (`dependencies`) | Yes (`meta deps sync`: `path`, `npm`, `python`, `maven` and `nuget` transports) | Yes (loads the synced snapshot; `-Dmeta.verify.mode=deps` checks drift; `meta deps sync` is Node) | Yes (via Java) | Yes (loads the synced snapshot) | Yes (loads the synced snapshot) | Yes (loads the synced snapshot; `cargo meta verify --deps` checks `path` drift; `meta deps sync` is Node) |
+| Runtime metadata (ObjectManager-style) | Yes (`runtime-ts`) | Yes (OMDB) | Yes (via Java OMDB + Exposed) | Roadmap | Yes (ObjectManager) | No (generated sqlx store crates; no ObjectManager) |
+| React / Angular UI client (browser) | React: **published** (`@metaobjectsdev/react` + `@metaobjectsdev/tanstack`), codegen + runtime. Angular 18: **source-only by decision** ([ADR-0048](spec/decisions/ADR-0048-angular-tier-source-only.md)) — `@metaobjectsdev/angular` + `@metaobjectsdev/codegen-ts-angular` build in-repo on their own `0.6.x` line but are deliberately not on npm (`npm i @metaobjectsdev/angular` will 404) until they meet the ADR's promotion bar. Consume them from source. | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST |
+| Own a generator (`eject`) | Yes (`meta eject`) | Yes (`mvn metaobjects:eject`) | Yes (`mvn metaobjects:eject`) | Yes (`dotnet meta eject`) | Yes (`metaobjects eject`) | Yes (`cargo meta eject`) |
+| Cross-port REST routes for the client (reference generators) | Generated (`routesFile()` → Fastify) | Generated (`SpringControllerGenerator` → Spring `@RestController`, incl. filter/sort) | Generated (`KotlinSpringControllerGenerator` → Spring `@RestController`, incl. filter/sort) | Generated (`RoutesGenerator` → ASP.NET Minimal API) | Generated (`router_generator` → FastAPI `APIRouter`, incl. filter/sort) | Generated (`service-routes` → axum; core, write-through, secret-fields, list-query, rules, key-types; TPH/M:N/projection/report pending) |
 
 A "Yes" means the feature is covered by the shared conformance corpora at
 [`fixtures/`](fixtures/) for that port, or by a port-local test of equivalent
@@ -229,18 +230,21 @@ MetaObjects has two layers, and only the first is a promise
 
 The test is mechanical: what the tool guarantees as a contract is core; what it writes into
 your repo or a store is a helper. Every port can eject: `meta eject` (TypeScript), `metaobjects eject` (Python),
-`mvn metaobjects:eject` (Java and Kotlin) and `dotnet meta eject` (C#).
+`mvn metaobjects:eject` (Java and Kotlin), `dotnet meta eject` (C#) and `cargo meta eject` (Rust).
 
 ## Six pillars
 
-Each pillar says what ships, in which ports, at what maturity — not how new it is. The
-first four ship per-language in all five ports, gated by the cross-port conformance
-corpora, but they are not uniformly deep. See the [capability matrix](#capability-matrix)
-for per-port coverage; in field materialization the ranking is **drift > codegen >
-prompts > runtime metadata** (the youngest of the four). The prompt pillar's library-side building blocks are
-complete in all five ports; MCP exposure of declared prompts/tools is the one remaining
-roadmap item. The fifth has been dogfooded on maintainer-owned projects only, and the
-sixth ships two libraries at their own stability labels:
+Each pillar says what ships, in which ports, at what maturity — not how new it is. Codegen,
+drift detection and prompt construction ship per-language in all six ports, and runtime
+metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not planned for Rust),
+gated by the cross-port conformance corpora, though they are not uniformly deep. See the
+[capability matrix](#capability-matrix) for per-port coverage; in field materialization the
+ranking is **drift > codegen > prompts > runtime metadata** (the youngest of the four). The
+prompt pillar's library-side building blocks are complete in all six ports; MCP exposure of
+declared prompts/tools is the one remaining roadmap item. The fifth ships its vocabulary in
+all six ports and its `verify` gate and `requirement-tests` generator in five (Rust is
+planned), dogfooded on maintainer-owned projects only; the sixth ships two libraries across
+all six ports at their own stability labels:
 
 1. **Codegen** *(generators you write and own, in every port)* — on the core, you build
    the generators your application needs: Zod, DTOs, a client, docs — anything the
@@ -251,7 +255,7 @@ sixth ships two libraries at their own stability labels:
    20-line shape plus worked examples to copy. The reference generators
    (Drizzle/Zod + Fastify for TS, Spring REST + DTO + repository for Java, `data class` +
    Exposed for Kotlin, EF Core entity class + ASP.NET routes for C#, Pydantic + FastAPI for
-   Python) emit real code: run one as shipped when it already emits what you want, or
+   Python, `serde` + `sqlx` + `axum` for Rust) emit real code: run one as shipped when it already emits what you want, or
    eject the one that is close, change it, and regenerate.
    The engine that runs generators is core; the code it writes is yours.
 2. **Runtime metadata** — load metadata at runtime, drive behavior dynamically
@@ -260,14 +264,14 @@ sixth ships two libraries at their own stability labels:
 3. **Drift detection** — catch divergence across the 7 drift sources (code/DB,
    code/API-doc, DB/metadata, migration/metadata, generated-edited, prompt/payload,
    generated/runtime). See [`docs/features/migrations-and-drift.md`](docs/features/migrations-and-drift.md).
-4. **Prompt construction** *(library-side pieces shipped in all five ports; MCP exposure on the roadmap)* — the prompt
+4. **Prompt construction** *(library-side pieces shipped in all six ports; MCP exposure on the roadmap)* — the prompt
    is code too. Declare a prompt's payload as a typed projection (payload bloat
    becomes a diff), keep its text external and provider-resolved, render it
    deterministically (snapshot-testable, cache-stable, drift-checked at build
    time, conformance-gated cross-language). See
    [`docs/features/templates-and-payloads.md`](docs/features/templates-and-payloads.md).
-5. **Requirements and testing** *(vocabulary, the `verify` checks and a `requirement-tests`
-   generator in all five ports; the authoring lint is TypeScript-only; dogfooded on
+5. **Requirements and testing** *(vocabulary in all six ports; the `verify` checks and a `requirement-tests`
+   generator in TypeScript, Java, Kotlin, C# and Python, planned for Rust; the authoring lint is TypeScript-only; dogfooded on
    maintainer-owned projects, no outside adopter yet)* —
    declare what the software is supposed to *do* in the same model as the entities. The
    other four pillars keep the code honest about the model; this one asks whether a
@@ -277,7 +281,7 @@ sixth ships two libraries at their own stability labels:
    nothing is a warning. A green run proves those references resolve, not that an
    implementation is correct. A project that declares no `requirement.*` nodes sees no
    change at all. See [`docs/features/requirements.md`](docs/features/requirements.md).
-6. **Libraries** *(since 1.0.4, in all five ports: `ai` stable, `iam` preview)* —
+6. **Libraries** *(since 1.0.4, in all six ports: `ai` stable, `iam` preview)* —
    reusable declared design you opt into by name (`"libraries": ["iam"]`): entities,
    the requirements they promise, and the generators they imply, as one drift-gated
    artifact. The core layer declares no source, so it adds no tables until you also opt
@@ -352,10 +356,11 @@ metaobjects/
 | Kotlin | Add `metaobjects-metadata-ktx` and the Maven plugin (it bundles the Kotlin generators) → [`docs/ports/kotlin.md`](docs/ports/kotlin.md) |
 | C# | `dotnet tool install --global MetaObjects.Cli` → [`docs/ports/csharp.md`](docs/ports/csharp.md) |
 | Python | `pip install metaobjects` → [`docs/ports/python.md`](docs/ports/python.md) |
+| Rust | `cargo install metaobjects-cli && cargo meta init` → [`docs/ports/rust.md`](docs/ports/rust.md) |
 
 A team that takes the reference migration helper or the live-database check needs the Node
 `meta` CLI for it: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` in a
-Maven-, .NET- or pip-rooted project, and `npx meta migrate` / `npx meta verify --db` from
+Maven-, .NET-, pip- or Cargo-rooted project, and `npx meta migrate` / `npx meta verify --db` from
 there. Teams on their own migration tool need no Node. The per-language differences are in
 [What differs by language](docs/features/language-differences.md).
 

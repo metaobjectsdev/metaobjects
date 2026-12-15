@@ -388,7 +388,7 @@ lets the record through, exactly as the `CHECK`'s `NOT (condition) OR (rule)` do
 ] } }
 ```
 
-The shared cases in `fixtures/validation-conformance/cross-field-cases.json` gate all five ports.
+The shared cases in `fixtures/validation-conformance/cross-field-cases.json` gate all six ports.
 
 One difference: a `comparison` orders only fields of the same kind. Numerics compare with each other;
 strings, temporals and durations compare only with their own subtype and `@localTime` flag. `eq` and `ne` also

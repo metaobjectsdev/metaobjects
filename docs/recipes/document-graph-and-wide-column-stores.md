@@ -139,7 +139,7 @@ document store or search index with them, but no generator writes from them yet.
 and the rest stay unregistered until a shipping consumer dispatches on them. That is the bar
 ADR-0007 Amendment 2 set for `@role` members, applied to paradigms.
 
-Registering a paradigm subtype does not make an object persistable. Every tier in all five ports
+Registering a paradigm subtype does not make an object persistable. Every tier in all six ports
 decides that from `source.rdb` alone, so an entity whose only sources are `source.document` or
 `source.search` is treated like a sourceless one: it gets no table, no migration and no
 relational routes, and a lifecycle on it is inert. A sourceless entity with a property bag still

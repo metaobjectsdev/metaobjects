@@ -631,8 +631,8 @@ a different package — the bypass ADR-0024 already named, and the reason a port
 generator it cannot feed without anyone noticing.
 
 On C# the opt-in is loader-only — `MetaDataLoader.FromDirectory(dir, new[] { "ai" })` — because
-the `dotnet meta` CLI has no project-config file to carry a key. All five ports resolve
-`metaobjects::ai::LlmCallBase`; three of them (Node `meta`, Python `metaobjects`, Maven) expose
+the `dotnet meta` CLI has no project-config file to carry a key. All six ports resolve
+`metaobjects::ai::LlmCallBase`; four of them (Node `meta`, Python `metaobjects`, Maven, `cargo meta`) expose
 it declaratively.
 
 ### `meta eject <library>` — taking the metadata to own
