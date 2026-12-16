@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/shipping/CreateShipmentInput.schema.json",
+  "title": "CreateShipmentInput",
+  "type": "object",
+  "properties": {
+    "destination": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "weightGrams": {
+      "type": "integer",
+      "format": "int32"
+    }
+  },
+  "required": [
+    "destination",
+    "weightGrams"
+  ]
+}

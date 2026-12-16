@@ -12,22 +12,40 @@
 // It also states what the 1.3 routes do beyond the happy path: the project's page size
 // (`api.pagination`), the refusal of an undeclared body key (`api.unknownFields`) and the list of
 // validation issues.
+//
+// The declared operations of an `api.operational` (ADR-0066) are in it too, at the method and path
+// the service routes mount them on: the input, the output, the codes each answers (its `@errors`
+// among them) and, when a `grant.api` gives a role the API, the bearer token the caller presents.
 
 import { flatSurfaceFields } from "../flattened.js";
 import { compareCodeUnits } from "../code-unit-order.js";
 import {
   type ApiPagination,
   DEFAULT_PAGE_LIMIT,
+  GRANT_ATTR_API,
+  GRANT_ATTR_CREDENTIAL,
+  GRANT_SUBTYPE_API,
+  ROLE_ATTR_CREDENTIAL,
+  TYPE_API,
+  TYPE_CREDENTIAL,
+  TYPE_GRANT,
   apiPaginationOf,
   apiUnknownFieldsOf,
+  effectivePackageOf,
+  lookupReference,
+  type MetaData,
   type MetaField,
   type MetaObject,
   type MetaRoot,
+  modelOperations,
   opsForField,
+  topLevelNodeOf,
   UNKNOWN_FIELDS_REJECT,
 } from "@metaobjectsdev/metadata";
-import { FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
+import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
+import { toPascalCase } from "../naming.js";
+import { serviceModelOf, type ServiceOperation } from "../service-walk.js";
 import { isProjection } from "../projection/projection-detector.js";
 import type { RelationMap } from "../relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "../routes-expose.js";
@@ -38,7 +56,7 @@ import { tphPlan } from "../templates/tph-discriminator.js";
 import { isTphSubtype } from "../tph.js";
 import { ContractEmitError, ERR_CONTRACT_NAME_COLLISION } from "./contract-errors.js";
 import { type ContractShape, enumSchema, type JsonSchema, scalarSchema, timestampInputSchema } from "./field-schema.js";
-import { collectContractEntries, type ContractTarget } from "./object-schema.js";
+import { collectContractEntries, type ContractTarget, objectSchema } from "./object-schema.js";
 
 export const OPENAPI_VERSION = "3.1.0";
 
@@ -102,6 +120,8 @@ interface PathRefs {
   readonly shapes: ContractTarget[];
   /** The objects a list route answers, for their list components. */
   readonly listed: Set<MetaObject>;
+  /** Components a path builds itself (`<Operation>Request`: an input less the key its path carries), by name. */
+  readonly built: Map<string, { readonly holder: string; readonly schema: JsonSchema }>;
 }
 
 function pathRef(refs: PathRefs, obj: MetaObject, shape: ContractShape): JsonSchema {
@@ -444,6 +464,275 @@ function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs): Rec
   return paths;
 }
 
+// ---------------------------------------------------------------------------
+// Declared operations (ADR-0066): an api.operational's commands and queries
+// ---------------------------------------------------------------------------
+
+/** The security scheme a granted API's operations name: the caller's credential as a bearer token. */
+export const BEARER_SCHEME = "bearer";
+
+/** The list query a `@many` query's body is handed (the REST contract's grammar); the body decides what it honours. */
+const MANY_QUERY_PARAMETERS: readonly JsonSchema[] = [
+  {
+    name: "filter",
+    in: "query",
+    style: "deepObject",
+    explode: true,
+    description: "filter[<field>][<op>]=<value>, as the list routes take it. The operation's body decides which fields it honours.",
+    schema: { type: "object", additionalProperties: true },
+  },
+  { name: "sort", in: "query", description: "<field> or <field>:asc|desc.", schema: { type: "string" } },
+  { name: "limit", in: "query", schema: { type: "integer", minimum: 0 } },
+  { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
+];
+
+/** One declared operation as the document states it: the service walk's record, its node and its API. */
+interface DeclaredOperation {
+  readonly op: ServiceOperation;
+  readonly node: MetaData;
+  readonly api: MetaData;
+  /** A `grant.api` gives a role this operation's API (or another API declaring it), so a caller presents a bearer token. */
+  readonly bearer: boolean;
+}
+
+/** Every node under `node`, depth first. */
+function descendants(node: MetaData): MetaData[] {
+  return node.children().flatMap((c) => [c, ...descendants(c)]);
+}
+
+/** The node `holder`'s reference attribute `attr` names, when it is one of `type`. */
+function referenced(holder: MetaData, attr: string, type: string): MetaData | undefined {
+  const raw = holder.attr(attr);
+  if (typeof raw !== "string" || raw === "") return undefined;
+  const node = lookupReference(holder, attr, raw, { targetType: type }).path?.at(-1);
+  return node?.type === type ? node : undefined;
+}
+
+/** A child node's address: its top-level node's key, then each child name (`acme::shop::Shop.carrierKey`). */
+function nodeAddress(node: MetaData): string {
+  const names: string[] = [];
+  let n = node;
+  while (n.parent?.parent !== undefined) {
+    names.unshift(n.name);
+    n = n.parent;
+  }
+  return [n.resolutionKey(), ...names].join(".");
+}
+
+/**
+ * The APIs some `grant.api` gives a role, each with the credentials its grants declare: a grant's
+ * own `@credential`, else its role's. A credential the model creates for its own role is implied and
+ * has no node, so it names nothing here.
+ */
+function grantedApis(root: MetaRoot): Map<MetaData, Set<string>> {
+  const granted = new Map<MetaData, Set<string>>();
+  for (const grant of descendants(root)) {
+    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
+    const api = referenced(grant, GRANT_ATTR_API, TYPE_API);
+    if (api === undefined) continue;
+    const credentials = granted.get(api) ?? new Set<string>();
+    granted.set(api, credentials);
+    const credential = referenced(grant, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL) ??
+      (grant.parent === undefined ? undefined : referenced(grant.parent, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+    if (credential !== undefined) credentials.add(nodeAddress(credential));
+  }
+  return granted;
+}
+
+/** The service walk's key for one operation: its package and its name, case ignored (O6). */
+function operationKey(node: MetaData): string {
+  return `${effectivePackageOf(topLevelNodeOf(node))}\u0000${node.name.toLowerCase()}`;
+}
+
+/**
+ * The declared operations the service routes mount, for the objects the document covers: each one
+ * whose target is among them, or that has none. Taken from the service walk, so the method, the
+ * path and the key are the routes' own.
+ */
+function declaredOperations(input: OpenApiBuildInput, granted: ReadonlyMap<MetaData, unknown>): DeclaredOperation[] {
+  const covered = new Set<MetaObject>(input.objects);
+  const nodes = new Map<string, MetaData[]>();
+  for (const node of modelOperations(input.root)) {
+    const key = operationKey(node);
+    nodes.set(key, [...(nodes.get(key) ?? []), node]);
+  }
+  const declared: DeclaredOperation[] = [];
+  for (const pkg of serviceModelOf(input.root, { matches: (o) => covered.has(o) })) {
+    for (const op of pkg.operations) {
+      // One operation declared identically by two APIs is one route: the first declaration names it.
+      const all = nodes.get(`${pkg.package}\u0000${op.name.toLowerCase()}`) ?? [];
+      const node = all[0];
+      if (node === undefined || node.parent === undefined) continue;
+      declared.push({ op, node, api: node.parent, bearer: all.some((n) => n.parent !== undefined && granted.has(n.parent)) });
+    }
+  }
+  return declared;
+}
+
+/** The route's path in OpenAPI's form, under the API prefix: `/api/purchase-requests/{id}/decision`. */
+function operationPath(op: ServiceOperation, apiPrefix: string): string {
+  return `${apiPrefix}${op.path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, "{$1}")}`;
+}
+
+function keyParameters(op: ServiceOperation, path: string): JsonSchema[] {
+  const target = op.target?.obj;
+  return [...path.matchAll(/\{([^}]+)\}/g)].map(([, name]) => {
+    const field = target?.fields().find((f) => f.name === name);
+    return { name, in: "path", required: true, schema: field === undefined ? { type: "string" } : scalarSchema(field.subType) };
+  });
+}
+
+/** Whether a property's schema is an object, which a query string can only carry as a deep object. */
+function isObjectSchema(schema: JsonSchema): boolean {
+  return schema["$ref"] !== undefined || schema["type"] === "object";
+}
+
+/** The input's create shape, less the key the path carries. */
+function inputSchema(d: DeclaredOperation, root: MetaRoot, refs: PathRefs): JsonSchema {
+  const input = d.op.input!;
+  const refFor = (target: MetaObject, shape: ContractShape): string => {
+    refs.shapes.push({ obj: target, shape });
+    return componentRef(componentName(target, shape));
+  };
+  const schema = objectSchema(input, "create", { root, refFor, openApiDiscriminator: true });
+  const key = d.op.inputKeyField;
+  if (key === undefined) return schema;
+  const properties = { ...(schema["properties"] as Record<string, JsonSchema> | undefined) };
+  delete properties[key];
+  const required = ((schema["required"] as string[] | undefined) ?? []).filter((n) => n !== key);
+  const { required: _dropped, ...rest } = schema;
+  return { ...rest, properties, ...(required.length > 0 && { required }) };
+}
+
+/** The input as query parameters, for a GET or DELETE: the routes read it from the query string. */
+function inputParameters(schema: JsonSchema): JsonSchema[] {
+  const properties = (schema["properties"] as Record<string, JsonSchema> | undefined) ?? {};
+  const required = new Set((schema["required"] as string[] | undefined) ?? []);
+  return Object.entries(properties).map(([name, property]) => ({
+    name,
+    in: "query",
+    ...(required.has(name) && { required: true }),
+    ...(isObjectSchema(property) && { style: "deepObject", explode: true }),
+    schema: property,
+  }));
+}
+
+/** The input as the request body: the value object's create shape, or that shape less the key the path carries. */
+function inputBody(d: DeclaredOperation, schema: JsonSchema, refs: PathRefs): JsonSchema {
+  const input = d.op.input!;
+  let ref: JsonSchema;
+  if (d.op.inputKeyField === undefined) {
+    ref = pathRef(refs, input, "create");
+  } else {
+    const name = `${toPascalCase(d.op.name)}Request`;
+    refs.built.set(name, { holder: `the input of operation '${d.op.name}'`, schema: { title: name, ...schema } });
+    ref = { $ref: componentRef(name) };
+  }
+  const required = ((schema["required"] as string[] | undefined) ?? []).length > 0;
+  const keyNote = d.op.inputKeyField === undefined ? "" : ` Its ${d.op.inputKeyField} is the key in the path.`;
+  return {
+    ...(required && { required: true }),
+    description: `A top-level key the input does not declare is refused with 400 unknown_fields.${keyNote}`,
+    content: jsonContent(ref),
+  };
+}
+
+function successResponse(d: DeclaredOperation, refs: PathRefs): [string, JsonSchema] {
+  const { op } = d;
+  if (op.output === undefined) {
+    return op.kind === "command" ? ["204", { description: "Done." }] : ["200", { description: "What the operation's body answers.", content: jsonContent({}) }];
+  }
+  const ref = pathRef(refs, op.output, "read");
+  const answer = op.kind === "command" && op.output === op.target?.obj ? "The row, as the command left it." : "What the operation answers.";
+  return ["200", { description: answer, content: jsonContent(op.many ? { type: "array", items: ref } : ref) }];
+}
+
+/** 409: a refusal, after which nothing is written. Each code the model declares is an example. */
+function refusalResponse(op: ServiceOperation): JsonSchema {
+  const shell = op.transitions.length > 0 ? ["invalid_transition", "transition_condition_failed"] : [];
+  const codes = [...shell, ...op.errors];
+  const named = codes.length === 0 ? "" : ` The codes the model declares: ${codes.join(", ")}.`;
+  return {
+    description:
+      `Refused, and nothing is written. Error "constraint_violation" when the database refuses a write, ` +
+      `or the code a hook refuses with.${named}`,
+    content: {
+      "application/json": {
+        schema: { $ref: componentRef(ERROR_COMPONENT) },
+        ...(codes.length > 0 && { examples: Object.fromEntries(codes.map((code) => [code, { value: { error: code } }])) }),
+      },
+    },
+  };
+}
+
+function badRequestResponse(op: ServiceOperation): JsonSchema {
+  const why = [
+    ...(op.keyed ? ['an id the key column cannot hold answers error "invalid_id"'] : []),
+    ...(op.input !== undefined ? ['an input key the input does not declare answers error "unknown_fields", and an input that fails validation error "validation" with an issue for every problem'] : []),
+    ...(op.kind === "query" && op.many ? ["a list query the body refuses answers the list routes' codes"] : []),
+  ];
+  return errorResponse(`The request was refused: ${why.join("; ")}.`);
+}
+
+function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuildInput, refs: PathRefs): JsonSchema {
+  const { op, node, api } = d;
+  const fromQuery = op.method === "GET" || op.method === "DELETE";
+  const schema = op.input === undefined ? undefined : inputSchema(d, input.root, refs);
+  const parameters = [...keyParameters(op, path), ...(schema !== undefined && fromQuery ? inputParameters(schema) : [])];
+  if (op.kind === "query" && op.many) {
+    const taken = new Set(parameters.map((p) => p["name"]));
+    parameters.push(...MANY_QUERY_PARAMETERS.filter((p) => !taken.has(p["name"])));
+  }
+  const description = node.attr(DOC_ATTR_DESCRIPTION);
+  const [status, success] = successResponse(d, refs);
+  const responses: Record<string, JsonSchema> = { [status]: success };
+  if (op.keyed || op.input !== undefined || (op.kind === "query" && op.many)) responses["400"] = badRequestResponse(op);
+  if (op.permission !== undefined) responses["403"] = errorResponse(`The policy refused the permission ${op.permission}: error "forbidden".`);
+  if (op.keyed) responses["404"] = NOT_FOUND;
+  if (op.kind === "command") responses["409"] = refusalResponse(op);
+  return {
+    operationId: op.name,
+    tags: [api.name],
+    ...(typeof description === "string" && { description }),
+    ...(d.bearer && { security: [{ [BEARER_SCHEME]: [] }] }),
+    ...(parameters.length > 0 && { parameters }),
+    ...(schema !== undefined && !fromQuery && { requestBody: inputBody(d, schema, refs) }),
+    responses,
+  };
+}
+
+/** Add each declared operation to `paths`; a method and path the document already holds is refused. */
+function addOperationPaths(paths: Record<string, JsonSchema>, declared: readonly DeclaredOperation[], input: OpenApiBuildInput, refs: PathRefs): void {
+  for (const d of declared) {
+    const path = operationPath(d.op, input.apiPrefix);
+    const method = d.op.method.toLowerCase();
+    const item = paths[path] ?? {};
+    if (item[method] !== undefined) {
+      throw new ContractEmitError(
+        ERR_CONTRACT_NAME_COLLISION,
+        `the route ${d.op.method} ${path} is both operation '${d.op.name}' and '${String((item[method] as JsonSchema).operationId)}'. Bind one to another path with binding.rest.`,
+      );
+    }
+    item[method] = operationObject(d, path, input, refs);
+    paths[path] = item;
+  }
+}
+
+/** The bearer scheme, when an operation names it. */
+function bearerScheme(granted: ReadonlyMap<MetaData, ReadonlySet<string>>, declared: readonly DeclaredOperation[]): Record<string, JsonSchema> {
+  const apis = new Set(declared.filter((d) => d.bearer).map((d) => d.api));
+  if (apis.size === 0) return {};
+  const credentials = [...new Set([...granted.entries()].filter(([api]) => apis.has(api)).flatMap(([, c]) => [...c]))].sort(compareCodeUnits);
+  const keys = credentials.length === 0 ? "" : ` The credentials the model declares for it: ${credentials.join(", ")}.`;
+  return {
+    [BEARER_SCHEME]: {
+      type: "http",
+      scheme: "bearer",
+      description: `The calling role's credential for the API (grant.api), sent as Authorization: Bearer <key>.${keys}`,
+    },
+  };
+}
+
 /** An `operationId` is unique in a document, and a client generator names a method after it. */
 function refuseDuplicateOperationIds(paths: Record<string, JsonSchema>): void {
   const seen = new Map<string, string>();
@@ -494,6 +783,10 @@ function collectSchemas(input: OpenApiBuildInput, refs: PathRefs): Record<string
       schemas[name] = schema;
     }
   }
+  for (const [name, { holder, schema }] of refs.built) {
+    claim(name, holder);
+    schemas[name] = schema;
+  }
   schemas[ERROR_COMPONENT] = {
     title: ERROR_COMPONENT,
     description: "The error envelope. `error` is the stable code; `message` is free prose.",
@@ -528,9 +821,14 @@ export function buildOpenApiDocument(input: OpenApiBuildInput): JsonSchema {
   const objects = [...input.objects].sort(byName);
   const served = objects.filter((o) => servesReadApi(o) && !isTphSubtype(o) && (input.mounted?.(o) ?? true));
   const paths: Record<string, JsonSchema> = {};
-  const refs: PathRefs = { shapes: [], listed: new Set() };
+  const refs: PathRefs = { shapes: [], listed: new Set(), built: new Map() };
   for (const obj of served) Object.assign(paths, pathsOf(obj, input, refs));
+  const granted = grantedApis(input.root);
+  const declared = declaredOperations(input, granted);
+  addOperationPaths(paths, declared, input, refs);
   refuseDuplicateOperationIds(paths);
+  // A scheme of the project's own under the same name wins: authentication is the application's.
+  const securitySchemes = { ...bearerScheme(granted, declared), ...input.securitySchemes };
   return {
     openapi: OPENAPI_VERSION,
     info: {
@@ -543,7 +841,7 @@ export function buildOpenApiDocument(input: OpenApiBuildInput): JsonSchema {
     paths,
     components: {
       schemas: collectSchemas({ ...input, objects }, refs),
-      ...(input.securitySchemes !== undefined && { securitySchemes: input.securitySchemes }),
+      ...(Object.keys(securitySchemes).length > 0 && { securitySchemes }),
     },
   };
 }

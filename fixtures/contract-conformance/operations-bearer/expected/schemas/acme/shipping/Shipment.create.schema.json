@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/shipping/Shipment.create.schema.json",
+  "title": "Shipment.create",
+  "type": "object",
+  "properties": {
+    "trackingNumber": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "delivered": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "trackingNumber",
+    "destination"
+  ]
+}

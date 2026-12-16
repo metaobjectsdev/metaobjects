@@ -1,0 +1,19 @@
+{
+  "title": "AuditEntry",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "description": "Minimum length: 1. Maximum length: 20.",
+      "type": "string"
+    },
+    "detail": {
+      "description": "Minimum length: 1. Maximum length: 200.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "detail"
+  ],
+  "additionalProperties": false
+}

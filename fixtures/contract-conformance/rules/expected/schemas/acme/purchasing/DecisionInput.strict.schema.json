@@ -1,0 +1,28 @@
+{
+  "title": "DecisionInput",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "approve": {
+      "type": "boolean"
+    },
+    "note": {
+      "description": "Maximum length: 200.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "requestId",
+    "approve",
+    "note"
+  ],
+  "additionalProperties": false
+}

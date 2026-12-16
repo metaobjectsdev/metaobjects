@@ -1,0 +1,1 @@
+[ERR_CONTRACT_NAME_COLLISION] the route GET /api/notes is both operation 'recentNotes' and 'listNote'. Bind one to another path with binding.rest.

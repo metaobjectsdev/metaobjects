@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/purchasing/PurchaseRequest.schema.json",
+  "title": "PurchaseRequest",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "amountCents": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "limitCents": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "draft",
+        "submitted",
+        "approved",
+        "rejected",
+        "cancelled",
+        null
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "amountCents",
+    "limitCents",
+    "status"
+  ]
+}

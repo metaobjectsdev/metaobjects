@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/shipping/TrackingStatus.schema.json",
+  "title": "TrackingStatus",
+  "type": "object",
+  "properties": {
+    "trackingNumber": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "location": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delivered": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  }
+}

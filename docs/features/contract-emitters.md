@@ -13,7 +13,8 @@ repo is a helper you can copy and own. They add no vocabulary and no runtime: th
 
 **What they do.** `contract-schema` writes a JSON Schema for each object's read, create and update
 shapes, and on request a strict subset for structured output. `openapi` writes one document for the
-generated REST surface, with those shapes as its components. Both state what the routes in every
+generated REST surface and the operations an `api.operational` declares, with those shapes as its
+components. Both state what the routes in every
 port actually send and take, under the project's [`wire` setting](api-contract.md#the-wire-setting).
 
 **What they do not do.** They generate no client and no server, and they do not validate anything at
@@ -157,7 +158,7 @@ base gets no strict file of its own, because each of its subtypes has one.
 It covers what the generated routes serve: the CRUD paths, the bracketed filter grammar with each
 field's allowed operators, `sort`, `limit`, `offset` and `withCount`, M:N traversal, TPH polymorphic
 and per-subtype mounts, projections, reports (with the `format` parameter when `report-export` is
-wired), and the error envelope.
+wired), the operations an `api.operational` declares, and the error envelope.
 
 It also states what the routes do beyond the happy path:
 
@@ -183,6 +184,37 @@ It also states what the routes do beyond the happy path:
 
 A list answers an array, or `{ rows, total }` with `withCount=1`, so its response is a `oneOf` of
 `<Name>List` and `<Name>Page`.
+
+### Declared operations
+
+The commands and queries an `api.operational` declares (ADR-0066) are in the document at the
+method and path the `service-routes` generator mounts them on: a `binding.rest`'s, else `GET` for a
+query and `POST` for a command under `/<collection>/{key}/<operation>` or `/<collection>/<operation>`.
+Each one's `operationId` is the operation's name, its tag is the API's name, and its description is
+the operation's `description`.
+
+- **Input.** A `GET` or `DELETE` takes the `@inputRef` value object's fields as query parameters;
+  any other method takes its create shape as the body. When the input borrows the target's key, the
+  key is the path parameter, and the body is `<Operation>Request`: the input without the key.
+- **Output.** `200` with the `@outputRef` shape, an array of it for a `@many` query. A command with
+  no output answers `204`. A `@many` query also takes the list routes' `filter`, `sort`, `limit` and
+  `offset`, which its body is handed.
+- **Refusals.** `400` for input that is malformed or has an undeclared key, and for a key the column
+  cannot hold; `403 forbidden` when the operation has a `@permission`; `404` when it is keyed. Every
+  command has a `409`, whose examples are the codes the model declares: `invalid_transition` and
+  `transition_condition_failed` for a command with `@transitions`, then each of its `@errors`. The
+  code stays an open string, because a hook may refuse with a code of its own and the database
+  answers `constraint_violation`.
+- **Bearer.** When a `grant.api` gives a role the API, each of its operations names the `bearer`
+  scheme, `@public` ones included (`@public` waives the permission check, not authentication), and
+  `components.securitySchemes.bearer` is an HTTP bearer scheme whose description names the
+  credentials the grants declare (a grant's `@credential`, else its role's). A scheme of the same
+  name passed in `securitySchemes` replaces it.
+
+An operation bound to the method and path of a CRUD route, or to another operation's, stops the run
+with `ERR_CONTRACT_NAME_COLLISION`, and so does an operation named like a CRUD route's
+`operationId`. The commands a lifecycle derives for its unclaimed transitions are not in the
+document yet.
 
 The document covers the whole model, narrowed by `filter` and the project's `scope`. It never depends
 on the run: `meta gen Author` writes the same bytes as a full `meta gen`.
@@ -244,5 +276,5 @@ removed field or filter fails: [Check an API change against the last release](..
 
 | Code | Meaning | Fix |
 |---|---|---|
-| `ERR_CONTRACT_NAME_COLLISION` | Two things would take one component name, such as an object `OrderCreate` beside the create shape of `Order`, or one `operationId`, such as the `tags` traversal of `Post` beside an object `PostTags` | Rename one, or leave one out with `filter` |
+| `ERR_CONTRACT_NAME_COLLISION` | Two things would take one component name, such as an object `OrderCreate` beside the create shape of `Order`, one `operationId`, such as the `tags` traversal of `Post` beside an object `PostTags`, or one method and path, such as a declared operation bound to the list route of an object | Rename one, or leave one out with `filter` |
 | `ERR_CONTRACT_STRICT_UNREPRESENTABLE` | The strict subset cannot state an object | Leave it out of the strict entry with `filter` |

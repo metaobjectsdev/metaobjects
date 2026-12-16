@@ -11,8 +11,9 @@
 // use-when:      a consumer of this API works from an OpenAPI document, or you want a change to the
 //                API to show as a diff (docs/features/contract-emitters.md has the oasdiff recipe).
 // emits:         <target>/openapi.json: every route of the REST contract the model serves, with the
-//                filter, sort and paging parameters, the error envelope, and the model's wire
-//                shapes as components.
+//                filter, sort and paging parameters, the operations an `api.operational` declares
+//                (with their `@errors`, and the bearer scheme when a `grant.api` gives a role the
+//                API), the error envelope, and the model's wire shapes as components.
 // customize:     which objects it covers (`documentObjects`, narrowed by the `filter` option) and
 //                where the file lands (the `target` option). Copied beside it, so yours too:
 //                `buildOpenApiDocument`, which decides which operations exist and what each one
