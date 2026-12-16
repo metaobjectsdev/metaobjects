@@ -106,7 +106,7 @@ sections:
         carrying one requirement will report most of itself unclaimed on day one. Score the
         hand-written prose a ledger would replace, never the ledger's absence.
   - id: systems
-    title: "Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `organization.*`, `build.*`"
+    title: "Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `organization.*`, `build.*`"
   - id: docs
     title: "Common documentation attrs (any node)"
     layers: [docs]
@@ -953,14 +953,14 @@ rows:
   # ── Systems and estate ────────────────────────────────────────────────────
   - id: systems-estate
     capability: Systems, apps, resources, roles and grants
-    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantDocument, grantSearch, grantQueue, grantStream, grantApi]
+    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantDocument, grantSearch, grantQueue, grantStream, grantApi, credentialSecret]
     section: systems
-    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.base, organization.company, organization.unit, organization.base]
+    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.base, credential.secret, credential.base, organization.company, organization.unit, organization.base]
     ports: []
     evidence: [fixtures/systems-conformance]
     hunt: |-
       **The estate** (`system.software` with its `app.*`, `resource.*` and `role.*` children,
-      `grant.*` under a role, `organization.*`, `build.image`) — hunt an architecture diagram, a
+      `grant.*` under a role, `credential.secret`, `organization.*`, `build.image`) — hunt an architecture diagram, a
       service inventory or a permissions spreadsheet that says which app reads which database or
       calls which API, kept apart from the code. Score the second copy of the description; the
       infrastructure code itself stays the project's.

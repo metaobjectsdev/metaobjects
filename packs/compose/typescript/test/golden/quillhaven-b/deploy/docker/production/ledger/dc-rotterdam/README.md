@@ -17,7 +17,6 @@ Run a job with `docker compose run --rm <job>`.
 
 | Variable | Holds | Kept in | Read by |
 |---|---|---|---|
-| `KEYS_LARKSPUR_API_KEY` | key `keys/LARKSPUR_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Ledger.paymentsSync |
 | `LEDGER_API_DB_PASSWORD` | key `LEDGER_API_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api, provision.sh (ledger_api on Ledger.db) |
 | `LEDGER_API_IMAGE` | the image of Ledger.api, which declares no build.image | set by whoever deploys | Ledger.api |
 | `LEDGER_API_OUTBOX_PASSWORD` | key `LEDGER_API_OUTBOX_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api |
@@ -25,6 +24,7 @@ Run a job with `docker compose run --rm <job>`.
 | `LEDGER_ARCHIVE_ACCESS_KEY_ID` | the accessKeyId of quillhaven::ledger::Ledger.archive, which this pack does not start | set by whoever deploys | Ledger.settlementExport |
 | `LEDGER_ARCHIVE_ENDPOINT` | the endpoint of quillhaven::ledger::Ledger.archive, which this pack does not start | set by whoever deploys | Ledger.settlementExport |
 | `LEDGER_DB_ADMIN_PASSWORD` | key `LEDGER_DB_ADMIN_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.db (its administrator) |
+| `LEDGER_LARKSPUR_API_KEY` | key `LEDGER_LARKSPUR_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Ledger.paymentsSync |
 | `LEDGER_MIGRATOR_DB_PASSWORD` | key `LEDGER_MIGRATOR_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | provision.sh (ledger_migrator on Ledger.db) |
 | `LEDGER_OUTBOX_HOST` | the host of quillhaven::ledger::Ledger.outbox, which this pack does not start | set by whoever deploys | Ledger.api, Ledger.paymentsSync |
 | `LEDGER_OUTBOX_PORT` | the port of quillhaven::ledger::Ledger.outbox, which this pack does not start | set by whoever deploys | Ledger.api, Ledger.paymentsSync |

@@ -307,7 +307,7 @@
       "app": "quillhaven::parcels::Parcels.manifestExport",
       "api": "tidewell::CustomsFilingIntake",
       "kind": "adopted",
-      "credential": "keys/TIDEWELL_SFTP"
+      "credential": "quillhaven::parcels::Parcels.tidewellSftp"
     },
     {
       "environment": "quillhaven::estate::Preview",
@@ -332,14 +332,14 @@
       "app": "quillhaven::parcels::Parcels.manifestExport",
       "api": "tidewell::CustomsFilingIntake",
       "kind": "adopted",
-      "credential": "keys/TIDEWELL_SFTP"
+      "credential": "quillhaven::parcels::Parcels.tidewellSftp"
     },
     {
       "environment": "quillhaven::estate::Production",
       "app": "quillhaven::ledger::Ledger.paymentsSync",
       "api": "larkspur::pay::PaymentsApi",
       "kind": "adopted",
-      "credential": "keys/LARKSPUR_API_KEY"
+      "credential": "quillhaven::ledger::Ledger.larkspurApiKey"
     },
     {
       "environment": "quillhaven::estate::Production",
@@ -445,14 +445,14 @@
       "app": "quillhaven::parcels::Parcels.manifestExport",
       "api": "tidewell::CustomsFilingIntake",
       "kind": "adopted",
-      "credential": "keys/TIDEWELL_SFTP"
+      "credential": "quillhaven::parcels::Parcels.tidewellSftp"
     },
     {
       "environment": "quillhaven::estate::Staging",
       "app": "quillhaven::ledger::Ledger.paymentsSync",
       "api": "larkspur::pay::PaymentsApi",
       "kind": "adopted",
-      "credential": "keys/LARKSPUR_API_KEY"
+      "credential": "quillhaven::ledger::Ledger.larkspurApiKey"
     },
     {
       "environment": "quillhaven::estate::Staging",
@@ -525,7 +525,7 @@
       "app": "quillhaven::parcels::Parcels.manifestExport",
       "api": "tidewell::CustomsFilingIntake",
       "kind": "adopted",
-      "credential": "keys/TIDEWELL_SFTP"
+      "credential": "quillhaven::parcels::Parcels.tidewellSftp"
     }
   ]
 }

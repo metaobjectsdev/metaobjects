@@ -25,6 +25,9 @@
     "targets": { "signals-production": "production", "signals-staging": "staging" },
     "adopted": "production"
   },
+  "credentials": {
+    "switchyard::Signals.timetableApiKey": { "key": "TIMETABLE_API_KEY" }
+  },
   "environments": {
     "Production": {
       "apps": {

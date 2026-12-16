@@ -38,7 +38,7 @@ import {
   type NameVariable,
   type Process,
 } from "@metaobjectsdev/pack-delivery";
-import { resolveAdoptedStore, resolveApp, resolveGeneratedStore, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveGeneratedStore, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import {
   APP_SETTING_KEEP_RELEASES,
@@ -612,9 +612,11 @@ function readme(a: App, settings: Settings): string {
       const kept =
         v.key === undefined
           ? "set by whoever operates the host"
-          : v.keySource === "adopted"
-            ? storeText(adopted, "secrets.adopted")
-            : storeText(generated, `secrets.targets.${target} or secrets.generated.${platform}`);
+          : v.credential !== undefined
+            ? storeText(resolveCredentialStore(settings, v.credential, a.environment.name), `credentials."${v.credential}".store or secrets.adopted`)
+            : v.keySource === "adopted"
+              ? storeText(adopted, "secrets.adopted")
+              : storeText(generated, `secrets.targets.${target} or secrets.generated.${platform}`);
       lines.push(`| \`${v.name}\` | ${holds} | ${kept} |`);
     }
   }

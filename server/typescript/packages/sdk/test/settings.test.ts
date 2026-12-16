@@ -17,6 +17,7 @@ import {
   loadSettings,
   loadSettingsFile,
   resolveAdoptedStore,
+  resolveCredentialStore,
   resolveDefaultStore,
   resolveApp,
   resolveGeneratedStore,
@@ -317,6 +318,18 @@ describe("what a settings file may not say", () => {
     expect(await load({ ...minimal, secrets: { ...stores, generated: { docker: "elsewhere" } } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
     expect(await load({ ...minimal, secrets: { ...stores, adopted: "elsewhere" } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
     expect(await load({ ...minimal, secrets: { ...stores, targets: { nowhere: "vault" } } })).toBe("ERR_SETTINGS_UNKNOWN_TARGET");
+  });
+
+  test("a credential's store names a declared store, and resolves before the store for adopted keys", async () => {
+    const stores = { stores: { vault: { product: "openbao" }, partners: { product: "infisical", project: "partners" } }, adopted: "vault" };
+    const credentials = { "acme::Shop.payKey": { key: "PAY_KEY", store: "partners" }, "acme::Shop.mailKey": { key: "MAIL_KEY" } };
+    expect(await load({ ...minimal, secrets: stores, credentials })).toBe("resolved");
+    expect(await load({ ...minimal, secrets: stores, credentials: { "acme::Shop.payKey": { store: "elsewhere" } } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    expect(await load({ ...minimal, credentials: { "acme::Shop.payKey": { store: "toString" } } })).toBe("ERR_SETTINGS_UNKNOWN_STORE");
+    expect(await load({ ...minimal, credentials: { "acme::Shop.payKey": { value: "s3cret" } } })).toBe("ERR_SETTINGS_INVALID");
+    const s = await loadSettingsFile(join(await dirWith({ "s.json": { ...minimal, secrets: stores, credentials } }), "s.json"));
+    expect(resolveCredentialStore(s, "acme::Shop.payKey")).toMatchObject({ name: "partners", chosenBy: ["credentials", "acme::Shop.payKey", "store"] });
+    expect(resolveCredentialStore(s, "acme::Shop.mailKey")).toMatchObject({ name: "vault", chosenBy: ["secrets", "adopted"] });
   });
 
   test("secrets.default names a declared store, exactly, and resolves to it", async () => {

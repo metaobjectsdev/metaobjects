@@ -795,6 +795,75 @@
       }
     },
     {
+      "name": "a-credential-key-that-names-nothing",
+      "about": "A key name given for a credential the model does not declare: the misspelt credential's setting would never apply.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/credentials/quillhaven::ledger::Ledger.larkspurKey",
+          "value": { "key": "LARKSPUR_API_KEY" }
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/credentials/quillhaven::ledger::Ledger.larkspurKey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "each-credential-names-its-own-store",
+      "about": "No store for adopted keys, but each declared credential the model presents names a store of its own: nothing is unset.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        },
+        {
+          "op": "set",
+          "pointer": "/credentials",
+          "value": {
+            "quillhaven::ledger::Ledger.larkspurApiKey": { "store": "aws" },
+            "quillhaven::parcels::Parcels.tidewellSftp": { "store": "aws" }
+          }
+        }
+      ],
+      "expect": {
+        "a": []
+      }
+    },
+    {
+      "name": "one-credential-without-a-store",
+      "about": "No store for adopted keys, and only one of the two declared credentials names a store of its own: the other has none.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/secrets/adopted"
+        },
+        {
+          "op": "set",
+          "pointer": "/credentials",
+          "value": {
+            "quillhaven::parcels::Parcels.tidewellSftp": { "store": "aws" }
+          }
+        }
+      ],
+      "expectError": "ERR_SECRET_STORE_UNSET",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_STORE_UNSET",
+            "at": "/secrets/adopted"
+          }
+        ]
+      }
+    },
+    {
       "name": "a-variable-for-an-app-that-does-not-exist",
       "about": "A variable for an app the model does not hold.",
       "settings": [

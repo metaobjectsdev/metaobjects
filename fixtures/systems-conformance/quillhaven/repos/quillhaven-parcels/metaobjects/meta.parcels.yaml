@@ -50,6 +50,14 @@ metadata:
                 - quillhaven::parcels::api::ScanIntake
                 - quillhaven::parcels::api::OrderBatchIntake
 
+          # ---- credentials: the keys a role presents that the model cannot make ----
+
+          # Tidewell issues the key Parcels delivers customs filings with. Its name in a key store is a setting.
+          - credential.secret:
+              name: tidewellSftp
+              issuer: tidewell::Tidewell
+              maxAge: P365D
+
           # ---- roles: who is acting, and what each may do ----
 
           - role.service:
@@ -142,7 +150,7 @@ metadata:
 
                 - grant.api:
                     api: tidewell::CustomsFilingIntake
-                    credential: keys/TIDEWELL_SFTP
+                    credential: tidewellSftp
 
           - role.service:
               name: importer

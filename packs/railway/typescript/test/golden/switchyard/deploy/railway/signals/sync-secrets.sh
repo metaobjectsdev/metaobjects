@@ -42,6 +42,7 @@ case "$ENVIRONMENT" in
     [ "$DRY_RUN" = 1 ] || link production
     copy signals prod SIGNALS_CONSOLE_DB_PASSWORD console production DB_PASSWORD
     copy signals prod CONSOLE_SESSION_SECRET console production SESSION_SECRET
+    copy signals prod TIMETABLE_API_KEY console production TIMES_API_CREDENTIAL
     copy signals prod SIGNALS_CONSOLE_YARD_API_CREDENTIAL console production YARD_API_CREDENTIAL
     copy signals prod SIGNALS_YARD_DB_PASSWORD signals-seed production DB_PASSWORD
     copy signals prod SIGNALS_YARD_MOVES_PASSWORD signals-seed production MOVES_PASSWORD
@@ -54,6 +55,7 @@ case "$ENVIRONMENT" in
     [ "$DRY_RUN" = 1 ] || link staging
     copy signals staging SIGNALS_CONSOLE_DB_PASSWORD console staging DB_PASSWORD
     copy signals staging CONSOLE_SESSION_SECRET console staging SESSION_SECRET
+    copy signals staging TIMETABLE_API_KEY console staging TIMES_API_CREDENTIAL
     copy signals staging SIGNALS_CONSOLE_YARD_API_CREDENTIAL console staging YARD_API_CREDENTIAL
     copy signals staging SIGNALS_YARD_DB_PASSWORD signals-seed staging DB_PASSWORD
     copy signals staging SIGNALS_YARD_MOVES_PASSWORD signals-seed staging MOVES_PASSWORD

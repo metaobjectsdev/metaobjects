@@ -20,7 +20,6 @@ import {
   API_SUBTYPE_EVENTING,
   GRANT_ATTR_ACCESS,
   GRANT_ATTR_COLLECTION,
-  GRANT_ATTR_CREDENTIAL,
   GRANT_ATTR_INDEX,
   GRANT_ATTR_KEY_PREFIX,
   GRANT_ATTR_SCHEMA,
@@ -37,7 +36,6 @@ import {
   RESOURCE_SUBTYPE_SEARCH,
   RESOURCE_SUBTYPE_STREAM,
   RESOURCE_SUBTYPE_VOLUME,
-  ROLE_ATTR_CREDENTIAL,
   TYPE_APP,
   TYPE_GRANT,
   TYPE_OPERATION,
@@ -50,6 +48,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
 import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME } from "./constants.js";
+import { credentialKey, derivedCredentialKey, grantCredential } from "./credentials.js";
 import { Estate, carriedApis, grantResource, grantedApis, nodeAddress, roleOf, stringAttr, usesOf } from "./placement.js";
 import { addressList, calls, type AddressEntry } from "./residency.js";
 
@@ -72,6 +71,20 @@ export interface NameVariable {
   readonly key?: string;
   /** generated: the generators make the value; adopted: the model names a key someone else issued, so a missing one is reported, never made. */
   readonly keySource?: KeySource;
+  /**
+   * The declared credential the key belongs to (`pkg::System.credential`), whose settings
+   * (`credentials.<credential>`) may name the key's store: resolve it with the sdk's
+   * `resolveCredentialStore`. Set by {@link appVariables} only, so names.json never holds it.
+   */
+  readonly credential?: string;
+}
+
+/** The declared credential each adopted variable presents: how a platform finds the settings of its key. */
+const presents = new WeakMap<NameVariable, MetaData>();
+
+/** The declared credential `v` presents, when it is the credential variable of a call that presents one. */
+export function variableCredential(v: NameVariable): MetaData | undefined {
+  return presents.get(v);
 }
 
 export interface NameRole {
@@ -273,8 +286,8 @@ function resourceNames(root: MetaRoot, resource: MetaData): NameResource {
 
 /** The key a secret output of a resource is kept under for the role. */
 function resourceKey(role: MetaData | undefined, system: MetaData, resource: MetaData, output: string): { key: string; keySource: KeySource } {
-  const adopted = role === undefined ? undefined : stringAttr(role, ROLE_ATTR_CREDENTIAL);
-  if (adopted !== undefined) return { key: `${adopted}_${upper(resource.name)}_${upper(output)}`, keySource: "adopted" };
+  // A role's @credential is what it presents to the APIs it calls; the logins the model makes
+  // for it on a resource keep generated passwords, as every role's do.
   const who = role === undefined ? upper(sys(system)) : `${upper(sys(system))}_${upper(role.name)}`;
   return { key: `${who}_${upper(resource.name)}_${upper(output)}`, keySource: "generated" };
 }
@@ -346,15 +359,16 @@ export function contractVariables(app: MetaData): NameVariable[] {
     const prefix = upper(api.name);
     const of = api.resolutionKey();
     out.push({ name: `${prefix}_ADDRESS`, of, output: "address" });
-    const declared = stringAttr(grant, GRANT_ATTR_CREDENTIAL);
-    const roleCredential = role === undefined ? undefined : stringAttr(role, ROLE_ATTR_CREDENTIAL);
+    // The declared credential the call presents (the grant's, else its role's) is adopted, under
+    // its derived name; without one the model makes the key.
+    const declared = grantCredential(grant);
     const credential: { key: string; keySource: KeySource } =
       declared !== undefined
-        ? { key: declared, keySource: "adopted" }
-        : roleCredential !== undefined
-          ? { key: `${roleCredential}_${prefix}_CREDENTIAL`, keySource: "adopted" }
-          : { key: `${upper(sys(system))}_${role === undefined ? "" : `${upper(role.name)}_`}${prefix}_CREDENTIAL`, keySource: "generated" };
-    out.push({ name: `${prefix}_CREDENTIAL`, of, output: "credential", secret: true, ...credential });
+        ? { key: derivedCredentialKey(declared), keySource: "adopted" }
+        : { key: `${upper(sys(system))}_${role === undefined ? "" : `${upper(role.name)}_`}${prefix}_CREDENTIAL`, keySource: "generated" };
+    const variable: NameVariable = { name: `${prefix}_CREDENTIAL`, of, output: "credential", secret: true, ...credential };
+    if (declared !== undefined) presents.set(variable, declared);
+    out.push(variable);
     if (api.subType === API_SUBTYPE_EVENTING && role !== undefined) {
       out.push({ name: `${prefix}_GROUP`, of, output: "group", value: groupName(role) });
     }
@@ -480,7 +494,10 @@ export function addressesMarkdown(root: MetaRoot, contract: NamesContract, setti
       const app = vars.get(e.app);
       const address = app?.variables.find((v) => v.of === e.api && v.output === "address");
       const credential = app?.variables.find((v) => v.of === e.api && v.output === "credential");
-      const key = credential?.key === undefined ? "" : `\`${credential.key}\` (${credential.keySource})`;
+      // The settings may keep a declared credential's key under a name of their own.
+      const presented = credential === undefined ? undefined : variableCredential(credential);
+      const keyName = presented === undefined ? credential?.key : credentialKey(presented, settings);
+      const key = keyName === undefined ? "" : `\`${keyName}\` (${credential!.keySource})`;
       const row = [
         `\`${e.api}\``,
         e.kind,

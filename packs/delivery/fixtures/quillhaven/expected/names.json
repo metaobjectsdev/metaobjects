@@ -340,7 +340,7 @@
               "of": "larkspur::pay::PaymentsApi",
               "output": "credential",
               "secret": true,
-              "key": "keys/LARKSPUR_API_KEY",
+              "key": "LEDGER_LARKSPUR_API_KEY",
               "keySource": "adopted"
             }
           ]
@@ -889,7 +889,7 @@
               "of": "tidewell::CustomsFilingIntake",
               "output": "credential",
               "secret": true,
-              "key": "keys/TIDEWELL_SFTP",
+              "key": "PARCELS_TIDEWELL_SFTP",
               "keySource": "adopted"
             },
             {

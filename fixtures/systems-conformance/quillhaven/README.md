@@ -61,7 +61,7 @@ the day it does. No repository depends on it; the case `the-stub-gives-way` adds
 | An outside party with no system | Osprey: `role.token ospreyOrders` in Parcels, `ospreyFinance` in Ledger, each `heldBy` |
 | Every resource kind but `volume` | Parcels; `resource.document` with `source.document`, `resource.search` with `source.search` |
 | Web, event and file APIs | `meta.parcels.api.yaml`: `api.operational`, `api.eventing` (Kafka), `api.batch` over SFTP and an object store, in and out |
-| A file API we deliver to | `tidewell::CustomsFilingIntake`, PGP, adopted key `keys/TIDEWELL_SFTP` |
+| A file API we deliver to | `tidewell::CustomsFilingIntake`, PGP, adopted key `credential.secret tidewellSftp`, issued by Tidewell |
 | A job extracting a materialized view | Parcels `manifestExport` (`DailyManifestLine`), Ledger `settlementExport` (`WeeklySettlement`), with `maintain: true` grants |
 | People, groups, a pipeline token | Parcels `role.group support` and `role.user dana`; Ledger `auditors`; Rates `role.token ci` |
 | A prebuilt image from another company | `build.image` on Wayfinder's `planner` and `nightlySolve` |

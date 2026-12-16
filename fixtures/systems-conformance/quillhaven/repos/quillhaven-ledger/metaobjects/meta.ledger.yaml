@@ -26,6 +26,11 @@ metadata:
               ordered: true
               deadLetter: true
 
+          # Larkspur issues the key Ledger calls its payments API with. Its name in a key store is a setting.
+          - credential.secret:
+              name: larkspurApiKey
+              issuer: larkspur::pay::Larkspur
+
           - role.service:
               name: migrator
               children:
@@ -67,7 +72,7 @@ metadata:
                 # Larkspur runs its own system. This key is issued by Larkspur and adopted here.
                 - grant.api:
                     api: larkspur::pay::PaymentsApi
-                    credential: keys/LARKSPUR_API_KEY
+                    credential: larkspurApiKey
 
           - role.service:
               name: settlements

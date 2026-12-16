@@ -5,11 +5,15 @@
 // An app's own variables are the ones no grant gives it: a log level, a feature switch, a key
 // somebody else issued. They join the names contract's, so every platform gives the app the same
 // names. names.json holds the model's alone and never reads them.
+//
+// A contract variable that presents a declared credential takes its key's name and store from
+// `credentials.<credential>` when the settings give them; names.json keeps the derived name.
 
 import type { MetaData } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
 import { OUTPUT_VARIABLE, RELEASE_VARIABLES } from "./constants.js";
-import { NamesError, type NameVariable } from "./names.js";
+import { credentialKey } from "./credentials.js";
+import { NamesError, variableCredential, type NameVariable } from "./names.js";
 import { nodeAddress } from "./placement.js";
 import { jurisdictionOf } from "./residency.js";
 
@@ -42,7 +46,16 @@ export function appVariables(settings: Settings, environment: MetaData, app: Met
   if (clashes.length > 0) {
     throw new NamesError(clashes.map((c) => `variable "${c.name}" of ${nodeAddress(app)} in ${environment.name}: ${c.with}, and environments.${environment.name}.variables`));
   }
-  return [...contract, ...settingsVariables(settings, environment, app)].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return [...contract.map((v) => withCredentialSettings(settings, v)), ...settingsVariables(settings, environment, app)].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+}
+
+/** `v` with the key name `credentials.<credential>` gives the credential it presents, and that credential's address; `v` itself when it presents none. */
+function withCredentialSettings(settings: Settings, v: NameVariable): NameVariable {
+  const credential = variableCredential(v);
+  if (credential === undefined) return v;
+  return { ...v, key: credentialKey(credential, settings), credential: nodeAddress(credential) };
 }
 
 /** The public host names of `app` where it runs at `locations`: its one name, or the one of each jurisdiction those locations are in. */

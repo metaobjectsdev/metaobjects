@@ -1472,7 +1472,7 @@ metadata.root:
                           level: 4
                           status: live
                           statement: >-
-                            A token role is a credential held by an organization, recorded by where the secret lives rather than by its value.
+                            A token role is an identity an organization holds, which presents a declared credential rather than recording where a secret lives.
                           counterexample: >-
                             A shared API token whose holder is unknown when it has to be rotated.
                       - requirement.functional:
@@ -1544,9 +1544,18 @@ metadata.root:
                           level: 4
                           status: live
                           statement: >-
-                            An API grant says which operations of an API, in any system, a role may call, and with which credential.
+                            An API grant says which operations of an API, in any system, a role may call, each one the API declares (ERR_GRANT_OPERATION_UNKNOWN), and with which declared credential.
                           counterexample: >-
                             A caller whose access to another team's API is recorded only in that team's gateway configuration.
+                      - requirement.functional:
+                          name: credentialSecret
+                          title: Declared credential
+                          level: 4
+                          status: live
+                          statement: >-
+                            A credential the model cannot make is a node of its system, with who issued it, and a role or an API grant names it by a typed link that must resolve to a credential of the same system; the name of its key in a store is a setting, never part of the model, and the node never holds a value.
+                          counterexample: >-
+                            A grant that names its key as free text, which still loads after the key was renamed in the store.
 
                 - requirement.functional:
                     name: residencySplit

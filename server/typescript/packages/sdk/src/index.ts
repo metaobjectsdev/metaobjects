@@ -35,6 +35,7 @@ export {
   resolveApp,
   resolveGeneratedStore,
   resolveAdoptedStore,
+  resolveCredentialStore,
   resolveDefaultStore,
   type Settings,
   type SettingsFile,

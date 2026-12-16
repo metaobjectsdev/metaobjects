@@ -67,7 +67,7 @@ export default defineRailway((ctx) => {
             PORT: "8080", // the port its process listens on
             SESSION_SECRET: preserve(), // key CONSOLE_SESSION_SECRET, in store production
             TIMES_API_ADDRESS: "https://api.timetable.example", // the address of TimesApi
-            TIMES_API_CREDENTIAL: preserve(), // key keys/TIMETABLE_API_KEY, in store production
+            TIMES_API_CREDENTIAL: preserve(), // key TIMETABLE_API_KEY, in store production
             YARD_API_ADDRESS: "http://${{signals-yard.RAILWAY_PRIVATE_DOMAIN}}:8090", // the address of YardApi
             YARD_API_CREDENTIAL: preserve(), // key SIGNALS_CONSOLE_YARD_API_CREDENTIAL, in store production
             RELEASE_PROJECT: "switchyard::Signals", // the system
@@ -239,7 +239,7 @@ export default defineRailway((ctx) => {
             PORT: "8080", // the port its process listens on
             SESSION_SECRET: preserve(), // key CONSOLE_SESSION_SECRET, in store staging
             TIMES_API_ADDRESS: "https://sandbox.timetable.example", // the address of TimesApi
-            TIMES_API_CREDENTIAL: preserve(), // key keys/TIMETABLE_API_KEY, in store staging
+            TIMES_API_CREDENTIAL: preserve(), // key TIMETABLE_API_KEY, in store staging
             YARD_API_ADDRESS: "http://${{signals-yard.RAILWAY_PRIVATE_DOMAIN}}:8090", // the address of YardApi
             YARD_API_CREDENTIAL: preserve(), // key SIGNALS_CONSOLE_YARD_API_CREDENTIAL, in store staging
             RELEASE_PROJECT: "switchyard::Signals", // the system

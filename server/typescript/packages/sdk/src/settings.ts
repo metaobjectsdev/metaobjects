@@ -172,6 +172,13 @@ function settingsSchema(complete: boolean) {
       placement: z.array(placementRule).optional(),
       /** One resource's settings over its platform's `resourceDefaults`: chiefly its `product`. Keyed by `pkg::System.resource`. */
       resources: z.record(Name, NodeSettings).optional(),
+      /**
+       * Where each declared credential's key is kept, keyed by the credential's fully qualified
+       * name (`pkg::System.credential`): the key's name in its store and the store. Absent, the
+       * name is derived from the system and the credential, and the store is the one for adopted
+       * keys. Never a value: a credential's value lives only in its store.
+       */
+      credentials: z.record(Name, z.object({ key: Name.optional(), store: Name.optional() }).strict()).optional(),
       /** Read by the file-transport change, not by this module. Accepted so a complete file loads. */
       fileTransports: z.record(Name, z.unknown()).optional(),
     })
@@ -372,6 +379,7 @@ function checkNames(data: SettingsFile, file: string): void {
     ...Object.entries(secrets.targets ?? {}).map(([t, s]): [string, string] => [`secrets.targets.${t}`, s]),
     ...(secrets.adopted === undefined ? [] : [["secrets.adopted", secrets.adopted] as [string, string]]),
     ...(secrets.default === undefined ? [] : [["secrets.default", secrets.default] as [string, string]]),
+    ...Object.entries(data.credentials ?? {}).flatMap(([c, k]): [string, string][] => (k.store === undefined ? [] : [[`credentials.${c}.store`, k.store]])),
   );
   for (const [where, store] of named) {
     if (own(stores, store) === undefined) {
@@ -576,6 +584,18 @@ export function resolveAdoptedStore(settings: Settings, environment?: string): R
   const name = environment === undefined ? undefined : own(settings.data.environments, environment)?.secrets?.adopted;
   if (name === undefined) return resolveNamedStore(settings, "adopted");
   const chosenBy = ["environments", environment!, "secrets", "adopted"];
+  return { name, store: settings.data.secrets!.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
+}
+
+/**
+ * The store that keeps the key of the declared credential `credential` (its fully qualified
+ * name): the one `credentials.<credential>.store` names, else the store for adopted keys
+ * ({@link resolveAdoptedStore}). Undefined when the settings name neither.
+ */
+export function resolveCredentialStore(settings: Settings, credential: string, environment?: string): ResolvedStore | undefined {
+  const name = own(settings.data.credentials, credential)?.store;
+  if (name === undefined) return resolveAdoptedStore(settings, environment);
+  const chosenBy = ["credentials", credential, "store"];
   return { name, store: settings.data.secrets!.stores[name]!, chosenBy, file: settings.originOf(chosenBy) };
 }
 
