@@ -68,8 +68,9 @@ while the highest `release/<M>.<m>` below `X.Y` on origin holds a commit `HEAD` 
 is not gated. To clear it, merge the maintenance branch into `main` by PR (see "Then bring the
 branch to `main`" in the maintenance-branch section).
 
-**Green `local-ci` on `HEAD` (every `scripts/release.mjs` cut).** PR checks do not run `ts-slow`,
-so a failure on `main` can sit red while every PR stays green. Right after the branch checks and
+**Green `local-ci` on `HEAD` (every `scripts/release.mjs` cut).** PR checks run `ts-slow` only when a
+pull request selects the `ts` port, and two pull requests that each pass can still break `main`
+together, so a failure on `main` can sit red while every PR stays green. Right after the branch checks and
 before anything is written, `scripts/release.mjs` queries GitHub for `.github/workflows/local-ci.yml`
 runs on `HEAD`'s exact commit (`scripts/lib/release-ci.mjs`) and refuses unless the newest run
 completed with `success`. It refuses on failure, cancellation, a still-running run, no run for that

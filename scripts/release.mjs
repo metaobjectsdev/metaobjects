@@ -108,8 +108,9 @@ const unmergedRefusal = unmergedMaintenanceRefusal(VERSION, maintenanceBranches,
 if (unmergedRefusal !== null) die(unmergedRefusal);
 
 // Full CI (`local-ci`) on HEAD's exact commit must have completed with success before
-// anything is written or published. PR checks do not run `ts-slow`, so a failure on main
-// can sit red while every PR stays green. No bypass flag; on a `release/<major>.<minor>`
+// anything is written or published. PR checks run `ts-slow` only for PRs that select the
+// ts port, and two green PRs can still break main together, so a failure on main can sit red
+// while every PR stays green. No bypass flag; on a `release/<major>.<minor>`
 // maintenance branch (where `local-ci` does not trigger on push), dispatch a full run first.
 const headSha = out("git rev-parse HEAD");
 const ciRuns = readLocalCiRuns(headSha);
