@@ -347,6 +347,7 @@ const FACET_KEYS: &[&str] = &[
     "targetSubTypes",
     "fieldPath",
     "sameSystem",
+    "within",
     "errorCode",
     "wrongSystemCode",
 ];
@@ -446,6 +447,14 @@ fn to_reference_facet(
     if field_path && same_system {
         return Err(fail("fieldPath and sameSystem cannot both be true"));
     }
+    let within = match r.get("within") {
+        None => None,
+        Some(Value::String(w)) if !w.is_empty() => Some(w.clone()),
+        Some(_) => return Err(fail("within must name another attribute of the same type")),
+    };
+    if within.is_some() && (field_path || same_system) {
+        return Err(fail("within cannot be used with fieldPath or sameSystem"));
+    }
     let opt_code = |k: &str| -> Result<Option<String>, MetaError> {
         match r.get(k) {
             None => Ok(None),
@@ -467,6 +476,7 @@ fn to_reference_facet(
         target_sub_types,
         field_path,
         same_system,
+        within,
         error_code,
         wrong_system_code,
     })

@@ -34,6 +34,8 @@ const TYPE_OBJECT: &str = "object";
 /// ADR-0070's `system` type. Core registers it in 1.4.0; the facet's `sameSystem` check
 /// reads it now to find a node's system, its nearest ancestor of this type.
 const TYPE_SYSTEM: &str = "system";
+/// ADR-0070's `credential` type: an unresolved reference to it says how to declare one.
+const TYPE_CREDENTIAL: &str = "credential";
 const CHILD_REF_SEP: char = '.';
 
 /// A node's package as the reference resolver sees it: its own, else its file's.
@@ -368,6 +370,7 @@ fn check_reference(
     symbols: &SymbolTable<'_>,
     node: NodeId,
     desc: &ReferenceDescriptor,
+    siblings: &[ReferenceDescriptor],
     out: &mut Findings,
 ) {
     let tree = ctx.tree;
@@ -417,6 +420,12 @@ fn check_reference(
         (Some(subs), _) => format!("{all_types} of subtype {}", subs.join(" or ")),
     };
     let kind_code = |default: &'static str| facet.error_code.as_deref().unwrap_or(default);
+    if let Some(within) = &facet.within {
+        check_within(
+            ctx, symbols, node, facet, within, &values, siblings, &label, &want, out,
+        );
+        return;
+    }
     for value in values.into_iter().filter(|v| !v.is_empty()) {
         // An absent or empty value is the required-attribute pass's job.
         let path = match symbols.lookup(declarer, value, facet, pkg) {
@@ -476,7 +485,11 @@ fn check_reference(
                     }
                     _ => (
                         kind_code(ERR_REF_UNRESOLVED),
-                        format!("{} does not resolve to {want}.{hint}", label(value)),
+                        format!(
+                            "{} does not resolve to {want}.{hint}{}",
+                            label(value),
+                            credential_hint(&facet.target_types)
+                        ),
                     ),
                 };
                 out.errors.push(facet_error(tree, node, code, message));
@@ -536,6 +549,116 @@ fn check_reference(
     }
 }
 
+/// What an unresolved credential reference adds to its message: how to declare the
+/// credential. A value from before the credential type (`keys/LARKSPUR_API_KEY`, a key's
+/// name in its store) lands here.
+fn credential_hint(target_types: &[String]) -> &'static str {
+    if !target_types.iter().any(|t| t == TYPE_CREDENTIAL) {
+        return "";
+    }
+    " A credential is a node: declare it as a `credential.secret` child of the system \
+     (`name: larkspurApiKey`, with `issuer` when another party issued it) and name that \
+     node here. The name of the key in its store is a setting, `credentials` keyed by the \
+     credential's fully qualified name (`key`, `store`), never part of the model."
+}
+
+/// A facet with `within`: each value is the bare name of a child of the node the sibling
+/// reference attribute `within` resolves to (`spec/metamodel-definitions.md`, "within").
+/// When that attribute is absent or does not resolve, its own check reports it and the
+/// values here are not checked.
+#[allow(clippy::too_many_arguments)]
+fn check_within(
+    ctx: &Ctx<'_>,
+    symbols: &SymbolTable<'_>,
+    node: NodeId,
+    facet: &ReferenceFacet,
+    within: &str,
+    values: &[&str],
+    siblings: &[ReferenceDescriptor],
+    label: &dyn Fn(&str) -> String,
+    want: &str,
+    out: &mut Findings,
+) {
+    let tree = ctx.tree;
+    let Some(desc) = siblings.iter().find(|d| d.attr == within) else {
+        return;
+    };
+    // ADR-0039: resolving: the scope reference may be inherited.
+    let Some(serde_json::Value::String(scope_raw)) = tree.attr(node, within) else {
+        return;
+    };
+    if scope_raw.is_empty() {
+        return;
+    }
+    let scope_declarer = declaring_node_for(tree, node, within);
+    let scope_pkg = effective_package_of(tree, tree.top_level_of(scope_declarer));
+    let RefMatch::Found(path) = symbols.lookup(scope_declarer, scope_raw, &desc.facet, scope_pkg)
+    else {
+        return;
+    };
+    let scope = path[path.len() - 1];
+    let s = tree.node(scope);
+    let of = format!("{}.{} \"{}\"", s.type_name, s.sub_type, s.name);
+    // ADR-0039: resolving: the scope's effective children, inherited ones included.
+    let children: Vec<NodeId> = tree.children(scope).iter().copied().collect();
+    let declared: Vec<String> = children
+        .iter()
+        .map(|&c| tree.node(c))
+        .filter(|c| facet.target_types.contains(&c.type_name))
+        .map(|c| format!("\"{}\"", c.name))
+        .collect();
+    let code = |default: &'static str| facet.error_code.as_deref().unwrap_or(default).to_string();
+    for &value in values.iter().filter(|v| !v.is_empty()) {
+        let named: Vec<NodeId> = children
+            .iter()
+            .copied()
+            .filter(|&c| tree.node(c).name == value)
+            .collect();
+        let typed = named
+            .iter()
+            .copied()
+            .find(|&c| facet.target_types.contains(&tree.node(c).type_name));
+        if let Some(t) = typed
+            && facet
+                .target_sub_types
+                .as_ref()
+                .is_none_or(|subs| subs.contains(&tree.node(t).sub_type))
+        {
+            continue;
+        }
+        if let Some(w) = typed.or(named.first().copied()) {
+            let w = tree.node(w);
+            out.errors.push(facet_error(
+                tree,
+                node,
+                &code(ERR_REF_WRONG_KIND),
+                format!(
+                    "{} names {}.{} \"{}\" of {of}, not {want}.",
+                    label(value),
+                    w.type_name,
+                    w.sub_type,
+                    w.name
+                ),
+            ));
+            continue;
+        }
+        let listed = if declared.is_empty() {
+            "it declares none".to_string()
+        } else {
+            format!("it declares {}", declared.join(", "))
+        };
+        out.errors.push(facet_error(
+            tree,
+            node,
+            &code(ERR_REF_UNRESOLVED),
+            format!(
+                "{} is not {want} of {of} (@{within}): {listed}.",
+                label(value)
+            ),
+        ));
+    }
+}
+
 /// The reference descriptors of `def`: those a provider attached in code, then one for
 /// every attribute of the type (and every common attribute) whose schema carries the
 /// reference facet.
@@ -571,8 +694,10 @@ pub fn registered_validation(ctx: &Ctx<'_>, out: &mut Findings) {
                     .find(&n.type_name, &n.sub_type)
                     .map(|def| descriptors_of(def, ctx.registry))
             });
-        for desc in descriptors.iter().flatten() {
-            check_reference(ctx, &symbols, id, desc, out);
+        if let Some(descs) = descriptors {
+            for desc in descs.iter() {
+                check_reference(ctx, &symbols, id, desc, descs, out);
+            }
         }
     }
 }
