@@ -6,8 +6,8 @@ name: pr-ci
 #
 # THIN WRAPPER: scripts/ci-local.sh is the single definition of every check here. Each
 # job installs the toolchain its lane needs and calls the script with that lane's
-# `--only` selector and `--no-integration`, so a local run is the same check. Change a
-# check in the script, never here.
+# `--only` selector (and `--no-integration`, except ts-slow, which IS the docker half),
+# so a local run is the same check. Change a check in the script, never here.
 #
 # WHICH PORTS: `detect` maps the PR's changed paths to ports with
 # scripts/ci-affected-ports.sh, the same mapper local-ci.yml uses. A change under a
