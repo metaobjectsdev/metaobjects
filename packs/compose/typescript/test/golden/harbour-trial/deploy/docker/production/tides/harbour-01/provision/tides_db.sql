@@ -44,6 +44,9 @@ GRANT CONNECT ON DATABASE tides_db TO tides_migrator, tides_sweeper, tides_web;
 CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION tides_migrator;
 ALTER SCHEMA app OWNER TO tides_migrator;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA app FROM PUBLIC;
+
 -- role.service sweeper: grant.rdb schema app, access read.
 GRANT USAGE ON SCHEMA app TO tides_sweeper;
 GRANT SELECT ON ALL TABLES IN SCHEMA app TO tides_sweeper;

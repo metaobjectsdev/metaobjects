@@ -66,6 +66,10 @@ ALTER SCHEMA books OWNER TO ledger_migrator;
 CREATE SCHEMA IF NOT EXISTS reporting AUTHORIZATION ledger_migrator;
 ALTER SCHEMA reporting OWNER TO ledger_migrator;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA books FROM PUBLIC;
+REVOKE ALL ON SCHEMA reporting FROM PUBLIC;
+
 -- role.service api: grant.rdb schema books, access readWrite.
 GRANT USAGE ON SCHEMA books TO ledger_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA books TO ledger_api;

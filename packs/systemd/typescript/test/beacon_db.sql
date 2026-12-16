@@ -26,6 +26,9 @@ GRANT CONNECT ON DATABASE beacon_db TO beacon_api;
 -- Schemas and their owners. Migrations run as the owner, so it owns what they create.
 CREATE SCHEMA IF NOT EXISTS app;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA app FROM PUBLIC;
+
 -- role.service api: grant.rdb schema app, access readWrite.
 GRANT USAGE ON SCHEMA app TO beacon_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO beacon_api;

@@ -26,6 +26,20 @@ import { executeSql, queryRows } from "./postgres-sql.ts";
 import type { MigrationScenario, MigrationSchemaSettings } from "./scenario.ts";
 
 export async function runMigrationScenario(scenario: MigrationScenario, connectionUri: string): Promise<void> {
+  if (scenario.provision === null) return runScenario(scenario, connectionUri);
+  // Roles belong to the cluster, not to the scenario's database: on the shared CI sidecar
+  // (METAOBJECTS_TEST_PG_URL) dropping the database leaves them behind, and the next scenario
+  // that provisions the same role fails with "role already exists". Drop the ones this
+  // scenario created, and only those.
+  const before = await roleNames(connectionUri);
+  try {
+    await runScenario(scenario, connectionUri);
+  } finally {
+    await dropRolesCreatedSince(connectionUri, before);
+  }
+}
+
+async function runScenario(scenario: MigrationScenario, connectionUri: string): Promise<void> {
   // 0. The roles the model grants, created by the administrator (the provisioning step).
   if (scenario.provision !== null) await executeSql(connectionUri, scenario.provision);
   // 1. Bootstrap the starting schema, if any.
@@ -99,6 +113,22 @@ export async function runMigrationScenario(scenario: MigrationScenario, connecti
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+async function roleNames(connectionUri: string): Promise<Set<string>> {
+  const rows = await queryRows(connectionUri, `SELECT "rolname" FROM "pg_roles"`);
+  return new Set(rows.map((r) => String(r["rolname"])));
+}
+
+/** Drop every role that did not exist in `before`, handing what it owns to the administrator first. */
+async function dropRolesCreatedSince(connectionUri: string, before: Set<string>): Promise<void> {
+  const created = [...(await roleNames(connectionUri))].filter((r) => !before.has(r));
+  if (created.length === 0) return;
+  const names = created.map((r) => `"${r.replace(/"/g, '""')}"`).join(", ");
+  await executeSql(
+    connectionUri,
+    `REASSIGN OWNED BY ${names} TO CURRENT_USER; DROP OWNED BY ${names}; DROP ROLE ${names};`,
+  );
+}
 
 interface RunAs {
   readonly uri: string;

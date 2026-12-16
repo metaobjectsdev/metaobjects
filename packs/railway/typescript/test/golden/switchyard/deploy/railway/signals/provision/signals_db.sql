@@ -44,6 +44,9 @@ GRANT CONNECT ON DATABASE signals_db TO signals_console, signals_reports, signal
 CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION signals_yard;
 ALTER SCHEMA app OWNER TO signals_yard;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA app FROM PUBLIC;
+
 -- role.service console: grant.rdb schema app, access readWrite.
 GRANT USAGE ON SCHEMA app TO signals_console;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO signals_console;
