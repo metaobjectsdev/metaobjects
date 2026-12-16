@@ -188,7 +188,7 @@ an error unless marked advisory:
 | The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
 | The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
-| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (`credentials.<credential>.store`) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
+| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
 purpose; then a zone beats its region, which beats no location. What a product can do is the

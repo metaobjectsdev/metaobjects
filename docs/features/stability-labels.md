@@ -25,7 +25,7 @@ the [compatibility policy](../compatibility-policy.md), which stands as written.
 | Library `iam` | preview | [Libraries](libraries.md) |
 | Angular packages | source-only, on their own `0.6` line, not published | ADR-0048 |
 | Business-rules vocabulary: `api.*`, `operation.*`, `binding.*`, `transition.*`, `@permission`, `@public`, and the `rules` and `verify.lifecycle` settings | experimental | [Business rules](business-rules.md), ADR-0066 |
-| Systems vocabulary: `organization.*`, `system.*`, `app.*`, `build.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `source.document`, `source.search`, `source.rdb @resource`, `api.eventing`, `api.batch`, and the `credentials` setting | experimental | [Compatibility policy](../compatibility-policy.md), ADR-0070 |
+| Systems vocabulary: `organization.*`, `system.*`, `app.*`, `build.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `source.document`, `source.search`, `api.eventing`, `api.batch`, and the `credentials` setting | experimental | [Compatibility policy](../compatibility-policy.md), ADR-0070 |
 | Reserved names (`transition.timed`, `index.fulltext`, `index.vector`, `index.spatial`, `credential.keyPair`, `credential.certificate`) | reserved: not in the registry | [Compatibility policy](../compatibility-policy.md) |
 
 ## What is not here yet

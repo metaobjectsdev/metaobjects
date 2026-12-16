@@ -102,7 +102,7 @@ work*. A release can move one without the other, and most releases move neither.
 
 - **The systems vocabulary, which is experimental.** `organization.*`, `system.*`, `app.*`,
   `build.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `source.document`,
-  `source.search`, `source.rdb @resource`, `api.eventing` and `api.batch` are registered since
+  `source.search`, `api.eventing` and `api.batch` are registered since
   1.4.0 (ADR-0070), with their loader rules and the `credentials` setting. Each concrete type's
   description says so. The shape may change in a MINOR, including removals and renames. It is
   promoted on the same evidence as the business-rules vocabulary: generated deployments running
