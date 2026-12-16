@@ -35,6 +35,8 @@ import java.util.function.Consumer;
  * come from {@code spec/metamodel/systems.json}; this class registers the shape the loader
  * needs. The pack's {@code extends} (an organization and a system under {@code metadata.root})
  * is applied under the logical id, so leaving the pack out leaves neither the types nor the rule.
+ * It also registers the systems model rules ({@link SystemsRules}: {@code apis}, {@code extracts},
+ * {@code schedules}; ADR-0070 Amendment 5), which {@code metaobjects:verify} runs.
  */
 public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
 
@@ -180,6 +182,12 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         com.metaobjects.source.DocumentSource.registerTypes(registry);
         com.metaobjects.source.SearchSource.registerTypes(registry);
         registry.applyProviderExtends(SpecMetamodelReader.load(), LOGICAL_ID, Map.of());
+
+        // ADR-0070 Amendment 5: the whole-model rules `verify` runs over this vocabulary, under the
+        // pack's cross-port logical id, so a diagnostic about one names the provider as every port does.
+        registry.registerModelRule(SystemsRules.APIS, LOGICAL_ID);
+        registry.registerModelRule(SystemsRules.EXTRACTS, LOGICAL_ID);
+        registry.registerModelRule(SystemsRules.SCHEDULES, LOGICAL_ID);
     }
 
     private static void str(TypeDefinitionBuilder d, String name) {

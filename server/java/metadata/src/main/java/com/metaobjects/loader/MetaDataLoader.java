@@ -2018,6 +2018,8 @@ public class MetaDataLoader implements LoaderConfigurable {
 
         // Which top-level nodes only reference sources declare (read by every generator's selection).
         root.setReferenceNodes(computeReferenceNodes());
+        // The registry's model rules ride on the root, for verify's model-rules gate to run.
+        root.setModelRules(getTypeRegistry().getModelRules());
         // Refused here, like a validation error, so every Java entry point (the mojo, a
         // programmatic loader, the runtime) refuses a reference-only template as every port does.
         refuseReferenceTemplates();

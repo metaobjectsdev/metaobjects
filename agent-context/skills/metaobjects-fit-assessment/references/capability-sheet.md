@@ -204,7 +204,7 @@ run it, and the project writes it):
 | The requirement gate in `verify` | yes | yes | yes | yes | yes | — |
 | One generated test per requirement claim | yes | yes | yes | yes | yes | — |
 | The requirement authoring lint | yes | — | — | — | — | — |
-| API providers, carriers, extracts and schedules checked | yes | yes | — | — | — | — |
+| API providers, carriers, extracts and schedules checked | yes | yes | yes | yes | — | — |
 | Data residency rules and the address list | yes | — | — | — | — | — |
 | Documentation attributes | yes | yes | yes | yes | yes | yes |
 | Documentation pages as generators | yes | yes | yes | yes | yes | yes |

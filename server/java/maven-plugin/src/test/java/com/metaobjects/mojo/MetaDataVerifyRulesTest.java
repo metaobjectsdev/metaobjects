@@ -89,7 +89,8 @@ public class MetaDataVerifyRulesTest {
     public void aModelWithNoOperationAndNoTransitionLogsNothing() throws Exception {
         Run run = run(model(null, PLAIN));
         assertNull(run.failure());
-        assertTrue(run.log().infos.stream().noneMatch(l -> l.contains("rules:")));
+        // The business-rules gate is silent; the model-rules gate prints its own "model rules:" summary.
+        assertTrue(run.log().infos.stream().noneMatch(l -> l.startsWith(PREFIX + "rules:")));
     }
 
     @Test
