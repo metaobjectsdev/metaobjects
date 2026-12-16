@@ -1,0 +1,141 @@
+# The Railway pack's fixture for what a Railway project keeps beside its services: one database,
+# one cache and one volume, two services built from one repository (one from a folder of it), and one service
+# deploy.sh uploads with `railway up`. The same model runs on Compose and systemd with the
+# settings beside it (settings.compose.json, settings.systemd.json): every app reads the same names.
+metadata:
+  package: tollbridge
+  children:
+
+    - organization.company:
+        name: Tollbridge
+
+    - location.jurisdiction:
+        name: Delta
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: West
+
+    - environment.stage:
+        name: Production
+        owner: Tollbridge
+        purpose: production
+
+    - system.software:
+        name: Tolls
+        owner: Tollbridge
+        children:
+
+          - resource.rdb:
+              name: db
+              schemas:
+                - tolls
+
+          - resource.keyValue:
+              name: cache
+              volatile: true
+
+          - resource.volume:
+              name: receipts
+
+          - role.service:
+              name: gate
+              children:
+                - grant.rdb:
+                    resource: db
+                    schema: tolls
+                    access: readWrite
+                - grant.keyValue:
+                    resource: cache
+                    keyPrefix: "gate:"
+                    access: readWrite
+
+          - role.service:
+              name: ledger
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: owner
+
+          - role.service:
+              name: kiosk
+              children:
+                - grant.keyValue:
+                    resource: cache
+                    keyPrefix: "kiosk:"
+                    access: read
+
+          # Built from gate/ of the repository it shares with ledger.
+          - app.service:
+              name: gate
+              runsAs: gate
+              public: true
+              children:
+                - build.dockerfile:
+                    path: gate/Dockerfile
+                    context: gate
+                - runtime.process:
+                    name: web
+                    command: node dist/gate.js
+                    port: 8080
+                    healthPath: /health
+                    restart: onFailure
+
+          # Built from the root of the same repository, by a command.
+          - app.service:
+              name: ledger
+              runsAs: ledger
+              children:
+                - build.command:
+                    command: sh ledger/build.sh
+                - runtime.process:
+                    name: web
+                    command: node ledger/dist/ledger.js
+                    port: 8090
+                    restart: always
+
+          # Uploaded from kiosk/ by deploy.sh: the settings say its source is an upload.
+          - app.service:
+              name: kiosk
+              runsAs: kiosk
+              public: true
+              children:
+                - build.dockerfile:
+                    path: kiosk/Dockerfile
+                    context: kiosk
+                - runtime.process:
+                    name: web
+                    command: npm start
+                    port: 3000
+                    healthPath: /ready
+                    healthTimeoutSeconds: 60
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Crossing
+        children:
+          - source.rdb:
+              resource: Tolls.db
+              table: crossings
+          - field.uuid:
+              name: id
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: tolls-production
+        system: Tolls
+        environment: Production
+        locations:
+          - Delta.West
+
+    - provision.resource:
+        name: tolls-receipts
+        resource: Tolls.receipts
+        environment: Production
+        replication: none
+        locations:
+          - Delta.West

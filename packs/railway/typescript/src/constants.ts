@@ -27,6 +27,12 @@ export const SETTING_BRANCH = "branch";
 export const SETTING_CHECK_SUITES = "checkSuites";
 export const SETTING_PRODUCT = "product";
 export const SETTING_VERSION = "version";
+/** How Railway gets an app's code: from its GitHub repository (`repo`), or uploaded by deploy.sh (`upload`). */
+export const SETTING_SOURCE = "source";
+export const SOURCE_REPO = "repo";
+export const SOURCE_UPLOAD = "upload";
+export const SOURCES = [SOURCE_REPO, SOURCE_UPLOAD] as const;
+export type SourceSetting = (typeof SOURCES)[number];
 
 /** The databases Railway keeps that this pack declares; any other product is kept elsewhere. */
 export const PRODUCT_RAILWAY_POSTGRES = "railway-postgres";

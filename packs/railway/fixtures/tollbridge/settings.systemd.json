@@ -1,0 +1,55 @@
+{
+  "targets": {
+    "tolls-production": {
+      "platform": "hosts",
+      "host": "tolls-01.tollbridge.example",
+      "country": "NL",
+      "scope": "system",
+      "installRoot": "/opt/apps"
+    }
+  },
+  "placement": [
+    {
+      "location": "Delta.West",
+      "target": "tolls-production"
+    }
+  ],
+  "platforms": {
+    "hosts": {
+      "emitter": "systemd"
+    }
+  },
+  "resourceDefaults": {
+    "hosts": {
+      "rdb": {
+        "product": "postgres",
+        "version": "18"
+      },
+      "keyValue": {
+        "product": "valkey",
+        "version": "9"
+      }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "vault": {
+        "product": "openbao",
+        "address": "https://bao.tollbridge.example",
+        "mount": "tolls/"
+      }
+    },
+    "generated": {
+      "hosts": "vault"
+    },
+    "adopted": "vault"
+  },
+  "environments": {
+    "Production": {
+      "hosts": {
+        "tollbridge::Tolls.gate": "gate.tollbridge.example",
+        "tollbridge::Tolls.kiosk": "kiosk.tollbridge.example"
+      }
+    }
+  }
+}

@@ -52,6 +52,10 @@ describe("refused", () => {
     ["a database and a service of one name", [["environments", "Production", "apps", YARD, "service"], "signals-db"], 'would both be service "signals-db"'],
     ["two projects of one skill", [["targets", "signals-staging", "project"], "Signals"], 'would both be written to .claude/skills/railway-signals/SKILL.md'],
     ["an Infisical store with no project", [["secrets", "stores", "production", "project"], undefined], "secrets.stores.production.project is not set"],
+    ["a source Railway has no such thing as", [["environments", "Production", "apps", YARD, "source"], "zip"], `environments.Production.apps.${YARD}.source is "zip": give "repo" or "upload"`],
+    ["an upload that also names a repository", [["environments", "Production", "apps", YARD, "source"], "upload"], `environments.Production.apps.${YARD}.source is "upload", and environments.Production.apps.${YARD}.githubRepo names switchyard/signals: a service has one source`],
+    ["a repository source with no repository", [["environments", "Staging", "apps", YARD], { source: "repo" }], `environments.Staging.apps.${YARD}.source is "repo", and environments.Staging.apps.${YARD}.githubRepo is not set`],
+    ["a source for an app that runs an image", [["environments", "Production", "apps", "switchyard::Signals.lamps", "source"], "upload"], "and the app runs the image registry.switchyard.example/signals/lamps: an image is its own source"],
   ];
   test.each(CASES)("%s", async (_name, change, message) => {
     const found = await problems(changed(change));

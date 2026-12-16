@@ -1,0 +1,37 @@
+{
+  "targets": {
+    "tolls-production": { "platform": "railway", "project": "tolls", "region": "europe-west4-drams3a", "country": "NL" }
+  },
+  "placement": [
+    { "location": "Delta.West", "target": "tolls-production" }
+  ],
+  "platforms": {
+    "railway": { "emitter": "railway-ts" }
+  },
+  "resourceDefaults": {
+    "railway": {
+      "rdb": { "product": "railway-postgres" },
+      "keyValue": { "product": "railway-redis" }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "railway": { "product": "railway-sealed-variables" }
+    },
+    "generated": { "railway": "railway" },
+    "adopted": "railway"
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "tollbridge::Tolls.gate": { "githubRepo": "tollbridge/tolls", "branch": "main" },
+        "tollbridge::Tolls.ledger": { "githubRepo": "tollbridge/tolls", "branch": "main" },
+        "tollbridge::Tolls.kiosk": { "source": "upload" }
+      },
+      "hosts": {
+        "tollbridge::Tolls.gate": "gate.tollbridge.example",
+        "tollbridge::Tolls.kiosk": "kiosk.tollbridge.example"
+      }
+    }
+  }
+}

@@ -20,6 +20,7 @@ import {
   GRANT_SUBTYPE_KEY_VALUE,
   RESOURCE_SUBTYPE_KEY_VALUE,
   RESOURCE_SUBTYPE_RDB,
+  RESOURCE_SUBTYPE_VOLUME,
   TYPE_GRANT,
   TYPE_ROLE,
   toKebabCase,
@@ -74,8 +75,12 @@ import {
   SETTING_PRODUCT,
   SETTING_REPLICAS,
   SETTING_SERVICE,
+  SETTING_SOURCE,
   SETTING_TAG,
   SETTING_VERSION,
+  SOURCES,
+  SOURCE_REPO,
+  SOURCE_UPLOAD,
   STORE_PRODUCT_RAILWAY,
   TARGET_PARTIAL,
   TARGET_PROJECT,
@@ -120,7 +125,7 @@ export interface Variable {
 export interface Service {
   readonly node: MetaData;
   readonly name: string;
-  readonly source?: { readonly image: string } | { readonly repo: string; readonly branch?: string; readonly rootDirectory?: string; readonly checkSuites?: boolean };
+  readonly source?: Source;
   readonly build?: Build;
   /** The Dockerfile's path, from the directory Railway builds in. */
   readonly dockerfile?: string;
@@ -129,8 +134,20 @@ export interface Service {
   readonly cron?: string;
   readonly hosts: readonly string[];
   readonly replicas?: number;
+  /** Railway's watch patterns, from `/` of the repository: the build's own, or derived when services share a repository. */
+  readonly watch: string[];
   readonly variables: Variable[];
 }
+
+/**
+ * Where Railway gets a service's code: an image, a GitHub repository it builds on a push, or a
+ * directory deploy.sh uploads with `railway up` (`upload`: its path from the repository's root,
+ * "" for the root itself).
+ */
+export type Source =
+  | { readonly image: string }
+  | { readonly repo: string; readonly branch?: string; readonly rootDirectory?: string; readonly checkSuites?: boolean }
+  | { readonly upload: string };
 
 /** A login of a database, and how its password is set. */
 export interface Login {
@@ -236,6 +253,7 @@ class Planner {
         env.databases.sort((a, b) => cmp(a.name, b.name));
         env.services.sort((a, b) => cmp(a.name, b.name));
         this.checkNames(p, env);
+        this.sharedRepositories(env);
         for (const s of env.services) this.variables(env, s);
         for (const d of env.databases) this.logins(env, d);
       }
@@ -351,6 +369,13 @@ class Planner {
       ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
     }).values;
     const what = `resource.${kind} ${local(node)}`;
+    if (kind === RESOURCE_SUBTYPE_VOLUME) {
+      // A Railway volume is mounted on one service at a path, and the model names neither: declaring
+      // it unmounted, then mounting it by hand, would make the next apply plan a detach, which Railway
+      // treats as destructive.
+      env.facts.push(`${what} is not declared: Railway mounts a volume on one service at a path, and the model says neither which app uses it nor where. Create it by hand on the service that needs it (Railway gives that service RAILWAY_VOLUME_MOUNT_PATH) and keep it out of this file. A service with a volume runs one replica and has a short downtime on each deploy.`);
+      return;
+    }
     const product = values.get(SETTING_PRODUCT)?.value;
     const engine = kind === RESOURCE_SUBTYPE_RDB && product === PRODUCT_RAILWAY_POSTGRES ? "postgres" : kind === RESOURCE_SUBTYPE_KEY_VALUE && product === PRODUCT_RAILWAY_REDIS ? "redis" : undefined;
     if (engine === undefined) {
@@ -440,6 +465,7 @@ class Planner {
     const branch = this.checked(values, SETTING_BRANCH, "a branch's name", text);
     const checkSuites = this.checked(values, SETTING_CHECK_SUITES, "true or false", (v) => (typeof v === "boolean" ? v : undefined));
     const replicas = this.checked(values, SETTING_REPLICAS, "a whole number, 1 or more", (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined));
+    const chosen = this.checked(values, SETTING_SOURCE, `"${SOURCE_REPO}" or "${SOURCE_UPLOAD}"`, (v) => SOURCES.find((s) => s === v));
     const name = this.serviceName(values, node);
 
     const image = build?.kind === BUILD_SUBTYPE_IMAGE ? build.repository : undefined;
@@ -452,19 +478,36 @@ class Planner {
         return;
       }
       source = { image: `${image}:${tag}` };
+      if (chosen !== undefined) this.problem(ERR_RAILWAY_SETTING, `${at}.${SETTING_SOURCE} is "${chosen}", and the app runs the image ${image}: an image is its own source. Remove the setting`);
       const unused = ([[SETTING_GITHUB_REPO, repo], [SETTING_BRANCH, branch], [SETTING_CHECK_SUITES, checkSuites]] as const).filter(([, v]) => v !== undefined);
       if (unused.length > 0) fact(`runs an image, so the settings' ${unused.map(([k, v]) => `\`${k}\` ${JSON.stringify(v)}`).join(", ")} say nothing about it: an image has no repository, branch or check suites to wait for.`);
     } else {
-      // With a root directory Railway fetches that directory alone, so a Dockerfile outside it cannot be read.
+      const upload = chosen === SOURCE_UPLOAD;
+      if (upload && repo !== undefined) this.problem(ERR_RAILWAY_SETTING, `${at}.${SETTING_SOURCE} is "${SOURCE_UPLOAD}", and ${at}.${SETTING_GITHUB_REPO} names ${repo}: a service has one source. Remove one of them`);
+      if (chosen === SOURCE_REPO && repo === undefined) this.problem(ERR_RAILWAY_SETTING, `${at}.${SETTING_SOURCE} is "${SOURCE_REPO}", and ${at}.${SETTING_GITHUB_REPO} is not set: give the GitHub repository as "owner/name"`);
+      // Railway receives the build's directory alone, from GitHub by its root directory or from
+      // deploy.sh by `railway up --path-as-root`, so a Dockerfile outside it cannot be read.
+      const fetched = repo !== undefined || upload;
       const inside = context !== "" && (dockerfile === undefined || dockerfile.startsWith(`${context}/`));
-      const rooted = repo !== undefined && inside;
+      const rooted = fetched && inside;
       if (rooted && dockerfile !== undefined) dockerfile = dockerfile.slice(context.length + 1);
       if (context !== "" && !rooted) {
-        fact(`builds in \`${context}\`, and ${repo === undefined ? "only a GitHub source has a root directory in the file" : `its Dockerfile \`${dockerfile}\` is outside it, where Railway would not find it`}. ${repo === undefined ? "Set the service's root directory in Railway." : "Railway builds it from the repository's root: write the Dockerfile for that, or move it into the directory."}`);
+        fact(
+          fetched
+            ? `builds in \`${context}\`, and its Dockerfile \`${dockerfile}\` is outside it, where Railway would not find it. ${upload ? "deploy.sh uploads the repository's root" : "Railway builds it from the repository's root"}: write the Dockerfile for that, or move it into the directory.`
+            : `builds in \`${context}\`, and only a GitHub source or an upload has a root directory in the file. Set the service's root directory in Railway.`,
+        );
       }
       if (repo !== undefined) source = { repo, ...(branch !== undefined ? { branch } : {}), ...(rooted ? { rootDirectory: `/${context}` } : {}), ...(checkSuites !== undefined ? { checkSuites } : {}) };
-      else fact(`has no source: it declares no build.image, and the settings name no repository. Set ${at}.${SETTING_GITHUB_REPO} to have Railway build it from GitHub, or upload it with \`railway up --service ${shellWord(name)} --environment ${env.name}\`.`);
-      if (tag !== undefined) fact(`has a \`${SETTING_TAG}\` in the settings, which names an image's tag: it is built from a repository, so its version is the commit.`);
+      else if (upload) {
+        source = { upload: rooted ? context : "" };
+        const unused = ([[SETTING_BRANCH, branch], [SETTING_CHECK_SUITES, checkSuites]] as const).filter(([, v]) => v !== undefined);
+        if (unused.length > 0) fact(`is uploaded, so the settings' ${unused.map(([k, v]) => `\`${k}\` ${JSON.stringify(v)}`).join(", ")} say nothing about it: an upload has no branch or check suites to wait for.`);
+        fact(`is uploaded by deploy.sh (\`railway up\` of \`${rooted ? context : "."}\` in the repository), on every run of it: a push deploys nothing, and the file declares the service with no source, as Railway records an uploaded one.`);
+      } else {
+        fact(`has no source: it declares no build.image, and the settings name no repository. Set ${at}.${SETTING_GITHUB_REPO} to have Railway build it from GitHub, or ${at}.${SETTING_SOURCE} to "${SOURCE_UPLOAD}" to have deploy.sh upload it with \`railway up\`.`);
+      }
+      if (tag !== undefined) fact(`has a \`${SETTING_TAG}\` in the settings, which names an image's tag: it is built from ${upload ? "an upload" : "a repository"}, so its version is ${upload ? "the uploaded checkout's" : "the commit"}.`);
     }
     if (build?.kind === BUILD_SUBTYPE_STATIC) {
       fact(`is a build.static${build.directory === undefined ? "" : ` of \`${build.directory}\``}: Railway has no setting that serves a directory of files. Serve it with its process's @command, or from a static host.`);
@@ -490,7 +533,8 @@ class Planner {
     } else if (node.attr(APP_ATTR_PUBLIC) === true) {
       fact(`is public, and the settings give it no host name here. Set environments.${env.node.name}.hosts.${nodeAddress(node)}.`);
     }
-    this.unused(env, what, values, [SETTING_TAG, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE]);
+    this.unused(env, what, values, [SETTING_TAG, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE]);
+    const declared = build === undefined || (build.watchInclude.length === 0 && build.watchExclude.length === 0) ? [] : [...(build.watchInclude.length > 0 ? build.watchInclude : ["**"]), ...build.watchExclude.map((g) => `!${g}`)];
 
     env.services.push({
       node,
@@ -503,8 +547,43 @@ class Planner {
       ...(cron !== undefined ? { cron } : {}),
       hosts,
       ...(replicas !== undefined && !job ? { replicas } : {}),
+      watch: declared,
       variables: [],
     });
+  }
+
+  /**
+   * Services of one environment built from one GitHub repository each deploy on a push to their
+   * branch. Unless the build says which files it watches, a service with a root directory watches
+   * that directory, and one built from the repository's root watches all but the others' root
+   * directories, so a change in one service's folder does not deploy the others.
+   */
+  private sharedRepositories(env: RailwayEnvironment): void {
+    const byRepo = new Map<string, Service[]>();
+    for (const s of env.services) if (s.source !== undefined && "repo" in s.source) byRepo.set(s.source.repo, [...(byRepo.get(s.source.repo) ?? []), s]);
+    for (const [repo, sharing] of byRepo) {
+      if (sharing.length < 2) continue;
+      const folder = (s: Service): string | undefined => (s.source !== undefined && "repo" in s.source ? s.source.rootDirectory : undefined);
+      for (const s of sharing) {
+        const what = `app.${s.node.subType} ${local(s.node)}`;
+        const others = sharing.filter((o) => o !== s);
+        const with_ = `shares repository ${repo} with ${others.map((o) => `service "${o.name}"`).join(", ")}`;
+        if (s.watch.length > 0) continue;
+        const own = folder(s);
+        if (own !== undefined) {
+          s.watch.push(`${own}/**`);
+          env.facts.push(`${what} ${with_}, and deploys on a push that changes \`${own}/\`, its root directory: Railway fetches nothing else to build it.`);
+          continue;
+        }
+        const theirs = [...new Set(others.map(folder).filter((f): f is string => f !== undefined))].sort();
+        if (theirs.length === 0) {
+          env.facts.push(`${what} ${with_}, and builds from the repository's root, as they do: a push that changes any file deploys each of them. Declare build @watchInclude for the files each one builds from.`);
+          continue;
+        }
+        s.watch.push("**", ...theirs.map((f) => `!${f}/**`));
+        env.facts.push(`${what} ${with_}, builds from the repository's root, and deploys on a push that changes a file outside ${theirs.map((f) => `\`${f}/\``).join(", ")}. If it builds from a file there, declare build @watchInclude.`);
+      }
+    }
   }
 
   // ── variables ──────────────────────────────────────────────────────────────────────────────
@@ -588,7 +667,9 @@ class Planner {
       env.facts.push(`${what} is not told its version, git commit or repository (RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY): it has no source here, and Railway knows none for an upload.`);
       return;
     }
-    if ("image" in source) {
+    if ("upload" in source) {
+      env.facts.push(`${what} is not told its version, git commit or repository (RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY): Railway knows none for an upload. deploy.sh names the uploaded checkout's commit in the deployment's message (\`railway up --message\`), which Railway's deployment history shows.`);
+    } else if ("image" in source) {
       add("RELEASE_VERSION", source.image.slice(source.image.lastIndexOf(":") + 1), "the image's tag");
       env.facts.push(`${what} is not told its git commit or repository (RELEASE_COMMIT, RELEASE_REPOSITORY): Railway knows none for an image. Read them from the image's labels \`org.opencontainers.image.revision\` and \`org.opencontainers.image.source\`, where its publisher sets them: \`docker buildx imagetools inspect --format '{{json .Image}}' ${source.image}\`.`);
     } else {

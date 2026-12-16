@@ -135,8 +135,8 @@ The resolver is told the target by name. Which target a location means is decide
 ## Railway
 
 A target whose platform's `emitter` is `railway-ts` names its Railway `project`, and may name a
-`region` and a `partial`. An app there may set `service`, `githubRepo`, `branch`, `checkSuites`, `tag`
-and `replicas`. See [packs/railway/README.md](../../packs/railway/README.md#settings).
+`region` and a `partial`. An app there may set `service`, `source` (`repo` or `upload`), `githubRepo`,
+`branch`, `checkSuites`, `tag` and `replicas`. See [packs/railway/README.md](../../packs/railway/README.md#settings).
 
 ## Secret stores and the config pack
 
