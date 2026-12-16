@@ -276,6 +276,9 @@ database with the model is `meta verify --db`'s). No password is written; the st
 login's password from the secret store. So it knows which, each script lists its `logins`: every
 role it creates with `LOGIN`, and the key its password is kept under (`roleSecretKey(role,
 resource, "password")`), the key `names.json` gives an app running as that role.
+Migrations then run as the role that owns the database: `meta migrate` derives the same login and
+reads the same key from the environment (core's `roleLoginName` and `roleSecretKey`, which this
+pack's names are; [migrations-and-drift.md](../../docs/features/migrations-and-drift.md#migrations-run-as-the-databases-owner)).
 
 The administrator is a superuser, or a role with `CREATEROLE` and `CREATEDB` that is not one, as
 the master user of managed PostgreSQL is (`rds_superuser`). From PostgreSQL 16 such a role holds

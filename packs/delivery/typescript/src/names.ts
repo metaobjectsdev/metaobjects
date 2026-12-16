@@ -41,6 +41,10 @@ import {
   TYPE_OPERATION,
   TYPE_RESOURCE,
   TYPE_ROLE,
+  ROLE_PASSWORD_OUTPUT,
+  keyVariable,
+  roleLoginName,
+  roleSecretKey as coreRoleSecretKey,
   toKebabCase,
   toSnakeCase,
   type MetaData,
@@ -191,9 +195,9 @@ function list<K extends string>(key: K, xs: Iterable<string>): Partial<Record<K,
 /** A system's own name in physical names: its node name, as the design's samples write `parcels_api`, `parcels-documents`. */
 const sys = (system: MetaData): string => system.name;
 
-/** A role's name wherever a product has users: `<system>_<role>`. */
+/** A role's name wherever a product has users: `<system>_<role>`. Core's derivation, which `meta migrate` connects as. */
 export function roleName(role: MetaData): string {
-  return `${snake(sys(role.parent!))}_${snake(role.name)}`;
+  return roleLoginName(role);
 }
 
 /** A consumer group: `<system>.<role>`, the consuming role's own system. */
@@ -288,8 +292,9 @@ function resourceNames(root: MetaRoot, resource: MetaData): NameResource {
 function resourceKey(role: MetaData | undefined, system: MetaData, resource: MetaData, output: string): { key: string; keySource: KeySource } {
   // A role's @credential is what it presents to the APIs it calls; the logins the model makes
   // for it on a resource keep generated passwords, as every role's do.
-  const who = role === undefined ? upper(sys(system)) : `${upper(sys(system))}_${upper(role.name)}`;
-  return { key: `${who}_${upper(resource.name)}_${upper(output)}`, keySource: "generated" };
+  // A role's key is core's derivation (`roleSecretKey`), the variable `meta migrate` reads the owner's password from.
+  const key = role === undefined ? `${upper(sys(system))}_${upper(resource.name)}_${upper(output)}` : coreRoleSecretKey(role, resource, output);
+  return { key, keySource: "generated" };
 }
 
 /**
@@ -302,13 +307,10 @@ export function roleSecretKey(role: MetaData, resource: MetaData, output: string
 }
 
 /** The output a login's password is kept under: `roleSecretKey(role, resource, PASSWORD_OUTPUT)`. */
-export const PASSWORD_OUTPUT = "password";
+export const PASSWORD_OUTPUT = ROLE_PASSWORD_OUTPUT;
 
-/** The environment variable a key-store key is read from: the key itself when it is a valid name. */
-export function keyVariable(key: string): string {
-  const v = key.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase();
-  return /^[0-9]/.test(v) ? `_${v}` : v;
-}
+/** The environment variable a key-store key is read from: the key itself when it is a valid name (core's). */
+export { keyVariable };
 
 /**
  * The key the administrator's password of a resource the generators run is kept under:

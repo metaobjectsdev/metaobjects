@@ -4,10 +4,20 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildExpectedSchema, diff, emit, introspectPostgres } from "@metaobjectsdev/migrate-ts";
+import {
+  assertConnectedAsOwner,
+  buildExpectedSchema,
+  diff,
+  emit,
+  introspectPostgres,
+  isMigrationOwnerError,
+  migrationOwner,
+  ownerConnectionUrl,
+  type MigrationOwner,
+} from "@metaobjectsdev/migrate-ts";
 import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { Kysely, PostgresDialect } from "kysely";
+import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
 
 import { applyNearestNaming, loadMetadataDir } from "./load-metadata.ts";
@@ -16,6 +26,8 @@ import { executeSql, queryRows } from "./postgres-sql.ts";
 import type { MigrationScenario, MigrationSchemaSettings } from "./scenario.ts";
 
 export async function runMigrationScenario(scenario: MigrationScenario, connectionUri: string): Promise<void> {
+  // 0. The roles the model grants, created by the administrator (the provisioning step).
+  if (scenario.provision !== null) await executeSql(connectionUri, scenario.provision);
   // 1. Bootstrap the starting schema, if any.
   if (scenario.seedMetadataDir) {
     const seedSql = await buildFullCreate(scenario.seedMetadataDir, scenario.seedSchemaSettings);
@@ -37,12 +49,20 @@ export async function runMigrationScenario(scenario: MigrationScenario, connecti
     views: buildProjectionViews(targetRoot, { dialect: "postgres" }),
   });
 
+  // Who the migration runs as: the administrator, or, with `connect-as`, the login the model's
+  // owner rule gives it (round 2 design slice 6, part 2) — the address `meta migrate` connects to.
+  const run = runAs(scenario, targetRoot, connectionUri);
+  assertRefused(scenario, run.refused);
+  if (run.refused !== undefined) return;
+
   // Kysely owns its pool exclusively — calling pool.end() ourselves on a pool
   // shared with kysely produces a "Called end on pool more than once" hang.
   const kysely = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: connectionUri }) }),
+    dialect: new PostgresDialect({ pool: new Pool({ connectionString: run.uri }) }),
   });
   try {
+    if (run.owner !== undefined) await assertConnectedAsOwner(kysely, run.owner);
+    await assertSessionUser(scenario, kysely);
     const actual = await introspectPostgres(kysely);
     // `dialect` is not optional in practice — the CLI always passes it, and real diff
     // behavior hangs off it. Omitting it here silently ran a DIFFERENT pipeline than
@@ -67,7 +87,7 @@ export async function runMigrationScenario(scenario: MigrationScenario, connecti
       result.blocked.length === 0 &&
       emitted.up.trim().length > 0
     ) {
-      await executeSql(connectionUri, emitted.up);
+      await executeSql(run.uri, emitted.up);
       const actualRows = await queryRows(connectionUri, scenario.expect.applyUpThenQuery.sql);
       assertRows(scenario.sourcePath, "apply-up-then-query", scenario.expect.applyUpThenQuery.rows, actualRows);
     }
@@ -79,6 +99,54 @@ export async function runMigrationScenario(scenario: MigrationScenario, connecti
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+interface RunAs {
+  readonly uri: string;
+  readonly owner?: MigrationOwner;
+  /** The refusal's code, when the run was refused before it connected. */
+  readonly refused?: string;
+}
+
+/** The address the migration connects to, as `meta migrate` resolves it. */
+function runAs(s: MigrationScenario, root: MetaRoot, adminUri: string): RunAs {
+  if (s.connectAs === null) return { uri: adminUri };
+  const owner = migrationOwner(root);
+  const u = new URL(adminUri);
+  u.username = "";
+  u.password = "";
+  if (s.connectAs !== "owner") {
+    u.username = s.connectAs;
+    const password = s.env[`${s.connectAs.toUpperCase()}_PASSWORD`];
+    if (password !== undefined) u.password = encodeURIComponent(password);
+  }
+  if (owner === undefined) {
+    if (s.connectAs === "owner") throw new Error(`${s.sourcePath}: connect-as owner, and the target model names no owner`);
+    return { uri: u.toString() };
+  }
+  try {
+    return { uri: ownerConnectionUrl(u.toString(), owner, s.env), owner };
+  } catch (err) {
+    if (isMigrationOwnerError(err)) return { uri: "", refused: err.code };
+    throw err;
+  }
+}
+
+function assertRefused(s: MigrationScenario, refused: string | undefined): void {
+  if (s.expect.refused === (refused ?? null)) return;
+  throw new Error(
+    s.expect.refused === null
+      ? `${s.sourcePath}: the run was refused (${refused}); expected it to run`
+      : `${s.sourcePath}: expected the run to be refused with ${s.expect.refused}; got ${refused ?? "no refusal"}`,
+  );
+}
+
+async function assertSessionUser(s: MigrationScenario, db: Kysely<Record<string, unknown>>): Promise<void> {
+  if (s.expect.sessionUser === null) return;
+  const r = await sql<{ login: string }>`SELECT session_user AS login`.execute(db);
+  const login = r.rows[0]?.login;
+  if (login !== s.expect.sessionUser)
+    throw new Error(`${s.sourcePath}: expected the migration to run as '${s.expect.sessionUser}'; it ran as '${login}'`);
+}
 
 async function buildFullCreate(metadataDir: string, settings: MigrationSchemaSettings): Promise<string> {
   const root = await loadMetadataDir(metadataDir);

@@ -293,6 +293,7 @@ export { systemsCoreProvider, SYSTEMS_CORE_PROVIDER_ID } from "./core/systems/sy
 export { MetaSystemsNode } from "./core/systems/meta-system-node.js";
 export * from "./core/systems/systems-constants.js";
 export { readCron, type Cron } from "./core/systems/cron.js";
+export { ROLE_PASSWORD_OUTPUT, keyVariable, roleLoginName, roleSecretKey } from "./core/systems/role-names.js";
 export {
   ERR_API_NOT_CARRIED,
   ERR_API_NO_PROVIDER,

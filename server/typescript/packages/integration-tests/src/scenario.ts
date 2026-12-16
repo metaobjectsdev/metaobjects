@@ -18,6 +18,17 @@ export interface MigrationScenario {
   readonly seedSchemaSettings: MigrationSchemaSettings;
   /** `schema-settings`: the project schema settings the target is built with (`migrate.*`). */
   readonly schemaSettings: MigrationSchemaSettings;
+  /** `provision`: SQL run as the administrator before anything else (the roles a model grants). */
+  readonly provision: string | null;
+  /**
+   * `connect-as`: who the migration logs in as. `owner` leaves the login out of the address, so
+   * the run takes the model's owner and its password from `env`; any other value is a login
+   * named in the address, with its password from `env` under `<LOGIN>_PASSWORD`. Absent, the
+   * administrator, as every scenario before this one.
+   */
+  readonly connectAs: string | null;
+  /** `env`: the environment the run reads a password from. */
+  readonly env: Readonly<Record<string, string>>;
   readonly expect: MigrationExpect;
 }
 
@@ -31,6 +42,10 @@ export interface MigrationExpect {
   readonly upContains: ReadonlyArray<string>;
   readonly upEmpty: boolean | null;
   readonly applyUpThenQuery: { sql: string; rows: ReadonlyArray<Record<string, unknown>> } | null;
+  /** `refused`: the run is refused with this code before it changes anything. */
+  readonly refused: string | null;
+  /** `session-user`: the login the migration ran as. */
+  readonly sessionUser: string | null;
 }
 
 export const QUERY_ENGINES = ["postgres", "mysql", "sqlite", "d1"] as const;
@@ -154,7 +169,12 @@ export function loadMigration(yamlPath: string): MigrationScenario {
     targetMetadataInline: raw["target-metadata-inline"] ?? null,
     seedSchemaSettings: schemaSettings(raw["seed-schema-settings"], yamlPath, "seed-schema-settings"),
     schemaSettings: schemaSettings(raw["schema-settings"], yamlPath, "schema-settings"),
+    provision: raw.provision ?? null,
+    connectAs: raw["connect-as"] ?? null,
+    env: raw.env ?? {},
     expect: {
+      refused: raw.expect?.refused ?? null,
+      sessionUser: raw.expect?.["session-user"] ?? null,
       blocked: (raw.expect?.blocked ?? []).map((b) => ({
         kind: b.kind ?? "",
         reasonContains: b["reason-contains"] ?? "",
@@ -253,7 +273,12 @@ interface MigrationYaml {
   "target-metadata-inline"?: string;
   "seed-schema-settings"?: Record<string, unknown>;
   "schema-settings"?: Record<string, unknown>;
+  provision?: string;
+  "connect-as"?: string;
+  env?: Record<string, string>;
   expect?: {
+    refused?: string;
+    "session-user"?: string;
     blocked?: { kind?: string; "reason-contains"?: string }[];
     "up-contains"?: string[];
     "up-empty"?: boolean;

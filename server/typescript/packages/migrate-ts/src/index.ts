@@ -74,6 +74,20 @@ export {
 } from "./errors.js";
 export type { SqlNameCollision, CheckNameProblem } from "./errors.js";
 
+// Migrations run as the role granted `owner` on the database (round 2 design slice 6, part 2).
+export {
+  ERR_MIGRATE_NOT_OWNER,
+  ERR_MIGRATE_OWNER_AMBIGUOUS,
+  ERR_MIGRATE_OWNER_PASSWORD_UNSET,
+  ERR_MIGRATE_RESOURCES_MIXED,
+  MigrationOwnerError,
+  assertConnectedAsOwner,
+  isMigrationOwnerError,
+  migrationOwner,
+  ownerConnectionUrl,
+} from "./owner.js";
+export type { MigrationOwner, MigrationOwnerErrorCode, MigrationOwnerOptions } from "./owner.js";
+
 // Drop+add pairs in one table that may be a rename — the CLI's hint text reads it so the
 // declared rename is offered ahead of the data-losing `--allow drop-column`.
 export { suggestColumnRenames } from "./diff/rename-suggestions.js";

@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Role names come from core (plan row P1b).** `roleName` and the key a role's login password is kept
+  under (`roleSecretKey(role, resource, PASSWORD_OUTPUT)`) are now `@metaobjectsdev/metadata`'s
+  `roleLoginName` and `roleSecretKey`, because `meta migrate` connects as the role granted `owner` and
+  must derive the same login and password variable the provisioning step uses. `keyVariable` is core's
+  too. Every name and key is unchanged, and this pack's exports keep their signatures.
 - **`WARN_ADOPTED_KEY_UNNAMED` (plan row H2, ADR-0070 Amendment 5).** The `residency` rule now advises
   when a deployed app calls an API whose provider the model deploys nowhere (an adopted key) and neither
   its `grant.api` nor its role names a `@credential`. The design listed it with the core rules as

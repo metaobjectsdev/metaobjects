@@ -1,0 +1,28 @@
+{
+  "metadata.root": {
+    "package": "fitness",
+    "children": [
+      { "system.software": {
+        "name": "Fit",
+        "children": [
+          { "resource.rdb": { "name": "db" } },
+          { "role.service": { "name": "migrator", "children": [
+            { "grant.rdb": { "@resource": "db", "@access": "owner" } }
+          ]}},
+          { "role.service": { "name": "api", "children": [
+            { "grant.rdb": { "@resource": "db", "@access": "readWrite" } }
+          ]}}
+        ]
+      }},
+      { "object.entity": {
+        "name": "Program",
+        "children": [
+          { "source.rdb": { "@resource": "Fit.db", "@table": "programs" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "title", "@required": true, "@maxLength": 200 } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+  }
+}

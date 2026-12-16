@@ -326,6 +326,30 @@ Since core registers rules, every project's `meta verify` shows the `model-rules
 loads `.metaobjects/settings.json` when it exists. No vocabulary changes; `metamodelVersion` is
 unchanged.
 
+### Amendment 6 (2026-12-16): migrations run as the owner
+
+Plan row P1b is done, in TypeScript (design slice 6, part 2). `meta migrate` connects as the role
+holding `grant.rdb @access: owner` on the `resource.rdb` the migrated objects' `source.rdb @resource`
+names, on every subcommand that connects, on Postgres.
+
+- **The model names the role, never the secret.** The login is the role's derived name,
+  `<system>_<role>`, and its password the environment variable its key derives to,
+  `<SYSTEM>_<ROLE>_<RESOURCE>_PASSWORD`, as round 1's section 7.2 set out. The address keeps the
+  host, port and database. These derivations moved from the delivery pack into core
+  (`roleLoginName`, `roleSecretKey`, `keyVariable` in `@metaobjectsdev/metadata`), since core never
+  depends on a pack; the pack re-exports them, so the provisioning step and migrate cannot disagree.
+- **Anyone else is refused.** An address naming another login is `ERR_MIGRATE_NOT_OWNER`, before
+  connecting, and so is a `session_user` other than the owner after connecting. The administrator is
+  not an exception: creating roles is the provisioning step's, which runs first.
+- **One run, one login.** Objects in two databases (`ERR_MIGRATE_RESOURCES_MIXED`, when one of
+  them has an owner) and two roles owning what one run migrates (`ERR_MIGRATE_OWNER_AMBIGUOUS`) are
+  refused; `migrate.scope` splits them. A missing password variable is `ERR_MIGRATE_OWNER_PASSWORD_UNSET`, naming it.
+- **Unchanged without a declaration.** A model whose sources name no resource, a resource that grants
+  `owner` to nobody, and SQLite and D1 connect as before (round 1's call 3: optional, authoritative
+  once declared).
+
+No vocabulary changes; `metamodelVersion` is unchanged.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names
