@@ -141,6 +141,48 @@ describe("systems model rules", () => {
     });
   });
 
+  describe("extracts", () => {
+    const viaGroup = (grant: string): string =>
+      model()
+        .replace(
+          /          - role\.service:[\s\S]*?maintain: true\n/,
+          `          - role.group:
+              name: support
+              children:
+                - grant.rdb:
+                    resource: db
+                    schema: reporting
+${grant}
+          - role.service:
+              name: exporter
+              memberOf: [support]
+`,
+        );
+
+    it("a grant the job's role holds through a group counts", async () => {
+      expect(codes(await load(viaGroup("                    access: read\n                    maintain: true")))).toEqual([]);
+    });
+
+    it("a group grant with no maintain leaves a materialized view unrefreshed, not ungranted", async () => {
+      const root = await load(viaGroup("                    access: read"));
+      expect([...extractsRule.check(root)].map((f) => f.code)).toEqual(["WARN_MATVIEW_NEVER_REFRESHED"]);
+    });
+
+    it("a grant held through a group of a group counts, and a membership cycle ends", async () => {
+      const yaml = viaGroup("                    access: owner")
+        .replace("memberOf: [support]", "memberOf: [staff]")
+        .replace(
+          "          - role.service:",
+          `          - role.group:
+              name: staff
+              memberOf: [support]
+          - role.service:`,
+        )
+        .replace("name: support\n", "name: support\n              memberOf: [staff]\n");
+      expect(codes(await load(yaml))).toEqual([]);
+    });
+  });
+
   describe("apis", () => {
     it("a batch API nothing carries is ERR_API_NOT_CARRIED, at the providing app", async () => {
       const root = await load(model({ carries: false }));

@@ -70,6 +70,7 @@ import {
   GRANT_SUBTYPE_API,
   GRANT_SUBTYPE_RDB,
   RESOURCE_ATTR_CARRIES,
+  ROLE_ATTR_MEMBER_OF,
   TYPE_APP,
   TYPE_GRANT,
   TYPE_RESOURCE,
@@ -286,11 +287,19 @@ function sourceResource(object: MetaData): { source: MetaData; resource: MetaDat
   return undefined;
 }
 
-/** The grants of `role` on `resource` that cover `source`'s schema (a grant with no schema covers every one). */
+/** `role` and every group it belongs to, directly or through other groups, each once. */
+function rolesHeldBy(role: MetaData, seen: MetaData[] = []): MetaData[] {
+  if (seen.includes(role)) return seen;
+  seen.push(role);
+  for (const group of resolveAll(role, ROLE_ATTR_MEMBER_OF, TYPE_ROLE)) rolesHeldBy(group, seen);
+  return seen;
+}
+
+/** The grants of `role` (and of its groups) on `resource` that cover `source`'s schema (a grant with no schema covers every one). */
 function grantsCovering(role: MetaData, resource: MetaData, source: MetaData): MetaData[] {
   const schema = stringAttr(source, SOURCE_ATTR_SCHEMA);
-  // ADR-0039: resolving, the grants the role effectively holds.
-  return role.children().filter((g) => {
+  // ADR-0039: resolving, the grants each role effectively holds.
+  return rolesHeldBy(role).flatMap((r) => r.children()).filter((g) => {
     if (g.type !== TYPE_GRANT || g.subType === GRANT_SUBTYPE_API) return false;
     if (resolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) !== resource) return false;
     if (g.subType !== GRANT_SUBTYPE_RDB) return true;
