@@ -1,5 +1,6 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.config.RulesSettings;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.generator.util.GeneratedFileWriter;
@@ -102,5 +103,49 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
         GeneratorException e = assertThrows(GeneratorException.class, () -> gen.execute(loader));
         assertTrue(e.getMessage(), e.getMessage().contains("@transitions"));
         assertTrue(e.getMessage(), e.getMessage().contains("JVM service layer"));
+    }
+
+    private GeneratorException refusalOf(String json) throws Exception {
+        return refusalOf(json, null);
+    }
+
+    private GeneratorException refusalOf(String json, RulesSettings settings) throws Exception {
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tempFolder.newFolder().toPath(), "operations", json);
+        if (settings != null) loader.getRoot().setRulesSettings(settings);
+        SpringServiceGenerator gen = new SpringServiceGenerator();
+        gen.setArgs(Map.of("outputDir", tempFolder.newFolder().toString()));
+        return assertThrows(GeneratorException.class, () -> gen.execute(loader));
+    }
+
+    private static String corpus() throws Exception {
+        return Files.readString(fixtures().resolve("api-contract-conformance/operations/meta.json"), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    public void refusesAnUndeclaredPermissionWhenTheProjectRequiresNames() throws Exception {
+        String json = corpus().replace("\"@outputRef\": \"NoteCount\",\n                \"@public\": true",
+            "\"@outputRef\": \"NoteCount\"");
+        RulesSettings d = RulesSettings.DEFAULT;
+        RulesSettings require = new RulesSettings(RulesSettings.PermissionNames.REQUIRE, d.lifecycleCreate(),
+            d.lifecycleCommands(), d.lifecycleUnreachable(), d.requirementsMissing());
+        GeneratorException e = refusalOf(json, require);
+        assertTrue(e.getMessage(), e.getMessage().contains("noteCount"));
+        assertTrue(e.getMessage(), e.getMessage().contains("rules.permissions.names is \"require\""));
+        // Under the default setting the same model generates: the derived name is asked.
+        MetaDataLoader derive = SpringTestFixtures.loadFixture(tempFolder.newFolder().toPath(), "operations", json);
+        Path out = tempFolder.newFolder("derive").toPath();
+        try (GeneratedFileWriter.Run r = GeneratedFileWriter.beginRun()) {
+            run(derive, out);
+        }
+        assertTrue(Files.readString(out.resolve("acme/notes/NotesService.java")).contains("acme::notes.noteCount"));
+    }
+
+    @Test
+    public void refusesAnOperationOnARouteTheDerivedControllerMounts() throws Exception {
+        String json = corpus().replace("\"@path\": \"/drafts\"", "\"@path\": \"/notes\"")
+            .replace("\"@method\": \"DELETE\"", "\"@method\": \"POST\"");
+        GeneratorException e = refusalOf(json);
+        assertTrue(e.getMessage(), e.getMessage().contains("Note create"));
+        assertTrue(e.getMessage(), e.getMessage().contains("clearDrafts"));
     }
 }

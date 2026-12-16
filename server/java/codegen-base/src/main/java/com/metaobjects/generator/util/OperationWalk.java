@@ -5,10 +5,12 @@ import com.metaobjects.MetaRoot;
 import com.metaobjects.api.ApiConstants;
 import com.metaobjects.api.Lifecycles;
 import com.metaobjects.api.RulesCheck;
+import com.metaobjects.config.RulesSettings;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.loader.References;
+import com.metaobjects.relationship.MetaRelationship;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -104,6 +106,7 @@ public final class OperationWalk {
     public static List<Package> packagesOf(MetaRoot root) {
         Map<String, List<Operation>> byPackage = new TreeMap<>();
         Set<String> seen = new HashSet<>();
+        boolean requireNames = root.getRulesSettings().permissionNames() == RulesSettings.PermissionNames.REQUIRE;
         for (MetaData op : RulesCheck.modelOperations(root)) {
             MetaData targetNode = Lifecycles.operationTarget(op);
             MetaObject target = targetNode instanceof MetaObject o ? o : null;
@@ -112,13 +115,15 @@ public final class OperationWalk {
             if (targetNode != null && (target == null || !covered(target))) continue;
             String pkg = References.effectivePackageOf(op);
             if (!seen.add(pkg + "\u0000" + op.getShortName().toLowerCase(Locale.ROOT))) continue;
-            byPackage.computeIfAbsent(pkg, k -> new ArrayList<>()).add(operationOf(op, target));
+            byPackage.computeIfAbsent(pkg, k -> new ArrayList<>()).add(operationOf(op, target, requireNames));
         }
         List<Package> out = new ArrayList<>();
+        List<Operation> all = new ArrayList<>();
         for (Map.Entry<String, List<Operation>> e : byPackage.entrySet()) {
-            refuseRouteCollisions(e.getValue());
+            all.addAll(e.getValue());
             out.add(new Package(e.getKey(), List.copyOf(e.getValue())));
         }
+        refuseRouteCollisions(root, all);
         return out;
     }
 
@@ -149,9 +154,13 @@ public final class OperationWalk {
             && Lifecycles.primaryKeyFields(obj).size() == 1;
     }
 
-    private static Operation operationOf(MetaData op, MetaObject target) {
+    private static Operation operationOf(MetaData op, MetaObject target, boolean requireNames) {
         Kind kind = ApiConstants.OPERATION_SUBTYPE_COMMAND.equals(op.getSubType()) ? Kind.COMMAND : Kind.QUERY;
         String what = "operation." + kind.spelling() + " \"" + op.getShortName() + "\" (" + RulesCheck.rulesAddress(op) + ")";
+        if (requireNames && RulesCheck.needsPermissionName(op)) {
+            throw new GeneratorException(what + " declares no @permission and is not @public, and rules.permissions.names is \"require\"; "
+                + "declare its permission (it would derive \"" + RulesCheck.operationPermission(op) + "\")");
+        }
         MetaObject input = objectRef(op, ApiConstants.ATTR_INPUT_REF);
         MetaObject output = objectRef(op, ApiConstants.ATTR_OUTPUT_REF);
         boolean keyed = target != null && Lifecycles.operationIsKeyed(op);
@@ -246,16 +255,43 @@ public final class OperationWalk {
         return null;
     }
 
-    /** Two operations on one method and path would never both be reached: refused by name. */
-    private static void refuseRouteCollisions(List<Operation> ops) {
-        Map<String, Operation> mounted = new LinkedHashMap<>();
-        for (Operation o : ops) {
-            String key = o.method() + " " + PATH_VARIABLE.matcher(o.path()).replaceAll("{}");
-            Operation prior = mounted.putIfAbsent(key, o);
-            if (prior != null) {
-                throw new GeneratorException("operations \"" + prior.name() + "\" and \"" + o.name() + "\" are both mounted on "
-                    + o.method() + " " + o.path() + "; give one a binding.rest @path of its own");
+    /**
+     * Two routes on one method and path never both answer, and Spring refuses the pair at startup:
+     * a declared operation on another, or on a route the derived controllers mount for an entity
+     * (the collection, the item, an M:N traversal). Refused at generation by name, across packages,
+     * as TypeScript's transport does for the routes it mounts.
+     */
+    private static void refuseRouteCollisions(MetaRoot root, List<Operation> ops) {
+        Map<String, String> mounted = new LinkedHashMap<>();
+        for (MetaData c : root.getChildren(MetaData.class, true)) {
+            if (!(c instanceof MetaObject o) || !RestSurfaceGate.emitsRestSurface(o)) continue;
+            String base = collectionPath(o);
+            String name = o.getShortName();
+            mountDerived(mounted, "GET", base, name + " list");
+            mountDerived(mounted, "POST", base, name + " create");
+            if (!covered(o)) continue;
+            String item = base + "/{id}";
+            mountDerived(mounted, "GET", item, name + " get");
+            mountDerived(mounted, "PATCH", item, name + " update");
+            mountDerived(mounted, "PUT", item, name + " update");
+            mountDerived(mounted, "DELETE", item, name + " delete");
+            for (MetaRelationship rel : o.getRelationships()) {
+                if (MetaRelationship.CARDINALITY_MANY.equals(rel.getCardinality()) && rel.getThrough() != null && !rel.getThrough().isEmpty()) {
+                    mountDerived(mounted, "GET", item + "/" + rel.getShortName(), name + "." + rel.getShortName() + " traversal");
+                }
             }
         }
+        for (Operation o : ops) {
+            String prior = mountDerived(mounted, o.method(), o.path(), "operation \"" + o.name() + "\"");
+            if (prior != null) {
+                throw new GeneratorException(prior + " and operation \"" + o.name() + "\" are both mounted on "
+                    + o.method() + " " + o.path() + "; give the operation a binding.rest @path of its own");
+            }
+        }
+    }
+
+    /** Records one mounted route; answers what already holds that method and path, or {@code null}. */
+    private static String mountDerived(Map<String, String> mounted, String method, String path, String what) {
+        return mounted.putIfAbsent(method + " " + PATH_VARIABLE.matcher(path).replaceAll("{}"), what);
     }
 }

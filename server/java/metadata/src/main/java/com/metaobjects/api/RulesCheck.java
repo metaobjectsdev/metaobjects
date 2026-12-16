@@ -83,7 +83,8 @@ public final class RulesCheck {
         return pkg.isEmpty() ? path : pkg + "." + path;
     }
 
-    private static boolean needsPermissionName(MetaData node) {
+    /** True when {@code node} declares no {@code @permission} and is not {@code @public}: it would ask a derived name. */
+    public static boolean needsPermissionName(MetaData node) {
         boolean isPublic = node.hasMetaAttr(ApiConstants.ATTR_PUBLIC)
             && Boolean.TRUE.equals(node.getMetaAttr(ApiConstants.ATTR_PUBLIC).getValue());
         return !node.hasMetaAttr(ApiConstants.ATTR_PERMISSION) && !isPublic;

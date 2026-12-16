@@ -341,7 +341,7 @@ public final class GeneratorRegistry {
             "output-parser", List.of("value-object"),
             "render-helper", List.of("value-object"),
             "extractor", List.of("entity"),
-            "service", List.of("value-object"),
+            "service", List.of("dto"),
             "service-routes", List.of("service"));
 
     private static final Map<String, GeneratorInfo> REGISTRY = buildRegistry();
