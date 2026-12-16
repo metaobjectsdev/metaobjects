@@ -4,6 +4,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A declared credential's store (ADR-0070 Amendment 3).** The README's "Kept in" names a declared
+  credential's own store (`credentials.<pkg::System.credential>.store`) when the settings give one.
 - **First version: an app as a systemd service (plan row HS1).** `systemdFiles()` writes, for every
   target whose platform's `emitter` is `systemd`, each app's unit files and a `deploy.sh` that builds
   a commit, copies it to a release directory of its own, migrates, swaps the `current` symlink,

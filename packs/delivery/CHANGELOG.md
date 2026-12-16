@@ -4,6 +4,15 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A declared credential's key (ADR-0070 Amendment 3).** `@credential` on a role or a `grant.api` names a
+  `credential.secret` node now, not a key. names.json holds that credential's derived key name,
+  `<SYSTEM>_<CREDENTIAL>`, in the same shape as before; `appVariables` applies the settings'
+  `credentials.<pkg::System.credential>` (`key`, and the variable's `credential` address, for the store)
+  so every platform reads one answer. A role's `@credential` no longer prefixes its logins' password keys.
+  The settings rules check a `credentials` key names a declared credential (`ERR_SETTING_NAMES_NOTHING`),
+  and `ERR_SECRET_STORE_UNSET` counts only credentials whose settings name no store of their own. New
+  exports: `credentialKey`, `credentialSetting`, `derivedCredentialKey`, `grantCredential`,
+  `grantOwnCredential`, `roleCredential`, `variableCredential`.
 - **An app's own variables and public hosts, read once (plan row W1).** `appVariables` adds the settings'
   `environments.<Env>.variables.<app>` to the names contract's variables, so the compose, systemd and
   Railway packs give an app the same names; one that already has a meaning is refused

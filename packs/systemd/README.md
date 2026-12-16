@@ -48,7 +48,7 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | Every variable and key name | the names contract (`namesContract`), and the settings' `variables` for the app's own |
 | The build, start command, port, health path, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
 | The schedule | `app.job @schedule` |
-| The store each key is read from | the settings' secret stores |
+| The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
 | Version, commit and repository of a release | git; for an image, its tag and its `org.opencontainers.image.revision` and `.source` labels |
 
 ## What is written

@@ -4,6 +4,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A declared credential's key and store (ADR-0070 Amendment 3).** An API credential's variable takes the
+  key name the settings give its credential (`credentials.<pkg::System.credential>.key`), else the derived
+  `<SYSTEM>_<CREDENTIAL>`, and the README's "Kept in" names the credential's own store when the settings
+  give one. Generated-output change: the Quillhaven goldens change only on the credential lines.
 - **First version: Compose, one site (plan row C1).** `composeFiles()` writes a Docker Compose
   project per environment, system and target for every target whose platform's `emitter` is
   `compose`: PostgreSQL for `resource.rdb`, Valkey for `resource.keyValue`, a named volume for
