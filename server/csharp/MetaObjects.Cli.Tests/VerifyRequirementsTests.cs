@@ -56,11 +56,12 @@ public sealed class VerifyRequirementsTests : IDisposable
     {
         var (exitCode, stdout, stderr) = CliProcess.Run(_tmp, Project(requirement: null));
 
-        // Exactly what the templates gate printed before the requirement gate existed: nothing else,
-        // on either stream.
+        // Exactly what the templates gate printed before the requirement gate existed, and the
+        // model-rules gate's summary (the bundled systems provider's rules run on every verify and
+        // find nothing in a model with no system): no requirement line on either stream.
         Assert.Equal(0, exitCode);
         Assert.Equal("dotnet meta verify --templates: OK" + Environment.NewLine, stdout);
-        Assert.Equal("", stderr);
+        Assert.Equal("dotnet meta verify — model rules: 3 rule(s) from 1 provider(s)." + Environment.NewLine, stderr);
     }
 
     private const string WritableOrder = """
@@ -140,8 +141,9 @@ public sealed class VerifyRequirementsTests : IDisposable
         Assert.Contains("dotnet meta verify — requirements: 1 error(s).", lines);
         // A diagnostic line carries no command prefix, exactly as the field lint prints its findings.
         Assert.Contains(stderr.Split('\n'), l => l.StartsWith("  ERR_REQUIREMENT_DANGLING_REF [Recorded]: "));
-        // The error count closes the gate's output.
-        Assert.Equal("dotnet meta verify — requirements: 1 error(s).", lines[^1]);
+        // The error count closes the gate's output; the model-rules gate's summary follows it.
+        Assert.Equal("dotnet meta verify — requirements: 1 error(s).", lines[^2]);
+        Assert.Equal("dotnet meta verify — model rules: 3 rule(s) from 1 provider(s).", lines[^1]);
     }
 
     [Fact]

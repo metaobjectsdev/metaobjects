@@ -666,6 +666,11 @@ static int RunVerify(string[] rest)
     // line and no exit-code change. Its errors fold into the exit code like any other gate's.
     var rulesExit = VerifyCommand.RunRulesGate(opts, Console.Error);
 
+    // The model-rules gate (round 2 call 16(a)): the whole-model rules providers register (the bundled
+    // systems provider's among them, ADR-0070 Amendment 5) run on EVERY verify. A model they find
+    // nothing in sees only the summary line; errors fold into the exit code like any other gate's.
+    var modelRulesExit = VerifyCommand.RunModelRulesGate(opts, Console.Error);
+
     // The model AUTHORING lints — an unflagged cross-file redeclaration, whitespace in a node name,
     // a reference to a deprecated node. Printed before the field lint, in the Node `meta verify`
     // order. A finding names a file relative to an explicit metadata directory, else the project root.
@@ -687,7 +692,7 @@ static int RunVerify(string[] rest)
     // fold its exit code into the aggregate the same way every other subverb does — max,
     // non-zero on any drift.
     var gatesExit = codegenHandedOff ? Math.Max(result.ExitCode, codegenHandoffExit) : result.ExitCode;
-    return Math.Max(Math.Max(Math.Max(gatesExit, requirementExit), rulesExit), depsExit);
+    return Math.Max(Math.Max(Math.Max(Math.Max(gatesExit, requirementExit), rulesExit), modelRulesExit), depsExit);
 }
 
 // `dotnet meta verify --deps` (FR-023): re-resolve each declared dependency's `path` and compare its

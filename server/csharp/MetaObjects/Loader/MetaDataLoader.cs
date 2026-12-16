@@ -695,6 +695,9 @@ public class MetaDataLoader
             _state = "loaded";
         }
 
+        // The registry's model rules ride on the root, for verify's model-rules gate to run.
+        root.ModelRules = _registry.ModelRules();
+
         // Freeze applies to both paths.
         if (Freeze)
         {

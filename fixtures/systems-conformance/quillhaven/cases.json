@@ -714,6 +714,42 @@
       ]
     },
     {
+      "name": "a-schedule-with-an-over-long-number-is-not-judged",
+      "about": "manifestExport's day of month is a 29-digit number, which no reader can hold: the schedule has no one meaning and is not judged, and the rule still judges scanImport, moved to once a day while ScanIntake takes a file every hour.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:manifestExport"
+          ],
+          "attr": "schedule",
+          "value": "0 2 99999999999999999999999999999 * *"
+        },
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:scanImport"
+          ],
+          "attr": "schedule",
+          "value": "15 9 * * *"
+        }
+      ],
+      "expectError": "ERR_SCHEDULE_BREAKS_PROMISE",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_SCHEDULE_BREAKS_PROMISE",
+          "path": "quillhaven::parcels::Parcels.scanImport"
+        }
+      ]
+    },
+    {
       "name": "a-grant-names-an-operation-its-api-lacks",
       "about": "The api role's grant on LedgerApi names an operation LedgerApi does not declare.",
       "repo": "quillhaven-parcels",
