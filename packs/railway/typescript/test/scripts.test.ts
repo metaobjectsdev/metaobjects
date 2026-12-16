@@ -185,7 +185,7 @@ describe("deploy.sh", () => {
 });
 
 describe("doctor.sh", () => {
-  const KEYS = ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD", "SIGNALS_REPORTS_DB_PASSWORD"];
+  const KEYS = ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD", "SIGNALS_REPORTS_DB_PASSWORD", "TIMETABLE_API_KEY"];
   const NAMES = ["DB_PASSWORD", "SESSION_SECRET", "TIMES_API_CREDENTIAL", "YARD_API_CREDENTIAL", "MOVES_HOST", "MOVES_PASSWORD", "MOVES_PORT"];
   const vault = (keys: readonly string[]): string => JSON.stringify({ secrets: keys.map((name) => ({ name })) });
   const variables = (names: readonly string[]): string => JSON.stringify(Object.fromEntries(names.map((n) => [n, SECRET])));
