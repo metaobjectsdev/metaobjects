@@ -1,7 +1,9 @@
 - **A credential is a node, and `@credential` is a typed link to one, in every port (ADR-0070
-  Amendment 3).** `metaobjects-systems-core` registers `credential.base` (abstract: `@issuer`, an
-  organization or a system; `@maxAge`, an ISO 8601 duration) and `credential.secret`, a child of a
-  system. `credential.keyPair` and `credential.certificate` are reserved, not registered. A
+  Amendment 3).** `metaobjects-systems-core` registers `credential.base` (abstract: `@issuerSystem`, a
+  system, and `@issuerOrganization`, an organization, at most one of them, so no argument holds two
+  kinds of name; `@maxAge`, an ISO 8601 duration that nothing enforces yet) and `credential.secret`,
+  a child of a system. Both issuers set, or a `@maxAge` that is not an ISO 8601 duration, is
+  `ERR_BAD_ATTR_VALUE`. `credential.keyPair` and `credential.certificate` are reserved, not registered. A
   credential node never holds a value. `@credential` on a role and on `grant.api` is no longer a
   key's name in free text: it names a credential of the role's own system, checked by the
   reference facet. A credential of another system is the new `ERR_CREDENTIAL_OTHER_SYSTEM`; a
@@ -21,14 +23,15 @@
   vocabulary is labelled experimental: in each type's description, in
   `docs/features/stability-labels.md`, in `docs/compatibility-policy.md` and in the agent
   context. New conformance fixtures `systems-credential-link`, `error-ref-unresolved-credential`,
-  `error-ref-wrong-kind-credential`, `error-credential-other-system` and
+  `error-ref-wrong-kind-credential`, `error-credential-other-system`,
+  `error-credential-two-issuers`, `error-credential-max-age-invalid` and
   `error-grant-operation-unknown`. `metamodelVersion` stays `1.4`, this release's. Generated-output
   change — regenerate to pick it up; three-way merge preserves hand edits.
 
   Upgrading: for each `@credential` that holds a key's name (`credential: keys/LARKSPUR_API_KEY`):
   (1) add a `credential.secret` child to the system that holds the role, with a name of its own
-  and, when another party issued the key, its `issuer` (`- credential.secret: { name:
-  larkspurApiKey, issuer: larkspur::pay::Larkspur }`); (2) set `credential:` to that name
+  and, when another party issued the key, its `issuerSystem` or `issuerOrganization`
+  (`- credential.secret: { name: larkspurApiKey, issuerOrganization: larkspur::pay::Larkspur }`); (2) set `credential:` to that name
   (`credential: larkspurApiKey`); (3) to keep the key under its existing name or store, add it to
   the settings file: `"credentials": { "quillhaven::ledger::Ledger.larkspurApiKey": { "key":
   "LARKSPUR_API_KEY", "store": "partners" } }`. Without that entry the key is read under the

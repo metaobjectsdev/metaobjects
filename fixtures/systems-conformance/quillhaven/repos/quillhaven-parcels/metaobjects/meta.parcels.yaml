@@ -55,7 +55,7 @@ metadata:
           # Tidewell issues the key Parcels delivers customs filings with. Its name in a key store is a setting.
           - credential.secret:
               name: tidewellSftp
-              issuer: tidewell::Tidewell
+              issuerOrganization: tidewell::Tidewell
               maxAge: P365D
 
           # ---- roles: who is acting, and what each may do ----

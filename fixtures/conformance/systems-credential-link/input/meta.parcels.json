@@ -14,14 +14,14 @@
             {
               "credential.secret": {
                 "name": "ledgerApiKey",
-                "@issuer": "acme::ledger::Ledger",
+                "@issuerSystem": "acme::ledger::Ledger",
                 "@maxAge": "P90D"
               }
             },
             {
               "credential.secret": {
                 "name": "larkspurApiKey",
-                "@issuer": "Larkspur",
+                "@issuerOrganization": "Larkspur",
                 "@maxAge": "P1Y"
               }
             },

@@ -328,7 +328,8 @@ public class ReferenceFacetTest {
     private static final List<String> SYSTEMS_FACETS = List.of(
         "app.base @runsAs", "app.client @runsAs", "app.job @extracts", "app.job @provides", "app.job @runsAs",
         "app.service @provides", "app.service @runsAs",
-        "credential.base @issuer", "credential.secret @issuer",
+        "credential.base @issuerOrganization", "credential.base @issuerSystem",
+        "credential.secret @issuerOrganization", "credential.secret @issuerSystem",
         "grant.api @api", "grant.api @credential", "grant.api @operations", "grant.document @resource", "grant.keyValue @resource",
         "grant.objectStore @resource", "grant.queue @resource", "grant.rdb @resource",
         "grant.search @resource", "grant.stream @resource",

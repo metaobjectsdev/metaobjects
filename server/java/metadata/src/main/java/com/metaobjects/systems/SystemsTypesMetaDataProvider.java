@@ -125,7 +125,8 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         // A credential a role presents that the model cannot derive. It never holds a value:
         // the key's name in its store is a setting. keyPair and certificate are reserved.
         base(registry, "credential", d -> {
-            str(d, "issuer");
+            str(d, "issuerSystem");
+            str(d, "issuerOrganization");
             str(d, "maxAge");
         });
         sub(registry, "credential", "secret", d -> { });

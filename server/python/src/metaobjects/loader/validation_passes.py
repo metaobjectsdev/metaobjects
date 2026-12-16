@@ -24,6 +24,7 @@ from .validate_field_mutability import validate_field_mutability
 from .validate_discriminator import validate_discriminator
 from .validate_source_parameter_ref import validate_source_parameter_ref
 from .validate_source_escapes import validate_source_escapes
+from .validate_credentials import validate_credentials
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
 from ..codegen.runtime.duration_wire import DURATION_RE
@@ -256,6 +257,8 @@ def run_validations(
     validate_reporting(root, errors)
     # ADR-0066 — business rules: operations and lifecycles.
     validate_rules(root, errors)
+    # ADR-0070 Amendment 3 -- a credential has one issuer; its @maxAge is a duration.
+    validate_credentials(root, errors)
     _validate_origin_paths(root, errors)
     # FR-024 B6 — an entity's origin-bearing field needs a read-capable source.
     _validate_derived_field_providability(root, errors)

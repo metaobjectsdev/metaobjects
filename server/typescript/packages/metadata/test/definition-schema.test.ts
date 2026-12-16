@@ -111,7 +111,8 @@ describe("definition schema — the existing definition files", () => {
         `role.base @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
         `grant.api @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
         `grant.api @operations ${JSON.stringify({ targetType: "operation", within: "api", errorCode: "ERR_GRANT_OPERATION_UNKNOWN" })}`,
-        `credential.base @issuer ${JSON.stringify({ targetType: ["organization", "system"] })}`,
+        `credential.base @issuerOrganization ${JSON.stringify({ targetType: "organization" })}`,
+        `credential.base @issuerSystem ${JSON.stringify({ targetType: "system" })}`,
       ].sort(),
     );
   });

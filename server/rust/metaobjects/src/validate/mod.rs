@@ -6,6 +6,7 @@
 //! own name (see [`crate::timing`]), so adding one shows in the benchmark table.
 
 pub mod attrs;
+pub mod credentials;
 pub mod field;
 pub mod field_expr;
 pub mod field_policy;
@@ -141,6 +142,7 @@ pub const PASSES: &[(&str, PassFn)] = &[
     ("derived cycles", origin::validate_derived_cycles),
     ("reporting", reporting::validate_reporting),
     ("rules", rules::validate_rules),
+    ("credentials", credentials::validate_credentials),
     ("relationships", relationships::validate_relationships),
     (
         "one-side reference resolution",

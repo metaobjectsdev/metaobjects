@@ -20,8 +20,9 @@ Abstract credential base: something a role presents to prove who it is, and that
 
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `@issuer` | string | no |  |  | metaobjects-systems-core | Who issued the credential: an organization or a system node, by name (`larkspur::Larkspur`). Optional: absent, the owner of the credential's system issued it. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
-| `@maxAge` | string | no |  |  | metaobjects-systems-core | The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. A setting may shorten it and may not lengthen it. |
+| `@issuerOrganization` | string | no |  |  | metaobjects-systems-core | The organization that issued the credential, by name (`tidewell::Tidewell`). Optional: with neither this nor @issuerSystem, the owner of the credential's system issued it. Set at most one of the two: both set is ERR_BAD_ATTR_VALUE. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
+| `@issuerSystem` | string | no |  |  | metaobjects-systems-core | The system that issued the credential, by name (`larkspur::pay::Larkspur`). Optional: with neither this nor @issuerOrganization, the owner of the credential's system issued it. Set at most one of the two: both set is ERR_BAD_ATTR_VALUE. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
+| `@maxAge` | string | no |  |  | metaobjects-systems-core | The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. Nothing yet replaces a credential or enforces this age; a value that is not an ISO 8601 duration is ERR_BAD_ATTR_VALUE. |
 
 **Allowed children**
 
@@ -39,8 +40,9 @@ One shared secret: an API key, a password, a client secret, an opaque token. Who
 
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| `@issuer` | string | no |  |  | metaobjects-systems-core | Who issued the credential: an organization or a system node, by name (`larkspur::Larkspur`). Optional: absent, the owner of the credential's system issued it. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
-| `@maxAge` | string | no |  |  | metaobjects-systems-core | The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. A setting may shorten it and may not lengthen it. |
+| `@issuerOrganization` | string | no |  |  | metaobjects-systems-core | The organization that issued the credential, by name (`tidewell::Tidewell`). Optional: with neither this nor @issuerSystem, the owner of the credential's system issued it. Set at most one of the two: both set is ERR_BAD_ATTR_VALUE. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
+| `@issuerSystem` | string | no |  |  | metaobjects-systems-core | The system that issued the credential, by name (`larkspur::pay::Larkspur`). Optional: with neither this nor @issuerOrganization, the owner of the credential's system issued it. Set at most one of the two: both set is ERR_BAD_ATTR_VALUE. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
+| `@maxAge` | string | no |  |  | metaobjects-systems-core | The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. Nothing yet replaces a credential or enforces this age; a value that is not an ISO 8601 duration is ERR_BAD_ATTR_VALUE. |
 
 **Allowed children**
 

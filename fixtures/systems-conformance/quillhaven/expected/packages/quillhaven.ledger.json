@@ -36,7 +36,7 @@
             {
               "credential.secret": {
                 "name": "larkspurApiKey",
-                "@issuer": "larkspur::pay::Larkspur"
+                "@issuerOrganization": "larkspur::pay::Larkspur"
               }
             },
             {

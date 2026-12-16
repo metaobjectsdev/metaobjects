@@ -234,8 +234,10 @@ An environment may also name its own store for adopted keys (`environments.<Env>
 
 Call 12's `@credential` on a role and on `grant.api` was a free-text key name (`keys/LARKSPUR_API_KEY`),
 which no loader could check and which held a settings fact in the model. It becomes a typed link.
-Core registers `credential.base` (abstract; `@issuer`, an organization or a system; `@maxAge`, an
-ISO 8601 duration) and `credential.secret`, a child of a system. `credential.keyPair` and
+Core registers `credential.base` (abstract; `@issuerSystem`, a system, and `@issuerOrganization`, an
+organization, at most one of them, both set being `ERR_BAD_ATTR_VALUE`, since no argument holds two
+kinds of name; `@maxAge`, an ISO 8601 duration, anything else being `ERR_BAD_ATTR_VALUE`; nothing yet
+replaces a credential or enforces its age) and `credential.secret`, a child of a system. `credential.keyPair` and
 `credential.certificate` are reserved, not registered. `@credential` names a credential of the role's
 own system through the reference facet: one of another system is `ERR_CREDENTIAL_OTHER_SYSTEM`, and a
 value that resolves to nothing, an old key name included, is `ERR_REF_UNRESOLVED` with a message that

@@ -889,15 +889,23 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
         {
           "type": "attr",
           "subType": "string",
-          "name": "issuer",
+          "name": "issuerSystem",
           "min": 0,
           "max": 1,
-          "description": "Who issued the credential: an organization or a system node, by name (`larkspur::Larkspur`). Optional: absent, the owner of the credential's system issued it. A name that resolves to nothing, or to an organization and a system that share it, is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "description": "The system that issued the credential, by name (`larkspur::pay::Larkspur`). Optional: with neither this nor @issuerOrganization, the owner of the credential's system issued it. Set at most one of the two: both set is ERR_BAD_ATTR_VALUE. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
           "ref": {
-            "targetType": [
-              "organization",
-              "system"
-            ]
+            "targetType": "system"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "issuerOrganization",
+          "min": 0,
+          "max": 1,
+          "description": "The organization that issued the credential, by name (`tidewell::Tidewell`). Optional: with neither this nor @issuerSystem, the owner of the credential's system issued it. Set at most one of the two: both set is ERR_BAD_ATTR_VALUE. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND.",
+          "ref": {
+            "targetType": "organization"
           }
         },
         {
@@ -906,7 +914,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "maxAge",
           "min": 0,
           "max": 1,
-          "description": "The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. A setting may shorten it and may not lengthen it."
+          "description": "The longest the credential may live before it is replaced, as the issuer or the design requires: an ISO 8601 duration (`P365D`, `P1Y`, `PT12H`). Optional. Nothing yet replaces a credential or enforces this age; a value that is not an ISO 8601 duration is ERR_BAD_ATTR_VALUE."
         }
       ]
     },
@@ -1013,7 +1021,7 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "resource",
           "min": 0,
           "max": 1,
-          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND.",
+          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
           "ref": {
             "targetType": "resource",
             "targetSubTypes": [

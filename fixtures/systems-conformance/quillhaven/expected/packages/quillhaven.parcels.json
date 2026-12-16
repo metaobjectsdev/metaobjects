@@ -105,7 +105,7 @@
             {
               "credential.secret": {
                 "name": "tidewellSftp",
-                "@issuer": "tidewell::Tidewell",
+                "@issuerOrganization": "tidewell::Tidewell",
                 "@maxAge": "P365D"
               }
             },

@@ -557,7 +557,7 @@ fn credential_hint(target_types: &[String]) -> &'static str {
         return "";
     }
     " A credential is a node: declare it as a `credential.secret` child of the system \
-     (`name: larkspurApiKey`, with `issuer` when another party issued it) and name that \
+     (`name: larkspurApiKey`, with `issuerSystem` or `issuerOrganization` when another party issued it) and name that \
      node here. The name of the key in its store is a setting, `credentials` keyed by the \
      credential's fully qualified name (`key`, `store`), never part of the model."
 }

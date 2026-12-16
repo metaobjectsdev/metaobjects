@@ -188,7 +188,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 - `app.job`: `@extracts`, `@provides`, `@schedule`
 - `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
-- `credential.base`: `@issuer`, `@maxAge`
+- `credential.base`: `@issuerOrganization`, `@issuerSystem`, `@maxAge`
 - `grant.api`: `@api`, `@credential`, `@operations`
 - `grant.document`: `@access`, `@collection`, `@resource`
 - `grant.keyValue`: `@access`, `@keyPrefix`, `@resource`

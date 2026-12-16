@@ -212,6 +212,8 @@ public final class ValidationPhase {
         // before the primary-source pass, as the TypeScript loader orders them: a lifecycle on an
         // entity whose only source is read-only yields L2 first, then the source error.
         pass(collected, () -> collected.addAll(RulesValidation.validate(root)));
+        // ADR-0070 Amendment 3 — a credential has one issuer; its @maxAge is a duration.
+        pass(collected, () -> collected.addAll(CredentialValidation.validate(root)));
         pass(collected, () -> validateOnePrimarySource(root));
         // #208 — DDL-ownership escape valves (@sql/@unmanaged on source.rdb).
         // Sibling of the source-role pass above; must run after it.

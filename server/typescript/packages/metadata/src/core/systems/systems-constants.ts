@@ -162,7 +162,9 @@ export const GRANT_ATTR_CREDENTIAL = "credential";
 export const CREDENTIAL_SUBTYPE_SECRET = "secret";
 export const CREDENTIAL_SUBTYPES = [CREDENTIAL_SUBTYPE_SECRET] as const;
 export type CredentialSubType = (typeof CREDENTIAL_SUBTYPES)[number];
-/** `credential @issuer` — the organization or system that issued it; absent, the system's owner. */
-export const CREDENTIAL_ATTR_ISSUER = "issuer";
+/** `credential @issuerSystem` — the system that issued it; with `@issuerOrganization` absent too, the system's owner. */
+export const CREDENTIAL_ATTR_ISSUER_SYSTEM = "issuerSystem";
+/** `credential @issuerOrganization` — the organization that issued it; at most one of the two issuers is set. */
+export const CREDENTIAL_ATTR_ISSUER_ORGANIZATION = "issuerOrganization";
 /** `credential @maxAge` — an ISO 8601 duration: the longest the credential may live. */
 export const CREDENTIAL_ATTR_MAX_AGE = "maxAge";

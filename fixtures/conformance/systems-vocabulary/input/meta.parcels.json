@@ -18,7 +18,7 @@
             { "role.group": { "name": "support" } },
             { "role.service": { "name": "api" } },
             { "credential.secret": { "name": "feedsToken", "@maxAge": "PT12H" } },
-            { "credential.secret": { "name": "tidewellSftp", "@issuer": "acme::common::Tidewell", "@maxAge": "P365D" } },
+            { "credential.secret": { "name": "tidewellSftp", "@issuerOrganization": "acme::common::Tidewell", "@maxAge": "P365D" } },
             { "role.service": { "name": "exporter", "@memberOf": ["support"], "@credential": "tidewellSftp" } },
             { "role.user": { "name": "dana", "@memberOf": ["support"] } },
             { "role.token": { "name": "tidewellFeeds", "@heldBy": "acme::common::Tidewell", "@credential": "feedsToken" } },

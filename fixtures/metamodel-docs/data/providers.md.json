@@ -545,7 +545,7 @@
         },
         {
           "typeSubType": "credential.base",
-          "attrs": "`@issuer`, `@maxAge`"
+          "attrs": "`@issuerOrganization`, `@issuerSystem`, `@maxAge`"
         },
         {
           "typeSubType": "grant.api",
