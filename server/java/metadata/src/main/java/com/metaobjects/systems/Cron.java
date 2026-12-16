@@ -84,6 +84,7 @@ public final class Cron {
      * digits padded with zeros), exponent form ({@code 1e+29}) from 1e21 up.
      */
     static String jsNumber(double n) {
+        if (Double.isInfinite(n)) return "Infinity";
         // Double.toString is the shortest round-trip form (JDK 19+), as JavaScript's is.
         BigDecimal d = new BigDecimal(Double.toString(n)).stripTrailingZeros();
         if (n < 1e21) return d.toPlainString();

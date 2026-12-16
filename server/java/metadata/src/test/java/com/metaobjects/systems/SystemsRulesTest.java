@@ -306,6 +306,8 @@ public class SystemsRulesTest {
             {"0 0 12345678901234567890 * *", "day of month 12345678901234567000 is outside 1 to 31"},
             {"0 0 123456789012345678901234 * *", "day of month 1.2345678901234569e+23 is outside 1 to 31"},
             {"0 99999999999999999999 * * *", "hour 100000000000000000000 is outside 0 to 23"},
+            {"0 0 " + "9".repeat(400) + " * *", "day of month Infinity is outside 1 to 31"},
+            {"0 0 1-" + "9".repeat(400) + " * *", "day of month Infinity is outside 1 to 31"},
             {"0 0 1/99999999999999999999999999999 * *", "cron implementations read \"1/99999999999999999999999999999\", a step on a single value, differently: write the range (1-31/99999999999999999999999999999)"},
         };
         for (String[] c : cases) assertEquals(c[0], c[1], Cron.read(c[0]).why());
@@ -322,6 +324,7 @@ public class SystemsRulesTest {
     @Test
     public void aScheduleWithAnOverLongNumberIsNotJudgedAndDoesNotFailTheRule() {
         assertEquals(List.of(), codes(load(model("0 2 99999999999999999999999999999 * *", null, null, "export", true))));
+        assertEquals(List.of(), codes(load(model("0 2 " + "9".repeat(400) + " * *", null, null, "export", true))));
     }
 
     @Test

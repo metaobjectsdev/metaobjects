@@ -2,6 +2,7 @@ package com.metaobjects.mojo;
 
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.SystemStreamLog;
+import org.junit.After;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -97,9 +99,29 @@ public class MetaDataVerifyModelRulesTest {
 
     private record Run(CapturingLog log, MojoFailureException failure) {}
 
-    private static Run run(String yaml) throws Exception {
-        Path dir = Files.createTempDirectory("verify-model-rules");
-        dir.toFile().deleteOnExit();
+    private final List<Path> scratch = new ArrayList<>();
+
+    private Path scratchDir(String prefix) throws Exception {
+        String root = System.getenv("DEV_SCRATCH");
+        Path dir = root == null || root.isBlank()
+            ? Files.createTempDirectory(prefix)
+            : Files.createTempDirectory(Files.createDirectories(Path.of(root)), prefix);
+        scratch.add(dir);
+        return dir;
+    }
+
+    @After
+    public void deleteScratch() throws Exception {
+        for (Path dir : scratch) {
+            try (Stream<Path> walk = Files.walk(dir)) {
+                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+            }
+        }
+        scratch.clear();
+    }
+
+    private Run run(String yaml) throws Exception {
+        Path dir = scratchDir("verify-model-rules");
         Files.writeString(dir.resolve("meta.parcels.yaml"), yaml, StandardCharsets.UTF_8);
         MetaDataVerifyMojo mojo = new MetaDataVerifyMojo();
         mojo.setLoader(LoaderParam.builder("verify-model-rules-test")
@@ -110,7 +132,7 @@ public class MetaDataVerifyModelRulesTest {
         mojo.setGenerators(Collections.emptyList());
         mojo.setGlobals(Collections.emptyMap());
         mojo.setMode("templates");
-        mojo.setTemplateRoot(Files.createTempDirectory("verify-model-rules-templates").toString());
+        mojo.setTemplateRoot(scratchDir("verify-model-rules-templates").toString());
         CapturingLog log = new CapturingLog();
         mojo.setLog(log);
         try {
