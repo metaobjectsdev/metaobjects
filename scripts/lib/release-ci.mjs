@@ -1,5 +1,5 @@
-// Release preflight for `.github/workflows/local-ci.yml`. PR checks do not run `ts-slow`, so
-// `main` can sit red while every PR stays green. `scripts/release.mjs` calls this in Phase 0.
+// Release preflight for `.github/workflows/local-ci.yml`. PR checks run the docker integration lanes only for the ports a PR
+// touches, so two green PRs can still leave `main` red. `scripts/release.mjs` calls this in Phase 0.
 
 import { execFileSync } from "node:child_process";
 
