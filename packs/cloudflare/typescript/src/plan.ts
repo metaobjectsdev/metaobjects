@@ -313,6 +313,7 @@ class Planner {
   /** Apps of one environment that share a Worker's name are that Worker; each site is the apps named after one app across the environments. */
   private sites(placed: readonly Placed[]): Site[] {
     const sites = new Map<string, Site>();
+    const deployed = new Map<string, Placed>();
     const byEnv = new Map<MetaData, Placed[]>();
     for (const p of placed) byEnv.set(p.env, [...(byEnv.get(p.env) ?? []), p]);
     for (const [env, all] of [...byEnv].sort(([a], [b]) => cmp(a.name, b.name))) {
@@ -321,12 +322,7 @@ class Planner {
         const key = `${p.product} ${p.target} ${p.cfName}`;
         groups.set(key, [...(groups.get(key) ?? []), p]);
       }
-      const names = new Map<string, Placed>();
       for (const group of groups.values()) {
-        const first = group[0]!;
-        const seen = names.get(`${first.product} ${first.cfName}`);
-        if (seen !== undefined && seen.target !== first.target) continue;
-        names.set(`${first.product} ${first.cfName}`, first);
         const members = [...group].sort((a, b) => cmp(nodeAddress(a.app), nodeAddress(b.app)));
         const head = this.head(members, env);
         if (head === undefined) continue;
@@ -341,7 +337,17 @@ class Planner {
           continue;
         }
         const e = head.product === PRODUCT_PAGES ? this.pages(head) : this.worker(head, members);
-        if (e !== undefined) site.environments.push(e);
+        if (e === undefined) continue;
+        const project = `${head.product} ${e.accountId} ${e.cfName}`;
+        const other = deployed.get(project);
+        if (other !== undefined && other.app !== head.app) {
+          this.clash(
+            `${what(other.app)} in ${other.env.name} and ${what(head.app)} in ${env.name} would both be ${head.product === PRODUCT_PAGES ? "Pages project" : "Worker"} "${e.cfName}" on account ${e.accountId}: give one of them a ${SETTING_NAME} of its own, or a target on another account`,
+          );
+          continue;
+        }
+        deployed.set(project, head);
+        site.environments.push(e);
       }
     }
     const skills = new Map<string, Site>();
@@ -559,7 +565,20 @@ class Planner {
     this.variables(e, head, members.filter((m) => m !== head));
     this.unused(e, what(head.app), v, used);
     this.release(e, head);
+    this.names(e);
     return e;
+  }
+
+  /** Two things of one Worker that would be one name: a binding, the assets binding, a variable or a secret. */
+  private names(e: SiteEnvironment): void {
+    const owners = new Map<string, string[]>();
+    const add = (name: string, owner: string): void => void owners.set(name, [...(owners.get(name) ?? []), owner]);
+    for (const b of e.bindings) if (b.kind !== "queue" || b.publishes) add(b.binding, `the binding of ${b.from}`);
+    if (e.assets?.binding !== undefined) add(e.assets.binding, `the assets binding (${SETTING_ASSETS_BINDING})`);
+    for (const v of [...e.vars, ...e.secrets]) add(v.name, `the ${v.key === undefined ? "variable" : "secret"} from ${v.from}`);
+    for (const [name, by] of [...owners].sort(([a], [b]) => cmp(a, b))) {
+      if (by.length > 1) this.clash(`Worker \`${e.cfName}\` would have ${name} more than once in ${e.node.name}: ${by.join(", ")}`);
+    }
   }
 
   private cron(e: SiteEnvironment, job: Placed, into: Placed | undefined): void {
@@ -646,13 +665,15 @@ class Planner {
     const pages = e.pagesEnvironment !== undefined;
     const byHand: string[] = [];
     const bound = new Map(e.bindings.map((b) => [b.of, b] as const));
-    const throughBinding = new Map<string, Set<string>>();
+    const throughBinding = new Map<string, { consumeOnly: boolean; vars: Set<string> }>();
     const taken = new Map<string, { read: Variable; app: MetaData }>();
     for (const m of [head, ...others]) {
       for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [])) {
         const binding = bound.get(v.of);
         if (binding !== undefined) {
-          throughBinding.set(binding.binding, (throughBinding.get(binding.binding) ?? new Set()).add(v.name));
+          const through = throughBinding.get(binding.binding) ?? { consumeOnly: binding.kind === "queue" && !binding.publishes, vars: new Set<string>() };
+          through.vars.add(v.name);
+          throughBinding.set(binding.binding, through);
           continue;
         }
         const read = this.variable(e, m.app, v);
@@ -674,8 +695,13 @@ class Planner {
         }
       }
     }
-    for (const [name, vars] of [...throughBinding].sort(([a], [b]) => cmp(a, b))) {
-      e.facts.push(`Worker \`${e.cfName}\` reaches ${name} through its binding, not by address: the names contract's ${[...vars].sort().join(", ")} ${vars.size === 1 ? "is" : "are"} not set. Read the binding \`env.${name}\` in the Worker.`);
+    for (const [name, { consumeOnly, vars }] of [...throughBinding].sort(([a], [b]) => cmp(a, b))) {
+      const unset = `the names contract's ${[...vars].sort().join(", ")} ${vars.size === 1 ? "is" : "are"} not set`;
+      e.facts.push(
+        consumeOnly
+          ? `Worker \`${e.cfName}\` consumes ${name} through its queue consumer, not by address: ${unset}. Its messages arrive in the Worker's queue() handler, and there is no \`env.${name}\` binding.`
+          : `Worker \`${e.cfName}\` reaches ${name} through its binding, not by address: ${unset}. Read the binding \`env.${name}\` in the Worker.`,
+      );
     }
     if (byHand.length > 0) {
       const how = pages

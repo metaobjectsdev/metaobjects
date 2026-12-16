@@ -61,6 +61,74 @@ describe("the settings Cloudflare would refuse are reported together", () => {
     expect(found).toEqual(['ERR_CLOUDFLARE_NAME_CLASH: environments Production and Staging of app.service Quiz.site would both deploy Worker "quiz": set name in one of them']);
   });
 
+  const SECOND_TARGET = "00000000000000000000000000000002";
+  const withSweepOnSecondTarget = (accountId: string) => async () => {
+    const yaml = yamlOf("waypost")
+      .replace("          - location.region:\n              name: Edge\n", "          - location.region:\n              name: Edge\n          - location.region:\n              name: Edge2\n")
+      .replace(
+        "    - deployment.system:\n        name: trips-production\n        system: Trips\n        environment: Production\n        locations:\n          - Anywhere.Edge\n",
+        "    - deployment.app:\n        name: api-production\n        app: Trips.api\n        environment: Production\n        locations:\n          - Anywhere.Edge\n\n    - deployment.app:\n        name: sweep-production\n        app: Trips.sweep\n        environment: Production\n        locations:\n          - Anywhere.Edge2\n",
+      );
+    const edit = (s: Json) => {
+      s.targets.edge2 = { ...s.targets.edge, accountId };
+      s.placement.push({ location: "Anywhere.Edge2", target: "edge2" });
+      s.environments.Production.apps["waypost::Trips.sweep"] = { name: "trips", main: "dist/sweep.js", compatibilityDate: "2026-07-01" };
+    };
+    return { yaml, edit };
+  };
+
+  test("a job and a service that share a Worker name on different targets of one account are refused, not dropped", async () => {
+    const { yaml, edit } = await withSweepOnSecondTarget("fedcba9876543210fedcba9876543210")();
+    const found = await problems("waypost", edit, yaml);
+    expect(found).toEqual([
+      'ERR_CLOUDFLARE_NAME_CLASH: app.service Trips.api in Production and app.job Trips.sweep in Production would both be Worker "trips" on account fedcba9876543210fedcba9876543210: give one of them a name of its own, or a target on another account',
+    ]);
+  });
+
+  test("the same Worker name on targets of two accounts is two Workers", async () => {
+    const { yaml, edit } = await withSweepOnSecondTarget("fedcba9876543210fedcba9876543211")();
+    expect(await problems("waypost", edit, yaml)).toEqual([]);
+    const sites = cloudflareSites(await load("waypost", yaml), await edited("waypost", edit));
+    expect(sites.map((s) => s.slug).sort()).toEqual(["docs-site", "help-site", "trips-api", "trips-sweep"]);
+  });
+
+  test("apps of two sites in two environments that would be one Pages project are refused", async () => {
+    const found = await problems("waypost", (s) => {
+      s.environments.Production.apps["waypost::Help.site"].name = "shared";
+      s.environments.Staging.apps["waypost::Docs.site"].name = "shared";
+    });
+    expect(found).toEqual([
+      'ERR_CLOUDFLARE_NAME_CLASH: app.client Help.site in Production and app.client Docs.site in Staging would both be Pages project "shared" on account fedcba9876543210fedcba9876543210: give one of them a name of its own, or a target on another account',
+    ]);
+  });
+
+  test("a variable that is the name of a binding is refused", async () => {
+    const found = await problems("waypost", (s) => {
+      s.environments.Production.variables["waypost::Trips.api"].PHOTOS = "x";
+    });
+    expect(found).toEqual(["ERR_CLOUDFLARE_NAME_CLASH: Worker `trips` would have PHOTOS more than once in Production: the binding of resource.objectStore Trips.photos, the variable from environments.Production.variables.waypost::Trips.api.PHOTOS"]);
+  });
+
+  test("an assets binding that is the name of a resource binding is refused", async () => {
+    const found = await problems("quizbowl", (s) => {
+      s.environments.Production.apps["quizbowl::Quiz.site"].assetsBinding = "RATE_LIMIT";
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toStartWith("ERR_CLOUDFLARE_NAME_CLASH: Worker `quiz` would have RATE_LIMIT more than once in Production: the binding of resource.keyValue Quiz.rateLimit");
+    expect(found[0]).toContain("the assets binding (assetsBinding)");
+  });
+
+  test("a queue a Worker only consumes has no binding, and the Worker is told its messages arrive in queue()", async () => {
+    const settings = await edited("waypost", (s) => {
+      s.environments.Production.apps["waypost::Trips.sweep"] = { name: "trips-sweep", main: "dist/sweep.js", compatibilityDate: "2026-07-01" };
+    });
+    const files = cloudflareTree(await load("waypost"), settings);
+    const unexpressed = files.find((f) => f.path === "deploy/cloudflare/unexpressed.md")!.content;
+    expect(unexpressed).toContain("Worker `trips-sweep` consumes EVENTS through its queue consumer, not by address");
+    expect(unexpressed).toContain("there is no `env.EVENTS` binding");
+    expect(unexpressed).not.toContain("Worker `trips-sweep` reaches EVENTS through its binding");
+  });
+
   test("a Pages project with no branch", async () => {
     const found = await problems("waypost", (s) => {
       delete s.environments.Staging.apps["waypost::Docs.site"].branch;
