@@ -97,7 +97,7 @@ as a project does between syncs. The dependency corpus's check arm is not run he
 ```
 
 A runner fails on a stage it does not know rather than skipping it. A port without the rule hook
-(Python and Rust today) skips the `"verify"` cases and says so.
+(Rust today) skips the `"verify"` cases and says so.
 
 ### Changes
 
@@ -130,4 +130,7 @@ text, which every YAML reader accepts.
 - **Java (Kotlin inherits)** — the rules arm and the `"verify"` cases
   (`server/java/metadata/src/test/java/com/metaobjects/conformance/SystemsRulesConformanceTest.java`);
   the publish, reader and packages arms and the `"load"` cases are planned (F1-java).
-- **Python, Rust** — planned, one runner each over the same files.
+- **Python** — the rules arm and the `"verify"` cases
+  (`server/python/tests/conformance/test_systems_rules_conformance.py`); the publish, reader and
+  packages arms and the `"load"` cases are planned (F1-py).
+- **Rust** — planned, one runner over the same files.

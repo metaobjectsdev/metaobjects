@@ -1,11 +1,16 @@
 """MetaRoot — the metadata.root node."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..naming import NamingRules
 from ..api_settings import ApiSettings
 from ..rules_settings import DEFAULT_RULES_SETTINGS, RulesSettings
 from ..wire import WireFormat
 from .meta_data import MetaData
+
+if TYPE_CHECKING:
+    from ..model_rules import RegisteredModelRule
 
 
 class MetaRoot(MetaData):
@@ -33,3 +38,10 @@ class MetaRoot(MetaData):
         # resolve like any other node; no generator emits them, because another run owns them.
         # Set by the project-aware load; empty for a tree loaded with no reference source.
         self.reference_nodes: frozenset[str] = frozenset()
+        # The packages this project's dependencies own (FR-023): their nodes load and resolve,
+        # and are their owner's to check. Set by the project-aware load; empty otherwise.
+        self.imported_packages: frozenset[str] = frozenset()
+        # Round 2 call 16(a) -- the whole-model rules the load that built this tree registered,
+        # in registration order (`TypeRegistry.register_model_rule`). verify's model-rules gate
+        # runs them; the loader never does.
+        self.model_rules: "list[RegisteredModelRule]" = []

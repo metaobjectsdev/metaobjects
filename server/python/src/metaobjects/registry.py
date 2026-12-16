@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from .errors import ErrorCode, ParseError
 from .shared.base_types import SUBTYPE_BASE
 from .validation_types import NodeValidator, ReferenceDescriptor, ReferenceFacet
+
+if TYPE_CHECKING:
+    from .model_rules import ModelRule, RegisteredModelRule
 
 # #265 — sentinel attr-provenance origin for an attr registered/extended with no
 # active provider id (an unstamped registration — e.g. a hand-built registry in a
@@ -151,6 +154,21 @@ class TypeRegistry:
         # ADR-0062 -- common attr name -> the provider id that registered it
         # (LIBRARY_ATTR_ORIGIN when registered outside any provider's turn).
         self._common_attr_provenance: dict[str, str] = {}
+        # Round 2 call 16(a) -- whole-model rules, in registration order, each kept with the
+        # provider whose turn registered it. The loader copies them onto the root; verify runs them.
+        self._model_rules: list["RegisteredModelRule"] = []
+
+    def register_model_rule(self, rule: "ModelRule") -> None:
+        """Register a whole-model rule: ``verify`` runs it once over the loaded model; the
+        loader never does. It is kept with the provider whose turn registered it."""
+        from .model_rules import RegisteredModelRule
+
+        self._check_not_sealed(f'register_model_rule("{rule.id}")')
+        self._model_rules.append(RegisteredModelRule(rule, self._current_provider_id))
+
+    def model_rules(self) -> list["RegisteredModelRule"]:
+        """The registered model rules, in registration order."""
+        return list(self._model_rules)
 
     def seal(self) -> None:
         """Seal the registry: every subsequent mutating registration raises

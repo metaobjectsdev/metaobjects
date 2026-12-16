@@ -5,7 +5,9 @@ roles' grants, plus ``@resource`` on ``source.rdb``/``.document``/``.search``, r
 from ``spec/metamodel/systems.json`` so the types, their attrs, their structural children
 and their reference facets (``system @owner``, ``app @runsAs``, ``role @memberOf``,
 ``role.token @heldBy``) are single-sourced from the shared definition. The references are
-enforced by the generic reference resolver; this provider adds no code checks. It is its
+enforced by the generic reference resolver. The provider also registers three model rules
+(``apis``, ``extracts``, ``schedules``; ADR-0070 Amendment 5, ``systems_rules.py``), which
+``metaobjects verify`` runs and the loader never does. It is its
 OWN provider, in the default bundle after requirements, and admits ``organization.company``
 and ``system.software`` on a document root through the file's ``extends``. Mirrors the TS
 ``systemsCoreProvider``.
@@ -44,6 +46,11 @@ for _t in load_provider_types(_SYSTEMS_FILE):
 
 def _register(registry: TypeRegistry) -> None:
     register_extends(registry, _SYSTEMS_FILE)
+    # ADR-0070 Amendment 5: the whole-model rules `verify` runs over this vocabulary.
+    from .systems_rules import SYSTEMS_RULES
+
+    for rule in SYSTEMS_RULES:
+        registry.register_model_rule(rule)
 
 
 systems_provider.on_register(_register)

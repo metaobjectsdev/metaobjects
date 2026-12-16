@@ -44,6 +44,9 @@ SOURCE_ATTR_FUNCTION = "function"
 SOURCE_ATTR_KIND = "kind"
 SOURCE_ATTR_ROLE = "role"
 SOURCE_ATTR_SCHEMA = "schema"
+# ADR-0070 -- the `resource` a source's data lives in (`source.rdb`, `source.document`,
+# `source.search`), registered by the systems provider.
+SOURCE_ATTR_RESOURCE = "resource"
 # @sql — FR-024/#208 escape valve: a hand-written SQL body the tool REGISTERS +
 # fingerprints + drift-checks but never authors or parses. Legal only on a
 # read-only @kind (not "table"). Mutually exclusive with SOURCE_ATTR_UNMANAGED;

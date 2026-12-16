@@ -286,7 +286,8 @@ verify` runs through the hook of call 16(a) and the loader never does: `apis`, `
 `schedules`, the section 4.2 rules of the round-2 design. Their cases are the `"stage": "verify"`
 cases of `fixtures/systems-conformance/`. C# runs the hook and these rules too (plan row H-cs,
 `dotnet meta verify`, with the same codes, messages and corpus cases), and so does Java (plan row
-H-java, `metaobjects:verify`, which Kotlin shares); Python and Rust run neither yet.
+H-java, `metaobjects:verify`, which Kotlin shares) and Python (plan row H-py, `metaobjects
+verify`); Rust runs neither yet.
 
 - **One provider per API, scoped to the repository's own sources.** `ERR_API_NO_PROVIDER` and
   `ERR_API_TWO_PROVIDERS` judge only an API whose package no dependency owns
