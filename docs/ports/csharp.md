@@ -1382,6 +1382,7 @@ generated code), and no `migrate` surface (EF Core Migrations, or the Node `meta
 | Docs view endpoint | `MetaEndpoint.MetaDocsRoutePath` (`/_meta/docs`), `MetaDocsJson(root, routes)` and `MetaDocs(root, routes)` (like `/_meta`, a helper you mount, not a mount): the body is the docs view of the loaded model alone, byte-identical to every other port's (`fixtures/explorer-conformance/model-alone/`); `MetaDocs` builds it once with a strong `ETag` and `Matches(ifNoneMatch)` for the `304`. Contract: [metadata-api.md](../features/metadata-api.md#the-docs-view-endpoint-get-_metadocs) |
 | Requirement gate + requirement tests | Yes (`dotnet meta verify`, on every run; `requirement-tests` emits xUnit and is ejectable) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`dotnet meta verify`, on every run; see [business rules](../features/business-rules.md)) |
+| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (ASP.NET Core minimal APIs) mount each declared command and query over a body you write; `@transitions` is refused until the C# service layer lands ([declared operations](#declared-operations--service-and-service-routes)) |
 | Runtime metadata | Loader API + render engine; ObjectManager-style runtime tier on the roadmap |
 
 ## Conformance status
