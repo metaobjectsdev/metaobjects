@@ -61,9 +61,9 @@ These are the app's code, not the generator's, and every port's lane writes the 
 - A declared error is `409 {"error": "<code>"}`; a command with no output answers `204`.
 
 The corpus does not send a key that names no row to a caller without the permission. TypeScript
-loads the row first and answers 404; the JVM and Python shells have no service layer yet, so the
-policy is asked first and answers 403 (see `docs/ports/java.md` and `docs/ports/python.md`,
-"Declared operations").
+loads the row first and answers 404; the JVM, Python and C# shells have no service layer yet, so the
+policy is asked first and answers 403 (see `docs/ports/java.md`, `docs/ports/python.md` and
+`docs/ports/csharp.md`, "Declared operations").
 
 ## Port coverage
 
@@ -74,4 +74,4 @@ policy is asked first and answers 403 (see `docs/ports/java.md` and `docs/ports/
 | Kotlin | `server/java/integration-tests-kotlin/.../api/operations/OperationsGeneratedApiContractConformanceTest.kt`: the same over an embedded Tomcat |
 | Rust | not run on this corpus yet; its `service-routes` serves declared operations under the `rules/` lane |
 | Python | `server/python/tests/integration/test_api_contract_operations.py`: the `service` and `service-routes` output over FastAPI's `TestClient`, both output layouts |
-| C# | not yet: its declared-operation routes are later work |
+| C# | `server/csharp/MetaObjects.IntegrationTests/Api/ApiContractOperationsConformanceTest.cs`: the `service` and `service-routes` output over Kestrel |
