@@ -1,0 +1,21 @@
+{
+  "title": "RerouteInput",
+  "type": "object",
+  "properties": {
+    "shipmentId": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "destination": {
+      "description": "Minimum length: 1. Maximum length: 200.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "shipmentId",
+    "destination"
+  ],
+  "additionalProperties": false
+}

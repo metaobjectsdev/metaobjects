@@ -1,0 +1,26 @@
+{
+  "title": "Shipment",
+  "type": "object",
+  "properties": {
+    "trackingNumber": {
+      "description": "Minimum length: 1. Maximum length: 40.",
+      "type": "string"
+    },
+    "destination": {
+      "description": "Minimum length: 1. Maximum length: 200.",
+      "type": "string"
+    },
+    "delivered": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "trackingNumber",
+    "destination",
+    "delivered"
+  ],
+  "additionalProperties": false
+}

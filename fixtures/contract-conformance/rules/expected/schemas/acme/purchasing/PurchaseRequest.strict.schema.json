@@ -1,0 +1,40 @@
+{
+  "title": "PurchaseRequest",
+  "type": "object",
+  "properties": {
+    "title": {
+      "description": "Minimum length: 1. Maximum length: 80.",
+      "type": "string"
+    },
+    "amountCents": {
+      "type": "integer"
+    },
+    "limitCents": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "draft",
+        "submitted",
+        "approved",
+        "rejected",
+        "cancelled",
+        null
+      ]
+    }
+  },
+  "required": [
+    "title",
+    "amountCents",
+    "limitCents",
+    "status"
+  ],
+  "additionalProperties": false
+}

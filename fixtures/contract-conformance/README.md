@@ -36,15 +36,18 @@ document for that corpus.
 | `decimal` | The api-contract `decimal/` model. |
 | `error-name-collision` | Refused: a real object takes the name of another object's create shape. |
 | `error-name-collision-list` | Refused: a real object takes the name of another object's list response. |
+| `error-operation-route-collision` | Refused: a declared operation is bound to the method and path of an object's list route. |
 | `error-operation-id-collision` | Refused: an object's list route takes the `operationId` of another object's traversal. |
 | `error-strict-map` | Refused: the strict subset has no map. |
 | `error-strict-recursive` | Refused: the strict subset has no recursion. |
 | `jsonb` | The api-contract `jsonb/` model: value objects, arrays of them and maps. |
 | `list-query` | The api-contract `list-query/` model: `?search` over its text fields, the `filter[or]` / `filter[and]` combinators and the paging the list-query lane drives. |
 | `m2m` | The api-contract `m2m/` model: traversal routes, also over TPH. |
+| `operations-bearer` | Declared operations under a `grant.api`: a command with `@errors`, a keyed command whose input borrows the key, a bound command answering 204, a query whose input is the query string, a `@many` query, and the bearer scheme naming the grant's credential. |
 | `nullable-members` | Read-only shapes whose optional members are already nullable: a value object's, an enum's and a nested object's. |
 | `projection` | The api-contract `projection/` model: read-only surfaces, keyed and keyless. |
 | `report` | The api-contract `report/` model: served reports, and the rest of the model around them. |
+| `rules` | The api-contract `rules/` model: a declared command with transitions, a permission and a business error, and a public query. |
 | `secret-fields` | The api-contract `secret-fields/` model: a credential is not on the wire. |
 | `tph` | The api-contract `tph/` model: a polymorphic base and per-subtype routes. |
 | `tph-shared-marks` | Subtypes sharing a column that only one declaration marks as a credential or `@formExclude`. |

@@ -1,0 +1,14 @@
+{
+  "title": "TrackInput",
+  "type": "object",
+  "properties": {
+    "trackingNumber": {
+      "description": "Minimum length: 1. Maximum length: 40.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "trackingNumber"
+  ],
+  "additionalProperties": false
+}

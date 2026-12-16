@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/purchasing/DecisionInput.create.schema.json",
+  "title": "DecisionInput.create",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "approve": {
+      "type": "boolean"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "approve"
+  ]
+}
