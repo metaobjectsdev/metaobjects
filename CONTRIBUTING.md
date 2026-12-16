@@ -33,9 +33,8 @@ conformance corpora. This guide covers how to propose changes.
 2. Make your change following the discipline below — **tests first (TDD)**.
 3. Run the gates locally with **`scripts/ci-local.sh --quick`** and make sure it's
    green. On a pull request GitHub Actions runs the leak scan (`hygiene.yml`) and the
-   unit and conformance tests of the ports your change touches (`pr-ci.yml`); the docker
-   integration suites run on release tags and on manual dispatch — see the *Local CI*
-   section below.
+   unit, conformance and docker integration tests of the ports your change touches
+   (`pr-ci.yml`) — see the *Local CI* section below.
 4. If users would notice the change, add a changelog entry as a new file under
    [`changelog.d/`](changelog.d/README.md). Do not edit `CHANGELOG.md` directly: the release
    folds the fragments into it.
@@ -122,12 +121,11 @@ GitHub Actions is enabled on this repository. The check workflows in
 definition of the checks: each wrapper checks out, installs the toolchains its
 lane needs, and calls the script, so a local run is the same check a workflow
 run would be. A pull request runs the leak scan (`hygiene.yml`) and `pr-ci.yml`, which
-runs the unit tests and conformance corpora of only the ports the PR touches (a change
+runs the unit tests, conformance corpora and docker integration suites of only the ports the PR touches (a change
 under `fixtures/`, `spec/`, `scripts/`, `.github/`, `agent-context/` or `docs/`, or to any file
 outside a port's directory that the selector does not recognise, touches every port; a
 change only to the root prose files above runs just the offline gates). Its `pr-ci` job is
-green only when every selected lane is, and a newer push cancels the superseded run. The docker integration suites run on release tags and on
-manual dispatch. Run the script locally before opening or merging a PR, so nothing red
+green only when every selected lane is, and a newer push cancels the superseded run. Run the script locally before opening or merging a PR, so nothing red
 reaches `main`:
 
 ```bash
@@ -154,7 +152,7 @@ tests read those pages) or any path no rule claims runs every lane, because unkn
 full; a change to only the root `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md`
 or `CLAUDE.md` runs no lane. It never runs `gates` (`--only gates` does, on every change) and
 never the docker half, so a change confined to the Java port skips the Java docker
-integration suites, which run on release tags and manual dispatch. When more than one port
+integration suites, which `pr-ci.yml` and the full run cover. When more than one port
 is selected their lanes run in parallel, as the full run's do, so a change is never slower
 than the full run; one port runs serially. Mutation testing is as before: diff-scoped inside
 `ts-fast`. `MO_CI_FULL=1 scripts/ci-local.sh --affected` forces every lane,
