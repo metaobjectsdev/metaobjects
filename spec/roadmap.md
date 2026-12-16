@@ -104,6 +104,23 @@ lives. FRs shipped before issues were kept have no issue.
 | — | Volume mounts in the deploy model | [#775](https://github.com/metaobjectsdev/metaobjects/issues/775) | — (design pending) |
 | — | Rate-limiter resource for deploy packs | [#776](https://github.com/metaobjectsdev/metaobjects/issues/776) (relates to [#762](https://github.com/metaobjectsdev/metaobjects/issues/762)) | — (design pending) |
 | — | Logging: log formats, deployment log destinations and generated logger setup | [#777](https://github.com/metaobjectsdev/metaobjects/issues/777) | — (design pending) |
+| — | Data retention and erasure: row lifetimes and generated person-erasure across tables | [#779](https://github.com/metaobjectsdev/metaobjects/issues/779) | — (design pending) |
+| — | Backups and restore as deploy metadata (per resource, per platform pack) | [#780](https://github.com/metaobjectsdev/metaobjects/issues/780) | — (design pending) |
+| — | Feature flags | [#781](https://github.com/metaobjectsdev/metaobjects/issues/781) | — (design pending) |
+| — | Caching rules (what is cached, TTL, and invalidation) | [#782](https://github.com/metaobjectsdev/metaobjects/issues/782) | — (design pending) |
+| — | Notifications: email, SMS and push, with templates | [#783](https://github.com/metaobjectsdev/metaobjects/issues/783) | — (design pending) |
+| — | Outbound webhooks | [#784](https://github.com/metaobjectsdev/metaobjects/issues/784) | — (design pending) |
+| — | File uploads and storage | [#785](https://github.com/metaobjectsdev/metaobjects/issues/785) | — (design pending) |
+| — | Translation and localization | [#786](https://github.com/metaobjectsdev/metaobjects/issues/786) | — (design pending) |
+| — | Multi-tenancy | [#787](https://github.com/metaobjectsdev/metaobjects/issues/787) (relates to [#757](https://github.com/metaobjectsdev/metaobjects/issues/757)) | — (design pending) |
+| — | API versioning and deprecation | [#788](https://github.com/metaobjectsdev/metaobjects/issues/788) | — (design pending) |
+| — | Cost and usage quotas | [#789](https://github.com/metaobjectsdev/metaobjects/issues/789) | — (design pending) |
+| — | Sign-in and identity providers (OAuth/OIDC as metadata) | [#790](https://github.com/metaobjectsdev/metaobjects/issues/790) | — (design pending) |
+| — | Data classification of fields (personal, secret, financial) | [#791](https://github.com/metaobjectsdev/metaobjects/issues/791) | — (design pending) |
+| — | Observability: metrics declared in metadata | [#792](https://github.com/metaobjectsdev/metaobjects/issues/792) | — (design pending) |
+| — | Observability: tracing across HTTP, messaging and batch | [#793](https://github.com/metaobjectsdev/metaobjects/issues/793) | — (design pending) |
+| — | Observability: health and readiness checks emitted by every deploy pack | [#794](https://github.com/metaobjectsdev/metaobjects/issues/794) | — (design pending) |
+| — | Observability: alerts and service-level targets on declared operations | [#795](https://github.com/metaobjectsdev/metaobjects/issues/795) | — (design pending) |
 
 ## Future (sketched)
 
