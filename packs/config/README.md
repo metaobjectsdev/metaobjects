@@ -14,8 +14,8 @@ version `0.1.0`, `preview`, unpublished, outside the default bundle and outside
 
 It answers one question: *what does this application need to be told, and which of it is
 secret?* It holds vocabulary and generators only, never the facts of an estate. Deployment
-vocabulary (environments, deployments, platforms) belongs to the `systems` and `delivery`
-packs, which refer to this pack's nodes by name.
+vocabulary belongs to core (systems, apps, resources) and to the `delivery` pack (environments,
+deployments, platforms), which refer to this pack's nodes by name.
 
 ## Vocabulary
 
