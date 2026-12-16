@@ -13,7 +13,8 @@ repo is a helper you can copy and own. They add no vocabulary and no runtime: th
 
 **What they do.** `contract-schema` writes a JSON Schema for each object's read, create and update
 shapes, and on request a strict subset for structured output. `openapi` writes one document for the
-generated REST surface, with those shapes as its components. Both state what the routes in every
+generated REST surface and the operations an `api.operational` declares, with those shapes as its
+components. Both state what the routes in every
 port actually send and take, under the project's [`wire` setting](api-contract.md#the-wire-setting).
 
 **What they do not do.** They generate no client and no server, and they do not validate anything at
@@ -275,5 +276,5 @@ removed field or filter fails: [Check an API change against the last release](..
 
 | Code | Meaning | Fix |
 |---|---|---|
-| `ERR_CONTRACT_NAME_COLLISION` | Two things would take one component name, such as an object `OrderCreate` beside the create shape of `Order`, or one `operationId`, such as the `tags` traversal of `Post` beside an object `PostTags` | Rename one, or leave one out with `filter` |
+| `ERR_CONTRACT_NAME_COLLISION` | Two things would take one component name, such as an object `OrderCreate` beside the create shape of `Order`, one `operationId`, such as the `tags` traversal of `Post` beside an object `PostTags`, or one method and path, such as a declared operation bound to the list route of an object | Rename one, or leave one out with `filter` |
 | `ERR_CONTRACT_STRICT_UNREPRESENTABLE` | The strict subset cannot state an object | Leave it out of the strict entry with `filter` |
