@@ -156,10 +156,10 @@ cache where its grants are enforced (the compose pack's Valkey; see
 
 ## Not expressed
 
-`unexpressed.md` gives each of these with the manual step: an app with no source, which is uploaded
-with `railway up`; a database's version, memory and backups; a resource Railway does not run (a queue,
-a bucket, a database on another product), whose variables are set by hand; a volume, because Railway
-mounts one on a single service at a path and the model says neither which app uses it nor where
+`unexpressed.md` gives each of these with the manual step: a database's version, memory and backups; a
+resource Railway does not run (a queue, a bucket, a database on another product), whose variables are
+set by hand; a volume, because Railway mounts one on a single service at a path and the model says
+neither which app uses it nor where
 ([volumes](https://docs.railway.com/volumes/reference)); an app's second process; an `app.client`; a
 DNS record; a key in a store no script reads.
 
