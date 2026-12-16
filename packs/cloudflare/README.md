@@ -138,10 +138,21 @@ deployment (`--commit-hash`); a Pages Function does not see them at runtime.
 ## Not expressed
 
 `unexpressed.md` gives each of these with the manual step: a rate limiting binding, whose limit and
-period the model has no word for; a second host name; another Wrangler key; a Pages project's custom
-domain and git connection; a port (a Worker answers through its fetch handler); a resource reached by
-binding, whose names-contract address variables are not set; a resource kept in a product a Worker
-cannot bind; a setting with no place; a secret whose store the scripts cannot read.
+period the model has no word for; a second host name; another Wrangler key; a Pages project's git
+connection; a port (a Worker answers through its fetch handler); a resource reached by binding, whose
+names-contract address variables are not set; a resource kept in a product a Worker cannot bind; a
+setting with no place; a secret whose store the scripts cannot read. Two more are Cloudflare settings
+outside wrangler's file, read from what the model and settings already say:
+
+| When | The manual step listed |
+|---|---|
+| An `app.service` without `@public` that the settings give a host name | A Cloudflare Access application for that host ([self-hosted applications](https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-public-app/)), whose policy lets in only the roles holding a `grant.api` on an API it `@provides` (each named), and a check of the `Cf-Access-Jwt-Assertion` header in the code. With `workersDev` true, Access turned on for its workers.dev name too, or `workersDev` false |
+| A Pages project with a host name in a production environment | Attach it as a custom domain of the project ([custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)), with a CNAME to `<project>.pages.dev` first when the zone is on another account |
+| A Pages project with a host name in a preview environment | A proxied CNAME to the branch's alias, `<branch>.<project>.pages.dev` ([preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/)): a custom domain attached to the project serves only its production branch |
+
+**Not yet: a Worker that handles inbound email.** Whether an app receives email is a design fact, so
+it needs vocabulary on the app, which the model does not have yet; settings are not its home. Until
+then an email Worker's `email()` handler and its Email Routing rule are written and set by hand.
 
 ## Refusals
 
@@ -158,7 +169,9 @@ generator unchanged.
 
 ## Tests
 
-`bun test` in `typescript/` holds two golden trees to the generator: [`quizbowl`](fixtures/quizbowl/)
+`bun test` in `typescript/` holds three golden trees to the generator: [`gatehouse`](fixtures/gatehouse/)
+(a Worker that is not public but has a host name, so it needs an Access application, and a Pages
+project with a custom domain in production and a host name on its preview branch), [`quizbowl`](fixtures/quizbowl/)
 (a Worker with static assets, D1 and KV in two environments) and [`waypost`](fixtures/waypost/) (a
 Worker with R2, a queue it both publishes and consumes, a cron job and an API credential, and two
 Pages projects). It validates each `wrangler.jsonc` against Wrangler 4.168.0's schema, runs `bash -n`

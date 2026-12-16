@@ -7,7 +7,7 @@ import { provider as deliveryProvider } from "@metaobjectsdev/pack-delivery";
 import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
 import { provider as cloudflareProvider } from "../src/index.js";
 
-export const ESTATES = ["quizbowl", "waypost"] as const;
+export const ESTATES = ["gatehouse", "quizbowl", "waypost"] as const;
 export type Estate = (typeof ESTATES)[number];
 
 const dir = (estate: Estate): string => resolve(import.meta.dir, "../../fixtures", estate);

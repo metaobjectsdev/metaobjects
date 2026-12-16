@@ -4,6 +4,15 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Access applications and Pages custom domains are listed with their manual steps (plan row CF2).**
+  `unexpressed.md` now names a Cloudflare Access application for each host of an `app.service` that is
+  not `@public`, with the roles holding a `grant.api` on an API it provides as the ones the policy
+  lets in, and Access for its workers.dev name when `workersDev` is true. A Pages project's custom
+  domain gets the dashboard step and the CNAME to `<project>.pages.dev` for a zone elsewhere; a host on
+  a preview branch gets a CNAME to the branch's alias, since a project's custom domain serves only
+  its production branch. Nothing new is read: `@public`, `@provides`, `grant.api`, `hosts` and
+  `workersDev` already existed. A Worker that handles inbound email is not covered yet: it needs
+  vocabulary on the app. New golden estate `gatehouse`.
 - **Breaking: Cloudflare is generated from the one deploy model (plan row CF).** `cloudflareFiles()`
   reads `deployment.system` and `deployment.app`, the settings' placement on a target whose platform has
   `"emitter": "wrangler"`, the names contract, the grants and the settings' secret stores, as the

@@ -1,0 +1,41 @@
+{
+  "targets": {
+    "edge": { "platform": "cloudflare", "country": "NL", "accountId": "0123456789abcdef0123456789abcdef", "token": "GATEHOUSE_DEPLOY_TOKEN", "tokenStore": "deploy" }
+  },
+  "placement": [
+    { "location": "Anywhere.Edge", "target": "edge" }
+  ],
+  "platforms": {
+    "cloudflare": { "emitter": "wrangler" }
+  },
+  "secrets": {
+    "stores": {
+      "deploy": { "product": "infisical", "project": "gatehouse-deploy", "env": "prod" },
+      "production": { "product": "infisical", "project": "gatehouse", "env": "prod" }
+    },
+    "adopted": "production"
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "gatehouse::Desk.admin": { "name": "desk", "main": "dist/desk.js", "compatibilityDate": "2026-07-01", "workersDev": true },
+        "gatehouse::Brochure.site": { "name": "brochure", "branch": "main" }
+      },
+      "hosts": {
+        "gatehouse::Desk.admin": "desk.example.com",
+        "gatehouse::Brochure.site": "www.example.com"
+      },
+      "variables": {
+        "gatehouse::Desk.admin": { "ACCESS_TEAM_DOMAIN": "https://team.example.com", "ACCESS_AUD": "0000aaaa" }
+      }
+    },
+    "Staging": {
+      "apps": {
+        "gatehouse::Brochure.site": { "name": "brochure", "branch": "Next/Spring" }
+      },
+      "hosts": {
+        "gatehouse::Brochure.site": "next.example.com"
+      }
+    }
+  }
+}

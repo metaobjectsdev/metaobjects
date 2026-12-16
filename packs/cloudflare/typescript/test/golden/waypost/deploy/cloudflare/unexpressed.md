@@ -8,7 +8,7 @@ to something else, and what to do instead. Each is listed so nobody reads its ab
 ## Pages project docs, Production
 
 - app.client Docs.site deploys to the production environment of Pages project `docs`, branch `main`, from deploy.sh: a push to the branch deploys nothing unless the project is connected to git, which is set in Cloudflare by hand.
-- app.client Docs.site answers at docs.example.com: attach the domain to Pages project `docs` once in its settings (Custom domains); Cloudflare makes the DNS record when the zone is on the same account.
+- app.client Docs.site answers at docs.example.com, a custom domain of Pages project `docs` that wrangler cannot attach. Attach it by hand, once: in Workers & Pages, project `docs`, Custom domains, Set up a custom domain. Cloudflare makes the DNS record when the zone is on the same account; otherwise first add a CNAME record from the name to `docs.pages.dev` where the zone's DNS is kept. doctor.sh checks that it answers, not that it is attached.
 - app.client Docs.site is told its release (RELEASE_PROJECT, RELEASE_APP, RELEASE_ENVIRONMENT, and RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY, RELEASE_DEPLOY_COMMIT from the checkout) at build time only: deploy.sh exports them for the build, and records the commit on the deployment (`--commit-hash`). A Pages Function does not see them at runtime.
 
 ## Pages project docs, Staging
@@ -19,7 +19,7 @@ to something else, and what to do instead. Each is listed so nobody reads its ab
 ## Pages project help, Production
 
 - app.client Help.site deploys to the production environment of Pages project `help`, branch `main`, from deploy.sh: a push to the branch deploys nothing unless the project is connected to git, which is set in Cloudflare by hand.
-- app.client Help.site answers at help.example.com: attach the domain to Pages project `help` once in its settings (Custom domains); Cloudflare makes the DNS record when the zone is on the same account.
+- app.client Help.site answers at help.example.com, a custom domain of Pages project `help` that wrangler cannot attach. Attach it by hand, once: in Workers & Pages, project `help`, Custom domains, Set up a custom domain. Cloudflare makes the DNS record when the zone is on the same account; otherwise first add a CNAME record from the name to `help.pages.dev` where the zone's DNS is kept. doctor.sh checks that it answers, not that it is attached.
 - app.client Help.site is told its release (RELEASE_PROJECT, RELEASE_APP, RELEASE_ENVIRONMENT, and RELEASE_VERSION, RELEASE_COMMIT, RELEASE_REPOSITORY, RELEASE_DEPLOY_COMMIT from the checkout) at build time only: deploy.sh exports them for the build, and records the commit on the deployment (`--commit-hash`). A Pages Function does not see them at runtime.
 
 ## Pages project help, Staging
