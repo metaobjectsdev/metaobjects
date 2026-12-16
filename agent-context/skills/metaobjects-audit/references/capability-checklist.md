@@ -354,6 +354,13 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   calls which API, kept apart from the code. Score the second copy of the description; the
   infrastructure code itself stays the project's.
   - **CALIBRATION — no port generates it.** The vocabulary loads and verifies; the core generates no code from it.
+- **Which app serves each API, what carries it, and when its files arrive** (the systems
+  provider's `meta verify` rules over `@provides`, `@carries`, `@extracts` and `@schedule`) —
+  hunt a runbook or integration sheet that says which job publishes which feed, which topic or
+  bucket it lands in, what role the export reads the reporting schema as, and the time the
+  partner expects the file, kept apart from the cron lines and grants that must agree with it.
+  Score the second copy; the scheduler and the grants stay the project's.
+  - **CALIBRATION — available in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The rules run in TypeScript's `meta verify` only (ADR-0070 Amendment 5); in another port the vocabulary loads and these agreements are checked by hand.
 - **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
   `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
   data-residency matrix or compliance sheet that says which country each copy of personal data

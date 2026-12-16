@@ -15,6 +15,7 @@ import { MetaSystemsNode } from "./meta-system-node.js";
 import { MetaSource } from "../../persistence/source/meta-source.js";
 import { TYPE_SOURCE } from "../../shared/base-types.js";
 import { SYSTEMS_DEFINITION } from "./systems-definition.embedded.js";
+import { apisRule, extractsRule, schedulesRule } from "./systems-rules.js";
 
 /** The systems provider's id (a logical id, shared by every port). */
 export const SYSTEMS_CORE_PROVIDER_ID = "metaobjects-systems-core";
@@ -35,5 +36,10 @@ export const systemsCoreProvider: MetaDataTypeProvider = {
           : (typeId: TypeId, name: string) => new MetaSystemsNode(typeId, name);
     }
     applyProviderDefinition(registry, SYSTEMS_DEFINITION, factories);
+    // The whole-model rules `meta verify` runs over the vocabulary (systems-rules.ts). A model
+    // that declares no system finds nothing.
+    registry.registerModelRule(apisRule);
+    registry.registerModelRule(extractsRule);
+    registry.registerModelRule(schedulesRule);
   },
 };

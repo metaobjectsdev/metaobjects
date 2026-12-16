@@ -67,6 +67,29 @@ the day it does. No repository depends on it; the case `the-stub-gives-way` adds
 | A prebuilt image from another company | `build.image` on Wayfinder's `planner` and `nightlySolve` |
 | A role and an app with one name | `role.service api` and `app.service api` in Parcels, Rates and Ledger: references resolve by the kind the attribute allows |
 
+## The verify cases
+
+The core rules `meta verify` runs over the systems vocabulary (ADR-0070 Amendment 5) are pinned
+by the `"stage": "verify"` cases of `cases.json`, each a change to `quillhaven-parcels`. Every
+repository raises no finding as committed.
+
+| Rule | Code | Cases |
+|---|---|---|
+| An API declared in the repository's own sources has one provider | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` | `an-api-no-app-provides`, `an-api-two-apps-provide` |
+| An eventing or batch API an app provides is carried by one resource of its system | `ERR_API_NOT_CARRIED` | `an-event-api-no-resource-carries`, `an-event-api-two-resources-carry` |
+| The extract chain | `ERR_EXTRACT_NOT_GRANTED`, `WARN_MATVIEW_NEVER_REFRESHED` (the design's `ADV_`), `ERR_EXTRACT_SHAPE_MISMATCH` | `an-extract-from-an-ungranted-resource`, `an-extract-from-an-ungranted-schema`, `a-materialized-view-never-refreshed`, `an-extract-missing-a-promised-field` |
+| A job's schedule keeps its batch API's promise | `ERR_SCHEDULE_BREAKS_PROMISE` | `a-schedule-after-the-promised-time`, `a-schedule-rarer-than-the-promise`, `an-import-scheduled-rarer-than-its-files` |
+
+The provider rule runs over the repository's own sources only. Ledger imports Parcels' contract
+package and not its system, so in Ledger's repository `ShipmentEvents` has no provider in sight,
+and that is correct: the reader arm's clean run of `quillhaven-ledger` holds it. `tidewell::Brokerage`
+declares no resource, as a system known only by its contract, so its file API is not judged for a
+carrier.
+
+`grant.api @operations` names operations of its API: a loader rule in every port since the typed
+credential (`ERR_GRANT_OPERATION_UNKNOWN`), held here by the load case
+`a-grant-names-an-operation-its-api-lacks`.
+
 ## Where this differs from the round-2 design
 
 The files are the design's Part 2, with these changes to load on main's vocabulary:
@@ -84,6 +107,6 @@ The files are the design's Part 2, with these changes to load on main's vocabula
 | Not covered | Why |
 |---|---|
 | The estate repository, settings and setups | The delivery pack's vocabulary, TypeScript only (ADR-0069). The estate repository and the placement rules' cases are the delivery pack's corpus, `packs/delivery/fixtures/quillhaven/`; settings and setups come with the settings rules |
-| `ERR_API_NOT_CARRIED`, `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS`, the extract chain, `ADV_ADOPTED_KEY_UNNAMED`, `ADV_MATVIEW_NEVER_REFRESHED` | Whole-model rules, raised by `meta verify` once the rule hook exists; they join `cases.json` as `"stage": "verify"` |
+| `WARN_ADOPTED_KEY_UNNAMED` (the design's `ADV_ADOPTED_KEY_UNNAMED`) | Whether a provider is adopted depends on where the estate deploys it, which is the delivery pack's vocabulary. It is a delivery-pack rule (ADR-0070 Amendment 5); its case, `an-adopted-key-with-no-name`, is in `packs/delivery/fixtures/quillhaven/cases.json` |
 | A stub left in place beside the company's own package | The design expected `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. On main a local node with the same name as a dependency node merges with it, so that refusal covers only new nodes, and the stub fails with `ERR_MERGE_CONFLICT` only because it spells a reference (`owner: Tidewell`) differently from the published form (`tidewell::Tidewell`). Pinning that would pin the spelling, not a rule. The case `the-stub-refuses-a-publisher-beside-it` keeps the design's expectation, marked `knownGap`, so runners skip it until the ownership rule is decided. |
 | `resource.volume`, multi-region facts | Untouched by the systems rules, or estate facts |

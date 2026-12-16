@@ -18,6 +18,11 @@
 //        A deployment in one region that states @mode. Advice, not an
 //        error: a base node may state the mode for children that span
 //        regions.                                                         WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS
+//        A deployed app calls an API whose provider the model deploys
+//        nowhere (adopted: a key somebody handed us), and neither its
+//        grant nor its role names the credential it presents, so nothing
+//        says which key to find. Section 4.2 lists it with the core rules;
+//        it reads deployments, so it lives here (ADR-0070 Amendment 5).  WARN_ADOPTED_KEY_UNNAMED
 //
 // One derived list rides with them, printed and never judged:
 //
@@ -69,6 +74,7 @@ import {
   REPLICATION_STANDBY,
   TYPE_LOCATION,
   WARN_ACTIVE_ACTIVE_SINGLE_WRITER,
+  WARN_ADOPTED_KEY_UNNAMED,
   WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS,
   WARN_PROVISION_UNUSED,
   type NearestCopyRule,
@@ -246,7 +252,28 @@ function* checkSingleRegionModes(estate: Estate): Iterable<ModelRuleFinding> {
   }
 }
 
-/** Every residency finding over `root`, in rule order: J, P7, then P8, P10 and the unused provisions by binding, then single-region modes. */
+/** A grant on an adopted API (its provider's system is deployed nowhere) that names no credential, once per grant. */
+function* checkAdoptedKeys(root: MetaRoot, placements: readonly Placement[]): Iterable<ModelRuleFinding> {
+  const prov = providers(root);
+  const deployedAnywhere = new Set(placements.map((p) => p.app.parent!));
+  const seen = new Set<MetaData>();
+  for (const p of placements) {
+    for (const { grant, api } of calls(p.app)) {
+      const provider = prov.get(api);
+      if (provider === undefined || deployedAnywhere.has(provider.parent!) || seen.has(grant)) continue;
+      if (grantCredential(grant) !== undefined) continue;
+      seen.add(grant);
+      // Reported at the role: a grant has no name, and the role is where the key may be named too.
+      yield advice(
+        WARN_ADOPTED_KEY_UNNAMED,
+        grant.parent!,
+        `${where(p.app)} calls "${api.resolutionKey()}", whose provider "${nodeAddress(provider.parent!)}" this model deploys nowhere, so the key it calls with is one somebody handed us. Neither its grant on "${api.resolutionKey()}" nor role "${nodeAddress(grant.parent!)}" names a credential, so nothing says which key to look up. Declare a credential.secret in the calling system and name it in the grant's @credential.`,
+      );
+    }
+  }
+}
+
+/** Every residency finding over `root`, in rule order: J, P7, then P8, P10 and the unused provisions by binding, then single-region modes, then adopted keys. */
 export function residencyFindings(root: MetaRoot): ModelRuleFinding[] {
   const estate = new Estate(root);
   const placements = estate.placements();
@@ -255,6 +282,7 @@ export function residencyFindings(root: MetaRoot): ModelRuleFinding[] {
     ...checkSplits(estate),
     ...checkBindings(estate, placements),
     ...checkSingleRegionModes(estate),
+    ...checkAdoptedKeys(root, placements),
   ];
 }
 
@@ -387,6 +415,6 @@ export function addressList(root: MetaRoot): AddressEntry[] {
 export const residencyRule: ModelRule = {
   id: "residency",
   description:
-    "Rules P7, P8 and P10 of ADR-0070 and round 3's flat jurisdictions: confined data stays in one jurisdiction and is reached only from inside it, jurisdictions share no country, and advice on single-writer active-active, unused provisions and single-region modes.",
+    "Rules P7, P8 and P10 of ADR-0070 and round 3's flat jurisdictions: confined data stays in one jurisdiction and is reached only from inside it, jurisdictions share no country, and advice on single-writer active-active, unused provisions, single-region modes and adopted keys with no credential named.",
   check: residencyFindings,
 };

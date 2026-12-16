@@ -65,7 +65,8 @@ describe("meta verify runs a pack's model rules", () => {
     const { code, err, out } = await verify(root);
     const text = `${out}\n${err}`;
     expect(code).toBe(1);
-    expect(text).toContain("meta verify — model rules: 2 rule(s) from 1 provider(s).");
+    // The probe pack's two rules, beside the systems provider's three (apis, extracts, schedules).
+    expect(text).toContain("meta verify — model rules: 5 rule(s) from 2 provider(s).");
     expect(text).toContain("ERR_PROBE_OBJECT_NO_FIELDS");
     expect(text).toContain(`object "Empty" declares no field`);
     expect(text).toContain("WARN_PROBE_OBJECT_NAME_CASE");
@@ -86,7 +87,7 @@ describe("meta verify runs a pack's model rules", () => {
     expect(code).toBe(1);
     const payload = JSON.parse(out) as Record<string, unknown>;
     expect(payload.verify).toContainEqual({ gate: "model-rules", ran: true, ok: false });
-    expect(payload.modelRulesCounts).toEqual({ rules: 2, providers: 1 });
+    expect(payload.modelRulesCounts).toEqual({ rules: 5, providers: 2 });
     const section = payload.modelRules as { total: number; rows: Record<string, unknown>[] };
     expect(section.total).toBe(2);
     expect(section.rows).toContainEqual(expect.objectContaining({
@@ -98,15 +99,14 @@ describe("meta verify runs a pack's model rules", () => {
     expect(payload.summary).toContain("model-rules");
   });
 
-  test("no rule-registering provider: no gate row, no section, no line", async () => {
+  test("no pack: the core providers' own rules run, find nothing in a model with no system, and pass", async () => {
     const root = await project(config(""), model([note, empty, draft]));
-    const { code, out, err } = await verify(root, ["--format", "json"]);
+    const { code, out } = await verify(root, ["--format", "json"]);
     expect(code).toBe(0);
-    expect(`${out}\n${err}`).not.toContain("model rules");
     const payload = JSON.parse(out) as Record<string, unknown>;
-    expect((payload.verify as { gate: string }[]).map((g) => g.gate)).not.toContain("model-rules");
-    expect(payload).not.toHaveProperty("modelRules");
-    expect(payload).not.toHaveProperty("modelRulesCounts");
+    expect(payload.verify).toContainEqual({ gate: "model-rules", ran: true, ok: true });
+    expect(payload.modelRulesCounts).toEqual({ rules: 3, providers: 1 });
+    expect((payload.modelRules as { total: number }).total).toBe(0);
   });
 });
 

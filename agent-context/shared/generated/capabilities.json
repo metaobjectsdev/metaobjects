@@ -1837,6 +1837,20 @@
       "layers": []
     },
     {
+      "id": "systems-rules",
+      "capability": "API providers, carriers, extracts and schedules checked",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The rules run in TypeScript's `meta verify` only (ADR-0070 Amendment 5); in another port the vocabulary loads and these agreements are checked by hand.",
+      "notAGap": false,
+      "hunt": "**Which app serves each API, what carries it, and when its files arrive** (the systems\nprovider's `meta verify` rules over `@provides`, `@carries`, `@extracts` and `@schedule`) —\nhunt a runbook or integration sheet that says which job publishes which feed, which topic or\nbucket it lands in, what role the export reads the reporting schema as, and the time the\npartner expects the file, kept apart from the cron lines and grants that must agree with it.\nScore the second copy; the scheduler and the grants stay the project's.",
+      "layers": []
+    },
+    {
       "id": "estate-residency",
       "capability": "Data residency rules and the address list",
       "kind": "behaviour",

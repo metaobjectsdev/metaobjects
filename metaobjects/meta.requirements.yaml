@@ -1558,6 +1558,56 @@ metadata.root:
                             A grant that names its key as free text, which still loads after the key was renamed in the store.
 
                 - requirement.functional:
+                    name: apiOneProvider
+                    title: One provider for each API
+                    level: 3
+                    status: live
+                    statement: >-
+                      An API declared in a repository's own sources is provided by exactly one app (ERR_API_NO_PROVIDER, ERR_API_TWO_PROVIDERS), judged only when those sources declare a system, so a contract imported without its system is never reported.
+                    counterexample: >-
+                      A feed two jobs both believe they publish, found when consumers receive every file twice.
+
+                - requirement.functional:
+                    name: apiCarried
+                    title: One carrier for each event and file API
+                    level: 3
+                    status: live
+                    statement: >-
+                      An event or file API an app provides travels on exactly one stream, queue or object store of its system (ERR_API_NOT_CARRIED); a system known only by its contract is not judged.
+                    counterexample: >-
+                      An event API whose stream was renamed, so the events go nowhere and the model still says they are published.
+
+                - requirement.functional:
+                    name: extractChain
+                    title: A job can read what it extracts
+                    level: 3
+                    status: live
+                    statement: >-
+                      A job that extracts an object holds a grant on the resource and schema it is read from (ERR_EXTRACT_NOT_GRANTED), may refresh a materialized view it reads or is told it cannot (WARN_MATVIEW_NEVER_REFRESHED), and finds on it every field its export promises (ERR_EXTRACT_SHAPE_MISMATCH).
+                    counterexample: >-
+                      A nightly export that fails on its first run in production because its role was never granted the reporting schema.
+
+                - requirement.functional:
+                    name: schedulePromise
+                    title: A schedule keeps the file promise
+                    level: 3
+                    status: live
+                    statement: >-
+                      A job's cron schedule runs in every hour, day, week or month its batch API promises a file, and by the promised time (ERR_SCHEDULE_BREAKS_PROMISE).
+                    counterexample: >-
+                      A daily file promised by 03:00 whose job was moved to 04:00, found by the partner who waited for it.
+
+                - requirement.functional:
+                    name: adoptedKeyAdvice
+                    title: An adopted key is named
+                    level: 3
+                    status: live
+                    statement: >-
+                      A deployed app calling an API whose provider the estate deploys nowhere names the credential it presents, or is told it does not (WARN_ADOPTED_KEY_UNNAMED).
+                    counterexample: >-
+                      A partner's API key known only to the person who pasted it into a deploy console.
+
+                - requirement.functional:
                     name: residencySplit
                     title: Confined copies in one jurisdiction
                     level: 3

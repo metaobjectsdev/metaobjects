@@ -8,7 +8,17 @@ import { TypeRegistry } from "../src/registry.js";
 import { coreProviders } from "../src/core-types.js";
 import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
 import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
-import { modelRulesOf, type ModelRule } from "../src/model-rules.js";
+import { modelRulesOf, type ModelRule, type RegisteredModelRule } from "../src/model-rules.js";
+import { SYSTEMS_CORE_PROVIDER_ID } from "../src/core/systems/systems-provider.js";
+
+/** The systems provider's own rules (systems-rules.ts), which every core registry carries. */
+const CORE_RULES = [
+  ["apis", SYSTEMS_CORE_PROVIDER_ID],
+  ["extracts", SYSTEMS_CORE_PROVIDER_ID],
+  ["schedules", SYSTEMS_CORE_PROVIDER_ID],
+];
+
+const ids = (rules: readonly RegisteredModelRule[]) => rules.map((r) => [r.rule.id, r.providerId]);
 
 const MODEL = JSON.stringify({
   "metadata.root": {
@@ -37,7 +47,8 @@ describe("TypeRegistry.registerModelRule", () => {
     const b = rule("b");
     const c = rule("c");
     const registry = composeRegistry([...coreProviders, ruleProvider("pack-one", a, b), ruleProvider("pack-two", c)]);
-    expect(registry.modelRules().map((r) => [r.rule.id, r.providerId])).toEqual([
+    expect(ids(registry.modelRules())).toEqual([
+      ...CORE_RULES,
       ["a", "pack-one"],
       ["b", "pack-one"],
       ["c", "pack-two"],
@@ -50,8 +61,8 @@ describe("TypeRegistry.registerModelRule", () => {
     expect(registry.modelRules()).toEqual([{ rule: expect.objectContaining({ id: "loose" }), providerId: undefined }]);
   });
 
-  test("the bundled providers register none", () => {
-    expect(composeRegistry(coreProviders).modelRules()).toEqual([]);
+  test("of the bundled providers, only the systems provider registers rules: apis, extracts, schedules", () => {
+    expect(ids(composeRegistry(coreProviders).modelRules())).toEqual(CORE_RULES);
   });
 
   test("a sealed registry refuses a rule", () => {
@@ -79,7 +90,7 @@ describe("the loader carries the rules onto the root", () => {
     const registry = composeRegistry([...coreProviders, ruleProvider("pack-one", rule("a"))]);
     const result = await new MetaDataLoader({ registry }).load([new InMemoryStringSource(MODEL)]);
     expect(result.errors).toEqual([]);
-    expect(modelRulesOf(result.root).map((r) => [r.rule.id, r.providerId])).toEqual([["a", "pack-one"]]);
+    expect(ids(modelRulesOf(result.root))).toEqual([...CORE_RULES, ["a", "pack-one"]]);
   });
 
   test("the loader never runs a rule", async () => {
@@ -96,8 +107,8 @@ describe("the loader carries the rules onto the root", () => {
     expect(ran).toBe(false);
   });
 
-  test("a default load has no rules", async () => {
+  test("a default load carries the core rules", async () => {
     const result = await new MetaDataLoader().load([new InMemoryStringSource(MODEL)]);
-    expect(modelRulesOf(result.root)).toEqual([]);
+    expect(ids(modelRulesOf(result.root))).toEqual(CORE_RULES);
   });
 });

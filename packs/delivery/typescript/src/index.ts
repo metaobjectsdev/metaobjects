@@ -99,7 +99,7 @@ export {
 } from "./settings-rules.js";
 export { appVariables, publicHosts } from "./app-settings.js";
 export { credentialKey, credentialSetting, derivedCredentialKey, grantCredential, grantOwnCredential, roleCredential } from "./credentials.js";
-export { readCron, type Cron } from "./cron.js";
+export { readCron, type Cron } from "@metaobjectsdev/metadata";
 export {
   NamesError,
   addressesMarkdown,

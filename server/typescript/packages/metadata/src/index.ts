@@ -292,6 +292,23 @@ export { reportingProvider, REPORTING_PROVIDER_ID } from "./core/reporting/repor
 export { systemsCoreProvider, SYSTEMS_CORE_PROVIDER_ID } from "./core/systems/systems-provider.js";
 export { MetaSystemsNode } from "./core/systems/meta-system-node.js";
 export * from "./core/systems/systems-constants.js";
+export { readCron, type Cron } from "./core/systems/cron.js";
+export {
+  ERR_API_NOT_CARRIED,
+  ERR_API_NO_PROVIDER,
+  ERR_API_TWO_PROVIDERS,
+  ERR_EXTRACT_NOT_GRANTED,
+  ERR_EXTRACT_SHAPE_MISMATCH,
+  ERR_SCHEDULE_BREAKS_PROMISE,
+  WARN_MATVIEW_NEVER_REFRESHED,
+  SYSTEMS_RULE_APIS,
+  SYSTEMS_RULE_EXTRACTS,
+  SYSTEMS_RULE_SCHEDULES,
+  apisRule,
+  extractsRule,
+  schedulesRule,
+  isOwnTopLevel,
+} from "./core/systems/systems-rules.js";
 export { requirementsProvider, REQUIREMENTS_PROVIDER_ID } from "./core/requirement/requirements-provider.js";
 
 // FR-033 — the constraint engine: additive merge + the contradiction validator.

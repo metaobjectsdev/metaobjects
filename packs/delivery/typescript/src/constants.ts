@@ -144,6 +144,8 @@ export const WARN_ACTIVE_ACTIVE_SINGLE_WRITER = "WARN_ACTIVE_ACTIVE_SINGLE_WRITE
 export const WARN_PROVISION_UNUSED = "WARN_PROVISION_UNUSED";
 /** Advice: a deployment in one region states @mode, which only says something over several. */
 export const WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS = "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS";
+/** Advice: a deployed app calls an API whose provider the model deploys nowhere (adopted), and its grant names no credential. */
+export const WARN_ADOPTED_KEY_UNNAMED = "WARN_ADOPTED_KEY_UNNAMED";
 
 /** The grant @access values that write: owner, readWrite, write, manage (objectStore, search) and publish (queue, stream). */
 export const WRITE_ACCESSES: readonly string[] = ["owner", "readWrite", "write", "manage", "publish"];

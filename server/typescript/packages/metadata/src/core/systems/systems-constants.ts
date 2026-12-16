@@ -138,6 +138,8 @@ export const ROLE_ATTR_HELD_BY = "heldBy";
 export const GRANT_ATTR_RESOURCE = "resource";
 /** `grant @access` — the access level; each grant kind has its own closed list. */
 export const GRANT_ATTR_ACCESS = "access";
+/** The `@access` of a grant that creates and changes a schema's tables (the role migrations run as). */
+export const GRANT_ACCESS_OWNER = "owner";
 /** `grant.rdb @schema` — the one schema the grant covers. */
 export const GRANT_ATTR_SCHEMA = "schema";
 /** `grant.rdb @maintain` — PostgreSQL's MAINTAIN privilege (refresh materialized views). */

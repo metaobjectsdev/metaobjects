@@ -2,7 +2,8 @@
 // setups/cases.json) changes the model. A node is named by its steps from the document root.
 import { estateFiles, type EstateFile } from "./estate.js";
 
-/** One node in a file, by the steps from the document root: `type.subType:name`. */
+/** One node in a file, by the steps from the document root: `type.subType:name`, or
+ *  `type.subType#n` for the n-th (from 0) child of that type and subtype (a grant has no name). */
 export type NodePath = readonly string[];
 
 export type Change =
@@ -17,17 +18,28 @@ function childrenOf(doc: YamlMap, path: NodePath): { list: unknown[]; body?: Yam
   let list = (doc.metadata as YamlMap).children as unknown[];
   let found: { list: unknown[]; body?: YamlMap; at?: number } = { list };
   for (const step of path) {
-    const colon = step.indexOf(":");
-    const at = list.findIndex((item) => {
-      const [key, body] = Object.entries(item as YamlMap)[0]!;
-      return key === step.slice(0, colon) && (body as YamlMap).name === step.slice(colon + 1);
-    });
+    const at = findStep(list, step);
     if (at === -1) throw new Error(`no node at step "${step}" of [${path.join(" / ")}]`);
     const body = Object.values(list[at] as YamlMap)[0] as YamlMap;
     found = { list, body, at };
     list = (body.children as unknown[] | undefined) ?? [];
   }
   return found;
+}
+
+/** The index in `list` of the child `step` names, or -1. */
+function findStep(list: readonly unknown[], step: string): number {
+  const hash = step.indexOf("#");
+  if (hash !== -1) {
+    const key = step.slice(0, hash);
+    let n = Number(step.slice(hash + 1));
+    return list.findIndex((item) => Object.keys(item as YamlMap)[0] === key && n-- === 0);
+  }
+  const colon = step.indexOf(":");
+  return list.findIndex((item) => {
+    const [key, body] = Object.entries(item as YamlMap)[0]!;
+    return key === step.slice(0, colon) && (body as YamlMap).name === step.slice(colon + 1);
+  });
 }
 
 function nodeAt(doc: YamlMap, path: NodePath): { body: YamlMap; list: unknown[]; at: number } {

@@ -1006,6 +1006,50 @@
           "path": "quillhaven::estate::rates-production"
         }
       ]
+    },
+    {
+      "name": "an-adopted-key-with-no-name",
+      "about": "Ledger's grant on Larkspur's PaymentsApi loses its credential. Larkspur's system is deployed nowhere in the estate, so the key is one Larkspur handed Ledger, and nothing now says which key the payments app presents. Advice, not an error.",
+      "stage": "verify",
+      "rules": [
+        "placement",
+        "residency"
+      ],
+      "changes": [
+        {
+          "op": "unset",
+          "file": "quillhaven-ledger/meta.ledger.yaml",
+          "node": [
+            "system.software:Ledger",
+            "role.service:payments",
+            "grant.api#0"
+          ],
+          "attr": "credential"
+        }
+      ],
+      "expectError": "WARN_ADOPTED_KEY_UNNAMED",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
+          "path": "quillhaven::estate::rates-production"
+        },
+        {
+          "severity": "warn",
+          "code": "WARN_ADOPTED_KEY_UNNAMED",
+          "path": "quillhaven::ledger::Ledger.payments"
+        }
+      ]
     }
   ]
 }

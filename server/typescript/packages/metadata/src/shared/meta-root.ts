@@ -71,6 +71,15 @@ export class MetaRoot extends MetaData {
    */
   referenceNodes: ReadonlySet<string> = new Set<string>();
 
+  /**
+   * The packages the project's dependencies own (`resolveCollection(...).importedPackages`):
+   * a top-level node in one of them came from a dependency, not from the project's own
+   * sources. Read by the model rules that are scoped to the repository's own sources (an API
+   * declared here has one provider, ADR-0070). Set by the project-aware load; empty for a
+   * tree loaded with no dependencies.
+   */
+  importedPackages: ReadonlySet<string> = new Set<string>();
+
   /** Object entities defined at this root level. */
   objects(): MetaObject[] {
     return this.cached("objects", () =>

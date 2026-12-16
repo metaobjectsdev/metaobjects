@@ -26,13 +26,18 @@
       "ok": true
     },
     {
+      "gate": "model-rules",
+      "ran": true,
+      "ok": true
+    },
+    {
       "gate": "replay",
       "ran": false,
       "ok": true
     }
   ],
   "exitCode": 0,
-  "summary": "2 gate(s) ran, all clean; 2 requirement diagnostic(s)",
+  "summary": "3 gate(s) ran, all clean; 2 requirement diagnostic(s)",
   "help": [],
   "antiPatterns": {
     "status": "ran",
@@ -80,6 +85,15 @@
     "status": "ran",
     "total": 0,
     "rows": []
+  },
+  "modelRules": {
+    "status": "ran",
+    "total": 0,
+    "rows": []
+  },
+  "modelRulesCounts": {
+    "rules": 3,
+    "providers": 1
   },
   "requirementCounts": {
     "total": 9,

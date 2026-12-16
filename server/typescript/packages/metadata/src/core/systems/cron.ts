@@ -1,5 +1,7 @@
 // `app.job @schedule`, a five-field cron expression in UTC, read into the values each field
-// matches. Every platform pack writes its own scheduler's form from this one reading.
+// matches. Every platform pack writes its own scheduler's form from this one reading, and the
+// core rule `ERR_SCHEDULE_BREAKS_PROMISE` (systems-rules.ts) judges a job's schedule with it.
+// It moved here from the delivery pack, which re-exports it unchanged.
 //
 // What cron implementations disagree on is refused, not guessed: a day field that starts with `*`
 // but is not `*` beside a restricted other day field (`0 0 */2 * 1`), a range that wraps
