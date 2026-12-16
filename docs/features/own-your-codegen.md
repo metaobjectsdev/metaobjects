@@ -1044,6 +1044,12 @@ generated package runs without `metaobjects.codegen.runtime` and needs no extra
 `metaobjects gen`. Do not edit the emitted `_runtime/` copy, which is generated output
 like the rest of the package.
 
+The declared-operation generators work the same way. Ejecting `service` hands over
+`service_runtime` (the `BodyContext`, `PermissionRequest` and `ServiceRefusal` the generated
+service uses), and ejecting `service-routes` hands over `service_runtime`, `constraint_errors`
+and `decimal_wire`. Owned `routes`, `service` and `service-routes` all emit into the one
+`_runtime/` package: a module two of them emit is the same file, written once.
+
 - **What stays core.** Nothing else is copied. The loader, registry, `render`, `extract`
   and the `ObjectManager` runtime (`metaobjects.meta…`, `metaobjects.render…`,
   `metaobjects.runtime`) remain package imports in every generator's output, because

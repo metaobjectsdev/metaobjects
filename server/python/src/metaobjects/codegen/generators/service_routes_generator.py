@@ -1,0 +1,332 @@
+"""The REST routes of a model's declared operations (ADR-0066 §1, ADR-0067 layer 5): one FastAPI
+``APIRouter`` per metadata package with a declared operation, ``<stem>_service_routes.py``,
+mounting each at its ``binding.rest`` method and path (else GET for a query and POST for a
+command at the derived path) under ``apiPrefix``. The Python twin of the JVM ``service-routes``
+and of the declared-operation routes of TypeScript's ``service-routes``.
+
+Each route reads the input (the query string of a GET or DELETE, else the JSON body), puts a
+keyed operation's key from its path into the input member that borrows it, refuses an undeclared
+key (``400 unknown_fields``), validates the input against its generated model (``400
+validation``, every issue listed), resolves the actor with the project's ``get_actor`` and calls
+the ``<Stem>Service`` the ``service`` generator writes. A refusal answers its status: 403, 404, or
+409 for one of the operation's ``@errors``. A command with no ``@outputRef`` answers 204.
+
+The project wires two dependencies, as it wires a generated router's ``get_repository``:
+``app.dependency_overrides[get_service]`` (the service over its bodies and policy) and
+``app.dependency_overrides[get_actor]`` (who is calling; ``None`` is an anonymous caller).
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from metaobjects.apidocs.naming import snake_case
+from metaobjects.codegen.constants import GENERATED_MARKER
+from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
+from metaobjects.codegen.import_path import ModuleScope, import_line, use_import
+from metaobjects.codegen.name_claims import claimed_module_path
+from metaobjects.codegen.operation_walk import (
+    Operation,
+    OperationPackage,
+    packages_of,
+    path_variables,
+    service_stem,
+)
+from metaobjects.codegen.type_map import py_type_for
+from metaobjects.codegen.value_objects import local_name
+from metaobjects.codegen.writer import CodeWriter, PyWriter, group
+from metaobjects.wire import WireFormat, wire_of
+
+#: Where the emitted routes import their helper runtime from. ``False``, the packaged
+#: generator, imports the copy installed with ``metaobjects``. ``metaobjects eject
+#: service-routes`` flips this line to ``True`` in the owned copy, which then emits that
+#: runtime's source from ``codegen/runtime/`` into the generated package as ``_runtime/``.
+OWNED_RUNTIME = False
+
+#: The helper runtime modules the emitted routes import. Listed on the registry entry too,
+#: which is what ``eject`` copies.
+RUNTIME_MODULES: tuple[str, ...] = ("constraint_errors", "decimal_wire", "service_runtime")
+
+#: The generated subpackage an owned generator emits the runtime into.
+RUNTIME_SUBPACKAGE = "_runtime"
+
+#: Where an owned copy reads the runtime source it emits.
+RUNTIME_SOURCE_DIR = Path(__file__).resolve().parent.parent / "runtime"
+
+#: The ``apiPrefix`` the routes mount under when the run sets none.
+DEFAULT_API_PREFIX = "/api"
+
+_PATH_VARIABLE = re.compile(r"\{([^}]*)\}")
+
+
+def _runtime_module(module: str, scope: ModuleScope) -> str:
+    if OWNED_RUNTIME:
+        return scope.root(f"{RUNTIME_SUBPACKAGE}.{module}")
+    return f"metaobjects.codegen.runtime.{module}"
+
+
+def _owned_runtime_files() -> list[EmittedFile]:
+    """The runtime source an owned generator emits beside its output, marked as generated.
+    The ``__init__.py`` is the routes generator's, byte for byte, so owned generators share
+    one ``_runtime/`` package."""
+    head = CodeWriter()
+    head.line(f"# {GENERATED_MARKER} — DO NOT EDIT.")
+    head.line("# Helper runtime for the generated routers. Its source is codegen/runtime/.")
+    files = [EmittedFile(path=f"{RUNTIME_SUBPACKAGE}/__init__.py", content=head.to_string())]
+    for module in RUNTIME_MODULES:
+        src = RUNTIME_SOURCE_DIR / f"{module}.py"
+        if not src.is_file():
+            raise FileNotFoundError(
+                f"the owned service-routes generator emits its runtime from {src}, which does not exist. "
+                f"Copy {module}.py back from the installed package's metaobjects/codegen/runtime/ "
+                "directory."
+            )
+        note = CodeWriter()
+        note.line(
+            f"# {GENERATED_MARKER} — DO NOT EDIT. Copied from codegen/runtime/{module}.py: "
+            "edit that file and regenerate."
+        )
+        files.append(EmittedFile(
+            path=f"{RUNTIME_SUBPACKAGE}/{module}.py",
+            content=note.to_string() + src.read_text(encoding="utf-8"),
+        ))
+    return files
+
+
+def routes_module(pkg: str) -> str:
+    """The module the routes of *pkg* are written to: ``notes_service_routes``."""
+    return f"{snake_case(service_stem(pkg))}_service_routes"
+
+
+def known_constant(op: Operation) -> str:
+    """The constant holding an operation's input members: ``_SEARCH_NOTES_INPUT``."""
+    return f"_{snake_case(op.name).upper()}_INPUT"
+
+
+def path_param(variable: str) -> str:
+    """The Python parameter a path variable binds to: ``id`` -> ``path_id``."""
+    return "path_" + re.sub(r"[^A-Za-z0-9_]", "_", variable)
+
+
+def route_path(op: Operation) -> str:
+    """The operation's path with each variable renamed to its Python parameter."""
+    return _PATH_VARIABLE.sub(lambda m: "{" + path_param(m.group(1)) + "}", op.path)
+
+
+class ServiceRoutesGenerator:
+    """Generator: one ``<stem>_service_routes.py`` per metadata package with a declared
+    operation. Subclass and override a ``write_*`` method to change one part of what it
+    writes."""
+
+    name = "service-routes"
+
+    def generate(self, ctx: GenContext) -> list[EmittedFile]:
+        if ctx.loaded_root is None:
+            return []
+        wire = wire_of(ctx.loaded_root)
+        prefix = ctx.config.api_prefix if ctx.config.api_prefix is not None else DEFAULT_API_PREFIX
+        files: list[EmittedFile] = []
+        for pkg in packages_of(ctx.loaded_root):
+            scope = ModuleScope(ctx.config.output_layout, pkg.pkg)
+            module = routes_module(pkg.pkg)
+            files.append(EmittedFile(
+                path=claimed_module_path(ctx.claims, ctx.config, pkg.pkg, module, f"{pkg.pkg}::{module}"),
+                content=self.render(pkg, scope, wire, prefix),
+            ))
+        if OWNED_RUNTIME and files:
+            files.extend(_owned_runtime_files())
+        return files
+
+    def render(
+        self,
+        pkg: OperationPackage,
+        scope: ModuleScope = ModuleScope(),
+        wire: WireFormat = WireFormat(),
+        api_prefix: str = DEFAULT_API_PREFIX,
+    ) -> str:
+        stem = service_stem(pkg.pkg)
+        label = f"package {pkg.pkg}" if pkg.pkg else "the model's root package"
+        service_mod = f"{snake_case(stem)}_service"
+        w = PyWriter()
+        w.header(
+            f"# {GENERATED_MARKER} — DO NOT EDIT.",
+            f"# Source metadata: the declared operations of {label}",
+            "# Wire get_service and get_actor with app.dependency_overrides; nothing here is yours to edit.",
+        )
+        w.module_doc(
+            f"GENERATED — the REST routes of {label}'s declared operations (ADR-0067 layer 5).",
+            "",
+            "Each route reads and validates the input, resolves the actor and calls one operation of",
+            f"`{stem}Service`; it holds no rules. Override `get_service` and `get_actor` through",
+            "`app.dependency_overrides`, then `app.include_router(router)`.",
+        )
+        w.use_future()
+        for name in ("APIRouter", "Depends", "Request"):
+            w.use(name, "fastapi")
+        w.use("JSONResponse", "fastapi.responses")
+        w.use("Annotated", "typing")
+        w.use("Any", "typing")
+        use_import(w, import_line(scope.sibling(scope.pkg, service_mod), f"{stem}Service"))
+        tag = snake_case(stem)
+        w.gap()
+        w.line(f'router = APIRouter(prefix="{api_prefix}", tags=["{tag}"])')
+        self.write_dependencies(w, stem)
+        self.write_constants(w, scope, pkg, wire)
+        self.write_helpers(w, scope, pkg)
+        for op in pkg.operations:
+            self.write_route(w, scope, op, stem)
+        return w.to_string()
+
+    def write_dependencies(self, w: PyWriter, stem: str) -> None:
+        w.gap()
+        w.text(f'''
+            def get_service() -> {stem}Service[Any]:
+                """GENERATED — the service the routes call. Override via `app.dependency_overrides[get_service]`."""
+                raise NotImplementedError(
+                    "Override get_service via FastAPI dependency_overrides in the consumer app",
+                )
+        ''')
+        w.gap()
+        w.text('''
+            def get_actor(request: Request) -> Any:
+                """GENERATED — who is calling: the project's own reading of a request, `None` for an
+                anonymous caller. Override via `app.dependency_overrides[get_actor]`."""
+                raise NotImplementedError(
+                    "Override get_actor via FastAPI dependency_overrides in the consumer app",
+                )
+        ''')
+
+    def write_constants(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage, wire: WireFormat) -> None:
+        w.use("WireOutput", _runtime_module("decimal_wire", scope))
+        for op in pkg.operations:
+            if op.input is None:
+                continue
+            # ADR-0039: fields() resolves, so an inherited member is a known one.
+            names = ", ".join(f'"{f.name}"' for f in op.input.fields())
+            w.gap()
+            w.line(f"{known_constant(op)}: frozenset[str] = frozenset({{{names}}})")
+        w.gap()
+        w.line(f'_WIRE = WireOutput(decimals="{wire.decimals}", null_members="{wire.null_members}")')
+
+    def write_helpers(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage) -> None:
+        errors = _runtime_module("constraint_errors", scope)
+        refusal = w.use("ServiceRefusal", _runtime_module("service_runtime", scope))
+        if any(op.input is not None and not op.input_from_query for op in pkg.operations):
+            w.use("parse_json_object", _runtime_module("decimal_wire", scope))
+            w.gap()
+            w.text('''
+                async def _json_body(request: Request) -> dict[str, Any] | None:
+                    """GENERATED — the request body as a JSON object (no body reads as `{}`), or None
+                    when it is not one."""
+                    raw = await request.body()
+                    if not raw.strip():
+                        return {}
+                    try:
+                        return parse_json_object(raw)
+                    except ValueError:
+                        return None
+            ''')
+        if not any(op.input is not None for op in pkg.operations):
+            return
+        for name in ("pydantic_issues", "unknown_body_keys", "unreadable_body_issues", "validation_envelope"):
+            w.use(name, errors)
+        w.use("BaseModel", "pydantic")
+        w.use("ValidationError", "pydantic")
+        w.use("TypeVar", "typing")
+        w.gap()
+        w.line('_M = TypeVar("_M", bound=BaseModel)')
+        w.gap()
+        w.text(f'''
+            def _read_input(given: dict[str, Any] | None, known: frozenset[str], model: type[_M]) -> _M:
+                """GENERATED — refuse an undeclared key, then validate the input, every issue listed."""
+                if given is None:
+                    raise {refusal}(400, validation_envelope(unreadable_body_issues()))
+                unknown = unknown_body_keys(given, known)
+                if unknown:
+                    raise {refusal}(400, {{"error": "unknown_fields", "fields": unknown}})
+                try:
+                    return model.model_validate(given)
+                except ValidationError as exc:
+                    raise {refusal}(400, validation_envelope(pydantic_issues(exc.errors()))) from None
+        ''')
+
+    def write_route(self, w: PyWriter, scope: ModuleScope, op: Operation, stem: str) -> None:
+        refusal = w.use("ServiceRefusal", _runtime_module("service_runtime", scope))
+        params: list[str] = []
+        for v in path_variables(op.path):
+            ptype = "str"
+            if op.keyed and v == op.key_field and op.target is not None:
+                field = next((f for f in op.target.fields() if f.name == v), None)
+                if field is not None:
+                    t = py_type_for(field)
+                    for statement in t.imports:
+                        use_import(w, statement)
+                    ptype = t.expr
+            params.append(f"{path_param(v)}: {ptype}")
+        reads_query = (op.input is not None and op.input_from_query) or op.many
+        if reads_query:
+            params.append("request: Request")
+        if op.input is not None and not op.input_from_query:
+            params.append("body: Annotated[dict[str, Any] | None, Depends(_json_body)]")
+        params.append(f"service: Annotated[{stem}Service[Any], Depends(get_service)]")
+        params.append("actor: Annotated[Any, Depends(get_actor)]")
+
+        decorator = f'@router.{op.method.lower()}("{route_path(op)}"'
+        returns = "Any"
+        if op.answers_nothing:
+            # A 204 route is declared returning a Response, which carries no body.
+            w.use("Response", "fastapi.responses")
+            decorator += ", status_code=204"
+            returns = "Response"
+        w.gap()
+        w.line(decorator + ")")
+        w.open(group(f"def {snake_case(op.name)}(", list(params), ")"), f" -> {returns}:")
+        w.doc(f"`{op.name}` ({op.kind}).")
+        w.open("try:")
+        args: list[str] = []
+        if op.keyed:
+            args.append(path_param(op.key_field or ""))
+        if op.input is not None:
+            known = known_constant(op)
+            model = local_name(op.input)
+            use_import(w, scope.import_object(op.input))
+            if op.input_from_query:
+                if op.many:
+                    w.line(f"given: dict[str, Any] | None = {{k: v for k, v in request.query_params.items() if k in {known}}}")
+                else:
+                    w.line("given: dict[str, Any] | None = dict(request.query_params)")
+            else:
+                w.line("given = body")
+            if op.input_key_field is not None:
+                w.line("# The key is the path's: it replaces any the input names.")
+                w.open("if given is not None:")
+                w.line(f'given = {{**given, "{op.input_key_field}": {path_param(op.key_field or "")}}}')
+                w.dedent()
+            w.line(f"data = _read_input(given, {known}, {model})")
+            args.append("data")
+        if op.many:
+            if op.input is not None and op.input_from_query:
+                w.line(f"query = {{k: v for k, v in request.query_params.items() if k not in {known_constant(op)}}}")
+            else:
+                w.line("query = dict(request.query_params)")
+            args.append("query")
+        args.append("actor")
+        call = f"service.{snake_case(op.name)}({', '.join(args)})"
+        if op.answers_nothing:
+            w.line(call)
+            w.line("return Response(status_code=204)")
+        else:
+            w.use("render_wire", _runtime_module("decimal_wire", scope))
+            w.line(f"return render_wire({call}, _WIRE)")
+        w.dedent()
+        w.open(f"except {refusal} as exc:")
+        w.line("return JSONResponse(status_code=exc.status, content=exc.body)")
+        w.dedent()
+        w.dedent()
+
+
+def service_routes_generator() -> Generator:
+    """Generator factory: one ``<stem>_service_routes.py`` per metadata package with a declared
+    operation, a FastAPI router over the generated ``<Stem>Service``. Returns a
+    :class:`ServiceRoutesGenerator` (subclassable extension seam)."""
+    return ServiceRoutesGenerator()

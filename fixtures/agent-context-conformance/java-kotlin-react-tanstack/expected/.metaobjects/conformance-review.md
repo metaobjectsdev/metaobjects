@@ -231,8 +231,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
   permission and business errors the model could declare: the routes, the input checks, the
   permission point and the declared-error answers are generated, and the body is the one piece
-  written by hand. Java and Kotlin refuse an operation with `@transitions` at generation until
-  their service layer lands.
+  written by hand. Java, Kotlin and Python refuse an operation with `@transitions` at
+  generation until their service layer lands.
 - *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
   `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
   or view with its own endpoint, a totals table assembled in application code, and a filter

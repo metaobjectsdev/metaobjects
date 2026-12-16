@@ -58,6 +58,10 @@ CORPORA: dict[str, dict[str, object]] = {
     "llm-call": {
         "files": sorted((FIXTURES / "conformance" / "ai-trace-prompt-nested" / "input").iterdir()),
     },
+    # Declared operations: what the service and service-routes generators emit from.
+    "operations": {
+        "files": [FIXTURES / "api-contract-conformance" / "operations" / "meta.json"],
+    },
 }
 
 #: Options a generator needs to run at all (it has no default for them): the depth test hands

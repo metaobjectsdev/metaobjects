@@ -280,6 +280,56 @@ map or object is written as compact JSON text in CSV and XML. `routes` imports t
 helper `metaobjects.codegen.runtime.report_export` (an owned `routes` emits it under
 `_runtime/` when export is wired).
 
+### Declared operations — `service` and `service-routes`
+
+A declared operation (`operation.command` or `operation.query` under an `api.operational`,
+ADR-0066) is mounted by these two generators, the FastAPI counterpart of TypeScript's
+`service-routes` and of the Java and Kotlin shells. Per metadata package with a declared
+operation, `service` writes `<stem>_service.py` (`acme::notes` gives `notes_service.py`):
+`NotesBodies[A]`, the `Protocol` you implement with one method per operation;
+`NotesPolicy[A]` and `NOTES_PERMISSIONS`, when an operation asks a permission; and the
+generated `NotesService[A]`, which asks the policy and then calls your body. `service-routes`
+writes `notes_service_routes.py`, an `APIRouter` under `apiPrefix` that mounts each operation at
+its `binding.rest` method and path (else GET for a query and POST for a command at the derived
+path). Both need `entity` in the run, for the input and output models, and `service-routes`
+needs `service`. Both are ejectable. The generated code holds the order of the checks and you
+hold the bodies:
+
+1. The route reads the input: the query string of a GET or DELETE, else the JSON body. A keyed
+   operation's key comes from its path and replaces the input member that borrows it.
+2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint answers
+   `400 {"error": "validation", "issues": [...]}`, every issue listed.
+3. The service asks your policy (`allows(PermissionRequest)`) unless the operation is
+   `@public`; a refusal answers `403 {"error": "forbidden"}`.
+4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
+   `ctx.not_found()` answers 404. A command with no `@outputRef` answers 204.
+
+```python
+from generated.notes_service import NotesService
+from generated import notes_service_routes as routes
+
+service = NotesService(MyBodies(), MyPolicy())
+app.include_router(routes.router)
+app.dependency_overrides[routes.get_service] = lambda: service
+app.dependency_overrides[routes.get_actor] = actor_from_request  # (request) -> actor | None
+```
+
+`BodyContext`, `PermissionRequest` and `ServiceRefusal` come from
+`metaobjects.codegen.runtime.service_runtime`, standard library only; an owned copy emits that
+module into the generated `_runtime/` package with the router's.
+
+**What is not there yet.** The Python port has no service layer: no row loaded under a lock, no
+state check, no guarded update. So a keyed body gets the key (`ctx.key`) and reads its own row,
+the policy is asked before that read (a key that names no row answers 403 to an actor without
+the permission, where TypeScript answers 404), and an operation with `@transitions`, or a command
+answering its target's row, is refused at generation with the follow-up named. Derived CRUD stays
+on `routes`. When the service layer lands it sits under `NotesService`: the bodies and policy
+signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. Under
+`rules.permissions.names: require` an operation that declares no `@permission` and is not
+`@public` is refused at generation, naming the permission it would derive. Gated by the
+api-contract `operations/` sub-corpus in the generated lane, both output layouts
+(`tests/integration/test_api_contract_operations.py`).
+
 ### Taking one tier and not the rest
 
 A target lists exactly the generators it runs, from the catalog (`--list` names all of
@@ -1093,6 +1143,7 @@ absolute, then relative, each in code-point order.
 | Docs view endpoint | `META_DOCS_ROUTE_PATH` (`/_meta/docs`), `meta_docs_json(root, routes=None)` and `meta_docs(root, routes=None)` in `metaobjects` (like `/_meta`, a framework-free helper, not a mount): the body is the docs view of the loaded model alone, byte-identical to every other port's (`fixtures/explorer-conformance/model-alone/`); `meta_docs` builds it once with a strong `ETag` and `matches(if_none_match)` for the `304`. Contract: [metadata-api.md](../features/metadata-api.md#the-docs-view-endpoint-get-_metadocs) |
 | Requirement gate + requirement tests | Yes (`metaobjects verify`, on every run; `requirement-tests` emits pytest and is ejectable) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`metaobjects verify`, on every run; see [business rules](../features/business-rules.md)) |
+| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (FastAPI) mount each declared command and query over a body you write; `@transitions` is refused until the Python service layer lands ([declared operations](#declared-operations--service-and-service-routes)) |
 | Model-rules gate (round 2 call 16(a)) | Yes (`metaobjects verify`, on every run: each whole-model rule a provider registers with `TypeRegistry.register_model_rule`, among them the systems rules `apis`, `extracts` and `schedules` of ADR-0070 Amendment 5; prints `metaobjects verify — model rules: N rule(s) from M provider(s).` and its findings, and exits 1 on an `error` finding; see [cli.md](../features/cli.md)) |
 | Runtime metadata | Yes (`metaobjects.runtime.ObjectManagerDb` — DB-API 2 drivers: Postgres via pg8000/psycopg, `SqliteDriver` over the standard library's `sqlite3`, `MySqlDriver` over PyMySQL with the `mysql` extra) + loader API + render engine |
 
