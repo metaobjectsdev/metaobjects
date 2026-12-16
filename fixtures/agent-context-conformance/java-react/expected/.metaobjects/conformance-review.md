@@ -256,6 +256,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   after its dotted path; `summary` is INERT (nothing reads it, and `@statement` is already the
   required one-liner) and `meta verify` warns on one. So an absent `summary` is correct, a
   populated one is the finding, and a populated `title` is correct.
+- *Layers: every change.* **Which app serves each API, what carries it, and when its files arrive** (the systems
+  provider's `meta verify` rules over `@provides`, `@carries`, `@extracts` and `@schedule`) —
+  hunt a runbook or integration sheet that says which job publishes which feed, which topic or
+  bucket it lands in, what role the export reads the reporting schema as, and the time the
+  partner expects the file, kept apart from the cron lines and grants that must agree with it.
+  Score the second copy; the scheduler and the grants stay the project's.
 - *Layers: docs.* `@description`, `@title`, `@summary`, `@notes`, `@deprecated`, `@replacedBy`, `@seeAlso`,
   `@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;
   these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and
@@ -329,7 +335,6 @@ job is a finding.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
-- **API providers, carriers, extracts and schedules checked** (in TypeScript and C# only). The rules run in TypeScript's `meta verify` and C#'s `dotnet meta verify` only (ADR-0070 Amendment 5); in another port the vocabulary loads and these agreements are checked by hand.
 - **Data residency rules and the address list** (in TypeScript only). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 - **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (in TypeScript, C# and Rust only). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 

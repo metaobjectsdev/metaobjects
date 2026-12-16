@@ -309,6 +309,23 @@ public class MetaRoot extends MetaData implements com.metaobjects.database.Physi
     }
 
     /**
+     * The whole-model rules the load that built this tree registered, in registration order
+     * ({@link com.metaobjects.registry.MetaDataRegistry#registerModelRule}). {@code verify}'s
+     * model-rules gate runs them ({@link com.metaobjects.modelrules.ModelRulesCheck}).
+     */
+    private transient List<com.metaobjects.modelrules.RegisteredModelRule> modelRules = List.of();
+
+    /** The model rules of this tree; empty when none was registered. Never {@code null}. */
+    public List<com.metaobjects.modelrules.RegisteredModelRule> getModelRules() {
+        return modelRules;
+    }
+
+    /** Sets the model rules ({@code null} restores the empty list). */
+    public void setModelRules(List<com.metaobjects.modelrules.RegisteredModelRule> modelRules) {
+        this.modelRules = (modelRules != null) ? List.copyOf(modelRules) : List.of();
+    }
+
+    /**
      * Returns all {@code object} children of this root node.
      *
      * @return list of MetaObject children; empty list if none

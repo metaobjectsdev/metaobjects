@@ -14,6 +14,7 @@ import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.api.RulesCheck;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.requirement.RequirementCheck;
+import com.metaobjects.modelrules.ModelRulesCheck;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -402,7 +403,35 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         // A default-set run reaches here once per gate; the ledger is one report, not two.
         if (advisoriesDone) return 0;
         advisoriesDone = true;
-        return runRequirementLedger(loader) + runRulesGate(loader);
+        return runRequirementLedger(loader) + runRulesGate(loader) + runModelRulesGate(loader);
+    }
+
+    /**
+     * The model-rules gate (round 2 call 16(a)): the whole-model rules the providers registered,
+     * which the loader carries on the root without running. Each runs once, in registration order;
+     * a rule that throws or returns a bad severity is reported as {@code ERR_MODEL_RULE_FAILED}. The
+     * systems provider registers {@code apis}, {@code extracts} and {@code schedules} (ADR-0070
+     * Amendment 5), so a model that declares no system sees only the summary line.
+     *
+     * @return the number of error-severity diagnostics
+     */
+    private int runModelRulesGate(MetaDataLoader loader) {
+        ModelRulesCheck.Result result = ModelRulesCheck.check(loader.getRoot());
+        if (result.summary() == null) return 0;
+        getLog().info(PREFIX + "model rules: " + result.summary().rules() + " rule(s) from "
+                + result.summary().providers() + " provider(s).");
+        int errors = 0;
+        for (RequirementCheck.Diagnostic d : result.diagnostics()) {
+            if (d.severity() != RequirementCheck.Severity.ERROR) continue;
+            errors++;
+            getLog().error(RequirementCheck.formatDiagnostic(d));
+        }
+        for (RequirementCheck.Diagnostic d : result.diagnostics()) {
+            if (d.severity() == RequirementCheck.Severity.ERROR) continue;
+            getLog().warn(RequirementCheck.formatDiagnostic(d));
+        }
+        if (errors > 0) getLog().error(PREFIX + "model rules: " + errors + " error(s).");
+        return errors;
     }
 
     /**
@@ -481,7 +510,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
 
     private static void failOnRequirementErrors(int errors) throws MojoFailureException {
         if (errors > 0) {
-            throw new MojoFailureException("metaobjects:verify \u2014 requirements/rules: " + errors
+            throw new MojoFailureException("metaobjects:verify \u2014 requirements/rules/model rules: " + errors
                     + " error(s); see the lines above.");
         }
     }

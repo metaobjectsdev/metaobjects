@@ -164,6 +164,39 @@ public class MetaDataRegistry {
         return sealed;
     }
 
+    // ------------------------------------------------------------------
+    // Model rules (round 2 call 16(a))
+    // ------------------------------------------------------------------
+
+    /** Whole-model rules, in registration order ({@link #registerModelRule}). */
+    private final List<com.metaobjects.modelrules.RegisteredModelRule> modelRules =
+        new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Register a whole-model rule: {@code verify} runs it once over the loaded model; the loader
+     * never does. It is kept with the provider whose turn registered it (the provider id of the
+     * {@link #registerProviders} turn, {@code null} outside one).
+     */
+    public void registerModelRule(com.metaobjects.modelrules.ModelRule rule) {
+        registerModelRule(rule, currentProviderId);
+    }
+
+    /**
+     * Register a whole-model rule under {@code providerId}: a provider whose cross-port logical id
+     * differs from its Java provider id names itself by the logical one, so a diagnostic about the
+     * rule reads the same in every port.
+     */
+    public void registerModelRule(com.metaobjects.modelrules.ModelRule rule, String providerId) {
+        Objects.requireNonNull(rule, "rule must not be null");
+        checkNotSealed("registerModelRule(\"" + rule.id() + "\")");
+        modelRules.add(new com.metaobjects.modelrules.RegisteredModelRule(rule, providerId));
+    }
+
+    /** The registered model rules, in registration order (an unmodifiable copy). */
+    public List<com.metaobjects.modelrules.RegisteredModelRule> getModelRules() {
+        return List.copyOf(modelRules);
+    }
+
     /**
      * Guard invoked at the top of every mutating registration entry point.
      *
