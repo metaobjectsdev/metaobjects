@@ -1,0 +1,20 @@
+name: non-owner-role-refused
+description: |
+  A migration run as a role of the model that does not hold `owner` on the database (Fit.api,
+  readWrite) is refused before it connects, with ERR_MIGRATE_NOT_OWNER: migrations run as the
+  owner (round 2 design slice 6, part 2).
+
+provision: |
+  CREATE ROLE fit_migrator LOGIN PASSWORD 'owner-secret';
+  CREATE ROLE fit_api LOGIN PASSWORD 'api-secret';
+  ALTER SCHEMA public OWNER TO fit_migrator;
+
+target-metadata: ./states/program-owned/
+
+connect-as: fit_api
+env:
+  FIT_API_PASSWORD: api-secret
+
+expect:
+  blocked: []
+  refused: ERR_MIGRATE_NOT_OWNER

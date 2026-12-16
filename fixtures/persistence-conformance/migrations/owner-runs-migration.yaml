@@ -1,0 +1,28 @@
+name: owner-runs-migration
+description: |
+  The model grants `owner` on its database to role Fit.migrator, so the migration runs as that
+  role's login, fit_migrator (round 2 design slice 6, part 2). The address names no login; the
+  password comes from the variable the owner's key derives to, FIT_MIGRATOR_DB_PASSWORD. The
+  role owns what the migration creates.
+
+# The provisioning step, as the administrator: the model's roles, and the schema their owner owns.
+provision: |
+  CREATE ROLE fit_migrator LOGIN PASSWORD 'owner-secret';
+  CREATE ROLE fit_api LOGIN PASSWORD 'api-secret';
+  ALTER SCHEMA public OWNER TO fit_migrator;
+
+target-metadata: ./states/program-owned/
+
+connect-as: owner
+env:
+  FIT_MIGRATOR_DB_PASSWORD: owner-secret
+
+expect:
+  blocked: []
+  session-user: fit_migrator
+  up-contains:
+    - 'CREATE TABLE "programs"'
+  apply-up-then-query:
+    sql: SELECT "tableowner" FROM "pg_tables" WHERE "tablename" = 'programs'
+    rows:
+      - { tableowner: "fit_migrator" }

@@ -126,8 +126,21 @@ target-metadata: ./states/program-v2/
 # seed-schema-settings:
 #   foreignKeyIndexes: true
 
+# Optional: who the migration runs as (round 2 design slice 6, part 2). Absent, the
+# administrator. `owner` leaves the login out of the address, so the run takes the target
+# model's owner (the role granted `access: owner` on the database its sources name) and reads
+# its password from `env`; any other value is a login named in the address, its password read
+# from `env` under `<LOGIN>_PASSWORD`. `provision` is SQL the administrator runs first (the
+# roles), and `env` the environment the run reads.
+# provision: |
+#   CREATE ROLE fit_migrator LOGIN PASSWORD 'owner-secret';
+# connect-as: owner
+# env: { FIT_MIGRATOR_DB_PASSWORD: owner-secret }
+
 # Assertions on the generated up migration (any of these may be omitted).
 expect:
+  # refused: ERR_MIGRATE_NOT_OWNER           # the run is refused with this code before it connects
+  # session-user: fit_migrator               # the login the migration ran as
   blocked: []                                # no blocked changes
   up-contains:                               # substrings the up SQL must include
     - 'ALTER TABLE "programs" ADD COLUMN "subtitle" TEXT'

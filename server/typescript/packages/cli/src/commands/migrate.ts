@@ -12,6 +12,7 @@ import type { OutputFormat } from "../lib/format.js";
 import { emitStructured, narrate, toonEncode } from "../lib/format.js";
 import { buildKyselyFromUrl, inferDialect, redactUrl } from "../lib/kysely.js";
 import { describeExprCanonPath, shadowSession } from "../lib/shadow.js";
+import { OwnerConnectError, ownerDatabaseUrl } from "../lib/migrate-owner.js";
 import { log } from "../lib/log.js";
 import { warnUnenforcedFkTargets } from "../lib/fk-target-warning.js";
 import { loadMemory, resolveCollection, resolveConfigDir, type Collection } from "@metaobjectsdev/sdk";
@@ -72,6 +73,7 @@ import {
   type ExprCanonPath,
   canonProbeOverShadow,
   adoptGeneratedSpelling,
+  isMigrationOwnerError,
 } from "@metaobjectsdev/migrate-ts";
 import {
   buildWranglerExecuteArgs,
@@ -656,7 +658,7 @@ export async function migrateCommand(
   // still walks up to the project root's config; identical to `metaRoot` in every
   // `meta init` project, where the two files sit together.
   const genRoot = resolveGenConfigDir(cwd, metaRoot);
-  const config = await resolveMigrateConfig(flags, metaRoot);
+  let config = await resolveMigrateConfig(flags, metaRoot);
   // `resolveFormatOutDir`, not `resolvePath(metaRoot, config.outDir)`: under
   // `--migration-format flyway` with a default outDir the run writes to
   // Flyway's conventional location instead, so the unredirected path names a
@@ -755,6 +757,33 @@ export async function migrateCommand(
       return 2;
     }
     return await runD1Migrate(config, metaRoot, cwd, wranglerRunner ?? defaultWranglerRunner, fmt);
+  }
+
+  // Every subcommand below that connects runs as the role granted `owner` on the database
+  // (round 2 design slice 6, part 2): the address gets the owner's login, and the login is
+  // checked on the server, once, before any of them starts.
+  const connects = config.baseline || config.applyPending || config.fromDb || config.apply || config.rollback !== undefined;
+  if (connects && config.databaseUrl !== undefined) {
+    try {
+      const { url, owner } = await ownerDatabaseUrl(config.databaseUrl, config.dialect, metaRoot, genRoot);
+      if (owner !== undefined) {
+        narrate(fmt, `migrate: connecting as "${owner.login}", the role granted owner on ${owner.resource.resolutionKey()}`);
+        config = { ...config, databaseUrl: url };
+      }
+    } catch (err) {
+      if (isMigrationOwnerError(err)) {
+        log.error(`migrate: ${err.message}`);
+        emitStructuredError(`migrate: ${err.message}`, err.hint, fmt);
+        return 2;
+      }
+      if (err instanceof OwnerConnectError) {
+        log.error(`migrate: ${err.message}`);
+        emitStructuredError(`migrate: ${err.message}`, "check the owner's password and that the provisioning step created its role", fmt);
+        return 2;
+      }
+      reportLoadError(log, "migrate: cannot tell which role owns the database", err);
+      return 1;
+    }
   }
 
   // `migrate baseline` — seed the committed reference snapshot, emit no migration.

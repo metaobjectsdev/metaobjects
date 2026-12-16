@@ -72,7 +72,8 @@ meta schema --dialect postgres --as json --out schema.json
 
 **`meta migrate apply-pending`** replays the committed migration files against `--db`
 in order, ledger-tracked (`_metaobjects_migrations`) and transactional — with **no
-diff and no metadata load**. For a project whose chain *builds* the schema, it is the
+diff**. It loads the metadata only on Postgres, and only to learn which role owns the database
+([below](#migrations-run-as-the-databases-owner)); a project with no metadata replays as before. For a project whose chain *builds* the schema, it is the
 way to provision a fresh or CI database from the committed migrations; run
 [`meta verify --replay`](#meta-verify---replay--the-chain-applies-from-empty) to know
 you are one of those. A project adopted with `migrate baseline --from-db` is not: its
@@ -81,6 +82,43 @@ to build. `meta migrate --apply`, by contrast, is diff-first — it authors a ne
 migration from the metadata-vs-DB diff before applying it. `apply-pending` just runs
 the pending already-committed files, making it idempotent; `--dry-run` lists what would
 run. postgres/sqlite only — on D1 use `wrangler d1 migrations apply`.
+
+#### Migrations run as the database's owner
+
+When the model describes its database (ADR-0070), `meta migrate` connects as the role granted
+`owner` on it, so that role owns every table and view a migration creates. The model says
+which role; it never holds a password. Every subcommand that connects (`--from-db`, `--apply`,
+`--rollback`, `baseline` and `apply-pending`) does this, on Postgres:
+
+1. **Which database.** The objects the run migrates (after `migrate.scope` and the dependency
+   exclusion) name a `resource.rdb` through `source.rdb @resource`. Objects in two databases are
+   refused (`ERR_MIGRATE_RESOURCES_MIXED`): one run connects to one, so give each its own
+   `migrate.scope`.
+2. **Which role.** The role holding a `grant.rdb` with `@access: owner` on that resource that
+   covers the schemas the run migrates (a grant without `@schema` covers them all). Two such roles
+   are refused (`ERR_MIGRATE_OWNER_AMBIGUOUS`); narrow `migrate.scope` to one owner's schemas.
+3. **How to log in as it.** The login is the role's derived name, `<system>_<role>` in snake
+   case (`fit_migrator` for role `migrator` of system `Fit`), the name the provisioning step
+   creates. Leave the login out of `--db` / `DATABASE_URL` and the run takes the owner's, with
+   its password from the environment variable `<SYSTEM>_<ROLE>_<RESOURCE>_PASSWORD`
+   (`FIT_MIGRATOR_DB_PASSWORD`), the key the provisioning step set it from. If that variable is
+   not set the run stops and names it (`ERR_MIGRATE_OWNER_PASSWORD_UNSET`). An address that
+   already names the owner's login, with its password, is used as given.
+4. **Anyone else is refused.** An address that names another login (an app's role, or the
+   administrator) is refused before it connects, `ERR_MIGRATE_NOT_OWNER`. After connecting, the
+   run checks `session_user` on the server and refuses the same way if it is not the owner.
+
+```bash
+# the address without a login; the owner's password from the key store
+keys-axi run -- meta migrate apply-pending --db postgres://db.internal:5432/fit
+```
+
+Nothing changes for a model whose sources name no `resource.rdb`, for a resource that grants
+`owner` to nobody, or on SQLite and D1, which have no roles: the run connects with the address
+and login it was given, as before. Creating the roles is a separate step that runs first, as an
+administrator (the delivery pack's provisioning SQL). The scratch database a Postgres comparison
+uses (`--shadow-db`, or one created on the server) is not the migrated database and is not
+checked; when the owner may not create databases, give `--shadow-db`.
 
 #### Renames and populated tables
 
