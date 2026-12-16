@@ -195,6 +195,7 @@ run it, and the project writes it):
 | A throwaway Docker Compose test stack per ephemeral test environment (compose pack `compose.test.yaml`) | yes | — | — | — | — | — |
 | A systemd service or timer per app on a Linux host, with a deploy script that checks health and rolls back (systemd pack) | yes | — | — | — | — | — |
 | A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack) | yes | — | — | — | — | — |
+| Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |

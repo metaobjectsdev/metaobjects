@@ -171,7 +171,7 @@ factories, validators?)` from `@metaobjectsdev/metadata`. `factories` maps each
 a type a `NodeValidator`, for a rule the data cannot state. What a reference attribute may name,
 a nested node included, is data: see [the reference facet](../../spec/metamodel-definitions.md#the-reference-facet)
 and, there, which ports read it. The bundled packs register this way, and so do the independent
-packs: `packs/systems/` is a worked example.
+packs: `packs/delivery/` is a worked example.
 
 ## Two registration modes
 

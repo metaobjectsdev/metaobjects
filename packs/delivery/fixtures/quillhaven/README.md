@@ -20,7 +20,7 @@ The four files under `estate/` are the design's, unchanged:
 The estate repository imports every system package, not only the contracts. A runner loads, as
 one model and strict, each `*.yaml` under `fixtures/systems-conformance/quillhaven/repos/<repo>/metaobjects/`
 (repositories, then files, in name order) followed by the four estate files, with the core
-providers, `metaobjects-systems` and `metaobjects-delivery`. Each package is loaded once, from the
+providers and `metaobjects-delivery`. Each package is loaded once, from the
 repository that owns it. The load has no error.
 
 The TypeScript runner is `packs/delivery/typescript/test/quillhaven.test.ts`.

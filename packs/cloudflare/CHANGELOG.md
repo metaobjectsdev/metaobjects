@@ -4,6 +4,35 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Breaking: Cloudflare is generated from the one deploy model (plan row CF).** `cloudflareFiles()`
+  reads `deployment.system` and `deployment.app`, the settings' placement on a target whose platform has
+  `"emitter": "wrangler"`, the names contract, the grants and the settings' secret stores, as the
+  railway, compose and systemd packs do. The pack registers no vocabulary and requires the delivery and
+  config packs only. Retired, each refused at load with an error that names its replacement and points
+  here: `deployment.worker`, `deployment.pages`, `cloudflare.d1`, `.kv`, `.r2`, `.queue` and
+  `.ratelimit`; the systems pack's `resource.database`, `.bucket` and `.keyvalue`, `@engine` and
+  `@managedBy` on a resource and `@needs` and `@settings` on an app (the systems pack is removed); and
+  the config pack's `vault.infisical` and `scope.env`, which only this pack read.
+
+  Also removed: the six single-file generators (`wranglerConfigFile()`, `cloudflareRunnerScript()`,
+  `cloudflareDeployScript()`, `cloudflareSyncSecretsScript()`, `cloudflareDoctorScript()`,
+  `cloudflareUnexpressedFile()`) and the options `app`, `topLevel` and `paths`.
+  `cloudflareFiles({ dir?, target? })` writes the whole tree, one directory per Worker or Pages project
+  under `deploy/<platform>/`, and a deploy skill for each.
+- **Bindings come from grants.** A Worker binds each resource its role is granted that the settings keep
+  in `cloudflare-d1`, `cloudflare-kv`, `cloudflare-r2` or `cloudflare-queues`, named by the names
+  contract; a `publish` grant on a queue is a producer and `consume` a consumer. A resource on another
+  product is not bound, and its address variables are listed for a hand step.
+- **A job runs in its service's Worker.** An `app.job` given the same `name` as a service's Worker is that
+  Worker's Cron Trigger. A weekday is written by name (`MON`), since Cloudflare's cron counts 1 as
+  Sunday.
+- **Each Worker says which release it is**, in the `RELEASE_` variables the systemd and railway packs
+  write: the project, app and environment in `vars`, and the version, commit, repository and deploying
+  commit from `deploy.sh` (`wrangler deploy --var`). A Pages build is given all seven.
+- **Rate limiters are a hand edit.** A rate limiting binding's limit and period are design facts the
+  model has no word for yet, and settings are not their home: add the `ratelimits` entry to the Worker's
+  `wrangler.jsonc` by hand, which `meta gen` keeps. So is any key `@extra` held.
+
 - **Requires the systems pack directly, and metamodel 1.4.** The delivery pack no longer pulls it
   in. The Cloudflare emitter still reads what is left of it (`resource.database`, `.cache`, `.bucket`,
   `.keyvalue`, `@engine`, `@version`, `@managedBy`, `@needs`, `@settings`) until plan row
@@ -32,3 +61,80 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   fixtures, a coverage test that holds the output to every fact of the hand-written configurations
   the fixtures are modelled on, and tests that run the generated scripts against stubbed
   `keys-axi` and `npx`. TypeScript port.
+
+### Moving off `deployment.worker`, `deployment.pages` and `cloudflare.*`
+
+These steps keep the running Workers, Pages projects, databases and secrets. Do one system at a time,
+a staging environment first. Nothing changes on Cloudflare before step 10.
+
+1. **Write down what Cloudflare has.** For each environment, keep each Worker's and Pages project's
+   name, the binding names in the old `wrangler.jsonc`, every key under `@extra`, every rate limiter,
+   and the secret **names** on each Worker (`wrangler secret list --name <worker>`) and Pages project
+   (`wrangler pages secret list --project-name <project> --env production|preview`), which print no
+   value.
+2. **Say what runs where.** Replace every `deployment.worker` and `deployment.pages` with one
+   `deployment.system` per system and environment (`@environment`), and a `deployment.app` only for an
+   app that differs. An abstract deployment shared by the environments goes: what they share is in the
+   model once. Add to `.metaobjects/settings.json` a target on a platform whose emitter is `wrangler`,
+   and place the system on it (`placement`).
+3. **Move each attribute to the settings.** `<Env>` is the environment, `<app>` the app's address
+   (`pkg::System.app`):
+
+   | Was | Now |
+   |---|---|
+   | `@environment` | `@environment` of the `deployment.system` |
+   | `@app` | nothing: the system's apps run where it is placed |
+   | `@script` (Worker), `@project` (Pages) | `environments.<Env>.apps.<app>.name` |
+   | `@main`, `@compatibilityDate`, `@compatibilityFlags`, `@workersDev`, `@assetsBinding`, `@notFound` | the same names in `environments.<Env>.apps.<app>` |
+   | `@workerFirst`, `@workerFirstPaths` | `workerFirst` in the same place: `true`, or the patterns separated by spaces |
+   | `@branch` | `branch` in the same place |
+   | the choice of `deployment.worker` or `.pages` | `product`: `workers` or `pages` in the same place. Absent, an `app.client` with no process is Pages |
+   | `@jobs` | give each `app.job` the Worker's `name`: it becomes that Worker's Cron Trigger |
+   | `@domains` | `environments.<Env>.hosts.<app>` (one name; a second is a hand edit, step 7) |
+   | `@region`, `@replicas` | nothing: Cloudflare runs one copy everywhere |
+   | `@tokenVault`, `@tokenSecret` | `tokenStore`, `token` on the target, and `accountId` there too |
+   | `@secrets` (a `vault.infisical` with its `scope.env`) | `secrets.stores`, chosen by `secrets.adopted` or `environments.<Env>.secrets.adopted`; a scope's `@project` and `@env` are the store's `project` and `env` |
+   | `value.literal` | `environments.<Env>.variables.<app>.<NAME>` |
+   | a secret setting | `environments.<Env>.variables.<app>.<NAME>`: `{ "key": "<its name in the store>" }` |
+   | `value.ref` to another app | a `grant.api` on the app's role: it gives `<API>_ADDRESS` |
+   | `@extra` | a hand edit to the new `wrangler.jsonc` (step 7) |
+
+4. **Move the resources and the bindings.** `resource.database` is core's `resource.rdb`,
+   `resource.bucket` is `resource.objectStore`, `resource.keyvalue` is `resource.keyValue`. `@needs`
+   becomes a role (`@runsAs`) with a grant on each resource (`readWrite`, `publish`, `consume`, …);
+   `@settings` and `@engine` / `@managedBy` go. Each binding becomes the product and the provision's
+   settings:
+
+   | Was | `resourceDefaults.cloudflare.<kind>` | `environments.<Env>.provisions.<provision>` |
+   |---|---|---|
+   | `cloudflare.d1` (`@databaseName`, `@databaseId`, `@migrationsDir`) | `rdb`: `"product": "cloudflare-d1"` | `databaseName`, `databaseId`, `migrationsDir` |
+   | `cloudflare.kv` (`@namespaceId`) | `keyValue`: `"product": "cloudflare-kv"` | `namespaceId` |
+   | `cloudflare.r2` (`@bucketName`) | `objectStore`: `"product": "cloudflare-r2"` | `bucket` |
+   | `cloudflare.queue` (`@queue`) | `queue`: `"product": "cloudflare-queues"` | `queue` |
+   | `cloudflare.ratelimit` | nothing: a hand edit (step 7) | |
+
+   A key that every environment shares can sit in `resourceDefaults` instead.
+5. **Keep the names.** Set `name` for every Worker and Pages project not called `<system>-<app>`
+   (production) or `<system>-<app>-<environment>`: a different name is a new, empty Worker or project. A
+   binding is now named by the names contract, the resource's name in upper snake case: name the
+   resource so that it matches the old binding (`rateLimit` is `RATE_LIMIT`), or change the code that
+   reads `env.<BINDING>`.
+6. **Name every variable.** Compare step 1's names with the new `vars` and `secrets.required`. One left
+   over is a name the names contract changed, which the code has to read, or one of the app's own, which
+   goes under `variables`. Never put a secret's value in the settings file.
+7. **Generate, and carry the hand edits.** Run `meta gen`. Add each rate limiter, `@extra` key and second
+   domain from step 1 to each environment's block of `deploy/<platform>/<system>-<app>/wrangler.jsonc`
+   (an env block inherits no binding); `meta gen` keeps them from now on. Run `meta gen` again: the file
+   must not change. Read `deploy/<platform>/unexpressed.md`: each line is a step or a limit.
+8. **Remove the old files.** The old `wrangler.jsonc`, `deploy/cloudflare/wrangler.sh`, `deploy.sh`,
+   `sync-secrets.sh`, `doctor.sh` and `unexpressed.md`. Point anything that ran `wrangler` against the
+   old file at the new directory.
+9. **Check.** `bash deploy/<platform>/<system>-<app>/doctor.sh <environment>` names each key missing from
+   its store and each secret missing on Cloudflare, and runs `wrangler deploy --dry-run`.
+10. **Deploy one environment, a staging one first**, with an app version that reads the new names:
+    `bash deploy.sh <environment>`. It syncs the secrets, builds and deploys.
+
+**Not carried over.** A rate limiter in the model, and `@extra`: both are hand edits in
+`wrangler.jsonc` until the model has words for them (held for the owner). A second custom domain per
+environment. A Pages project's custom domains and git connection, which were never written either: they
+are listed in `unexpressed.md`.

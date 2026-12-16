@@ -9,7 +9,6 @@ import { DEFINITION_JSON, EMBEDDED_TS, renderEmbedded } from "../scripts/embed-d
 import { CONFIG_DEFINITION } from "../src/config-definition.embedded.js";
 import { registerDefinition, type PackDefinition, type PackFactory } from "../src/definition.js";
 import { configProvider } from "../src/index.js";
-import { MetaVault, MetaVaultScope } from "../src/nodes.js";
 
 // Core's own lowering of a definition file (provider-data.ts) is not on its public surface,
 // so this test reaches it by path, at run time, as the reference the pack's lowering must
@@ -32,8 +31,6 @@ describe("config pack definition", () => {
       registerTypes(registry) {
         applyProviderDefinition(registry, CONFIG_DEFINITION, {
           "object.settings": (t, n) => new MetaObject(t, n),
-          "vault.infisical": (t, n) => new MetaVault(t, n),
-          "scope.env": (t, n) => new MetaVaultScope(t, n),
         });
       },
     };

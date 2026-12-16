@@ -14,8 +14,8 @@ version `0.1.0`, `preview`, unpublished, outside the default bundle and outside
 
 It answers one question: *what does this application need to be told, and which of it is
 secret?* It holds vocabulary and generators only, never the facts of an estate. Deployment
-vocabulary (environments, deployments, platforms) belongs to the `systems` and `delivery`
-packs, which refer to this pack's nodes by name.
+vocabulary belongs to core (systems, apps, resources) and to the `delivery` pack (environments,
+deployments, platforms), which refer to this pack's nodes by name.
 
 ## Vocabulary
 
@@ -25,8 +25,6 @@ packs, which refer to this pack's nodes by name.
 | `@secret` (field, boolean) | The value is a secret: it lives in a secret store, never in the model or in generated output. A secret setting may not declare `@default`. |
 | `@envName` (field, string) | The environment variable name, when the derived one is wrong. Derived: `<GROUP>_<FIELD>` in upper snake case, so `Database.url` is `DATABASE_URL` and `Database.poolSize` is `DATABASE_POOL_SIZE`. |
 | `@phase` (field, `runtime` \| `build`) | When the setting is read. Absent means `runtime`; `build` is a build-time variable, such as a Docker build argument. |
-| `vault.infisical` | **Holdover.** An Infisical secret store at the document root, read only by the `cloudflare` emitter (a deployment's `@secrets` / `@tokenVault`). This pack's generators do not read it. |
-| `scope.env` | **Holdover**, with `vault.infisical`: where the vault keeps one environment's secrets (`@project`, `@env`). |
 
 The three field attributes are registered on every field subtype (a pack may add optional
 attributes to a type it does not own, ADR-0050); the generators read them on settings only,
@@ -36,19 +34,16 @@ under its own name.
 A secret is never referenced by value or by a separate node: it is read under its
 environment name, in the store the settings give it.
 
-### Holdover
+### Retired: `vault.infisical` and `scope.env`
 
 Which store holds which secrets became a setting in 1.4.0 (ADR-0070, call 13), so a vault is no
-longer a model node. `vault.infisical` and `scope.env` stay registered only because one emitter
-still reads them, and they go with the plan row that moves it onto `secrets.stores`:
+longer a model node. `vault.infisical` and `scope.env`, with the `readVaults`, `MetaVault`,
+`MetaVaultScope`, `isVault` and `isVaultScope` exports, were removed when their last reader, the
+`cloudflare` emitter, moved onto `secrets.stores` (plan row CF). A model that still declares one
+fails to load with an error that names `secrets.stores`; the steps are in
+[the cloudflare pack's changelog](../cloudflare/CHANGELOG.md#moving-off-deploymentworker-deploymentpages-and-cloudflare).
 
-| Piece | Still read by | Removed by |
-|---|---|---|
-| `vault.infisical`, `@defaultScope` | `cloudflare` (`@secrets`, `@tokenVault`, the deploy-token fallback) | CF |
-| `scope.env`, `@project`, `@env` | the same | the same |
-| `readVaults`, `MetaVault`, `MetaVaultScope`, `isVault`, `isVaultScope` (exports) | the same | the same |
-
-A new project declares its stores in the settings file and declares no vault.
+A project declares its stores in the settings file.
 
 ```json
 { "metadata.root": { "package": "acme::app", "children": [

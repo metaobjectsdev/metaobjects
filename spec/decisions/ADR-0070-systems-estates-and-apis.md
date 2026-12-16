@@ -257,6 +257,28 @@ declares (`ERR_GRANT_OPERATION_UNKNOWN`). The systems vocabulary is labelled exp
 type descriptions, in [stability labels](../../docs/features/stability-labels.md) and in the
 compatibility policy.
 
+### Amendment 4 (2026-12-15): Cloudflare reads the one deploy model
+
+Plan row CF is done, with wrangler as the file it writes (the captain's ruling of 2026-12-01, not
+Terraform). The Cloudflare pack generates from `deployment.system`, `deployment.app`, placement on a
+platform whose emitter is `wrangler`, grants and settings, and registers no vocabulary. Retired, each
+refused by the loader with its replacement and the steps (`packs/cloudflare/CHANGELOG.md`):
+`deployment.worker`, `deployment.pages`, `cloudflare.d1`, `.kv`, `.r2`, `.queue` and `.ratelimit`;
+the rest of Amendment 1's holdovers, `resource.database`, `.bucket` and `.keyvalue`, `@engine`,
+`@managedBy`, `@needs` and `@settings` (the systems pack is removed); and the config pack's
+`vault.infisical` and `scope.env` (call 13 is complete).
+
+A Worker or Pages project, its name, entry module, compatibility date and flags, asset handling and
+Pages branch are app settings; the account and deploy token are target settings; a binding is a
+resource granted to the app's role and kept in a Cloudflare product, its ids in the provision's
+settings. A job runs as a Cron Trigger of the Worker its settings name.
+
+Two facts the old vocabulary held have no home yet. A rate limiting binding's limit and period are
+design facts, not installation facts, so settings are the wrong place; and `@extra` held arbitrary
+Wrangler keys. Both become hand edits in the generated `wrangler.jsonc`, kept by `meta gen`'s
+three-way merge and listed in `unexpressed.md`. Model vocabulary for them is a follow-up held for the
+owner.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

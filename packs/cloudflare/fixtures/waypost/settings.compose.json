@@ -1,0 +1,35 @@
+{
+  "targets": {
+    "edge": { "platform": "docker", "host": "edge-01.waypost.example", "country": "NL" }
+  },
+  "placement": [
+    { "location": "Anywhere.Edge", "target": "edge" }
+  ],
+  "platforms": {
+    "docker": { "emitter": "compose" }
+  },
+  "resourceDefaults": {
+    "docker": {
+      "objectStore": { "product": "minio" },
+      "queue": { "product": "rabbitmq", "version": "4" }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "vault": { "product": "openbao", "address": "https://bao.waypost.example", "mount": "waypost/" }
+    },
+    "generated": { "docker": "vault" },
+    "adopted": "vault"
+  },
+  "credentials": {
+    "waypost::Trips.mailApiKey": { "key": "MAIL_API_KEY" }
+  },
+  "environments": {
+    "Production": {
+      "hosts": {
+        "waypost::Trips.api": "trips.example.com"
+      },
+      "addresses": { "waypost::MailApi": "https://mail.example.net" }
+    }
+  }
+}

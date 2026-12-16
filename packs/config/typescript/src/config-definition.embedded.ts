@@ -43,70 +43,9 @@ export const CONFIG_DEFINITION: PackDefinition = {
           "max": null
         }
       ]
-    },
-    {
-      "type": "vault",
-      "subType": "infisical",
-      "description": "Holdover, read only by the cloudflare emitter (its deployment @secrets and @tokenVault) until CF moves it onto settings. Where secrets live is a setting: secrets.stores in .metaobjects/settings.json, which this pack's generators read (ADR-0070 call 13). An Infisical secret store, naming where the values of @secret settings live per environment through its scope.env children.",
-      "whenToUse": "Only for a deployment of the cloudflare pack that names a vault. Anything else declares its stores under secrets.stores in the settings file.",
-      "children": [
-        {
-          "type": "scope",
-          "subType": "env",
-          "name": "*",
-          "min": 1,
-          "max": null,
-          "description": "The vault's place for one environment. At least one: the loader does not count child rules, so the generators that read a vault refuse one with none."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "defaultScope",
-          "min": 0,
-          "max": 1,
-          "description": "The name of the scope.env child used when no environment is given (the cloudflare emitter's fallback for the deploy token). .keys-axi.toml takes its default from secrets.default in the settings file instead."
-        }
-      ]
-    },
-    {
-      "type": "scope",
-      "subType": "env",
-      "description": "Holdover with vault.infisical, read only by the cloudflare emitter until CF. Where a vault keeps one environment's secrets. Its name is the environment's name in the model (the same name a deployment's environment uses), so a deployment finds its scope by name.",
-      "whenToUse": "One per environment that reads secrets from the vault: dev, staging, production.",
-      "children": [
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "project",
-          "min": 1,
-          "max": 1,
-          "description": "The store's own name for the place: for Infisical, the project slug or id."
-        },
-        {
-          "type": "attr",
-          "subType": "string",
-          "name": "env",
-          "min": 0,
-          "max": 1,
-          "description": "The store's environment slug (Infisical's dev, staging, prod). Absent, the scope's own name."
-        }
-      ]
     }
   ],
   "extends": [
-    {
-      "type": "metadata",
-      "subType": "root",
-      "children": [
-        {
-          "type": "vault",
-          "subType": "*",
-          "name": "*",
-          "min": 0,
-          "max": null
-        }
-      ]
-    },
     {
       "type": "field",
       "subType": "*",

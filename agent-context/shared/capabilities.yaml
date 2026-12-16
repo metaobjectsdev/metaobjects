@@ -825,6 +825,16 @@ rows:
       The railway pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which
       only the Node `meta` reads (ADR-0070): it writes the files for an app in any language.
 
+  - id: deploy-cloudflare
+    capability: Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack)
+    requirements: [cloudflareFromModel, cloudflareNothingGuessed]
+    ports: [typescript]
+    evidence: [packs/cloudflare/typescript/test/golden/quizbowl/deploy/cloudflare/quiz-site/wrangler.jsonc, packs/cloudflare/typescript/test/golden/waypost/deploy/cloudflare/trips-api/wrangler.jsonc]
+    aliases: [cloudflare, wrangler, wrangler.jsonc]
+    whenMissing: >-
+      The cloudflare pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which
+      only the Node `meta` reads (ADR-0070): it writes the files for an app in any language.
+
   - id: secret-store-files
     capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
     requirements: [secretStoreFiles, secretsDefaultUnknownStore]

@@ -1,6 +1,5 @@
 /**
- * What the model says about settings (and, for the cloudflare emitter until plan row CF,
- * vaults), read once for every generator in the pack.
+ * What the model says about settings, read once for every generator in the pack.
  *
  * Accessors are the resolving ones (`attr`, `fields`, `children`; ADR-0039), so a setting
  * inherited through `extends` is read like one declared in place. Problems a loader cannot
@@ -25,13 +24,9 @@ import {
   OBJECT_SUBTYPE_SETTINGS,
   PHASE_BUILD,
   PHASE_RUNTIME,
-  SCOPE_ATTR_ENV,
-  SCOPE_ATTR_PROJECT,
-  VAULT_ATTR_DEFAULT_SCOPE,
   type Phase,
 } from "./constants.js";
 import { CONFIG_DEFINITION } from "./config-definition.embedded.js";
-import { isVault, isVaultScope } from "./nodes.js";
 
 const SETTINGS_FIELD_SUBTYPES: readonly string[] = (() => {
   const rule = CONFIG_DEFINITION.types
@@ -60,24 +55,6 @@ export interface SettingsGroup {
   readonly key: string;
   readonly description?: string;
   readonly settings: readonly Setting[];
-}
-
-export interface VaultScope {
-  /** The environment's name in the model. */
-  readonly name: string;
-  /** The store's place for it (an Infisical project). */
-  readonly project: string;
-  /** The store's environment slug. */
-  readonly env: string;
-}
-
-export interface Vault {
-  readonly name: string;
-  readonly key: string;
-  /** The vault subtype: the product (infisical). */
-  readonly product: string;
-  readonly defaultScope?: VaultScope;
-  readonly scopes: readonly VaultScope[];
 }
 
 /** Thrown with every problem found, one per line, each naming its node. */
@@ -177,40 +154,3 @@ export function misplacedSettingAttrs(objects: readonly MetaObject[]): string[] 
   return out;
 }
 
-/**
- * Every vault declared at the root, in model order. Throws a {@link ConfigModelError} listing every problem.
- *
- * Holdover (ADR-0070 call 13): read only by the cloudflare emitter, which plan row CF
- * moves onto `secrets.stores`; this pack's own generators read the settings file (stores.ts).
- */
-export function readVaults(root: MetaData, inScope: (key: string) => boolean = () => true): Vault[] {
-  const problems: string[] = [];
-  const out: Vault[] = [];
-  for (const v of root.children()) {
-    if (!isVault(v) || !inScope(v.resolutionKey())) continue;
-    const key = v.resolutionKey();
-    const scopes: VaultScope[] = [];
-    const bySlug = new Map<string, string>();
-    for (const s of v.children()) {
-      if (!isVaultScope(s)) continue;
-      const scope: VaultScope = {
-        name: s.name,
-        project: text(s.attr(SCOPE_ATTR_PROJECT)) ?? "",
-        env: text(s.attr(SCOPE_ATTR_ENV)) ?? s.name,
-      };
-      const clash = bySlug.get(scope.env);
-      if (clash !== undefined) problems.push(`${key}: scopes ${clash} and ${s.name} both use the store environment "${scope.env}"`);
-      else bySlug.set(scope.env, s.name);
-      scopes.push(scope);
-    }
-    if (scopes.length === 0) problems.push(`${key}: a vault needs at least one scope.env, one per environment that reads it`);
-    const defaultName = text(v.attr(VAULT_ATTR_DEFAULT_SCOPE));
-    const defaultScope = defaultName === undefined ? undefined : scopes.find((s) => s.name === defaultName);
-    if (defaultName !== undefined && defaultScope === undefined) {
-      problems.push(`${key}: @defaultScope "${defaultName}" names no scope.env of this vault (${scopes.map((s) => s.name).join(", ")})`);
-    }
-    out.push({ name: v.name, key, product: v.typeId.subType, ...(defaultScope !== undefined ? { defaultScope } : {}), scopes });
-  }
-  if (problems.length > 0) throw new ConfigModelError(problems);
-  return out;
-}

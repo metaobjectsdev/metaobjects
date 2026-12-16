@@ -1,0 +1,123 @@
+# The Cloudflare pack's Worker estate: one Worker that serves its own assets as a single-page
+# application, with a D1 database and a KV namespace it is granted, values and a secret from the
+# settings, and a production and a staging environment that each have their own database and
+# namespace (provision.resource per environment). It is the model the pack's old Quiz fixture,
+# written in deployment.worker and cloudflare.*, said in the one deploy model.
+metadata:
+  package: quizbowl
+  children:
+
+    - organization.company:
+        name: Quizbowl
+
+    - location.jurisdiction:
+        name: Anywhere
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: Edge
+
+    - environment.stage:
+        name: Production
+        owner: Quizbowl
+        purpose: production
+
+    - environment.stage:
+        name: Staging
+        owner: Quizbowl
+        purpose: staging
+
+    - system.software:
+        name: Quiz
+        owner: Quizbowl
+        children:
+
+          - resource.rdb:
+              name: db
+
+          - resource.keyValue:
+              name: rateLimit
+              volatile: true
+
+          - role.service:
+              name: site
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: owner
+                - grant.keyValue:
+                    resource: rateLimit
+                    access: readWrite
+
+          - app.service:
+              name: site
+              runsAs: site
+              public: true
+              children:
+                - build.static:
+                    name: assets
+                    directory: public
+                - runtime.process:
+                    name: web
+                    healthPath: /api/health
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Question
+        children:
+          - source.rdb:
+              resource: Quiz.db
+              table: questions
+          - field.uuid:
+              name: id
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: quiz-production
+        system: Quiz
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: quiz-staging
+        system: Quiz
+        environment: Staging
+        locations:
+          - Anywhere.Edge
+
+    - provision.resource:
+        name: quiz-db-production
+        resource: Quiz.db
+        environment: Production
+        replication: none
+        locations:
+          - Anywhere.Edge
+
+    - provision.resource:
+        name: quiz-db-staging
+        resource: Quiz.db
+        environment: Staging
+        replication: none
+        locations:
+          - Anywhere.Edge
+
+    - provision.resource:
+        name: quiz-rate-limit-production
+        resource: Quiz.rateLimit
+        environment: Production
+        replication: none
+        locations:
+          - Anywhere.Edge
+
+    - provision.resource:
+        name: quiz-rate-limit-staging
+        resource: Quiz.rateLimit
+        environment: Staging
+        replication: none
+        locations:
+          - Anywhere.Edge

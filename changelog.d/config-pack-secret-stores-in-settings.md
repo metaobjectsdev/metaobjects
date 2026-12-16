@@ -5,6 +5,6 @@
   `secrets.default` naming the store a developer's tools use when no environment is given (the
   top-level `scope` and `default_environment` of `.keys-axi.toml`); naming an undeclared store is
   `ERR_SETTINGS_UNKNOWN_STORE`, and `@metaobjectsdev/sdk` exports `resolveDefaultStore`.
-  `vault.infisical` and `scope.env` stay registered as a holdover for the `railway` and
-  `cloudflare` emitters until those move onto settings. Packs are TypeScript only and unpublished
+  `vault.infisical` and `scope.env` are retired once the `railway` and `cloudflare` emitters read
+  the settings too (see the cloudflare pack's entry). Packs are TypeScript only and unpublished
   (ADR-0069). See `packs/config/CHANGELOG.md`.

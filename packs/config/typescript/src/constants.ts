@@ -5,19 +5,6 @@ export const CONFIG_PROVIDER_ID = "metaobjects-config";
 
 export const OBJECT_SUBTYPE_SETTINGS = "settings";
 
-// Holdover (ADR-0070 call 13, plan row D3): `vault.infisical` and `scope.env` stay registered only
-// because the cloudflare emitter still reads them (deployment @secrets / @tokenVault).
-// This pack's generators read `secrets.stores` from the settings file instead. Plan row
-// CF removes that reader and these seven constants.
-export const TYPE_VAULT = "vault";
-export const VAULT_SUBTYPE_INFISICAL = "infisical";
-export const VAULT_ATTR_DEFAULT_SCOPE = "defaultScope";
-
-export const TYPE_SCOPE = "scope";
-export const SCOPE_SUBTYPE_ENV = "env";
-export const SCOPE_ATTR_PROJECT = "project";
-export const SCOPE_ATTR_ENV = "env";
-
 /** The secret-store product `.keys-axi.toml` is written for, and the keys of such a store in `secrets.stores`. */
 export const STORE_PRODUCT_INFISICAL = "infisical";
 export const STORE_KEY_PROJECT = "project";

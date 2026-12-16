@@ -1,21 +1,24 @@
 /**
- * `wrangler.jsonc`: the Worker's Wrangler configuration, written from the model.
+ * `wrangler.jsonc`: one Worker's Wrangler configuration, written from the model and the settings.
+ * Keys checked against https://developers.cloudflare.com/workers/wrangler/configuration/ and the
+ * schema of the wrangler version the scripts pin.
  *
- * The top-level environment's deployment is written at the top level (`wrangler deploy`), and
- * every other environment is an `env.<name>` block (`wrangler deploy --env <name>`). Wrangler
- * inherits some top-level keys into an env block and not others (`vars`, `secrets` and every
- * binding are never inherited), and a forgotten key is a silent difference between
- * environments. So each env block is written in full: every key the top level has, with that
- * environment's own value, an empty one included. What one environment's block says never
- * depends on what Wrangler would fill in.
+ * The top-level environment (the production one, else the first) is written at the top level
+ * (`wrangler deploy`), and every other environment is an `env.<name>` block (`wrangler deploy
+ * --env <name>`). Wrangler inherits some top-level keys into an env block and not others (`vars`,
+ * `secrets` and every binding are never inherited), and a forgotten key is a silent difference
+ * between environments. So each env block is written in full: every key the top level has, with
+ * that environment's own value, an empty one included.
  *
- * Every fact carries a `//` comment naming the model node it came from. Paths in the model are
+ * Every fact carries a `//` comment naming where it came from. Paths in the model and settings are
  * from the repository root; Wrangler reads them from the file's own directory, so they are
- * rewritten relative to where the file is written.
+ * rewritten relative to where the file is written. What the model does not say (a rate limiting
+ * binding, `observability`, `placement`) is added by hand; meta gen keeps the edit.
  */
 import { posix } from "node:path";
+import { nodeAddress } from "@metaobjectsdev/pack-delivery";
 import { WRANGLER_SCHEMA_REF } from "./constants.js";
-import { workerName, type CloudflareApp, type CloudflareBinding, type WorkerDeployment } from "./model.js";
+import { local, type Binding, type Site, type SiteEnvironment } from "./plan.js";
 
 // ── a small JSONC writer: objects whose entries may carry a comment line ─────
 
@@ -77,8 +80,8 @@ export function parseGeneratedJsonc(text: string): unknown {
 
 // ── the configuration ────────────────────────────────────────────────────────
 
-/** A repository-root path as Wrangler reads it from the file at `configPath` (`src/index.ts`). */
-function fromConfig(configPath: string, path: string): string {
+/** A repository-root path as Wrangler reads it from the file at `configPath`. */
+export function fromConfig(configPath: string, path: string): string {
   const rel = posix.relative(posix.dirname(posix.normalize(configPath)), posix.normalize(path));
   return rel === "" ? "." : rel;
 }
@@ -89,52 +92,50 @@ function dirFromConfig(configPath: string, path: string): string {
   return rel === "." || rel.startsWith("../") ? rel : `./${rel}`;
 }
 
-function bindingsOf<K extends CloudflareBinding["kind"]>(d: WorkerDeployment, kind: K): Extract<CloudflareBinding, { kind: K }>[] {
-  return d.bindings.filter((b): b is Extract<CloudflareBinding, { kind: K }> => b.kind === kind);
+function bindingsOf<K extends Binding["kind"]>(e: SiteEnvironment, kind: K): Extract<Binding, { kind: K }>[] {
+  return e.bindings.filter((b): b is Extract<Binding, { kind: K }> => b.kind === kind);
 }
 
+const APP_SETTINGS = (s: Site, e: SiteEnvironment): string => `environments.${e.node.name}.apps.${nodeAddress(s.app)}`;
+
 /** One environment's keys, each written whether or not it is empty (see the module comment). */
-function environmentEntries(d: WorkerDeployment, name: string, configPath: string): Entry[] {
+function environmentEntries(s: Site, e: SiteEnvironment, configPath: string): Entry[] {
   const out: Entry[] = [];
-  const push = (key: string, value: Json, comment?: string): void => {
-    out.push(entry(key, value, comment));
+  const push = (key: string, value: Json, comment?: string): void => void out.push(entry(key, value, comment));
+  const settings = APP_SETTINGS(s, e);
+  /** One binding list, its comment naming each binding's resource. */
+  const pushBindings = <K extends Binding["kind"]>(key: string, kind: K, none: string, one: (b: Extract<Binding, { kind: K }>) => Obj): void => {
+    const bs = bindingsOf(e, kind);
+    push(key, bs.map(one), bs.length === 0 ? `no ${none} binding` : bs.map((b) => b.from).join("\n"));
   };
-  /** One binding list, its comment naming each binding's node. */
-  const pushBindings = <K extends CloudflareBinding["kind"]>(key: string, kind: K, one: (b: Extract<CloudflareBinding, { kind: K }>) => Obj, wrap: (list: Obj[]) => Json = (list) => list): void => {
-    const bs = bindingsOf(d, kind);
-    push(key, wrap(bs.map(one)), bs.length === 0 ? `no cloudflare.${kind} binding` : bs.map((b) => b.from).join("\n"));
-  };
-  push("name", name, `deployment.worker ${d.key}: environment ${d.environment}`);
-  if (d.main !== undefined) push("main", fromConfig(configPath, d.main), "@main");
-  push("compatibility_date", d.compatibilityDate, "@compatibilityDate");
-  push("compatibility_flags", d.compatibilityFlags, "@compatibilityFlags");
-  if (d.workersDev !== undefined) push("workers_dev", d.workersDev, "@workersDev");
+  push("name", e.cfName, `${e.apps.map((a) => `${a.type}.${a.subType} ${local(a)}`).join(", ")} in ${e.node.name}`);
+  push("account_id", e.accountId, `targets.${e.target}.accountId`);
+  if (e.main !== undefined) push("main", fromConfig(configPath, e.main), `${settings}.main`);
+  push("compatibility_date", e.compatibilityDate ?? "", `${settings}.compatibilityDate`);
+  push("compatibility_flags", [...e.compatibilityFlags], `${settings}.compatibilityFlags`);
+  if (e.workersDev !== undefined) push("workers_dev", e.workersDev, `${settings}.workersDev`);
   push(
     "routes",
-    d.domains.map((pattern) => obj(entry("pattern", pattern), entry("custom_domain", true))),
-    "@domains: each a custom domain, its DNS record and certificate made by Cloudflare",
+    e.hosts.map((pattern) => obj(entry("pattern", pattern), entry("custom_domain", true))),
+    `environments.${e.node.name}.hosts: each a custom domain, its DNS record and certificate made by Cloudflare`,
   );
-  if (d.assets !== undefined) {
-    const a = d.assets;
+  if (e.assets !== undefined) {
+    const a = e.assets;
     push(
       "assets",
       obj(
         entry("directory", dirFromConfig(configPath, a.directory)),
-        a.binding === undefined ? undefined : entry("binding", a.binding, "@assetsBinding"),
-        a.notFound === undefined ? undefined : entry("not_found_handling", a.notFound, "@notFound"),
-        a.workerFirst === undefined ? undefined : entry("run_worker_first", a.workerFirst === true ? true : [...a.workerFirst], a.workerFirst === true ? "@workerFirst" : "@workerFirstPaths"),
+        a.binding === undefined ? undefined : entry("binding", a.binding, `${settings}.assetsBinding`),
+        a.notFound === undefined ? undefined : entry("not_found_handling", a.notFound, `${settings}.notFound`),
+        a.workerFirst === undefined ? undefined : entry("run_worker_first", a.workerFirst === true ? true : [...a.workerFirst], `${settings}.workerFirst`),
       ),
-      `the app's ${d.build?.from ?? "build.static"} @directory`,
+      "the app's build.static @directory",
     );
   }
-  push("triggers", obj(entry("crons", d.crons.map((c) => c.schedule))), d.crons.length > 0 ? d.crons.map((c) => c.from).join("\n") : "@jobs: none, so no cron triggers");
-  push("vars", obj(...d.vars.map((v) => entry(v.name, v.value, v.from))), "the app's non-secret runtime settings (@settings)");
-  push(
-    "secrets",
-    obj(entry("required", [...d.secrets])),
-    "the app's @secret runtime settings: values from the vault, copied by deploy/cloudflare/sync-secrets.sh",
-  );
-  pushBindings("d1_databases", "d1", (b) =>
+  push("triggers", obj(entry("crons", e.crons.map((c) => c.schedule))), e.crons.length > 0 ? e.crons.map((c) => c.from).join("\n") : "no app.job runs here, so no Cron Triggers");
+  push("vars", obj(...e.vars.map((v) => entry(v.name, v.value ?? "", v.from))), "values the app reads: its own from the settings, and what says which release runs");
+  push("secrets", obj(entry("required", e.secrets.map((v) => v.name))), "secrets the app reads: values from their store, copied by sync-secrets.sh");
+  pushBindings("d1_databases", "d1", "D1", (b) =>
     obj(
       entry("binding", b.binding),
       entry("database_name", b.databaseName),
@@ -142,45 +143,42 @@ function environmentEntries(d: WorkerDeployment, name: string, configPath: strin
       b.migrationsDir === undefined ? undefined : entry("migrations_dir", fromConfig(configPath, b.migrationsDir)),
     ),
   );
-  pushBindings("kv_namespaces", "kv", (b) => obj(entry("binding", b.binding), entry("id", b.namespaceId)));
-  pushBindings("r2_buckets", "r2", (b) => obj(entry("binding", b.binding), entry("bucket_name", b.bucketName)));
-  pushBindings("queues", "queue", (b) => obj(entry("binding", b.binding), entry("queue", b.queue)), (list) => obj(entry("producers", list)));
-  pushBindings("ratelimits", "ratelimit", (b) => obj(entry("name", b.binding), entry("namespace_id", b.namespaceId), entry("simple", obj(entry("limit", b.limit), entry("period", b.period)))));
-  Object.entries(d.extra ?? {}).forEach(([k, v], i) => push(k, fromPlain(v), i === 0 ? "@extra: written as the model gives it" : undefined));
+  pushBindings("kv_namespaces", "kv", "KV", (b) => obj(entry("binding", b.binding), b.namespaceId === undefined ? undefined : entry("id", b.namespaceId)));
+  pushBindings("r2_buckets", "r2", "R2", (b) => obj(entry("binding", b.binding), entry("bucket_name", b.bucket)));
+  const queues = bindingsOf(e, "queue");
+  push(
+    "queues",
+    obj(
+      entry("producers", queues.filter((q) => q.publishes).map((q) => obj(entry("binding", q.binding), entry("queue", q.queue)))),
+      entry("consumers", queues.filter((q) => q.consumes).map((q) => obj(entry("queue", q.queue)))),
+    ),
+    queues.length === 0 ? "no queue binding" : queues.map((q) => `${q.from}: ${[q.publishes ? "publishes" : "", q.consumes ? "consumes" : ""].filter((x) => x !== "").join(" and ")}`).join("\n"),
+  );
   return out;
 }
 
-/** An `@extra` value (plain JSON) as a writer value. */
-function fromPlain(v: unknown): Json {
-  if (v === null) return null;
-  if (Array.isArray(v)) return v.map(fromPlain);
-  if (typeof v === "object") return new Obj(Object.entries(v as Record<string, unknown>).map(([k, x]) => entry(k, fromPlain(x))));
-  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
-  return String(v);
-}
-
-/** `wrangler.jsonc` for one Worker app, `configPath` being where it is written; `header` is a `//` line. */
-export function renderWrangler(app: CloudflareApp, header: string, configPath: string): string {
-  const workers = app.deployments as readonly WorkerDeployment[];
-  const top = workers[0]!;
-  const rest = workers.slice(1);
+/** `wrangler.jsonc` for one Worker, `configPath` being where it is written; `header` is its `//` lines. */
+export function renderWrangler(s: Site, header: readonly string[], configPath: string): string {
+  const top = s.top!;
+  const rest = s.environments.filter((e) => e !== top);
   const depth = posix.normalize(configPath).split("/").length - 1;
   const schema = `${depth === 0 ? "./" : "../".repeat(depth)}${WRANGLER_SCHEMA_REF}`;
   const root = obj(
     entry("$schema", schema),
-    ...environmentEntries(top, top.script, configPath),
+    ...environmentEntries(s, top, configPath),
     rest.length === 0
       ? undefined
       : entry(
           "env",
-          obj(...rest.map((d) => entry(d.environment, obj(...environmentEntries(d, workerName(d, top), configPath)), `\`wrangler deploy --env ${d.environment}\``))),
+          obj(...rest.map((e) => entry(e.name, obj(...environmentEntries(s, e, configPath)), `\`wrangler deploy --env ${e.name}\``))),
           "Every environment is written in full: Wrangler does not inherit vars, secrets or bindings into an env block.",
         ),
   );
   const lines = [
-    header,
-    `// Wrangler configuration for ${app.appKey}, from the model. \`wrangler deploy\` deploys ${app.topLevel};`,
-    `// ${rest.length === 0 ? "it is the only environment." : `\`wrangler deploy --env <name>\` deploys ${rest.map((d) => d.environment).join(", ")}.`} Deploy with deploy/cloudflare/deploy.sh <environment>.`,
+    ...header,
+    `// \`wrangler deploy\` deploys ${top.name}${rest.length === 0 ? ", the only environment" : `; \`wrangler deploy --env <name>\` deploys ${rest.map((e) => e.name).join(", ")}`}.`,
+    "// Deploy with deploy.sh <environment> beside this file. Rate limiting bindings and other keys the model",
+    "// does not hold are added by hand in the block they apply to: meta gen keeps the edit.",
     print(root, ""),
   ];
   return `${lines.join("\n")}\n`;

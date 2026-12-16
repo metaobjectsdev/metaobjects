@@ -1,19 +1,21 @@
-// The generated scripts run for real here. Each tool a script calls that talks to the outside
-// is replaced by a stub first on PATH, and each stub writes what it was given under $STUB_DIR:
+// The golden scripts run for real here. Each tool a script calls that talks to the outside is
+// replaced by a stub first on PATH, and each stub writes what it was given under $STUB_DIR.
+// Nothing here calls Cloudflare or a key store:
 //   keys-axi  logs `<command> --project <P> --env <E> --only <names>` per call; `ls --json`
-//             lists the names the fake vault holds, less $STUB_MISSING; `run` gives every
+//             lists the names the fake store holds, less $STUB_MISSING; `run` gives every
 //             `--only` name a value of its own (`value-of-<NAME>`; empty for $STUB_EMPTY), but
 //             $STUB_MISSING, then runs the command
 //   npx       logs its arguments, its environment and its stdin; `secret list` and
 //             `pages secret list` list the names as wrangler prints them
 //   curl      fails when $STUB_CURL_FAIL is 1
+//   npm       logs its arguments and the environment it builds in
 // jq is the real one: the doctor reads the stubs' JSON through it.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { editFixture, emit, emitFixture, loadModels } from "./model.js";
+import { join } from "node:path";
+import { GOLDEN } from "./golden.js";
 
 const LIST = `held() {
   while IFS= read -r n; do
@@ -77,6 +79,10 @@ esac
 [ "\${STUB_CURL_FAIL:-0}" = 1 ] && exit 22
 exit 0
 `,
+  npm: `#!/usr/bin/env bash
+echo "npm $*" >> "$STUB_DIR/npm.log"
+env | sort > "$STUB_DIR/npm.env"
+`,
 };
 
 /** One run of a generated script: its exit, its output, and what the stubs were given. */
@@ -85,11 +91,11 @@ interface Run {
   readonly stdout: string;
   readonly stderr: string;
   /** Every call of `tool`, each as it logged itself. */
-  readonly calls: (tool: "npx" | "keys-axi") => string[];
-  /** Each `keys-axi run` as the vault project, the vault environment and the names it was asked for. */
-  readonly vaultRuns: () => string[][];
-  /** The environment the last npx call ran in. */
-  readonly npxEnv: () => Record<string, string>;
+  readonly calls: (tool: "npx" | "keys-axi" | "npm") => string[];
+  /** Each `keys-axi run` as the store's project, its environment and the names it was asked for. */
+  readonly storeRuns: () => string[][];
+  /** The environment the last call of `tool` ran in. */
+  readonly envOf: (tool: "npx" | "npm") => Record<string, string>;
   /** Everything piped into every npx call, in order. */
   readonly npxStdin: () => string;
 }
@@ -99,14 +105,17 @@ afterAll(() => {
   for (const dir of staged) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A directory holding `files` at their paths, the stubs in `bin/` and a fake vault of `names`. */
-async function stage(files: ReadonlyMap<string, string>, names: readonly string[]): Promise<string> {
+/** A git checkout holding `estate`'s golden tree, the stubs in `bin/` and a fake key store of `names`. */
+function stage(estate: string, names: readonly string[]): string {
   const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-cloudflare-scripts-"));
   staged.push(dir);
-  for (const [path, content] of files) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), content, { mode: 0o755 });
-  }
+  cpSync(join(GOLDEN, estate), dir, { recursive: true });
+  const git = (...args: string[]): void => void spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
+  git("init", "-q");
+  git("remote", "add", "origin", "https://someone:secret@git.example.com/waypost/site.git");
+  git("add", "-A");
+  git("commit", "-qm", "the release");
+  git("tag", "v1.2.3");
   mkdirSync(join(dir, "bin"));
   for (const [tool, script] of Object.entries(STUBS)) writeFileSync(join(dir, "bin", tool), script, { mode: 0o755 });
   writeFileSync(join(dir, "names"), `${names.join("\n")}\n`);
@@ -149,200 +158,199 @@ function run(dir: string, script: string, args: readonly string[], env: Record<s
     stdout: res.stdout,
     stderr: res.stderr,
     calls: (tool) => lines(`${tool}.log`),
-    vaultRuns: () =>
+    storeRuns: () =>
       lines("keys-axi.log")
         .filter((l) => l.startsWith("run "))
         .map((l) => /^run --project (\S+) --env (\S+) --only (.*)$/.exec(l)!.slice(1)),
-    npxEnv: () =>
-      Object.fromEntries(
-        lines("npx.env").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
-      ),
+    envOf: (tool) => Object.fromEntries(lines(`${tool}.env`).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])),
     npxStdin: () => written("npx.stdin"),
   };
 }
 
-const TRIPS = "cloudflare-worker-cron-ratelimits";
-const PAGES_SECRETS = "cloudflare-pages-secrets";
-const RUNNER = "deploy/cloudflare/wrangler.sh";
-const SYNC = "deploy/cloudflare/sync-secrets.sh";
-const DOCTOR = "deploy/cloudflare/doctor.sh";
-const ACCOUNT_ID = "CLOUDFLARE_ACCOUNT_ID";
-/** The trips fixture's deploy token, in its own vault scope, and its five Worker secrets. */
-const TRIPS_TOKEN = "ACME_WORKERS_TOKEN";
-const TRIPS_SECRETS = ["SESSION_SECRET", "RESEND_API_KEY", "PASSPHRASE_PEPPER", "RECOVERY_ENC_KEY", "RECOVERY_HMAC_KEY"];
+const W = "4.168.0";
+const QUIZ = "deploy/cloudflare/quiz-site";
+const TRIPS = "deploy/cloudflare/trips-api";
+const DOCS = "deploy/cloudflare/docs-site";
+const HELP = "deploy/cloudflare/help-site";
+const QUIZ_TOKEN = "WORKERS_DEPLOY_TOKEN";
+const QUIZ_ACCOUNT = "0123456789abcdef0123456789abcdef";
+const TRIPS_TOKEN = "WAYPOST_DEPLOY_TOKEN";
+/** Each Trips secret: the key in its store, and the name the Worker reads. */
+const TRIPS_SECRETS = [
+  ["MAIL_API_KEY", "MAIL_API_CREDENTIAL"],
+  ["TRIPS_SESSION_SECRET", "SESSION_SECRET"],
+] as const;
 /** The doctor reads JSON with jq, which the stubs do not replace. */
 const HAS_JQ = spawnSync("jq", ["--version"]).status === 0;
 const doctorTest = HAS_JQ ? test : test.skip;
 const findings = (r: Run): string[] => r.stdout.split("\n").filter((l) => l.startsWith("FAIL"));
+const head = (dir: string): string => spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
 
-describe("deploy/cloudflare/wrangler.sh", () => {
-  test("runs the pinned wrangler as the vault's token, with the global key and the shell's token gone", async () => {
-    const dir = await stage(await emitFixture(TRIPS), [TRIPS_TOKEN, ACCOUNT_ID]);
-    const r = run(dir, RUNNER, ["production", "deploy", "--config", "wrangler.jsonc"]);
+describe("wrangler.sh", () => {
+  test("runs the pinned wrangler as the store's token and the settings' account, with the global key and the shell's token gone", () => {
+    const dir = stage("quizbowl", [QUIZ_TOKEN]);
+    const r = run(dir, `${QUIZ}/wrangler.sh`, ["staging", "whoami"]);
     expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
-    expect(r.calls("npx")).toEqual(["npx --yes wrangler@4.168.0 deploy --config wrangler.jsonc"]);
-    expect(r.vaultRuns()).toEqual([["acme-deploy", "dev", `${TRIPS_TOKEN} ${ACCOUNT_ID}`]]);
-    const env = r.npxEnv();
-    expect({ token: env["CLOUDFLARE_API_TOKEN"], account: env[ACCOUNT_ID] }).toEqual({
-      token: `value-of-${TRIPS_TOKEN}`,
-      account: `value-of-${ACCOUNT_ID}`,
-    });
-    expect(env[TRIPS_TOKEN]).toBeUndefined();
+    expect(r.calls("npx")).toEqual([`npx --yes wrangler@${W} whoami`]);
+    expect(r.storeRuns()).toEqual([["quiz", "prod", QUIZ_TOKEN]]);
+    const env = r.envOf("npx");
+    expect({ token: env["CLOUDFLARE_API_TOKEN"], account: env["CLOUDFLARE_ACCOUNT_ID"] }).toEqual({ token: `value-of-${QUIZ_TOKEN}`, account: QUIZ_ACCOUNT });
+    expect(env[QUIZ_TOKEN]).toBeUndefined();
     expect(env["CLOUDFLARE_EMAIL"]).toBeUndefined();
     expect(env["CLOUDFLARE_API_KEY"]).toBeUndefined();
   });
 
-  test("stops before wrangler, naming what the vault scope lacks", async () => {
-    const dir = await stage(await emitFixture(TRIPS), [ACCOUNT_ID]);
-    const noToken = run(dir, RUNNER, ["production", "deploy"], { STUB_MISSING: TRIPS_TOKEN });
-    expect({ status: noToken.status, npx: noToken.calls("npx"), stderr: noToken.stderr }).toEqual({
-      status: 1,
-      npx: [],
-      stderr: `wrangler.sh: the deploy token ${TRIPS_TOKEN} is empty or is not in the vault scope\n`,
-    });
-    const noAccount = run(dir, RUNNER, ["production", "deploy"], { STUB_MISSING: ACCOUNT_ID });
-    expect({ status: noAccount.status, npx: noAccount.calls("npx") }).toEqual({ status: 1, npx: [] });
-    expect(noAccount.stderr).toContain(`${ACCOUNT_ID} is not in the vault scope`);
+  test("stops before wrangler when the token is missing or empty: Wrangler would otherwise run as a logged-in account", () => {
+    const dir = stage("quizbowl", [QUIZ_TOKEN]);
+    const stopped = { status: 1, npx: [], stderr: `wrangler.sh: the deploy token ${QUIZ_TOKEN} is empty or is not in its store\n` };
+    for (const env of [{ STUB_MISSING: QUIZ_TOKEN }, { STUB_EMPTY: QUIZ_TOKEN }]) {
+      const r = run(dir, `${QUIZ}/wrangler.sh`, ["production", "deploy"], env);
+      expect({ status: r.status, npx: r.calls("npx"), stderr: r.stderr }).toEqual(stopped);
+    }
   });
 
-  test("stops before wrangler when the vault holds the deploy token empty: Wrangler would otherwise run as a logged-in account", async () => {
-    const dir = await stage(await emitFixture(TRIPS), [TRIPS_TOKEN, ACCOUNT_ID]);
-    const stopped = { status: 1, npx: [], stderr: `wrangler.sh: the deploy token ${TRIPS_TOKEN} is empty or is not in the vault scope\n` };
-    const runner = run(dir, RUNNER, ["production", "deploy"], { STUB_EMPTY: TRIPS_TOKEN });
-    expect({ status: runner.status, npx: runner.calls("npx"), stderr: runner.stderr }).toEqual(stopped);
-    const deploy = run(dir, "deploy/cloudflare/deploy.sh", ["production", "--no-build", "--no-secrets"], { STUB_EMPTY: TRIPS_TOKEN });
-    expect({ status: deploy.status, npx: deploy.calls("npx"), stderr: deploy.stderr }).toEqual(stopped);
-  });
-
-  test("keeps the vault's token when the vault entry is itself named CLOUDFLARE_API_TOKEN", async () => {
-    const sources = editFixture(TRIPS, (r) => {
-      for (const c of r["metadata.root"].children) if (c["deployment.worker"] !== undefined) c["deployment.worker"]!["@tokenSecret"] = "CLOUDFLARE_API_TOKEN";
-    });
-    const dir = await stage(await emit(await loadModels(sources)), ["CLOUDFLARE_API_TOKEN", ACCOUNT_ID]);
-    const r = run(dir, RUNNER, ["production", "deploy"]);
-    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
-    expect(r.npxEnv()["CLOUDFLARE_API_TOKEN"]).toBe("value-of-CLOUDFLARE_API_TOKEN");
+  test("refuses an environment the model does not deploy", () => {
+    const r = run(stage("quizbowl", [QUIZ_TOKEN]), `${QUIZ}/wrangler.sh`, ["preview", "deploy"]);
+    expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
+    expect(r.stderr).toContain("(environments: production, staging)");
   });
 });
 
-describe("deploy/cloudflare/sync-secrets.sh", () => {
-  test("pipes each secret from its vault scope to `wrangler secret put`: the value on no command line and in no output", async () => {
-    const dir = await stage(await emitFixture(TRIPS), [TRIPS_TOKEN, ACCOUNT_ID, ...TRIPS_SECRETS]);
-    const r = run(dir, SYNC, ["production"]);
+describe("a Worker's sync-secrets.sh and deploy.sh", () => {
+  test("sync-secrets.sh pipes each secret from its store to `wrangler secret put`: the value on no command line and in no output", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN, ...TRIPS_SECRETS.map(([key]) => key)]);
+    const r = run(dir, `${TRIPS}/sync-secrets.sh`, ["production"]);
     expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
-    expect(r.calls("npx")).toEqual(TRIPS_SECRETS.map((n) => `npx --yes wrangler@4.168.0 secret put ${n} --config wrangler.jsonc`));
-    expect(r.npxStdin()).toBe(TRIPS_SECRETS.map((n) => `value-of-${n}`).join(""));
-    expect(r.vaultRuns()).toEqual(
-      TRIPS_SECRETS.flatMap((n) => [
-        ["trips", "prod", n],
-        ["acme-deploy", "dev", `${TRIPS_TOKEN} ${ACCOUNT_ID}`],
-      ]),
-    );
-    expect(r.stdout).toBe(TRIPS_SECRETS.map((n) => `copied ${n} to Cloudflare (production)\n`).join(""));
+    expect(r.calls("npx")).toEqual(TRIPS_SECRETS.map(([, name]) => `npx --yes wrangler@${W} secret put ${name} --config ${TRIPS}/wrangler.jsonc`));
+    expect(r.npxStdin()).toBe(TRIPS_SECRETS.map(([key]) => `value-of-${key}`).join(""));
+    expect(r.storeRuns()).toEqual(TRIPS_SECRETS.flatMap(([key]) => [["waypost", "prod", key], ["waypost-deploy", "prod", TRIPS_TOKEN]]));
+    expect(r.stdout).toBe(TRIPS_SECRETS.map(([key, name]) => `copied ${key} to ${name} on the Worker (production)\n`).join(""));
     for (const text of [r.stdout, r.stderr, ...r.calls("npx"), ...r.calls("keys-axi")]) expect(text).not.toContain("value-of-");
   });
 
-  test("stops at the first secret the vault scope lacks, before wrangler", async () => {
-    const dir = await stage(await emitFixture(TRIPS), [TRIPS_TOKEN, ACCOUNT_ID, TRIPS_SECRETS[0]!]);
-    const r = run(dir, SYNC, ["production"], { STUB_MISSING: TRIPS_SECRETS[1]! });
-    expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx"), stdout: r.stdout }).toEqual({
+  test("sync-secrets.sh stops at the first key its store lacks, before wrangler", () => {
+    const [first, second] = TRIPS_SECRETS;
+    const dir = stage("waypost", [TRIPS_TOKEN, first[0], second[0]]);
+    const r = run(dir, `${TRIPS}/sync-secrets.sh`, ["production"], { STUB_MISSING: second[0] });
+    expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx") }).toEqual({
       status: 1,
-      stderr: `sync-secrets: ${TRIPS_SECRETS[1]!} is not in the vault scope\n`,
-      npx: [`npx --yes wrangler@4.168.0 secret put ${TRIPS_SECRETS[0]} --config wrangler.jsonc`],
-      stdout: `copied ${TRIPS_SECRETS[0]} to Cloudflare (production)\n`,
+      stderr: `sync-secrets: ${second[0]} is not in its store\n`,
+      npx: [`npx --yes wrangler@${W} secret put ${first[1]} --config ${TRIPS}/wrangler.jsonc`],
     });
   });
-});
 
-describe("deploy/cloudflare/doctor.sh, for a Worker", () => {
-  doctorTest("checks the token, each secret, the build and each domain by name, and a failing check fails the run", async () => {
-    const dir = await stage(await emitFixture(TRIPS), [TRIPS_TOKEN, ACCOUNT_ID, ...TRIPS_SECRETS]);
-    const ok = run(dir, DOCTOR, ["production"]);
-    expect({ status: ok.status, stderr: ok.stderr, stdout: ok.stdout }).toEqual({
-      status: 0,
-      stderr: "",
-      stdout: [
-        `ok   ${TRIPS_TOKEN} is in the vault (acme-deploy/dev)`,
-        `ok   ${ACCOUNT_ID} is in the vault (acme-deploy/dev)`,
-        ...TRIPS_SECRETS.map((n) => `ok   ${n} is in the vault (trips/prod)`),
-        ...TRIPS_SECRETS.map((n) => `ok   ${n} is set on the Worker`),
-        "ok   wrangler.jsonc builds (production)",
-        "ok   https://trips.example.com/ answers",
-        "ok   https://www.trips.example.com/ answers",
-        "",
-      ].join("\n"),
-    });
-    expect(ok.calls("npx")).toEqual([
-      "npx --yes wrangler@4.168.0 secret list --config wrangler.jsonc --format json",
-      expect.stringMatching(/^npx --yes wrangler@4\.168\.0 deploy --dry-run --outdir \S+ --config wrangler\.jsonc$/),
-    ]);
-    const down = run(dir, DOCTOR, ["production"], { STUB_CURL_FAIL: "1" });
-    expect({ status: down.status, findings: findings(down) }).toEqual({
-      status: 1,
-      findings: ["FAIL https://trips.example.com/ does not answer 2xx", "FAIL https://www.trips.example.com/ does not answer 2xx"],
-    });
-  });
-});
-
-describe("a Pages site's secrets", () => {
-  const TOKEN = "ACME_PAGES_TOKEN";
-  const VAULT = [TOKEN, ACCOUNT_ID, "SEARCH_API_KEY"];
-
-  test.each([
-    ["production", "acme-help", "prod", "production"],
-    ["preview", "acme-help-preview", "preview", "preview"],
-  ] as const)("sync-secrets.sh %s copies from vault scope %s/%s to the Pages %s environment", async (environment, project, scope, pagesEnvironment) => {
-    const dir = await stage(await emitFixture(PAGES_SECRETS), VAULT);
-    const r = run(dir, SYNC, [environment]);
-    expect(r.calls("npx")).toEqual([`npx --yes wrangler@4.168.0 pages secret put SEARCH_API_KEY --project-name help-site --env ${pagesEnvironment}`]);
-    expect(r.npxStdin()).toBe("value-of-SEARCH_API_KEY");
-    expect(r.vaultRuns()).toEqual([
-      [project, scope, "SEARCH_API_KEY"],
-      ["acme-deploy", "dev", `${TOKEN} ${ACCOUNT_ID}`],
-    ]);
-    expect(r.stdout).toBe(`copied SEARCH_API_KEY to Pages project help-site, ${pagesEnvironment} environment (${environment})\n`);
-    const dry = run(dir, SYNC, [environment, "--dry-run"]);
-    expect({ stdout: dry.stdout, npx: dry.calls("npx"), keysAxi: dry.calls("keys-axi") }).toEqual({
-      stdout: `would copy SEARCH_API_KEY from ${project}/${scope} to Pages project help-site, ${pagesEnvironment} environment (${environment})\n`,
+  test("sync-secrets.sh --dry-run names each copy and reads nothing", () => {
+    const r = run(stage("quizbowl", []), `${QUIZ}/sync-secrets.sh`, ["staging", "--dry-run"]);
+    expect({ stdout: r.stdout, npx: r.calls("npx"), keysAxi: r.calls("keys-axi") }).toEqual({
+      stdout: "would copy SEARCH_URL from quiz/staging to SEARCH_URL on the Worker (staging)\n",
       npx: [],
       keysAxi: [],
     });
   });
 
-  doctorTest("doctor.sh checks the secrets against the Pages environment the deployment serves, and fails by name", async () => {
-    const dir = await stage(await emitFixture(PAGES_SECRETS), VAULT);
-    const ok = run(dir, DOCTOR, ["preview"]);
+  test("deploy.sh builds, copies the secrets, and deploys the environment's block, telling the Worker its release", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN, ...TRIPS_SECRETS.map(([key]) => key)]);
+    const r = run(dir, `${TRIPS}/deploy.sh`, ["production"]);
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(r.calls("npm")).toEqual(["npm run build"]);
+    const commit = head(dir);
+    expect(r.calls("npx")).toEqual([
+      ...TRIPS_SECRETS.map(([, name]) => `npx --yes wrangler@${W} secret put ${name} --config ${TRIPS}/wrangler.jsonc`),
+      `npx --yes wrangler@${W} deploy --config ${TRIPS}/wrangler.jsonc --message v1.2.3 --var RELEASE_VERSION:v1.2.3 --var RELEASE_COMMIT:${commit} --var RELEASE_REPOSITORY:https://git.example.com/waypost/site.git --var RELEASE_DEPLOY_COMMIT:${commit}`,
+    ]);
+  });
+
+  test("deploy.sh deploys a non-top environment with --env, and skips what it is told to", () => {
+    const r = run(stage("quizbowl", [QUIZ_TOKEN]), `${QUIZ}/deploy.sh`, ["staging", "--no-secrets"]);
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(r.calls("npx")).toHaveLength(1);
+    expect(r.calls("npx")[0]).toStartWith(`npx --yes wrangler@${W} deploy --config ${QUIZ}/wrangler.jsonc --env staging --message `);
+  });
+});
+
+describe("a Pages project's scripts", () => {
+  test("deploy.sh exports the app's values and its release for the build, a value already set winning, and uploads to the environment's branch", () => {
+    const dir = stage("waypost", [TRIPS_TOKEN]);
+    const r = run(dir, `${DOCS}/deploy.sh`, ["staging"], { RELEASE_APP: "set-by-the-caller" });
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(r.calls("npm")).toEqual(["npm run build --prefix docs"]);
+    const env = r.envOf("npm");
+    const commit = head(dir);
+    expect({
+      SITE_URL: env["SITE_URL"],
+      RELEASE_APP: env["RELEASE_APP"],
+      RELEASE_ENVIRONMENT: env["RELEASE_ENVIRONMENT"],
+      RELEASE_PROJECT: env["RELEASE_PROJECT"],
+      RELEASE_VERSION: env["RELEASE_VERSION"],
+      RELEASE_COMMIT: env["RELEASE_COMMIT"],
+    }).toEqual({
+      SITE_URL: "https://staging.docs.pages.example.com",
+      RELEASE_APP: "set-by-the-caller",
+      RELEASE_ENVIRONMENT: "Staging",
+      RELEASE_PROJECT: "waypost::Docs",
+      RELEASE_VERSION: "v1.2.3",
+      RELEASE_COMMIT: commit,
+    });
+    expect(r.calls("npx")).toEqual([`npx --yes wrangler@${W} pages deploy docs/dist --project-name=docs --branch=staging --commit-hash=${commit} --commit-message=v1.2.3`]);
+  });
+
+  test.each([
+    ["production", "prod", "production"],
+    ["staging", "staging", "preview"],
+  ] as const)("sync-secrets.sh %s copies from waypost/%s to the Pages %s environment", (environment, storeEnv, pagesEnvironment) => {
+    const r = run(stage("waypost", [TRIPS_TOKEN, "HELP_SEARCH_API_KEY"]), `${HELP}/sync-secrets.sh`, [environment]);
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(r.calls("npx")).toEqual([`npx --yes wrangler@${W} pages secret put SEARCH_API_KEY --project-name help --env ${pagesEnvironment}`]);
+    expect(r.npxStdin()).toBe("value-of-HELP_SEARCH_API_KEY");
+    expect(r.storeRuns()).toEqual([["waypost", storeEnv, "HELP_SEARCH_API_KEY"], ["waypost-deploy", "prod", TRIPS_TOKEN]]);
+    expect(r.stdout).toBe(`copied HELP_SEARCH_API_KEY to SEARCH_API_KEY on Pages project help, ${pagesEnvironment} environment (${environment})\n`);
+  });
+
+  doctorTest("doctor.sh checks the secret against the Pages environment the deployment serves, and fails by name", () => {
+    // One list stands in for both the store and the Pages project.
+    const dir = stage("waypost", [TRIPS_TOKEN, "HELP_SEARCH_API_KEY", "SEARCH_API_KEY"]);
+    const ok = run(dir, `${HELP}/doctor.sh`, ["staging"]);
     expect({ status: ok.status, stderr: ok.stderr, stdout: ok.stdout }).toEqual({
       status: 0,
       stderr: "",
       stdout: [
-        `ok   ${TOKEN} is in the vault (acme-deploy/dev)`,
-        `ok   ${ACCOUNT_ID} is in the vault (acme-deploy/dev)`,
-        "ok   SEARCH_API_KEY is in the vault (acme-help-preview/preview)",
-        "ok   SEARCH_API_KEY is set on Pages project help-site, preview environment",
+        `ok   ${TRIPS_TOKEN} is in its store (waypost-deploy/prod)`,
+        "ok   HELP_SEARCH_API_KEY is in its store (waypost/staging)",
+        "ok   SEARCH_API_KEY is set on Pages project help, preview environment",
         "",
       ].join("\n"),
     });
-    expect(ok.calls("npx")).toEqual(["npx --yes wrangler@4.168.0 pages secret list --project-name help-site --env preview"]);
-    const missing = run(dir, DOCTOR, ["preview"], { STUB_MISSING: "SEARCH_API_KEY" });
+    expect(ok.calls("npx")).toEqual([`npx --yes wrangler@${W} pages secret list --project-name help --env preview`]);
+    const missing = run(dir, `${HELP}/doctor.sh`, ["staging"], { STUB_MISSING: "SEARCH_API_KEY" });
     expect({ status: missing.status, findings: findings(missing) }).toEqual({
       status: 1,
-      findings: [
-        "FAIL SEARCH_API_KEY is not in the vault (acme-help-preview/preview)",
-        "FAIL SEARCH_API_KEY is declared and not set on Pages project help-site, preview environment (run deploy/cloudflare/sync-secrets.sh)",
-      ],
+      findings: ["FAIL SEARCH_API_KEY is read and not set on Pages project help, preview environment (run sync-secrets.sh, or see ../unexpressed.md)"],
     });
   });
+});
 
-  doctorTest("doctor.sh passes a token name to the vault as one literal word, whatever it holds", async () => {
-    const token = "ACME PAGES *TOKEN";
-    const sources = editFixture(PAGES_SECRETS, (r) => {
-      for (const c of r["metadata.root"].children) if (c["deployment.pages"]?.["name"] === "siteBase") c["deployment.pages"]!["@tokenSecret"] = token;
+describe("a Worker's doctor.sh", () => {
+  doctorTest("checks the token, each secret, the build and each domain by name, and a failing check fails the run", () => {
+    // One list stands in for both the store and the Worker.
+    const dir = stage("waypost", [TRIPS_TOKEN, ...TRIPS_SECRETS.flatMap(([key, name]) => [key, name])]);
+    const ok = run(dir, `${TRIPS}/doctor.sh`, ["production"]);
+    expect({ status: ok.status, stderr: ok.stderr, stdout: ok.stdout }).toEqual({
+      status: 0,
+      stderr: "",
+      stdout: [
+        `ok   ${TRIPS_TOKEN} is in its store (waypost-deploy/prod)`,
+        ...TRIPS_SECRETS.map(([key]) => `ok   ${key} is in its store (waypost/prod)`),
+        ...TRIPS_SECRETS.map(([, name]) => `ok   ${name} is set on the Worker`),
+        "ok   wrangler.jsonc builds (production)",
+        "ok   https://trips.example.com/health answers",
+        "",
+      ].join("\n"),
     });
-    const dir = await stage(await emit(await loadModels(sources)), [token, ACCOUNT_ID, "SEARCH_API_KEY"]);
-    const r = run(dir, DOCTOR, ["preview"]);
-    expect(r.stdout).toContain(`ok   ${token} is in the vault (acme-deploy/dev)\n`);
-    expect(r.stdout).not.toContain("FAIL ACME ");
-    expect(r.stdout).not.toContain("FAIL PAGES ");
+    expect(ok.calls("npx")).toEqual([
+      `npx --yes wrangler@${W} secret list --config ${TRIPS}/wrangler.jsonc --format json`,
+      expect.stringMatching(new RegExp(`^npx --yes wrangler@4\\.168\\.0 deploy --dry-run --outdir \\S+ --config ${TRIPS}/wrangler\\.jsonc$`)),
+    ]);
+    const down = run(dir, `${TRIPS}/doctor.sh`, ["production"], { STUB_CURL_FAIL: "1" });
+    expect({ status: down.status, findings: findings(down) }).toEqual({ status: 1, findings: ["FAIL https://trips.example.com/health does not answer 2xx"] });
   });
 });
