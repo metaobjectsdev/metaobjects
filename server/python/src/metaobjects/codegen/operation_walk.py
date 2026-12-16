@@ -23,10 +23,11 @@ ADR-0039: every attribute read here resolves (``get_meta_attr``; Python ``attr()
 """
 from __future__ import annotations
 
+import keyword
 import re
 from dataclasses import dataclass
 
-from metaobjects.apidocs.naming import collection_segment
+from metaobjects.apidocs.naming import collection_segment, snake_case
 from metaobjects.codegen.generators.tph_plan import route_segment
 from metaobjects.codegen.runtime.shared_predicates import emits_router, is_read_only_routed
 from metaobjects.meta.core.api.api_constants import (
@@ -181,6 +182,8 @@ def packages_of(root: MetaData) -> list[OperationPackage]:
         seen.add((pkg, op.name.lower()))
         by_package.setdefault(pkg, []).append(_operation_of(op, target, require_names))
     out = [OperationPackage(pkg, tuple(by_package[pkg])) for pkg in sorted(by_package)]
+    for package in out:
+        _refuse_unusable_names(package)
     _refuse_route_collisions(root, [o for p in out for o in p.operations])
     return out
 
@@ -328,6 +331,37 @@ def _borrowed_key_field(inp: MetaObject, target: MetaObject, key_field: str) -> 
         if any(sup.parent is e for e in lineage):
             return f.name
     return None
+
+
+#: Module-level names the generated routes module defines or imports; an operation's snake_case
+#: route function of the same name would replace one.
+_ROUTES_MODULE_NAMES = frozenset({
+    "router", "get_service", "get_actor", "render_wire", "parse_json_object", "pydantic_issues",
+    "unknown_body_keys", "unreadable_body_issues", "validation_envelope",
+})
+
+
+def _refuse_unusable_names(package: OperationPackage) -> None:
+    """The generated bodies, service and route function of an operation are named
+    ``snake_case(name)``, so that name must be a legal, unique Python identifier that replaces
+    nothing the routes module defines. Refused at generation, naming the operation."""
+    seen: dict[str, str] = {}
+    for o in package.operations:
+        method = snake_case(o.name)
+        if keyword.iskeyword(method):
+            raise OperationWalkError(
+                f'operation "{o.name}" would be generated as the Python keyword "{method}"; rename it'
+            )
+        if method in _ROUTES_MODULE_NAMES:
+            raise OperationWalkError(
+                f'operation "{o.name}" would be generated as "{method}", a name the generated routes module '
+                "already defines; rename it"
+            )
+        if method in seen:
+            raise OperationWalkError(
+                f'operations "{seen[method]}" and "{o.name}" are both generated as "{method}"; rename one'
+            )
+        seen[method] = o.name
 
 
 def _refuse_route_collisions(root: MetaData, ops: list[Operation]) -> None:

@@ -309,10 +309,17 @@ from generated.notes_service import NotesService
 from generated import notes_service_routes as routes
 
 service = NotesService(MyBodies(), MyPolicy())
-app.include_router(routes.router)
+app.include_router(routes.router)  # before the derived `routes` routers
 app.dependency_overrides[routes.get_service] = lambda: service
 app.dependency_overrides[routes.get_actor] = actor_from_request  # (request) -> actor | None
 ```
+
+Include `<stem>_service_routes.router` before the derived `routes` routers: FastAPI answers with
+the first route that fits, so `GET /notes/{id}` would otherwise capture an operation at
+`/notes/<name>`. Inside the operations router the generator already declares a literal segment
+before a path variable. An operation whose `snake_case` name is a Python keyword, equals
+another operation's in its package, or equals a name the routes module defines (`router`,
+`get_service`, `get_actor`) is refused at generation.
 
 `BodyContext`, `PermissionRequest` and `ServiceRefusal` come from
 `metaobjects.codegen.runtime.service_runtime`, standard library only; an owned copy emits that

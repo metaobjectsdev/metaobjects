@@ -119,6 +119,35 @@ def test_require_permission_names_refuses_an_operation_that_declares_none(tmp_pa
         packages_of(root)
 
 
+@pytest.mark.parametrize(
+    ("name", "other", "message"),
+    [
+        ("import", None, r'operation "import" would be generated as the Python keyword "import"'),
+        ("getService", None, r'operation "getService" would be generated as "get_service"'),
+        ("post_message", None, r'operations "postMessage" and "post_message" are both generated as "post_message"'),
+    ],
+)
+def test_an_operation_name_that_is_not_a_usable_python_name_is_refused(
+    tmp_path: Path, name: str, other: str | None, message: str
+) -> None:
+    doc = _with_operation({"operation.query": {"name": name, "@outputRef": "NoteCount", "@public": True}})
+    with pytest.raises(OperationWalkError, match=message):
+        packages_of(_load(tmp_path, doc))
+
+
+def test_a_literal_route_is_declared_before_the_variable_route_that_would_capture_it(tmp_path: Path) -> None:
+    # renameNote is PUT /notes/{id}/title and comes first in the model; the literal route is added after it.
+    doc = _with_operation({"operation.command": {
+        "name": "retitlePinned", "@public": True,
+        "children": [{"binding.rest": {"@method": "PUT", "@path": "/notes/pinned/title"}}],
+    }})
+    pkg = next(p for p in packages_of(_load(tmp_path, doc)) if any(o.name == "retitlePinned" for o in p.operations))
+    names = [o.name for o in pkg.operations]
+    assert names.index("renameNote") < names.index("retitlePinned")
+    source = service_routes_generator().render(pkg)
+    assert source.index('"/notes/pinned/title"') < source.index('"/notes/{path_id}/title"')
+
+
 def test_a_model_with_no_operations_generates_nothing(tmp_path: Path) -> None:
     doc = copy.deepcopy(_OPERATIONS)
     doc["metadata.root"]["children"] = [c for c in doc["metadata.root"]["children"] if "api.operational" not in c]

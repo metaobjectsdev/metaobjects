@@ -98,6 +98,12 @@ def routes_module(pkg: str) -> str:
     return f"{snake_case(service_stem(pkg))}_service_routes"
 
 
+def _literal_first(op: Operation) -> tuple[int, ...]:
+    """Sort key: 0 for a literal path segment, 1 for a variable one, so a literal route sorts
+    before the variable route that would capture it."""
+    return tuple(1 if _PATH_VARIABLE.search(seg) else 0 for seg in op.path.split("/"))
+
+
 def known_constant(op: Operation) -> str:
     """The constant holding an operation's input members: ``_SEARCH_NOTES_INPUT``."""
     return f"_{snake_case(op.name).upper()}_INPUT"
@@ -158,7 +164,8 @@ class ServiceRoutesGenerator:
             "",
             "Each route reads and validates the input, resolves the actor and calls one operation of",
             f"`{stem}Service`; it holds no rules. Override `get_service` and `get_actor` through",
-            "`app.dependency_overrides`, then `app.include_router(router)`.",
+            "`app.dependency_overrides`, then `app.include_router(router)` BEFORE the derived `routes`",
+            "routers: FastAPI matches the first route that fits, so `/notes/{id}` would answer `/notes/<name>`.",
         )
         w.use_future()
         for name in ("APIRouter", "Depends", "Request"):
@@ -173,7 +180,9 @@ class ServiceRoutesGenerator:
         self.write_dependencies(w, stem)
         self.write_constants(w, scope, pkg, wire)
         self.write_helpers(w, scope, pkg)
-        for op in pkg.operations:
+        # FastAPI matches the first route that fits: a literal segment is declared before a path
+        # variable at the same position, as Spring and Fastify prefer it (the sort is stable).
+        for op in sorted(pkg.operations, key=_literal_first):
             self.write_route(w, scope, op, stem)
         return w.to_string()
 
