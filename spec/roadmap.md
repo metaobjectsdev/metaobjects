@@ -3,14 +3,44 @@
 > **Status, priority and target release live in GitHub, not in this file** (since 2026-10-02).
 > - **Features:** issues labelled [`FR`](https://github.com/metaobjectsdev/metaobjects/issues?q=is%3Aissue+label%3AFR).
 >   An issue with no milestone is untriaged.
-> - **Releases:** [milestones](https://github.com/metaobjectsdev/metaobjects/milestones): the next minor (`1.1`) and `1.x (later)`.
+> - **Releases:** [milestones](https://github.com/metaobjectsdev/metaobjects/milestones): `1.4.0` (in progress), `1.4.x`, `1.5`, and `1.x (later)`.
 > - **The roadmap view:** the **MetaObjects Roadmap** project board (all `FR` issues, grouped by milestone).
 >
 > This file keeps what an issue tracker does not: the release direction, the index from FR
 > numbers to issues and design specs, future themes, and the history. Process:
 > [`docs/ROADMAP-PROCESS.md`](../docs/ROADMAP-PROCESS.md).
 
-## 1.1 direction
+## 1.4 direction
+
+One deploy model for every estate deployment, keys and calls — platform-neutral metadata in core
+and the independent packs, with platform, product, size, key names and secret-store choices in
+`.metaobjects/settings.json` ([ADR-0070](decisions/ADR-0070-systems-estates-and-apis.md)):
+
+- **Core systems, credentials and APIs (`metamodelVersion` `1.4`, all six ports).** Declarative
+  reference restrictions (`ref` facet in provider definitions, including `within`),
+  `organization.*` / `system.software` / `app.*` / `resource.*` / `role.*` / `grant.*`, typed
+  `credential.*` links with key-name and store resolution in settings, and `api.eventing` +
+  `api.batch` beside `api.operational` (`app @provides`, `resource @carries`, `grant.api @operations`).
+- **One deploy model across platform packs.** The `delivery` pack (`location.*`,
+  `environment.stage`, `deployment.*`, `provision.resource`) drives platform emitters (`compose`,
+  `systemd`, `railway`, `cloudflare`) from one shared contract, retiring platform-specific
+  deployment subtypes; `config` reads secret stores from settings; `meta verify` runs whole-model
+  rules registered by providers with settings context.
+- **Shipped since 1.1 (including requirement acceptance criteria and tests).** Requirement
+  acceptance criteria (`@statement` and `@counterexample`, FR-038 / FR-039) shipped in
+  `0.24.0`–`0.24.2`; cross-port requirement checks in `verify` and ejectable `requirement-tests`
+  generators across all five ports shipped in `1.1.0`
+  ([ADR-0057](decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)), followed by
+  shared-model requirement inheritance and six-port `requirements.toon` / `agent/requirements.md`
+  in `1.3.0`, and default-path ledger scaffolding plus `WARN_REQUIREMENT_LEDGER_EMPTY` in `1.4.0`.
+  Also shipped across `1.1.0`–`1.3.4`: core reporting (FR-044), separate-repo model sharing across
+  all ports (FR-023 Phase 2), JSON Schema and OpenAPI 3.1 emitters (FR-022), declared operations
+  and lifecycles ([ADR-0066](decisions/ADR-0066-business-rules-operations-and-lifecycles.md),
+  [ADR-0067](decisions/ADR-0067-layering-and-the-service-seam.md)), Rust as the sixth port
+  ([ADR-0065](decisions/ADR-0065-rust-is-the-sixth-port.md)), and runtime/codegen performance
+  improvements.
+
+### Earlier direction — 1.1 (history)
 
 A solid core, and generators anyone can build on it: OpenAPI and JSON Schema emitters, reference
 generators that target established libraries, a generator catalog to start from, an evaluation
@@ -19,8 +49,9 @@ evidence behind it: [`docs/superpowers/specs/2026-09-26-1.1-core-and-generators-
 
 ## Feature index
 
-FR numbers are kept for features with a design spec. The issue is where status lives;
-the spec is where the design lives. FRs shipped before issues were kept have no issue.
+FR numbers are allocated when a feature gets a design spec; unnumbered `FR` issues without a spec
+yet appear with `—` until designed. The issue is where status lives; the spec is where the design
+lives. FRs shipped before issues were kept have no issue.
 
 | FR | Title | Issue | Design |
 |---|---|---|---|
@@ -67,6 +98,12 @@ the spec is where the design lives. FRs shipped before issues were kept have no 
 | FR-042 | First-touch positioning — one typed model, two verbs (README, llms, sites) | — (shipped before issues were kept) | [spec](../docs/superpowers/specs/2026-09-11-fr-042-first-touch-positioning-design.md) |
 | FR-043 | Libraries | — (shipped before issues were kept) | [spec](../docs/superpowers/specs/2026-09-13-fr-043-feature-and-nfr-packages-design.md) |
 | FR-044 | Core reporting | [#391](https://github.com/metaobjectsdev/metaobjects/issues/391) | [spec](../docs/superpowers/specs/2026-10-02-fr-044-core-reporting-design.md) |
+| — | API inventory with exposure and auth across HTTP, messaging and batch | [#772](https://github.com/metaobjectsdev/metaobjects/issues/772) | — (design pending) |
+| — | Ontology export of the model (OWL/RDF, SHACL, JSON-LD) | [#773](https://github.com/metaobjectsdev/metaobjects/issues/773) | — (design pending) |
+| — | Keys auto-issued and rotated from metadata | [#774](https://github.com/metaobjectsdev/metaobjects/issues/774) | — (design pending) |
+| — | Volume mounts in the deploy model | [#775](https://github.com/metaobjectsdev/metaobjects/issues/775) | — (design pending) |
+| — | Rate-limiter resource for deploy packs | [#776](https://github.com/metaobjectsdev/metaobjects/issues/776) (relates to [#762](https://github.com/metaobjectsdev/metaobjects/issues/762)) | — (design pending) |
+| — | Logging: log formats, deployment log destinations and generated logger setup | [#777](https://github.com/metaobjectsdev/metaobjects/issues/777) | — (design pending) |
 
 ## Future (sketched)
 
