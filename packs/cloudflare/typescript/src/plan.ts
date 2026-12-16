@@ -16,13 +16,18 @@ import {
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
+  APP_SUBTYPE_SERVICE,
   GRANT_ATTR_ACCESS,
+  GRANT_ATTR_API,
+  GRANT_SUBTYPE_API,
   GRANT_SUBTYPE_QUEUE,
   RESOURCE_SUBTYPE_KEY_VALUE,
   RESOURCE_SUBTYPE_OBJECT_STORE,
   RESOURCE_SUBTYPE_QUEUE,
   RESOURCE_SUBTYPE_RDB,
+  TYPE_API,
   TYPE_GRANT,
+  TYPE_ROLE,
   toKebabCase,
   toSnakeCase,
   type MetaData,
@@ -43,6 +48,8 @@ import {
   readBuild,
   readCron,
   readProcesses,
+  refList,
+  resolveIn,
   roleOf,
   stringAttr,
   usesOf,
@@ -240,7 +247,7 @@ class Planner {
   private readonly providerOf: ReadonlyMap<string, MetaData>;
 
   constructor(
-    root: MetaRoot,
+    private readonly root: MetaRoot,
     private readonly settings: Settings,
   ) {
     this.estate = estateTargets(root, settings);
@@ -445,6 +452,37 @@ class Planner {
     return { project, env, key };
   }
 
+  // ── Access ─────────────────────────────────────────────────────────────────────────────────
+
+  /** The roles holding a grant.api on an API `app` provides: who the model says reaches it. */
+  private callers(app: MetaData): string[] {
+    const apis = new Set([...this.providerOf].filter(([, provider]) => provider === app).map(([api]) => api));
+    const out: string[] = [];
+    // ADR-0039: resolving, every system's effective roles and the grants they hold.
+    for (const system of this.root.children()) {
+      for (const role of system.children().filter((c) => c.type === TYPE_ROLE)) {
+        const held = role
+          .children()
+          .filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_API)
+          .flatMap((g) => refList(g, GRANT_ATTR_API).map((raw) => resolveIn(g, GRANT_ATTR_API, raw, [TYPE_API])))
+          .filter((api): api is MetaData => api?.type === TYPE_API && apis.has(api.resolutionKey()));
+        for (const api of held) out.push(`${what(role)}, through grant.api ${local(api)}`);
+      }
+    }
+    return [...new Set(out)].sort(cmp);
+  }
+
+  /** A service the model keeps to its callers, on a host name anyone can reach: an Access application, set by hand. */
+  private access(app: MetaData, hosts: readonly string[]): string {
+    const callers = this.callers(app);
+    const who = callers.length === 0 ? "The model names no role that calls it." : `The model names who calls it: ${callers.join("; ")}.`;
+    return (
+      `${what(app)} is not @public, so only the apps and roles the model names should reach it, and the settings give it ${hosts.join(", ")}, which anyone can reach. ${who} ` +
+      `Protect ${hosts.length === 1 ? "it" : "each"} with a Cloudflare Access application, set by hand once: in Zero Trust, Access, Applications, add a self-hosted application for ${hosts.join(", ")}, with a policy that lets in only those callers (a service token for an app or a token, an identity rule for a user or a group). ` +
+      `Then have the code check the \`Cf-Access-Jwt-Assertion\` header against the application's team domain and AUD tag, which go in its settings variables. Nothing here writes or checks the application.`
+    );
+  }
+
   // ── a Pages project ────────────────────────────────────────────────────────────────────────
 
   private common(p: Placed, used: string[]): Omit<SiteEnvironment, "main" | "compatibilityDate" | "compatibilityFlags" | "assets" | "crons" | "bindings" | "branch" | "pagesEnvironment" | "workersDev"> | undefined {
@@ -455,6 +493,7 @@ class Planner {
     const locations = this.estate.apps.filter((a) => a.app === p.app && a.environment === p.env && a.target === p.target).flatMap((a) => a.locations);
     const hosts = publicHosts(this.settings, p.env, p.app, locations);
     if (hosts.length === 0 && p.app.attr(APP_ATTR_PUBLIC) === true) facts.push(`${what(p.app)} is public, and the settings give it no host name here: it answers on Cloudflare's own name only. Set environments.${p.env.name}.hosts.${nodeAddress(p.app)}.`);
+    if (hosts.length > 0 && guarded(p.app)) facts.push(this.access(p.app, hosts));
     used.push(SETTING_PRODUCT, SETTING_NAME);
     return {
       node: p.env,
@@ -491,9 +530,7 @@ class Planner {
     }
     const e: SiteEnvironment = { ...base, compatibilityFlags: [], crons: [], bindings: [], ...(branch !== undefined ? { branch } : {}), pagesEnvironment };
     e.facts.push(`${what(p.app)} deploys to the ${pagesEnvironment} environment of Pages project \`${p.cfName}\`${branch === undefined ? "" : `, branch \`${branch}\``}, from deploy.sh: a push to the branch deploys nothing unless the project is connected to git, which is set in Cloudflare by hand.`);
-    if (base.hosts.length > 0) {
-      e.facts.push(`${what(p.app)} answers at ${base.hosts.join(", ")}: attach ${base.hosts.length === 1 ? "the domain" : "each domain"} to Pages project \`${p.cfName}\` once in its settings (Custom domains); Cloudflare makes the DNS record when the zone is on the same account.`);
-    }
+    if (base.hosts.length > 0) e.facts.push(pagesDomain(p, base.hosts, pagesEnvironment, branch));
     for (const proc of readProcesses(p.app)) e.facts.push(`${what(p.app)} declares process ${proc.name}: a Pages project serves files, so it is not run. Make it a Worker with ${at}.${SETTING_PRODUCT} "${PRODUCT_WORKERS}".`);
     this.variables(e, p, []);
     this.unused(e, what(p.app), p.values, used);
@@ -552,6 +589,11 @@ class Planner {
     };
     if (e.hosts.length > 0) {
       e.facts.push(`${what(head.app)} answers at ${e.hosts.join(", ")}: each is a custom domain route, whose DNS record and certificate Cloudflare makes on deploy. The domain's zone must be on the same account.`);
+    }
+    if (workersDev === true && guarded(head.app)) {
+      e.facts.push(
+        `${what(head.app)} is not @public, and ${at}.${SETTING_WORKERS_DEV} is true: Worker \`${e.cfName}\` also answers on its workers.dev name, which an Access application for its custom domain does not cover. Turn Access on for workers.dev in the Worker's settings (Domains & Routes) by hand, or set ${SETTING_WORKERS_DEV} false.`,
+      );
     }
     for (const proc of readProcesses(head.app).slice(1)) e.facts.push(`${what(head.app)} declares a second process, ${proc.name}: a Worker runs one entry module. Run this one as an app of its own.`);
     const port = readProcesses(head.app)[0]?.port;
@@ -758,6 +800,29 @@ class Planner {
       e.facts.push(`${subject} has ${rest.map(([k, v]) => `\`${k}\` ${JSON.stringify(v.value)}`).join(", ")} in the settings, and the files have no place for ${rest.length === 1 ? "it" : "them"}. Set ${rest.length === 1 ? "it" : "them"} in Cloudflare by hand, where Cloudflare has such a setting.`);
     }
   }
+}
+
+/** A service the model keeps to the apps and roles it names (not `@public`). A client or job has no such word. */
+const guarded = (app: MetaData): boolean => app.subType === APP_SUBTYPE_SERVICE && app.attr(APP_ATTR_PUBLIC) !== true;
+
+/** A Pages branch's alias, as Cloudflare names its preview: lower case, anything else a hyphen. */
+const branchAlias = (branch: string): string => branch.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+/** How a Pages project's host names are attached by hand: wrangler has no command for a Pages custom domain. */
+function pagesDomain(p: Placed, hosts: readonly string[], env: PagesEnvironment, branch: string | undefined): string {
+  const names = hosts.join(", ");
+  const one = hosts.length === 1;
+  if (env === PAGES_ENV_PRODUCTION) {
+    return (
+      `${what(p.app)} answers at ${names}, a custom domain of Pages project \`${p.cfName}\` that wrangler cannot attach. Attach ${one ? "it" : "each"} by hand, once: in Workers & Pages, project \`${p.cfName}\`, Custom domains, Set up a custom domain. ` +
+      `Cloudflare makes the DNS record when the zone is on the same account; otherwise first add a CNAME record from ${one ? "the name" : "each name"} to \`${p.cfName}.pages.dev\` where the zone's DNS is kept. doctor.sh checks that ${one ? "it answers" : "each answers"}, not that ${one ? "it is" : "they are"} attached.`
+    );
+  }
+  const alias = branch === undefined ? `<branch>.${p.cfName}.pages.dev` : `${branchAlias(branch)}.${p.cfName}.pages.dev`;
+  return (
+    `${what(p.app)} answers at ${names} in ${p.env.name}, a preview of Pages project \`${p.cfName}\`: a custom domain attached to the project serves its production branch, so ${one ? "this name" : "these names"} must point at the branch's alias instead. ` +
+    `Add a proxied CNAME record from ${one ? "it" : "each"} to \`${alias}\` by hand, in a zone on Cloudflare (Cloudflare shortens a long branch name in the alias: copy it from a preview deployment). doctor.sh checks that ${one ? "it answers" : "each answers"}.`
+  );
 }
 
 /** The package left off an address: `Quiz.db` for `acme::quiz::Quiz.db`. */

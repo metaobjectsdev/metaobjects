@@ -196,3 +196,30 @@ describe("where the plan reads each fact", () => {
     expect(staging.facts.some((f) => f.startsWith("resource.keyValue Quiz.rateLimit has no namespaceId in the settings: wrangler makes the KV namespace on the first deploy"))).toBe(true);
   });
 });
+
+describe("Access applications, from a service that is not public and has a host name", () => {
+  const accessFacts = async (yaml: string, edit: (s: Json) => void = () => {}): Promise<string[]> => {
+    const sites = cloudflareSites(await load("gatehouse", yaml), await edited("gatehouse", edit));
+    return sites.flatMap((s) => s.environments.flatMap((e) => e.facts)).filter((f) => f.includes("Access"));
+  };
+
+  test("a service the model keeps to its callers, on a host, needs one; workers.dev needs its own", async () => {
+    const found = await accessFacts(yamlOf("gatehouse"));
+    expect(found).toHaveLength(2);
+    expect(found[0]).toContain("add a self-hosted application for desk.example.com");
+    expect(found[0]).toContain("role.group Desk.staff, through grant.api DeskApi");
+    expect(found[1]).toContain("also answers on its workers.dev name");
+  });
+
+  test("a public service, or one with no host name and workers.dev off, needs none", async () => {
+    const publicYaml = yamlOf("gatehouse").replace("          - app.service:\n              name: admin\n", "          - app.service:\n              name: admin\n              public: true\n");
+    expect(publicYaml).not.toBe(yamlOf("gatehouse"));
+    expect(await accessFacts(publicYaml)).toEqual([]);
+    expect(
+      await accessFacts(yamlOf("gatehouse"), (s) => {
+        delete s.environments.Production.hosts["gatehouse::Desk.admin"];
+        s.environments.Production.apps["gatehouse::Desk.admin"].workersDev = false;
+      }),
+    ).toEqual([]);
+  });
+});

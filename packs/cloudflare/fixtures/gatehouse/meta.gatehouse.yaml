@@ -1,0 +1,103 @@
+# The Cloudflare pack's estate for what Cloudflare sets outside wrangler's file: a Worker that is not
+# public but has a host name, so it needs an Access application, and a Pages site with a custom
+# domain in production and a host name on its preview branch.
+metadata:
+  package: gatehouse
+  children:
+
+    - organization.company:
+        name: Gatehouse
+
+    - location.jurisdiction:
+        name: Anywhere
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: Edge
+
+    - environment.stage:
+        name: Production
+        owner: Gatehouse
+        purpose: production
+
+    - environment.stage:
+        name: Staging
+        owner: Gatehouse
+        purpose: staging
+
+    - object.value:
+        name: Ticket
+        children:
+          - field.string:
+              name: subject
+              required: true
+
+    - api.operational:
+        name: DeskApi
+        children:
+          - operation.query:
+              name: open
+              outputRef: Ticket
+              many: true
+
+    - system.software:
+        name: Desk
+        owner: Gatehouse
+        children:
+
+          # Staff reach the desk through its API; nobody else should.
+          - role.group:
+              name: staff
+              children:
+                - grant.api:
+                    api: DeskApi
+
+          - app.service:
+              name: admin
+              provides:
+                - DeskApi
+
+    - system.software:
+        name: Brochure
+        owner: Gatehouse
+        children:
+          - app.client:
+              name: site
+              children:
+                - build.static:
+                    name: pages
+                    directory: site/dist
+                    command: npm run build --prefix site
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Visit
+        children:
+          - field.uuid:
+              name: id
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: desk-production
+        system: Desk
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: brochure-production
+        system: Brochure
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: brochure-staging
+        system: Brochure
+        environment: Staging
+        locations:
+          - Anywhere.Edge
