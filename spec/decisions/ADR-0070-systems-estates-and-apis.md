@@ -350,6 +350,30 @@ names, on every subcommand that connects, on Postgres.
 
 No vocabulary changes; `metamodelVersion` is unchanged.
 
+### Amendment 7 (2026-12-16): `verify --db` compares roles and grants
+
+Plan row P2 is done, in TypeScript (design slice 12; round 1's slice 7b). On Postgres,
+`meta verify --db` compares the database's roles, grants, schema owners and `MAINTAIN` with the
+model, beside the table check.
+
+- **The same database as migrate.** The `resource.rdb` the verified objects' `source.rdb @resource`
+  names, found by the resolution Amendment 6 uses (`migratedResources`). A resource no `grant.rdb`
+  names is not judged: optional, authoritative once declared. Two such databases in one run are
+  refused (`ERR_VERIFY_ROLES_RESOURCES_MIXED`); `migrate.scope` splits them.
+- **The model is read as provisioning writes it.** Roles named `<system>_<role>`, groups without
+  login, `@memberOf` memberships, owners of the database and schemas, and per access level the
+  schema, table, sequence and default privileges the delivery pack's provisioning SQL grants, with
+  `MAINTAIN` for `maintain: true`. A server older than PostgreSQL 17 is a finding when a grant asks
+  for `MAINTAIN`.
+- **Both directions, read-only.** A privilege the model grants and the database lacks is a finding;
+  so is a privilege the database grants beyond the model (to `PUBLIC`, to a role the model does not
+  name, or beyond a named role's grants). Nothing is dropped or revoked. Object owners and superusers
+  are not judged by access lists.
+- **Extensions are left out.** Round 1 listed them, from the settings; no settings key declares them,
+  so there is nothing to compare yet.
+
+No vocabulary changes; `metamodelVersion` is unchanged.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

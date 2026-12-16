@@ -99,6 +99,8 @@ import {
   verifyReplay,
   introspect,
   checkDeclaredFunctions,
+  checkRoleDrift,
+  roleDriftEstate,
   DECLARED_FUNCTION_CHECK_LIMITS,
   diff,
   withoutViewRecreates,
@@ -171,6 +173,7 @@ import {
 } from "@metaobjectsdev/render";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
 import { describeError } from "../lib/error-text.js";
+import { governedBy } from "../lib/migrate-owner.js";
 import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
@@ -1762,7 +1765,22 @@ export async function verifyCommand(
         }
       }
 
-      return reportSchemaDrift(driftResult, [...ledgerDrift, ...snapshotDrift, ...functionDrift], kysely.displayUrl);
+      // Design slice 12: the roles, grants, schema owners and MAINTAIN the model declares on the
+      // database the verified objects' sources name, compared with the server's. Read-only; a
+      // model that declares no grant.rdb on that database is not judged.
+      let roleDrift: string[] = [];
+      if (kysely.dialect === "postgres") {
+        try {
+          const estate = roleDriftEstate(root, { governs: governedBy(collection) });
+          if (estate !== undefined) roleDrift = await checkRoleDrift(kysely.db, estate);
+        } catch (err) {
+          schemaRunError = `failed to compare the roles and grants of ${kysely.displayUrl}: ${describeError(err)}`;
+          log.error(`verify: ${schemaRunError}`);
+          return 1;
+        }
+      }
+
+      return reportSchemaDrift(driftResult, [...ledgerDrift, ...snapshotDrift, ...functionDrift, ...roleDrift], kysely.displayUrl);
     } finally {
       await shadow?.close();
       try {

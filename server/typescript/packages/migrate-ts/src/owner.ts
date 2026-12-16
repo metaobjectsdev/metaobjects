@@ -84,13 +84,13 @@ export interface MigrationOwnerOptions {
   readonly governs?: (fqn: string) => boolean;
 }
 
-function stringAttr(node: MetaData, attr: string): string | undefined {
+export function stringAttr(node: MetaData, attr: string): string | undefined {
   // ADR-0039: resolving, so an inherited value counts.
   const raw = node.attr(attr);
   return typeof raw === "string" && raw !== "" ? raw : undefined;
 }
 
-function resolveRef(from: MetaData, attr: string, type: string): MetaData | undefined {
+export function resolveRef(from: MetaData, attr: string, type: string): MetaData | undefined {
   const ref = stringAttr(from, attr);
   if (ref === undefined) return undefined;
   const found = lookupReference(from, attr, ref, { targetType: type });
@@ -100,20 +100,20 @@ function resolveRef(from: MetaData, attr: string, type: string): MetaData | unde
 }
 
 /** How a system member is named in a message: `pkg::System.child`. */
-function address(node: MetaData): string {
+export function address(node: MetaData): string {
   return node.parent !== undefined && node.parent.parent !== undefined ? `${node.parent.resolutionKey()}.${node.name}` : node.resolutionKey();
 }
 
 /** A source with no `@schema` is in PostgreSQL's default schema. */
-const DEFAULT_SCHEMA = "public";
+export const DEFAULT_SCHEMA = "public";
 
 /**
- * The role this run migrates as, or undefined when the migrated objects' sources name no
- * `resource.rdb` (today's behaviour), or when the resource they name grants `owner` to nobody.
- * Throws `MigrationOwnerError` when no one role can run it: the objects are in two databases
- * (`ERR_MIGRATE_RESOURCES_MIXED`) or two roles own what they hold (`ERR_MIGRATE_OWNER_AMBIGUOUS`).
+ * Each `resource.rdb` the migrated objects' sources name, with the schemas those sources are in.
+ * The objects are the ones `governs` admits, or, without it, every object the repository declares
+ * itself. `meta migrate` reads it to find the owner it runs as, and `meta verify --db` to find the
+ * database whose roles and grants it compares.
  */
-export function migrationOwner(root: MetaRoot, opts: MigrationOwnerOptions = {}): MigrationOwner | undefined {
+export function migratedResources(root: MetaRoot, opts: MigrationOwnerOptions = {}): Map<MetaData, Set<string>> {
   const governs = opts.governs ?? ((_fqn: string) => true);
   const schemasByResource = new Map<MetaData, Set<string>>();
   // ADR-0039: own — the metadata root has no super chain, so its own children are its nodes.
@@ -130,6 +130,17 @@ export function migrationOwner(root: MetaRoot, opts: MigrationOwnerOptions = {})
       schemasByResource.set(resource, schemas);
     }
   }
+  return schemasByResource;
+}
+
+/**
+ * The role this run migrates as, or undefined when the migrated objects' sources name no
+ * `resource.rdb` (today's behaviour), or when the resource they name grants `owner` to nobody.
+ * Throws `MigrationOwnerError` when no one role can run it: the objects are in two databases
+ * (`ERR_MIGRATE_RESOURCES_MIXED`) or two roles own what they hold (`ERR_MIGRATE_OWNER_AMBIGUOUS`).
+ */
+export function migrationOwner(root: MetaRoot, opts: MigrationOwnerOptions = {}): MigrationOwner | undefined {
+  const schemasByResource = migratedResources(root, opts);
   const ownersByResource = new Map<MetaData, MetaData[]>();
   for (const [resource, schemas] of schemasByResource) {
     const owners: MetaData[] = [];

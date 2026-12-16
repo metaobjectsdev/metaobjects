@@ -140,6 +140,10 @@ export const GRANT_ATTR_RESOURCE = "resource";
 export const GRANT_ATTR_ACCESS = "access";
 /** The `@access` of a grant that creates and changes a schema's tables (the role migrations run as). */
 export const GRANT_ACCESS_OWNER = "owner";
+/** The `grant.rdb @access` of a role that reads and writes rows. */
+export const GRANT_ACCESS_READ_WRITE = "readWrite";
+/** The `grant.rdb @access` of a role that reads rows. */
+export const GRANT_ACCESS_READ = "read";
 /** `grant.rdb @schema` — the one schema the grant covers. */
 export const GRANT_ATTR_SCHEMA = "schema";
 /** `grant.rdb @maintain` — PostgreSQL's MAINTAIN privilege (refresh materialized views). */
