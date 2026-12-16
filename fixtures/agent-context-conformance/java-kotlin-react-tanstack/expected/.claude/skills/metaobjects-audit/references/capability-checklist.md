@@ -283,7 +283,14 @@ below say which ports generate from it.
   state, runs the hand-written body, and makes the guarded update; a declared command or query
   is a shell whose body you write. On Cloudflare D1 (`interactiveTransactions: false`) a
   declared command is refused (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails.
-  - **CALIBRATION — generated in TypeScript and Rust; not in C#, Java, Kotlin and Python.** The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+  - **CALIBRATION — available in TypeScript and Rust; not in C#, Java, Kotlin and Python.** The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+- **Declared commands and queries** (`operation.command` / `operation.query` under an
+  `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
+  permission and business errors the model could declare: the routes, the input checks, the
+  permission point and the declared-error answers are generated, and the body is the one piece
+  written by hand. Java and Kotlin refuse an operation with `@transitions` at generation until
+  their service layer lands.
+  - **CALIBRATION — generated in TypeScript, Java, Kotlin and Rust; not in C# and Python.** The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected in a port with no service generator, and is not an adopter defect.
 - **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.

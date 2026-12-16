@@ -95,6 +95,21 @@ public final class RulesCheck {
         return out;
     }
 
+    /** Every command and query the model's {@code api.operational} nodes declare, in model order (the service generators' walk). */
+    public static List<MetaData> modelOperations(MetaRoot root) {
+        return operations(root);
+    }
+
+    /**
+     * The permission an operation asks the policy about: its {@code @permission}, else the derived
+     * {@code <package>.<operation>}; {@code null} when it is {@code @public}, which asks nothing.
+     */
+    public static String operationPermission(MetaData op) {
+        if (op.hasMetaAttr(ApiConstants.ATTR_PERMISSION)) return String.valueOf(op.getMetaAttr(ApiConstants.ATTR_PERMISSION).getValue());
+        if (op.hasMetaAttr(ApiConstants.ATTR_PUBLIC) && Boolean.TRUE.equals(op.getMetaAttr(ApiConstants.ATTR_PUBLIC).getValue())) return null;
+        return derivedPermissionName(op, op.getShortName());
+    }
+
     private static List<MetaData> operations(MetaRoot root) {
         List<MetaData> out = new ArrayList<>();
         for (MetaData api : root.getChildren(MetaData.class, true)) {

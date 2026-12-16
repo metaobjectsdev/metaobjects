@@ -1,0 +1,12 @@
+name: command-without-output
+description: >
+  A command that declares no `@outputRef` answers 204 with no body. `clearDrafts` is `@public`
+  and bound to `DELETE /drafts`.
+requests:
+  - id: r1
+    method: DELETE
+    path: /api/drafts
+    expect:
+      status: 204
+      body:
+        empty: true

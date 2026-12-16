@@ -33,6 +33,8 @@ import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.JUnitRequirementTestsGenerator;
 import com.metaobjects.generator.spring.LlmTraceHelperGenerator;
 import com.metaobjects.generator.spring.SpringReportExportGenerator;
+import com.metaobjects.generator.spring.SpringServiceGenerator;
+import com.metaobjects.generator.spring.SpringServiceRoutesGenerator;
 import com.metaobjects.generator.spring.OutputFormatSpecEmitter;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
@@ -338,7 +340,9 @@ public final class GeneratorRegistry {
             "repository", List.of("dto"),
             "output-parser", List.of("value-object"),
             "render-helper", List.of("value-object"),
-            "extractor", List.of("entity"));
+            "extractor", List.of("entity"),
+            "service", List.of("value-object"),
+            "service-routes", List.of("service"));
 
     private static final Map<String, GeneratorInfo> REGISTRY = buildRegistry();
 
@@ -468,6 +472,20 @@ public final class GeneratorRegistry {
                     + "mounts the ?format branch on the `routes` generator, and it reads the cap from "
                     + "<Report>Export.MAX_ROWS (the maxRows arg of this generator). The branch also imports "
                     + "ReportExport from your runtime package, which an owned routes generator copies with it.", List.of());
+        // ADR-0067 layers 4 and 5 for declared operations only: the JVM has no service layer yet (no
+        // row lock, state check or guarded update), so derived CRUD stays on "routes" and an operation
+        // that needs that layer (@transitions, a command answering its target's row) is refused.
+        register(m, "service", SpringServiceGenerator.class.getName(),
+                "Per-package service shells of the declared operations: the <Stem>Bodies interface the project "
+                    + "implements, the <Stem>Policy permission point and the generated <Stem>Service that asks "
+                    + "the policy, then calls the body.",
+                Tier.NATIVE, Layer.SERVICE, ejectPath(SpringServiceGenerator.class), List.of("BodyContext",
+                        "PermissionRequest", "ServiceRefusal"));
+        register(m, "service-routes", SpringServiceRoutesGenerator.class.getName(),
+                "Per-package Spring @RestController mounting each declared operation at its binding.rest method "
+                    + "and path: reads and validates the input, resolves the actor, calls the <Stem>Service.",
+                Tier.NATIVE, Layer.API, ejectPath(SpringServiceRoutesGenerator.class), List.of("ServiceRefusal",
+                        "UnknownBodyKeys", "UnreadableBody", "ValidationIssues"));
         register(m, "requirement-tests", JUnitRequirementTestsGenerator.class.getName(),
                 "Per-package JUnit Jupiter tests, one per tested requirement, each calling a project-owned "
                     + "witness class through a generated interface; a live test with no witness fails and a "

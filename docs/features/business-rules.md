@@ -32,8 +32,11 @@ declared write rules, behind a thin Fastify transport (`service-routes`) or Hono
 operations and checks over its generated store, behind the opt-in axum transport `service-routes`,
 which answers the same shared API tests ([Rust port](../ports/rust.md)). It also writes a command per transition and a
 shell per declared command and query, and enforces at run time what this page declares: the
-permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. The other ports' services are
-later 1.3.0 work. A lifecycle in a project that wires no service generator covering it is
+permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. Java and Kotlin mount the declared
+commands and queries alone: their `service` writes a bodies interface, a policy and a service that
+asks it, behind a Spring `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes)),
+held to the shared API tests' `operations/` corpus, and refuses an operation that needs the service
+layer they do not have yet (`@transitions`). The other ports' services are later 1.3.0 work. A lifecycle in a project that wires no service generator covering it is
 named by Node `meta verify` as an advisory (rule `unenforced-lifecycle`, never an exit code); the
 flat routes enforce nothing. Every flat generator writes byte-identical code for
 a model with this vocabulary and the same model without it. The design is [ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md).

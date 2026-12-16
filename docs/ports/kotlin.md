@@ -182,6 +182,8 @@ The 22 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 | `KotlinSpringConfigGenerator` | `MetadataExposedConfig.kt` — `@Configuration` wiring `Database.connect()` + auto-validator | once per project |
 | `KotlinStoredProcGenerator` | Stored-procedure call wrappers | entities with `source.rdb @kind="storedProc"` |
 | `KotlinSpringControllerGenerator` | `<Entity>Controller.kt` — Spring `@RestController` (5 CRUD endpoints; cross-port API contract). **Select `KotlinRelationsGenerator` with it** when the model has a M:N relationship: the traversal routes call the `<rel>Query` helpers only that generator emits, and without it the controller does not compile | entities with `source.rdb @kind="table"` |
+| `KotlinServiceGenerator` (`service`) | Per metadata package with a declared operation: `<Stem>Bodies.kt` (the interface you implement), `<Stem>Policy.kt` (when an operation asks a permission), `<Stem>Service.kt` (asks the policy, then calls the body) and `MetaOperations.kt` (`ServiceRefusal`, `BodyContext`, `PermissionRequest`). See [Declared operations](#declared-operations--service-and-service-routes). Ejectable | every `operation.command` / `operation.query` under an `api.operational` |
+| `KotlinServiceRoutesGenerator` (`service-routes`) | `<Stem>ServiceRoutes.kt` — a Spring `@RestController` over `<Stem>Service`, one route per operation at its `binding.rest`, with the package's `MetaValidationIssues`, `MetaUnknownBodyKeys` and `MetaDecimalWire` beside it. Ejectable | every declared operation |
 | `KotlinRequirementTestsGenerator` | Per metamodel package that holds a tested requirement, two files in `testPackage`: `Requirements_<pkgKey>_Witnesses.kt` (an interface whose default members fail with `unimplemented requirement: ...`) and `Requirements_<pkgKey>_Test.kt` (one JUnit Jupiter `@Test` per requirement, calling a project-owned witness). See "Requirement tests" below | every tested `requirement.*` (functional, level 4 or above by default) |
 | `KotlinReportExportGenerator` | Standalone export of a served report (`?format=csv\|json\|xml`, see [Report export](#report-export)): one `<Report>Export.kt` per served report beside its controller and one shared `ReportExportWriter.kt`. Args: `outputDir` (required), `maxRows` (default `100000`), `xmlNulls` (`empty`, the default, or `nil`), `csvBom` (default `false`) and `writerPackage` (default: the package prefix the served reports share, else `export`). Never implied by a library. Ejectable | every served report |
 | `KotlinSharedModelGenerator` | `<name>.metaobjects.json` and `metaobjects.pkg.json` — the FR-023 shared-model artifact and manifest a consumer's `meta deps sync` reads. See [Publishing a shared model](#publishing-a-shared-model-shared-model) | once per project (`include` selects the nodes) |
@@ -592,6 +594,38 @@ class AuthorService(private val db: Database) {
     }
 }
 ```
+
+### Declared operations — `service` and `service-routes`
+
+A declared operation (`operation.command` or `operation.query` under an `api.operational`,
+ADR-0066) is mounted by these two generators, as in the Java port. The generated code holds the
+order of the checks and you hold the bodies:
+
+1. The route reads the input: the query string of a GET or DELETE, else the JSON body. A keyed
+   operation's key comes from its path and replaces the input member that borrows it.
+2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint, or a
+   required member missing, answers `400 {"error": "validation", "issues": [...]}` with every
+   issue listed.
+3. The service asks your `<Stem>Policy` (`allows(PermissionRequest)`) unless the operation is
+   `@public`; a refusal answers `403 {"error": "forbidden"}`.
+4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
+   `ctx.notFound()` answers 404. A command with no `@outputRef` answers 204.
+
+```kotlin
+val service = NotesService(bodies, policy)
+val routes = NotesServiceRoutes(service, { request -> actorFrom(request) }, objectMapper, validator)
+```
+
+Register the routes object as a bean with Spring's `ObjectMapper` and `Validator`.
+
+**What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
+state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own
+row, the policy is asked before that read (a key that names no row answers 403 to an actor
+without the permission, where TypeScript answers 404), and an operation with `@transitions`, or
+a command answering its target's row, is refused at generation with the follow-up named. When
+the service layer lands it sits under `<Stem>Service`: the `<Stem>Bodies` and `<Stem>Policy`
+signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. Gated by the
+api-contract `operations/` sub-corpus in the generated lane.
 
 ### Reports
 

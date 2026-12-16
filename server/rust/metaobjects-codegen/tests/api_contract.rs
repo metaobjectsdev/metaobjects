@@ -41,6 +41,10 @@ const LEDGER: &[(&str, &str)] = &[
         "the api block's pagination and unknown-field settings",
     ),
     ("enum-default", "an enum's declared default on create"),
+    (
+        "operations",
+        "the corpus's hand-written bodies and policy in the probe (declared operations are served under `rules`)",
+    ),
 ];
 
 fn corpus_dir() -> PathBuf {
