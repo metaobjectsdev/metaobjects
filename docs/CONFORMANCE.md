@@ -53,7 +53,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/scope-conformance/`](../fixtures/scope-conformance/) | 10 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ (`scope_conformance.rs`) |
 | [`fixtures/dependency-conformance/`](../fixtures/dependency-conformance/) | 47 cases (36 resolution, 7 of them with a ledger arm, + 11 check) + 32 transport cases | ✓ (reference implementation; all four arms) | ✓ (resolution arm, all 36, ledger included; check arm, all 11) | inherits via Java | ✓ (resolution arm, all 36, ledger included; check arm, all 11, as `verify --deps`) | ✓ (resolution arm, all 36 identically, ledger included; check arm, all 11, as `deps check` and `verify --deps`; the transport arm is Node-only) | ✓ (resolution arm, all 36, ledger included, through the ledger's scan: no requirement gate yet, RS-V2; check arm, all 11, as `verify --deps`) |
 | [`fixtures/shared-model-conformance/`](../fixtures/shared-model-conformance/) | 15 cases (9 publish + 6 refusal) | ✓ (reference implementation) | ✓ (all 15; `SharedModelConformanceTest`) | inherits via Java (`KotlinSharedModelGeneratorTest` pins the generator) | ✓ (all 15; `SharedModelConformanceTests`) | ✓ (all 15; `test_shared_model_conformance.py`) | ✓ (all 15; `shared_model_conformance.rs`) |
-| [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 35 cases (12 `verify`, 1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | partial: the rules arm and the 12 `verify` cases (`SystemsRulesConformanceTest`); the rest planned (F1-java) | inherits via Java (the same `metaobjects:verify` goal) | partial: the rules arm and the 12 `verify` cases (`SystemsRulesConformanceTests.cs`); the rest planned (F1-cs) | partial: the rules arm and the 12 `verify` cases (`test_systems_rules_conformance.py`); the rest planned (F1-py) | planned (F1-rs) |
+| [`fixtures/systems-conformance/`](../fixtures/systems-conformance/) (ADR-0070: the Quillhaven systems half, six repositories loaded each from its own root) | 6 repositories, 7 publishes, 35 cases (12 `verify`, 1 known gap) | ✓ (reference implementation; `cli/test/systems-conformance.test.ts`) | partial: the rules arm and the 12 `verify` cases (`SystemsRulesConformanceTest`); the rest planned (F1-java) | inherits via Java (the same `metaobjects:verify` goal) | partial: the rules arm and the 12 `verify` cases (`SystemsRulesConformanceTests.cs`); the rest planned (F1-cs) | partial: the rules arm and the 12 `verify` cases (`test_systems_rules_conformance.py`); the rest planned (F1-py) | partial: the rules arm and the 12 `verify` cases (`systems_rules_conformance.rs`); the rest planned (F1-rs) |
 | [`fixtures/agent-context-conformance/`](../fixtures/agent-context-conformance/) (the static agent files each port's `agent-docs` writes; every port runs all 6 stacks, not only its own) | 6 | ✓ (reference) | ✓ (`metaobjects:agent-docs`) | inherits via Java (the same Maven goal) | ✓ (`dotnet meta agent-docs`) | ✓ | ✓ (`cargo meta agent-docs`) |
 | [`fixtures/agent-pages-pointer/`](../fixtures/agent-pages-pointer/) (the always-on agent file names the agent pages the last `gen` wrote, from the committed `.hashes/`) | 3 cases | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/list-query-conformance/`](../fixtures/list-query-conformance/) (how a list route reads its query string: filter tree, search, sort, page, or the named 400) | 95 cases | ✓ (reference; the source of the expected answers) | planned (R-JV) | planned (R-KT) | ✓ (`ListQueryConformanceTests`) | planned (R-PY) | ✓ (`list_query_conformance.rs`, the parser `meta_http` ships) |
@@ -65,7 +65,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 53 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2); the `WARN_REQUIREMENT_LEDGER_EMPTY` rows of five cases |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
-| [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | ✓ (`ModelRulesConformanceTest`) | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ (`ModelRulesConformanceTests.cs`) | ✓ (`test_model_rules_conformance.py`) | planned (H-rs) |
+| [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | ✓ (`ModelRulesConformanceTest`) | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ (`ModelRulesConformanceTests.cs`) | ✓ (`test_model_rules_conformance.py`) | ✓ (`model_rules_conformance.rs`) |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
 | [`fixtures/enum-length-conformance/`](../fixtures/enum-length-conformance/) (a string-stored enum's column length: `@maxLength`, else `enums.maxLength`) | 5 cases + 1 overflow + 5 refusals; run by a port that sizes the column | ✓ | ✓ | inherits via Java (one config reader, one resolver) | ✓ | — (sizes no column: emits no DDL or column type; the config reader accepts and shape-checks the `enums` block) | the config blocks (`enums_block_corpus`) |
@@ -785,8 +785,9 @@ for the rest is planned (F1-cs). Java does the same
 (`metadata/src/test/java/com/metaobjects/conformance/SystemsRulesConformanceTest.java`; Kotlin runs
 the same `metaobjects:verify` goal); its runner for the rest is planned (F1-java). So does Python
 (`server/python/tests/conformance/test_systems_rules_conformance.py`); its runner for the rest is
-planned (F1-py). Rust's runner is planned, and a runner without the rule hook skips the rules arm
-and the `"verify"` cases.
+planned (F1-py). So does Rust
+(`server/rust/metaobjects-codegen/tests/systems_rules_conformance.rs`); its runner for the rest is
+planned (F1-rs).
 
 ### `fixtures/naming-conformance/` (8 cases + 23 collection segments)
 
@@ -967,9 +968,10 @@ expectations are hand-written; the contract, the probe rules and the case list a
 TypeScript (`server/typescript/packages/cli/test/model-rules-conformance.test.ts`), C#
 (`server/csharp/MetaObjects.Conformance.Tests/ModelRulesConformanceTests.cs`), Java
 (`server/java/metadata/src/test/java/com/metaobjects/conformance/ModelRulesConformanceTest.java`;
-Kotlin runs the same `metaobjects:verify` goal) and Python
-(`server/python/tests/conformance/test_model_rules_conformance.py`) have the hook. The format names
-nothing language-specific, so Rust adopts it with its own hook.
+Kotlin runs the same `metaobjects:verify` goal), Python
+(`server/python/tests/conformance/test_model_rules_conformance.py`) and Rust
+(`server/rust/metaobjects/tests/model_rules_conformance.rs`) have the hook. The format names
+nothing language-specific.
 
 ### `fixtures/cube-model/` (46 cases)
 

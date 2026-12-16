@@ -97,7 +97,7 @@ as a project does between syncs. The dependency corpus's check arm is not run he
 ```
 
 A runner fails on a stage it does not know rather than skipping it. A port without the rule hook
-(Rust today) skips the `"verify"` cases and says so.
+skips the `"verify"` cases and says so (every port has it today).
 
 ### Changes
 
@@ -133,4 +133,6 @@ text, which every YAML reader accepts.
 - **Python** — the rules arm and the `"verify"` cases
   (`server/python/tests/conformance/test_systems_rules_conformance.py`); the publish, reader and
   packages arms and the `"load"` cases are planned (F1-py).
-- **Rust** — planned, one runner over the same files.
+- **Rust** — the rules arm and the `"verify"` cases
+  (`server/rust/metaobjects-codegen/tests/systems_rules_conformance.rs`); the publish, reader and
+  packages arms and the `"load"` cases are planned (F1-rs).

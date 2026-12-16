@@ -360,7 +360,6 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   bucket it lands in, what role the export reads the reporting schema as, and the time the
   partner expects the file, kept apart from the cron lines and grants that must agree with it.
   Score the second copy; the scheduler and the grants stay the project's.
-  - **CALIBRATION — available in TypeScript, C#, Java, Kotlin and Python; not in Rust.** The rules run in TypeScript's `meta verify`, C#'s `dotnet meta verify`, the JVM's `metaobjects:verify` (Java and Kotlin) and Python's `metaobjects verify` only (ADR-0070 Amendment 5); in Rust the vocabulary loads and these agreements are checked by hand.
 - **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
   `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
   data-residency matrix or compliance sheet that says which country each copy of personal data

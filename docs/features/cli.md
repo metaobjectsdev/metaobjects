@@ -186,11 +186,12 @@ Rules of the contract:
   codes, settings and the checks are in [business-rules.md](business-rules.md#what-verify-reports).
   Rust's bare `cargo meta verify` runs it too, beside the codegen drift and template gates; `verify --codegen` or `verify --templates` runs that gate alone.
 - **The model-rules gate runs whole-model rules a provider registers (Node `meta`,
-  `dotnet meta verify`, `mvn metaobjects:verify`, which Kotlin shares, and `metaobjects verify`).** The loader never runs one, so a model that breaks one still loads; an
+  `dotnet meta verify`, `mvn metaobjects:verify`, which Kotlin shares, `metaobjects verify` and
+  `cargo meta verify`).** The loader never runs one, so a model that breaks one still loads; an
   `error` finding exits non-zero, a `warn` never does. The Node `meta` lists it as the
   `model-rules` gate row, with `modelRules` and `modelRulesCounts` in `--format json`;
-  `dotnet meta verify` and Python's `metaobjects verify` print the same summary line and
-  findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
+  `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
+  same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
   1.4.0 core registers three rules over the systems vocabulary
   ([ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules)),

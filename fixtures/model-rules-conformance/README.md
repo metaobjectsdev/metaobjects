@@ -25,8 +25,12 @@ the gate in `metaobjects:verify`, which Kotlin shares, the runner
 and so does Python (`ModelRule` and `check_model_rules` in
 `server/python/src/metaobjects/model_rules.py`, `TypeRegistry.register_model_rule` in
 `registry.py`, the gate in `metaobjects verify`, the runner
-`server/python/tests/conformance/test_model_rules_conformance.py`). Rust does not have the hook
-yet; the format names nothing language-specific, so it adopts it as is.
+`server/python/tests/conformance/test_model_rules_conformance.py`), and so does Rust (`ModelRule`
+and `check_model_rules` in `server/rust/metaobjects/src/model_rules.rs`,
+`TypeRegistry::register_model_rule` in `registry.rs`, the gate in a bare `cargo meta verify`, the
+runner `server/rust/metaobjects/tests/model_rules_conformance.rs`). A Rust rule cannot return a bad
+severity, since `Severity` has two variants; one that returns `Err` or panics is reported as
+`ERR_MODEL_RULE_FAILED`.
 
 ## The contract
 
@@ -74,7 +78,7 @@ registered them.
 
 ## The bundled providers
 
-A port's bundled providers may register model rules of their own. TypeScript's, C#'s, Java's and Python's do: the
+A port's bundled providers may register model rules of their own. TypeScript's, C#'s, Java's, Python's and Rust's do: the
 systems provider registers `apis`, `extracts` and `schedules` (ADR-0070 Amendment 5), held by
 `fixtures/systems-conformance/`'s `"stage": "verify"` cases. This corpus is about the hook, not
 those rules, so a runner judges only the rules a case's `options.json` names: it sets the bundled
