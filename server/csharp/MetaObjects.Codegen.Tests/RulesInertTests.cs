@@ -69,9 +69,15 @@ public class RulesInertTests
     /// to identical output; the flat generators they sit beside are, and that is what this test guards.
     /// docs-site is here for the same reason: the model explorer documents every node, the rules
     /// vocabulary's included (its view is pinned by fixtures/explorer-conformance/).
+    /// <c>service</c> and <c>service-routes</c> serve the declared operations (and refuse this corpus's
+    /// <c>@transitions</c> command until the C# service layer lands), as in TypeScript, Java, Kotlin and Python;
+    /// ServiceGeneratorTests and the api-contract <c>operations/</c> lane cover them.
     /// Pinned by name so a flat generator cannot be excused by being added here.
     /// </summary>
-    private static readonly HashSet<string> LayerGenerators = new(StringComparer.Ordinal) { "rules-names", "docs-site" };
+    private static readonly HashSet<string> LayerGenerators = new(StringComparer.Ordinal)
+    {
+        "rules-names", "docs-site", "service", "service-routes",
+    };
 
     /// <summary>The registry's flat generators: every entry but the layer ones.</summary>
     private static IEnumerable<KeyValuePair<string, GeneratorRegistryEntry>> Flat() =>

@@ -1656,7 +1656,8 @@ an owned generator reaches its owned emitters and never the packaged ones of the
 **What stays in the package is the engine**, public and unchanged: the generator contract
 (`IGenerator`, `GenContext`, `GenConfig`, `EmittedFile`), the naming and type-mapping tables
 (`CSharpNaming`, `ValueObjectNames`, `PackageBindingResolver`), and the questions a generator
-asks of the model (`FindInbound`, `TphPlan`, `InstanceArtifacts`, `ReportRows`). Anything that
+asks of the model (`FindInbound`, `TphPlan`, `InstanceArtifacts`, `ReportRows`, and the
+declared-operation walk `OperationWalk`). Anything that
 returns emitted text is handed over; a table or a model question is not. The line is written
 down and checked: a test ejects each generator the registry lists into an empty project,
 compiles it against the public API and fails on any reference to a packaged emitter, generator
@@ -1719,15 +1720,17 @@ Otherwise a bug in the filter parser would still mean waiting for a MetaObjects 
 `FilterValueFormat.cs`, `ListQuery.cs`, `EfCoreFilterDispatch.cs`, `ValueObjectValidator.cs`,
 `ConstraintErrors.cs`, `ValidationIssues.cs`, `UnknownFieldCheck.cs`, `DecimalWire.cs`,
 `DurationWire.cs`, `DecimalRangeEndpointFilter.cs`, `ReportExportHttp.cs`, `SerializerKeys.cs`,
-`RouteErrors.cs` and `Iso8601TimestampConverter.cs`, the converter your host registers for the
+`RouteErrors.cs`, `ServiceRuntime.cs` (the declared operations' `ServiceRefusal`, `BodyContext`,
+`PermissionRequest` and input binding) and `Iso8601TimestampConverter.cs`, the converter your host registers for the
 api contract's timestamp spelling. Each file is the packaged source with one change: its namespace becomes
 `Codegen.Runtime`, matching the folder the way `codegen/generators/` matches
 `Codegen.Generators`. The ejected `RoutesGenerator.cs` differs from the reference in one
 more line, its `HelperRuntimeNamespace` constant, so its output says
 `using Codegen.Runtime;`. The filter allowlist's output uses the helper types too (the rule
-table the routes hand to the list parser), so `routes` and `filter-allowlist` are owned
-together: ejecting either writes both, each with that constant changed, and
-`dotnet meta eject --undo routes` gives both back. One owned and one packaged would put two
+table the routes hand to the list parser), and the declared operations' `service` and
+`service-routes` output uses them too, so `routes`, `filter-allowlist`, `service` and
+`service-routes` are owned together: ejecting any of them writes all four, each with that
+constant changed, and `dotnet meta eject --undo routes` gives all four back. One owned and one packaged would put two
 copies of the helper types in one build. Ejecting a generator whose output uses none of these,
 such as `entity` or `names`, copies nothing extra.
 

@@ -70,6 +70,15 @@ internal static class ApiContractCorpusPaths
     public static readonly string ProjectionSeedFile = Path.Combine(ProjectionDir, "seed.json");
     public static readonly string ProjectionMetaJson = Path.Combine(ProjectionDir, "meta.json");
 
+    // Declared-operations subcorpus (ADR-0066 §1) — one entity (Note) and six declared commands
+    // and queries in api.operational "Notes", served by the generated `service-routes` over the
+    // generated `service`, with the bodies, actor and policy the subcorpus README specifies. No
+    // database: the bodies keep the seeded notes in memory.
+    public static readonly string OperationsDir = Path.Combine(Corpus, "operations");
+    public static readonly string OperationsScenariosDir = Path.Combine(OperationsDir, "scenarios");
+    public static readonly string OperationsSeedFile = Path.Combine(OperationsDir, "seed.json");
+    public static readonly string OperationsMetaJson = Path.Combine(OperationsDir, "meta.json");
+
     // FR-044 report subcorpus — a writable Invoice table plus four object.report nodes,
     // three served (each declares a view) and one sourceless. The list GET is served; POST
     // answers the cross-port 405 envelope; no /{id} address is mounted. The schema is the

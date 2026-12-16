@@ -26,6 +26,9 @@ public sealed class GeneratorRegistryTests
         "names",
         "rules-names",
         "contract-types",
+        // ADR-0067 layers 4 and 5 for declared operations: the bodies, policy and service, and their routes.
+        "service",
+        "service-routes",
         // The @expr indexes the EF model cannot carry, as SQL (C#-only).
         "expression-indexes",
         // ADR-0057 — per-requirement xUnit tests calling a project-owned witness.

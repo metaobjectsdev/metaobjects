@@ -144,6 +144,6 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `operation.command`, `operation.query`, `binding.rest` and `transition.action` load and verify in
   all six ports. Business rules enforced in a generated service layer ship in TypeScript and Rust;
   declared commands and queries served by generated routes over a hand-written body ship in
-  TypeScript, Java, Kotlin, Python and Rust.
+  all six ports (TypeScript, C#, Java, Kotlin, Python and Rust).
 - **Not shipped, never promise**: eventing/batch APIs (`api.eventing`, `api.batch`); the cut
   `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums.
