@@ -109,6 +109,8 @@ export interface RetiredEntry extends RetirementNote {
 const REQUIREMENT_MIGRATION = "docs/features/migrations/verified-by-retirement.md";
 const RETIRED_STATUS_MIGRATION = "docs/features/migrations/retired-status-restore.md";
 const EMIT_ATTR_MIGRATION = "docs/features/migrations/emit-attrs-to-generator-config.md";
+/** The Cloudflare pack's move onto the one deploy model (1.4.0, plan row CF), and all it retired. */
+const CLOUDFLARE_MIGRATION = "packs/cloudflare/CHANGELOG.md";
 
 const FORGE_MIGRATION = "docs/features/migrations/0.x-to-1.0.md";
 
@@ -278,6 +280,88 @@ export const RETIRED_VOCABULARY: readonly RetiredEntry[] = [
     replacedBy: "deployment.system (or deployment.app), with a target in .metaobjects/settings.json " +
          "whose platform has \"emitter\": \"railway-ts\"",
     migration: "packs/railway/CHANGELOG.md",
+  },
+
+  // Cloudflare moved onto the one deploy model in 1.4.0 (plan row CF), and took with it the
+  // vocabulary only it read: its own deployment and binding types, the systems pack's old
+  // resource kinds and app/resource attributes, and the config pack's vault and scope. Each
+  // was a preview extension's, not core's; they are listed here for the reason above. One
+  // entry per subtype: a subtype retirement matches its exact name, never `*`.
+  ...(["worker", "pages"] as const).map((subType): RetiredEntry => ({
+    type: "deployment", subType, isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "Cloudflare is generated from the same model as every other platform, so a deployment " +
+         "says what runs in which environment and where, and the settings file says that the " +
+         "place is a Cloudflare account and how the app runs there (a Worker or a Pages project, " +
+         "its entry module, compatibility date and flags, branch)",
+    replacedBy: "deployment.system (or deployment.app), with a target in .metaobjects/settings.json " +
+         "whose platform has \"emitter\": \"wrangler\"",
+    migration: CLOUDFLARE_MIGRATION,
+  })),
+  ...([
+    ["d1", "rdb", "databaseName, databaseId and migrationsDir"],
+    ["kv", "keyValue", "namespaceId"],
+    ["r2", "objectStore", "bucket"],
+    ["queue", "queue", "queue"],
+  ] as const).map(([subType, kind, keys]): RetiredEntry => ({
+    type: "cloudflare", subType, isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "a binding is derived: the Worker binds each resource its role is granted, kept in the " +
+         "product the settings name for it",
+    replacedBy: `a resource.${kind} granted to the app's role, with "product": "cloudflare-${subType === "queue" ? "queues" : subType}" ` +
+         `in resourceDefaults (and ${keys} in the settings of its provision.resource)`,
+    migration: CLOUDFLARE_MIGRATION,
+  })),
+  {
+    type: "cloudflare", subType: "ratelimit", isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "a rate limiter's limit and period are design facts the model has no word for yet, and " +
+         "settings are not their home",
+    replacedBy: "a `ratelimits` entry added by hand to the Worker's wrangler.jsonc, which meta gen keeps",
+    migration: CLOUDFLARE_MIGRATION,
+  },
+  ...(["database", "bucket", "keyvalue"] as const).map((subType): RetiredEntry => ({
+    type: "resource", subType, isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "core names the kinds of resource, and these were the systems pack's old names for three of them",
+    replacedBy: { database: "resource.rdb", bucket: "resource.objectStore", keyvalue: "resource.keyValue" }[subType],
+    migration: CLOUDFLARE_MIGRATION,
+  })),
+  {
+    type: "app", subType: "*", attr: "needs",
+    since: "1.4.0",
+    why: "the resources an app uses are the ones its role is granted",
+    replacedBy: "a grant on the role in the app's @runsAs",
+    migration: CLOUDFLARE_MIGRATION,
+  },
+  {
+    type: "app", subType: "*", attr: "settings",
+    since: "1.4.0",
+    why: "the values an app reads, beside the ones its grants give it, are installation facts",
+    replacedBy: "environments.<environment>.variables.<app> in .metaobjects/settings.json",
+    migration: CLOUDFLARE_MIGRATION,
+  },
+  ...(["engine", "managedBy"] as const).map((attr): RetiredEntry => ({
+    type: "resource", subType: "*", attr,
+    since: "1.4.0",
+    why: "the product a resource is kept in, and so who runs it, is an installation fact",
+    replacedBy: "\"product\" in resourceDefaults.<platform>.<kind> (or resources.<resource>) in .metaobjects/settings.json",
+    migration: CLOUDFLARE_MIGRATION,
+  })),
+  {
+    type: "vault", subType: "infisical", isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "where keys are kept is an installation fact, and the Cloudflare pack was its last reader",
+    replacedBy: "secrets.stores in .metaobjects/settings.json, with \"product\": \"infisical\"",
+    migration: CLOUDFLARE_MIGRATION,
+  },
+  {
+    type: "scope", subType: "env", isSubTypeRetirement: true,
+    since: "1.4.0",
+    why: "a scope was one project and environment of a vault, and the settings name both on the store",
+    replacedBy: "a store in secrets.stores with its \"project\" and \"env\", chosen by secrets.adopted, " +
+         "an environment's secrets.adopted, or a target's tokenStore",
+    migration: CLOUDFLARE_MIGRATION,
   },
 
   // ── ADR-0040: uniqueness lives in the TYPE, not an attribute (0.15.1) ──

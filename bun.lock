@@ -156,16 +156,17 @@
       "dependencies": {
         "@metaobjectsdev/pack-config": "workspace:*",
         "@metaobjectsdev/pack-delivery": "workspace:*",
-        "@metaobjectsdev/pack-systems": "workspace:*",
       },
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
         "@metaobjectsdev/metadata": "workspace:*",
+        "@metaobjectsdev/sdk": "workspace:*",
         "ajv": "^8.20.0",
       },
       "peerDependencies": {
         "@metaobjectsdev/codegen-ts": ">=1.3.0 <2.0.0",
         "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.3.0 <2.0.0",
       },
     },
     "packs/compose/typescript": {
@@ -246,16 +247,6 @@
         "@metaobjectsdev/codegen-ts": ">=1.3.0 <2.0.0",
         "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
         "@metaobjectsdev/sdk": ">=1.3.0 <2.0.0",
-      },
-    },
-    "packs/systems/typescript": {
-      "name": "@metaobjectsdev/pack-systems",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@metaobjectsdev/metadata": "workspace:*",
-      },
-      "peerDependencies": {
-        "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
       },
     },
     "server/typescript/packages/ai-runtime": {
@@ -864,8 +855,6 @@
     "@metaobjectsdev/pack-railway": ["@metaobjectsdev/pack-railway@workspace:packs/railway/typescript"],
 
     "@metaobjectsdev/pack-systemd": ["@metaobjectsdev/pack-systemd@workspace:packs/systemd/typescript"],
-
-    "@metaobjectsdev/pack-systems": ["@metaobjectsdev/pack-systems@workspace:packs/systems/typescript"],
 
     "@metaobjectsdev/react": ["@metaobjectsdev/react@workspace:client/web/packages/react"],
 

@@ -1,61 +1,25 @@
 /**
- * @metaobjectsdev/pack-cloudflare — the cloudflare pack (ADR-0069): deployment.worker,
- * deployment.pages and the Worker's cloudflare.* bindings, and the generators that turn them
- * into `wrangler.jsonc` and the deploy scripts beside it.
+ * @metaobjectsdev/pack-cloudflare — the cloudflare pack (ADR-0069): a Worker's `wrangler.jsonc`, a
+ * Pages project's deploy, and the scripts beside them, for the apps placed on a target whose
+ * platform's `emitter` setting is `wrangler`. It registers no vocabulary; it reads the delivery
+ * pack's estate and the settings file.
  *
  *   import { provider as cloudflareProvider, cloudflareFiles } from "@metaobjectsdev/pack-cloudflare";
- *   export default defineConfig({ providers: [..., cloudflareProvider], generators: [...cloudflareFiles()] });
+ *   export default defineConfig({ providers: [..., cloudflareProvider], generators: [cloudflareFiles()] });
  */
-import { applyProviderDefinition, type MetaDataTypeProvider, type ProviderDefinition } from "@metaobjectsdev/metadata";
-import { DELIVERY_PROVIDER_ID, TYPE_DEPLOYMENT, packTypeMaps, validateDeployment } from "@metaobjectsdev/pack-delivery";
-import { SYSTEMS_PROVIDER_ID } from "@metaobjectsdev/pack-systems";
-import definition from "../../metamodel/cloudflare.json" with { type: "json" };
+import type { MetaDataTypeProvider } from "@metaobjectsdev/metadata";
+import { DELIVERY_PROVIDER_ID } from "@metaobjectsdev/pack-delivery";
 import { CLOUDFLARE_PROVIDER_ID } from "./constants.js";
 
 export * from "./constants.js";
-export {
-  CloudflareModelError,
-  GENERATED_WRANGLER_KEYS,
-  INHERITED_WRANGLER_KEYS,
-  bindingName,
-  isCloudflareDeployment,
-  readCloudflare,
-  workerName,
-  type CloudflareApp,
-  type CloudflareAssets,
-  type CloudflareBinding,
-  type CloudflareBuild,
-  type CloudflareCron,
-  type CloudflareDeployment,
-  type CloudflareVar,
-  type PagesDeployment,
-  type ReadCloudflareOptions,
-  type UnexpressedFact,
-  type VaultPlace,
-  type WorkerDeployment,
-} from "./model.js";
-export { parseGeneratedJsonc, renderWrangler } from "./wrangler.js";
-export { renderDeploy, renderDoctor, renderRunner, renderSyncSecrets, renderUnexpressed, sh, type CloudflarePaths } from "./files.js";
-export {
-  cloudflareDeployScript,
-  cloudflareDoctorScript,
-  cloudflareFiles,
-  cloudflareRunnerScript,
-  cloudflareSyncSecretsScript,
-  cloudflareUnexpressedFile,
-  resolvePaths,
-  wranglerConfigFile,
-  type CloudflareGeneratorOptions,
-} from "./generators.js";
-
-export const CLOUDFLARE_DEFINITION = definition as ProviderDefinition;
+export { CloudflareError, cloudflareSites, type CloudflareProblem, type Site, type SiteEnvironment } from "./plan.js";
+export { parseGeneratedJsonc } from "./wrangler.js";
+export { cloudflareTree, type CloudflareFile } from "./files.js";
+export { cloudflareFiles, type CloudflareGeneratorOptions } from "./generators.js";
 
 export const provider: MetaDataTypeProvider = {
   id: CLOUDFLARE_PROVIDER_ID,
-  dependencies: ["metaobjects-core-types", DELIVERY_PROVIDER_ID, SYSTEMS_PROVIDER_ID],
-  description: "Cloudflare: deployment.worker, deployment.pages and the cloudflare.* bindings of a Worker.",
-  registerTypes(registry) {
-    const { factories, validators } = packTypeMaps(CLOUDFLARE_DEFINITION, { [TYPE_DEPLOYMENT]: validateDeployment });
-    applyProviderDefinition(registry, CLOUDFLARE_DEFINITION, factories, validators);
-  },
+  dependencies: ["metaobjects-core-types", DELIVERY_PROVIDER_ID],
+  description: "Cloudflare Workers and Pages: generators only, no vocabulary of its own.",
+  registerTypes() {},
 };

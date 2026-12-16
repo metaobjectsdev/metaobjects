@@ -7,6 +7,13 @@ This pack's own changelog (ADR-0069). Its versions are its own; they never move 
 
 First version. TypeScript only.
 
+- **Breaking: `vault.infisical` and `scope.env` are retired (plan row CF).** Their last reader, the
+  `cloudflare` emitter, reads `secrets.stores` now. A model that declares either fails to load with an
+  error that names `secrets.stores` and points at `packs/cloudflare/CHANGELOG.md`. Also removed: the
+  `readVaults`, `MetaVault`, `MetaVaultScope`, `isVault` and `isVaultScope` exports and the
+  `metadata.root` rule that admitted a vault. Fixture `config-settings-and-vault-success` is now
+  `config-settings-success`; `config-scope-missing-project-fails` and
+  `config-scope-outside-vault-fails` are gone with the type.
 - **Secret stores are settings (ADR-0070, call 13; plan row D3).** `keyManifestFile()` and
   `keysAxiTomlFile()` read `secrets.stores` from the project's `.metaobjects/settings.json`
   instead of `vault.infisical` nodes, and declare that file as a generator input.
@@ -17,7 +24,7 @@ First version. TypeScript only.
   `loadProjectSettings`, `readStores`, `SETTINGS_INPUT` and their types. `.env.example` is
   unchanged.
 - `vault.infisical` and `scope.env` stay registered as a holdover read only by the
-  `cloudflare` emitter; plan row CF removes them (README, "Holdover"). The Railway emitter reads
+  `cloudflare` emitter; plan row CF removed them (the first entry above). The Railway emitter reads
   `secrets.stores` (plan row W1).
 - `infisicalPlace(store)` is exported: the Infisical project and environment a store names, read
   the same way by `.keys-axi.toml` and by a platform pack's secret scripts.

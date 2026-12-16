@@ -1540,6 +1540,19 @@
       "layers": []
     },
     {
+      "id": "deploy-cloudflare",
+      "capability": "Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The cloudflare pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which only the Node `meta` reads (ADR-0070): it writes the files for an app in any language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
       "id": "secret-store-files",
       "capability": "Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)",
       "kind": "behaviour",

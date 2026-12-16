@@ -1758,6 +1758,26 @@ metadata.root:
                       A job declared for every seventh minute that Railway refuses only when somebody deploys it.
 
                 - requirement.functional:
+                    name: cloudflareFromModel
+                    title: Cloudflare Workers and Pages from the one deploy model
+                    level: 3
+                    status: live
+                    statement: >-
+                      Every app placed on a target whose platform's emitter is wrangler gets a Worker's wrangler.jsonc or a Pages project's deploy, with the same variable names it has under Railway, Compose and systemd, a D1, KV, R2 or queue binding for each resource its role is granted that the settings keep in a Cloudflare product, each secret named and never written, the release it runs, and scripts that run wrangler as a narrow token, copy keys, deploy and check; what the files cannot hold is listed as unexpressed with the manual step, a rate limiter included, hand edits to wrangler.jsonc are kept, and a model that still uses deployment.worker, deployment.pages or cloudflare.* is refused with its replacement named.
+                    counterexample: >-
+                      A Worker whose binding was hand-added in one environment's block and silently missing from another's, because wrangler inherits no binding into an env block.
+
+                - requirement.functional:
+                    name: cloudflareNothingGuessed
+                    title: No Cloudflare account, compatibility date or name is guessed
+                    level: 3
+                    status: live
+                    statement: >-
+                      A Cloudflare target with no account id or deploy token, a Worker with no compatibility date, a Pages project with no branch, or a setting Cloudflare could not use is refused (ERR_CLOUDFLARE_SETTING), as are a schedule Cloudflare's cron cannot keep (ERR_CLOUDFLARE_SCHEDULE) and two things that would be one Worker, Pages project, binding or variable (ERR_CLOUDFLARE_NAME_CLASH), every case named at once.
+                    counterexample: >-
+                      A weekday schedule copied from a Unix crontab that Cloudflare runs a day early, because its cron counts 1 as Sunday.
+
+                - requirement.functional:
                     name: businessRules
                     title: Business rules
                     level: 3
@@ -2657,8 +2677,8 @@ metadata.root:
                     notes: >-
                       The config pack's `keyManifestFile()` and `keysAxiTomlFile()` read
                       `secrets.stores` (ADR-0070, call 13), TypeScript only (ADR-0069). The
-                      `vault.infisical` node they used to read stays only as a holdover for the
-                      cloudflare emitter, removed by plan row CF.
+                      `vault.infisical` node they used to read is retired (plan row CF), and the
+                      platform emitters read the same stores.
 
           - requirement.functional:
               name: runtimeMetadata

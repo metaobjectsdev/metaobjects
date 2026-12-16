@@ -230,14 +230,6 @@ describe("config pack generators", () => {
     expect(clean.filter((w) => w.includes("only mean something"))).toEqual([]);
   });
 
-  test("a model that still declares a vault (the cloudflare holdover) does not change the files", async () => {
-    const withVault = { "metadata.root": { package: "acme::app", children: [
-      { "object.settings": { name: "App", children: [{ "field.string": { name: "mode" } }] } },
-      { "vault.infisical": { name: "keys", children: [{ "scope.env": { name: "dev", "@project": "other" } }] } },
-    ] } };
-    expect((await render([keysAxiTomlFile()], withVault)).get(".keys-axi.toml")).toBe(KEYS_AXI_TOML);
-  });
-
   test("a second run over the same loaded root warns again", async () => {
     const root = await loadModel({ "metadata.root": { package: "acme::app", children: [
       { "object.value": { name: "Token", children: [{ "field.string": { name: "value", "@envName": "TOKEN" } }] } },

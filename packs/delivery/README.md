@@ -54,13 +54,11 @@ environment and name no platform, so they stay with the app. `deployment.base` i
 authored `deployment.base` fails to load (`ERR_ABSTRACT_SUBTYPE_AUTHORED`). It holds
 `@environment`, which every deployment kind shares.
 
-**Platform deployments, until they move.** The [`cloudflare`](../cloudflare/README.md)
-pack still registers `deployment.worker` and `deployment.pages` on `deployment.base`. Each declares its own `@app`,
-`@domains`, `@replicas`, `@region`, `@branch`, `@secrets` and `value.*` children; this pack no
-longer registers them on `deployment.base`. ADR-0070 retires those subtypes in favour of
-`deployment.system` and `deployment.app` with the platform as a setting, and the `value.*` kinds
-go with them: a value that differs per environment is a setting, and an address is derived. A
-`deployment.system` or `deployment.app` holds no `value.*`. The full definition is
+**Platform deployments are retired.** ADR-0070 retired the platform packs' own deployment subtypes
+(`deployment.railway`, then `deployment.worker` and `deployment.pages`) in favour of
+`deployment.system` and `deployment.app` with the platform as a setting: a value that differs per
+environment is a setting, and an address is derived. A `deployment.system` or `deployment.app` holds no
+`value.*`, and since plan row CF no registered deployment subtype does. The full definition is
 [`metamodel/delivery.json`](metamodel/delivery.json).
 
 ## References
@@ -324,28 +322,11 @@ all ([`packs/railway`](../railway/README.md#cache-grants-are-not-enforced-here))
 
 ## The estate pattern
 
-Shown here with a platform deployment. The app's repository declares its own deployments. A
-separate estate repository loads that model, adds deployments the app never declared (a staging
-environment), and overrides the ones it did by overlay, using the loader's existing merge:
-
-```json
-{ "metadata.root": { "package": "acme::game", "children": [
-  { "deployment.worker": { "name": "site-production", "overlay": true, "@domains": ["www.game.example"] } }
-] } }
-```
-
-### One abstract deployment, one per environment
-
-What is true of every environment (the app, the project, the service, the repository, the values
-that do not change) is written once, in an abstract deployment (`"abstract": true`, which is core's
-structural keyword, not a new attribute). The base is a platform pack's own `deployment.<platform>`
-subtype, which declares `@app`, `@branch`, `@domains`, `@replicas` and its `value.*` children itself;
-this pack's `deployment.base` holds only `@environment`. Each environment's deployment `extends` it
-and holds only the differences: its `@environment`, `@branch`, `@domains`, `@replicas` and its own
-`value.*` children. A child value that reuses the base value's name overrides it. An abstract deployment may
-omit `@app` and `@environment`, a concrete one must resolve both (its own or inherited), and an
-abstract one is never counted by the one-deployment-per-(`@app`, `@environment`) check or
-deployed. The `cloudflare` pack's `cloudflare-worker-environments` fixture shows it.
+The app's repository declares its own deployments. A separate estate repository loads that model and
+adds deployments the app never declared (a staging environment), using the loader's existing merge.
+What differs between estates that deploy the same model (the host names, the Worker or service names,
+the products, the stores) is in each estate's own `.metaobjects/settings.json`, so an estate overrides
+nothing in the model to change it.
 
 ## Readers
 
