@@ -2,10 +2,12 @@
  * `meta verify --db` compares the database's roles, grants, schema owners and MAINTAIN with the
  * model (round 2 design slice 12). On a real PostgreSQL 18 (MAINTAIN exists from 17):
  *
- *   1. A clean estate passes: the administrator runs the delivery pack's own `provisioningSql` for
- *      the model, `meta migrate --apply` runs as the owner, and `meta verify --db` reports the
- *      schema and the roles in sync. So do an estate on the default `public` schema and one with a
- *      schema no grant owns, each provisioned the same way, and a materialized view MAINTAIN covers.
+ *   1. A clean estate passes: the administrator provisions what the model grants (hand-written
+ *      here, as the delivery pack's provisioning step writes it), `meta migrate --apply` runs as the
+ *      owner, and `meta verify --db` reports the schema and the roles in sync. Core never names a
+ *      pack (ADR-0069 §2): the pack-side test packs/delivery/typescript/test/provisioning-roles-drift.test.ts
+ *      ties the pack's own `provisioningSql` output to this check, on the default `public` schema, on
+ *      a schema no grant owns, and on a view MAINTAIN covers.
  *   2. Drift is found: each change below is a finding that fails the run, named.
  *   3. The comparison changes nothing: it runs on a connection that refuses every write.
  *
@@ -21,8 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
-import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaRoot } from "@metaobjectsdev/metadata";
-import { provider as deliveryProvider, provisioningSql } from "@metaobjectsdev/pack-delivery";
+import { MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { checkRoleDrift, roleDriftEstate } from "@metaobjectsdev/migrate-ts";
 import { migrateCommand } from "../src/commands/migrate.js";
 import { verifyCommand } from "../src/commands/verify.js";
@@ -75,33 +76,31 @@ function modelOf(children: readonly object[]) {
   return { "metadata.root": { package: PACKAGE, children } };
 }
 
-/** What a deployment adds so the delivery pack's provisioning writes this system's script. */
-function deployment(system: string): object[] {
-  return [
-    { "organization.company": { name: "Acme" } },
-    { "environment.stage": { name: "Production", "@owner": `${PACKAGE}::Acme`, "@purpose": "production" } },
-    { "location.jurisdiction": { name: "EU", "@countries": ["FR"], children: [{ "location.region": { name: "EuWest", children: [{ "location.zone": { name: "a" } }] } }] } },
-    { "deployment.system": { name: "prod", "@system": `${PACKAGE}::${system}`, "@environment": "Production", "@locations": ["EU.EuWest"] } },
-  ];
-}
-
 /** Estate A: the schema `app`, one owner for all of it; the CLI migrates and verifies it. */
 const A = names(`Rv${randomBytes(3).toString("hex")}`);
 const MODEL = modelOf([
   systemNode(A.system, ["app"], { owner: {}, api: { "@schema": "app" }, reports: { "@schema": "app" } }),
   entityNode(A.system, "app"),
 ]);
-/** Estate B: the default `public` schema, which PostgreSQL gives PUBLIC USAGE on. */
-const B = names(`Rw${randomBytes(3).toString("hex")}`);
-const MODEL_B = modelOf([systemNode(B.system, undefined, { owner: {}, api: {}, reports: {} }), entityNode(B.system, undefined)]);
-/** Estate C: schema `app` owned by the migrator, and schema `extra`, which no grant owns (the administrator does). */
-const C = names(`Rx${randomBytes(3).toString("hex")}`);
-const MODEL_C = modelOf([
-  systemNode(C.system, ["app", "extra"], { owner: { "@schema": "app" }, api: { "@schema": "extra" }, reports: { "@schema": "extra" } }),
-  entityNode(C.system, "app"),
-]);
-
-let DATABASE = "";
+/** What the provisioning step does for estate A, as the administrator (packs/delivery provisioning.ts writes the same). */
+const DATABASE = `${A.sys}_parcels`;
+const PROVISION_CLUSTER = `
+  CREATE ROLE ${A.owner} LOGIN; CREATE ROLE ${A.api} LOGIN; CREATE ROLE ${A.reports} NOLOGIN; CREATE ROLE ${A.analyst} LOGIN;
+  GRANT ${A.reports} TO ${A.analyst};
+  CREATE DATABASE ${DATABASE} OWNER ${A.owner};
+  REVOKE ALL ON DATABASE ${DATABASE} FROM PUBLIC;
+  GRANT CONNECT ON DATABASE ${DATABASE} TO ${A.analyst}, ${A.api}, ${A.owner}, ${A.reports};`;
+const PROVISION_DATABASE = `
+  CREATE SCHEMA app AUTHORIZATION ${A.owner};
+  REVOKE ALL ON SCHEMA app FROM PUBLIC;
+  GRANT USAGE ON SCHEMA app TO ${A.api};
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO ${A.api};
+  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO ${A.api};
+  ALTER DEFAULT PRIVILEGES FOR ROLE ${A.owner} IN SCHEMA app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${A.api};
+  ALTER DEFAULT PRIVILEGES FOR ROLE ${A.owner} IN SCHEMA app GRANT USAGE, SELECT ON SEQUENCES TO ${A.api};
+  GRANT USAGE ON SCHEMA app TO ${A.reports};
+  GRANT SELECT, MAINTAIN ON ALL TABLES IN SCHEMA app TO ${A.reports};
+  ALTER DEFAULT PRIVILEGES FOR ROLE ${A.owner} IN SCHEMA app GRANT SELECT, MAINTAIN ON TABLES TO ${A.reports};`;
 
 let container: string | undefined;
 let port = "";
@@ -171,24 +170,6 @@ async function readOnlyFindings(model: object = MODEL, database: string = DATABA
   }
 }
 
-/** Runs the delivery pack's provisioning script for the model, as the administrator, with psql in the container. */
-async function provision(model: { "metadata.root": { children: readonly object[] } }, system: string): Promise<string> {
-  const children = [...model["metadata.root"].children, ...deployment(system)];
-  const loaded = await new MetaDataLoader({ registry: composeRegistry([...coreProviders, deliveryProvider]), strict: true }).load([
-    new InMemoryStringSource(JSON.stringify(modelOf(children)), { id: "estate.json", format: "json" }),
-  ]);
-  if (loaded.errors.length > 0) throw new Error(loaded.errors.map((e) => e.message).join("\n"));
-  const scripts = provisioningSql(loaded.root as MetaRoot);
-  if (scripts.length !== 1) throw new Error(`expected one provisioning script, got ${scripts.length}`);
-  const run = spawnSync("docker", ["exec", "-i", container!, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"], {
-    input: scripts[0]!.sql,
-    encoding: "utf8",
-    timeout: 60_000,
-  });
-  if (run.status !== 0) throw new Error(`provisioning ${system} failed:\n${run.stderr}\n${scripts[0]!.sql}`);
-  return scripts[0]!.database;
-}
-
 describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners and MAINTAIN", () => {
   let root = "";
 
@@ -222,7 +203,8 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
       if (Date.now() > deadline) throw new Error(`${IMAGE} did not start: ${logs.stdout}${logs.stderr}`);
       await Bun.sleep(250);
     }
-    DATABASE = await provision(MODEL, A.system);
+    await exec("postgres", PROVISION_CLUSTER);
+    await exec(DATABASE, PROVISION_DATABASE);
     root = await project();
     // The migration runs as the owner (P1b), so the owner owns the table and its sequence.
     const migrated = await capture(() => migrateCommand(["--db", url(DATABASE, A.owner), "--slug", "init", "--apply"], root));
@@ -294,28 +276,5 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
     // The membership finding needs the member to exist: recreate the analyst without the group.
     await exec(DATABASE, `CREATE ROLE ${A.analyst} LOGIN; GRANT CONNECT ON DATABASE ${DATABASE} TO ${A.analyst};`);
     expect(await readOnlyFindings()).toContain(`roles: role ${A.analyst} is not a member of ${A.reports} (@memberOf).`);
-  }, 60_000);
-
-  test("an estate on the default public schema, provisioned by the pack, passes; PUBLIC's USAGE on it is drift", async () => {
-    const db = await provision(MODEL_B, B.system);
-    await exec(
-      db,
-      `CREATE TABLE public.parcels (id serial PRIMARY KEY, tracking text);
-       CREATE MATERIALIZED VIEW public.parcel_totals AS SELECT count(*) AS total FROM public.parcels`,
-      B.owner,
-    );
-    expect(await readOnlyFindings(MODEL_B, db)).toEqual([]);
-    await exec(db, "GRANT USAGE ON SCHEMA public TO PUBLIC");
-    expect(await readOnlyFindings(MODEL_B, db)).toContain("roles: PUBLIC holds USAGE on schema public, which the model does not grant.");
-  }, 60_000);
-
-  test("a schema no grant owns, provisioned by the pack, passes; PUBLIC's USAGE on it is drift", async () => {
-    const db = await provision(MODEL_C, C.system);
-    await exec(db, "CREATE TABLE app.parcels (id serial PRIMARY KEY, tracking text)", C.owner);
-    // The administrator owns `extra`, so its tables take the default privileges of the administrator.
-    await exec(db, "CREATE TABLE extra.notes (id serial PRIMARY KEY, body text)");
-    expect(await readOnlyFindings(MODEL_C, db)).toEqual([]);
-    await exec(db, "GRANT USAGE ON SCHEMA extra TO PUBLIC");
-    expect(await readOnlyFindings(MODEL_C, db)).toContain("roles: PUBLIC holds USAGE on schema extra, which the model does not grant.");
   }, 60_000);
 });

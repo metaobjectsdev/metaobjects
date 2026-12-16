@@ -207,7 +207,11 @@
       "version": "0.1.0",
       "devDependencies": {
         "@metaobjectsdev/metadata": "workspace:*",
+        "@metaobjectsdev/migrate-ts": "workspace:*",
         "@metaobjectsdev/sdk": "workspace:*",
+        "@types/pg": "^8.0.0",
+        "kysely": "^0.27.0",
+        "pg": "^8.20.0",
       },
       "peerDependencies": {
         "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0",
@@ -292,7 +296,6 @@
       "devDependencies": {
         "@libsql/client": "^0.14.0",
         "@libsql/kysely-libsql": "^0.4.1",
-        "@metaobjectsdev/pack-delivery": "workspace:*",
         "@types/node": "^22.0.0",
         "@types/pg": "^8.0.0",
         "bun-types": "latest",
