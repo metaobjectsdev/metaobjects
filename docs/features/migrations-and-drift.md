@@ -840,6 +840,9 @@ runtime auto-create validator.
 When the model describes its database (ADR-0070), `meta verify --db` on Postgres also compares the
 database's roles and privileges with the model, beside the table check. It reads the catalogs and
 changes nothing: a role or privilege the model does not name is reported, never dropped or revoked.
+A role the model does not name is in scope when it holds a privilege on the model's database, its
+schemas or their tables and sequences; a role with no privilege there cannot affect the store, and
+is not listed.
 
 **Which database.** The one the verified objects name through `source.rdb @resource`, found exactly
 as [`meta migrate` finds the one it runs as owner of](#migrations-run-as-the-databases-owner), after
@@ -862,6 +865,11 @@ so give each its own `migrate.scope`.
 | `@maintain: true` | `MAINTAIN` as well (refresh a materialized view), now and by default. A server older than PostgreSQL 17 has no such privilege, and that is a finding. |
 
 A member holds what its group is granted through the membership, so it needs no grant of its own.
+
+**PUBLIC holds nothing on the schemas.** The delivery pack's provisioning SQL revokes `PUBLIC`'s
+privileges on every schema of the database, `public` included (PostgreSQL gives `PUBLIC` `USAGE`
+on it), so a database it provisioned passes. A database provisioned before that revoke fails this
+check until `REVOKE ALL ON SCHEMA <schema> FROM PUBLIC` is run, or the provisioning step runs again.
 
 **What the database grants beyond the model** is reported too: a privilege on the database, on one
 of its schemas, or on a table or sequence in them, held by `PUBLIC`, by a role the model does not

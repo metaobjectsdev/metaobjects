@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Provisioning revokes PUBLIC on every schema (plan row P2).** Each script adds `REVOKE ALL ON SCHEMA <schema> FROM PUBLIC`
+  for every schema of the database, `public` included, whether a grant owns it or not, beside the `REVOKE ALL ON DATABASE`
+  it already wrote. PostgreSQL gives `PUBLIC` `USAGE` on `public`, which `meta verify --db` reports as a privilege the model
+  does not grant. A database provisioned before this keeps that privilege until the script runs again.
+
 - **Role names come from core (plan row P1b).** `roleName` and the key a role's login password is kept
   under (`roleSecretKey(role, resource, PASSWORD_OUTPUT)`) are now `@metaobjectsdev/metadata`'s
   `roleLoginName` and `roleSecretKey`, because `meta migrate` connects as the role granted `owner` and

@@ -34,6 +34,7 @@
 // The table privileges are granted on the tables that exist and, through ALTER DEFAULT
 // PRIVILEGES for the schema's owner, on every table the owner creates later. Each role in the
 // script may connect to the database; nobody else may (PUBLIC's CONNECT and TEMP are revoked).
+// PUBLIC holds nothing on any schema either: its USAGE on `public` (and CREATE, before PostgreSQL 15) is revoked.
 // A service, user or token role can log in; a group cannot. The script needs PostgreSQL 16 or
 // later (GRANT ... WITH INHERIT, SET), and 17 or later when a grant has `maintain: true`.
 
@@ -333,6 +334,11 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
       );
     }
   }
+  lines.push(
+    "",
+    "-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.",
+    ...p.schemas.map((s) => `REVOKE ALL ON SCHEMA ${sqlIdent(s)} FROM PUBLIC;`),
+  );
 
   const ordered = [...p.grants].sort(
     (a, b) => cmp(nodeAddress(a.role), nodeAddress(b.role)) || cmp(a.schema ?? "", b.schema ?? ""),

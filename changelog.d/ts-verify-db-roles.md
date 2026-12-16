@@ -8,7 +8,9 @@
   or default privilege for `read`, `readWrite` and `maintain: true` (`MAINTAIN`, PostgreSQL 17 and
   later; an older server is a finding when a grant asks for it). Privileges the model does not grant
   are reported too, on the database, its schemas and their tables and sequences, held by `PUBLIC`,
-  by a role the model does not name, or by a named role beyond its grants. It changes nothing: an
+  by a role the model does not name, or by a named role beyond its grants. A role the model does not
+  name is reported when it holds a privilege on the model's database, schemas, tables or sequences;
+  one with no privilege there cannot affect the store and is not listed. It changes nothing: an
   extra role is reported, never dropped. Each finding is a `roles:` line in the report and in
   `--format json`'s `schemaDrift.findings`, and fails the run. The database is found exactly as
   `meta migrate` finds the one it runs as owner of; objects in two databases that both declare roles
@@ -20,4 +22,7 @@
 
   Upgrading: a Postgres project whose model grants roles on the database its sources name now has
   them checked by `meta verify --db`. Run the provisioning step first; a privilege granted by hand
-  that the model does not declare now fails the run until it is declared or revoked.
+  that the model does not declare now fails the run until it is declared or revoked. The delivery
+  pack's provisioning SQL now revokes `PUBLIC`'s privileges on every schema (PostgreSQL gives `PUBLIC`
+  `USAGE` on `public`); a database provisioned before that has the privilege still, and `verify --db`
+  reports it until the provisioning step runs again or `REVOKE ALL ON SCHEMA <schema> FROM PUBLIC` is run.

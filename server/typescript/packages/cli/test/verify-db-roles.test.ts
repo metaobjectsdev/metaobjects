@@ -2,9 +2,10 @@
  * `meta verify --db` compares the database's roles, grants, schema owners and MAINTAIN with the
  * model (round 2 design slice 12). On a real PostgreSQL 18 (MAINTAIN exists from 17):
  *
- *   1. A clean estate passes: the administrator provisions what the model grants, as the delivery
- *      pack's provisioning step writes it, `meta migrate --apply` runs as the owner, and
- *      `meta verify --db` reports the schema and the roles in sync.
+ *   1. A clean estate passes: the administrator runs the delivery pack's own `provisioningSql` for
+ *      the model, `meta migrate --apply` runs as the owner, and `meta verify --db` reports the
+ *      schema and the roles in sync. So do an estate on the default `public` schema and one with a
+ *      schema no grant owns, each provisioned the same way, and a materialized view MAINTAIN covers.
  *   2. Drift is found: each change below is a finding that fails the run, named.
  *   3. The comparison changes nothing: it runs on a connection that refuses every write.
  *
@@ -20,7 +21,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
-import { MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
+import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaRoot } from "@metaobjectsdev/metadata";
+import { provider as deliveryProvider, provisioningSql } from "@metaobjectsdev/pack-delivery";
 import { checkRoleDrift, roleDriftEstate } from "@metaobjectsdev/migrate-ts";
 import { migrateCommand } from "../src/commands/migrate.js";
 import { verifyCommand } from "../src/commands/verify.js";
@@ -30,68 +32,76 @@ const DATA_DIR = "/var/lib/postgresql";
 const dockerUp = spawnSync("docker", ["info"], { stdio: "ignore", timeout: 20_000 }).status === 0;
 if (!dockerUp) console.warn("verify-db-roles: SKIPPED, Docker is not available here.");
 
-const SYSTEM = `Rv${randomBytes(3).toString("hex")}`;
-const sys = SYSTEM.toLowerCase();
-const OWNER = `${sys}_migrator`;
-const API = `${sys}_api`;
-const REPORTS = `${sys}_reports`;
-const ANALYST = `${sys}_analyst`;
-const DATABASE = "parcels";
+const PACKAGE = "acme::parcels";
 
-/** The model: an owner, a writer, a group that reads and refreshes, and a member of the group. */
-const MODEL = {
-  "metadata.root": {
-    package: "acme::parcels",
-    children: [
-      {
-        "system.software": {
-          name: SYSTEM,
-          children: [
-            { "resource.rdb": { name: "db", "@schemas": ["app"] } },
-            { "role.service": { name: "migrator", children: [{ "grant.rdb": { "@resource": "db", "@access": "owner" } }] } },
-            { "role.service": { name: "api", children: [{ "grant.rdb": { "@resource": "db", "@schema": "app", "@access": "readWrite" } }] } },
-            {
-              "role.group": {
-                name: "reports",
-                children: [{ "grant.rdb": { "@resource": "db", "@schema": "app", "@access": "read", "@maintain": true } }],
-              },
-            },
-            { "role.user": { name: "analyst", "@memberOf": ["reports"] } },
-          ],
-        },
-      },
-      {
-        "object.entity": {
-          name: "Parcel",
-          children: [
-            { "source.rdb": { "@resource": `${SYSTEM}.db`, "@schema": "app", "@table": "parcels" } },
-            { "field.long": { name: "id" } },
-            { "field.string": { name: "trackingNumber" } },
-            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
-          ],
-        },
-      },
-    ],
-  },
-};
+/** One estate's names: a system whose roles are `<system>_<role>` in the one server. */
+function names(system: string) {
+  const sys = system.toLowerCase();
+  return { system, sys, owner: `${sys}_migrator`, api: `${sys}_api`, reports: `${sys}_reports`, analyst: `${sys}_analyst`, stranger: `${sys}_stranger` };
+}
 
-/** What the provisioning step does for this model, as the administrator (packs/delivery provisioning.ts). */
-const PROVISION_CLUSTER = `
-  CREATE ROLE ${OWNER} LOGIN; CREATE ROLE ${API} LOGIN; CREATE ROLE ${REPORTS} NOLOGIN; CREATE ROLE ${ANALYST} LOGIN;
-  GRANT ${REPORTS} TO ${ANALYST};
-  CREATE DATABASE ${DATABASE} OWNER ${OWNER};
-  REVOKE ALL ON DATABASE ${DATABASE} FROM PUBLIC;
-  GRANT CONNECT ON DATABASE ${DATABASE} TO ${ANALYST}, ${API}, ${OWNER}, ${REPORTS};`;
-const PROVISION_DATABASE = `
-  CREATE SCHEMA app AUTHORIZATION ${OWNER};
-  GRANT USAGE ON SCHEMA app TO ${API};
-  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO ${API};
-  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA app TO ${API};
-  ALTER DEFAULT PRIVILEGES FOR ROLE ${OWNER} IN SCHEMA app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${API};
-  ALTER DEFAULT PRIVILEGES FOR ROLE ${OWNER} IN SCHEMA app GRANT USAGE, SELECT ON SEQUENCES TO ${API};
-  GRANT USAGE ON SCHEMA app TO ${REPORTS};
-  GRANT SELECT, MAINTAIN ON ALL TABLES IN SCHEMA app TO ${REPORTS};
-  ALTER DEFAULT PRIVILEGES FOR ROLE ${OWNER} IN SCHEMA app GRANT SELECT, MAINTAIN ON TABLES TO ${REPORTS};`;
+/** The model's system: an owner, a writer, a role that reads and refreshes, and a member of a group. */
+function systemNode(system: string, resourceSchemas: readonly string[] | undefined, grants: { owner: object; api: object; reports: object }) {
+  return {
+    "system.software": {
+      name: system,
+      children: [
+        { "resource.rdb": { name: "db", ...(resourceSchemas !== undefined ? { "@schemas": resourceSchemas } : {}) } },
+        { "role.service": { name: "migrator", children: [{ "grant.rdb": { "@resource": "db", "@access": "owner", ...grants.owner } }] } },
+        { "role.service": { name: "api", children: [{ "grant.rdb": { "@resource": "db", "@access": "readWrite", ...grants.api } }] } },
+        { "role.group": { name: "reports", children: [{ "grant.rdb": { "@resource": "db", "@access": "read", "@maintain": true, ...grants.reports } }] } },
+        { "role.user": { name: "analyst", "@memberOf": ["reports"] } },
+        { "app.service": { name: "api", "@runsAs": "api" } },
+      ],
+    },
+  };
+}
+
+function entityNode(system: string, schema: string | undefined) {
+  return {
+    "object.entity": {
+      name: "Parcel",
+      children: [
+        { "source.rdb": { "@resource": `${system}.db`, ...(schema !== undefined ? { "@schema": schema } : {}), "@table": "parcels" } },
+        { "field.long": { name: "id" } },
+        { "field.string": { name: "trackingNumber" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+      ],
+    },
+  };
+}
+
+function modelOf(children: readonly object[]) {
+  return { "metadata.root": { package: PACKAGE, children } };
+}
+
+/** What a deployment adds so the delivery pack's provisioning writes this system's script. */
+function deployment(system: string): object[] {
+  return [
+    { "organization.company": { name: "Acme" } },
+    { "environment.stage": { name: "Production", "@owner": `${PACKAGE}::Acme`, "@purpose": "production" } },
+    { "location.jurisdiction": { name: "EU", "@countries": ["FR"], children: [{ "location.region": { name: "EuWest", children: [{ "location.zone": { name: "a" } }] } }] } },
+    { "deployment.system": { name: "prod", "@system": `${PACKAGE}::${system}`, "@environment": "Production", "@locations": ["EU.EuWest"] } },
+  ];
+}
+
+/** Estate A: the schema `app`, one owner for all of it; the CLI migrates and verifies it. */
+const A = names(`Rv${randomBytes(3).toString("hex")}`);
+const MODEL = modelOf([
+  systemNode(A.system, ["app"], { owner: {}, api: { "@schema": "app" }, reports: { "@schema": "app" } }),
+  entityNode(A.system, "app"),
+]);
+/** Estate B: the default `public` schema, which PostgreSQL gives PUBLIC USAGE on. */
+const B = names(`Rw${randomBytes(3).toString("hex")}`);
+const MODEL_B = modelOf([systemNode(B.system, undefined, { owner: {}, api: {}, reports: {} }), entityNode(B.system, undefined)]);
+/** Estate C: schema `app` owned by the migrator, and schema `extra`, which no grant owns (the administrator does). */
+const C = names(`Rx${randomBytes(3).toString("hex")}`);
+const MODEL_C = modelOf([
+  systemNode(C.system, ["app", "extra"], { owner: { "@schema": "app" }, api: { "@schema": "extra" }, reports: { "@schema": "extra" } }),
+  entityNode(C.system, "app"),
+]);
+
+let DATABASE = "";
 
 let container: string | undefined;
 let port = "";
@@ -147,18 +157,36 @@ async function project(): Promise<string> {
 }
 
 /** checkRoleDrift on a connection that refuses every write. */
-async function readOnlyFindings(): Promise<string[]> {
-  const result = await MetaDataLoader.fromString(JSON.stringify(MODEL), "json");
+async function readOnlyFindings(model: object = MODEL, database: string = DATABASE): Promise<string[]> {
+  const result = await MetaDataLoader.fromString(JSON.stringify(model), "json");
   if (result.errors.length > 0) throw new Error(result.errors.map((e) => e.message).join("\n"));
   const estate = roleDriftEstate(result.root as MetaRoot);
   if (estate === undefined) throw new Error("the model declares no roles on its database");
-  const pool = new Pool({ connectionString: url(DATABASE), options: "-c default_transaction_read_only=on" });
+  const pool = new Pool({ connectionString: url(database), options: "-c default_transaction_read_only=on" });
   const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
   try {
     return await checkRoleDrift(db, estate);
   } finally {
     await db.destroy();
   }
+}
+
+/** Runs the delivery pack's provisioning script for the model, as the administrator, with psql in the container. */
+async function provision(model: { "metadata.root": { children: readonly object[] } }, system: string): Promise<string> {
+  const children = [...model["metadata.root"].children, ...deployment(system)];
+  const loaded = await new MetaDataLoader({ registry: composeRegistry([...coreProviders, deliveryProvider]), strict: true }).load([
+    new InMemoryStringSource(JSON.stringify(modelOf(children)), { id: "estate.json", format: "json" }),
+  ]);
+  if (loaded.errors.length > 0) throw new Error(loaded.errors.map((e) => e.message).join("\n"));
+  const scripts = provisioningSql(loaded.root as MetaRoot);
+  if (scripts.length !== 1) throw new Error(`expected one provisioning script, got ${scripts.length}`);
+  const run = spawnSync("docker", ["exec", "-i", container!, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"], {
+    input: scripts[0]!.sql,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  if (run.status !== 0) throw new Error(`provisioning ${system} failed:\n${run.stderr}\n${scripts[0]!.sql}`);
+  return scripts[0]!.database;
 }
 
 describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners and MAINTAIN", () => {
@@ -194,12 +222,13 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
       if (Date.now() > deadline) throw new Error(`${IMAGE} did not start: ${logs.stdout}${logs.stderr}`);
       await Bun.sleep(250);
     }
-    await exec("postgres", PROVISION_CLUSTER);
-    await exec(DATABASE, PROVISION_DATABASE);
+    DATABASE = await provision(MODEL, A.system);
     root = await project();
     // The migration runs as the owner (P1b), so the owner owns the table and its sequence.
-    const migrated = await capture(() => migrateCommand(["--db", url(DATABASE, OWNER), "--slug", "init", "--apply"], root));
+    const migrated = await capture(() => migrateCommand(["--db", url(DATABASE, A.owner), "--slug", "init", "--apply"], root));
     if (migrated.code !== 0) throw new Error(`meta migrate --apply failed:\n${migrated.out}`);
+    // A materialized view the owner creates later: MAINTAIN reaches it through the default privileges.
+    await exec(DATABASE, "CREATE MATERIALIZED VIEW app.parcel_totals AS SELECT count(*) AS total FROM app.parcels", A.owner);
   }, 240_000);
 
   afterAll(async () => {
@@ -218,30 +247,32 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
   test("drift is found, each change named, and the run fails", async () => {
     await exec(
       DATABASE,
-      `REVOKE INSERT ON app.parcels FROM ${API};
-       REVOKE MAINTAIN ON app.parcels FROM ${REPORTS};
-       GRANT UPDATE ON app.parcels TO ${REPORTS};
-       CREATE ROLE ${sys}_stranger LOGIN;
-       GRANT SELECT ON app.parcels TO ${sys}_stranger;
-       REVOKE ${REPORTS} FROM ${ANALYST};
-       ALTER ROLE ${REPORTS} LOGIN;
+      `REVOKE INSERT ON app.parcels FROM ${A.api};
+       REVOKE MAINTAIN ON app.parcels FROM ${A.reports};
+       REVOKE MAINTAIN ON app.parcel_totals FROM ${A.reports};
+       GRANT UPDATE ON app.parcels TO ${A.reports};
+       CREATE ROLE ${A.stranger} LOGIN;
+       GRANT SELECT ON app.parcels TO ${A.stranger};
+       REVOKE ${A.reports} FROM ${A.analyst};
+       ALTER ROLE ${A.reports} LOGIN;
        GRANT CONNECT ON DATABASE ${DATABASE} TO PUBLIC;
-       ALTER DEFAULT PRIVILEGES FOR ROLE ${OWNER} IN SCHEMA app REVOKE DELETE ON TABLES FROM ${API};
-       REVOKE CONNECT ON DATABASE ${DATABASE} FROM ${ANALYST};
-       DROP ROLE ${ANALYST};
-       ALTER SCHEMA app OWNER TO ${API};`,
+       ALTER DEFAULT PRIVILEGES FOR ROLE ${A.owner} IN SCHEMA app REVOKE DELETE ON TABLES FROM ${A.api};
+       REVOKE CONNECT ON DATABASE ${DATABASE} FROM ${A.analyst};
+       DROP ROLE ${A.analyst};
+       ALTER SCHEMA app OWNER TO ${A.api};`,
     );
     const findings = await readOnlyFindings();
     const expected = [
-      `roles: role ${ANALYST} (role.user acme::parcels::${SYSTEM}.analyst) does not exist.`,
-      `roles: role ${REPORTS} (role.group acme::parcels::${SYSTEM}.reports) can log in; a group cannot.`,
+      `roles: role ${A.analyst} (role.user acme::parcels::${A.system}.analyst) does not exist.`,
+      `roles: role ${A.reports} (role.group acme::parcels::${A.system}.reports) can log in; a group cannot.`,
       `roles: PUBLIC holds CONNECT on database ${DATABASE}, which the model does not grant.`,
-      `roles: schema app is owned by ${API}; the model's owner is ${OWNER}.`,
-      `roles: role ${API} lacks INSERT on app.parcels (grant.rdb access readWrite).`,
-      `roles: role ${REPORTS} lacks MAINTAIN on app.parcels (grant.rdb access read, maintain).`,
-      `roles: role ${API} lacks default DELETE on tables ${OWNER} creates in schema app (grant.rdb access readWrite).`,
-      `roles: role ${REPORTS} holds UPDATE on app.parcels, which the model does not grant.`,
-      `roles: role ${sys}_stranger, which the model does not name, holds SELECT on app.parcels, which the model does not grant.`,
+      `roles: schema app is owned by ${A.api}; the model's owner is ${A.owner}.`,
+      `roles: role ${A.api} lacks INSERT on app.parcels (grant.rdb access readWrite).`,
+      `roles: role ${A.reports} lacks MAINTAIN on app.parcels (grant.rdb access read, maintain).`,
+      `roles: role ${A.reports} lacks MAINTAIN on app.parcel_totals (grant.rdb access read, maintain).`,
+      `roles: role ${A.api} lacks default DELETE on tables ${A.owner} creates in schema app (grant.rdb access readWrite).`,
+      `roles: role ${A.reports} holds UPDATE on app.parcels, which the model does not grant.`,
+      `roles: role ${A.stranger}, which the model does not name, holds SELECT on app.parcels, which the model does not grant.`,
     ];
     for (const line of expected) expect(findings).toContain(line);
 
@@ -252,7 +283,7 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
     // The comparison changed nothing: the extra role is still there, and still holds its grant.
     const pool = new Pool({ connectionString: url(DATABASE) });
     try {
-      const rows = await pool.query(`SELECT has_table_privilege('${sys}_stranger', 'app.parcels', 'SELECT') AS ok`);
+      const rows = await pool.query(`SELECT has_table_privilege('${A.stranger}', 'app.parcels', 'SELECT') AS ok`);
       expect(rows.rows[0]?.ok).toBe(true);
     } finally {
       await pool.end();
@@ -261,7 +292,30 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
 
   test("a member that lost its group is found", async () => {
     // The membership finding needs the member to exist: recreate the analyst without the group.
-    await exec(DATABASE, `CREATE ROLE ${ANALYST} LOGIN; GRANT CONNECT ON DATABASE ${DATABASE} TO ${ANALYST};`);
-    expect(await readOnlyFindings()).toContain(`roles: role ${ANALYST} is not a member of ${REPORTS} (@memberOf).`);
+    await exec(DATABASE, `CREATE ROLE ${A.analyst} LOGIN; GRANT CONNECT ON DATABASE ${DATABASE} TO ${A.analyst};`);
+    expect(await readOnlyFindings()).toContain(`roles: role ${A.analyst} is not a member of ${A.reports} (@memberOf).`);
+  }, 60_000);
+
+  test("an estate on the default public schema, provisioned by the pack, passes; PUBLIC's USAGE on it is drift", async () => {
+    const db = await provision(MODEL_B, B.system);
+    await exec(
+      db,
+      `CREATE TABLE public.parcels (id serial PRIMARY KEY, tracking text);
+       CREATE MATERIALIZED VIEW public.parcel_totals AS SELECT count(*) AS total FROM public.parcels`,
+      B.owner,
+    );
+    expect(await readOnlyFindings(MODEL_B, db)).toEqual([]);
+    await exec(db, "GRANT USAGE ON SCHEMA public TO PUBLIC");
+    expect(await readOnlyFindings(MODEL_B, db)).toContain("roles: PUBLIC holds USAGE on schema public, which the model does not grant.");
+  }, 60_000);
+
+  test("a schema no grant owns, provisioned by the pack, passes; PUBLIC's USAGE on it is drift", async () => {
+    const db = await provision(MODEL_C, C.system);
+    await exec(db, "CREATE TABLE app.parcels (id serial PRIMARY KEY, tracking text)", C.owner);
+    // The administrator owns `extra`, so its tables take the default privileges of the administrator.
+    await exec(db, "CREATE TABLE extra.notes (id serial PRIMARY KEY, body text)");
+    expect(await readOnlyFindings(MODEL_C, db)).toEqual([]);
+    await exec(db, "GRANT USAGE ON SCHEMA extra TO PUBLIC");
+    expect(await readOnlyFindings(MODEL_C, db)).toContain("roles: PUBLIC holds USAGE on schema extra, which the model does not grant.");
   }, 60_000);
 });
