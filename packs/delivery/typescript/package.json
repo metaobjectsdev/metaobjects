@@ -19,7 +19,11 @@
   },
   "devDependencies": {
     "@metaobjectsdev/metadata": "workspace:*",
-    "@metaobjectsdev/sdk": "workspace:*"
+    "@metaobjectsdev/migrate-ts": "workspace:*",
+    "@metaobjectsdev/sdk": "workspace:*",
+    "@types/pg": "^8.0.0",
+    "kysely": "^0.27.0",
+    "pg": "^8.20.0"
   },
   "license": "Apache-2.0"
 }

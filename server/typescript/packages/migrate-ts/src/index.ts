@@ -83,10 +83,19 @@ export {
   MigrationOwnerError,
   assertConnectedAsOwner,
   isMigrationOwnerError,
+  migratedResources,
   migrationOwner,
   ownerConnectionUrl,
 } from "./owner.js";
 export type { MigrationOwner, MigrationOwnerErrorCode, MigrationOwnerOptions } from "./owner.js";
+// `meta verify --db` compares the database's roles, grants, schema owners and MAINTAIN with the model (design slice 12).
+export {
+  ERR_VERIFY_ROLES_RESOURCES_MIXED,
+  checkRoleDrift,
+  expectedRoleEstate,
+  roleDriftEstate,
+} from "./role-drift.js";
+export type { ExpectedRole, ExpectedRoleEstate } from "./role-drift.js";
 
 // Drop+add pairs in one table that may be a rename — the CLI's hint text reads it so the
 // declared rename is offered ahead of the data-losing `--allow drop-column`.

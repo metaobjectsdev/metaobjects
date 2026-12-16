@@ -271,7 +271,7 @@ The provisioning step runs each script with psql, as the administrator, before m
 `psql -v ON_ERROR_STOP=1 -f <file>`. It uses psql's `\gexec` (to create the database only when it
 is missing) and `\connect`. Running it again changes nothing: a role is created only when
 missing, and every `GRANT` and `ALTER ... OWNER` is a no-op when it already holds. It only
-adds: a privilege the model no longer grants stays until it is removed by hand (comparing a
+adds privileges to roles, and revokes only `PUBLIC`'s: a privilege the model no longer grants stays until it is removed by hand (comparing a
 database with the model is `meta verify --db`'s). No password is written; the step sets each
 login's password from the secret store. So it knows which, each script lists its `logins`: every
 role it creates with `LOGIN`, and the key its password is kept under (`roleSecretKey(role,
@@ -296,7 +296,8 @@ grant has `maintain: true`.
 
 Table and sequence privileges are granted on what exists and, through `ALTER DEFAULT
 PRIVILEGES` for each schema's owner, on what the owner creates later. Only the script's roles may
-connect to the database (`PUBLIC` loses `CONNECT` and `TEMP`). A service, user or token role logs
+connect to the database (`PUBLIC` loses `CONNECT` and `TEMP`), and `PUBLIC` loses every privilege on
+each schema it covers, `public` included. A service, user or token role logs
 in; a group does not.
 
 Refused with `ProvisioningError`, every case listed:

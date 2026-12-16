@@ -835,6 +835,63 @@ ports reject `--db` (C#, Python, Rust and the Maven goal exit 2 or fail with a p
 TypeScript CLI); the live-DB-schema `metaobjects:verify` goal was removed along with the
 runtime auto-create validator.
 
+### `meta verify --db` — roles, grants, schema owners and `MAINTAIN`
+
+When the model describes its database (ADR-0070), `meta verify --db` on Postgres also compares the
+database's roles and privileges with the model, beside the table check. It reads the catalogs and
+changes nothing: a role or privilege the model does not name is reported, never dropped or revoked.
+A role the model does not name is in scope when it holds a privilege on the model's database, its
+schemas or their tables and sequences; a role with no privilege there cannot affect the store, and
+is not listed.
+
+**Which database.** The one the verified objects name through `source.rdb @resource`, found exactly
+as [`meta migrate` finds the one it runs as owner of](#migrations-run-as-the-databases-owner), after
+`migrate.scope` and the dependency exclusion. A `resource.rdb` that no `grant.rdb` names is not
+judged, and neither is a model whose sources name none, nor SQLite or D1. Objects in two databases
+that both declare roles are refused (`ERR_VERIFY_ROLES_RESOURCES_MIXED`): one run connects to one,
+so give each its own `migrate.scope`.
+
+**What the model grants**, read as the delivery pack's provisioning SQL writes it:
+
+| The model | Compared with |
+|---|---|
+| Each role holding a `grant.rdb` on the database, and each role that is a member of one (`@memberOf`, at any depth), named `<system>_<role>` | The server's roles. A group cannot log in; a service, user or token role can. Each may connect to the database. |
+| `@memberOf` between two of those roles | The role memberships |
+| `@access: owner` with no `@schema` | The database's owner, and every schema's |
+| `@access: owner` with a `@schema` | That schema's owner |
+| The resource's `@schemas`, else the schemas its grants name, else `public` | The schemas present |
+| `@access: readWrite` | `USAGE` on the schema; `SELECT`, `INSERT`, `UPDATE`, `DELETE` on every table and view in it; `USAGE`, `SELECT` on every sequence; and the same as the schema owner's default privileges, for the tables it creates later |
+| `@access: read` | `USAGE`; `SELECT`, now and by default |
+| `@maintain: true` | `MAINTAIN` as well (refresh a materialized view), now and by default. A server older than PostgreSQL 17 has no such privilege, and that is a finding. |
+
+A member holds what its group is granted through the membership, so it needs no grant of its own.
+
+**PUBLIC holds nothing on the schemas.** The delivery pack's provisioning SQL revokes `PUBLIC`'s
+privileges on every schema of the database, `public` included (PostgreSQL gives `PUBLIC` `USAGE`
+on it), so a database it provisioned passes. A database provisioned before that revoke fails this
+check until `REVOKE ALL ON SCHEMA <schema> FROM PUBLIC` is run, or the provisioning step runs again.
+
+**What the database grants beyond the model** is reported too: a privilege on the database, on one
+of its schemas, or on a table or sequence in them, held by `PUBLIC`, by a role the model does not
+name, or by a named role beyond its grants; and a default privilege the schema owner gives beyond
+them. The owner of each object and superusers are not judged by the access lists, since
+PostgreSQL gives them what they hold. A schema the model gives no owner belongs to the
+administrator that ran the provisioning step, whom the model does not name, so that schema's
+default privileges are not checked.
+
+Each difference is one line starting `roles:`, in the text report and in `--format json`'s
+`schemaDrift.findings`, and any of them fails the run:
+
+```text
+  roles: role parcels_api lacks INSERT on app.parcels (grant.rdb access readWrite).
+  roles: role parcels_reports lacks MAINTAIN on app.parcels (grant.rdb access read, maintain).
+  roles: role parcels_stranger, which the model does not name, holds SELECT on app.parcels, which the model does not grant.
+  roles: schema app is owned by parcels_api; the model's owner is parcels_migrator.
+```
+
+Run it as a login that may read the catalogs (any role can); the administrator is the usual
+choice. Extensions are not compared: nothing in the model or the settings declares them yet.
+
 ### `meta verify --uuid-values` — stored values the uuid write check refuses
 
 ```bash
