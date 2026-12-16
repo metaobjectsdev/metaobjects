@@ -264,8 +264,25 @@ public class SystemsRulesTests
     [InlineData("", "it has 1 field, and a schedule is a five-field cron expression")]
     [InlineData("0 24 * * *", "hour 24 is outside 0 to 23")]
     [InlineData("*/0 * * * *", "\"*/0\" steps by 0")]
+    // A number too long for any integer is still a value, written as TypeScript's Number() writes it.
+    [InlineData("0 0 99999999999999999999999999999 * *", "day of month 1e+29 is outside 1 to 31")]
+    [InlineData("0 0 12345678901234567890 * *", "day of month 12345678901234567000 is outside 1 to 31")]
+    [InlineData("0 0 123456789012345678901234 * *", "day of month 1.2345678901234569e+23 is outside 1 to 31")]
+    [InlineData("0 99999999999999999999 * * *", "hour 100000000000000000000 is outside 0 to 23")]
+    [InlineData("0 0 1/99999999999999999999999999999 * *", "cron implementations read \"1/99999999999999999999999999999\", a step on a single value, differently: write the range (1-31/99999999999999999999999999999)")]
     public void A_cron_line_with_no_one_meaning_says_why(string line, string why) =>
         Assert.Equal(why, CronReader.Read(line).Why);
+
+    [Theory]
+    [InlineData("0 0 1-31/99999999999999999999999999999 * *", new[] { 1 })]
+    [InlineData("0 0 0000000000000000000000000000001 * *", new[] { 1 })]
+    [InlineData("0 0 1-0000000000000000000000000000031/0000000000000000000000000000015 * *", new[] { 1, 16, 31 })]
+    public void A_long_number_that_reads_as_a_value_is_one(string line, int[] days) =>
+        Assert.Equal(days, CronReader.Read(line).Cron!.Day);
+
+    [Fact]
+    public void A_schedule_with_an_over_long_number_is_not_judged_and_does_not_fail_the_rule() =>
+        Assert.Empty(Codes(Load(Model(new Shape(Schedule: "0 2 99999999999999999999999999999 * *")))));
 
     [Fact]
     public void A_cron_line_reads_names_ranges_steps_and_sunday_as_seven()

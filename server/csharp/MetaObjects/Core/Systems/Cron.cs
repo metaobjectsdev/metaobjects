@@ -57,9 +57,32 @@ public static partial class CronReader
         var named = f.Names is null ? -1 : Array.IndexOf(f.Names, text.ToLowerInvariant());
         if (named >= 0) return named + f.Min;
         if (!Digits().IsMatch(text)) throw new NotCron($"\"{text}\" is not a {f.Name}");
-        var n = decimal.Parse(text, CultureInfo.InvariantCulture);
-        if (n < f.Min || n > f.Max) throw new NotCron($"{f.Name} {n.ToString(CultureInfo.InvariantCulture)} is outside {f.Min} to {f.Max}");
+        var n = Number(text);
+        if (n < f.Min || n > f.Max) throw new NotCron($"{f.Name} {JsNumber(n)} is outside {f.Min} to {f.Max}");
         return (long)n;
+    }
+
+    /// <summary>
+    /// A digit string read as TypeScript's <c>Number()</c> reads it: a double, so a field of any
+    /// length is a value (out of range when too big), never an overflow that throws past the reader.
+    /// </summary>
+    private static double Number(string digits) => double.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A non-negative whole double written as JavaScript writes it, so a message names the value
+    /// exactly as the TypeScript reader's does: plain digits below 1e21 (the shortest round-trip
+    /// digits padded with zeros), exponent form (<c>1e+29</c>) from 1e21 up.
+    /// </summary>
+    private static string JsNumber(double n)
+    {
+        var r = n.ToString("R", CultureInfo.InvariantCulture);
+        var e = r.IndexOf('E');
+        if (e == -1) return r;
+        var mantissa = r[..e];
+        var exponent = int.Parse(r[(e + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        if (exponent >= 21) return $"{mantissa}e+{exponent}";
+        var digits = mantissa.Replace(".", "", StringComparison.Ordinal);
+        return digits.PadRight(exponent + 1, '0');
     }
 
     /// <summary>The values one field matches, sorted, Sunday as 7; null for <c>*</c>, every value.</summary>
@@ -74,7 +97,7 @@ public static partial class CronReader
             var from = m.Groups[1].Value;
             string? to = m.Groups[2].Success ? m.Groups[2].Value : null;
             string? step = m.Groups[3].Success ? m.Groups[3].Value : null;
-            var stepBy = step is null ? 1m : decimal.Parse(step, CultureInfo.InvariantCulture);
+            var stepBy = step is null ? 1d : Number(step);
             if (step is not null && stepBy == 0) throw new NotCron($"\"{part}\" steps by 0");
             if (from == "*" && to is not null) throw new NotCron($"\"{part}\" is not a {f.Name}");
             if (step is not null && from != "*" && to is null)
@@ -84,7 +107,7 @@ public static partial class CronReader
             long lo = from == "*" ? f.Min : Value(from, f);
             long hi = from == "*" ? last : to is null ? lo : Value(to, f);
             if (hi < lo) throw new NotCron($"\"{part}\" ends before it starts");
-            for (decimal v = lo; v <= hi; v += stepBy)
+            for (double v = lo; v <= hi; v += stepBy)
             {
                 var iv = (int)v;
                 output.Add(f.Max == 7 ? (iv % 7 == 0 ? 7 : iv % 7) : iv);
