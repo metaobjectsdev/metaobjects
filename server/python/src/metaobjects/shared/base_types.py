@@ -30,6 +30,12 @@ TYPE_TRANSITION = "transition"
 # 1.4.0): the reference facet's ``sameSystem`` check reads it to find a node's system,
 # its nearest ancestor of this type. Mirrors TS shared/base-types.ts.
 TYPE_SYSTEM = "system"
+# ADR-0070 -- the systems vocabulary's member types the core model rules read (apps,
+# resources, roles and their grants). Mirrors the C# and TS base types.
+TYPE_APP = "app"
+TYPE_RESOURCE = "resource"
+TYPE_ROLE = "role"
+TYPE_GRANT = "grant"
 # ADR-0070 -- the ``credential`` type: the reference facet's unresolved message adds how to
 # declare one when a reference targets it.
 TYPE_CREDENTIAL = "credential"

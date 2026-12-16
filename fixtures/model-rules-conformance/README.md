@@ -21,9 +21,12 @@ and `Registry.cs`, the gate in `dotnet meta verify`, the runner
 (`ModelRule` and `MetaDataRegistry.registerModelRule` in
 `server/java/metadata/src/main/java/com/metaobjects/modelrules/` and `registry/MetaDataRegistry.java`,
 the gate in `metaobjects:verify`, which Kotlin shares, the runner
-`server/java/metadata/src/test/java/com/metaobjects/conformance/ModelRulesConformanceTest.java`).
-Python and Rust do not have the hook yet; the format names nothing language-specific, so they
-adopt it as is.
+`server/java/metadata/src/test/java/com/metaobjects/conformance/ModelRulesConformanceTest.java`),
+and so does Python (`ModelRule` and `check_model_rules` in
+`server/python/src/metaobjects/model_rules.py`, `TypeRegistry.register_model_rule` in
+`registry.py`, the gate in `metaobjects verify`, the runner
+`server/python/tests/conformance/test_model_rules_conformance.py`). Rust does not have the hook
+yet; the format names nothing language-specific, so it adopts it as is.
 
 ## The contract
 
@@ -71,7 +74,7 @@ registered them.
 
 ## The bundled providers
 
-A port's bundled providers may register model rules of their own. TypeScript's, C#'s and Java's do: the
+A port's bundled providers may register model rules of their own. TypeScript's, C#'s, Java's and Python's do: the
 systems provider registers `apis`, `extracts` and `schedules` (ADR-0070 Amendment 5), held by
 `fixtures/systems-conformance/`'s `"stage": "verify"` cases. This corpus is about the hook, not
 those rules, so a runner judges only the rules a case's `options.json` names: it sets the bundled

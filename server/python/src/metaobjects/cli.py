@@ -193,6 +193,7 @@ from metaobjects.render.verify import (
 )
 from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_TEMPLATE
 from metaobjects.rules_check import check_rules
+from metaobjects.model_rules import check_model_rules
 from metaobjects.rules_settings import RulesSettings, rules_settings_of
 from metaobjects.wire import WireFormat, wire_block, wire_candidates
 
@@ -616,6 +617,8 @@ def _load_collection_result(
         # Reference sources: the nodes only `reference: true` files declare (codegen skips them).
         if collection.reference_ids:
             result.root.reference_nodes = reference_nodes_of(result.root, collection.reference_ids)
+        # The dependencies' packages: their nodes are their owner's to check (the model rules).
+        result.root.imported_packages = collection.imported_packages
         # ADR-0058 Decision 3 — the resolved `Collection` already carries this
         # project's ONE naming setting (read at the same rung as `libraries`); attach
         # it to the loaded root so codegen, the runtime and `verify` agree.
@@ -3469,6 +3472,38 @@ def _verify_rules(args: argparse.Namespace, model: "_VerifyModel | None") -> int
     return 0
 
 
+def _verify_model_rules(model: "_VerifyModel | None") -> int:
+    """The model-rules gate (round 2 call 16(a), see :mod:`metaobjects.model_rules`) — runs on
+    EVERY ``verify``, with no subverb: each whole-model rule a provider registered (the bundled
+    systems provider registers three, ADR-0070 Amendment 5) runs once over the loaded model.
+
+    Prints the summary line whenever a rule is registered, then errors and advice; a load with no
+    registered rule prints nothing. Returns 1 when any finding is an error. Returns 0 and prints
+    nothing when the metadata did not load (``model`` is ``None``): that is reported, and fails the
+    command, in :func:`_cmd_verify`. This port reads no deploy settings (ADR-0070), so a rule sees none.
+    """
+    if model is None:
+        return 0
+    result = check_model_rules(model.root)
+    if result.summary is None:
+        return 0
+    s = result.summary
+    print(
+        f"metaobjects verify — model rules: {s.rules} rule(s) from {s.providers} provider(s).",
+        file=sys.stderr,
+    )
+    errors = [d for d in result.diagnostics if d.severity == SEVERITY_ERROR]
+    warnings = [d for d in result.diagnostics if d.severity != SEVERITY_ERROR]
+    for d in errors:
+        print(_format_requirement_diagnostic(d), file=sys.stderr)
+    for d in warnings:
+        print(_format_requirement_diagnostic(d), file=sys.stderr)
+    if errors:
+        print(f"metaobjects verify — model rules: {len(errors)} error(s).", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _deps_project_root(args: argparse.Namespace) -> Path:
     """The project whose ``.metaobjects/config.json`` declares the dependencies: the one holding
     the metadata the run names (``<metadata_dir>``, else the config's ``metadata``), else the
@@ -3587,6 +3622,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     exit_code = max(exit_code, _verify_requirements(args, model))
     # ADR-0066: the business-rules gate, also on every verify and also opt-in by declaration.
     exit_code = max(exit_code, _verify_rules(args, model))
+    # Round 2 call 16(a): the whole-model rules providers register, also on every verify.
+    exit_code = max(exit_code, _verify_model_rules(model))
     _run_field_lint_advisory(args, model)
     if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
         _run_pagination_advisory(args, model)

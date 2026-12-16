@@ -58,7 +58,7 @@ def test_a_model_with_no_rules_prints_nothing_and_exits_as_before(
 
     assert (after_code, after.err, after.out) == (before_code, before.err, before.out)
     assert after_code == 0
-    assert "rules:" not in after.err
+    assert "— rules:" not in after.err
 
 
 def test_a_model_with_rules_prints_the_summary(

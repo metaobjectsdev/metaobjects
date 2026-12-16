@@ -189,6 +189,9 @@ class MetaDataLoader:
             # ADR-0059 R5 -- after the last validation pass, before freeze: resolve every
             # reference once, record its target and rewrite it to its canonical spelling.
             resolve_references(result.root, self._registry)
+        # The registry's model rules ride on the root, for verify's model-rules gate to run.
+        if isinstance(result.root, MetaRoot):
+            result.root.model_rules = self._registry.model_rules()
         result.root.freeze()
         return result
 

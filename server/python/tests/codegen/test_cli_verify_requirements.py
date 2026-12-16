@@ -491,10 +491,12 @@ def test_a_model_with_no_requirement_and_no_generators_selected_still_exits_0_an
     assert captured.out == _NOTHING_TO_CHECK_OUT
     # stderr holds the two lines a bare `verify` over a named <metadata_dir> prints (the default
     # gate-set note, then the template gate's skip note, since no --prompts root is named), and
-    # nothing else.
-    note, skipped = captured.err.splitlines()
+    # the model-rules gate's summary (the bundled systems provider's rules run on every verify
+    # and find nothing in a model with no system): no requirement line.
+    note, skipped, model_rules = captured.err.splitlines()
     assert note.startswith("metaobjects verify — running --codegen --templates (default).")
     assert skipped.startswith("metaobjects verify — template gate skipped:")
+    assert model_rules == "metaobjects verify — model rules: 3 rule(s) from 1 provider(s)."
 
 
 # ---------------------------------------------------------------------------
