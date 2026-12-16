@@ -407,6 +407,13 @@
               }
             },
             {
+              "credential.secret": {
+                "name": "tidewellSftp",
+                "@issuerOrganization": "tidewell::Tidewell",
+                "@maxAge": "P365D"
+              }
+            },
+            {
               "role.service": {
                 "name": "migrator",
                 "children": [
@@ -540,7 +547,7 @@
                   {
                     "grant.api": {
                       "@api": "tidewell::CustomsFilingIntake",
-                      "@credential": "keys/TIDEWELL_SFTP"
+                      "@credential": "quillhaven::parcels::Parcels.tidewellSftp"
                     }
                   }
                 ]

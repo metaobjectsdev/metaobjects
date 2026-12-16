@@ -1811,6 +1811,8 @@
         "grant.search",
         "grant.stream",
         "grant.base",
+        "credential.secret",
+        "credential.base",
         "organization.company",
         "organization.unit",
         "organization.base"
@@ -1818,7 +1820,7 @@
       "generators": [],
       "whenMissing": "The vocabulary loads and verifies; the core generates no code from it.",
       "notAGap": false,
-      "hunt": "**The estate** (`system.software` with its `app.*`, `resource.*` and `role.*` children,\n`grant.*` under a role, `organization.*`, `build.image`) — hunt an architecture diagram, a\nservice inventory or a permissions spreadsheet that says which app reads which database or\ncalls which API, kept apart from the code. Score the second copy of the description; the\ninfrastructure code itself stays the project's.",
+      "hunt": "**The estate** (`system.software` with its `app.*`, `resource.*` and `role.*` children,\n`grant.*` under a role, `credential.secret`, `organization.*`, `build.image`) — hunt an architecture diagram, a\nservice inventory or a permissions spreadsheet that says which app reads which database or\ncalls which API, kept apart from the code. Score the second copy of the description; the\ninfrastructure code itself stays the project's.",
       "layers": []
     },
     {

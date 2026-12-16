@@ -51,7 +51,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <strong>Allowed children</strong> lists the structural child rules with their cardinality
 (<code>min..max</code>, <code>*</code> = unbounded).</p>
 <h3>grant.api</h3>
-<p>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written.</p>
+<p>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> A role whose app calls another system&#39;s API, or an outside party&#39;s token that consumes one of ours.</p>
 <p><strong>Attributes</strong></p>
@@ -83,7 +83,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The name of an existing key this grant uses (<code>keys/LARKSPUR_API_KEY</code>). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name.</td>
+<td>The credential this grant calls the API with: a <code>credential</code> node of the role&#39;s own system, by name (<code>larkspurApiKey</code>). Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@operations</code></td>
@@ -92,7 +92,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The operations of the API the role may call, by name. Absent: all of them.</td>
+<td>The operations of the API the role may call, by name (<code>createShipment</code>): each an operation the API in @api declares. Absent: all of them. A name that is not an operation of that API is ERR_GRANT_OPERATION_UNKNOWN.</td>
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
@@ -105,7 +105,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.document</h3>
-<p>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection.</p>
+<p>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.document of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that reads or writes documents.</p>
@@ -153,7 +153,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.keyValue</h3>
-<p>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix.</p>
+<p>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.keyValue of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that reads or writes a cache or a key-value store.</p>
@@ -201,7 +201,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.objectStore</h3>
-<p>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix.</p>
+<p>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.objectStore of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that uploads, downloads or manages files and blobs.</p>
@@ -249,7 +249,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.queue</h3>
-<p>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>).</p>
+<p>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.queue of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that sends work to a queue or takes work from it.</p>
@@ -288,7 +288,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.rdb</h3>
-<p>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema.</p>
+<p>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.rdb of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that connects to the database: the app&#39;s service role, a reporting job, the role migrations run as (<code>access: owner</code>).</p>
@@ -345,7 +345,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.search</h3>
-<p>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index.</p>
+<p>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.search of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that queries an index or keeps it up to date.</p>
@@ -393,7 +393,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>grant.stream</h3>
-<p>Access to a stream of the role&#39;s own system (<code>resource.stream</code>).</p>
+<p>Access to a stream of the role&#39;s own system (<code>resource.stream</code>). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> @resource names a resource.stream of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise).</p>
 <p><strong>When to use:</strong> A role that appends to a stream or reads it.</p>

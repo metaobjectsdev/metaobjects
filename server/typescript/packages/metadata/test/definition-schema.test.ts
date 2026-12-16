@@ -108,6 +108,11 @@ describe("definition schema — the existing definition files", () => {
         `role.base @memberOf ${JSON.stringify({ targetType: "role", targetSubTypes: ["group"] })}`,
         `role.token @heldBy ${JSON.stringify({ targetType: ["organization", "system"] })}`,
         `system.base @owner ${JSON.stringify({ targetType: "organization" })}`,
+        `role.base @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
+        `grant.api @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
+        `grant.api @operations ${JSON.stringify({ targetType: "operation", within: "api", errorCode: "ERR_GRANT_OPERATION_UNKNOWN" })}`,
+        `credential.base @issuerOrganization ${JSON.stringify({ targetType: "organization" })}`,
+        `credential.base @issuerSystem ${JSON.stringify({ targetType: "system" })}`,
       ].sort(),
     );
   });
@@ -125,6 +130,15 @@ describe("definition schema — the reference facet", () => {
       },
     });
     expect(errorsOf(doc)).toBe("");
+  });
+
+  test("within names a sibling reference attribute, and is never used with sameSystem or fieldPath", () => {
+    expect(errorsOf(withAttr({ ref: { targetType: "operation", within: "api" } }))).toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: "operation", within: "" } }))).not.toBe("");
+    expect(
+      errorsOf(withAttr({ ref: { targetType: "operation", within: "api", sameSystem: true, wrongSystemCode: "ERR_X" } })),
+    ).not.toBe("");
+    expect(errorsOf(withAttr({ ref: { targetType: "operation", within: "api", fieldPath: true } }))).not.toBe("");
   });
 
   test("the minimal facet is targetType alone", () => {

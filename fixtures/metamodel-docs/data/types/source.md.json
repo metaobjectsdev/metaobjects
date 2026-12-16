@@ -19,7 +19,7 @@
     },
     {
       "typeSubType": "source.document",
-      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "description": "The document-store paradigm source (ADR-0007's `document`): the object's records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -119,7 +119,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND."
+          "description": "The relational database this source's table or view lives in: a `resource.rdb`, by name (`Parcels.db`, or `pkg::Parcels.db` from another package). Optional: a model that declares no systems names none. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a relational database, is ERR_REF_WRONG_KIND. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md)."
         },
         {
           "name": "role",
@@ -182,7 +182,7 @@
     },
     {
       "typeSubType": "source.search",
-      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.",
+      "description": "The search-index paradigm source (ADR-0007's `search`): the object's records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,

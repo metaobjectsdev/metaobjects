@@ -54,7 +54,7 @@ import {
   type ProvisioningScript,
   type ResourceOnTarget,
 } from "@metaobjectsdev/pack-delivery";
-import { resolveAdoptedStore, resolveApp, resolveGeneratedStore, resolveResource, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
+import { resolveAdoptedStore, resolveApp, resolveCredentialStore, resolveGeneratedStore, resolveResource, resolveTarget, type ResolvedStore, type Settings } from "@metaobjectsdev/sdk";
 import {
   DATABASE_OUTPUTS,
   ERR_RAILWAY_NAME_CLASH,
@@ -401,7 +401,9 @@ class Planner {
 
   // ── secrets ────────────────────────────────────────────────────────────────────────────────
 
-  private store(env: RailwayEnvironment, source: KeySource | undefined): ResolvedStore | undefined {
+  /** The store a key is kept in here: its credential's (`credentials.<credential>.store`, else adopted), else by where the key comes from. */
+  private store(env: RailwayEnvironment, source: KeySource | undefined, credential?: string): ResolvedStore | undefined {
+    if (credential !== undefined) return resolveCredentialStore(this.settings, credential, env.node.name);
     return source === "adopted" ? resolveAdoptedStore(this.settings, env.node.name) : resolveGeneratedStore(this.settings, env.target);
   }
 
@@ -514,7 +516,7 @@ class Planner {
       const read = this.variable(env, s, v);
       s.variables.push(read);
       if (read.value === undefined && read.copy === undefined && !this.generated(env, v)) {
-        byHand.push(`\`${v.name}\` (${v.key !== undefined ? `key \`${v.key}\` in ${storeText(this.store(env, v.keySource))}` : `the ${v.output} of ${v.of}`})`);
+        byHand.push(`\`${v.name}\` (${v.key !== undefined ? `key \`${v.key}\` in ${storeText(this.store(env, v.keySource, v.credential))}` : `the ${v.output} of ${v.of}`})`);
       }
     }
     if (byHand.length > 0) {
@@ -530,7 +532,7 @@ class Planner {
 
   /** True for the password of a login whose store is Railway: provision.sh makes it and sets it on every service that reads it. */
   private generated(env: RailwayEnvironment, v: NameVariable): boolean {
-    if (v.keySource !== "generated" || this.store(env, v.keySource)?.store.product !== STORE_PRODUCT_RAILWAY) return false;
+    if (v.keySource !== "generated" || this.store(env, v.keySource, v.credential)?.store.product !== STORE_PRODUCT_RAILWAY) return false;
     return env.databases.some((d) => d.script?.logins.some((l) => l.key === v.key) === true);
   }
 
@@ -542,7 +544,7 @@ class Planner {
       if (output !== undefined) return { name: v.name, from: `the ${v.output} of ${local(database.node)}`, value: { database: database.name, output } };
     }
     if (v.secret === true && v.key !== undefined) {
-      const store = this.store(env, v.keySource);
+      const store = this.store(env, v.keySource, v.credential);
       const copy = this.infisical(store, v.key);
       const from = `key ${v.key}, in store ${store?.name ?? "(none named)"}`;
       return { name: v.name, from, key: v.key, ...(copy !== undefined ? { copy } : {}) };

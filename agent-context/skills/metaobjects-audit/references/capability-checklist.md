@@ -30,7 +30,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
 - Business rules — `transition.*`, `api.*`, `operation.*`, `binding.*`
 - Reporting — `object.report`, `dimension.*`, `measure.*`, `segment.filter`
 - Requirement — `requirement.*` (capability ledger)
-- Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `organization.*`, `build.*`
+- Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `organization.*`, `build.*`
 - Common documentation attrs (any node)
 - Client tier — forms, grids, hooks
 - Cross-cutting
@@ -346,10 +346,10 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   carrying one requirement will report most of itself unclaimed on day one. Score the
   hand-written prose a ledger would replace, never the ledger's absence.
 
-## Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `organization.*`, `build.*`
+## Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `organization.*`, `build.*`
 
 - **The estate** (`system.software` with its `app.*`, `resource.*` and `role.*` children,
-  `grant.*` under a role, `organization.*`, `build.image`) — hunt an architecture diagram, a
+  `grant.*` under a role, `credential.secret`, `organization.*`, `build.image`) — hunt an architecture diagram, a
   service inventory or a permissions spreadsheet that says which app reads which database or
   calls which API, kept apart from the code. Score the second copy of the description; the
   infrastructure code itself stays the project's.

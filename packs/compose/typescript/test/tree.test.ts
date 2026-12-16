@@ -85,14 +85,26 @@ test("every clash of every project is named in one refusal: a service clash and 
     "          - app.service:\n              name: web\n",
     "          - app.service:\n              name: sessions\n              runsAs: web\n          - app.service:\n              name: web\n",
   )
-    .replace("              name: web\n              children:\n                - grant.rdb:", '              name: web\n              credential: "keys/X"\n              children:\n                - grant.rdb:')
-    .replace("              name: sweeper\n", '              name: sweeper\n              credential: "keys-X"\n')
+    // Two declared credentials whose settings keep their keys under names that read as one variable,
+    // each presented to an API another party runs.
+    .replace(
+      "    - system.software:\n        name: Tides\n",
+      "    - api.operational:\n        name: Weather\n        children:\n          - operation.query:\n              name: forecast\n              children:\n                - binding.rest:\n                    method: GET\n                    path: /forecast\n\n    - system.software:\n        name: Tides\n",
+    )
+    .replace(
+      "          - resource.volume:\n",
+      "          - credential.secret:\n              name: first\n          - credential.secret:\n              name: second\n          - resource.volume:\n",
+    )
+    .replace("              name: web\n              children:\n                - grant.rdb:", "              name: web\n              credential: first\n              children:\n                - grant.api:\n                    api: Weather\n                - grant.rdb:")
+    .replace("              name: sweeper\n", "              name: sweeper\n              credential: second\n")
+    .replace("              name: sweeper\n              credential: second\n              memberOf:\n                - readers\n              children:\n", "              name: sweeper\n              credential: second\n              memberOf:\n                - readers\n              children:\n                - grant.api:\n                    api: Weather\n")
     .replace("              name: North\n", "              name: North\n          - location.region:\n              name: South\n")
     .replace("        locations:\n          - Coast.North\n\n    - provision", "        locations:\n          - Coast.North\n          - Coast.South\n\n    - provision");
   const settings = await editedSettings((t) =>
     t
       .replace('"harbour-01": {', '"harbour-02": { "platform": "docker", "host": "harbour-02.harbour.example", "country": "NL" },\n    "harbour-01": {')
-      .replace('{ "location": "Coast.North", "target": "harbour-01" }', '{ "location": "Coast.North", "target": "harbour-01" },\n    { "location": "Coast.South", "target": "harbour-02" }'),
+      .replace('{ "location": "Coast.North", "target": "harbour-01" }', '{ "location": "Coast.North", "target": "harbour-01" },\n    { "location": "Coast.South", "target": "harbour-02" }')
+      .replace(/^\{/, '{\n  "credentials": { "harbour::Tides.first": { "key": "keys/X" }, "harbour::Tides.second": { "key": "keys-X" } },'),
   );
   let err: unknown;
   try {
@@ -103,7 +115,7 @@ test("every clash of every project is named in one refusal: a service clash and 
   expect(err).toBeInstanceOf(ComposeError);
   expect((err as ComposeError).code).toBe(ERR_COMPOSE_SERVICE_CLASH);
   const variable = (target: string): string =>
-    `deploy/docker/production/tides/${target}: variable KEYS_X_DB_PASSWORD would hold both key keys/X_DB_PASSWORD and key keys-X_DB_PASSWORD`;
+    `deploy/docker/production/tides/${target}: variable KEYS_X would hold both key keys/X and key keys-X`;
   const service = (target: string): string =>
     `deploy/docker/production/tides/${target}: resource.keyValue harbour::Tides.sessions and app.service harbour::Tides.sessions would both be service "sessions"`;
   expect([...(err as ComposeError).clashes].sort()).toEqual([service("harbour-01"), variable("harbour-01"), service("harbour-02"), variable("harbour-02")].sort());

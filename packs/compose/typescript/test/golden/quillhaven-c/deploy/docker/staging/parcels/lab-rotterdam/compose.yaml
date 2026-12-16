@@ -138,7 +138,7 @@ services:
       - jobs
     environment:
       CUSTOMS_FILING_INTAKE_ADDRESS: "sftp-test.tidewell.example:22"
-      CUSTOMS_FILING_INTAKE_CREDENTIAL: "${KEYS_TIDEWELL_SFTP:?}"
+      CUSTOMS_FILING_INTAKE_CREDENTIAL: "${TIDEWELL_SFTP:?}"
       DB_HOST: "db"
       DB_NAME: "parcels_db"
       DB_PASSWORD: "${PARCELS_EXPORTER_DB_PASSWORD:?}"

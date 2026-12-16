@@ -74,6 +74,10 @@ pub const ERR_DUPLICATE_NAME: &str = "ERR_DUPLICATE_NAME";
 pub const ERR_GRANT_CROSSES_SYSTEM: &str = "ERR_GRANT_CROSSES_SYSTEM";
 /// ADR-0070: an app's `@runsAs` names a role of another system than its own.
 pub const ERR_RUNSAS_OTHER_SYSTEM: &str = "ERR_RUNSAS_OTHER_SYSTEM";
+/// ADR-0070: a role's or grant's `@credential` names a credential of another system.
+pub const ERR_CREDENTIAL_OTHER_SYSTEM: &str = "ERR_CREDENTIAL_OTHER_SYSTEM";
+/// ADR-0070: a `grant.api @operations` entry is not an operation of the API in `@api`.
+pub const ERR_GRANT_OPERATION_UNKNOWN: &str = "ERR_GRANT_OPERATION_UNKNOWN";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -123,6 +127,8 @@ pub const ALL_CODES: &[&str] = &[
     ERR_DUPLICATE_NAME,
     ERR_GRANT_CROSSES_SYSTEM,
     ERR_RUNSAS_OTHER_SYSTEM,
+    ERR_CREDENTIAL_OTHER_SYSTEM,
+    ERR_GRANT_OPERATION_UNKNOWN,
     ERR_UNKNOWN,
 ];
 

@@ -94,8 +94,22 @@
               }
             },
             {
+              "credential.secret": {
+                "name": "feedsToken",
+                "@maxAge": "PT12H"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "tidewellSftp",
+                "@issuerOrganization": "acme::common::Tidewell",
+                "@maxAge": "P365D"
+              }
+            },
+            {
               "role.service": {
                 "name": "exporter",
+                "@credential": "acme::parcels::Parcels.tidewellSftp",
                 "@memberOf": [
                   "acme::parcels::Parcels.support"
                 ]
@@ -112,7 +126,7 @@
             {
               "role.token": {
                 "name": "tidewellFeeds",
-                "@credential": "keys/TIDEWELL_FEEDS",
+                "@credential": "acme::parcels::Parcels.feedsToken",
                 "@heldBy": "acme::common::Tidewell"
               }
             },

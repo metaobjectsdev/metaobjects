@@ -1,0 +1,31 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "organization.company": {
+          "name": "Larkspur"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Pay"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "credential.secret": {
+                "name": "larkspurApiKey",
+                "@issuerOrganization": "Larkspur",
+                "@issuerSystem": "Pay"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

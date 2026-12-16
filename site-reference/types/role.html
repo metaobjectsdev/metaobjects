@@ -73,7 +73,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The name of an existing key this role adopts (<code>keys/ANTHROPIC_API_KEY</code>). Never a value. Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name.</td>
+<td>The credential this role presents: a <code>credential</code> node of the role&#39;s own system, by name (<code>anthropicApiKey</code>). Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@memberOf</code></td>
@@ -90,7 +90,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>grant.*</code> — 0..*</li>
 </ul>
 <h3>role.group</h3>
-<p>Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.</p>
+<p>Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Several roles that share the same access.</p>
 <p><strong>Attributes</strong></p>
@@ -113,7 +113,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The name of an existing key this role adopts (<code>keys/ANTHROPIC_API_KEY</code>). Never a value. Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name.</td>
+<td>The credential this role presents: a <code>credential</code> node of the role&#39;s own system, by name (<code>anthropicApiKey</code>). Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@memberOf</code></td>
@@ -130,7 +130,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>grant.*</code> — 0..*</li>
 </ul>
 <h3>role.service</h3>
-<p>A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).</p>
+<p>A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Every identity an app or job of the system acts as.</p>
 <p><strong>Attributes</strong></p>
@@ -153,7 +153,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The name of an existing key this role adopts (<code>keys/ANTHROPIC_API_KEY</code>). Never a value. Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name.</td>
+<td>The credential this role presents: a <code>credential</code> node of the role&#39;s own system, by name (<code>anthropicApiKey</code>). Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@memberOf</code></td>
@@ -170,7 +170,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>grant.*</code> — 0..*</li>
 </ul>
 <h3>role.token</h3>
-<p>Automation outside the system&#39;s own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.</p>
+<p>Automation outside the system&#39;s own apps, given a scoped token: a deploy pipeline, CI, an outside consumer. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Access handed to something that is not one of the system&#39;s apps.</p>
 <p><strong>Attributes</strong></p>
@@ -193,7 +193,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The name of an existing key this role adopts (<code>keys/ANTHROPIC_API_KEY</code>). Never a value. Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name.</td>
+<td>The credential this role presents: a <code>credential</code> node of the role&#39;s own system, by name (<code>anthropicApiKey</code>). Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@heldBy</code></td>
@@ -219,7 +219,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>grant.*</code> — 0..*</li>
 </ul>
 <h3>role.user</h3>
-<p>A named person, or an agent acting for one. No shared secret is generated or stored for it.</p>
+<p>A named person, or an agent acting for one. No shared secret is generated or stored for it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> A person who signs in to a resource directly.</p>
 <p><strong>Attributes</strong></p>
@@ -242,7 +242,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>The name of an existing key this role adopts (<code>keys/ANTHROPIC_API_KEY</code>). Never a value. Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name.</td>
+<td>The credential this role presents: a <code>credential</code> node of the role&#39;s own system, by name (<code>anthropicApiKey</code>). Written only for a key the model cannot create: a role&#39;s credential is otherwise implied, with a derived name. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@memberOf</code></td>

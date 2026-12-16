@@ -20,7 +20,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+          "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "memberOf",
@@ -40,7 +40,7 @@
     },
     {
       "typeSubType": "role.group",
-      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.",
+      "description": "Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -58,7 +58,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+          "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "memberOf",
@@ -78,7 +78,7 @@
     },
     {
       "typeSubType": "role.service",
-      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).",
+      "description": "A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -96,7 +96,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+          "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "memberOf",
@@ -116,7 +116,7 @@
     },
     {
       "typeSubType": "role.token",
-      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.",
+      "description": "Automation outside the system's own apps, given a scoped token: a deploy pipeline, CI, an outside consumer. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -134,7 +134,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+          "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "heldBy",
@@ -163,7 +163,7 @@
     },
     {
       "typeSubType": "role.user",
-      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it.",
+      "description": "A named person, or an agent acting for one. No shared secret is generated or stored for it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -181,7 +181,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The name of an existing key this role adopts (`keys/ANTHROPIC_API_KEY`). Never a value. Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name."
+          "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "memberOf",

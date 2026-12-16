@@ -352,6 +352,10 @@ public enum ErrorCode
     // resource, an app running as another system's role.
     ERR_GRANT_CROSSES_SYSTEM,
     ERR_RUNSAS_OTHER_SYSTEM,
+    // A role or grant presenting another system's credential; a grant.api naming an
+    // operation its API does not declare.
+    ERR_CREDENTIAL_OTHER_SYSTEM,
+    ERR_GRANT_OPERATION_UNKNOWN,
 }
 
 /// <summary>

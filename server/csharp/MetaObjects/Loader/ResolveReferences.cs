@@ -52,6 +52,9 @@ internal static class ResolveReferences
             foreach (string name in node.OwnAttrs().Keys.ToList())
             {
                 var facet = state.FacetOf(node, name);
+                // A `within` value is a bare child name of another reference's target: it is
+                // checked, and kept as written.
+                if (facet?.Within is not null) continue;
                 if (facet is not null)
                 {
                     BindAttr(node, name, FacetResolver(state.Symbols, node, facet, declPkg));

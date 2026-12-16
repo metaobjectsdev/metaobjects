@@ -1,0 +1,27 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "role.service": {
+                "name": "payments",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::LedgerApi",
+                      "@credential": "acme::ledger::Ledger.ledgerApiKey"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

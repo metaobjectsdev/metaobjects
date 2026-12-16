@@ -54,6 +54,11 @@
     "targets": { "laptop": "laptop" }
   },
 
+  "credentials": {
+    "quillhaven::ledger::Ledger.larkspurApiKey": { "key": "LARKSPUR_API_KEY" },
+    "quillhaven::parcels::Parcels.tidewellSftp": { "key": "TIDEWELL_SFTP", "store": "datacentre" }
+  },
+
   "purposes": {
     "production":  { "replicas": 2 },
     "staging":     { "replicas": 1 },

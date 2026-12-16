@@ -4,6 +4,11 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **A declared credential's key and store (ADR-0070 Amendment 3).** An API credential is read under the key
+  name the settings give its credential, else the derived `<SYSTEM>_<CREDENTIAL>`, from the credential's
+  own store when the settings name one. Switchyard declares `timetableApiKey` and keeps it as
+  `TIMETABLE_API_KEY`; a plain key name can be copied from Infisical, so `sync-secrets.sh` and
+  `doctor.sh` now carry it and `unexpressed.md` no longer lists it.
 - **Breaking: Railway is generated from the one deploy model (plan row W1).** `railwayFiles()` reads
   `deployment.system` and `deployment.app`, the settings' placement, the names contract, the grants
   and the settings' secret stores, as the compose and systemd packs do. `deployment.railway` is

@@ -55,6 +55,7 @@ of data, and every port's loader enforces it without code of its own for each pa
 | `targetSubTypes` | no | The subtypes the value may resolve to, whichever listed type it resolves to. Absent: any. Never empty, never `*`. |
 | `fieldPath` | no, default `false` | The value is `Target.field`: the reference resolves `Target`, and the last dotted segment names a field of it that this facet does not resolve. Only for a top-level target, and never with `sameSystem`. `identity.reference @references` has this shape. |
 | `sameSystem` | no, default `false` | The target must be in the same system as the node that declares the attribute (below). |
+| `within` | no | The name of another reference attribute of the same node. The value is then a bare child name of the node that attribute resolves to, never a path: `grant.api @operations` names operations of the API its `@api` names. `targetType` is the child's type. Never with `fieldPath` or `sameSystem`. |
 | `errorCode` | no | The code raised when the value does not resolve or resolves to the wrong kind. Absent: `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`. |
 | `wrongSystemCode` | when `sameSystem` is `true` | The code raised when `sameSystem` fails. Present only when `sameSystem` is `true`. |
 
@@ -79,7 +80,7 @@ default codes apply to references that are new with the facet.
 **The manifest.** The registry manifest (`fixtures/registry-conformance/`) writes `ref` on an
 attribute only when the attribute has one, after `ports` and before `description`. Its keys come
 in the table's order: `targetType` (a string for one type, a sorted list for several), `targetSubTypes` (sorted), `fieldPath` and `sameSystem` (each
-only when `true`), then `errorCode` and `wrongSystemCode` (each only when present). A registry with no facet writes the manifest it
+only when `true`), `within` (only when present), then `errorCode` and `wrongSystemCode` (each only when present). A registry with no facet writes the manifest it
 writes today, byte for byte, so a port can learn to read the facet before any definition file
 uses it.
 
@@ -186,8 +187,31 @@ lookup path names: `Ledger.clerk`, where `Ledger` inherits `clerk` from `Parcels
 For `sameSystem`, the declaring node's system and the target's system must be the same node.
 A declaring node with no system fails step 3, because a reference that must stay inside a system
 cannot be declared outside one. Core registers the `system` type from 1.4.0 (ADR-0070). The
-systems vocabulary sets `sameSystem` on `app @runsAs` (`ERR_RUNSAS_OTHER_SYSTEM`) and on every
-resource grant's `@resource` (`ERR_GRANT_CROSSES_SYSTEM`).
+systems vocabulary sets `sameSystem` on `app @runsAs` (`ERR_RUNSAS_OTHER_SYSTEM`), on every
+resource grant's `@resource` (`ERR_GRANT_CROSSES_SYSTEM`) and on `@credential` of a role or a
+`grant.api` (`ERR_CREDENTIAL_OTHER_SYSTEM`).
+
+**A value that names a credential.** When `targetType` is or lists `credential` and the value
+does not resolve, the `ERR_REF_UNRESOLVED` message also says how to declare one: a
+`credential.secret` child of the system, named here, with the key's name in its store kept in
+the settings (`credentials`, keyed by the credential's fully qualified name). A value written
+before the credential type, the key's name itself (`keys/LARKSPUR_API_KEY`), gets that message.
+
+## A reference inside another (`within`)
+
+A facet with `within` checks a value against the children of the node another reference
+attribute of the same node resolves to. It replaces the lookup of rules 1 to 4: the value is a
+bare child name, looked up only among that node's effective children (inherited through
+`extends` included), and it is never rewritten.
+
+| Step | The check | Code when it fails |
+|---|---|---|
+| 1 | The attribute `within` names has a value that resolves | none: when it is absent or does not resolve, nothing here is checked, because that attribute's own facet reports it |
+| 2 | A child of that node has the value's name and is of `targetType` (and of `targetSubTypes`, when listed) | A same-named child of another kind: `errorCode`, else `ERR_REF_WRONG_KIND`. None: `errorCode`, else `ERR_REF_UNRESOLVED`, and the message lists the children it does declare |
+
+The systems vocabulary sets `within: "api"` on `grant.api @operations`
+(`ERR_GRANT_OPERATION_UNKNOWN`), so a grant can name only operations its API declares
+(`error-grant-operation-unknown`).
 
 ## What the facet does not do
 

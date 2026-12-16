@@ -66,9 +66,9 @@ describe("names contract: the Quillhaven estate", () => {
         }
       }
     }
-    // Ledger's paymentsSync adopts Larkspur's key under the name its grant gives.
+    // Ledger's paymentsSync presents the key Larkspur issued, under the name derived from the credential its grant links.
     const sync = contract.systems.flatMap((s) => s.apps).find((a) => a.app === "quillhaven::ledger::Ledger.paymentsSync")!;
-    expect(sync.variables.find((v) => v.name === "PAYMENTS_API_CREDENTIAL")).toMatchObject({ key: "keys/LARKSPUR_API_KEY", keySource: "adopted" });
+    expect(sync.variables.find((v) => v.name === "PAYMENTS_API_CREDENTIAL")).toMatchObject({ key: "LEDGER_LARKSPUR_API_KEY", keySource: "adopted" });
     expect(sync.variables.find((v) => v.name === "PAYMENTS_API_ADDRESS")).toMatchObject({ of: "larkspur::pay::PaymentsApi", output: "address" });
   });
 

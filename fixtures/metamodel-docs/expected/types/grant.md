@@ -12,7 +12,7 @@ documentation attributes are omitted here (see [providers.md](../providers.md)).
 
 ### grant.api
 
-The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.
+The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -23,8 +23,8 @@ The role may call an API, in any system: this is how one system reaches another'
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `@api` | string | yes |  |  | metaobjects-systems-core | The API, by name (`pkg::ShipmentApi`). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND. |
-| `@credential` | string | no |  |  | metaobjects-systems-core | The name of an existing key this grant uses (`keys/LARKSPUR_API_KEY`). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name. |
-| `@operations` | string[] | no |  |  | metaobjects-systems-core | The operations of the API the role may call, by name. Absent: all of them. |
+| `@credential` | string | no |  |  | metaobjects-systems-core | The credential this grant calls the API with: a `credential` node of the role's own system, by name (`larkspurApiKey`). Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM. |
+| `@operations` | string[] | no |  |  | metaobjects-systems-core | The operations of the API the role may call, by name (`createShipment`): each an operation the API in @api declares. Absent: all of them. A name that is not an operation of that API is ERR_GRANT_OPERATION_UNKNOWN. |
 
 **Allowed children**
 
@@ -46,7 +46,7 @@ _No structural children._
 
 ### grant.document
 
-Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.
+Access to a document store of the role's own system (`resource.document`), optionally limited to one collection. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -68,7 +68,7 @@ _No structural children._
 
 ### grant.keyValue
 
-Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.
+Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -90,7 +90,7 @@ _No structural children._
 
 ### grant.objectStore
 
-Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.
+Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -112,7 +112,7 @@ _No structural children._
 
 ### grant.queue
 
-Access to a message queue of the role's own system (`resource.queue`).
+Access to a message queue of the role's own system (`resource.queue`). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -133,7 +133,7 @@ _No structural children._
 
 ### grant.rdb
 
-Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.
+Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -156,7 +156,7 @@ _No structural children._
 
 ### grant.search
 
-Access to a search index of the role's own system (`resource.search`), optionally limited to one index.
+Access to a search index of the role's own system (`resource.search`), optionally limited to one index. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -178,7 +178,7 @@ _No structural children._
 
 ### grant.stream
 
-Access to a stream of the role's own system (`resource.stream`).
+Access to a stream of the role's own system (`resource.stream`). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 

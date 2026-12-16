@@ -81,7 +81,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>build.*</code> — 0..1</li>
 </ul>
 <h3>app.client</h3>
-<p>Code that runs on the user&#39;s device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.</p>
+<p>Code that runs on the user&#39;s device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> A front end built and shipped as files, whatever serves them.</p>
 <p><strong>Attributes</strong></p>
@@ -121,7 +121,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>build.*</code> — 0..1</li>
 </ul>
 <h3>app.job</h3>
-<p>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.</p>
+<p>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> A cron job, a nightly import, a queue drain that is not a long-running service.</p>
 <p><strong>Attributes</strong></p>
@@ -179,7 +179,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>build.*</code> — 0..1</li>
 </ul>
 <h3>app.service</h3>
-<p>A long-running process that answers requests: a web server, an API, a socket server.</p>
+<p>A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Anything that listens on a port and stays up.</p>
 <p><strong>Attributes</strong></p>

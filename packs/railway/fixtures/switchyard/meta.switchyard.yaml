@@ -90,6 +90,11 @@ metadata:
           - resource.queue:
               name: moves
 
+          # Timetable issues the key the console calls its API with. Its name in a key store is a setting.
+          - credential.secret:
+              name: timetableApiKey
+              issuerOrganization: Timetable
+
           - role.service:
               name: console
               children:
@@ -105,7 +110,7 @@ metadata:
                     api: YardApi
                 - grant.api:
                     api: TimesApi
-                    credential: keys/TIMETABLE_API_KEY
+                    credential: timetableApiKey
 
           - role.service:
               name: yard

@@ -43,6 +43,9 @@ public final class RegisteredValidation {
      */
     private static final String TYPE_SYSTEM = com.metaobjects.systems.SystemsNode.TYPE_SYSTEM;
 
+    /** ADR-0070 — the {@code credential} type: an unresolved reference to it says how to declare one. */
+    private static final String TYPE_CREDENTIAL = com.metaobjects.systems.SystemsNode.TYPE_CREDENTIAL;
+
     /** Run validation derived from {@code registry} over the tree, COLLECTING all findings. */
     public static List<ValidationError> run(MetaRoot root, MetaDataRegistry registry) {
         ValidationContext ctx = new ValidationContext(SymbolTable.build(root));
@@ -64,7 +67,7 @@ public final class RegisteredValidation {
                     return all;
                 });
                 for (ReferenceDescriptor desc : descriptors) {
-                    checkReference(root, node, desc, ctx);
+                    checkReference(root, node, desc, ctx, descriptors);
                 }
                 if (def.getValidator() != null) {
                     def.getValidator().validate(node, ctx);
@@ -102,7 +105,7 @@ public final class RegisteredValidation {
     /** Enforce one reference attribute on {@code node}, every value of it when it is a list
      *  ({@code spec/metamodel-definitions.md}, "What the loader checks, in order"). */
     private static void checkReference(MetaRoot root, MetaData node, ReferenceDescriptor desc,
-                                       ValidationContext ctx) {
+                                       ValidationContext ctx, List<ReferenceDescriptor> siblings) {
         ReferenceFacet facet = desc.facet();
         // ADR-0039: resolving — a reference attr (e.g. @objectRef on a relationship,
         // @references on identity.reference) may be inherited via extends; read the EFFECTIVE
@@ -134,6 +137,10 @@ public final class RegisteredValidation {
             wantKind = String.join(" or ", kinds);
         } else {
             wantKind = String.join(" or ", articled) + " of subtype " + String.join(" or ", facet.targetSubTypes());
+        }
+        if (facet.within() != null) {
+            checkWithin(node, desc, values, siblings, ctx, qname, wantKind);
+            return;
         }
         for (String value : values) {
             if (value.isEmpty()) continue; // absence is the required-attr pass's job
@@ -168,7 +175,7 @@ public final class RegisteredValidation {
                     continue;
                 }
                 ctx.error(facet.errorCode() != null ? facet.errorCode() : ReferenceFacet.UNRESOLVED_CODE, node,
-                    label + " does not resolve to " + wantKind + "." + hint);
+                    label + " does not resolve to " + wantKind + "." + hint + credentialHint(targetTypes));
                 continue;
             }
             MetaData target = path.get(path.size() - 1);
@@ -195,6 +202,76 @@ public final class RegisteredValidation {
                             + " which is in " + from + ".");
                 }
             }
+        }
+    }
+
+    /** What an unresolved credential reference adds to its message: how to declare the
+     *  credential. A value from before the credential type ({@code keys/LARKSPUR_API_KEY}, a key's
+     *  name in its store) lands here. */
+    private static String credentialHint(List<String> targetTypes) {
+        if (!targetTypes.contains(TYPE_CREDENTIAL)) return "";
+        return " A credential is a node: declare it as a `credential.secret` child of the system"
+            + " (`name: larkspurApiKey`, with `issuerSystem` or `issuerOrganization` when another party issued it) and name that"
+            + " node here. The name of the key in its store is a setting, `credentials` keyed by the"
+            + " credential's fully qualified name (`key`, `store`), never part of the model.";
+    }
+
+    /** A facet with {@code within}: each value is the bare name of a child of the node the sibling
+     *  reference attribute {@code within} resolves to ({@code spec/metamodel-definitions.md},
+     *  "within"). When that attribute is absent or does not resolve, its own check reports it and
+     *  the values here are not checked. */
+    private static void checkWithin(MetaData node, ReferenceDescriptor desc, List<String> values,
+                                    List<ReferenceDescriptor> siblings, ValidationContext ctx,
+                                    String qname, String wantKind) {
+        ReferenceFacet facet = desc.facet();
+        ReferenceDescriptor scopeDesc = null;
+        for (ReferenceDescriptor d : siblings) {
+            if (d.attr().equals(facet.within())) { scopeDesc = d; break; }
+        }
+        // ADR-0039: resolving — the scope reference may be inherited.
+        if (scopeDesc == null || !node.hasMetaAttr(facet.within())) return;
+        List<String> scopeValues = stringValues(node.getMetaAttr(facet.within()).getValue());
+        if (scopeValues.size() != 1 || scopeValues.get(0).isEmpty()) return;
+        MetaData scopeDeclarer = declaringNodeFor(node, scopeDesc.attr());
+        List<MetaData> scopePath = ctx.symbols().lookup(scopeDeclarer, scopeValues.get(0), scopeDesc.facet(),
+            References.effectivePackageOf(scopeDeclarer)).path();
+        if (scopePath == null || scopePath.isEmpty()) return;
+        MetaData scope = scopePath.get(scopePath.size() - 1);
+        List<String> targetTypes = facet.targetTypes();
+        // ADR-0039: resolving — the scope's effective children, inherited ones included.
+        List<MetaData> children = new ArrayList<>();
+        for (MetaData c : scope.getChildren(MetaData.class, true)) {
+            if (!(c instanceof MetaAttribute)) children.add(c);
+        }
+        List<String> declared = new ArrayList<>();
+        for (MetaData c : children) {
+            if (targetTypes.contains(c.getType())) declared.add("\"" + c.getShortName() + "\"");
+        }
+        String of = scope.getType() + "." + scope.getSubType() + " \"" + scope.getShortName() + "\"";
+        for (String value : values) {
+            if (value.isEmpty()) continue;
+            String label = node.getType() + "." + node.getSubType() + " \"" + qname + "\" @" + desc.attr()
+                + " \"" + value + "\"";
+            MetaData typed = null;
+            MetaData any = null;
+            for (MetaData c : children) {
+                if (!value.equals(c.getShortName())) continue;
+                if (any == null) any = c;
+                if (typed == null && targetTypes.contains(c.getType())) typed = c;
+            }
+            if (typed != null && (facet.targetSubTypes() == null || facet.targetSubTypes().contains(typed.getSubType()))) {
+                continue;
+            }
+            MetaData wrong = typed != null ? typed : any;
+            if (wrong != null) {
+                ctx.error(facet.errorCode() != null ? facet.errorCode() : ReferenceFacet.WRONG_KIND_CODE, node,
+                    label + " names " + wrong.getType() + "." + wrong.getSubType() + " \"" + wrong.getShortName()
+                        + "\" of " + of + ", not " + wantKind + ".");
+                continue;
+            }
+            String listed = declared.isEmpty() ? "it declares none" : "it declares " + String.join(", ", declared);
+            ctx.error(facet.errorCode() != null ? facet.errorCode() : ReferenceFacet.UNRESOLVED_CODE, node,
+                label + " is not " + wantKind + " of " + of + " (@" + facet.within() + "): " + listed + ".");
         }
     }
 

@@ -1,0 +1,20 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "credential.secret": {
+                "name": "larkspurApiKey",
+                "@maxAge": "banana"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

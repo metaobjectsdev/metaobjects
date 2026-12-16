@@ -99,7 +99,7 @@ _STRING_VALUE_TYPE = "string"
 _LOADER_CODE = re.compile(r"^ERR_[A-Z0-9_]+$")
 
 #: The facet's keys, in the format's order.
-_FACET_KEYS = ("targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode")
+_FACET_KEYS = ("targetType", "targetSubTypes", "fieldPath", "sameSystem", "within", "errorCode", "wrongSystemCode")
 
 _SUB_TYPES_RULE = 'targetSubTypes must be a non-empty list of distinct subtype names, never "*"'
 
@@ -171,6 +171,12 @@ def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceF
     same_system = opt_bool("sameSystem")
     if field_path is True and same_system is True:
         fail("fieldPath and sameSystem cannot both be true")
+    within = r.get("within")
+    if "within" in r:
+        if not isinstance(within, str) or within == "":
+            fail("within must name another attribute of the same type")
+        if field_path is True or same_system is True:
+            fail("within cannot be used with fieldPath or sameSystem")
 
     def opt_code(key: str) -> str | None:
         if key not in r:
@@ -189,6 +195,7 @@ def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceF
         target_sub_types=target_sub_types,
         field_path=field_path is True,
         same_system=same_system is True,
+        within=within if isinstance(within, str) else None,
         error_code=error_code,
         wrong_system_code=wrong_system_code,
     )

@@ -194,6 +194,10 @@ def resolve_references(root: MetaData, registry: Optional["TypeRegistry"] = None
                 if not isinstance(attr, MetaAttr):
                     continue
                 facet = facet_of(node, attr.name)
+                # A `within` value is a bare child name of another reference's target: it
+                # is checked, and kept as written.
+                if facet is not None and facet.within is not None:
+                    continue
                 if facet is not None:
                     if symbols is None:
                         symbols = SymbolTable.build(root)

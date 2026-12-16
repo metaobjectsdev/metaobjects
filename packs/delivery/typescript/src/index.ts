@@ -98,6 +98,7 @@ export {
   type ResourceOnTarget,
 } from "./settings-rules.js";
 export { appVariables, publicHosts } from "./app-settings.js";
+export { credentialKey, credentialSetting, derivedCredentialKey, grantCredential, grantOwnCredential, roleCredential } from "./credentials.js";
 export { readCron, type Cron } from "./cron.js";
 export {
   NamesError,
@@ -109,6 +110,7 @@ export {
   namesContract,
   roleName,
   roleSecretKey,
+  variableCredential,
   type DeliveryNames,
   type KeySource,
   type NameApp,

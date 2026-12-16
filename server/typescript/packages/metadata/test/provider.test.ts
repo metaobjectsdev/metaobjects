@@ -146,7 +146,7 @@ describe("coreTypesProvider", () => {
     // requirements, systems).
     const packTypes = [
       "api", "operation", "binding", "transition", "dimension", "measure", "segment", "requirement",
-      "organization", "system", "app", "build", "resource", "role", "grant",
+      "organization", "system", "app", "build", "resource", "role", "grant", "credential",
     ];
     const coreOnly = viaProviders.allTypes().filter(
       (t) =>

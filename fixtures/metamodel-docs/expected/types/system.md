@@ -28,7 +28,7 @@ _No structural children._
 
 ### system.software
 
-A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package.
+A system: the apps it is made of, the resources they keep their state in, the roles that act in it and the credentials those roles present. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as `System.child` (`Parcels.db`), or `pkg::System.child` from another package. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -45,6 +45,7 @@ A system: the apps it is made of, the resources they keep their state in and the
 **Allowed children**
 
 - `app.*` — 0..*
+- `credential.*` — 0..*
 - `resource.*` — 0..*
 - `role.*` — 0..*
 

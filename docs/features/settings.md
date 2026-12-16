@@ -53,12 +53,13 @@ and nothing changes for it.
 | `resources` | One resource's own settings over its platform's defaults: chiefly a `product` chosen for that resource alone | `pkg::System.resource` |
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
+| `credentials` | Where a declared credential's key is kept: its name in the store (`key`) and the store (`store`). Absent, the name is derived (`<SYSTEM>_<CREDENTIAL>`) and the store is the one for adopted keys. Never a value | `pkg::System.credential` |
 
 `fileTransports` is accepted so a complete settings file loads, and is read by a later 1.4.0
 change. Any other top-level key is an error.
 
 **Keys name nodes.** An app's and a resource's key is its full address (`pkg::System.app`,
-`pkg::System.resource`); a full address where a bare name belongs (an environment's key, a
+`pkg::System.resource`), and so is a credential's (`pkg::System.credential`); a full address where a bare name belongs (an environment's key, a
 `borrow`) names nothing. A location or system may be named with or without its package. A key that
 names no node is `ERR_SETTING_NAMES_NOTHING` (see "Checked against the model").
 

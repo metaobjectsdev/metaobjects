@@ -726,7 +726,7 @@ def test_the_shipped_systems_definition_declares_the_systems_references() -> Non
         {
             (d.type, a.name, a.ref.target_type)
             for d in registry._defs.values()  # noqa: SLF001 (no public iterator)
-            if d.type in {"organization", "system", "app", "build", "resource", "role"}
+            if d.type in {"organization", "system", "app", "build", "resource", "role", "grant", "credential"}
             for a in d.attrs
             if a.ref is not None
         }
@@ -735,7 +735,14 @@ def test_the_shipped_systems_definition_declares_the_systems_references() -> Non
         ("app", "extracts", "object"),
         ("app", "provides", "api"),
         ("app", "runsAs", "role"),
+        ("credential", "issuerOrganization", "organization"),
+        ("credential", "issuerSystem", "system"),
+        ("grant", "api", "api"),
+        ("grant", "credential", "credential"),
+        ("grant", "operations", "operation"),
+        ("grant", "resource", "resource"),
         ("resource", "carries", "api"),
+        ("role", "credential", "credential"),
         ("role", "heldBy", ("organization", "system")),
         ("role", "memberOf", "role"),
         ("system", "owner", "organization"),

@@ -1,0 +1,57 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "organization.company": {
+          "name": "Larkspur"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "credential.secret": {
+                "name": "ledgerApiKey",
+                "@issuerSystem": "acme::ledger::Ledger",
+                "@maxAge": "P90D"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "larkspurApiKey",
+                "@issuerOrganization": "Larkspur",
+                "@maxAge": "P1Y"
+              }
+            },
+            {
+              "role.service": {
+                "name": "payments",
+                "@credential": "larkspurApiKey",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::LedgerApi",
+                      "@operations": [
+                        "charge",
+                        "refund"
+                      ],
+                      "@credential": "ledgerApiKey"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "payments",
+                "@runsAs": "payments"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

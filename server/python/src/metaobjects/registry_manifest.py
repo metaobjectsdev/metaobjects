@@ -164,7 +164,7 @@ def _to_manifest_attr(attr: AttrSchema) -> dict[str, object]:
 def _to_manifest_ref(ref: ReferenceFacet) -> dict[str, object]:
     """The manifest form of a reference facet. Key order is fixed: ``targetType`` (a string for one type, a sorted list for several), then
     ``targetSubTypes`` (sorted), ``fieldPath`` and ``sameSystem`` (each only when true),
-    ``errorCode``, ``wrongSystemCode`` (each only when present). An absent key is the
+    ``within``, ``errorCode``, ``wrongSystemCode`` (each only when present). An absent key is the
     facet's default, so two ports that read the same facet write the same bytes."""
     out: dict[str, object] = {
         "targetType": ref.target_type if isinstance(ref.target_type, str) else sorted(ref.target_type)
@@ -175,6 +175,8 @@ def _to_manifest_ref(ref: ReferenceFacet) -> dict[str, object]:
         out["fieldPath"] = True
     if ref.same_system:
         out["sameSystem"] = True
+    if ref.within is not None:
+        out["within"] = ref.within
     if ref.error_code is not None:
         out["errorCode"] = ref.error_code
     if ref.wrong_system_code is not None:

@@ -26,7 +26,7 @@ _No structural children._
 
 ### build.image
 
-The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.
+The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 

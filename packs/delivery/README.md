@@ -152,8 +152,8 @@ resource carries an API the app provides.
 `addressList(root)` is the address list of the design's section 1.6, with the nearest-copy rule
 of the design's call 6 adopted into it: every API an app calls (`grant.api`) in an environment,
 and where the address it calls with comes from. A provider the model does not deploy in the
-environment is `adopted` (its address and key are handed in; the grant's `@credential` names the
-key) or `borrowed` (it runs in another environment that this one points at), and each such entry
+environment is `adopted` (its address and key are handed in; the declared credential the grant
+presents, its own `@credential` or its role's, says which key) or `borrowed` (it runs in another environment that this one points at), and each such entry
 needs an address, and usually a key, in that environment's settings. A provider it deploys there
 is `resolved` — for operational APIs only, because an event is consumed from the stream that
 carries it, not called at an address — by the nearest-copy rule: the copy in the same region
@@ -178,7 +178,7 @@ an error unless marked advisory:
 
 | Rule | Code |
 |---|---|
-| Every settings key names a node the model holds (an environment, app, provision, resource, API, jurisdiction, or a placement rule's location, environment or system). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
+| Every settings key names a node the model holds (an environment, app, provision, resource, API, jurisdiction, credential, or a placement rule's location, environment or system). Settings are keyed by name, so a rename would otherwise orphan them silently | `ERR_SETTING_NAMES_NOTHING` |
 | Every location a deployment or provision names (its witness included) is placed on a target for its environment and system, and a zone it names is a zone of that target | `ERR_LOCATION_UNPLACED` |
 | The narrowest matching placement rules agree on the target | `ERR_PLACEMENT_AMBIGUOUS` |
 | A zone placed on a target with no zones runs in the region (advisory) | `WARN_TARGET_NO_ZONES` |
@@ -188,7 +188,7 @@ an error unless marked advisory:
 | The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
 | The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
-| Every target in use has a store for generated credentials; a model that adopts a key (`@credential` on a role or grant) names a store for adopted keys | `ERR_SECRET_STORE_UNSET` |
+| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
 purpose; then a zone beats its region, which beats no location. What a product can do is the
@@ -238,8 +238,11 @@ variable (a password, a secret access key, an API credential) carries no value, 
 name it is kept under in the key store, and `keySource`: `generated`, named
 `<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`; `<SYSTEM>_<RESOURCE>_<OUTPUT>`
 when no role reads it), or `adopted`, when the
-model names a key someone else issued: a `grant.api`'s `@credential` verbatim, else a role's
-`@credential` as the prefix. A doctor reports a missing adopted key and never makes one. The
+call presents a declared credential (a `credential.secret` node), named by the `grant.api`'s
+`@credential`, else its role's. names.json holds that credential's derived key name,
+`<SYSTEM>_<CREDENTIAL>` (`LEDGER_LARKSPUR_API_KEY`), the same under every settings file; the
+settings' `credentials.<pkg::System.credential>` may keep it under another name and in another
+store, and every platform emitter reads that through `appVariables`. A doctor reports a missing adopted key and never makes one. The
 names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL, a
 broker list or an SFTP host, because the binding's product is a setting.
 

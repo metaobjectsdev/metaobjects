@@ -541,6 +541,9 @@ public class MetaDataLoader
             // Pass 7d (ADR-0066): business rules — operations (slice A) and lifecycles (slice B).
             errors.AddRange(ValidationPasses.ValidateRules(root));
 
+            // Pass 7e (ADR-0070 Amendment 3): a credential has one issuer; its @maxAge is a duration.
+            errors.AddRange(ValidationPasses.ValidateCredentials(root));
+
             // Pass 8: @storage cross-attribute validation on field.object
             errors.AddRange(ValidationPasses.ValidateFieldObjectStorage(root));
 

@@ -9,7 +9,7 @@
 import type { MetaData } from "../shared/meta-data.js";
 import { ParseError } from "../errors.js";
 import { declaringNodeFor, didYouMeanHint, effectivePackageOf, topLevelNodeOf } from "../naming-refs.js";
-import { TYPE_OBJECT, TYPE_SYSTEM } from "../shared/base-types.js";
+import { TYPE_CREDENTIAL, TYPE_OBJECT, TYPE_SYSTEM } from "../shared/base-types.js";
 import type { TypeDefinition, TypeRegistry } from "../registry.js";
 import {
   REF_UNRESOLVED_CODE,
@@ -54,7 +54,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
 
   /** Enforce one reference attribute on `node`, every value of it when it is a list
    *  (spec/metamodel-definitions.md, "What the loader checks, in order"). */
-  function checkReference(node: MetaData, desc: ReferenceDescriptor): void {
+  function checkReference(node: MetaData, desc: ReferenceDescriptor, siblings: readonly ReferenceDescriptor[]): void {
     // ADR-0039: resolving — a reference attr (e.g. @objectRef/@through) may be
     // inherited via extends; read the effective value.
     const raw = node.attr(desc.attr);
@@ -80,6 +80,10 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         : targetTypes.length === 1
           ? desc.targetSubTypes.map((s) => `${targetTypes[0]}.${s}`).join(" or ")
           : `${targetTypes.map(article).join(" or ")} of subtype ${desc.targetSubTypes.join(" or ")}`;
+    if (desc.within !== undefined) {
+      checkWithin(node, desc, values, siblings, label, wantKind);
+      return;
+    }
     for (const value of values) {
       if (value === "") continue; // absence is the required-attr pass's job
       const found = ctx.symbols.lookup(declarer, value, desc, refPkg);
@@ -117,7 +121,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         ctx.error(
           desc.errorCode ?? REF_UNRESOLVED_CODE,
           node,
-          `${label(value)} does not resolve to ${wantKind}.${hint}`,
+          `${label(value)} does not resolve to ${wantKind}.${hint}${credentialHint(targetTypes)}`,
         );
         continue;
       }
@@ -149,6 +153,56 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
     }
   }
 
+  /** A facet with `within`: each value is the bare name of a child of the node the sibling
+   *  reference attribute `within` resolves to (spec/metamodel-definitions.md, "within").
+   *  When that attribute is absent or does not resolve, its own check reports it and the
+   *  values here are not checked. */
+  function checkWithin(
+    node: MetaData,
+    desc: ReferenceDescriptor,
+    values: readonly string[],
+    siblings: readonly ReferenceDescriptor[],
+    label: (value: string) => string,
+    wantKind: string,
+  ): void {
+    const scopeDesc = siblings.find((d) => d.attr === desc.within);
+    // ADR-0039: resolving — the scope reference may be inherited.
+    const scopeRaw = node.attr(desc.within!);
+    if (scopeDesc === undefined || typeof scopeRaw !== "string" || scopeRaw === "") return;
+    const scopeDeclarer = declaringNodeFor(node, scopeDesc.attr);
+    const scopePkg = effectivePackageOf(topLevelNodeOf(scopeDeclarer));
+    const scope = ctx.symbols.lookup(scopeDeclarer, scopeRaw, scopeDesc, scopePkg).path?.at(-1);
+    if (scope === undefined) return;
+    const targetTypes = referenceTargetTypes(desc);
+    // ADR-0039: resolving — the scope's effective children, inherited ones included.
+    const children = scope.children();
+    const declared = children.filter((c) => targetTypes.includes(c.type)).map((c) => c.name);
+    const of = `${scope.type}.${scope.subType} "${scope.name}"`;
+    for (const value of values) {
+      if (value === "") continue;
+      const named = children.filter((c) => c.name === value);
+      const typed = named.find((c) => targetTypes.includes(c.type));
+      if (typed !== undefined && (desc.targetSubTypes === undefined || desc.targetSubTypes.includes(typed.subType))) {
+        continue;
+      }
+      const wrong = typed ?? named[0];
+      if (wrong !== undefined) {
+        ctx.error(
+          desc.errorCode ?? REF_WRONG_KIND_CODE,
+          node,
+          `${label(value)} names ${wrong.type}.${wrong.subType} "${wrong.name}" of ${of}, not ${wantKind}.`,
+        );
+        continue;
+      }
+      const list = declared.length === 0 ? "it declares none" : `it declares ${declared.map((n) => `"${n}"`).join(", ")}`;
+      ctx.error(
+        desc.errorCode ?? REF_UNRESOLVED_CODE,
+        node,
+        `${label(value)} is not ${wantKind} of ${of} (@${desc.within}): ${list}.`,
+      );
+    }
+  }
+
   function walk(node: MetaData, referrerPkg: string, isTopLevel: boolean): void {
     // ADR-0042: a TOP-LEVEL node establishes the package context for its subtree;
     // nested ref-bearing nodes (relationship/field.object/identity.reference) resolve
@@ -165,7 +219,8 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
         : referrerPkg;
     const def = registry.find(node.type, node.subType);
     if (def) {
-      for (const desc of descriptorsOf(def)) checkReference(node, desc);
+      const descs = descriptorsOf(def);
+      for (const desc of descs) checkReference(node, desc, descs);
       def.validate?.(node, ctx);
     }
     // ADR-0039: own — structural walk visiting every physical node once at its
@@ -188,6 +243,18 @@ function referenceAttrDescriptors(def: TypeDefinition, registry: TypeRegistry): 
     out.push({ attr: attr.name, ...attr.ref });
   }
   return out;
+}
+
+/** What an unresolved credential reference adds to its message: how to declare the credential.
+ *  A value from before the credential type (`keys/LARKSPUR_API_KEY`, a key's name in its
+ *  store) lands here. */
+function credentialHint(targetTypes: readonly string[]): string {
+  if (!targetTypes.includes(TYPE_CREDENTIAL)) return "";
+  return (
+    " A credential is a node: declare it as a `credential.secret` child of the system (`name: larkspurApiKey`," +
+    " with `issuerSystem` or `issuerOrganization` when another party issued it) and name that node here. The name of the key in its store is" +
+    " a setting, `credentials` keyed by the credential's fully qualified name (`key`, `store`), never part of the model."
+  );
 }
 
 /** The system of a node: its nearest ancestor, or itself, of type `system`. */

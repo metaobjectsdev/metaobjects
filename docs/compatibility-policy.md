@@ -88,8 +88,9 @@ work*. A release can move one without the other, and most releases move neither.
   [own-your-codegen](features/own-your-codegen.md).
 - **Runtime-library helper internals.** Idiomatic per port; best-effort, not promised.
 - **Anything explicitly marked experimental or reserved** and not yet in the registry
-  (e.g. the reserved lifecycle subtype `transition.timed` and reserved index subtypes
-  `index.fulltext`/`vector`/`spatial`).
+  (e.g. the reserved lifecycle subtype `transition.timed`, reserved index subtypes
+  `index.fulltext`/`vector`/`spatial` and reserved credential subtypes
+  `credential.keyPair`/`certificate`).
 - **The business-rules vocabulary, which is experimental.** `api.*`, `operation.*`,
   `binding.*`, lifecycles (`transition.action` and what it derives) and the permission points
   (`@permission`, `@public`) are registered since 1.3.0 (ADR-0066), together with their loader
@@ -98,6 +99,14 @@ work*. A release can move one without the other, and most releases move neither.
   the promise above on evidence: generated services running on it in an adopter estate with the
   drift gate enforced. Until then a model that declares none of it is unaffected by any change
   to it.
+
+- **The systems vocabulary, which is experimental.** `organization.*`, `system.*`, `app.*`,
+  `build.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `source.document`,
+  `source.search`, `api.eventing` and `api.batch` are registered since
+  1.4.0 (ADR-0070), with their loader rules and the `credentials` setting. Each concrete type's
+  description says so. The shape may change in a MINOR, including removals and renames. It is
+  promoted on the same evidence as the business-rules vocabulary: generated deployments running
+  on it in an adopter estate with the drift gate enforced.
 
 ## Independent packs (`packs/`)
 

@@ -404,7 +404,7 @@ public final class SpecMetamodelReader {
 
     /** The facet's keys, in the format's order. */
     private static final List<String> FACET_KEYS = List.of(
-            "targetType", "targetSubTypes", "fieldPath", "sameSystem", "errorCode", "wrongSystemCode");
+            "targetType", "targetSubTypes", "fieldPath", "sameSystem", "within", "errorCode", "wrongSystemCode");
 
     private static final String SUB_TYPES_RULE =
             "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";
@@ -470,13 +470,23 @@ public final class SpecMetamodelReader {
         if (Boolean.TRUE.equals(fieldPath) && Boolean.TRUE.equals(sameSystem)) {
             throw invalidFacet(where, "fieldPath and sameSystem cannot both be true");
         }
+        String within = null;
+        if (r.has("within")) {
+            within = isString(r.get("within")) ? r.get("within").getAsString() : null;
+            if (within == null || within.isEmpty()) {
+                throw invalidFacet(where, "within must name another attribute of the same type");
+            }
+            if (Boolean.TRUE.equals(fieldPath) || Boolean.TRUE.equals(sameSystem)) {
+                throw invalidFacet(where, "within cannot be used with fieldPath or sameSystem");
+            }
+        }
         String errorCode = optCode(r, "errorCode", where);
         String wrongSystemCode = optCode(r, "wrongSystemCode", where);
         if (Boolean.TRUE.equals(sameSystem) != (wrongSystemCode != null)) {
             throw invalidFacet(where, "wrongSystemCode is present exactly when sameSystem is true");
         }
         return new ReferenceFacet(targetTypes, targetSubTypes, Boolean.TRUE.equals(fieldPath),
-                Boolean.TRUE.equals(sameSystem), errorCode, wrongSystemCode);
+                Boolean.TRUE.equals(sameSystem), errorCode, wrongSystemCode, within);
     }
 
     private static boolean isTypeName(JsonElement e) {

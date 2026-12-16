@@ -65,6 +65,7 @@ import {
 } from "@metaobjectsdev/pack-delivery";
 import {
   resolveAdoptedStore,
+  resolveCredentialStore,
   resolveApp,
   resolveGeneratedStore,
   resolveResource,
@@ -156,8 +157,8 @@ interface App {
 /** One variable the project reads from its environment, and where its value comes from. */
 interface Needed {
   readonly variable: string;
-  /** A key-store key, with the store it is kept in. */
-  readonly key?: { readonly key: string; readonly source: KeySource };
+  /** A key-store key, with the store it is kept in, and the declared credential it belongs to when there is one. */
+  readonly key?: { readonly key: string; readonly source: KeySource; readonly credential?: string };
   /** What a non-secret variable holds, when no key store keeps it. */
   readonly holds?: string;
   readonly usedBy: Set<string>;
@@ -178,7 +179,7 @@ interface Project {
   readonly clashes: string[];
 }
 
-function need(p: Project, variable: string, usedBy: string, from: { key?: { key: string; source: KeySource }; holds?: string }): string {
+function need(p: Project, variable: string, usedBy: string, from: { key?: { key: string; source: KeySource; credential?: string }; holds?: string }): string {
   const n = p.needed.get(variable);
   if (n === undefined) p.needed.set(variable, { variable, ...from, usedBy: new Set([usedBy]) });
   else if (n.key?.key !== from.key?.key || n.holds !== from.holds) {
@@ -188,8 +189,8 @@ function need(p: Project, variable: string, usedBy: string, from: { key?: { key:
   return variable;
 }
 
-function needKey(p: Project, key: string, source: KeySource, usedBy: string): string {
-  return need(p, keyVariable(key), usedBy, { key: { key, source } });
+function needKey(p: Project, key: string, source: KeySource, usedBy: string, credential?: string): string {
+  return need(p, keyVariable(key), usedBy, { key: { key, source, ...(credential !== undefined ? { credential } : {}) } });
 }
 
 function runOf(kept: ResourceOnTarget, settings: Settings): Run {
@@ -401,7 +402,7 @@ function resourceService(p: Project, r: Resource, stack: Stack, lines: string[],
 /** The value an app's variable is given here, written for Compose. */
 function variableValue(p: Project, app: App, v: NameVariable, byAddress: ReadonlyMap<string, Resource>, settings: Settings): string {
   const usedBy = local(app.node);
-  if (v.secret === true && v.key !== undefined) return required(needKey(p, v.key, v.keySource ?? "generated", usedBy));
+  if (v.secret === true && v.key !== undefined) return required(needKey(p, v.key, v.keySource ?? "generated", usedBy, v.credential));
   if (v.value !== undefined) return composeLiteral(v.value);
   const r = byAddress.get(v.of);
   if (r !== undefined && started(r)) {
@@ -696,7 +697,10 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
     "",
     `1. Set every variable below${host !== undefined && host !== "local" ? `, with \`DOCKER_HOST=ssh://${host}\`` : ""}.`,
   ];
-  const envFiles = [generated, adopted].filter(
+  const credentialStores = [...p.needed.values()].flatMap((n) =>
+    n.key?.credential === undefined ? [] : [resolveCredentialStore(settings, n.key.credential, p.environment.name)],
+  );
+  const envFiles = [generated, adopted, ...credentialStores].filter(
     (s, i, all): s is ResolvedStore => s !== undefined && s.store.product === STORE_ENV_FILE && all.findIndex((x) => x?.name === s.name) === i,
   );
   for (const s of envFiles) {
@@ -712,8 +716,10 @@ function readme(p: Project, settings: Settings, hasProvision: boolean): string {
     const kept =
       n.key === undefined
         ? "set by whoever deploys"
-        : n.key.source === "adopted"
-          ? storeText(adopted, "secrets.adopted")
+        : n.key.credential !== undefined
+          ? storeText(resolveCredentialStore(settings, n.key.credential, p.environment.name), `credentials."${n.key.credential}".store or secrets.adopted`)
+          : n.key.source === "adopted"
+            ? storeText(adopted, "secrets.adopted")
           : storeText(generated, `secrets.targets.${p.target} or secrets.generated.${p.platform}`);
     lines.push(`| \`${n.variable}\` | ${holds} | ${kept} | ${[...n.usedBy].sort().join(", ")} |`);
   }

@@ -1,0 +1,64 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeInput",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "LedgerApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "charge",
+                "@inputRef": "ChargeInput"
+              }
+            },
+            {
+              "operation.command": {
+                "name": "refund",
+                "@inputRef": "ChargeInput"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Ledger",
+          "children": [
+            {
+              "credential.secret": {
+                "name": "ledgerApiKey"
+              }
+            },
+            {
+              "role.service": {
+                "name": "api"
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@runsAs": "api",
+                "@provides": [
+                  "LedgerApi"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

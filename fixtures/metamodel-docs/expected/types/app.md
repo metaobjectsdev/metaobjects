@@ -28,7 +28,7 @@ Abstract app base: the attributes every app.* shares. Not authored directly: an 
 
 ### app.client
 
-Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.
+Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -47,7 +47,7 @@ Code that runs on the user's device: a single-page web app, a static site, a mob
 
 ### app.job
 
-Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.
+Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -68,7 +68,7 @@ Work that runs to completion and exits: a scheduled task, a migration, a one-off
 
 ### app.service
 
-A long-running process that answers requests: a web server, an API, a socket server.
+A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 

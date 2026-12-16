@@ -34,7 +34,7 @@ itself:
 | Every variable, role, database and key-store key name | the names contract (`namesContract`, `adminKey`, `roleSecretKey`) |
 | Each database's roles, schemas and grants | the delivery pack's provisioning script, copied byte for byte (`provisioningSql`) |
 | Product, version, tag and replicas | the settings (`resolveResource`, `resolveApp`) |
-| The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`) |
+| The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`), and a declared credential's own (`resolveCredentialStore`) |
 | An API's address in an environment | `environments.<name>.addresses` in the settings |
 
 ## What is written

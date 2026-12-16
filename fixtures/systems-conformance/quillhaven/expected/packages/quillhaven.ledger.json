@@ -34,6 +34,12 @@
               }
             },
             {
+              "credential.secret": {
+                "name": "larkspurApiKey",
+                "@issuerOrganization": "larkspur::pay::Larkspur"
+              }
+            },
+            {
               "role.service": {
                 "name": "migrator",
                 "children": [
@@ -91,7 +97,7 @@
                   {
                     "grant.api": {
                       "@api": "larkspur::pay::PaymentsApi",
-                      "@credential": "keys/LARKSPUR_API_KEY"
+                      "@credential": "quillhaven::ledger::Ledger.larkspurApiKey"
                     }
                   }
                 ]

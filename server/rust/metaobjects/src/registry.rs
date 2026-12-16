@@ -75,6 +75,9 @@ pub struct ReferenceFacet {
     pub field_path: bool,
     /// The target must be in the same system as the node that declares the attribute.
     pub same_system: bool,
+    /// The value names a child of the node another reference attribute of the same node
+    /// resolves to: `within` names that attribute (`grant.api @operations` within `@api`).
+    pub within: Option<String>,
     /// Raised when the value does not resolve or resolves to the wrong kind. `None`:
     /// `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`.
     pub error_code: Option<String>,
@@ -90,6 +93,7 @@ impl ReferenceFacet {
             target_sub_types: None,
             field_path: false,
             same_system: false,
+            within: None,
             error_code: Some(error_code.to_string()),
             wrong_system_code: None,
         }

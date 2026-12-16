@@ -17,9 +17,11 @@
             { "resource.volume": { "name": "scratch" } },
             { "role.group": { "name": "support" } },
             { "role.service": { "name": "api" } },
-            { "role.service": { "name": "exporter", "@memberOf": ["support"] } },
+            { "credential.secret": { "name": "feedsToken", "@maxAge": "PT12H" } },
+            { "credential.secret": { "name": "tidewellSftp", "@issuerOrganization": "acme::common::Tidewell", "@maxAge": "P365D" } },
+            { "role.service": { "name": "exporter", "@memberOf": ["support"], "@credential": "tidewellSftp" } },
             { "role.user": { "name": "dana", "@memberOf": ["support"] } },
-            { "role.token": { "name": "tidewellFeeds", "@heldBy": "acme::common::Tidewell", "@credential": "keys/TIDEWELL_FEEDS" } },
+            { "role.token": { "name": "tidewellFeeds", "@heldBy": "acme::common::Tidewell", "@credential": "feedsToken" } },
             { "app.service": { "name": "api", "@runsAs": "api", "@public": true } },
             { "app.client": { "name": "tracker", "@shell": "Tracker" } },
             {

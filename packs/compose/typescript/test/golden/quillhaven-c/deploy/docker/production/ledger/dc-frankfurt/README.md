@@ -17,7 +17,7 @@ Run a job with `docker compose run --rm <job>`.
 
 | Variable | Holds | Kept in | Read by |
 |---|---|---|---|
-| `KEYS_LARKSPUR_API_KEY` | key `keys/LARKSPUR_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Ledger.paymentsSync |
+| `LARKSPUR_API_KEY` | key `LARKSPUR_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Ledger.paymentsSync |
 | `LEDGER_API_DB_PASSWORD` | key `LEDGER_API_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api, provision.sh (ledger_api on Ledger.db) |
 | `LEDGER_API_IMAGE` | the image of Ledger.api, which declares no build.image | set by whoever deploys | Ledger.api |
 | `LEDGER_API_OUTBOX_PASSWORD` | key `LEDGER_API_OUTBOX_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api |

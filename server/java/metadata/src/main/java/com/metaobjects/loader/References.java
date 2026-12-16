@@ -316,6 +316,9 @@ public final class References {
             // is resolved once, on the node that declares it.
             for (MetaAttribute<?> attr : new ArrayList<>(node.getMetaAttrs(false))) {
                 com.metaobjects.validation.ReferenceFacet facet = state.facetOf(node, attr.getName());
+                // A `within` value is a bare child name of another reference's target: it is
+                // checked, and kept as written.
+                if (facet != null && facet.within() != null) continue;
                 if (facet != null) {
                     bindAttr(attr, facetResolver(state.symbols(), node, facet, declPkg));
                 } else if (isRefBearingAttr(node, attr.getName())) {

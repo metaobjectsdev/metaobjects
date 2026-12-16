@@ -3,7 +3,7 @@
   "sections": [
     {
       "typeSubType": "grant.api",
-      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written.",
+      "description": "The role may call an API, in any system: this is how one system reaches another's data. The access it implies on whatever carries the API is derived, never written. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -30,7 +30,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The name of an existing key this grant uses (`keys/LARKSPUR_API_KEY`). Never a value. Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name."
+          "description": "The credential this grant calls the API with: a `credential` node of the role's own system, by name (`larkspurApiKey`). Written only for a key the model cannot create, such as one an outside party issued; otherwise the credential is implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "operations",
@@ -39,7 +39,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "The operations of the API the role may call, by name. Absent: all of them."
+          "description": "The operations of the API the role may call, by name (`createShipment`): each an operation the API in @api declares. Absent: all of them. A name that is not an operation of that API is ERR_GRANT_OPERATION_UNKNOWN."
         }
       ],
       "hasChildren": false,
@@ -64,7 +64,7 @@
     },
     {
       "typeSubType": "grant.document",
-      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection.",
+      "description": "Access to a document store of the role's own system (`resource.document`), optionally limited to one collection. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -110,7 +110,7 @@
     },
     {
       "typeSubType": "grant.keyValue",
-      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix.",
+      "description": "Access to a key-value store of the role's own system (`resource.keyValue`), optionally limited to keys with one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -156,7 +156,7 @@
     },
     {
       "typeSubType": "grant.objectStore",
-      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix.",
+      "description": "Access to an object store of the role's own system (`resource.objectStore`), optionally limited to objects under one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -202,7 +202,7 @@
     },
     {
       "typeSubType": "grant.queue",
-      "description": "Access to a message queue of the role's own system (`resource.queue`).",
+      "description": "Access to a message queue of the role's own system (`resource.queue`). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -239,7 +239,7 @@
     },
     {
       "typeSubType": "grant.rdb",
-      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema.",
+      "description": "Access to a relational database of the role's own system (`resource.rdb`), optionally limited to one schema. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -294,7 +294,7 @@
     },
     {
       "typeSubType": "grant.search",
-      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index.",
+      "description": "Access to a search index of the role's own system (`resource.search`), optionally limited to one index. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -340,7 +340,7 @@
     },
     {
       "typeSubType": "grant.stream",
-      "description": "Access to a stream of the role's own system (`resource.stream`).",
+      "description": "Access to a stream of the role's own system (`resource.stream`). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,

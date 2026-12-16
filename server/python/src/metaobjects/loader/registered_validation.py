@@ -14,7 +14,7 @@ from ..meta.meta_data import MetaData
 from ..meta.meta_root import MetaRoot
 from ..naming_refs import _declaring_node_for, did_you_mean_hint, referrer_package_of
 from ..registry import TypeDefinition, TypeRegistry
-from ..shared.base_types import TYPE_OBJECT, TYPE_SYSTEM
+from ..shared.base_types import TYPE_CREDENTIAL, TYPE_OBJECT, TYPE_SYSTEM
 from ..validation_types import (
     REF_UNRESOLVED_CODE,
     REF_WRONG_KIND_CODE,
@@ -77,7 +77,76 @@ def _system_of(node: MetaData) -> MetaData | None:
     return None
 
 
-def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationContext) -> None:
+def _credential_hint(target_types: tuple[str, ...]) -> str:
+    """What an unresolved credential reference adds to its message: how to declare the
+    credential. A value from before the credential type (``keys/LARKSPUR_API_KEY``, a key's
+    name in its store) lands here."""
+    if TYPE_CREDENTIAL not in target_types:
+        return ""
+    return (
+        " A credential is a node: declare it as a `credential.secret` child of the system"
+        " (`name: larkspurApiKey`, with `issuerSystem` or `issuerOrganization` when another party issued it) and name that"
+        " node here. The name of the key in its store is a setting, `credentials` keyed by the"
+        " credential's fully qualified name (`key`, `store`), never part of the model."
+    )
+
+
+def _check_within(
+    node: MetaData,
+    desc: ReferenceDescriptor,
+    values: list[str],
+    siblings: list[ReferenceDescriptor],
+    ctx: ValidationContext,
+    label,  # noqa: ANN001 - the caller's label closure
+    want_kind: str,
+) -> None:
+    """A facet with ``within``: each value is the bare name of a child of the node the
+    sibling reference attribute ``within`` resolves to (``spec/metamodel-definitions.md``,
+    "within"). When that attribute is absent or does not resolve, its own check reports it
+    and the values here are not checked."""
+    facet = desc.facet
+    scope_desc = next((d for d in siblings if d.attr == facet.within), None)
+    # ADR-0039: resolving -- the scope reference may be inherited.
+    scope_raw = node.get_meta_attr(facet.within) if facet.within is not None else None
+    if scope_desc is None or not isinstance(scope_raw, str) or scope_raw == "":
+        return
+    scope_declarer = _declaring_node_for(node, scope_desc.attr)
+    found = ctx.symbols.lookup(scope_declarer, scope_raw, scope_desc.facet, referrer_package_of(scope_declarer))
+    scope = found.target
+    if scope is None:
+        return
+    target_types = reference_target_types(facet)
+    # ADR-0039: resolving -- the scope's effective children, inherited ones included.
+    children = scope.children()
+    declared = [c.name for c in children if c.type in target_types]
+    of = f'{scope.type}.{scope.sub_type} "{scope.name}"'
+    for value in values:
+        if value == "":
+            continue
+        named = [c for c in children if c.name == value]
+        typed = next((c for c in named if c.type in target_types), None)
+        if typed is not None and (facet.target_sub_types is None or typed.sub_type in facet.target_sub_types):
+            continue
+        wrong = typed if typed is not None else (named[0] if named else None)
+        if wrong is not None:
+            ctx.error(
+                facet.error_code or REF_WRONG_KIND_CODE, node,
+                f'{label(value)} names {wrong.type}.{wrong.sub_type} "{wrong.name}" of {of}, not {want_kind}.',
+            )
+            continue
+        listed = "it declares none" if not declared else "it declares " + ", ".join(f'"{n}"' for n in declared)
+        ctx.error(
+            facet.error_code or REF_UNRESOLVED_CODE, node,
+            f"{label(value)} is not {want_kind} of {of} (@{facet.within}): {listed}.",
+        )
+
+
+def _check_reference(
+    node: MetaData,
+    desc: ReferenceDescriptor,
+    ctx: ValidationContext,
+    siblings: list[ReferenceDescriptor] | None = None,
+) -> None:
     """Enforce one reference attribute on *node*, every value of it when it is a list
     (``spec/metamodel-definitions.md``, "What the loader checks, in order")."""
     facet = desc.facet
@@ -115,6 +184,9 @@ def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationC
             f"{' or '.join(article(t) for t in target_types)} of subtype "
             f"{' or '.join(facet.target_sub_types)}"
         )
+    if facet.within is not None:
+        _check_within(node, desc, values, siblings or [], ctx, label, want_kind)
+        return
     for value in values:
         if value == "":
             continue  # absence is the required-attr pass's job
@@ -147,7 +219,7 @@ def _check_reference(node: MetaData, desc: ReferenceDescriptor, ctx: ValidationC
                 continue
             ctx.error(
                 facet.error_code or REF_UNRESOLVED_CODE, node,
-                f"{label(value)} does not resolve to {want_kind}.{hint}",
+                f"{label(value)} does not resolve to {want_kind}.{hint}{_credential_hint(target_types)}",
             )
             continue
         target = path[-1]
@@ -184,8 +256,9 @@ def _walk(
 ) -> None:
     type_def = registry.find(node.type, node.sub_type)
     if type_def is not None:
-        for desc in _descriptors_of(type_def, registry, cache):
-            _check_reference(node, desc, ctx)
+        descs = _descriptors_of(type_def, registry, cache)
+        for desc in descs:
+            _check_reference(node, desc, ctx, descs)
         if type_def.validate is not None:
             type_def.validate(node, ctx)
     # ADR-0039 sanctioned own: the recursive validation walk visits each DECLARED

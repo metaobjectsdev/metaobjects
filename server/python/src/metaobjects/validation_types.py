@@ -42,6 +42,9 @@ class ReferenceFacet:
     target_sub_types: tuple[str, ...] | None = None
     field_path: bool = False
     same_system: bool = False
+    #: The value names a child of the node another reference attribute of the same node
+    #: resolves to: ``within`` names that attribute (``grant.api @operations`` within ``@api``).
+    within: str | None = None
     error_code: str | None = None
     wrong_system_code: str | None = None
 

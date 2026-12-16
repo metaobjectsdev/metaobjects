@@ -130,7 +130,7 @@ export const RESOURCE_ATTR_DEAD_LETTER = "deadLetter";
 export const RESOURCE_ATTR_CARRIES = "carries";
 /** `role @memberOf` — `role.group` nodes, by name. */
 export const ROLE_ATTR_MEMBER_OF = "memberOf";
-/** `role @credential` — the name of an adopted key, never a value. */
+/** `role @credential` — a `credential` node of the role's own system, by name. Never a value. */
 export const ROLE_ATTR_CREDENTIAL = "credential";
 /** `role.token @heldBy` — an organization, by name. */
 export const ROLE_ATTR_HELD_BY = "heldBy";
@@ -152,7 +152,19 @@ export const GRANT_ATTR_COLLECTION = "collection";
 export const GRANT_ATTR_INDEX = "index";
 /** `grant.api @api` — an API, by name. */
 export const GRANT_ATTR_API = "api";
-/** `grant.api @operations` — the API's operations the role may call; absent means all. */
+/** `grant.api @operations` — operations of the API in `@api` the role may call (the facet's `within`); absent means all. */
 export const GRANT_ATTR_OPERATIONS = "operations";
-/** `grant.api @credential` — the name of an adopted key, never a value. */
+/** `grant.api @credential` — a `credential` node of the role's own system, by name. Never a value. */
 export const GRANT_ATTR_CREDENTIAL = "credential";
+
+/** `credential.secret` — one shared secret (an API key, a password, a client secret). The names
+ *  `keyPair` and `certificate` are reserved, not registered. */
+export const CREDENTIAL_SUBTYPE_SECRET = "secret";
+export const CREDENTIAL_SUBTYPES = [CREDENTIAL_SUBTYPE_SECRET] as const;
+export type CredentialSubType = (typeof CREDENTIAL_SUBTYPES)[number];
+/** `credential @issuerSystem` — the system that issued it; with `@issuerOrganization` absent too, the system's owner. */
+export const CREDENTIAL_ATTR_ISSUER_SYSTEM = "issuerSystem";
+/** `credential @issuerOrganization` — the organization that issued it; at most one of the two issuers is set. */
+export const CREDENTIAL_ATTR_ISSUER_ORGANIZATION = "issuerOrganization";
+/** `credential @maxAge` — an ISO 8601 duration: the longest the credential may live. */
+export const CREDENTIAL_ATTR_MAX_AGE = "maxAge";

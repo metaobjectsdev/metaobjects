@@ -31,7 +31,7 @@
     },
     {
       "typeSubType": "app.client",
-      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.",
+      "description": "Code that runs on the user's device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -69,7 +69,7 @@
     },
     {
       "typeSubType": "app.job",
-      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
@@ -125,7 +125,7 @@
     },
     {
       "typeSubType": "app.service",
-      "description": "A long-running process that answers requests: a web server, an API, a socket server.",
+      "description": "A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,

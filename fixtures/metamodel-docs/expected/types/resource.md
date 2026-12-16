@@ -28,7 +28,7 @@ _No structural children._
 
 ### resource.document
 
-A document store: records kept and fetched as whole documents.
+A document store: records kept and fetched as whole documents. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -46,7 +46,7 @@ _No structural children._
 
 ### resource.keyValue
 
-A store of values fetched by key.
+A store of values fetched by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -65,7 +65,7 @@ _No structural children._
 
 ### resource.objectStore
 
-Files and blobs addressed by key.
+Files and blobs addressed by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -85,7 +85,7 @@ _No structural children._
 
 ### resource.queue
 
-A message queue: each message is handed to one consumer and gone once it is handled.
+A message queue: each message is handed to one consumer and gone once it is handled. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -106,7 +106,7 @@ _No structural children._
 
 ### resource.rdb
 
-A relational database: tables queried with SQL, the store of record.
+A relational database: tables queried with SQL, the store of record. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -125,7 +125,7 @@ _No structural children._
 
 ### resource.search
 
-A search index: documents found by text and filters.
+A search index: documents found by text and filters. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -143,7 +143,7 @@ _No structural children._
 
 ### resource.stream
 
-A retained, ordered log that many consumers read, each at its own position. A message can be read again.
+A retained, ordered log that many consumers read, each at its own position. A message can be read again. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 
@@ -162,7 +162,7 @@ _No structural children._
 
 ### resource.volume
 
-A disk attached to an app that survives a restart.
+A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
 
 **Owning provider:** metaobjects-systems-core
 

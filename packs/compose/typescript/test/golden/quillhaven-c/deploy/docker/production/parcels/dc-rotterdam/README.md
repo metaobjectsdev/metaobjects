@@ -17,7 +17,6 @@ Run a job with `docker compose run --rm <job>`.
 
 | Variable | Holds | Kept in | Read by |
 |---|---|---|---|
-| `KEYS_TIDEWELL_SFTP` | key `keys/TIDEWELL_SFTP` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Parcels.manifestExport |
 | `LEDGER_API_ADDRESS` | the address of quillhaven::ledger::api::LedgerApi, which this project does not run | set by whoever deploys | Parcels.api |
 | `PARCELS_API_CACHE_PASSWORD` | key `PARCELS_API_CACHE_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.api, provision.sh (parcels_api on Parcels.cache) |
 | `PARCELS_API_DB_PASSWORD` | key `PARCELS_API_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.api, provision.sh (parcels_api on Parcels.db) |
@@ -62,3 +61,4 @@ Run a job with `docker compose run --rm <job>`.
 | `PARCELS_TRACKING_PORT` | the port of quillhaven::parcels::Parcels.tracking, which this pack does not start | set by whoever deploys | Parcels.indexer, Parcels.orderImport, Parcels.scanImport |
 | `RATE_API_ADDRESS` | the address of quillhaven::rates::api::RateApi, which this project does not run | set by whoever deploys | Parcels.api |
 | `ROUTE_API_ADDRESS` | the address of corvid::wayfinder::RouteApi, which this project does not run | set by whoever deploys | Parcels.labelWorker |
+| `TIDEWELL_SFTP` | key `TIDEWELL_SFTP` (adopted) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.manifestExport |

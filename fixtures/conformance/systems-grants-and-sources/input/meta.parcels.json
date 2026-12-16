@@ -12,6 +12,12 @@
               }
             },
             {
+              "credential.secret": {
+                "name": "ledgerApiKey",
+                "@maxAge": "P1Y"
+              }
+            },
+            {
               "resource.keyValue": {
                 "name": "cache",
                 "@volatile": true
@@ -113,7 +119,7 @@
                       "@operations": [
                         "charge"
                       ],
-                      "@credential": "keys/LEDGER_API_KEY"
+                      "@credential": "ledgerApiKey"
                     }
                   }
                 ]

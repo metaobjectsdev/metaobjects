@@ -73,7 +73,7 @@ fn manifest_attr(attr: &AttrSchema) -> Value {
 }
 
 /// An attr's reference facet, keys in the format's order: `targetType`, `targetSubTypes`
-/// (sorted), `fieldPath` and `sameSystem` (each only when true), `errorCode` and
+/// (sorted), `fieldPath` and `sameSystem` (each only when true), `within`, `errorCode` and
 /// `wrongSystemCode` (each only when present).
 fn manifest_ref(r: &ReferenceFacet) -> Value {
     let mut m = Map::new();
@@ -90,6 +90,9 @@ fn manifest_ref(r: &ReferenceFacet) -> Value {
     }
     if r.same_system {
         m.insert("sameSystem".into(), json!(true));
+    }
+    if let Some(w) = &r.within {
+        m.insert("within".into(), json!(w));
     }
     if let Some(c) = &r.error_code {
         m.insert("errorCode".into(), json!(c));

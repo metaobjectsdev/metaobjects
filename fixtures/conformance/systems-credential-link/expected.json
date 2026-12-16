@@ -1,0 +1,118 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeInput",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "LedgerApi",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "operation.command": {
+                "name": "charge",
+                "@inputRef": "acme::ledger::ChargeInput"
+              }
+            },
+            {
+              "operation.command": {
+                "name": "refund",
+                "@inputRef": "acme::ledger::ChargeInput"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Ledger",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "credential.secret": {
+                "name": "ledgerApiKey"
+              }
+            },
+            {
+              "role.service": {
+                "name": "api"
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@provides": [
+                  "acme::ledger::LedgerApi"
+                ],
+                "@runsAs": "acme::ledger::Ledger.api"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "organization.company": {
+          "name": "Larkspur",
+          "package": "acme::parcels"
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "credential.secret": {
+                "name": "ledgerApiKey",
+                "@issuerSystem": "acme::ledger::Ledger",
+                "@maxAge": "P90D"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "larkspurApiKey",
+                "@issuerOrganization": "acme::parcels::Larkspur",
+                "@maxAge": "P1Y"
+              }
+            },
+            {
+              "role.service": {
+                "name": "payments",
+                "@credential": "acme::parcels::Parcels.larkspurApiKey",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::LedgerApi",
+                      "@credential": "acme::parcels::Parcels.ledgerApiKey",
+                      "@operations": [
+                        "charge",
+                        "refund"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "payments",
+                "@runsAs": "acme::parcels::Parcels.payments"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

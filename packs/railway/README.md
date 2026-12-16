@@ -75,7 +75,7 @@ model, `resourceDefaults` the products, `secrets` the stores.
 | Each database's roles, schemas and grants | the delivery pack's provisioning script, copied byte for byte (`provisioningSql`) |
 | The build and the process | the model's `build.*` and `runtime.process` (`readBuild`, `readProcesses`) |
 | The schedule | `app.job @schedule`, through the reader every platform pack shares (`readCron`) |
-| The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`) |
+| The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`), and a declared credential's own (`resolveCredentialStore`) |
 | An API's address | a service in the same project by its private domain, one elsewhere by its public host, one outside the model by the settings' `addresses` |
 
 ## What is written

@@ -28,6 +28,10 @@ export interface ReferenceFacet {
   readonly fieldPath?: boolean;
   /** The target must be in the same system as the node that declares the attribute. */
   readonly sameSystem?: boolean;
+  /** The value names a child of the node another reference attribute of the same node
+   *  resolves to: `within` names that attribute (`grant.api @operations` within `@api`).
+   *  The value is a bare child name, of `targetType`. */
+  readonly within?: string;
   /** Raised when the value does not resolve or resolves to the wrong kind. Absent:
    *  `ERR_REF_UNRESOLVED` and `ERR_REF_WRONG_KIND`. */
   readonly errorCode?: LoaderCode;

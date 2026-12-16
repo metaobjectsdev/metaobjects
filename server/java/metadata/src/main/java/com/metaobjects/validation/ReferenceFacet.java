@@ -24,13 +24,19 @@ import java.util.List;
  *                        {@code sameSystem} is true
  */
 public record ReferenceFacet(List<String> targetTypes, List<String> targetSubTypes, boolean fieldPath,
-                             boolean sameSystem, String errorCode, String wrongSystemCode) {
+                             boolean sameSystem, String errorCode, String wrongSystemCode, String within) {
 
     /** The code a facet with no {@code errorCode} raises when its value names no node. */
     public static final String UNRESOLVED_CODE = "ERR_REF_UNRESOLVED";
 
     /** The code a facet with no {@code errorCode} raises when its value names a node of the wrong kind. */
     public static final String WRONG_KIND_CODE = "ERR_REF_WRONG_KIND";
+
+    /** A facet with no {@code within}. */
+    public ReferenceFacet(List<String> targetTypes, List<String> targetSubTypes, boolean fieldPath,
+                          boolean sameSystem, String errorCode, String wrongSystemCode) {
+        this(targetTypes, targetSubTypes, fieldPath, sameSystem, errorCode, wrongSystemCode, null);
+    }
 
     public ReferenceFacet {
         targetTypes = List.copyOf(targetTypes);

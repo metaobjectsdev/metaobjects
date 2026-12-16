@@ -230,6 +230,33 @@ product the platform does not run, which its settings already say. App `@setting
 contract, plus `environments.<Env>.variables` in the settings file for what no grant gives an app.
 An environment may also name its own store for adopted keys (`environments.<Env>.secrets.adopted`).
 
+### Amendment 3 (2026-12-15): a credential is a node, and its key's name is a setting
+
+Call 12's `@credential` on a role and on `grant.api` was a free-text key name (`keys/LARKSPUR_API_KEY`),
+which no loader could check and which held a settings fact in the model. It becomes a typed link.
+Core registers `credential.base` (abstract; `@issuerSystem`, a system, and `@issuerOrganization`, an
+organization, at most one of them, both set being `ERR_BAD_ATTR_VALUE`, since no argument holds two
+kinds of name; `@maxAge`, an ISO 8601 duration, anything else being `ERR_BAD_ATTR_VALUE`; nothing yet
+replaces a credential or enforces its age) and `credential.secret`, a child of a system. `credential.keyPair` and
+`credential.certificate` are reserved, not registered. `@credential` names a credential of the role's
+own system through the reference facet: one of another system is `ERR_CREDENTIAL_OTHER_SYSTEM`, and a
+value that resolves to nothing, an old key name included, is `ERR_REF_UNRESOLVED` with a message that
+says how to declare one. A credential node never holds a value.
+
+Call 13 is extended to the key's name. The settings file gains `credentials`, keyed by the
+credential's fully qualified name, with `key` and `store`. Absent, the key's name is derived,
+`<SYSTEM>_<CREDENTIAL>` in upper snake case, and the store is the one for adopted keys. A key for a
+credential the model does not declare is `ERR_SETTING_NAMES_NOTHING`, and an undeclared store
+`ERR_SETTINGS_UNKNOWN_STORE`. `names.json` keeps its shape and holds the derived name, so it stays
+the same under every settings file; every platform emitter reads the setting through `appVariables`.
+A role's `@credential` is what it presents to the APIs it calls; it no longer prefixes the names of
+the passwords the model generates for the role's logins.
+
+The reference facet gains `within`, so `grant.api @operations` names only operations its API
+declares (`ERR_GRANT_OPERATION_UNKNOWN`). The systems vocabulary is labelled experimental in its
+type descriptions, in [stability labels](../../docs/features/stability-labels.md) and in the
+compatibility policy.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

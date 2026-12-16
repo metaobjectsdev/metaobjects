@@ -45,7 +45,7 @@ What the delivery pack's two model rules say about the unchanged estate:
   environment, and where its address comes from. Eleven leave what the model deploys there, each
   `(environment, app, api, kind, credential)`: six are `adopted`, providers the model deploys
   nowhere (Larkspur's payments API, and Tidewell's customs intake, from Staging and Production;
-  the intake from Preview and Development too), with the key the grant names; five are
+  the intake from Preview and Development too), with the declared credential the grant presents; five are
   `borrowed`, a system Preview or Development does not run (Ledger, Rates, Wayfinder), which a
   setting points at a neighbour. Four are in Production and Staging, seven in Preview and
   Development, as the design counts. Sixteen are `resolved` — operational calls to a provider the

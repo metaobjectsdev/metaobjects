@@ -38,7 +38,6 @@ import {
   APP_ATTR_RUNS_AS,
   APP_SUBTYPE_JOB,
   GRANT_ATTR_API,
-  GRANT_ATTR_CREDENTIAL,
   GRANT_SUBTYPE_API,
   RESIDENCY_CONFINED,
   RESOURCE_ATTR_RESIDENCY,
@@ -51,6 +50,7 @@ import {
   type ModelRule,
   type ModelRuleFinding,
 } from "@metaobjectsdev/metadata";
+import { grantCredential } from "./credentials.js";
 import { refList, resolveIn } from "./refs.js";
 import {
   ADDRESS_ADOPTED,
@@ -93,7 +93,7 @@ interface AddressEntryBase {
   readonly app: string;
   /** The API it calls, by its resolution key. */
   readonly api: string;
-  /** The grant's @credential: the name of the key to call it with, when one is given. */
+  /** The declared credential the call presents (the grant's @credential, else its role's), by its address: pkg::System.credential. */
   readonly credential?: string;
 }
 
@@ -343,7 +343,8 @@ export function addressList(root: MetaRoot): AddressEntry[] {
       const provider = prov.get(api);
       if (provider === undefined) continue;
       const system = provider.parent!;
-      const credential = grant.attr(GRANT_ATTR_CREDENTIAL);
+      const presented = grantCredential(grant);
+      const credential = presented === undefined ? undefined : nodeAddress(presented);
       if (deployedIn.get(env)?.has(system) === true) {
         // The provider runs in this environment: the nearest-copy rule picks the copy the
         // call reaches. An eventing or batch API is not resolved: an event is consumed from

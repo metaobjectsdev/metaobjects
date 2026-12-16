@@ -5,8 +5,8 @@
 // none of them, because nothing has been said yet about where anything runs.
 //
 //   A key in the settings names a node the model holds: an environment, an
-//   app, a provision, a resource, a system, an API, a location or a
-//   jurisdiction. Settings are keyed by name, so a rename would otherwise
+//   app, a provision, a resource, a system, an API, a location, a
+//   jurisdiction or a credential. Settings are keyed by name, so a rename would otherwise
 //   orphan them silently.                                                   ERR_SETTING_NAMES_NOTHING
 //   Every location a deployment or provision names (its witness included)
 //   is placed on one target for its environment and system: the narrowest
@@ -24,7 +24,8 @@
 //   What a product gives up to offer what it offers (advisory).             WARN_PRODUCT_LIMITATION
 //   A variable the settings give an app has a name nothing else uses.        ERR_NAMES_CLASH
 //   Every target in use has a store for generated credentials; a model
-//   that adopts a key names a store for adopted keys.                       ERR_SECRET_STORE_UNSET
+//   that presents a declared credential names a store for it: its own
+//   (credentials.<credential>.store) or the one for adopted keys.          ERR_SECRET_STORE_UNSET
 //
 // "Narrowest" is ordered: a rule naming the environment beats one naming the system, which beats
 // one naming the purpose, which beats one naming only the location; between rules equal on those,
@@ -37,12 +38,11 @@
 import {
   BINDING_ATTR_PROTOCOL,
   BINDING_SUBTYPE_MESSAGING,
-  GRANT_ATTR_CREDENTIAL,
   RESOURCE_ATTR_CARRIES,
-  ROLE_ATTR_CREDENTIAL,
   TYPE_API,
   TYPE_APP,
   TYPE_BINDING,
+  TYPE_CREDENTIAL,
   TYPE_GRANT,
   TYPE_OPERATION,
   TYPE_RESOURCE,
@@ -63,6 +63,7 @@ import {
   type Settings,
   type SettingsPurpose,
 } from "@metaobjectsdev/sdk";
+import { credentialSetting, grantOwnCredential, roleCredential } from "./credentials.js";
 import { refList, resolveIn } from "./refs.js";
 import {
   CONSISTENCY_STRONG,
@@ -189,8 +190,10 @@ class Model {
   readonly jurisdictions = new Names();
   /** Provisions by name, each with its environment. */
   readonly provisions = new Map<string, MetaData[]>();
-  /** The nodes that adopt a key: a role or a grant with `@credential`. */
-  readonly adopting: MetaData[] = [];
+  /** The declared credentials, by address (`pkg::System.credential`). */
+  readonly credentials = new Names((n) => [nodeAddress(n)]);
+  /** The nodes that present a declared credential: a role or a grant with `@credential`, each with the credential. */
+  readonly adopting: { readonly node: MetaData; readonly credential: MetaData }[] = [];
 
   constructor(
     root: MetaRoot,
@@ -212,8 +215,11 @@ class Model {
         for (const n of descendants(top)) {
           if (n.type === TYPE_APP) this.apps.add(n);
           else if (n.type === TYPE_RESOURCE) this.resources.add(n);
-          else if (n.type === TYPE_ROLE && n.attr(ROLE_ATTR_CREDENTIAL) !== undefined) this.adopting.push(n);
-          else if (n.type === TYPE_GRANT && n.attr(GRANT_ATTR_CREDENTIAL) !== undefined) this.adopting.push(n);
+          else if (n.type === TYPE_CREDENTIAL) this.credentials.add(n);
+          else if (n.type === TYPE_ROLE || n.type === TYPE_GRANT) {
+            const credential = n.type === TYPE_ROLE ? roleCredential(n) : grantOwnCredential(n);
+            if (credential !== undefined) this.adopting.push({ node: n, credential });
+          }
         }
       } else if (top.type === TYPE_PROVISION && top.subType === PROVISION_SUBTYPE_RESOURCE) {
         const list = this.provisions.get(top.name);
@@ -289,6 +295,9 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
   }
   for (const resource of Object.keys(d.resources ?? {})) {
     if (!model.resources.has(resource)) yield nothing(["resources", resource], "a resource", resource);
+  }
+  for (const credential of Object.keys(d.credentials ?? {})) {
+    if (!model.credentials.has(credential)) yield nothing(["credentials", credential], "a credential", credential);
   }
 }
 
@@ -674,12 +683,14 @@ function checkSecrets(model: Model, settings: Settings, placements: Placements):
   const adoptedUnset =
     resolveAdoptedStore(settings) === undefined &&
     (environments.length === 0 || environments.some((e) => resolveAdoptedStore(settings, e) === undefined));
-  if (model.adopting.length > 0 && adoptedUnset) {
-    const first = model.adopting[0]!;
+  // A credential whose settings name its own store needs no store for adopted keys.
+  const adopting = model.adopting.filter((a) => credentialSetting(a.credential, settings).store === undefined);
+  if (adopting.length > 0 && adoptedUnset) {
+    const { node: first, credential } = adopting[0]!;
     findings.push(
       error(
         ERR_SECRET_STORE_UNSET,
-        `the model adopts ${model.adopting.length === 1 ? "a key" : `${model.adopting.length} keys`} (first: ${where(first)} in "${nodeAddress(first.name !== "" ? first : (first.parent ?? first))}", @credential "${String(first.attr(ROLE_ATTR_CREDENTIAL) ?? first.attr(GRANT_ATTR_CREDENTIAL))}"), and no store for adopted keys is named: add secrets.adopted, or environments.<Env>.secrets.adopted for every environment.`,
+        `the model presents ${adopting.length === 1 ? "a declared credential" : `${adopting.length} declared credentials`} (first: ${where(first)} in "${nodeAddress(first.name !== "" ? first : (first.parent ?? first))}", @credential "${nodeAddress(credential)}"), and no store for adopted keys is named: add secrets.adopted, or environments.<Env>.secrets.adopted for every environment, or a store for the credential at credentials."${nodeAddress(credential)}".store.`,
         { path: pointer(["secrets", "adopted"]) },
       ),
     );

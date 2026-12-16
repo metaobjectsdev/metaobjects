@@ -352,6 +352,12 @@ public enum ErrorCode {
     /** ADR-0070: an app's {@code @runsAs} names a role of another system than its own. */
     ERR_RUNSAS_OTHER_SYSTEM,
 
+    /** ADR-0070: a role's or grant's {@code @credential} names a credential of another system. */
+    ERR_CREDENTIAL_OTHER_SYSTEM,
+
+    /** ADR-0070: a {@code grant.api @operations} entry is not an operation of the API in {@code @api}. */
+    ERR_GRANT_OPERATION_UNKNOWN,
+
     /** An object declares source nodes but none has role=primary. */
     ERR_SOURCE_NO_PRIMARY,
 

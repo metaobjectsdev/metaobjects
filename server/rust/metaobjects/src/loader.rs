@@ -1018,6 +1018,11 @@ fn facet_rewrites(
             let Some(facet) = facet_of(registry, &n.type_name, &n.sub_type, name) else {
                 continue;
             };
+            // A `within` value is a bare child name of another reference's target: it is
+            // checked, and kept as written.
+            if facet.within.is_some() {
+                continue;
+            }
             let symbols = symbols.get_or_insert_with(|| SymbolTable::build(tree, root));
             let decl_pkg = tree.effective_package(tree.top_level_of(id));
             let canonical = |value: &str| -> Option<String> {

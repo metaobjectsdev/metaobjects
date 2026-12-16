@@ -61,7 +61,7 @@ services:
       OUTBOX_PORT: "${LEDGER_OUTBOX_PORT:?}"
       OUTBOX_USERNAME: "ledger_payments"
       PAYMENTS_API_ADDRESS: "https://api.larkspur.example"
-      PAYMENTS_API_CREDENTIAL: "${KEYS_LARKSPUR_API_KEY:?}"
+      PAYMENTS_API_CREDENTIAL: "${LEDGER_LARKSPUR_API_KEY:?}"
     depends_on:
       db:
         condition: service_healthy
