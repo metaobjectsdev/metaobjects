@@ -1,0 +1,84 @@
+{
+  "targets": {
+    "quiz": { "platform": "cloudflare", "country": "NL", "accountId": "0123456789abcdef0123456789abcdef", "token": "WORKERS_DEPLOY_TOKEN" }
+  },
+  "placement": [
+    { "location": "Anywhere.Edge", "target": "quiz" }
+  ],
+  "platforms": {
+    "cloudflare": { "emitter": "wrangler" }
+  },
+  "resourceDefaults": {
+    "cloudflare": {
+      "rdb": { "product": "cloudflare-d1", "migrationsDir": "migrations" },
+      "keyValue": { "product": "cloudflare-kv" }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "production": { "product": "infisical", "project": "quiz", "env": "prod" },
+      "staging": { "product": "infisical", "project": "quiz", "env": "staging" }
+    },
+    "adopted": "production",
+    "default": "production"
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "quizbowl::Quiz.site": {
+          "name": "quiz",
+          "main": "src/index.ts",
+          "compatibilityDate": "2024-12-30",
+          "compatibilityFlags": "nodejs_compat",
+          "assetsBinding": "ASSETS",
+          "notFound": "single-page-application",
+          "workerFirst": "/api/* /c/*"
+        }
+      },
+      "provisions": {
+        "quiz-db-production": { "databaseName": "quiz", "databaseId": "00000000-0000-4000-8000-000000000001" },
+        "quiz-rate-limit-production": { "namespaceId": "00000000000000000000000000000001" }
+      },
+      "hosts": { "quizbowl::Quiz.site": "quiz.example.com" },
+      "variables": {
+        "quizbowl::Quiz.site": {
+          "MAX_QUESTIONS_PER_DAY": "5",
+          "GLOBAL_MAX_PER_DAY": "200",
+          "IP_MAX_PER_DAY": "10",
+          "KILL_SWITCH": "off",
+          "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+          "SEARCH_URL": { "key": "SEARCH_URL" }
+        }
+      }
+    },
+    "Staging": {
+      "secrets": { "adopted": "staging" },
+      "apps": {
+        "quizbowl::Quiz.site": {
+          "name": "quiz-staging",
+          "main": "src/index.ts",
+          "compatibilityDate": "2024-12-30",
+          "compatibilityFlags": "nodejs_compat",
+          "assetsBinding": "ASSETS",
+          "notFound": "single-page-application",
+          "workerFirst": "/api/* /c/*"
+        }
+      },
+      "provisions": {
+        "quiz-db-staging": { "databaseName": "quiz-staging", "databaseId": "00000000-0000-4000-8000-000000000002" },
+        "quiz-rate-limit-staging": { "namespaceId": "00000000000000000000000000000002" }
+      },
+      "hosts": { "quizbowl::Quiz.site": "staging.quiz.example.com" },
+      "variables": {
+        "quizbowl::Quiz.site": {
+          "MAX_QUESTIONS_PER_DAY": "5",
+          "GLOBAL_MAX_PER_DAY": "200",
+          "IP_MAX_PER_DAY": "10",
+          "KILL_SWITCH": "on",
+          "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+          "SEARCH_URL": { "key": "SEARCH_URL" }
+        }
+      }
+    }
+  }
+}

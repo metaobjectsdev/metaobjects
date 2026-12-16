@@ -1,0 +1,189 @@
+# The Cloudflare pack's estate for what the Worker estate (quizbowl) does not have: a Worker whose
+# job is its Cron Trigger, an R2 bucket, a queue the Worker publishes to and its job consumes, a
+# partner's API called with a key the partner issued, and two Pages projects, one of them reading
+# a secret in each of its two environments. The same model runs on Compose with
+# settings.compose.json beside it: every app reads the same names.
+metadata:
+  package: waypost
+  children:
+
+    - organization.company:
+        name: Waypost
+
+    - organization.company:
+        name: Mailcorp
+
+    - location.jurisdiction:
+        name: Anywhere
+        countries:
+          - NL
+        children:
+          - location.region:
+              name: Edge
+
+    - environment.stage:
+        name: Production
+        owner: Waypost
+        purpose: production
+
+    - environment.stage:
+        name: Staging
+        owner: Waypost
+        purpose: staging
+
+    - object.value:
+        name: Letter
+        children:
+          - field.string:
+              name: to
+              required: true
+
+    - api.operational:
+        name: MailApi
+        children:
+          - operation.command:
+              name: send
+              inputRef: Letter
+              outputRef: Letter
+              children:
+                - binding.rest:
+                    method: POST
+                    path: /send
+
+    # A partner runs this one.
+    - system.software:
+        name: Mailer
+        owner: Mailcorp
+        children:
+          - app.service:
+              name: relay
+              public: true
+              provides:
+                - MailApi
+
+    - system.software:
+        name: Trips
+        owner: Waypost
+        children:
+
+          - resource.objectStore:
+              name: photos
+
+          - resource.queue:
+              name: events
+
+          # Mailcorp issues the key the api calls its API with. Its name in a key store is a setting.
+          - credential.secret:
+              name: mailApiKey
+              issuerOrganization: Mailcorp
+
+          - role.service:
+              name: api
+              children:
+                - grant.objectStore:
+                    resource: photos
+                    access: readWrite
+                - grant.queue:
+                    resource: events
+                    access: publish
+                - grant.api:
+                    api: MailApi
+                    credential: mailApiKey
+
+          - role.service:
+              name: sweeper
+              children:
+                - grant.objectStore:
+                    resource: photos
+                    access: manage
+                - grant.queue:
+                    resource: events
+                    access: consume
+
+          - app.service:
+              name: api
+              runsAs: api
+              public: true
+              children:
+                - build.command:
+                    command: npm run build
+                - runtime.process:
+                    name: web
+                    port: 8787
+                    healthPath: /health
+
+          # Its Worker is the api's: the settings give both the same name.
+          - app.job:
+              name: sweep
+              runsAs: sweeper
+              schedule: "0 4 * * 1-5"
+
+    - system.software:
+        name: Docs
+        owner: Waypost
+        children:
+          - app.client:
+              name: site
+              children:
+                - build.static:
+                    name: pages
+                    directory: docs/dist
+                    command: npm run build --prefix docs
+
+    - system.software:
+        name: Help
+        owner: Waypost
+        children:
+          - app.client:
+              name: site
+              children:
+                - build.static:
+                    name: pages
+                    directory: help/dist
+                    command: npm run build --prefix help
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.entity:
+        name: Trip
+        children:
+          - field.uuid:
+              name: id
+          - identity.primary:
+              name: pk
+              fields:
+                - id
+
+    - deployment.system:
+        name: trips-production
+        system: Trips
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: docs-production
+        system: Docs
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: docs-staging
+        system: Docs
+        environment: Staging
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: help-production
+        system: Help
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: help-staging
+        system: Help
+        environment: Staging
+        locations:
+          - Anywhere.Edge

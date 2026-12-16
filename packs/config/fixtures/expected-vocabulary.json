@@ -39,53 +39,6 @@
           "max": null
         }
       ]
-    },
-    {
-      "type": "scope",
-      "subType": "env",
-      "description": "Holdover with vault.infisical, read only by the cloudflare emitter until CF. Where a vault keeps one environment's secrets. Its name is the environment's name in the model (the same name a deployment's environment uses), so a deployment finds its scope by name.",
-      "whenToUse": "One per environment that reads secrets from the vault: dev, staging, production.",
-      "attrs": [
-        {
-          "name": "env",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The store's environment slug (Infisical's dev, staging, prod). Absent, the scope's own name."
-        },
-        {
-          "name": "project",
-          "valueType": "string",
-          "isArray": false,
-          "required": true,
-          "description": "The store's own name for the place: for Infisical, the project slug or id."
-        }
-      ],
-      "children": []
-    },
-    {
-      "type": "vault",
-      "subType": "infisical",
-      "description": "Holdover, read only by the cloudflare emitter (its deployment @secrets and @tokenVault) until CF moves it onto settings. Where secrets live is a setting: secrets.stores in .metaobjects/settings.json, which this pack's generators read (ADR-0070 call 13). An Infisical secret store, naming where the values of @secret settings live per environment through its scope.env children.",
-      "whenToUse": "Only for a deployment of the cloudflare pack that names a vault. Anything else declares its stores under secrets.stores in the settings file.",
-      "attrs": [
-        {
-          "name": "defaultScope",
-          "valueType": "string",
-          "isArray": false,
-          "required": false,
-          "description": "The name of the scope.env child used when no environment is given (the cloudflare emitter's fallback for the deploy token). .keys-axi.toml takes its default from secrets.default in the settings file instead."
-        }
-      ],
-      "children": [
-        {
-          "childType": "scope",
-          "childSubType": "env",
-          "childName": "*",
-          "min": 1,
-          "max": null
-        }
-      ]
     }
   ],
   "extends": [
@@ -696,20 +649,6 @@
         }
       ],
       "children": []
-    },
-    {
-      "type": "metadata",
-      "subType": "root",
-      "attrs": [],
-      "children": [
-        {
-          "childType": "vault",
-          "childSubType": "*",
-          "childName": "*",
-          "min": 0,
-          "max": null
-        }
-      ]
     }
   ],
   "commonAttrs": [],

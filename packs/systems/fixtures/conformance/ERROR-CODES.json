@@ -1,6 +1,0 @@
-{
-  "version": 1,
-  "codes": {
-    "ERR_SYSTEMS_UNRESOLVED_REF": "An app's @needs entry names no node, or names a node that is not a resource.*."
-  }
-}

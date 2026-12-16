@@ -6,19 +6,14 @@
  */
 export { configProvider, configProvider as provider } from "./provider.js";
 export * from "./constants.js";
-// Holdover until plan row CF: the vault nodes and readVaults are read only by the cloudflare emitter.
-export { MetaVault, MetaVaultScope, isVault, isVaultScope } from "./nodes.js";
 export {
   ConfigModelError,
   deriveEnvName,
   isSettings,
   misplacedSettingAttrs,
   readSettings,
-  readVaults,
   type Setting,
   type SettingsGroup,
-  type Vault,
-  type VaultScope,
 } from "./settings.js";
 export {
   envExampleFile,

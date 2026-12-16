@@ -1,0 +1,60 @@
+{
+  "targets": {
+    "edge": { "platform": "cloudflare", "country": "NL", "accountId": "fedcba9876543210fedcba9876543210", "token": "WAYPOST_DEPLOY_TOKEN", "tokenStore": "deploy" }
+  },
+  "placement": [
+    { "location": "Anywhere.Edge", "target": "edge" }
+  ],
+  "platforms": {
+    "cloudflare": { "emitter": "wrangler" }
+  },
+  "resourceDefaults": {
+    "cloudflare": {
+      "objectStore": { "product": "cloudflare-r2" },
+      "queue": { "product": "cloudflare-queues" }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "deploy": { "product": "infisical", "project": "waypost-deploy", "env": "prod" },
+      "production": { "product": "infisical", "project": "waypost", "env": "prod" },
+      "staging": { "product": "infisical", "project": "waypost", "env": "staging" }
+    },
+    "adopted": "production"
+  },
+  "credentials": {
+    "waypost::Trips.mailApiKey": { "key": "MAIL_API_KEY" }
+  },
+  "environments": {
+    "Production": {
+      "apps": {
+        "waypost::Trips.api": { "name": "trips", "main": "dist/worker.js", "compatibilityDate": "2026-07-01", "compatibilityFlags": "nodejs_compat", "workersDev": false },
+        "waypost::Trips.sweep": { "name": "trips" },
+        "waypost::Docs.site": { "name": "docs", "branch": "main" },
+        "waypost::Help.site": { "name": "help", "branch": "main" }
+      },
+      "hosts": {
+        "waypost::Trips.api": "trips.example.com",
+        "waypost::Docs.site": "docs.example.com",
+        "waypost::Help.site": "help.example.com"
+      },
+      "addresses": { "waypost::MailApi": "https://mail.example.net" },
+      "variables": {
+        "waypost::Trips.api": { "NOTIFY_EMAIL": "host@example.com", "SESSION_SECRET": { "key": "TRIPS_SESSION_SECRET" } },
+        "waypost::Docs.site": { "SITE_URL": "https://docs.example.com" },
+        "waypost::Help.site": { "SEARCH_API_KEY": { "key": "HELP_SEARCH_API_KEY" } }
+      }
+    },
+    "Staging": {
+      "secrets": { "adopted": "staging" },
+      "apps": {
+        "waypost::Docs.site": { "name": "docs", "branch": "staging" },
+        "waypost::Help.site": { "name": "help", "branch": "staging" }
+      },
+      "variables": {
+        "waypost::Docs.site": { "SITE_URL": "https://staging.docs.pages.example.com" },
+        "waypost::Help.site": { "SEARCH_API_KEY": { "key": "HELP_SEARCH_API_KEY" } }
+      }
+    }
+  }
+}

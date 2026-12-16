@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isMetaObject } from "@metaobjectsdev/metadata";
-import { ConfigModelError, deriveEnvName, misplacedSettingAttrs, readSettings, readVaults } from "../src/index.js";
+import { ConfigModelError, deriveEnvName, misplacedSettingAttrs, readSettings } from "../src/index.js";
 import { MODEL, loadModel } from "./model.js";
 
 function withSettings(children: unknown[]): unknown {
@@ -102,43 +102,20 @@ describe("readSettings", () => {
   });
 });
 
-// The vault vocabulary is a holdover read only by the cloudflare emitter (CF).
-describe("readVaults", () => {
-  test("reads scopes, defaulting the store environment to the scope's name", async () => {
-    const vaults = readVaults(await loadModel(withSettings([
-      { "vault.infisical": { name: "keys", "@defaultScope": "dev", children: [
-        { "scope.env": { name: "dev", "@project": "acme-app" } },
-        { "scope.env": { name: "production", "@project": "acme-app-prod", "@env": "prod" } },
-      ] } },
-    ])));
-    expect(vaults).toEqual([
-      {
-        name: "keys",
-        key: "acme::app::keys",
-        product: "infisical",
-        defaultScope: { name: "dev", project: "acme-app", env: "dev" },
-        scopes: [
-          { name: "dev", project: "acme-app", env: "dev" },
-          { name: "production", project: "acme-app-prod", env: "prod" },
-        ],
-      },
-    ]);
-  });
-
-  test("skips a vault outside the run's scope", async () => {
-    const root = await loadModel(withSettings([{ "vault.infisical": { name: "empty" } }]));
-    expect(readVaults(root, () => false)).toEqual([]);
-  });
-
-  test("refuses a missing default scope, two scopes on one store environment, and a vault with no scope", async () => {
-    const model = withSettings([
-      { "vault.infisical": { name: "keys", "@defaultScope": "qa", children: [
-        { "scope.env": { name: "staging", "@project": "a", "@env": "prod" } },
-        { "scope.env": { name: "production", "@project": "b", "@env": "prod" } },
-      ] } },
-      { "vault.infisical": { name: "empty" } },
-    ]);
-    const root = await loadModel(model);
-    expect(() => readVaults(root)).toThrow(/scopes staging and production both use the store environment "prod"[\s\S]*@defaultScope "qa" names no scope.env of this vault[\s\S]*acme::app::empty: a vault needs at least one scope.env/);
+// vault.infisical and scope.env were retired in 1.4.0 with their last reader, the cloudflare
+// emitter: where keys are kept is secrets.stores in the settings file.
+describe("the retired vault vocabulary", () => {
+  test("a vault is refused, and the error names secrets.stores", async () => {
+    let caught: unknown;
+    try {
+      await loadModel(withSettings([
+        { "vault.infisical": { name: "keys", children: [{ "scope.env": { name: "dev", "@project": "acme-app" } }] } },
+      ]));
+    } catch (e) {
+      caught = e;
+    }
+    expect(String(caught)).toContain("vault.infisical");
+    expect(String(caught)).toContain("Use secrets.stores in .metaobjects/settings.json");
+    expect(String(caught)).toContain("Migration: packs/cloudflare/CHANGELOG.md");
   });
 });
