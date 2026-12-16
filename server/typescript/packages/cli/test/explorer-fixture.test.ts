@@ -10,7 +10,8 @@
 // the same bytes, so a change to the gate's output shows up here as a fixture diff rather
 // than as a docs site that quietly reads stale data.
 //
-// Regenerate crm/verify.json after a deliberate change: `UPDATE_DOCS_VIEW=1 bun test test/explorer-fixture.test.ts`.
+// Regenerate shop/verify.json and crm/verify.json after a deliberate change:
+// `UPDATE_DOCS_VIEW=1 bun test test/explorer-fixture.test.ts`.
 import { describe, test, expect, beforeEach, afterEach, afterAll } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -98,7 +99,9 @@ interface LedgerRow {
 
 describe("docs view corpus — the committed inputs are what the gate writes today", () => {
   test("shop: `meta verify --format json` reproduces verify.json", async () => {
-    expect(await verifyJson()).toBe(committed("verify.json"));
+    const actual = await verifyJson();
+    if (process.env.UPDATE_DOCS_VIEW === "1") writeFileSync(join(FIXTURE, "verify.json"), actual);
+    expect(actual).toBe(committed("verify.json"));
   });
 
   test("shop: the fresh verify payload builds the committed expected.json", async () => {

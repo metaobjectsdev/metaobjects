@@ -96,6 +96,11 @@ describe("model-rules conformance corpus", () => {
       const registry = composeRegistry([...coreProviders, ...providersFor(options)]);
       const result = await MetaDataLoader.fromDirectory(join(caseDir, "input"), { strict: true, registry });
       expect(result.errors.map(String)).toEqual([]);
+      // The corpus pins the hook over the rules a case names. The rules TypeScript's own core
+      // registers (the systems provider's, held by fixtures/systems-conformance/) are set aside,
+      // so a port with no core rules runs the same cases (the README, "The bundled providers").
+      const probeProviders = new Set(options.rules.map((r) => r.provider));
+      result.root.modelRules = result.root.modelRules.filter((r) => r.providerId !== undefined && probeProviders.has(r.providerId));
       const { diagnostics, summary } = checkModelRules(result.root);
       expect(rows(diagnostics)).toEqual(rows(expected.diagnostics));
       expect(summary ?? null).toStrictEqual(expected.summary);

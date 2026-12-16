@@ -42,7 +42,7 @@ and its own files in.
 
 ## The arms
 
-A runner runs all four.
+A runner runs all five.
 
 1. **Publish.** For each entry of `publish.json`, run the port's shared-model engine
    (`input.name` = `name`, `files` resolved under `repos/<repo>/`, `include`, `version`). The
@@ -62,10 +62,16 @@ A runner runs all four.
 3. **Packages.** Group each repository's top-level nodes by package and serialize each group.
    Every group equals `expected/packages/<package>.json`, from every root that loads the
    package, and every file under `expected/packages/` is produced by at least one root.
-4. **Cases.** For each entry of `cases.json`: copy `repos/` to a scratch directory, apply
-   `changes` in order to `repos/<repo>/`, load that repository from its own root, and assert
-   `expectError` (the load fails with that code) or `expectCanonical` (it loads, and serializes
-   to that corpus file, byte for byte). The message text is not the contract; the code is.
+4. **Rules.** Each repository, loaded from its own root, raises no finding from the model rules
+   `verify` runs (ADR-0070 Amendment 5). A port without the rule hook skips this arm and says so.
+5. **Cases.** For each entry of `cases.json`: copy `repos/` to a scratch directory, apply
+   `changes` in order to `repos/<repo>/`, load that repository from its own root, and assert by
+   stage. A `"load"` case asserts `expectError` (the load fails with that code) or
+   `expectCanonical` (it loads, and serializes to that corpus file, byte for byte). A `"verify"`
+   case loads with no error, runs every registered model rule, and asserts `expectFindings`:
+   every finding, in order, as `(severity, code, path)`, the path being the node's
+   package-qualified dotted address (`fixtures/model-rules-conformance/`'s). The message text is
+   not the contract; the code is.
 
 The publisher's `path` (`../<repo>/shared`) is never read: the arms load committed snapshots,
 as a project does between syncs. The dependency corpus's check arm is not run here.
@@ -77,18 +83,21 @@ as a project does between syncs. The dependency corpus's check arm is not run he
   "name": "…",                    // kebab-case, the contract
   "about": "…",                   // OPTIONAL prose
   "repo": "quillhaven-parcels",   // the repository loaded
-  "stage": "load",                // which tool must raise it: "load" is every port's loader
+  "stage": "load",                // which tool must raise it: "load" is every port's loader,
+                                  // "verify" the model rules verify runs after a clean load
   "changes": [ … ],               // usually one; see below
-  "expectError": "ERR_*",         // or
+  "expectError": "ERR_*",         // the code the case is about (a verify case: one of its findings), or
   "expectCanonical": "expected/<repo>.canonical.json",
+  "expectFindings": [             // "verify" only: every finding, in order
+    { "severity": "error", "code": "ERR_*", "path": "pkg::System.app" }
+  ],
   "knownGap": "…"                 // OPTIONAL: the design asks for this and main does not do it yet;
                                   // a runner skips the case and reports the reason
 } ] }
 ```
 
-A runner fails on a stage it does not know rather than skipping it. Whole-model rules
-(`ERR_API_NOT_CARRIED`, `ERR_API_NO_PROVIDER`, the extract chain) will join as `"stage": "verify"`
-with the rule hook that raises them.
+A runner fails on a stage it does not know rather than skipping it. A port without the rule hook
+(every port but TypeScript today) skips the `"verify"` cases and says so.
 
 ### Changes
 
@@ -112,7 +121,7 @@ text, which every YAML reader accepts.
 
 ## Which ports run it
 
-- **TypeScript** — all four arms (`server/typescript/packages/cli/test/systems-conformance.test.ts`).
+- **TypeScript** — all five arms (`server/typescript/packages/cli/test/systems-conformance.test.ts`).
   `UPDATE_SYSTEMS_CONFORMANCE=1` rewrites the snapshots, locks, `artifacts/` and `expected/` from
   the engine instead of comparing; review that diff, because it is the contract.
 - **C#, Java (Kotlin inherits), Python, Rust** — planned, one runner each over the same files.

@@ -173,6 +173,13 @@ errors fail `meta verify`, advisories (`warn`) do not.
 | P10. An `activeActive` app (not a job) writes to a `standby` provision | `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` |
 | A written provision no deployment binds to | `WARN_PROVISION_UNUSED` |
 | A deployment in one region states `@mode` | `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` |
+| A deployed app calls an API whose provider the estate deploys nowhere, and neither its grant nor its role names a credential | `WARN_ADOPTED_KEY_UNNAMED` |
+
+`WARN_ADOPTED_KEY_UNNAMED` is listed in the design's section 4.2 among the core rules; whether a
+provider is adopted depends on where the estate deploys it, so it lives here (ADR-0070
+Amendment 5). Its case, `an-adopted-key-with-no-name`, takes the credential off Ledger's grant on
+Larkspur's `PaymentsApi`, the design's own example. The finding is reported at the role, since a
+grant has no name.
 
 The design calls the advisories `ADV_*` and the last one `ERR_DEPLOYMENT_MODE_WITHOUT_REGIONS`,
 while recommending it ship as advice. The rule hook's codes are `ERR_` or `WARN_`, so they are
@@ -198,7 +205,8 @@ One change to the estate's files per case, applied in memory, and every finding 
 ```
 
 A change names a `file` under this directory (`estate/meta.production.yaml`) and a `node` as the
-steps from the document root, each `type.subType:name`. The operations are `set` (`attr`,
+steps from the document root, each `type.subType:name`, or `type.subType#n` for the n-th (from 0)
+child with that key, for the unnamed (a grant). The operations are `set` (`attr`,
 `value`), `unset` (`attr`), `removeNode`, and `addChild` (`child`, one `{ "type.subType": { … } }`
 entry; `node: []` adds it at the document root). Attributes are in the YAML authoring form, with
 no `@`. A runner writes an edited file back as JSON text, which every YAML reader accepts.

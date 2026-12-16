@@ -279,6 +279,51 @@ Wrangler keys. Both become hand edits in the generated `wrangler.jsonc`, kept by
 three-way merge and listed in `unexpressed.md`. Model vocabulary for them is a follow-up held for the
 owner.
 
+### Amendment 5 (2026-12-16): the core systems rules
+
+Plan row H2 is done, in TypeScript. The systems provider registers three model rules, which `meta
+verify` runs through the hook of call 16(a) and the loader never does: `apis`, `extracts` and
+`schedules`, the section 4.2 rules of the round-2 design. Their cases are the `"stage": "verify"`
+cases of `fixtures/systems-conformance/`; the other ports run neither the hook nor these rules
+yet.
+
+- **One provider per API, scoped to the repository's own sources.** `ERR_API_NO_PROVIDER` and
+  `ERR_API_TWO_PROVIDERS` judge only an API whose package no dependency owns
+  (`MetaRoot.importedPackages`, set by the project-aware load) and that no reference source
+  alone declares, and only when the own sources declare a `system.software`. A repository that
+  imports another's contract package without its system has no provider in sight, and that is
+  correct; a 1.3.0 project that declares APIs and no system (ADR-0066) is unchanged.
+- **One carrier.** `ERR_API_NOT_CARRIED`: an `api.eventing` or `api.batch` an own app provides is
+  in the `@carries` of exactly one resource of that app's system; the message says none or how
+  many. A system that declares no resource is known only by its contract (a stub for a party that
+  publishes no metadata) and is not judged.
+- **The extract chain.** For a job with `@extracts`: its role, or any role group it reaches over
+  `@memberOf` (transitively), holds a grant on the resource the extracted object's source names, and
+  for `grant.rdb` one with no schema or the source's schema (`ERR_EXTRACT_NOT_GRANTED`); a
+  materialized view it extracts is one such a grant may refresh,
+  `maintain: true` or `access: owner` (`WARN_MATVIEW_NEVER_REFRESHED`, advice); every field the
+  `@outputRef` of an `operation.export` of a batch API the job provides declares is on the
+  extracted object with the same subtype and array-ness (`ERR_EXTRACT_SHAPE_MISMATCH`).
+- **The schedule keeps the promise.** `ERR_SCHEDULE_BREAKS_PROMISE` reads `@schedule` with the cron
+  reader (moved from the delivery pack into core, which the pack re-exports) and judges calendar
+  periods in UTC: each hour, day, ISO week (from Monday) or month must hold a firing, and, for an
+  export with `@availableBy`, one at or before that time within the period. An import needs one
+  firing per period. A schedule with no one meaning is not judged; the platform packs refuse it.
+- **Codes.** The hook takes `ERR_` and `WARN_` codes, so the design's `ADV_MATVIEW_NEVER_REFRESHED`
+  ships as `WARN_MATVIEW_NEVER_REFRESHED`, as the delivery pack's advisories did.
+- **The adopted key moves to the delivery pack.** Whether a provider is adopted depends on where
+  the estate deploys it, and deployments are the delivery pack's vocabulary (ADR-0069). So the
+  design's `ADV_ADOPTED_KEY_UNNAMED` is that pack's `residency` rule, `WARN_ADOPTED_KEY_UNNAMED`:
+  a deployed app calls an API whose provider's system the model deploys nowhere, and neither its
+  `grant.api` nor its role names a `@credential`. It is reported at the role. TypeScript only, like
+  the pack.
+- **`grant.api @operations`** was already resolved at load by Amendment 3
+  (`ERR_GRANT_OPERATION_UNKNOWN`, every port); the systems corpus gains a load case for it.
+
+Since core registers rules, every project's `meta verify` shows the `model-rules` gate row and
+loads `.metaobjects/settings.json` when it exists. No vocabulary changes; `metamodelVersion` is
+unchanged.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

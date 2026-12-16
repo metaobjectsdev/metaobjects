@@ -11,7 +11,11 @@
 //      and serializes to expected/<repo>.canonical.json.
 //   3. Packages: every package reads the same whoever loads it. Each package's document,
 //      cut from every root that loads it, equals expected/packages/<package>.json.
-//   4. Cases: each entry of cases.json applied to a scratch copy of one repository.
+//   4. Rules: each repository, loaded from its own root, raises no finding from the model
+//      rules `meta verify` runs (the systems provider's, over its own sources).
+//   5. Cases: each entry of cases.json applied to a scratch copy of one repository. A
+//      "load" case is judged by the loader; a "verify" case loads clean and is judged by
+//      the model rules, every finding pinned as (severity, code, path).
 //
 // UPDATE_SYSTEMS_CONFORMANCE=1 rewrites what the engine produces (snapshots, locks,
 // artifacts/, expected/) instead of comparing. Review the diff: it is the contract.
@@ -38,6 +42,7 @@ import {
   writeLock,
 } from "@metaobjectsdev/sdk";
 import { buildSharedModel, renderSharedModelFiles } from "@metaobjectsdev/codegen-ts";
+import { checkModelRules } from "../src/lib/model-rules-check.js";
 
 const CORPUS = resolve(import.meta.dir, "../../../../../fixtures/systems-conformance/quillhaven");
 const REPOS = join(CORPUS, "repos");
@@ -76,11 +81,29 @@ interface Case {
   readonly changes: readonly Change[];
   readonly expectError?: string;
   readonly expectCanonical?: string;
+  /** A verify case: every finding of the model rules, in order. */
+  readonly expectFindings?: readonly Finding[];
   /** A case the design asks for that main does not do yet: skipped, with the reason. */
   readonly knownGap?: string;
 }
 
+interface Finding {
+  readonly severity: string;
+  readonly code: string;
+  readonly path?: string;
+}
+
 const STAGE_LOAD = "load";
+const STAGE_VERIFY = "verify";
+
+/** The model rules' findings over a loaded root, as (severity, code, path). */
+function findings(root: MetaRoot): Finding[] {
+  return checkModelRules(root).diagnostics.map((d) => ({
+    severity: d.severity,
+    code: d.code,
+    ...(d.path !== undefined ? { path: d.path } : {}),
+  }));
+}
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 const publishes = readJson<{ publishes: Publish[] }>(join(CORPUS, "publish.json")).publishes;
@@ -310,6 +333,12 @@ describe("systems conformance (Quillhaven)", () => {
     });
   }
 
+  for (const repo of repos) {
+    test(`rules: ${repo} raises no model-rule finding`, async () => {
+      expect(findings(await load(join(REPOS, repo)))).toEqual([]);
+    });
+  }
+
   test("packages: every package reads the same from every root that loads it", async () => {
     const seen = new Set<string>();
     for (const repo of repos) {
@@ -334,11 +363,18 @@ describe("systems conformance (Quillhaven)", () => {
       continue;
     }
     test(`case: ${c.name}`, async () => {
-      expect(c.stage).toBe(STAGE_LOAD);
+      expect([STAGE_LOAD, STAGE_VERIFY]).toContain(c.stage);
       const copy = mkdtempSync(join(scratch, "case-"));
       cpSync(REPOS, copy, { recursive: true });
       const repoDir = join(copy, c.repo);
       for (const change of c.changes) apply(repoDir, change);
+      if (c.stage === STAGE_VERIFY) {
+        if (c.expectFindings === undefined) throw new Error(`verify case "${c.name}" has no expectFindings`);
+        const got = findings(await load(repoDir));
+        if (c.expectError !== undefined) expect(got.map((f) => f.code)).toContain(c.expectError);
+        expect(got).toEqual([...c.expectFindings]);
+        return;
+      }
       if (c.expectError !== undefined) {
         await expect(load(repoDir)).rejects.toMatchObject({ code: c.expectError });
         return;

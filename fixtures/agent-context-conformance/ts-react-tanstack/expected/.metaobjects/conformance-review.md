@@ -273,6 +273,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   after its dotted path; `summary` is INERT (nothing reads it, and `@statement` is already the
   required one-liner) and `meta verify` warns on one. So an absent `summary` is correct, a
   populated one is the finding, and a populated `title` is correct.
+- *Layers: every change.* **Which app serves each API, what carries it, and when its files arrive** (the systems
+  provider's `meta verify` rules over `@provides`, `@carries`, `@extracts` and `@schedule`) —
+  hunt a runbook or integration sheet that says which job publishes which feed, which topic or
+  bucket it lands in, what role the export reads the reporting schema as, and the time the
+  partner expects the file, kept apart from the cron lines and grants that must agree with it.
+  Score the second copy; the scheduler and the grants stay the project's.
 - *Layers: every change.* **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
   `location.jurisdiction`, a resource's `@residency: confined`, `provision.resource`) — hunt a
   data-residency matrix or compliance sheet that says which country each copy of personal data

@@ -2,7 +2,14 @@
 // outside any provider, a finding whose severity a typed rule could not return). The corpus,
 // fixtures/model-rules-conformance/, covers the rest.
 import { describe, expect, test } from "bun:test";
-import { MetaDataLoader, InMemoryStringSource, composeRegistry, coreProviders, type ModelRule } from "@metaobjectsdev/metadata";
+import {
+  MetaDataLoader,
+  InMemoryStringSource,
+  SYSTEMS_CORE_PROVIDER_ID,
+  composeRegistry,
+  coreProviders,
+  type ModelRule,
+} from "@metaobjectsdev/metadata";
 import { checkModelRules, ERR_MODEL_RULE_FAILED } from "../src/lib/model-rules-check.js";
 
 const MODEL = JSON.stringify({
@@ -16,6 +23,9 @@ async function run(rules: ModelRule[], providerId?: string) {
   else registry.runAsProvider(providerId, register);
   const result = await new MetaDataLoader({ registry }).load([new InMemoryStringSource(MODEL)]);
   expect(result.errors).toEqual([]);
+  // Core's own rules (the systems provider's) are set aside, as the corpus does: these cases
+  // are about the runner, over the rules each one registers.
+  result.root.modelRules = result.root.modelRules.filter((r) => r.providerId !== SYSTEMS_CORE_PROVIDER_ID);
   return checkModelRules(result.root);
 }
 
@@ -52,5 +62,10 @@ describe("checkModelRules", () => {
 
   test("no registered rule: no summary", async () => {
     expect(await run([])).toEqual({ diagnostics: [], summary: undefined });
+  });
+
+  test("the core providers' own rules run on every load: a model with no system finds nothing", async () => {
+    const result = await new MetaDataLoader({ registry: composeRegistry(coreProviders) }).load([new InMemoryStringSource(MODEL)]);
+    expect(checkModelRules(result.root)).toEqual({ diagnostics: [], summary: { rules: 3, providers: 1 } });
   });
 });

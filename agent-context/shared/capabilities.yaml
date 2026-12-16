@@ -977,9 +977,26 @@ rows:
     whenMissing: >-
       The vocabulary loads and verifies; the core generates no code from it.
 
+  - id: systems-rules
+    capability: API providers, carriers, extracts and schedules checked
+    requirements: [apiOneProvider, apiCarried, extractChain, schedulePromise]
+    section: systems
+    ports: [typescript]
+    evidence: [fixtures/systems-conformance]
+    hunt: |-
+      **Which app serves each API, what carries it, and when its files arrive** (the systems
+      provider's `meta verify` rules over `@provides`, `@carries`, `@extracts` and `@schedule`) —
+      hunt a runbook or integration sheet that says which job publishes which feed, which topic or
+      bucket it lands in, what role the export reads the reporting schema as, and the time the
+      partner expects the file, kept apart from the cron lines and grants that must agree with it.
+      Score the second copy; the scheduler and the grants stay the project's.
+    whenMissing: >-
+      The rules run in TypeScript's `meta verify` only (ADR-0070 Amendment 5); in another port the
+      vocabulary loads and these agreements are checked by hand.
+
   - id: estate-residency
     capability: Data residency rules and the address list
-    requirements: [residencySplit, residencyReachedFromOutside, jurisdictionsShareNoCountry, activeActiveSingleWriterAdvice, unusedProvisionAdvice, singleRegionModeAdvice, addressList, nearestCopy]
+    requirements: [residencySplit, residencyReachedFromOutside, jurisdictionsShareNoCountry, activeActiveSingleWriterAdvice, unusedProvisionAdvice, singleRegionModeAdvice, adoptedKeyAdvice, addressList, nearestCopy]
     section: systems
     ports: [typescript]
     evidence: [packs/delivery/fixtures/quillhaven]

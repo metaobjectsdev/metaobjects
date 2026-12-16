@@ -140,8 +140,9 @@ fail `meta verify`; its advice (`warn`) never does.
 | P10. An `activeActive` app, not a job, writes to a `standby` provision: writes from the other sites cross regions to the writer (advice) | `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` |
 | A written provision that no deployment binds to (advice) | `WARN_PROVISION_UNUSED` |
 | A deployment in one region that states `@mode` (advice: a base node may state the mode for children that span regions) | `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` |
+| A deployed app calls an API whose provider the model deploys nowhere (an adopted key, handed to us), and neither its `grant.api` nor its role names a `@credential`, so nothing says which key to look up (advice, reported at the role) | `WARN_ADOPTED_KEY_UNNAMED` |
 
-The design names the three advisories `ADV_*`; the rule hook's codes are `ERR_` or `WARN_`, so
+The design names the advisories `ADV_*`; the rule hook's codes are `ERR_` or `WARN_`, so
 they ship as `WARN_*`. P8 judges a binding to exactly one provision: an ambiguous binding is
 P6's, and a split provision is P7's, so neither is reported twice. An app writes to a resource
 when its grant's `@access` is `owner`, `readWrite`, `write`, `manage` or `publish`, or when the

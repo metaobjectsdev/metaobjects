@@ -4,6 +4,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **`WARN_ADOPTED_KEY_UNNAMED` (plan row H2, ADR-0070 Amendment 5).** The `residency` rule now advises
+  when a deployed app calls an API whose provider the model deploys nowhere (an adopted key) and neither
+  its `grant.api` nor its role names a `@credential`. The design listed it with the core rules as
+  `ADV_ADOPTED_KEY_UNNAMED`; it reads deployments, which only this pack declares, so it moved here.
+  The finding is reported at the role.
+- **`readCron` moved to core.** The cron reader is `@metaobjectsdev/metadata`'s now, because the core
+  rule `ERR_SCHEDULE_BREAKS_PROMISE` reads schedules with it. This pack re-exports it unchanged, so
+  `import { readCron } from "@metaobjectsdev/pack-delivery"` still works.
 - **A declared credential's key (ADR-0070 Amendment 3).** `@credential` on a role or a `grant.api` names a
   `credential.secret` node now, not a key. names.json holds that credential's derived key name,
   `<SYSTEM>_<CREDENTIAL>`, in the same shape as before; `appVariables` applies the settings'

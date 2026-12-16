@@ -4,7 +4,8 @@ A provider can register **model rules**: checks that read the whole loaded model
 per-node validator cannot do, and that may report advice as well as errors. `meta verify` runs
 each registered rule once over the loaded model and reports its findings. The loader never runs a
 rule, so a rule can never stop a model from loading. Round 2 of the systems design chose this hook
-(call 16(a)); the rules for APIs and extracts are the first that will run on it.
+(call 16(a)); the rules for APIs, extracts and schedules (ADR-0070 Amendment 5) are the first
+core rules that run on it.
 
 This corpus pins the **hook**: how a port runs registered rules and reports what they return. It
 is not about any particular rule. Each later rule set adds its own cases, naming its own provider,
@@ -59,6 +60,15 @@ with no provider clause; a case cannot express that, so no case here covers it.
 When no rule is registered, `verify` reports nothing for the hook: no diagnostics, no summary and
 no gate row. Otherwise the summary counts the rules run and the distinct providers that
 registered them.
+
+## The bundled providers
+
+A port's bundled providers may register model rules of their own. TypeScript's do: the systems
+provider registers `apis`, `extracts` and `schedules` (ADR-0070 Amendment 5), held by
+`fixtures/systems-conformance/`'s `"stage": "verify"` cases. This corpus is about the hook, not
+those rules, so a runner judges only the rules a case's `options.json` names: it sets the bundled
+providers' rules aside before running the hook, and the summary counts the case's rules alone. A
+port whose core registers no rule runs the cases unchanged.
 
 ## The probe rules
 

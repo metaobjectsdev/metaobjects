@@ -250,6 +250,9 @@ function finishLoad(run: RawLoad): MetaRoot {
   if (referenceIds !== undefined && referenceIds.size > 0) {
     result.root.referenceNodes = referenceNodesOf(result.root, referenceIds);
   }
+  if (importedPackages !== undefined && importedPackages.length > 0) {
+    result.root.importedPackages = new Set(importedPackages);
+  }
   if (physicalNaming !== undefined) result.root.physicalNaming = physicalNaming;
   if (wireFormat !== undefined) result.root.wireFormat = wireFormat;
   if (enumDefaults !== undefined) result.root.enumDefaults = enumDefaults;

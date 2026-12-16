@@ -425,6 +425,315 @@
         }
       ],
       "expectCanonical": "expected/quillhaven-common.canonical.json"
+    },
+    {
+      "name": "an-event-api-no-resource-carries",
+      "about": "The events stream stops carrying ShipmentEvents. The api app still provides it, and no resource of Parcels carries it.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "resource.stream:events"
+          ],
+          "attr": "carries"
+        }
+      ],
+      "expectError": "ERR_API_NOT_CARRIED",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_API_NOT_CARRIED",
+          "path": "quillhaven::parcels::Parcels.api"
+        }
+      ]
+    },
+    {
+      "name": "an-event-api-two-resources-carry",
+      "about": "The label queue claims ShipmentEvents beside the events stream. One resource carries an API.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "resource.queue:labelJobs"
+          ],
+          "attr": "carries",
+          "value": [
+            "quillhaven::parcels::api::ShipmentEvents"
+          ]
+        }
+      ],
+      "expectError": "ERR_API_NOT_CARRIED",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_API_NOT_CARRIED",
+          "path": "quillhaven::parcels::Parcels.api"
+        }
+      ]
+    },
+    {
+      "name": "an-api-no-app-provides",
+      "about": "manifestExport stops providing ManifestFeed. The API is declared in Parcels' own sources and nothing serves it.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:manifestExport"
+          ],
+          "attr": "provides"
+        }
+      ],
+      "expectError": "ERR_API_NO_PROVIDER",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_API_NO_PROVIDER",
+          "path": "quillhaven::parcels::api::ManifestFeed"
+        }
+      ]
+    },
+    {
+      "name": "an-api-two-apps-provide",
+      "about": "scanImport also claims ManifestFeed. An API has one provider.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:scanImport"
+          ],
+          "attr": "provides",
+          "value": [
+            "quillhaven::parcels::api::ScanIntake",
+            "quillhaven::parcels::api::ManifestFeed"
+          ]
+        }
+      ],
+      "expectError": "ERR_API_TWO_PROVIDERS",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_API_TWO_PROVIDERS",
+          "path": "quillhaven::parcels::api::ManifestFeed"
+        }
+      ]
+    },
+    {
+      "name": "an-extract-missing-a-promised-field",
+      "about": "DailyManifestLine loses weightKg, which the dailyManifest export promises through ManifestLine.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "removeNode",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "object.projection:DailyManifestLine",
+            "field.double:weightKg"
+          ]
+        }
+      ],
+      "expectError": "ERR_EXTRACT_SHAPE_MISMATCH",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_EXTRACT_SHAPE_MISMATCH",
+          "path": "quillhaven::parcels::Parcels.manifestExport"
+        }
+      ]
+    },
+    {
+      "name": "an-extract-from-an-ungranted-resource",
+      "about": "The exporter role loses its grant on the database the extracted view lives in.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "removeNode",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:exporter",
+            "grant.rdb#0"
+          ]
+        }
+      ],
+      "expectError": "ERR_EXTRACT_NOT_GRANTED",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_EXTRACT_NOT_GRANTED",
+          "path": "quillhaven::parcels::Parcels.manifestExport"
+        }
+      ]
+    },
+    {
+      "name": "an-extract-from-an-ungranted-schema",
+      "about": "The exporter's database grant moves to the app schema; DailyManifestLine lives in reporting.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:exporter",
+            "grant.rdb#0"
+          ],
+          "attr": "schema",
+          "value": "app"
+        }
+      ],
+      "expectError": "ERR_EXTRACT_NOT_GRANTED",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_EXTRACT_NOT_GRANTED",
+          "path": "quillhaven::parcels::Parcels.manifestExport"
+        }
+      ]
+    },
+    {
+      "name": "a-materialized-view-never-refreshed",
+      "about": "The exporter may read reporting but no longer maintain it, so the materialized view it extracts is read as last refreshed. Advice, not an error.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:exporter",
+            "grant.rdb#0"
+          ],
+          "attr": "maintain"
+        }
+      ],
+      "expectError": "WARN_MATVIEW_NEVER_REFRESHED",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_MATVIEW_NEVER_REFRESHED",
+          "path": "quillhaven::parcels::Parcels.manifestExport"
+        }
+      ]
+    },
+    {
+      "name": "a-schedule-after-the-promised-time",
+      "about": "manifestExport moves to 04:00 UTC; ManifestFeed promises the daily file by 03:00.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:manifestExport"
+          ],
+          "attr": "schedule",
+          "value": "0 4 * * *"
+        }
+      ],
+      "expectError": "ERR_SCHEDULE_BREAKS_PROMISE",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_SCHEDULE_BREAKS_PROMISE",
+          "path": "quillhaven::parcels::Parcels.manifestExport"
+        }
+      ]
+    },
+    {
+      "name": "a-schedule-rarer-than-the-promise",
+      "about": "manifestExport runs on Mondays only; ManifestFeed promises a file every day.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:manifestExport"
+          ],
+          "attr": "schedule",
+          "value": "0 2 * * 1"
+        }
+      ],
+      "expectError": "ERR_SCHEDULE_BREAKS_PROMISE",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_SCHEDULE_BREAKS_PROMISE",
+          "path": "quillhaven::parcels::Parcels.manifestExport"
+        }
+      ]
+    },
+    {
+      "name": "an-import-scheduled-rarer-than-its-files",
+      "about": "scanImport runs once a day; ScanIntake takes a file every hour.",
+      "repo": "quillhaven-parcels",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "app.job:scanImport"
+          ],
+          "attr": "schedule",
+          "value": "15 9 * * *"
+        }
+      ],
+      "expectError": "ERR_SCHEDULE_BREAKS_PROMISE",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_SCHEDULE_BREAKS_PROMISE",
+          "path": "quillhaven::parcels::Parcels.scanImport"
+        }
+      ]
+    },
+    {
+      "name": "a-grant-names-an-operation-its-api-lacks",
+      "about": "The api role's grant on LedgerApi names an operation LedgerApi does not declare.",
+      "repo": "quillhaven-parcels",
+      "stage": "load",
+      "changes": [
+        {
+          "op": "set",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "system.software:Parcels",
+            "role.service:api",
+            "grant.api#1"
+          ],
+          "attr": "operations",
+          "value": [
+            "refundCharge"
+          ]
+        }
+      ],
+      "expectError": "ERR_GRANT_OPERATION_UNKNOWN"
     }
   ]
 }
