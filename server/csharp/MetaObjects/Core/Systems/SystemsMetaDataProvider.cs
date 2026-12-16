@@ -69,5 +69,10 @@ public sealed class SystemsMetaDataProvider : IMetaDataTypeProvider
             reader,
             ProviderId,
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
+
+        // ADR-0070 Amendment 5: the whole-model rules `verify` runs over this vocabulary.
+        registry.RegisterModelRule(SystemsRules.ApisRule);
+        registry.RegisterModelRule(SystemsRules.ExtractsRule);
+        registry.RegisterModelRule(SystemsRules.SchedulesRule);
     }
 }

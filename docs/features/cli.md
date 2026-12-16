@@ -185,10 +185,11 @@ Rules of the contract:
   line. A model with one gets a summary line, and an error-severity finding exits non-zero. The
   codes, settings and the checks are in [business-rules.md](business-rules.md#what-verify-reports).
   Rust's bare `cargo meta verify` runs it too, beside the codegen drift and template gates; `verify --codegen` or `verify --templates` runs that gate alone.
-- **The model-rules gate runs whole-model rules a provider registers (Node `meta` only).** The
-  loader never runs one, so a model that breaks one still loads; an `error` finding exits
-  non-zero, a `warn` never does. It is listed as the `model-rules` gate row, with `modelRules`
-  and `modelRulesCounts` in `--format json`, and gated by
+- **The model-rules gate runs whole-model rules a provider registers (Node `meta` and
+  `dotnet meta verify`).** The loader never runs one, so a model that breaks one still loads; an
+  `error` finding exits non-zero, a `warn` never does. The Node `meta` lists it as the
+  `model-rules` gate row, with `modelRules` and `modelRulesCounts` in `--format json`;
+  `dotnet meta verify` prints the same summary line and findings on stderr. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
   1.4.0 core registers three rules over the systems vocabulary
   ([ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules)),

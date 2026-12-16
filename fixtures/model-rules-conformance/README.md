@@ -14,8 +14,11 @@ in the same format.
 TypeScript is the reference: `TypeRegistry.registerModelRule` and `ModelRule` in
 `server/typescript/packages/metadata/src/model-rules.ts`, and the runner in
 `server/typescript/packages/cli/src/lib/model-rules-check.ts`. Its runner for this corpus is
-`server/typescript/packages/cli/test/model-rules-conformance.test.ts`. Only TypeScript has the
-hook today; the format names nothing TypeScript-specific, so another port can adopt it as is.
+`server/typescript/packages/cli/test/model-rules-conformance.test.ts`. C# runs it too
+(`IModelRule` and `TypeRegistry.RegisterModelRule` in `server/csharp/MetaObjects/ModelRules.cs`
+and `Registry.cs`, the gate in `dotnet meta verify`, the runner
+`server/csharp/MetaObjects.Conformance.Tests/ModelRulesConformanceTests.cs`). Java, Python and
+Rust do not have the hook yet; the format names nothing language-specific, so they adopt it as is.
 
 ## The contract
 
@@ -63,8 +66,8 @@ registered them.
 
 ## The bundled providers
 
-A port's bundled providers may register model rules of their own. TypeScript's do: the systems
-provider registers `apis`, `extracts` and `schedules` (ADR-0070 Amendment 5), held by
+A port's bundled providers may register model rules of their own. TypeScript's and C#'s do: the
+systems provider registers `apis`, `extracts` and `schedules` (ADR-0070 Amendment 5), held by
 `fixtures/systems-conformance/`'s `"stage": "verify"` cases. This corpus is about the hook, not
 those rules, so a runner judges only the rules a case's `options.json` names: it sets the bundled
 providers' rules aside before running the hook, and the summary counts the case's rules alone. A

@@ -332,6 +332,26 @@ public sealed class TypeRegistry
         }
     }
 
+    // ------------------------------------------------------------------
+    // Model rules (round 2 call 16(a))
+    // ------------------------------------------------------------------
+
+    /// <summary>Whole-model rules, in registration order (<see cref="RegisterModelRule"/>).</summary>
+    private readonly List<RegisteredModelRule> _modelRules = [];
+
+    /// <summary>
+    /// Register a whole-model rule: <c>verify</c> runs it once over the loaded model; the loader never
+    /// does. It is kept with the provider whose turn registered it (<see cref="CurrentProviderId"/>).
+    /// </summary>
+    public void RegisterModelRule(IModelRule rule)
+    {
+        CheckNotSealed($"RegisterModelRule(\"{rule.Id}\")");
+        _modelRules.Add(new RegisteredModelRule(rule, CurrentProviderId));
+    }
+
+    /// <summary>The registered model rules, in registration order.</summary>
+    public IReadOnlyList<RegisteredModelRule> ModelRules() => [.. _modelRules];
+
     private void CheckNotSealed(string operation)
     {
         if (_sealed)

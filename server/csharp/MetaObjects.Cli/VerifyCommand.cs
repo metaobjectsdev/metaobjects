@@ -391,6 +391,40 @@ public static class VerifyCommand
         return 1;
     }
 
+    // ------------------------------------------------------------------------
+    // The model-rules gate (round 2 call 16(a)) — runs on EVERY verify, with no subverb.
+    // ------------------------------------------------------------------------
+
+    /// <summary>The command prefix the model-rules gate's summary and error-count lines carry.</summary>
+    private const string ModelRulesPrefix = "dotnet meta verify — model rules: ";
+
+    /// <summary>
+    /// The model-rules gate: runs each whole-model rule a provider registered once over the loaded model
+    /// (<see cref="ModelRulesCheck"/>; the bundled systems provider registers three, ADR-0070 Amendment 5).
+    /// Prints the summary line whenever a rule is registered, then errors and advice. A load with no
+    /// registered rule prints nothing. Returns 1 when any finding is an error, or when the metadata does
+    /// not load (that failure is reported by the requirement gate, which loads first, so it is not
+    /// printed twice). This port reads no deploy settings (ADR-0070), so a rule sees none.
+    /// </summary>
+    public static int RunModelRulesGate(Options opts, TextWriter output)
+    {
+        var load = LoadMetadata(opts);
+        if (load.Errors.Count > 0) return 0; // reported once, by the requirement gate (which returns 1)
+        var result = ModelRulesCheck.Check(load.Root);
+        if (result.Summary is not { } summary) return 0;
+
+        output.WriteLine(ModelRulesPrefix + string.Create(CultureInfo.InvariantCulture,
+            $"{summary.Rules} rule(s) from {summary.Providers} provider(s)."));
+        var errors = result.Diagnostics.Where(d => d.Severity == ModelRuleSeverity.Error).ToList();
+        var warns = result.Diagnostics.Where(d => d.Severity != ModelRuleSeverity.Error).ToList();
+        foreach (var d in errors) output.WriteLine(FormatRulesDiagnostic(d));
+        foreach (var d in warns) output.WriteLine(FormatRulesDiagnostic(d));
+        if (errors.Count == 0) return 0;
+
+        output.WriteLine(ModelRulesPrefix + string.Create(CultureInfo.InvariantCulture, $"{errors.Count} error(s)."));
+        return 1;
+    }
+
     /// <summary>A diagnostic line, with no command prefix: <c>  &lt;code&gt; [&lt;path&gt;]: &lt;message&gt;</c>.</summary>
     private static string FormatRulesDiagnostic(RequirementDiagnostic d) =>
         $"  {d.Code}{(d.Path is null ? "" : $" [{d.Path}]")}: {d.Message}";

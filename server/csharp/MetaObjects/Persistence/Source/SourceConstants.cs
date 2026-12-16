@@ -85,6 +85,10 @@ public static class SourceConstants
     /// </summary>
     public const string SOURCE_ATTR_SCHEMA = "schema";
 
+    /// <summary>ADR-0070 — the <c>resource</c> a source's data lives in (<c>source.rdb</c>, <c>source.document</c>,
+    /// <c>source.search</c>), registered by the systems provider.</summary>
+    public const string SOURCE_ATTR_RESOURCE = "resource";
+
     /// <summary>Default Postgres schema when @schema is omitted from a source.</summary>
     public const string DEFAULT_DB_SCHEMA_POSTGRES = "public";
 

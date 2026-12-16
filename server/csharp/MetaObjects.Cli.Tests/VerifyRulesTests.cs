@@ -73,7 +73,8 @@ public sealed class VerifyRulesTests : IDisposable
 
         Assert.Equal(0, exitCode);
         Assert.Equal("dotnet meta verify --templates: OK" + Environment.NewLine, stdout);
-        Assert.Equal("", stderr);
+        // Only the model-rules gate's summary: the bundled systems rules find nothing here.
+        Assert.Equal("dotnet meta verify — model rules: 3 rule(s) from 1 provider(s)." + Environment.NewLine, stderr);
     }
 
     [Fact]

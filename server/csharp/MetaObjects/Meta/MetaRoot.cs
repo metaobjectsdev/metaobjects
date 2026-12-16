@@ -67,6 +67,12 @@ public class MetaRoot(TypeId typeId, string name) : MetaData(typeId, name)
     /// </summary>
     public IReadOnlySet<string> ReferenceNodes { get; set; } = new HashSet<string>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The whole-model rules the load that built this tree registered, in registration order
+    /// (<see cref="TypeRegistry.RegisterModelRule"/>). <c>verify</c>'s model-rules gate runs them.
+    /// </summary>
+    public IReadOnlyList<RegisteredModelRule> ModelRules { get; set; } = [];
+
     /// <summary>Is <paramref name="obj"/> a reference node (<see cref="ReferenceNodes"/>)?</summary>
     public bool IsReference(MetaData obj) => ReferenceNodes.Count > 0 && ReferenceNodes.Contains(obj.ResolutionKey());
 

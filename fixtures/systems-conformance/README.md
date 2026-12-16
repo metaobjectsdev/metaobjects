@@ -97,7 +97,7 @@ as a project does between syncs. The dependency corpus's check arm is not run he
 ```
 
 A runner fails on a stage it does not know rather than skipping it. A port without the rule hook
-(every port but TypeScript today) skips the `"verify"` cases and says so.
+(Java, Python and Rust today) skips the `"verify"` cases and says so.
 
 ### Changes
 
@@ -124,4 +124,7 @@ text, which every YAML reader accepts.
 - **TypeScript** — all five arms (`server/typescript/packages/cli/test/systems-conformance.test.ts`).
   `UPDATE_SYSTEMS_CONFORMANCE=1` rewrites the snapshots, locks, `artifacts/` and `expected/` from
   the engine instead of comparing; review that diff, because it is the contract.
-- **C#, Java (Kotlin inherits), Python, Rust** — planned, one runner each over the same files.
+- **C#** — the rules arm and the `"verify"` cases
+  (`server/csharp/MetaObjects.Conformance.Tests/SystemsRulesConformanceTests.cs`); the publish,
+  reader and packages arms and the `"load"` cases are planned (F1-cs).
+- **Java (Kotlin inherits), Python, Rust** — planned, one runner each over the same files.
