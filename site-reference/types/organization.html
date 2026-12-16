@@ -58,7 +58,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>organization.company</h3>
-<p>A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.</p>
+<p>A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>Rules:</strong> Lives at the document root. Its units are its children, addressed <code>Company.unit</code> (<code>pkg::Company.unit</code> from another package).</p>
 <p><strong>When to use:</strong> Every party that owns a system or holds a token. A party that publishes no metadata is written down by whoever depends on it, under the party&#39;s own package name.</p>
@@ -69,7 +69,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <li><code>organization.unit</code> — 0..*</li>
 </ul>
 <h3>organization.unit</h3>
-<p>A team or division inside a company. Units nest: a unit is a child of a company or of another unit.</p>
+<p>A team or division inside a company. Units nest: a unit is a child of a company or of another unit. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> When a system&#39;s owner is a team rather than the whole company.</p>
 <p><strong>Attributes</strong></p>

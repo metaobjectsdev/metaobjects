@@ -87,17 +87,17 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>app.client</code></td>
-<td>Code that runs on the user&#39;s device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself.</td>
+<td>Code that runs on the user&#39;s device: a single-page web app, a static site, a mobile app. It calls services; it serves nothing itself. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appclient">types/app.md#appclient</a></td>
 </tr>
 <tr>
 <td><code>app.job</code></td>
-<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it.</td>
+<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appjob">types/app.md#appjob</a></td>
 </tr>
 <tr>
 <td><code>app.service</code></td>
-<td>A long-running process that answers requests: a web server, an API, a socket server.</td>
+<td>A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appservice">types/app.md#appservice</a></td>
 </tr>
 <tr>
@@ -182,8 +182,18 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>build.image</code></td>
-<td>The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here.</td>
+<td>The app is shipped as a prebuilt container image that its publisher keeps in a registry. The tag deployed is a setting, never an attribute here. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/build.html#buildimage">types/build.md#buildimage</a></td>
+</tr>
+<tr>
+<td><code>credential.base</code></td>
+<td>Abstract credential base: something a role presents to prove who it is, and that the model cannot derive. A credential is a child of a system. It never holds a value, in metadata or in settings: where the value is kept, and the name of the key in that store, are settings (<code>credentials</code>, keyed by the credential&#39;s fully qualified name). The names <code>credential.keyPair</code> and <code>credential.certificate</code> are reserved, not registered. Not authored directly: a <code>credential.base</code> node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED).</td>
+<td><a href="types/credential.html#credentialbase">types/credential.md#credentialbase</a></td>
+</tr>
+<tr>
+<td><code>credential.secret</code></td>
+<td>One shared secret: an API key, a password, a client secret, an opaque token. Whoever holds the value can use it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/credential.html#credentialsecret">types/credential.md#credentialsecret</a></td>
 </tr>
 <tr>
 <td><code>dimension.attribute</code></td>
@@ -292,7 +302,7 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>grant.api</code></td>
-<td>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written.</td>
+<td>The role may call an API, in any system: this is how one system reaches another&#39;s data. The access it implies on whatever carries the API is derived, never written. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantapi">types/grant.md#grantapi</a></td>
 </tr>
 <tr>
@@ -302,37 +312,37 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>grant.document</code></td>
-<td>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection.</td>
+<td>Access to a document store of the role&#39;s own system (<code>resource.document</code>), optionally limited to one collection. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantdocument">types/grant.md#grantdocument</a></td>
 </tr>
 <tr>
 <td><code>grant.keyValue</code></td>
-<td>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix.</td>
+<td>Access to a key-value store of the role&#39;s own system (<code>resource.keyValue</code>), optionally limited to keys with one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantkeyvalue">types/grant.md#grantkeyvalue</a></td>
 </tr>
 <tr>
 <td><code>grant.objectStore</code></td>
-<td>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix.</td>
+<td>Access to an object store of the role&#39;s own system (<code>resource.objectStore</code>), optionally limited to objects under one prefix. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantobjectstore">types/grant.md#grantobjectstore</a></td>
 </tr>
 <tr>
 <td><code>grant.queue</code></td>
-<td>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>).</td>
+<td>Access to a message queue of the role&#39;s own system (<code>resource.queue</code>). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantqueue">types/grant.md#grantqueue</a></td>
 </tr>
 <tr>
 <td><code>grant.rdb</code></td>
-<td>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema.</td>
+<td>Access to a relational database of the role&#39;s own system (<code>resource.rdb</code>), optionally limited to one schema. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantrdb">types/grant.md#grantrdb</a></td>
 </tr>
 <tr>
 <td><code>grant.search</code></td>
-<td>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index.</td>
+<td>Access to a search index of the role&#39;s own system (<code>resource.search</code>), optionally limited to one index. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantsearch">types/grant.md#grantsearch</a></td>
 </tr>
 <tr>
 <td><code>grant.stream</code></td>
-<td>Access to a stream of the role&#39;s own system (<code>resource.stream</code>).</td>
+<td>Access to a stream of the role&#39;s own system (<code>resource.stream</code>). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/grant.html#grantstream">types/grant.md#grantstream</a></td>
 </tr>
 <tr>
@@ -447,12 +457,12 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>organization.company</code></td>
-<td>A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company.</td>
+<td>A legal entity: it can own systems, operate environments and be handed credentials. Declared once, by the company itself, under its own package, and imported by everyone else. There is no vendor or customer kind: whether a company is one is a fact about the reader, not the company. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/organization.html#organizationcompany">types/organization.md#organizationcompany</a></td>
 </tr>
 <tr>
 <td><code>organization.unit</code></td>
-<td>A team or division inside a company. Units nest: a unit is a child of a company or of another unit.</td>
+<td>A team or division inside a company. Units nest: a unit is a child of a company or of another unit. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/organization.html#organizationunit">types/organization.md#organizationunit</a></td>
 </tr>
 <tr>
@@ -522,42 +532,42 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>resource.document</code></td>
-<td>A document store: records kept and fetched as whole documents.</td>
+<td>A document store: records kept and fetched as whole documents. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcedocument">types/resource.md#resourcedocument</a></td>
 </tr>
 <tr>
 <td><code>resource.keyValue</code></td>
-<td>A store of values fetched by key.</td>
+<td>A store of values fetched by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcekeyvalue">types/resource.md#resourcekeyvalue</a></td>
 </tr>
 <tr>
 <td><code>resource.objectStore</code></td>
-<td>Files and blobs addressed by key.</td>
+<td>Files and blobs addressed by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourceobjectstore">types/resource.md#resourceobjectstore</a></td>
 </tr>
 <tr>
 <td><code>resource.queue</code></td>
-<td>A message queue: each message is handed to one consumer and gone once it is handled.</td>
+<td>A message queue: each message is handed to one consumer and gone once it is handled. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcequeue">types/resource.md#resourcequeue</a></td>
 </tr>
 <tr>
 <td><code>resource.rdb</code></td>
-<td>A relational database: tables queried with SQL, the store of record.</td>
+<td>A relational database: tables queried with SQL, the store of record. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcerdb">types/resource.md#resourcerdb</a></td>
 </tr>
 <tr>
 <td><code>resource.search</code></td>
-<td>A search index: documents found by text and filters.</td>
+<td>A search index: documents found by text and filters. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcesearch">types/resource.md#resourcesearch</a></td>
 </tr>
 <tr>
 <td><code>resource.stream</code></td>
-<td>A retained, ordered log that many consumers read, each at its own position. A message can be read again.</td>
+<td>A retained, ordered log that many consumers read, each at its own position. A message can be read again. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcestream">types/resource.md#resourcestream</a></td>
 </tr>
 <tr>
 <td><code>resource.volume</code></td>
-<td>A disk attached to an app that survives a restart.</td>
+<td>A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/resource.html#resourcevolume">types/resource.md#resourcevolume</a></td>
 </tr>
 <tr>
@@ -567,22 +577,22 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>role.group</code></td>
-<td>Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in.</td>
+<td>Nobody directly: a group exists to carry what its members share (@memberOf), and cannot sign in. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/role.html#rolegroup">types/role.md#rolegroup</a></td>
 </tr>
 <tr>
 <td><code>role.service</code></td>
-<td>A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs).</td>
+<td>A running app or job. A generator creates a login for it and delivers the credential to the app that runs as it (@runsAs). Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/role.html#roleservice">types/role.md#roleservice</a></td>
 </tr>
 <tr>
 <td><code>role.token</code></td>
-<td>Automation outside the system&#39;s own apps, given a scoped token: a deploy pipeline, CI, an outside consumer.</td>
+<td>Automation outside the system&#39;s own apps, given a scoped token: a deploy pipeline, CI, an outside consumer. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/role.html#roletoken">types/role.md#roletoken</a></td>
 </tr>
 <tr>
 <td><code>role.user</code></td>
-<td>A named person, or an agent acting for one. No shared secret is generated or stored for it.</td>
+<td>A named person, or an agent acting for one. No shared secret is generated or stored for it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/role.html#roleuser">types/role.md#roleuser</a></td>
 </tr>
 <tr>
@@ -597,7 +607,7 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>source.document</code></td>
-<td>The document-store paradigm source (ADR-0007&#39;s <code>document</code>): the object&#39;s records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet.</td>
+<td>The document-store paradigm source (ADR-0007&#39;s <code>document</code>): the object&#39;s records are kept as documents in a collection, in the document store @resource names. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/source.html#sourcedocument">types/source.md#sourcedocument</a></td>
 </tr>
 <tr>
@@ -607,7 +617,7 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>source.search</code></td>
-<td>The search-index paradigm source (ADR-0007&#39;s <code>search</code>): the object&#39;s records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet.</td>
+<td>The search-index paradigm source (ADR-0007&#39;s <code>search</code>): the object&#39;s records are kept in a search index, usually as a copy of data kept elsewhere. Registered by the systems provider, not by core-types. No generator writes from it yet. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/source.html#sourcesearch">types/source.md#sourcesearch</a></td>
 </tr>
 <tr>
@@ -617,7 +627,7 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>system.software</code></td>
-<td>A system: the apps it is made of, the resources they keep their state in and the roles that act in it. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as <code>System.child</code> (<code>Parcels.db</code>), or <code>pkg::System.child</code> from another package.</td>
+<td>A system: the apps it is made of, the resources they keep their state in, the roles that act in it and the credentials those roles present. The one kind of system. A file that declares one reads the same in every repository that loads it, so nothing here says whether the reader builds, runs or only calls it. Its children are addressed from outside it as <code>System.child</code> (<code>Parcels.db</code>), or <code>pkg::System.child</code> from another package. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/system.html#systemsoftware">types/system.md#systemsoftware</a></td>
 </tr>
 <tr>

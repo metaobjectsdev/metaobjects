@@ -79,7 +79,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.document</h3>
-<p>A document store: records kept and fetched as whole documents.</p>
+<p>A document store: records kept and fetched as whole documents. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Records whose shape is a document rather than a row.</p>
 <p><strong>Attributes</strong></p>
@@ -108,7 +108,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.keyValue</h3>
-<p>A store of values fetched by key.</p>
+<p>A store of values fetched by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> A key-value store that is the source of its data, or a cache (@volatile).</p>
 <p><strong>Attributes</strong></p>
@@ -146,7 +146,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.objectStore</h3>
-<p>Files and blobs addressed by key.</p>
+<p>Files and blobs addressed by key. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Uploaded images, exports, static assets kept outside the app.</p>
 <p><strong>Attributes</strong></p>
@@ -193,7 +193,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.queue</h3>
-<p>A message queue: each message is handed to one consumer and gone once it is handled.</p>
+<p>A message queue: each message is handed to one consumer and gone once it is handled. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Work handed from one app to another to run later.</p>
 <p><strong>Attributes</strong></p>
@@ -249,7 +249,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.rdb</h3>
-<p>A relational database: tables queried with SQL, the store of record.</p>
+<p>A relational database: tables queried with SQL, the store of record. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Any store an app queries with SQL, whatever the product.</p>
 <p><strong>Attributes</strong></p>
@@ -287,7 +287,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.search</h3>
-<p>A search index: documents found by text and filters.</p>
+<p>A search index: documents found by text and filters. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Full-text search over records kept elsewhere.</p>
 <p><strong>Attributes</strong></p>
@@ -316,7 +316,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.stream</h3>
-<p>A retained, ordered log that many consumers read, each at its own position. A message can be read again.</p>
+<p>A retained, ordered log that many consumers read, each at its own position. A message can be read again. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> Events several consumers read independently, or read again.</p>
 <p><strong>Attributes</strong></p>
@@ -354,7 +354,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
 <h3>resource.volume</h3>
-<p>A disk attached to an app that survives a restart.</p>
+<p>A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
 <p><strong>Owning provider:</strong> metaobjects-systems-core</p>
 <p><strong>When to use:</strong> A file system path an app writes to and must keep.</p>
 <p><strong>Attributes</strong></p>
