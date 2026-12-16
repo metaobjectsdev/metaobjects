@@ -62,13 +62,6 @@ function nonEmpty(block: Block): Block | undefined {
   return Object.values(block).some((x) => x !== undefined) ? block : undefined;
 }
 
-function watchPatterns(s: Service): string[] | undefined {
-  const b = s.build;
-  if (b === undefined || (b.watchInclude.length === 0 && b.watchExclude.length === 0)) return undefined;
-  const include = b.watchInclude.length > 0 ? b.watchInclude : ["**"];
-  return [...include, ...b.watchExclude.map((g) => `!${g}`)];
-}
-
 function buildBlock(s: Service): Block | undefined {
   const b = s.build;
   const out: Block = {};
@@ -77,7 +70,7 @@ function buildBlock(s: Service): Block | undefined {
     out["dockerfilePath"] = s.dockerfile;
   }
   if (b?.kind === BUILD_SUBTYPE_COMMAND && b.command !== undefined) out["buildCommand"] = b.command;
-  out["watchPatterns"] = watchPatterns(s);
+  out["watchPatterns"] = s.watch.length === 0 ? undefined : s.watch;
   return nonEmpty(out);
 }
 
@@ -95,7 +88,7 @@ function deployBlock(s: Service): Block | undefined {
 
 function sourceCall(s: Service, imports: Set<string>): Code | undefined {
   const source = s.source;
-  if (source === undefined) return undefined;
+  if (source === undefined || "upload" in source) return undefined;
   if ("image" in source) {
     imports.add("image");
     return new Code(`image(${JSON.stringify(source.image)})`);
@@ -148,7 +141,8 @@ function branch(project: Project, env: RailwayEnvironment, imports: Set<string>)
   }
   for (const s of env.services) {
     imports.add("service");
-    resources.push(`${i}    // app.${s.node.subType} ${local(s.node)}`, `${i}    ${serviceCall(env, s, imports, `${i}    `)},`);
+    const uploaded = s.source !== undefined && "upload" in s.source ? `: uploaded by ${FILE_DEPLOY} (railway up)` : "";
+    resources.push(`${i}    // app.${s.node.subType} ${local(s.node)}${uploaded}`, `${i}    ${serviceCall(env, s, imports, `${i}    `)},`);
   }
   lines.push(
     `${i}return project(${JSON.stringify(project.name)}, {`,

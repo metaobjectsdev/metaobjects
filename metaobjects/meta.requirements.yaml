@@ -1738,6 +1738,16 @@ metadata.root:
                       An app that has to be rebuilt to move to Railway, because its database address has another name there.
 
                 - requirement.functional:
+                    name: railwaySources
+                    title: Railway gets each service's code the way the installation says
+                    level: 3
+                    status: live
+                    statement: >-
+                      A service whose settings give it a GitHub repository is built by Railway on a push, one whose settings say its source is an upload is sent by deploy.sh with railway up from its build directory at every run, and an image runs its tag; services that share one repository each deploy only on a change to their own folder unless the build says which files it watches, and an upload is never also given a repository.
+                    counterexample: >-
+                      Two services built from folders of one repository that both redeploy when either folder changes, or an uploaded service nobody remembers to upload.
+
+                - requirement.functional:
                     name: railwayNothingGuessed
                     title: No Railway project, schedule or name is guessed
                     level: 3

@@ -11,6 +11,7 @@ import { GOLDEN } from "./golden.js";
 
 const SIGNALS = "switchyard/deploy/railway/signals";
 const WAYFINDER = "quillhaven-b/deploy/railway/wayfinder-eu";
+const TOLLS = "tollbridge/deploy/railway/tolls";
 /** What the stand-in key store holds under every name: it has what a shell or SQL would trip on. */
 const SECRET = `p'a"ss $word\\1`;
 
@@ -43,7 +44,7 @@ beforeAll(() => {
   for (const [name, text] of Object.entries({ railway: RAILWAY, "keys-axi": KEYS_AXI, npm: LOGGED("npm"), curl: LOGGED("curl") })) {
     writeFileSync(join(dir, "bin", name), text, { mode: 0o755 });
   }
-  for (const p of [SIGNALS, WAYFINDER]) cpSync(join(GOLDEN, p), join(dir, p), { recursive: true });
+  for (const p of [SIGNALS, WAYFINDER, TOLLS]) cpSync(join(GOLDEN, p), join(dir, p), { recursive: true });
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -181,6 +182,19 @@ describe("deploy.sh", () => {
   test("--first leaves a service with no source to the upload that gives it one", () => {
     const r = run(SIGNALS, "deploy.sh", ["staging", "--first"], { VAULT });
     expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(["railway redeploy --service console --yes"]);
+  });
+
+  test("uploads a service whose source is an upload after the apply, from its folder of the repository, at every run", () => {
+    for (const args of [["production"], ["production", "--redeploy"]]) {
+      const r = run(TOLLS, "deploy.sh", args, { VARIABLES: JSON.stringify({ DB_PASSWORD: SECRET }) });
+      expect(r.status).toBe(0);
+      const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
+      expect(r.calls).toContain("railway up ../../../kiosk --path-as-root --service tolls-kiosk --environment production --ci --message no git commit");
+      expect(at("railway up")).toBeGreaterThan(at("railway config apply"));
+      expect(r.calls[at("railway up") + 1]).toBe("curl -fsS -o /dev/null --max-time 10 https://kiosk.tollbridge.example/ready");
+      // The upload deployed it: --redeploy deploys the others again, and never it.
+      expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(args.length === 1 ? [] : ["railway redeploy --service tolls-gate --yes", "railway redeploy --service tolls-ledger --yes"]);
+    }
   });
 });
 

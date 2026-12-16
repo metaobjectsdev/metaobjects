@@ -1,5 +1,5 @@
-// The golden trees: Wayfinder in Quillhaven's setup B, and this pack's own small estate
-// (packs/railway/fixtures/switchyard/). UPDATE_GOLDEN=1 bun test rewrites them; review the diff.
+// The golden trees: Wayfinder in Quillhaven's setup B, and this pack's own small estates
+// (packs/railway/fixtures/switchyard/ and tollbridge/). UPDATE_GOLDEN=1 bun test rewrites them; review the diff.
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -7,11 +7,12 @@ import { ESTATE_CORPUS } from "../../../delivery/typescript/test/estate.js";
 import { quillhaven } from "../../../compose/typescript/test/quillhaven.js";
 import { GOLDEN, walk } from "./golden.js";
 import { render } from "./render.js";
-import { SETTINGS, switchyard } from "./switchyard.js";
+import { SETTINGS, switchyard, tollbridge, tollbridgeSettings } from "./switchyard.js";
 
 const ESTATES: Readonly<Record<string, () => Promise<Map<string, string>>>> = {
   "quillhaven-b": async () => render(await quillhaven(), readFileSync(join(ESTATE_CORPUS, "setups/b/settings.json"), "utf8")),
   switchyard: async () => render(await switchyard(), SETTINGS),
+  tollbridge: async () => render(await tollbridge(), tollbridgeSettings()),
 };
 
 describe.each(Object.keys(ESTATES))("%s", (estate) => {

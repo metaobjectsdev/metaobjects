@@ -1,0 +1,53 @@
+{
+  "targets": {
+    "tolls-production": {
+      "platform": "docker",
+      "host": "tolls-01.tollbridge.example",
+      "country": "NL"
+    }
+  },
+  "placement": [
+    {
+      "location": "Delta.West",
+      "target": "tolls-production"
+    }
+  ],
+  "platforms": {
+    "docker": {
+      "emitter": "compose"
+    }
+  },
+  "resourceDefaults": {
+    "docker": {
+      "rdb": {
+        "product": "postgres",
+        "version": "18"
+      },
+      "keyValue": {
+        "product": "valkey",
+        "version": "9"
+      }
+    }
+  },
+  "secrets": {
+    "stores": {
+      "vault": {
+        "product": "openbao",
+        "address": "https://bao.tollbridge.example",
+        "mount": "tolls/"
+      }
+    },
+    "generated": {
+      "docker": "vault"
+    },
+    "adopted": "vault"
+  },
+  "environments": {
+    "Production": {
+      "hosts": {
+        "tollbridge::Tolls.gate": "gate.tollbridge.example",
+        "tollbridge::Tolls.kiosk": "kiosk.tollbridge.example"
+      }
+    }
+  }
+}

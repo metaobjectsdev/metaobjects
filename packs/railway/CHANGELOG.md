@@ -4,6 +4,17 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `source` per app (plan row W2).** `"upload"` sends the app's build directory with `railway up`
+  from `deploy.sh` at every run, and declares the service with no source, as Railway records an uploaded
+  one; `"repo"` keeps the GitHub autodeploy. An upload with a `githubRepo`, `repo` without one, or a
+  `source` on an image is refused (`ERR_RAILWAY_SETTING`).
+- **New: services that share one repository watch their own folders.** With no `@watchInclude` declared,
+  a service with a root directory watches `/<dir>/**`, and one built from the repository's root watches
+  everything but the others' root directories, so a change in one folder no longer redeploys the others.
+  Generated-output change: the switchyard golden's root-built services gain `watchPatterns`.
+- **A volume is listed with its manual step** instead of the product error it got before: Railway mounts
+  a volume on one service at a path, and the model names neither.
+
 - **A declared credential's key and store (ADR-0070 Amendment 3).** An API credential is read under the key
   name the settings give its credential, else the derived `<SYSTEM>_<CREDENTIAL>`, from the credential's
   own store when the settings name one. Switchyard declares `timetableApiKey` and keeps it as

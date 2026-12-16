@@ -817,9 +817,9 @@ rows:
 
   - id: deploy-railway
     capability: A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack)
-    requirements: [railwayFromModel, railwayNothingGuessed]
+    requirements: [railwayFromModel, railwaySources, railwayNothingGuessed]
     ports: [typescript]
-    evidence: [packs/railway/typescript/test/golden/switchyard/deploy/railway/signals/.railway/railway.ts]
+    evidence: [packs/railway/typescript/test/golden/switchyard/deploy/railway/signals/.railway/railway.ts, packs/railway/typescript/test/golden/tollbridge/deploy/railway/tolls/.railway/railway.ts]
     aliases: [railway, railway.ts]
     whenMissing: >-
       The railway pack is a TypeScript pack (ADR-0069) reading `.metaobjects/settings.json`, which

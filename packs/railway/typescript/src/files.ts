@@ -37,6 +37,11 @@ const logins = (p: Project) => p.environments.flatMap((e) => e.databases.flatMap
 const copies = (p: Project): boolean => services(p).some((s) => s.variables.some((v) => v.copy !== undefined));
 const readsVault = (p: Project): boolean => copies(p) || logins(p).some((l) => l.password.kind === "copy");
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
+const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
+const uploads = (p: Project): boolean => services(p).some(uploaded);
+/** The directory deploy.sh uploads for `s`, from the script's own directory `dir` (relative to the output directory, the repository's root). */
+const uploadPath = (dir: string, s: Service & { readonly source: { readonly upload: string } }): string =>
+  [...dir.split("/").filter((x) => x !== "").map(() => ".."), ...(s.source.upload === "" ? [] : [s.source.upload])].join("/");
 const healthUrls = (s: Service): string[] => (s.process?.healthPath === undefined ? [] : s.hosts.map((host) => `https://${host}${s.process!.healthPath!}`));
 
 function header(p: Project, what: string, comment: string): string[] {
@@ -353,10 +358,12 @@ function deploySh(project: Project, dir: string): string {
   const sync = copies(project);
   const vault = readsVault(project);
   const provision = provisions(project);
+  const upload = uploads(project);
   const steps = [
     ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
     `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
-    "with --redeploy, deploys each service again and waits for its health path,",
+    ...(upload ? ["uploads each service whose source is an upload (`railway up`), and waits for its health path,"] : []),
+    `with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`,
     `runs ${FILE_DOCTOR}.`,
   ];
   const first = [...(provision ? [`sets up the databases (${FILE_PROVISION} --passwords)`] : []), ...(sync ? ["copies the keys"] : []), "deploys each service again"];
@@ -371,8 +378,9 @@ function deploySh(project: Project, dir: string): string {
         "A push to a service's GitHub branch also deploys it on Railway; this script is for settings and",
         "keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the",
         "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
+        ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
         "",
-        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}jq, npm, curl.`,
+        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}${upload ? "git, " : ""}jq, npm, curl.`,
       ],
       "set -euo pipefail",
     ),
@@ -394,6 +402,17 @@ function deploySh(project: Project, dir: string): string {
           "}",
         ]
       : []),
+    ...(upload
+      ? [
+          "",
+          "# upload <service> <environment> <directory>: sends the directory to Railway, which builds and deploys it",
+          "upload() {",
+          "  local commit",
+          '  commit=$(git -C "$3" describe --always --dirty 2>/dev/null || echo "no git commit")',
+          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$commit"',
+          "}",
+        ]
+      : []),
     "",
     "# settle <environment>: plans and applies the file",
     "settle() {",
@@ -410,9 +429,14 @@ function deploySh(project: Project, dir: string): string {
       if (provision || sync) {
         body.push('if [ "$FIRST" = 1 ]; then', ...(provision ? [`  bash ${FILE_PROVISION} ${at} --passwords`] : []), ...(sync ? [`  bash ${FILE_SYNC_SECRETS} ${at}`] : []), "fi");
       }
-      if (env.services.length > 0) {
+      for (const x of env.services.filter(uploaded)) {
+        body.push(`upload ${sh(x.name)} ${at} ${sh(uploadPath(dir, x))}`);
+        for (const url of healthUrls(x)) body.push(`wait_healthy ${sh(url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
+      }
+      const again = env.services.filter((x) => !uploaded(x));
+      if (again.length > 0) {
         body.push('if [ "$REDEPLOY" = 1 ]; then');
-        for (const x of env.services) {
+        for (const x of again) {
           // A service with no source has nothing to deploy again until somebody has uploaded it.
           const guard = x.source === undefined ? '[ "$FIRST" = 1 ] || ' : "";
           body.push(`  ${guard}railway redeploy --service ${sh(x.name)} --yes`);
@@ -429,7 +453,8 @@ function deploySh(project: Project, dir: string): string {
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
 function sourceText(s: Service): string {
-  if (s.source === undefined) return "an upload";
+  if (s.source === undefined) return "an upload by hand";
+  if ("upload" in s.source) return `an upload of ${md(s.source.upload === "" ? "." : s.source.upload)} by ${FILE_DEPLOY}`;
   if ("image" in s.source) return md(s.source.image);
   return `${md(s.source.repo)}${s.source.branch === undefined ? "" : `, branch ${md(s.source.branch)}`}`;
 }

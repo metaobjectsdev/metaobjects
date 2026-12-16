@@ -19,9 +19,9 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 | `production` | `signals-tidy` | `switchyard/signals`, branch `main` | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
 | `production` | `signals-yard` | `switchyard/signals`, branch `main` | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
 | `staging` | `console` | `switchyard/signals`, branch `staging` | none | `DB_PASSWORD`, `SESSION_SECRET`, `TIMES_API_CREDENTIAL`, `YARD_API_CREDENTIAL` |
-| `staging` | `signals-seed` | an upload | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
-| `staging` | `signals-tidy` | an upload | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
-| `staging` | `signals-yard` | an upload | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
+| `staging` | `signals-seed` | an upload by hand | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
+| `staging` | `signals-tidy` | an upload by hand | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
+| `staging` | `signals-yard` | an upload by hand | none | `DB_PASSWORD`, `MOVES_HOST`, `MOVES_PASSWORD`, `MOVES_PORT` |
 
 ## Before the first deploy
 

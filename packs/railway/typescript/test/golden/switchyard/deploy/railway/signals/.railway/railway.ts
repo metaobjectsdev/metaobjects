@@ -97,6 +97,10 @@ export default defineRailway((ctx) => {
           source: github("switchyard/signals", { branch: "main" }),
           build: {
             buildCommand: "sh yard/build.sh",
+            watchPatterns: [
+              "**",
+              "!/console/**",
+            ],
           },
           deploy: {
             startCommand: "java -jar yard/build/yard.jar seed",
@@ -128,6 +132,10 @@ export default defineRailway((ctx) => {
           source: github("switchyard/signals", { branch: "main" }),
           build: {
             buildCommand: "sh yard/build.sh",
+            watchPatterns: [
+              "**",
+              "!/console/**",
+            ],
           },
           deploy: {
             startCommand: "java -jar yard/build/yard.jar tidy",

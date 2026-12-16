@@ -59,6 +59,7 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | target `partial` | The name the file manages its services under (Railway's [named partial](https://docs.railway.com/infrastructure-as-code)). Absent: the project's name. Two targets of one project give one name. An apply deletes what that partial declared before and no longer does, so keep the name |
 | app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
 | app `githubRepo`, `branch`, `checkSuites` | The GitHub repository (`owner/name`) Railway builds the app from, the branch whose pushes deploy it, and whether a deploy waits for GitHub's check suites |
+| app `source` | How Railway gets the app's code: `repo` (from `githubRepo`, built on a push) or `upload` (sent by `deploy.sh` with [`railway up`](https://docs.railway.com/cli/up) at every run). Absent: `repo` when `githubRepo` is set. An image is its own source, and an upload names no repository |
 | app `tag` | The tag of a `build.image` |
 | app `replicas` | How many copies run. 1 unless set |
 
@@ -96,11 +97,18 @@ deploy/<platform>/
 `sync-secrets.sh` is written when a service reads a key from an Infisical store, `provision.sh` when
 the project has a PostgreSQL database.
 
+**An upload is deployed by `deploy.sh` alone.** A push deploys nothing for it, so `deploy.sh` uploads
+it at every run, from the build's `@context` in the repository (the repository's root when there is
+none), and names the checkout's commit in the deployment's message. `--redeploy` deploys the other
+services again; an upload has just been deployed.
+
 | Model or settings | `.railway/railway.ts` |
 |---|---|
 | `githubRepo`, `branch`, `checkSuites`, the build's `@context` | `source: github(repo, { branch, rootDirectory, checkSuites })` |
 | `build.image` and `tag` | `source: image("<repository>:<tag>")` |
 | `build.* @watchInclude` / `@watchExclude` | `build.watchPatterns`, each exclusion with `!` |
+| two services of one environment on one repository, and no watch declared | `build.watchPatterns`: a service with a root directory watches `/<dir>/**`; one built from the root watches `**` but the others' root directories ([watch paths](https://docs.railway.com/builds/build-configuration), [monorepos](https://docs.railway.com/guides/monorepo)) |
+| `source: "upload"` | the service with no source, as Railway records an uploaded one; `deploy.sh` runs `railway up <build directory> --path-as-root --service <service> --ci` after each apply |
 | `build.dockerfile @path`, `build.command @command` | `build.builder: "DOCKERFILE"` with `dockerfilePath`; `buildCommand` |
 | the first `runtime.process` | `startCommand`, `healthcheckPath`, `healthcheckTimeout`, `restartPolicyType`, `drainingSeconds`, and `PORT` |
 | `app.job @schedule` | `deploy.cronSchedule` |
@@ -148,10 +156,12 @@ cache where its grants are enforced (the compose pack's Valkey; see
 
 ## Not expressed
 
-`unexpressed.md` gives each of these with the manual step: an app with no source, which is uploaded
-with `railway up`; a database's version, memory and backups; a resource Railway does not run (a queue,
-a bucket, a volume, a database on another product), whose variables are set by hand; an
-app's second process; an `app.client`; a DNS record; a key in a store no script reads.
+`unexpressed.md` gives each of these with the manual step: a database's version, memory and backups; a
+resource Railway does not run (a queue, a bucket, a database on another product), whose variables are
+set by hand; a volume, because Railway mounts one on a single service at a path and the model says
+neither which app uses it nor where
+([volumes](https://docs.railway.com/volumes/reference)); an app's second process; an `app.client`; a
+DNS record; a key in a store no script reads.
 
 ## Refusals
 
@@ -159,7 +169,7 @@ Every case is listed at once.
 
 | Code | When |
 |---|---|
-| `ERR_RAILWAY_SETTING` | A target with no `project`, a partial name Railway refuses, or a setting whose value Railway could not use (`githubRepo` that is not `owner/name`, `replicas` that is not a whole number) |
+| `ERR_RAILWAY_SETTING` | A target with no `project`, a partial name Railway refuses, or a setting whose value Railway could not use (`githubRepo` that is not `owner/name`, `replicas` that is not a whole number, a `source` that is not `repo` or `upload`, an upload that also names a repository, `repo` with no repository, a `source` for an image) |
 | `ERR_RAILWAY_SCHEDULE` | A schedule Railway cannot keep |
 | `ERR_RAILWAY_NAME_CLASH` | Two things would be one service, one environment or one directory |
 
@@ -169,8 +179,11 @@ the delivery pack reach the generator unchanged. A model with no object is not g
 
 ## Tests
 
-`bun test` in `typescript/` holds two golden trees to the generator: Quillhaven under setup B (the
-delivery pack's corpus) and this pack's own [`switchyard`](fixtures/switchyard/) fixture. It compiles
+`bun test` in `typescript/` holds three golden trees to the generator: Quillhaven under setup B (the
+delivery pack's corpus) and this pack's own [`switchyard`](fixtures/switchyard/) and
+[`tollbridge`](fixtures/tollbridge/) fixtures (a database, a cache, a volume, an upload and two
+services on one repository; its `names.json` is byte-identical under its Railway, Compose and systemd
+settings). It compiles
 each `railway.ts`, runs `bash -n` and ShellCheck on every script, runs the scripts against stand-ins
 for `railway`, `keys-axi`, `npm` and `curl`, and checks that an app has the same variables under
 Compose, systemd and Railway. Nothing in the tests reaches Railway: no generated file has been applied
