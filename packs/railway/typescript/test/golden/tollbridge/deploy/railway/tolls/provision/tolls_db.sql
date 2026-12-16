@@ -38,6 +38,9 @@ GRANT CONNECT ON DATABASE tolls_db TO tolls_gate, tolls_ledger;
 CREATE SCHEMA IF NOT EXISTS tolls AUTHORIZATION tolls_ledger;
 ALTER SCHEMA tolls OWNER TO tolls_ledger;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA tolls FROM PUBLIC;
+
 -- role.service gate: grant.rdb schema tolls, access readWrite.
 GRANT USAGE ON SCHEMA tolls TO tolls_gate;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA tolls TO tolls_gate;

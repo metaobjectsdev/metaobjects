@@ -75,6 +75,10 @@ ALTER SCHEMA app OWNER TO parcels_migrator;
 CREATE SCHEMA IF NOT EXISTS reporting AUTHORIZATION parcels_migrator;
 ALTER SCHEMA reporting OWNER TO parcels_migrator;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA app FROM PUBLIC;
+REVOKE ALL ON SCHEMA reporting FROM PUBLIC;
+
 -- role.service api: grant.rdb schema app, access readWrite.
 GRANT USAGE ON SCHEMA app TO parcels_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO parcels_api;

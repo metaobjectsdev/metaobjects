@@ -44,6 +44,9 @@ GRANT CONNECT ON DATABASE rates_db TO rates_api, rates_ci, rates_migrator;
 CREATE SCHEMA IF NOT EXISTS public AUTHORIZATION rates_migrator;
 ALTER SCHEMA public OWNER TO rates_migrator;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+
 -- role.service api: grant.rdb every schema, access readWrite.
 GRANT USAGE ON SCHEMA public TO rates_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO rates_api;

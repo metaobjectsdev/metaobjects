@@ -38,6 +38,9 @@ GRANT CONNECT ON DATABASE wayfinder_db TO wayfinder_planner, wayfinder_solver;
 CREATE SCHEMA IF NOT EXISTS public AUTHORIZATION wayfinder_planner;
 ALTER SCHEMA public OWNER TO wayfinder_planner;
 
+-- Nobody holds a privilege on a schema unless a grant below gives it: PostgreSQL gives PUBLIC USAGE on public.
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+
 -- role.service solver: grant.rdb every schema, access readWrite.
 GRANT USAGE ON SCHEMA public TO wayfinder_solver;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wayfinder_solver;
