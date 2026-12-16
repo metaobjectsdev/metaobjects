@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 622 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (622 / 622, empty ledger) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 627 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (627 / 627, empty ledger) |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 19 | 19 / 19 | 19 / 19 | inherits via Java | 18 / 19 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 19 / 19 | 19 / 19 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
@@ -84,7 +84,7 @@ and render ledgers; the api-contract runner's list of sub-corpora not built yet)
 shrink, and the corpora without one assert each case outright. A new fixture that fails in
 Rust and is not on the ledger prints a warning and does not fail the lane; it becomes a hard
 failure when ADR-0065 turns the warning off. A regression still fails: the ledger's
-`minPassing` (622) is the number of fixtures known to pass, and the run fails when fewer do.
+`minPassing` (627) is the number of fixtures known to pass, and the run fails when fewer do.
 Beside the corpora it runs the codegen-compile gate (below) with every shipped generator, a
 scale gate over twenty copies of the fitness model, and `examples/rust-service/`'s HTTP test.
 [The Rust port page](ports/rust.md#conformance) has the detail.
@@ -449,7 +449,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (622)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (627)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1006,7 +1006,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 622 + yaml 19 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 627 + yaml 19 + verify 45
 + render 26 + persistence 68 + api-contract 191 + source-resolution 30 + scope 10 +
 dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
