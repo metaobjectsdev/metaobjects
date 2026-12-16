@@ -92,8 +92,9 @@ which role; it never holds a password. Every subcommand that connects (`--from-d
 
 1. **Which database.** The objects the run migrates (after `migrate.scope` and the dependency
    exclusion) name a `resource.rdb` through `source.rdb @resource`. Objects in two databases are
-   refused (`ERR_MIGRATE_RESOURCES_MIXED`): one run connects to one, so give each its own
-   `migrate.scope`.
+   refused (`ERR_MIGRATE_RESOURCES_MIXED`) when one of those databases has an owner: one run
+   connects to one, so give each its own `migrate.scope`. With no owner granted on any of them,
+   the run goes on as before.
 2. **Which role.** The role holding a `grant.rdb` with `@access: owner` on that resource that
    covers the schemas the run migrates (a grant without `@schema` covers them all). Two such roles
    are refused (`ERR_MIGRATE_OWNER_AMBIGUOUS`); narrow `migrate.scope` to one owner's schemas.

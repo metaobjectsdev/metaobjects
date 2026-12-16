@@ -341,9 +341,9 @@ names, on every subcommand that connects, on Postgres.
 - **Anyone else is refused.** An address naming another login is `ERR_MIGRATE_NOT_OWNER`, before
   connecting, and so is a `session_user` other than the owner after connecting. The administrator is
   not an exception: creating roles is the provisioning step's, which runs first.
-- **One run, one login.** Objects in two databases (`ERR_MIGRATE_RESOURCES_MIXED`) and two roles
-  owning what one run migrates (`ERR_MIGRATE_OWNER_AMBIGUOUS`) are refused; `migrate.scope` splits
-  them. A missing password variable is `ERR_MIGRATE_OWNER_PASSWORD_UNSET`, naming it.
+- **One run, one login.** Objects in two databases (`ERR_MIGRATE_RESOURCES_MIXED`, when one of
+  them has an owner) and two roles owning what one run migrates (`ERR_MIGRATE_OWNER_AMBIGUOUS`) are
+  refused; `migrate.scope` splits them. A missing password variable is `ERR_MIGRATE_OWNER_PASSWORD_UNSET`, naming it.
 - **Unchanged without a declaration.** A model whose sources name no resource, a resource that grants
   `owner` to nobody, and SQLite and D1 connect as before (round 1's call 3: optional, authoritative
   once declared).

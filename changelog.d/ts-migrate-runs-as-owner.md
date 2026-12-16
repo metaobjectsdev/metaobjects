@@ -10,7 +10,8 @@
   (`ERR_MIGRATE_NOT_OWNER`), and so is a session the server reports as anyone else; a missing
   password variable is named (`ERR_MIGRATE_OWNER_PASSWORD_UNSET`); objects in two databases
   (`ERR_MIGRATE_RESOURCES_MIXED`) and two owning roles (`ERR_MIGRATE_OWNER_AMBIGUOUS`) are refused,
-  and `migrate.scope` separates them. `@metaobjectsdev/migrate-ts` exports `migrationOwner`,
+  and `migrate.scope` separates them. Objects in two databases are refused only when one of them
+  has an owner. `@metaobjectsdev/migrate-ts` exports `migrationOwner`,
   `ownerConnectionUrl` and `assertConnectedAsOwner`; `@metaobjectsdev/metadata` exports the
   derivations the delivery pack already used, `roleLoginName`, `roleSecretKey`, `keyVariable` and
   `ROLE_PASSWORD_OUTPUT`, so the login the provisioning step creates and the login migrate connects
