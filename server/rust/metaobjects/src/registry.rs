@@ -13,6 +13,7 @@ use crate::errors::{
     ERR_EXTEND_REQUIRED_ATTR, ERR_PROVIDER_ATTR_CONFLICT, ERR_PROVIDER_ATTR_SHADOW,
     ERR_REGISTRY_SEALED, MetaError,
 };
+use crate::model_rules::{ModelRule, RegisteredModelRule};
 
 /// The wildcard in a child rule (`*` matches any type, subtype or name).
 pub const WILDCARD: &str = "*";
@@ -221,6 +222,10 @@ pub struct TypeRegistry {
     sub_types: IndexMap<String, Vec<String>>,
     default_sub_types: IndexMap<String, String>,
     common_attrs: Vec<AttrSchema>,
+    /// Round 2 call 16(a): whole-model rules, in registration order, each kept with the
+    /// provider whose turn registered it. The loader copies them onto the load result;
+    /// `verify` runs them.
+    model_rules: Vec<RegisteredModelRule>,
     sealed: bool,
 }
 
@@ -322,6 +327,25 @@ impl TypeRegistry {
             ));
         }
         Ok(())
+    }
+
+    /// Register a whole-model rule: `verify` runs it once over the loaded model; the loader
+    /// never does. It is kept with the provider whose turn registered it.
+    pub fn register_model_rule(
+        &mut self,
+        rule: std::sync::Arc<dyn ModelRule>,
+    ) -> Result<(), MetaError> {
+        self.check_not_sealed(&format!("register_model_rule(\"{}\")", rule.id()))?;
+        self.model_rules.push(RegisteredModelRule {
+            rule,
+            provider_id: self.current_provider.clone(),
+        });
+        Ok(())
+    }
+
+    /// The registered model rules, in registration order.
+    pub fn model_rules(&self) -> &[RegisteredModelRule] {
+        &self.model_rules
     }
 
     fn check_not_sealed(&self, operation: &str) -> Result<(), MetaError> {

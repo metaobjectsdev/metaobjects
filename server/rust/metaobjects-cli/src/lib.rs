@@ -64,8 +64,9 @@ COMMANDS:
                to overwrite or delete a generated file that was edited by hand.
     verify     Check that the generated crates are what `gen` would write, in memory and
                without writing anything, that every template body matches the payload it
-               renders over, and the business rules. Exits 1 on drift. --deps checks
-               the declared dependencies against the lock.
+               renders over, the business rules, and the model rules providers register
+               (the systems rules among them). Exits 1 on drift. --deps checks the
+               declared dependencies against the lock.
     eject      Copy a shipped generator into codegen/generators/ to own and change.
                --undo takes back copies that are still identical to the shipped generator.
                The owned crate builds against this release of the engine from crates.io;
@@ -96,7 +97,7 @@ OPTIONS (gen):
                          owned copy compares.
 
 OPTIONS (verify):
-    --codegen            The generated-code gate only: no business-rules gate.
+    --codegen            The generated-code gate only: no business-rules or model-rules gate.
     --templates          The template gate only: each template.* body against its payload
                          value object (unknown variables, unresolved partials, missing
                          required tags and slots) and each prompt's reply (@responseRef).
@@ -613,6 +614,37 @@ fn rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
+/// The model-rules gate's lines (all on stderr): nothing when no rule is registered, else the
+/// summary, the errors, then the advice, and, when any is an error, the count. A finding with
+/// no node and no path has no `[path]`.
+fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
+    let Some(s) = r.model_rules.summary else {
+        return Vec::new();
+    };
+    let mut lines = vec![format!(
+        "{TOOL} verify — model rules: {} rule(s) from {} provider(s).",
+        s.rules, s.providers
+    )];
+    for severity in [Severity::Error, Severity::Warn] {
+        for d in r
+            .model_rules
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == severity)
+        {
+            lines.push(match &d.path {
+                Some(path) => format!("  {} [{path}]: {}", d.code, d.message),
+                None => format!("  {}: {}", d.code, d.message),
+            });
+        }
+    }
+    let errors = r.model_rules.errors().count();
+    if errors > 0 {
+        lines.push(format!("{TOOL} verify — model rules: {errors} error(s)."));
+    }
+    lines
+}
+
 fn cmd_verify(
     args: &[String],
     cwd: &Path,
@@ -752,7 +784,7 @@ fn verify_templates(
     templates::run(&project, &dir, TOOL, announce_empty, out, err)
 }
 
-/// The generated-code gate, and (on a bare `verify`) the rules gate.
+/// The generated-code gate, and (on a bare `verify`) the rules and model-rules gates.
 fn verify_codegen(
     s: &Split,
     options: &RunOptions,
@@ -779,11 +811,17 @@ fn verify_codegen(
                     // The advisory has no node to point at, so no `[path]`.
                     let _ = writeln!(err, "  {}: {}", d.code, d.message);
                 }
+                // Round 2 call 16(a): the whole-model rules providers register.
+                for line in model_rules_lines(&report) {
+                    let _ = writeln!(err, "{line}");
+                }
             }
             if s.has("--timings") {
                 print_timings(out, &report.timings);
             }
-            if report.in_sync() && !(rules && report.rules_failed()) {
+            if report.in_sync()
+                && !(rules && (report.rules_failed() || report.model_rules_failed()))
+            {
                 0
             } else {
                 1

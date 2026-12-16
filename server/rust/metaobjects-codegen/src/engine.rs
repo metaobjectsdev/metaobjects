@@ -24,6 +24,9 @@ use std::time::Instant;
 
 use metaobjects::dependencies::requirement_ledger;
 use metaobjects::errors::MetaError;
+use metaobjects::model_rules::{
+    ModelRuleContext, ModelRulesCheckResult, ModelView, check_model_rules,
+};
 use metaobjects::requirement_check::ledger_empty_diagnostic;
 use metaobjects::rules_check::{Diagnostic, RulesCheckResult, check_rules};
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
@@ -1116,6 +1119,10 @@ pub struct VerifyReport {
     /// The requirement advisories the port computes (only `WARN_REQUIREMENT_LEDGER_EMPTY`
     /// until the requirement gate lands, RS-V2). A warning: it never changes the exit code.
     pub requirements: Vec<Diagnostic>,
+    /// The model-rules gate (round 2 call 16(a)): each whole-model rule a provider registered
+    /// (the bundled systems provider registers three, ADR-0070 Amendment 5), run once over the
+    /// loaded model. Like the rules gate, part of every `verify`, rendered or not.
+    pub model_rules: ModelRulesCheckResult,
 }
 
 impl VerifyReport {
@@ -1128,6 +1135,11 @@ impl VerifyReport {
     /// Whether the rules gate has an error-severity finding (a warning never fails a run).
     pub fn rules_failed(&self) -> bool {
         self.rules.errors().next().is_some()
+    }
+
+    /// Whether the model-rules gate has an error-severity finding (a warning never fails a run).
+    pub fn model_rules_failed(&self) -> bool {
+        self.model_rules.errors().next().is_some()
     }
 }
 
@@ -1162,6 +1174,7 @@ pub fn verify(
                 timings: p.timings,
                 rules: rules_of(&p.loaded),
                 requirements: requirements_of(&p.loaded),
+                model_rules: model_rules_of(&p.loaded),
                 warnings: p.warnings,
                 project_root: p.project_root,
             });
@@ -1213,6 +1226,7 @@ pub fn verify(
         timings: p.timings,
         rules: rules_of(&p.loaded),
         requirements: requirements_of(&p.loaded),
+        model_rules: model_rules_of(&p.loaded),
         warnings: p.warnings,
         project_root: p.project_root,
     })
@@ -1228,6 +1242,19 @@ fn rules_of(loaded: &LoadedProject) -> RulesCheckResult {
         &objects,
         &loaded.collection.config.rules,
     )
+}
+
+/// The model-rules gate over a loaded project: every rule the load's providers registered.
+/// This port reads no deploy settings (ADR-0070), so a rule sees none.
+pub fn model_rules_of(loaded: &LoadedProject) -> ModelRulesCheckResult {
+    let result = &loaded.result;
+    let view = ModelView {
+        tree: &result.tree,
+        root: result.root,
+        imported_packages: &loaded.collection.imported_packages,
+        reference_nodes: &loaded.reference_nodes,
+    };
+    check_model_rules(&view, &result.model_rules, &ModelRuleContext::default())
 }
 
 /// The requirement advisories over a loaded project, under its `verify.requirements` setting.

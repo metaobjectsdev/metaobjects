@@ -322,6 +322,30 @@ impl<'t> SymbolTable<'t> {
     }
 }
 
+/// The node `value`, one value of `from`'s `attr`, names among nodes of `type_name`, looked up
+/// as the reference resolver looks it up: from the node that declares the attribute, in its
+/// top-level node's package (ADR-0059 R3). `None` when it names nothing of that type, or is
+/// ambiguous. The model rules read references with it.
+pub(crate) fn resolve_ref_value(
+    symbols: &SymbolTable<'_>,
+    tree: &Tree,
+    from: NodeId,
+    attr: &str,
+    value: &str,
+    type_name: &str,
+) -> Option<NodeId> {
+    let declarer = declaring_node_for(tree, from, attr);
+    let pkg = effective_package_of(tree, tree.top_level_of(declarer));
+    let facet = ReferenceFacet::of(type_name, "");
+    match symbols.lookup(declarer, value, &facet, pkg) {
+        RefMatch::Found(path) => path
+            .last()
+            .copied()
+            .filter(|&t| tree.node(t).type_name == type_name),
+        _ => None,
+    }
+}
+
 /// Same-short-name objects in other packages, to append to an unresolved-object message.
 pub(super) fn did_you_mean_hint(tree: &Tree, root: NodeId, r: &str) -> String {
     let (owner, _) = split_child_tail(r);

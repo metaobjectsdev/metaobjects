@@ -802,13 +802,21 @@ pub fn requirements_provider() -> Provider {
     )
 }
 
-/// The systems pack (ADR-0070): organization, system, app, build, resource and role.
+/// The systems pack (ADR-0070): organization, system, app, build, resource and role, and the
+/// three model rules over them (`apis`, `extracts`, `schedules`; ADR-0070 Amendment 5).
 pub fn systems_core_provider() -> Provider {
     Provider::new(
         SYSTEMS_CORE_ID,
         &[CORE_TYPES_ID],
         "Systems: organization, system, app, build, resource and role, declared at the document root with reference-checked owner, runsAs, memberOf and heldBy.",
-        |r| apply_definition(r, &definitions().systems),
+        |r| {
+            apply_definition(r, &definitions().systems)?;
+            // ADR-0070 Amendment 5: the whole-model rules `verify` runs over this vocabulary.
+            for rule in crate::systems_rules::systems_rules() {
+                r.register_model_rule(rule)?;
+            }
+            Ok(())
+        },
     )
 }
 

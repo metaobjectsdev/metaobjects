@@ -880,7 +880,11 @@ fn verify_runs_the_rules_gate_and_a_setting_decides_whether_a_finding_fails_it()
     p.run(&["meta", "gen"]);
     let r = p.run(&["meta", "verify"]);
     assert_eq!(r.status.code(), Some(0), "{}", text(&r.stderr));
-    assert!(!text(&r.stderr).contains("rules:"), "{}", text(&r.stderr));
+    assert!(
+        !text(&r.stderr).contains("verify — rules:"),
+        "{}",
+        text(&r.stderr)
+    );
 
     // A lifecycle is summarised on every run, and an unreachable state is a warning by default.
     let p = Project::new("rules");
@@ -923,6 +927,60 @@ fn verify_runs_the_rules_gate_and_a_setting_decides_whether_a_finding_fails_it()
         !err.contains("rules:") && !err.contains("WARN_LIFECYCLE"),
         "{err}"
     );
+    assert!(!err.contains("model rules"), "{err}");
+}
+
+/// A system whose API no app provides (`ERR_API_NO_PROVIDER`, ADR-0070 Amendment 5).
+const SYSTEMS_MODEL: &str = r#"{ "metadata.root": { "package": "shop", "children": [
+  { "system.software": { "name": "Shop", "children": [
+    { "app.service": { "name": "web" } }
+  ] } },
+  { "api.operational": { "name": "ShopApi", "children": [
+    { "operation.query": { "name": "listOrders", "@outputRef": "Order", "@many": true } }
+  ] } },
+  { "object.entity": { "name": "Order", "children": [
+    { "source.rdb": { "@table": "orders" } },
+    { "field.long": { "name": "id" } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+  ] } }
+] } }"#;
+
+#[test]
+fn verify_runs_the_model_rules_and_an_error_finding_fails_it() {
+    // Every run summarises the rules the bundled providers register; a model with no system
+    // finds nothing.
+    let p = Project::new("model-rules-clean");
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(
+        err.contains("cargo meta verify — model rules: 3 rule(s) from 1 provider(s)."),
+        "{err}"
+    );
+    assert!(!err.contains("ERR_API"), "{err}");
+
+    // An API no app provides is an error, reported at the API and failing the run.
+    let p = Project::new("model-rules");
+    std::fs::write(p.0.join("metaobjects/meta.shop.json"), SYSTEMS_MODEL).unwrap();
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("  ERR_API_NO_PROVIDER [shop::ShopApi]: api.operational \"shop::ShopApi\" has no provider: no app names it in @provides. Add it to the @provides of the app that serves it."),
+        "{err}"
+    );
+    assert!(
+        err.contains("cargo meta verify — model rules: 1 error(s)."),
+        "{err}"
+    );
+
+    // `--codegen` is the generated-code gate alone: the model rules do not run.
+    let r = p.run(&["meta", "verify", "--codegen"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(!err.contains("model rules"), "{err}");
 }
 
 #[test]

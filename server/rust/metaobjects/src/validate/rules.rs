@@ -895,7 +895,7 @@ fn is_month_day(s: &str) -> bool {
 }
 
 /// Whether `value` has the form `frequency` gives (the reference's AVAILABLE_BY_PATTERNS).
-fn available_by_matches(frequency: &str, value: &str) -> bool {
+pub(crate) fn available_by_matches(frequency: &str, value: &str) -> bool {
     match frequency {
         "hourly" => value.strip_prefix(':').is_some_and(is_minute),
         "daily" => is_clock(value),

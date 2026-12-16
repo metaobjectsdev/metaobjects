@@ -19,6 +19,7 @@ use crate::errors::{
     ERR_MERGE_CONFLICT, ERR_OVERLAY_NO_TARGET, ERR_UNKNOWN, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE,
     ERR_UNRESOLVED_SUPER, MetaError, WARN_DUPLICATE_DECLARATION,
 };
+use crate::model_rules::RegisteredModelRule;
 use crate::naming::{NamingCtx, NamingRegistry, PhysicalNaming};
 use crate::node::{Node, NodeId, PACKAGE_SEP, Tree};
 use crate::parser::{SUBTYPE_ROOT, TYPE_METADATA, TYPE_OBJECT, parse_document_with};
@@ -84,6 +85,9 @@ pub struct LoadResult {
     pub warnings: Vec<MetaError>,
     /// How long each phase and each validation pass took.
     pub timings: LoadTimings,
+    /// Round 2 call 16(a): the whole-model rules the registry this load used holds, in
+    /// registration order. `verify`'s model-rules gate runs them; the loader never does.
+    pub model_rules: Vec<RegisteredModelRule>,
 }
 
 /// Loads metadata against one registry.
@@ -306,6 +310,7 @@ impl<'r> Loader<'r> {
             errors,
             warnings,
             timings,
+            model_rules: self.registry.model_rules().to_vec(),
         }
     }
 }
