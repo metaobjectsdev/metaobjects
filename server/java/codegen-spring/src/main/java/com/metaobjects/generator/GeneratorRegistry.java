@@ -484,8 +484,9 @@ public final class GeneratorRegistry {
         register(m, "service-routes", SpringServiceRoutesGenerator.class.getName(),
                 "Per-package Spring @RestController mounting each declared operation at its binding.rest method "
                     + "and path: reads and validates the input, resolves the actor, calls the <Stem>Service.",
-                Tier.NATIVE, Layer.API, ejectPath(SpringServiceRoutesGenerator.class), List.of("ServiceRefusal",
-                        "UnknownBodyKeys", "UnreadableBody", "ValidationIssues"));
+                Tier.NATIVE, Layer.API, ejectPath(SpringServiceRoutesGenerator.class), List.of("CanonicalDecimal",
+                        "PatchValidationException", "RecordComponentNames", "ServiceRefusal", "UnknownBodyKeys", "UnreadableBody",
+                        "ValidationIssues"));
         register(m, "requirement-tests", JUnitRequirementTestsGenerator.class.getName(),
                 "Per-package JUnit Jupiter tests, one per tested requirement, each calling a project-owned "
                     + "witness class through a generated interface; a live test with no witness fails and a "
