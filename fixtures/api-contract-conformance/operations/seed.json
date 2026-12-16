@@ -1,0 +1,7 @@
+{
+  "notes": [
+    { "id": 1, "title": "Ship the release", "pinned": true },
+    { "id": 2, "title": "Plan the offsite", "pinned": false },
+    { "id": 3, "title": "Ship the docs", "pinned": false }
+  ]
+}

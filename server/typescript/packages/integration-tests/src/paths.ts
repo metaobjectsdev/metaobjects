@@ -61,6 +61,8 @@ export const API_CONTRACT_KEY_TYPES_SCENARIOS_DIR = resolve(API_CONTRACT_KEY_TYP
 export const API_CONTRACT_RULES_DIR = resolve(API_CONTRACT_DIR, "rules");
 export const API_CONTRACT_RULES_SCENARIOS_DIR = resolve(API_CONTRACT_RULES_DIR, "scenarios");
 export const API_CONTRACT_RULES_SETTINGS_DIR = resolve(API_CONTRACT_RULES_DIR, "settings");
+export const API_CONTRACT_OPERATIONS_DIR = resolve(API_CONTRACT_DIR, "operations");
+export const API_CONTRACT_OPERATIONS_SCENARIOS_DIR = resolve(API_CONTRACT_OPERATIONS_DIR, "scenarios");
 
 // `api` settings subcorpus (GENERATED lane only): `api.pagination` and `api.unknownFields: drop`.
 export const API_CONTRACT_API_SETTINGS_DIR = resolve(API_CONTRACT_DIR, "api-settings");

@@ -1,0 +1,41 @@
+name: keyed-command
+description: >
+  A command whose input borrows its target's key (`RenameInput.noteId extends Note.id`) addresses
+  one note by the key in its bound path, `PUT /notes/{id}/title`; the borrowed member is filled
+  from the path. The README's `renameNote` body renames the note and answers its digest, and
+  refuses a title the note already has as `title_unchanged`. A key that names no note is 404
+  `not_found`.
+requests:
+  - id: r1
+    method: PUT
+    path: /api/notes/2/title
+    headers: { x-actor: "ann", x-grants: "notes.write,notes.read" }
+    body: { title: "Plan the retreat" }
+    expect:
+      status: 200
+      body:
+        equals: { id: 2, title: "Plan the retreat", length: 16 }
+  - id: r2
+    method: GET
+    path: /api/notes/2/noteDigest
+    headers: { x-actor: "ann", x-grants: "notes.read" }
+    expect:
+      status: 200
+      body:
+        equals: { id: 2, title: "Plan the retreat", length: 16 }
+  - id: r3
+    method: PUT
+    path: /api/notes/2/title
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { title: "Plan the retreat" }
+    expect:
+      status: 409
+      body: { error: "title_unchanged" }
+  - id: r4
+    method: PUT
+    path: /api/notes/99/title
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { title: "Anything" }
+    expect:
+      status: 404
+      body: { error: "not_found" }

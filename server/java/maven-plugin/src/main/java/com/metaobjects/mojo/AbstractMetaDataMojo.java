@@ -1219,6 +1219,10 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         loader.getRoot().setApiSettings(projectConfig
                 .map(com.metaobjects.config.NeutralConfig::getApiSettings)
                 .orElse(com.metaobjects.config.ApiSettings.DEFAULT));
+        // The `rules` block (`rules.permissions.names`), from the same file, read by the service generators.
+        loader.getRoot().setRulesSettings(projectConfig
+                .map(com.metaobjects.config.NeutralConfig::getRulesSettings)
+                .orElse(com.metaobjects.config.RulesSettings.DEFAULT));
         // The `migrate` schema settings (foreignKeyIndexes, conventions, dialect), read by the
         // table generators so a mapping declares the indexes `meta migrate` creates.
         loader.getRoot().setMigrateSettings(projectConfig

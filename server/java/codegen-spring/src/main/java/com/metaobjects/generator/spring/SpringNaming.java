@@ -249,6 +249,19 @@ public final class SpringNaming {
                 + "' — declare '" + vo.getName() + "' in a package");
     }
 
+    /**
+     * The Java type a declared operation's {@code @inputRef} / {@code @outputRef} object binds to
+     * ({@code SpringServiceGenerator}, {@code SpringServiceRoutesGenerator}): a value object's record,
+     * or an entity's or projection's {@code <Name>Dto}. Fully qualified, so two packages' objects of
+     * one short name never collide in an import.
+     */
+    public static String operationTypeOf(MetaObject obj) {
+        if (MetaObject.SUBTYPE_VALUE.equals(obj.getSubType())) return valueObjectRef(obj);
+        String[] split = splitFqn(obj.getName());
+        String javaPkg = toJavaPackage(split[0]);
+        return (javaPkg.isEmpty() ? "" : javaPkg + ".") + dtoName(split[1]);
+    }
+
     /** {@code SpringRenderHelperGenerator}: {@code capitalize(templateShort) + "RenderHelper"}. */
     public static String renderHelperName(String templateShort) {
         return capitalize(templateShort) + "RenderHelper";

@@ -1,0 +1,15 @@
+name: command-with-input
+description: >
+  A declared command bound to `POST /messages` takes its input from the body, asks the policy
+  for its declared `@permission`, and answers its body's output with 200. The README's
+  `postMessage` body answers the recipient and the length of the text.
+requests:
+  - id: r1
+    method: POST
+    path: /api/messages
+    headers: { x-actor: "ann", x-grants: "messages.post" }
+    body: { to: "bob", text: "hello" }
+    expect:
+      status: 200
+      body:
+        equals: { to: "bob", length: 5 }

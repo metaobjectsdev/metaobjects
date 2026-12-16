@@ -325,6 +325,7 @@ job is a finding.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Business rules enforced in a generated service layer** (in TypeScript and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+- **Declared commands and queries served by generated routes over a hand-written body** (in TypeScript, Java, Kotlin and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected in a port with no service generator, and is not an adopter defect.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.

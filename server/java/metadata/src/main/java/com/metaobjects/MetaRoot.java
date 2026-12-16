@@ -239,6 +239,23 @@ public class MetaRoot extends MetaData implements com.metaobjects.database.Physi
         this.apiSettings = (apiSettings != null) ? apiSettings : com.metaobjects.config.ApiSettings.DEFAULT;
     }
 
+    /**
+     * The project's {@code rules} block (ADR-0066), set by the same project-aware load. The service
+     * generators read {@code rules.permissions.names} from it. A tree loaded with no project takes the defaults.
+     */
+    private transient com.metaobjects.config.RulesSettings rulesSettings =
+        com.metaobjects.config.RulesSettings.DEFAULT;
+
+    /** The project's {@code rules} settings for this tree. Never {@code null}. */
+    public com.metaobjects.config.RulesSettings getRulesSettings() {
+        return rulesSettings;
+    }
+
+    /** Sets the project's {@code rules} settings on this root ({@code null} restores the default). */
+    public void setRulesSettings(com.metaobjects.config.RulesSettings rulesSettings) {
+        this.rulesSettings = (rulesSettings != null) ? rulesSettings : com.metaobjects.config.RulesSettings.DEFAULT;
+    }
+
     public com.metaobjects.config.EnumDefaults getEnumDefaults() {
         return enumDefaults;
     }

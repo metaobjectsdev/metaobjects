@@ -1369,7 +1369,7 @@
     {
       "id": "business-rules-services",
       "capability": "Business rules enforced in a generated service layer",
-      "kind": "generator",
+      "kind": "behaviour",
       "ports": [
         "typescript",
         "rust"
@@ -1393,6 +1393,38 @@
       "whenMissing": "The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.",
       "notAGap": false,
       "hunt": "**Lifecycles and named operations** (`transition.action` under a `field.enum`,\n`operation.command` / `operation.query` under an `api.operational`, `binding.rest`) — hunt\nhand-written status checks before a write (`if (order.status !== \"paid\")`), a status column\nupdated without a condition on its current value, a permission check typed into a route\nhandler, and a hand-written command or query endpoint whose input, output, permission and\nbusiness errors the model could declare. The generated service checks the permission and the\nstate, runs the hand-written body, and makes the guarded update; a declared command or query\nis a shell whose body you write. On Cloudflare D1 (`interactiveTransactions: false`) a\ndeclared command is refused (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails.",
+      "layers": [
+        "api",
+        "service"
+      ]
+    },
+    {
+      "id": "declared-operation-routes",
+      "capability": "Declared commands and queries served by generated routes over a hand-written body",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "java",
+        "kotlin",
+        "rust"
+      ],
+      "types": [
+        "operation.command",
+        "operation.query",
+        "operation.base",
+        "api.operational",
+        "api.base",
+        "binding.rest",
+        "binding.base"
+      ],
+      "generators": [
+        "service",
+        "service-routes",
+        "service-routes-hono"
+      ],
+      "whenMissing": "The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected in a port with no service generator, and is not an adopter defect.",
+      "notAGap": false,
+      "hunt": "**Declared commands and queries** (`operation.command` / `operation.query` under an\n`api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,\npermission and business errors the model could declare: the routes, the input checks, the\npermission point and the declared-error answers are generated, and the body is the one piece\nwritten by hand. Java and Kotlin refuse an operation with `@transitions` at generation until\ntheir service layer lands.",
       "layers": [
         "api",
         "service"

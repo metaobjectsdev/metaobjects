@@ -296,7 +296,7 @@ public class EjectSupportTest {
     public void onlyTheJavaWebTierCarriesRuntime() {
         for (EjectSupport.Entry e : EjectSupport.allEntries()) {
             boolean expected = e.port == EjectSupport.Port.JAVA
-                    && List.of("routes", "dto", "repository", "value-object").contains(e.stableName);
+                    && List.of("routes", "dto", "repository", "value-object", "service", "service-routes").contains(e.stableName);
             assertEquals(e.port.id + " " + e.stableName, expected, !e.runtime.isEmpty());
         }
     }

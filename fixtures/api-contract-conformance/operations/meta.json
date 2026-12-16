@@ -1,0 +1,141 @@
+{
+  "metadata.root": {
+    "package": "acme::notes",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "source.rdb": { "@table": "notes" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "title", "@maxLength": 80, "@required": true } },
+            { "field.boolean": { "name": "pinned", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "NoteCount",
+          "children": [
+            { "field.long": { "name": "count" } },
+            { "field.long": { "name": "pinned" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SearchInput",
+          "children": [{ "field.string": { "name": "q", "@maxLength": 40, "@required": true } }]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SearchHits",
+          "children": [{ "field.long": { "name": "hits" } }]
+        }
+      },
+      {
+        "object.value": {
+          "name": "PostMessageInput",
+          "children": [
+            { "field.string": { "name": "to", "@maxLength": 40, "@required": true } },
+            { "field.string": { "name": "text", "@maxLength": 200, "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "MessageReceipt",
+          "children": [
+            { "field.string": { "name": "to" } },
+            { "field.long": { "name": "length" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RenameInput",
+          "children": [
+            { "field.long": { "name": "noteId", "extends": "Note.id" } },
+            { "field.string": { "name": "title", "@maxLength": 80, "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "NoteRef",
+          "children": [{ "field.long": { "name": "noteId", "extends": "Note.id" } }]
+        }
+      },
+      {
+        "object.value": {
+          "name": "NoteDigest",
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "title" } },
+            { "field.long": { "name": "length" } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Notes",
+          "children": [
+            {
+              "operation.query": {
+                "name": "noteCount",
+                "@outputRef": "NoteCount",
+                "@public": true
+              }
+            },
+            {
+              "operation.query": {
+                "name": "searchNotes",
+                "@inputRef": "SearchInput",
+                "@outputRef": "SearchHits",
+                "@public": true,
+                "children": [{ "binding.rest": { "@method": "GET", "@path": "/search/notes" } }]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "postMessage",
+                "@inputRef": "PostMessageInput",
+                "@outputRef": "MessageReceipt",
+                "@permission": "messages.post",
+                "@errors": ["recipient_unknown"],
+                "children": [{ "binding.rest": { "@method": "POST", "@path": "/messages" } }]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "clearDrafts",
+                "@public": true,
+                "children": [{ "binding.rest": { "@method": "DELETE", "@path": "/drafts" } }]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "renameNote",
+                "@inputRef": "RenameInput",
+                "@outputRef": "NoteDigest",
+                "@permission": "notes.write",
+                "@errors": ["title_unchanged"],
+                "children": [{ "binding.rest": { "@method": "PUT", "@path": "/notes/{id}/title" } }]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "noteDigest",
+                "@inputRef": "NoteRef",
+                "@outputRef": "NoteDigest",
+                "@permission": "notes.read"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

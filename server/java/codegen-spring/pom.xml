@@ -221,6 +221,8 @@
                                         <include>SpringNamesGenerator.java</include>
                                         <include>JUnitRequirementTestsGenerator.java</include>
                                         <include>SpringReportExportGenerator.java</include>
+                                        <include>SpringServiceGenerator.java</include>
+                                        <include>SpringServiceRoutesGenerator.java</include>
                                         <!-- The emit classes a generator above calls, handed over
                                              with it (GeneratorInfo.ejectWith()). -->
                                         <include>Fr019SharedEnum.java</include>
@@ -304,6 +306,9 @@
                                         <include>UnknownBodyKeys.java</include>
                                         <include>UnreadableBody.java</include>
                                         <include>ValidationIssues.java</include>
+                                        <include>BodyContext.java</include>
+                                        <include>PermissionRequest.java</include>
+                                        <include>ServiceRefusal.java</include>
                                     </includes>
                                 </resource>
                             </resources>

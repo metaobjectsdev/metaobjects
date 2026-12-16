@@ -1,0 +1,12 @@
+name: public-query-derived-path
+description: >
+  A `@public` query with no target and no binding is served at its derived path, `GET /<name>`,
+  with no actor. The README's `noteCount` body counts the notes and the pinned ones.
+requests:
+  - id: r1
+    method: GET
+    path: /api/noteCount
+    expect:
+      status: 200
+      body:
+        equals: { count: 3, pinned: 1 }

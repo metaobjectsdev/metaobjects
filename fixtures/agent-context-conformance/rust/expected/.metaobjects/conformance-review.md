@@ -223,6 +223,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   state, runs the hand-written body, and makes the guarded update; a declared command or query
   is a shell whose body you write. On Cloudflare D1 (`interactiveTransactions: false`) a
   declared command is refused (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails.
+- *Layers: api, service.* **Declared commands and queries** (`operation.command` / `operation.query` under an
+  `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
+  permission and business errors the model could declare: the routes, the input checks, the
+  permission point and the declared-error answers are generated, and the body is the one piece
+  written by hand. Java and Kotlin refuse an operation with `@transitions` at generation until
+  their service layer lands.
 - *Layers: model, api, service.* **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.
