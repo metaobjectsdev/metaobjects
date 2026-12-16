@@ -42,6 +42,10 @@ export interface ContractCase {
   readonly wire?: Partial<WireFormat>;
   /** The project's `api` block, as in `.metaobjects/config.json`. */
   readonly api?: ApiSettings;
+  /** Optional `components.securitySchemes` passed to `openApiFile`. */
+  readonly securitySchemes?: Record<string, unknown>;
+  /** Optional top-level `security` passed to `openApiFile`. */
+  readonly security?: readonly Record<string, readonly string[]>[];
   /** Objects the strict profile leaves out, because the strict subset cannot state them. */
   readonly strictExclude: readonly string[];
   /** The project wires `report-export`, so a report's list route takes `format`. */
@@ -53,6 +57,8 @@ interface CaseJson {
   meta?: string;
   wire?: Partial<WireFormat>;
   api?: ApiSettings;
+  securitySchemes?: Record<string, unknown>;
+  security?: readonly Record<string, readonly string[]>[];
   strictExclude?: string[];
   reportExport?: boolean;
 }
@@ -67,6 +73,8 @@ function readCase(name: string): ContractCase {
     meta: json.meta === undefined ? join(dir, "meta.json") : join(REPO_ROOT, json.meta),
     ...(json.wire !== undefined && { wire: json.wire }),
     ...(json.api !== undefined && { api: json.api }),
+    ...(json.securitySchemes !== undefined && { securitySchemes: json.securitySchemes }),
+    ...(json.security !== undefined && { security: json.security }),
     strictExclude: json.strictExclude ?? [],
     reportExport: json.reportExport ?? false,
   };
@@ -105,7 +113,12 @@ function caseGenerators(c: ContractCase, factories: ContractFactories): Generato
   return [
     factories.jsonSchemaFile(),
     factories.jsonSchemaFile({ profile: "strict", filter: inStrict }),
-    factories.openApiFile({ title: c.name, version: "1.0.0" }),
+    factories.openApiFile({
+      title: c.name,
+      version: "1.0.0",
+      ...(c.securitySchemes !== undefined && { securitySchemes: c.securitySchemes }),
+      ...(c.security !== undefined && { security: c.security }),
+    }),
     ...(c.reportExport ? [REPORT_EXPORT_MARKER] : []),
   ];
 }

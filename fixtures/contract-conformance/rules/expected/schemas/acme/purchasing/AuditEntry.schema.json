@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/purchasing/AuditEntry.schema.json",
+  "title": "AuditEntry",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "kind": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "detail"
+  ]
+}

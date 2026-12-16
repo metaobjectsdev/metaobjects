@@ -1,0 +1,23 @@
+{
+  "title": "RequestTotals",
+  "type": "object",
+  "properties": {
+    "count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "totalCents": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "count",
+    "totalCents"
+  ],
+  "additionalProperties": false
+}

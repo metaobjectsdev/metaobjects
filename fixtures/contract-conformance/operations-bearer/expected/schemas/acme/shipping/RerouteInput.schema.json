@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/shipping/RerouteInput.schema.json",
+  "title": "RerouteInput",
+  "type": "object",
+  "properties": {
+    "shipmentId": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "destination": {
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "destination"
+  ]
+}

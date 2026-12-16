@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/shipping/TrackInput.schema.json",
+  "title": "TrackInput",
+  "type": "object",
+  "properties": {
+    "trackingNumber": {
+      "type": "string",
+      "maxLength": 40
+    }
+  },
+  "required": [
+    "trackingNumber"
+  ]
+}

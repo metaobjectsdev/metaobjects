@@ -1,0 +1,10 @@
+{
+  "securitySchemes": {
+    "bearer": {
+      "type": "http",
+      "scheme": "bearer",
+      "description": "Caller authentication, sent as Authorization: Bearer <token>."
+    }
+  },
+  "security": [{ "bearer": [] }]
+}

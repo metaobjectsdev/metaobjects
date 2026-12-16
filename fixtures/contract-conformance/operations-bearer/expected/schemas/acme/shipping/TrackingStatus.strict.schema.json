@@ -1,0 +1,30 @@
+{
+  "title": "TrackingStatus",
+  "type": "object",
+  "properties": {
+    "trackingNumber": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "location": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delivered": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "trackingNumber",
+    "location",
+    "delivered"
+  ],
+  "additionalProperties": false
+}

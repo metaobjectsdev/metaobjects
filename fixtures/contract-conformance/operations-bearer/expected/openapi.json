@@ -1,0 +1,974 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "operations-bearer",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/api/shipments": {
+      "get": {
+        "operationId": "listShipment",
+        "tags": [
+          "Shipment"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Rows per page. Absent, the server answers 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "withCount",
+            "in": "query",
+            "description": "Answer { rows, total } instead of the array.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ShipmentList"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShipmentPage"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createShipment",
+        "tags": [
+          "Shipment"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the model does not declare is refused with 400 unknown_fields. A declared key the client may not set, such as the generated key, is dropped.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipmentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused. A body key the model does not declare answers error \"unknown_fields\" with the keys in fields, and nothing is written. Any other problem answers error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A constraint refused the write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shipments/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getShipment",
+        "tags": [
+          "Shipment"
+        ],
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The id is not one the key column can hold: error \"invalid_id\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateShipment",
+        "tags": [
+          "Shipment"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the model does not declare is refused with 400 unknown_fields. A declared key the client may not set, such as the generated key, is dropped.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipmentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused. A body key the model does not declare answers error \"unknown_fields\" with the keys in fields, and nothing is written. Any other problem answers error \"validation\" with an issue for every problem. An id the key column cannot hold answers error \"invalid_id\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A constraint refused the write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putShipment",
+        "tags": [
+          "Shipment"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the model does not declare is refused with 400 unknown_fields. A declared key the client may not set, such as the generated key, is dropped.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipmentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused. A body key the model does not declare answers error \"unknown_fields\" with the keys in fields, and nothing is written. Any other problem answers error \"validation\" with an issue for every problem. An id the key column cannot hold answers error \"invalid_id\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A constraint refused the write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteShipment",
+        "tags": [
+          "Shipment"
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "The id is not one the key column can hold: error \"invalid_id\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A constraint refused the write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shipments/bookShipment": {
+      "post": {
+        "operationId": "bookShipment",
+        "tags": [
+          "ShipmentApi"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the input does not declare is refused with 400 unknown_fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShipmentInputCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The row, as the command left it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused: an input key the input does not declare answers error \"unknown_fields\", and an input that fails validation error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the permission shipping.create: error \"forbidden\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused, and nothing is written. Error \"constraint_violation\" when the database refuses a write, or the code a hook refuses with. The codes the model declares: destination_unserved, too_heavy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "destination_unserved": {
+                    "value": {
+                      "error": "destination_unserved"
+                    }
+                  },
+                  "too_heavy": {
+                    "value": {
+                      "error": "too_heavy"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shipments/{id}/reroute": {
+      "post": {
+        "operationId": "reroute",
+        "tags": [
+          "ShipmentApi"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the input does not declare is refused with 400 unknown_fields. Its shipmentId is the key in the path.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RerouteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The row, as the command left it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shipment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused: an id the key column cannot hold answers error \"invalid_id\"; an input key the input does not declare answers error \"unknown_fields\", and an input that fails validation error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the permission shipping.reroute: error \"forbidden\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused, and nothing is written. Error \"constraint_violation\" when the database refuses a write, or the code a hook refuses with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shipments/lost": {
+      "post": {
+        "operationId": "markLost",
+        "tags": [
+          "ShipmentApi"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "409": {
+            "description": "Refused, and nothing is written. Error \"constraint_violation\" when the database refuses a write, or the code a hook refuses with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shipments/track": {
+      "get": {
+        "operationId": "track",
+        "tags": [
+          "ShipmentApi"
+        ],
+        "parameters": [
+          {
+            "name": "trackingNumber",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the operation answers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackingStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused: an input key the input does not declare answers error \"unknown_fields\", and an input that fails validation error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shipments/openShipments": {
+      "get": {
+        "operationId": "openShipments",
+        "tags": [
+          "ShipmentApi"
+        ],
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<op>]=<value>, as the list routes take it. The operation's body decides which fields it honours.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "<field> or <field>:asc|desc.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the operation answers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Shipment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was refused: a list query the body refuses answers the list routes' codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the permission shipping.read: error \"forbidden\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "title": "ApiError",
+        "description": "The error envelope. `error` is the stable code; `message` is free prose.",
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "description": "The rejected filter or sort field, on the four codes that name one."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The undeclared body keys, sorted, on unknown_fields."
+          },
+          "issues": {
+            "type": "array",
+            "description": "Every problem with the body, on validation.",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "path",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "A Zod issue name. A client that does not know one treats it as custom."
+                },
+                "path": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "description": "The location of the field in the body."
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "maxLimit": {
+            "type": "integer",
+            "description": "The largest page the server serves, on limit_too_large."
+          }
+        }
+      },
+      "CreateShipmentInput": {
+        "title": "CreateShipmentInput",
+        "type": "object",
+        "properties": {
+          "destination": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "weightGrams": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "destination",
+          "weightGrams"
+        ]
+      },
+      "CreateShipmentInputCreate": {
+        "title": "CreateShipmentInputCreate",
+        "type": "object",
+        "properties": {
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "weightGrams": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "destination",
+          "weightGrams"
+        ]
+      },
+      "RerouteInput": {
+        "title": "RerouteInput",
+        "type": "object",
+        "properties": {
+          "shipmentId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "destination"
+        ]
+      },
+      "RerouteInputCreate": {
+        "title": "RerouteInputCreate",
+        "type": "object",
+        "properties": {
+          "shipmentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "destination"
+        ]
+      },
+      "RerouteRequest": {
+        "title": "RerouteRequest",
+        "type": "object",
+        "properties": {
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "destination"
+        ]
+      },
+      "Shipment": {
+        "title": "Shipment",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trackingNumber": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "delivered": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "trackingNumber",
+          "destination",
+          "delivered"
+        ]
+      },
+      "ShipmentCreate": {
+        "title": "ShipmentCreate",
+        "type": "object",
+        "properties": {
+          "trackingNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "delivered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "trackingNumber",
+          "destination"
+        ]
+      },
+      "ShipmentList": {
+        "title": "ShipmentList",
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Shipment"
+        }
+      },
+      "ShipmentPage": {
+        "title": "ShipmentPage",
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Shipment"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "ShipmentUpdate": {
+        "title": "ShipmentUpdate",
+        "type": "object",
+        "properties": {
+          "trackingNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "delivered": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "TrackInput": {
+        "title": "TrackInput",
+        "type": "object",
+        "properties": {
+          "trackingNumber": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "trackingNumber"
+        ]
+      },
+      "TrackInputCreate": {
+        "title": "TrackInputCreate",
+        "type": "object",
+        "properties": {
+          "trackingNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "trackingNumber"
+        ]
+      },
+      "TrackingStatus": {
+        "title": "TrackingStatus",
+        "type": "object",
+        "properties": {
+          "trackingNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivered": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "TrackingStatusCreate": {
+        "title": "TrackingStatusCreate",
+        "type": "object",
+        "properties": {
+          "trackingNumber": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "delivered": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Caller authentication, sent as Authorization: Bearer <token>."
+      }
+    }
+  }
+}
