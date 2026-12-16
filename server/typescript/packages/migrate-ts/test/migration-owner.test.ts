@@ -118,6 +118,32 @@ describe("migrationOwner", () => {
     ]);
     expect(codeOf(() => migrationOwner(root))).toBe(ERR_MIGRATE_RESOURCES_MIXED);
   });
+
+  test("objects in two databases that grant owner to nobody have no owner and are not refused", async () => {
+    const root = await load([
+      system([
+        { "resource.rdb": { name: "db" } },
+        { "resource.rdb": { name: "archive" } },
+        role("api", [{ "@resource": "db", "@access": "readWrite" }, { "@resource": "archive", "@access": "readWrite" }]),
+      ]),
+      entity("Program", { "@resource": "Fit.db", "@table": "programs" }),
+      entity("OldProgram", { "@resource": "Fit.archive", "@table": "old_programs" }),
+    ]);
+    expect(migrationOwner(root)).toBeUndefined();
+  });
+
+  test("objects in two databases where only one grants owner are refused", async () => {
+    const root = await load([
+      system([
+        { "resource.rdb": { name: "db" } },
+        { "resource.rdb": { name: "archive" } },
+        role("migrator", [{ "@resource": "db", "@access": "owner" }, { "@resource": "archive", "@access": "readWrite" }]),
+      ]),
+      entity("Program", { "@resource": "Fit.db", "@table": "programs" }),
+      entity("OldProgram", { "@resource": "Fit.archive", "@table": "old_programs" }),
+    ]);
+    expect(codeOf(() => migrationOwner(root))).toBe(ERR_MIGRATE_RESOURCES_MIXED);
+  });
 });
 
 describe("ownerConnectionUrl", () => {

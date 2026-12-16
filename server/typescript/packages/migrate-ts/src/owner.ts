@@ -130,7 +130,24 @@ export function migrationOwner(root: MetaRoot, opts: MigrationOwnerOptions = {})
       schemasByResource.set(resource, schemas);
     }
   }
-  if (schemasByResource.size === 0) return undefined;
+  const ownersByResource = new Map<MetaData, MetaData[]>();
+  for (const [resource, schemas] of schemasByResource) {
+    const owners: MetaData[] = [];
+    // ADR-0039: resolving, the roles and grants the resource's system effectively holds.
+    for (const role of resource.parent?.children() ?? []) {
+      if (role.type !== TYPE_ROLE) continue;
+      const owns = role.children().some((g: MetaData) => {
+        if (g.type !== TYPE_GRANT || g.subType !== GRANT_SUBTYPE_RDB) return false;
+        if (g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_OWNER) return false;
+        if (resolveRef(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) !== resource) return false;
+        const schema = stringAttr(g, GRANT_ATTR_SCHEMA);
+        return schema === undefined || schemas.has(schema);
+      });
+      if (owns) owners.push(role);
+    }
+    if (owners.length > 0) ownersByResource.set(resource, owners);
+  }
+  if (ownersByResource.size === 0) return undefined;
   if (schemasByResource.size > 1) {
     const names = [...schemasByResource.keys()].map(address);
     throw new MigrationOwnerError(
@@ -139,22 +156,7 @@ export function migrationOwner(root: MetaRoot, opts: MigrationOwnerOptions = {})
       "set migrate.scope in .metaobjects/config.json so each run migrates the objects of one database",
     );
   }
-  const [resource, schemas] = [...schemasByResource][0]!;
-
-  const owners: MetaData[] = [];
-  // ADR-0039: resolving, the roles and grants the resource's system effectively holds.
-  for (const role of resource.parent?.children() ?? []) {
-    if (role.type !== TYPE_ROLE) continue;
-    const owns = role.children().some((g: MetaData) => {
-      if (g.type !== TYPE_GRANT || g.subType !== GRANT_SUBTYPE_RDB) return false;
-      if (g.attr(GRANT_ATTR_ACCESS) !== GRANT_ACCESS_OWNER) return false;
-      if (resolveRef(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) !== resource) return false;
-      const schema = stringAttr(g, GRANT_ATTR_SCHEMA);
-      return schema === undefined || schemas.has(schema);
-    });
-    if (owns) owners.push(role);
-  }
-  if (owners.length === 0) return undefined;
+  const [resource, owners] = [...ownersByResource][0]!;
   if (owners.length > 1) {
     throw new MigrationOwnerError(
       ERR_MIGRATE_OWNER_AMBIGUOUS,
