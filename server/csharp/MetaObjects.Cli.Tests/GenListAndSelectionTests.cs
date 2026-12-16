@@ -47,7 +47,7 @@ public sealed class GenListAndSelectionTests : IDisposable
     public void ListLines_prints_all_generators_with_stable_names_and_descriptions()
     {
         var lines = GenCommand.ListLines(_tmp);
-        Assert.Equal(22, lines.Count);
+        Assert.Equal(24, lines.Count);
         foreach (var name in new[]
         {
             "entity", "db-context", "routes", "output-parser", "extractor",
@@ -60,6 +60,9 @@ public sealed class GenListAndSelectionTests : IDisposable
             "rules-names",
             // ADR-0067 layer 1 — the per-entity create and update records.
             "contract-types",
+            // ADR-0067 layers 4 and 5 — the declared operations' service and its ASP.NET routes.
+            "service",
+            "service-routes",
             // ADR-0057 — per-requirement xUnit tests calling a project-owned witness.
             "requirement-tests",
             "report-export",

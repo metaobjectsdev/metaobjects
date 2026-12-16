@@ -69,9 +69,15 @@ public class RulesInertTests
     /// to identical output; the flat generators they sit beside are, and that is what this test guards.
     /// docs-site is here for the same reason: the model explorer documents every node, the rules
     /// vocabulary's included (its view is pinned by fixtures/explorer-conformance/).
+    /// <c>service</c> and <c>service-routes</c> serve the declared operations (and refuse this corpus's
+    /// <c>@transitions</c> command until the C# service layer lands), as in TypeScript, Java, Kotlin and Python;
+    /// ServiceGeneratorTests and the api-contract <c>operations/</c> lane cover them.
     /// Pinned by name so a flat generator cannot be excused by being added here.
     /// </summary>
-    private static readonly HashSet<string> LayerGenerators = new(StringComparer.Ordinal) { "rules-names", "docs-site" };
+    private static readonly HashSet<string> LayerGenerators = new(StringComparer.Ordinal)
+    {
+        "rules-names", "docs-site", "service", "service-routes",
+    };
 
     /// <summary>The registry's flat generators: every entry but the layer ones.</summary>
     private static IEnumerable<KeyValuePair<string, GeneratorRegistryEntry>> Flat() =>
@@ -189,8 +195,10 @@ public class RulesInertTests
     [Fact]
     public void Every_runnable_generator_in_one_run_emits_the_same_files_with_the_delivery_apis()
     {
+        // Runnable over with/: the service generators refuse its @transitions command (alone, the theory above
+        // holds them to refusing with-delivery/ identically).
         var runnable = AllButExplorer()
-            .Where(e => !Emit(Load("without"), [Build(e.Value)]).ContainsKey("<threw>"))
+            .Where(e => !Emit(Load("with"), [Build(e.Value)]).ContainsKey("<threw>"))
             .ToList();
         var expected = Emit(Load("with"), runnable.Select(e => Build(e.Value)).ToList());
         var actual = Emit(Load("with-delivery"), runnable.Select(e => Build(e.Value)).ToList());

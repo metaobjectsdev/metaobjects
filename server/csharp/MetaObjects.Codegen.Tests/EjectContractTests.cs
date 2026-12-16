@@ -245,10 +245,22 @@ public class EjectContractTests
             new("expression-indexes", InlineModel(ExpressionIndexesGeneratorTests.Model), null),
             // A lifecycle and an api.operational: rules-names emits only over them.
             new("rules", Directory("codegen-noop", "rules", "with"), null),
+            // Declared operations the C# shells serve: service and service-routes emit only over them (they
+            // refuse the rules corpus's @transitions command, and the copy must refuse it the same way).
+            new("operations", OperationsModel(), null),
             // A reply with a nested object: the extractor emits only over one.
             new("nested-reply", Directory("template-output-render-conformance", "xpkg-collision-json"),
                 Path.Combine(CorpusPaths.RepoRoot(), "fixtures", "template-output-render-conformance", "templates")),
         ];
+    }
+
+    // The api-contract operations/ model: its one meta.json, not the directory (its scenarios are YAML).
+    private static MetaRoot OperationsModel()
+    {
+        var load = new MetaDataLoader().Load([new FileSource(Path.Combine(
+            CorpusPaths.RepoRoot(), "fixtures", "api-contract-conformance", "operations", "meta.json"))]);
+        Assert.Empty(load.Errors.Select(e => e.Code + ": " + e.Message));
+        return load.Root;
     }
 
     private static IGenerator Instantiate(Assembly owned, string stableName, string? templateRoot)
@@ -294,9 +306,20 @@ public class EjectContractTests
                     Config = new GenConfig { OutDir = "/tmp", Namespace = "Acme.Generated", IncludeNames = true, OutputLayout = OutputLayout.Package, PackageNamespacesFromMetadata = true },
                 }).OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
 
-            var packaged = Run(SharedModelTestSupport.Configure(
-                GeneratorRegistry.Get(stableName)!.Factory(new GeneratorBuildContext(corpus.TemplateRoot))));
-            var owned = Run(SharedModelTestSupport.Configure(Instantiate(copy.Assembly, stableName, corpus.TemplateRoot)));
+            // A generator that refuses a corpus (the service shells refuse a @transitions command) is held to
+            // refusing it in its owned copy too, with the same message.
+            static (List<EmittedFile>? Files, string? Refused) Try(Func<List<EmittedFile>> run)
+            {
+                try { return (run(), null); }
+                catch (InvalidOperationException e) { return (null, e.Message); }
+            }
+            var (packagedFiles, packagedRefused) = Try(() => Run(SharedModelTestSupport.Configure(
+                GeneratorRegistry.Get(stableName)!.Factory(new GeneratorBuildContext(corpus.TemplateRoot)))));
+            var (ownedFiles, ownedRefused) = Try(() => Run(SharedModelTestSupport.Configure(Instantiate(copy.Assembly, stableName, corpus.TemplateRoot))));
+            Assert.Equal(packagedRefused, ownedRefused);
+            if (packagedFiles is null || ownedFiles is null) continue;
+            var packaged = packagedFiles;
+            var owned = ownedFiles;
             emitted += packaged.Count;
             Assert.Equal(packaged.Select(f => System.IO.Path.GetFileName(f.Path)), owned.Select(f => System.IO.Path.GetFileName(f.Path)));
             for (var i = 0; i < packaged.Count; i++)

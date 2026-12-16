@@ -90,8 +90,8 @@ before 1.3.0 counts these as generators the project writes, from the examples in
 `docs/recipes/write-your-own-generator.md`.
 
 **Contract-only cannot** bind a shape to a queue, topic or transport as declared vocabulary
-(the declared-API vocabulary is experimental, and only `binding.rest` generates anything:
-`binding.messaging` and `binding.file` load and verify but generate nothing); a generator can still
+(the declared-API vocabulary is experimental, and only `binding.rest` has generators:
+`binding.messaging` and `binding.file` load and verify, and no generator reads them); a generator can still
 emit per-transport code from the shapes.
 - promise byte-identical JSON from type-only output: field-name casing on the wire follows each
   consumer's serializer settings (the byte-identical REST wire is a property of the *generated
@@ -187,7 +187,7 @@ run it, and the project writes it):
 | Jinja template bodies | yes | — | — | — | yes | — |
 | Typed LLM call trace helpers | yes | — | yes | — | yes | — |
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
-| Declared commands and queries served by generated routes over a hand-written body | yes | — | yes | yes | yes | yes |
+| Declared commands and queries served by generated routes over a hand-written body | yes | yes | yes | yes | yes | yes |
 | Business-rule names and persistence-free contract types | yes | yes | — | — | — | yes |
 | Deploy settings checked against the model (`meta verify` settings rules) | yes | — | — | — | — | — |
 | The names an app reads, derived from the model (`names.json`, `addresses.md`) | yes | — | — | — | — | — |

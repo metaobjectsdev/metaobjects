@@ -227,7 +227,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
   permission and business errors the model could declare: the routes, the input checks, the
   permission point and the declared-error answers are generated, and the body is the one piece
-  written by hand. Java, Kotlin and Python refuse an operation with `@transitions` at
+  written by hand. Java, Kotlin, Python and C# refuse an operation with `@transitions` at
   generation until their service layer lands.
 - *Layers: model, api, service.* **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types

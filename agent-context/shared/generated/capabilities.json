@@ -1404,6 +1404,7 @@
       "kind": "generator",
       "ports": [
         "typescript",
+        "csharp",
         "java",
         "kotlin",
         "python",
@@ -1425,7 +1426,7 @@
       ],
       "whenMissing": "The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected in a port with no service generator, and is not an adopter defect.",
       "notAGap": false,
-      "hunt": "**Declared commands and queries** (`operation.command` / `operation.query` under an\n`api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,\npermission and business errors the model could declare: the routes, the input checks, the\npermission point and the declared-error answers are generated, and the body is the one piece\nwritten by hand. Java, Kotlin and Python refuse an operation with `@transitions` at\ngeneration until their service layer lands.",
+      "hunt": "**Declared commands and queries** (`operation.command` / `operation.query` under an\n`api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,\npermission and business errors the model could declare: the routes, the input checks, the\npermission point and the declared-error answers are generated, and the body is the one piece\nwritten by hand. Java, Kotlin, Python and C# refuse an operation with `@transitions` at\ngeneration until their service layer lands.",
       "layers": [
         "api",
         "service"

@@ -218,6 +218,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   that a project-registered subtype with a closed variant discriminator + a small owned
   generator would own. Apply the ADR-0037 ordered test before proposing; advisory (VOCAB
   CANDIDATE); see `vocabulary-hygiene.md` "New-vocabulary OPPORTUNITY".
+- *Layers: api, service.* **Declared commands and queries** (`operation.command` / `operation.query` under an
+  `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
+  permission and business errors the model could declare: the routes, the input checks, the
+  permission point and the declared-error answers are generated, and the body is the one piece
+  written by hand. Java, Kotlin, Python and C# refuse an operation with `@transitions` at
+  generation until their service layer lands.
 - *Layers: model, api, service.* **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.
@@ -325,7 +331,6 @@ job is a finding.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Business rules enforced in a generated service layer** (in TypeScript and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
-- **Declared commands and queries served by generated routes over a hand-written body** (in TypeScript, Java, Kotlin, Python and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected in a port with no service generator, and is not an adopter defect.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
