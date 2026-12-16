@@ -50,7 +50,9 @@ pub fn validate_credentials(ctx: &Ctx<'_>, f: &mut Findings) {
                     .as_str()
                     .is_some_and(|s| s.starts_with('P') && is_iso_duration(s));
                 if !ok {
-                    let shown = max_age.as_str().map_or_else(|| max_age.to_string(), str::to_string);
+                    let shown = max_age
+                        .as_str()
+                        .map_or_else(|| max_age.to_string(), str::to_string);
                     f.errors.push(MetaError::at(
                         ERR_BAD_ATTR_VALUE,
                         format!(
