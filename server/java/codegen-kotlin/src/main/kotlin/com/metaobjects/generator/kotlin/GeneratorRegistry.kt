@@ -38,7 +38,7 @@ enum class GeneratorTier {
 }
 
 /**
- * The six layers a generator can belong to — the axis an adopter SELECTS BY,
+ * The seven layers a generator can belong to — the axis an adopter SELECTS BY,
  * mirroring the canonical manifest's `layer` field and gated against it exactly as
  * [GeneratorTier] is.
  *
@@ -54,6 +54,9 @@ enum class GeneratorLayer {
 
     /** Query helpers, repositories, table objects, stored-proc bindings. */
     PERSISTENCE,
+
+    /** The service tier: the operations a transport calls, with their permission points. */
+    SERVICE,
 
     /** HTTP surface: routes, filter allowlists, validators, wiring. */
     API,
@@ -181,6 +184,30 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         ejectResourcePath = ejectPath("KotlinSpringControllerGenerator"),
         ejectWith = DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + DURATION_WIRE_EMIT + VALIDATION_ISSUES_EMIT,
         requires = listOf("entity", "exposed-table", "filter-allowlist", "relations"),
+    ),
+    "service" to GeneratorInfo(
+        name = "service",
+        description = "Per-package service shells for the declared operations (ADR-0066, ADR-0067 layer 4): " +
+            "<Stem>Bodies (the interface the project implements), <Stem>Policy and the generated <Stem>Service " +
+            "that asks the policy, then calls the body. [Declared operations only: an operation that needs the " +
+            "service layer the JVM ports do not have yet, such as one with @transitions, is refused at generation.]",
+        tier = GeneratorTier.NATIVE,
+        layer = GeneratorLayer.SERVICE,
+        factory = ::KotlinServiceGenerator,
+        ejectResourcePath = ejectPath("KotlinServiceGenerator"),
+        requires = listOf("entity"),
+    ),
+    "service-routes" to GeneratorInfo(
+        name = "service-routes",
+        description = "Per-package Spring REST routes over the `service` generator's <Stem>Service, at each " +
+            "operation's binding.rest: input read and validated, the actor resolved through the project's " +
+            "Actors, one service call.",
+        tier = GeneratorTier.NATIVE,
+        layer = GeneratorLayer.API,
+        factory = ::KotlinServiceRoutesGenerator,
+        ejectResourcePath = ejectPath("KotlinServiceRoutesGenerator"),
+        ejectWith = DECIMAL_WIRE_EMIT + VALIDATION_ISSUES_EMIT,
+        requires = listOf("service"),
     ),
     "repository" to GeneratorInfo(
         name = "repository",

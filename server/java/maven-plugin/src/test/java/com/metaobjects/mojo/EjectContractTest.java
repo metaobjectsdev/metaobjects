@@ -506,7 +506,9 @@ public class EjectContractTest {
             new Corpus("fitness", "persistence-conformance/canonical/meta.fitness.json",
                     "persistence-conformance/canonical/prompts"),
             new Corpus("requirements", "requirement-test-identity-conformance/worked-example/input", null),
-            new Corpus("llm-call", "conformance/ai-trace-prompt-nested/input", null));
+            new Corpus("llm-call", "conformance/ai-trace-prompt-nested/input", null),
+            // The declared operations `service` and `service-routes` write from.
+            new Corpus("operations", "api-contract-conformance/operations/meta.json", null));
 
     private Map<String, String> run(Generator generator, Corpus corpus, MetaDataLoader loader, boolean packaged)
             throws IOException {

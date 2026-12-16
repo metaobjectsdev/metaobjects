@@ -91,9 +91,13 @@ class RulesInertTest {
 
     // shared-model writes no code: it publishes the model's own metadata files, named by its args.
     // docs-site documents every node, so it is held to its own line (DocsSiteInert), below.
+    // The ADR-0067 layer generators act ON the rules vocabulary, so this corpus does not hold them
+    // (as in TypeScript and Java); KotlinServiceGeneratorTest covers them.
     private val codeGenerators get() = GENERATOR_REGISTRY.values.filter {
-        it.name != "api-docs" && it.name != "shared-model" && it.name != DocsSiteInert.GENERATOR
+        it.name != "api-docs" && it.name != "shared-model" && it.name != DocsSiteInert.GENERATOR &&
+            it.name !in LAYER_GENERATORS
     }
+
 
     @Test
     fun `docs-site differs by exactly the new nodes`() {
@@ -165,6 +169,8 @@ class RulesInertTest {
     }
 
     private companion object {
+        /** The generators that act on the rules vocabulary (ADR-0067 layers 4 and 5). */
+        val LAYER_GENERATORS = setOf("service", "service-routes")
         const val THREW = "<threw>"
     }
 }

@@ -270,6 +270,8 @@
                     <include>KotlinMetamodelDocsGenerator.kt</include>
                     <include>KotlinRequirementsGenerator.kt</include>
                     <include>KotlinAgentDocsGenerator.kt</include>
+                    <include>KotlinServiceGenerator.kt</include>
+                    <include>KotlinServiceRoutesGenerator.kt</include>
                     <!-- The emitters a generator above writes through, handed over with it
                          (GeneratorInfo.ejectWith). -->
                     <include>KotlinEnumEmitter.kt</include>

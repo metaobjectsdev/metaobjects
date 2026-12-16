@@ -1,0 +1,13 @@
+name: command-declared-error
+description: >
+  A body refusing with one of its `@errors` is answered 409 with that code. The README's
+  `postMessage` body refuses the recipient `nobody` as `recipient_unknown`.
+requests:
+  - id: r1
+    method: POST
+    path: /api/messages
+    headers: { x-actor: "ann", x-grants: "messages.post" }
+    body: { to: "nobody", text: "hello" }
+    expect:
+      status: 409
+      body: { error: "recipient_unknown" }

@@ -1,0 +1,29 @@
+name: keyed-query
+description: >
+  A query whose input borrows its target's key is keyed: it is served at the derived path
+  `GET /notes/{id}/noteDigest`, the key from the path. The README's `noteDigest` body answers the
+  note's id, title and title length. The permission point refuses a caller without `notes.read`,
+  and a key that names no note is 404 `not_found`.
+requests:
+  - id: r1
+    method: GET
+    path: /api/notes/1/noteDigest
+    headers: { x-actor: "ann", x-grants: "notes.read" }
+    expect:
+      status: 200
+      body:
+        equals: { id: 1, title: "Ship the release", length: 16 }
+  - id: r2
+    method: GET
+    path: /api/notes/1/noteDigest
+    headers: { x-actor: "ann", x-grants: "messages.post" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r3
+    method: GET
+    path: /api/notes/99/noteDigest
+    headers: { x-actor: "ann", x-grants: "notes.read" }
+    expect:
+      status: 404
+      body: { error: "not_found" }

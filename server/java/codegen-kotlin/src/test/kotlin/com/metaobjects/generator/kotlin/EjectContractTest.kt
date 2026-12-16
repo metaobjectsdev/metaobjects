@@ -228,13 +228,22 @@ class EjectContractTest {
     private class Corpus(val label: String, model: String, templates: String? = null) {
         val model: Path = FIXTURES.resolve(model)
         val templates: Path? = templates?.let { FIXTURES.resolve(it) }
-        /** The model's metadata files, comma-separated: every .json and .yaml under the directory. */
-        fun modelFiles(): String = Files.walk(model).use { walk ->
+        /** The model's metadata files, comma-separated: every .json and .yaml under the directory, or the one file. */
+        fun modelFiles(): String = if (this.model.isRegularFile()) this.model.toString() else Files.walk(model).use { walk ->
             walk.filter { it.isRegularFile() && (it.toString().endsWith(".json") || it.toString().endsWith(".yaml")) }
                 .map { it.toString() }.sorted().toList().joinToString(",")
         }
         /** Loaded once and shared by both sides. A loader's name is an identifier. */
-        val loader by lazy { loadDirectory("ejectContract_" + label.replace('-', '_'), this.model) }
+        val loader by lazy {
+            val name = "ejectContract_" + label.replace('-', '_')
+            // A one-file model: an api-contract corpus holds its seed and scenarios beside it.
+            if (this.model.isRegularFile()) {
+                com.metaobjects.metadata.ktx.loadUris(name, listOf(com.metaobjects.loader.uri.URIHelper.toURI(
+                    "model:file:" + this.model.toAbsolutePath().toString().replace('\\', '/'))))
+            } else {
+                loadDirectory(name, this.model)
+            }
+        }
     }
 
     private fun run(generator: Generator, corpus: Corpus): Map<String, String> {
@@ -302,6 +311,8 @@ class EjectContractTest {
             Corpus("fitness", "persistence-conformance/canonical", "persistence-conformance/canonical/prompts"),
             Corpus("requirements", "requirement-test-identity-conformance/worked-example/input"),
             Corpus("stored-proc", "conformance/parameter-ref-on-stored-proc/input"),
+            // The declared operations `service` and `service-routes` write from.
+            Corpus("operations", "api-contract-conformance/operations/meta.json"),
         )
 
         private fun simpleName(info: GeneratorInfo): String =

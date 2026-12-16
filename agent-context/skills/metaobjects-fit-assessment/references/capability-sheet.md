@@ -140,6 +140,10 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   `.j2`, `.jinja2`) in Python and TypeScript only; Java, Kotlin and C# render Mustache and refuse
   a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`. MCP exposure of declared prompts/tools
   is not shipped.
-- **Not shipped, never promise**: the `api.*`/`operation.*`/`binding.*` declared-API surface,
-  which is registered but experimental (ADR-0066) and generates nothing yet; the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums
-  and int-backed enums.
+- **Declared operations and lifecycles** (experimental, ADR-0066): `api.operational`,
+  `operation.command`, `operation.query`, `binding.rest` and `transition.action` load and verify in
+  all six ports. Business rules enforced in a generated service layer ship in TypeScript and Rust;
+  declared commands and queries served by generated routes over a hand-written body ship in
+  TypeScript, Java, Kotlin and Rust.
+- **Not shipped, never promise**: eventing/batch APIs (`api.eventing`, `api.batch`); the cut
+  `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums.

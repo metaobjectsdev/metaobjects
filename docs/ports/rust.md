@@ -684,8 +684,9 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   `secret-fields`, `list-query` and `rules` with its settings variants. These sub-corpora are not
   built yet and are on the runner's ledger (`metaobjects-codegen/tests/api_contract.rs`): `tph` and
   `secret-fields/tph` (single-table inheritance), `m2m` (many-to-many traversal), `jsonb` (object
-  fields stored as JSON), `projection`, `report`, `decimal`, `duration`, `api-settings` and
-  `enum-default`.
+  fields stored as JSON), `projection`, `report`, `decimal`, `duration`, `api-settings`,
+  `enum-default` and `operations` (declared operations over hand-written bodies, which the
+  transport serves under `rules`; the probe does not carry that corpus's bodies yet).
 - **Other gates.** `verify --codegen`, `verify --templates` and the business-rules gate are the ones
   it has. There is no requirement gate and no `fmt`.
 - **A three-way merge.** A hand-edited generated file is refused by name, as in every port but

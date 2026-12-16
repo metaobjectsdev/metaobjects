@@ -83,7 +83,8 @@ public final class RulesCheck {
         return pkg.isEmpty() ? path : pkg + "." + path;
     }
 
-    private static boolean needsPermissionName(MetaData node) {
+    /** True when {@code node} declares no {@code @permission} and is not {@code @public}: it would ask a derived name. */
+    public static boolean needsPermissionName(MetaData node) {
         boolean isPublic = node.hasMetaAttr(ApiConstants.ATTR_PUBLIC)
             && Boolean.TRUE.equals(node.getMetaAttr(ApiConstants.ATTR_PUBLIC).getValue());
         return !node.hasMetaAttr(ApiConstants.ATTR_PERMISSION) && !isPublic;
@@ -93,6 +94,21 @@ public final class RulesCheck {
         List<MetaData> out = new ArrayList<>();
         for (MetaData c : root.getChildren(MetaData.class, true)) if (Lifecycles.isEntity(c)) out.add(c);
         return out;
+    }
+
+    /** Every command and query the model's {@code api.operational} nodes declare, in model order (the service generators' walk). */
+    public static List<MetaData> modelOperations(MetaRoot root) {
+        return operations(root);
+    }
+
+    /**
+     * The permission an operation asks the policy about: its {@code @permission}, else the derived
+     * {@code <package>.<operation>}; {@code null} when it is {@code @public}, which asks nothing.
+     */
+    public static String operationPermission(MetaData op) {
+        if (op.hasMetaAttr(ApiConstants.ATTR_PERMISSION)) return String.valueOf(op.getMetaAttr(ApiConstants.ATTR_PERMISSION).getValue());
+        if (op.hasMetaAttr(ApiConstants.ATTR_PUBLIC) && Boolean.TRUE.equals(op.getMetaAttr(ApiConstants.ATTR_PUBLIC).getValue())) return null;
+        return derivedPermissionName(op, op.getShortName());
     }
 
     private static List<MetaData> operations(MetaRoot root) {
