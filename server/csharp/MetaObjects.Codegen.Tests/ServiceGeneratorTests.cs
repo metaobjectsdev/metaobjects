@@ -167,6 +167,23 @@ public class ServiceGeneratorTests
         AssertCompiles(files);
     }
 
+    [Theory]
+    [InlineData(UnknownFieldsMode.Drop)]
+    [InlineData(UnknownFieldsMode.Reject)]
+    public void A_many_query_with_a_body_input_reads_its_whole_query_string_as_the_list_query(UnknownFieldsMode mode)
+    {
+        var root = Shop("""
+            { "operation.query": { "name": "orderTotals", "@inputRef": "Filter", "@outputRef": "Total", "@many": true, "@public": true,
+              "children": [{ "binding.rest": { "@method": "POST", "@path": "/totals/search" } }] } }
+            """);
+        root.Api = new ApiSettings(null, mode);
+        var files = EmitAll(root);
+        var routes = files.Single(f => f.Path == "ShopServiceRoutes.g.cs").Content;
+        Assert.Contains("app.MapPost(prefix + \"/totals/search\"", routes);
+        Assert.Contains("ServiceInput.ListQuery(http.Request.Query, new global::System.Collections.Generic.HashSet<string>())", routes);
+        AssertCompiles(files);
+    }
+
     [Fact]
     public void A_keyed_command_on_a_target_compiles_and_derives_its_path()
     {

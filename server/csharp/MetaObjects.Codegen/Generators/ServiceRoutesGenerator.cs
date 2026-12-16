@@ -149,7 +149,7 @@ public class ServiceRoutesGenerator : IGenerator
             }
             if (op.Many)
             {
-                w.Line(op.Input is not null
+                w.Line(op.Input is not null && op.InputFromQuery
                     ? $"var query = {Runtime("ServiceInput")}.ListQuery(http.Request.Query, {op.MemberName}Known);"
                     : $"var query = {Runtime("ServiceInput")}.ListQuery(http.Request.Query, new global::System.Collections.Generic.HashSet<string>());");
                 args.Add("query");

@@ -306,12 +306,13 @@ public class EjectContractTests
                     Config = new GenConfig { OutDir = "/tmp", Namespace = "Acme.Generated", IncludeNames = true, OutputLayout = OutputLayout.Package, PackageNamespacesFromMetadata = true },
                 }).OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
 
-            // A generator that refuses a corpus (the service shells refuse a @transitions command) is held to
-            // refusing it in its owned copy too, with the same message.
-            static (List<EmittedFile>? Files, string? Refused) Try(Func<List<EmittedFile>> run)
+            // The service shells refuse the rules corpus's @transitions command, and only that: the owned copy is
+            // held to refusing it with the same message. Every other refusal fails the test.
+            var mayRefuse = corpus.Label == "rules" && stableName is "service" or "service-routes";
+            (List<EmittedFile>? Files, string? Refused) Try(Func<List<EmittedFile>> run)
             {
                 try { return (run(), null); }
-                catch (InvalidOperationException e) { return (null, e.Message); }
+                catch (InvalidOperationException e) when (mayRefuse) { return (null, e.Message); }
             }
             var (packagedFiles, packagedRefused) = Try(() => Run(SharedModelTestSupport.Configure(
                 GeneratorRegistry.Get(stableName)!.Factory(new GeneratorBuildContext(corpus.TemplateRoot)))));
