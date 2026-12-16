@@ -297,9 +297,10 @@ yet.
   in the `@carries` of exactly one resource of that app's system; the message says none or how
   many. A system that declares no resource is known only by its contract (a stub for a party that
   publishes no metadata) and is not judged.
-- **The extract chain.** For a job with `@extracts`: its role holds a grant on the resource the
-  extracted object's source names, and for `grant.rdb` one with no schema or the source's schema
-  (`ERR_EXTRACT_NOT_GRANTED`); a materialized view it extracts is one that grant may refresh,
+- **The extract chain.** For a job with `@extracts`: its role, or any role group it reaches over
+  `@memberOf` (transitively), holds a grant on the resource the extracted object's source names, and
+  for `grant.rdb` one with no schema or the source's schema (`ERR_EXTRACT_NOT_GRANTED`); a
+  materialized view it extracts is one such a grant may refresh,
   `maintain: true` or `access: owner` (`WARN_MATVIEW_NEVER_REFRESHED`, advice); every field the
   `@outputRef` of an `operation.export` of a batch API the job provides declares is on the
   extracted object with the same subtype and array-ness (`ERR_EXTRACT_SHAPE_MISMATCH`).

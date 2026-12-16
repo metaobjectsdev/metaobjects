@@ -198,8 +198,8 @@ Rules of the contract:
   |---|---|
   | An API declared in the project's own sources (not a dependency's) is named in the `@provides` of exactly one app. Runs only when the own sources declare a `system.software` | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` |
   | An `api.eventing` or `api.batch` an app provides is in the `@carries` of exactly one resource of the app's system. A system that declares no resource is known only by its contract, and is not judged | `ERR_API_NOT_CARRIED` |
-  | A job with `@extracts` runs as a role holding a grant on the resource (and schema) the extracted object's source names | `ERR_EXTRACT_NOT_GRANTED` |
-  | A materialized view a job extracts is one its role may refresh (`maintain: true` or `access: owner`); advice | `WARN_MATVIEW_NEVER_REFRESHED` |
+  | A job with `@extracts` runs as a role that holds a grant on the resource (and schema) the extracted object's source names, directly or through a role group it is a `@memberOf` (transitively) | `ERR_EXTRACT_NOT_GRANTED` |
+  | A materialized view a job extracts is one its role may refresh (`maintain: true` or `access: owner`, directly or through a `@memberOf` group); advice | `WARN_MATVIEW_NEVER_REFRESHED` |
   | Every field an `operation.export` of the job's batch API promises (its `@outputRef`) is on the extracted object, with the same subtype and array-ness | `ERR_EXTRACT_SHAPE_MISMATCH` |
   | A job's `@schedule` runs in every calendar period (UTC; a week starts on Monday) of each export's and import's `@frequency`, and by an export's `@availableBy` within it. A schedule that does not read as one cron line is not judged | `ERR_SCHEDULE_BREAKS_PROMISE` |
 
