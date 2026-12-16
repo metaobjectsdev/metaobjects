@@ -57,6 +57,14 @@ from metaobjects.codegen.generators.router_generator import (
     RUNTIME_MODULES as _ROUTER_RUNTIME,
     router_generator,
 )
+from metaobjects.codegen.generators.service_generator import (
+    RUNTIME_MODULES as _SERVICE_RUNTIME,
+    service_generator,
+)
+from metaobjects.codegen.generators.service_routes_generator import (
+    RUNTIME_MODULES as _SERVICE_ROUTES_RUNTIME,
+    service_routes_generator,
+)
 from metaobjects.codegen.generators.shared_model_generator import shared_model_generator
 from metaobjects.codegen.generators.template_generator import template_generator
 from metaobjects.codegen.generators.trace_helper_generator import trace_helper_generator
@@ -391,6 +399,37 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         },
         source=router_generator,
         runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME,) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
+    ),
+    "service": GeneratorEntry(
+        name="service",
+        description=(
+            "Per-package service shells of the declared operations: the bodies and policy "
+            "protocols the project implements, and the service that asks the policy before "
+            "each body (ADR-0067 layer 4; refuses @transitions until the Python service layer lands)."
+        ),
+        tier="native",
+        layer="service",
+        factory=lambda _ctx: service_generator(),
+        # The service imports each operation's input and output models from the entity
+        # generator's module.
+        requires=("entity",),
+        source=service_generator,
+        runtime=_SERVICE_RUNTIME,
+    ),
+    "service-routes": GeneratorEntry(
+        name="service-routes",
+        description=(
+            "Per-package FastAPI routes of the declared operations over the generated service: "
+            "input refused and validated (400), permission (403), declared errors (409) "
+            "(ADR-0067 layer 5)."
+        ),
+        tier="native",
+        layer="api",
+        factory=lambda _ctx: service_routes_generator(),
+        # The routes call <Stem>Service and validate against the input models.
+        requires=("service", "entity"),
+        source=service_routes_generator,
+        runtime=_SERVICE_ROUTES_RUNTIME,
     ),
     "report-export": GeneratorEntry(
         name="report-export",

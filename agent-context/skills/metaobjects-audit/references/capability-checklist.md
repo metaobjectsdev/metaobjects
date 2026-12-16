@@ -370,7 +370,7 @@ to nothing, and does not check that each claimed node complies).
   (`transition.action` under a `field.enum`) are registered since 1.3.0 (ADR-0066), checked at
   load and by `verify`. Business rules enforced in a generated service layer ship in TypeScript
   and Rust; declared commands and queries served by generated routes over a hand-written body
-  ship in TypeScript, Java, Kotlin and Rust (Java and Kotlin refuse `@transitions` until their
+  ship in TypeScript, Java, Kotlin, Python and Rust (Java, Kotlin and Python refuse `@transitions` until their
   service layer lands). Their absence in a port without those generators is not an adopter
   defect; do NOT audit for them. MCP exposure of declared prompts/tools is planned and not in
   the registry.
