@@ -112,6 +112,8 @@ def _model_project(root: Path, generators: str, options: str | None = None) -> P
     shop = FIXTURES / "requirement-test-identity-conformance" / "worked-example" / "input"
     for doc in shop.iterdir():
         (meta / doc.name).write_text(doc.read_text(encoding="utf-8"), encoding="utf-8")
+    operations = FIXTURES / "api-contract-conformance" / "operations" / "meta.json"
+    (meta / "meta.operations.json").write_text(operations.read_text(encoding="utf-8"), encoding="utf-8")
     entry = generators if options is None else f'{{name: "{generators}", options: {options}}}'
     config = f"libraries: [ai]\ntargets:\n  main:\n    outDir: gen\n    generators: [{entry}]\n"
     (root / "metaobjects.config.yaml").write_text(config, encoding="utf-8")
@@ -186,11 +188,13 @@ def test_an_ejected_generator_writes_what_the_packaged_one_writes(name: str, tmp
     assert owned.eject([name], owned_root).code == 0
     mine = _run(owned_root, argv, out, block=_packaged_modules())
 
-    if entry.runtime and {"constraint_errors", "filter_parser"} <= set(entry.runtime):
-        # An owned router emits its runtime into the generated package and imports it there.
+    emitter = importlib.import_module(entry.source_module or "")
+    if hasattr(emitter, "OWNED_RUNTIME"):
+        # An owned generator with the switch (routes, service, service-routes) emits the
+        # runtime its output imports into the generated package and imports it there.
         runtime_files = {k for k in mine if k.startswith("_runtime/")}
         assert runtime_files and runtime_files == {
-            f"_runtime/{m}.py" for m in ("__init__", "constraint_errors", "decimal_wire", "filter_parser")
+            f"_runtime/{m}.py" for m in ("__init__", *emitter.RUNTIME_MODULES)
         }
         mine = {k: v for k, v in mine.items() if k not in runtime_files}
         packaged = {k: v.replace("metaobjects.codegen.runtime.", "._runtime.")
