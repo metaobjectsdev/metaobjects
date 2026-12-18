@@ -300,7 +300,8 @@
       "environment": "quillhaven::estate::Development",
       "app": "quillhaven::parcels::Parcels.labelWorker",
       "api": "corvid::wayfinder::RouteApi",
-      "kind": "borrowed"
+      "kind": "borrowed",
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Development",
@@ -325,7 +326,8 @@
       "environment": "quillhaven::estate::Preview",
       "app": "quillhaven::parcels::Parcels.labelWorker",
       "api": "corvid::wayfinder::RouteApi",
-      "kind": "borrowed"
+      "kind": "borrowed",
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Preview",
@@ -416,7 +418,8 @@
       "rule": "sameRegion",
       "reaches": [
         "wayfinder-production-eu@quillhaven::estate::EU.EuWest"
-      ]
+      ],
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Production",
@@ -427,7 +430,8 @@
       "rule": "sameRegion",
       "reaches": [
         "wayfinder-production-us@quillhaven::estate::US.UsEast"
-      ]
+      ],
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Production",
@@ -438,7 +442,8 @@
       "rule": "sameJurisdiction",
       "reaches": [
         "wayfinder-production-us@quillhaven::estate::US.UsEast"
-      ]
+      ],
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Production",
@@ -507,7 +512,8 @@
       "rule": "sameRegion",
       "reaches": [
         "wayfinder-staging@quillhaven::estate::EU.EuWest"
-      ]
+      ],
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Staging",
@@ -518,7 +524,8 @@
       "rule": "only",
       "reaches": [
         "wayfinder-staging@quillhaven::estate::EU.EuWest"
-      ]
+      ],
+      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
     },
     {
       "environment": "quillhaven::estate::Staging",

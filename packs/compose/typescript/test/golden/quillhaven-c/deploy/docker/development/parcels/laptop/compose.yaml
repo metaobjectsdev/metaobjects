@@ -125,7 +125,7 @@ services:
       LABEL_JOBS_PORT: "${PARCELS_LABEL_JOBS_PORT:?}"
       LABEL_JOBS_USERNAME: "parcels_label_worker"
       ROUTE_API_ADDRESS: "${ROUTE_API_ADDRESS:?}"
-      ROUTE_API_CREDENTIAL: "${PARCELS_LABEL_WORKER_ROUTE_API_CREDENTIAL:?}"
+      ROUTE_API_CREDENTIAL: "${PARCELS_WAYFINDER_API_KEY:?}"
     deploy:
       replicas: 1
     restart: unless-stopped

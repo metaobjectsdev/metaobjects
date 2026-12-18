@@ -47,7 +47,7 @@
       "version": "1.0.0",
       "metamodelVersion": "1.4",
       "artifact": "quillhaven-parcels-api.metaobjects.json",
-      "integrity": "sha256-7fc9b05bd67861db0cb409d813b15eed05f35970606ddcee9caff1dd71ff257e",
+      "integrity": "sha256-d304c3f00b1aa6026a1f97dad4a9ba3a56e07ac3b7b938ad63ed91a5a826497e",
       "packages": [
         "quillhaven::parcels::api"
       ],

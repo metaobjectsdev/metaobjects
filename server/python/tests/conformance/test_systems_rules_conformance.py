@@ -1,8 +1,10 @@
-"""The model-rules arms of the Quillhaven systems corpus (``fixtures/systems-conformance/quillhaven/``,
+"""The rules arms of the Quillhaven systems corpus (``fixtures/systems-conformance/quillhaven/``,
 ADR-0070 Amendment 5): arm 4 (each repository, loaded from its own root, raises no model-rule
-finding) and the ``"stage": "verify"`` cases of arm 5 (one change to a scratch copy of one
-repository; the load is clean and the model rules report exactly ``expectFindings``, as
-``(severity, code, path)``).
+finding and no business-rules-gate finding, the gate run under that repository's own ``rules``
+and ``verify`` settings read from its ``.metaobjects/config.json``) and the ``"stage": "verify"``
+and ``"stage": "rules"`` cases of arm 5 (one change to a scratch copy of one repository; the load
+is clean and the model rules, or the rules gate under the repository's settings, report exactly
+``expectFindings``, as ``(severity, code, path)``).
 
 The publish, reader and packages arms and the ``"load"`` cases are the corpus's own runner's,
 which this port does not have yet (F1-py); they are not run here. Mirrors the TypeScript
@@ -21,10 +23,14 @@ import yaml  # type: ignore[import-untyped]  # PyYAML ships no type stubs
 from metaobjects.cli import _load_collection_result
 from metaobjects.config.source_resolver import resolve_collection_full
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.model_rules import check_model_rules
+from metaobjects.rules_check import check_rules
+from metaobjects.rules_settings import RulesSettings
 
 STAGE_LOAD = "load"
 STAGE_VERIFY = "verify"
+STAGE_RULES = "rules"
 
 
 def _corpus() -> Path:
@@ -41,6 +47,7 @@ REPOS = CORPUS / "repos"
 CASES: list[dict[str, Any]] = json.loads((CORPUS / "cases.json").read_text(encoding="utf-8"))["cases"]
 REPO_NAMES = sorted(p.name for p in REPOS.iterdir() if p.is_dir())
 VERIFY_CASES = [c for c in CASES if c["stage"] == STAGE_VERIFY and "knownGap" not in c]
+RULES_CASES = [c for c in CASES if c["stage"] == STAGE_RULES and "knownGap" not in c]
 
 
 def _load(repo_dir: Path) -> MetaData:
@@ -52,6 +59,13 @@ def _load(repo_dir: Path) -> MetaData:
 
 def _findings(root: MetaData) -> list[tuple[str, str, str]]:
     return [(d.severity, d.code, d.path or "") for d in check_model_rules(root).diagnostics]
+
+
+def _rules_findings(root: MetaData, repo_dir: Path) -> list[tuple[str, str, str]]:
+    """The business-rules gate's findings under the repository's own ``rules`` and ``verify`` settings."""
+    config = read_neutral_config(repo_dir)
+    settings = config.rules if config is not None else RulesSettings()
+    return [(d.severity, d.code, d.path or "") for d in check_rules(root, settings).diagnostics]
 
 
 # ---- case application ---------------------------------------------------------------------
@@ -141,24 +155,30 @@ def _apply(repo_dir: Path, change: dict[str, Any]) -> None:
 def test_the_corpus_has_repositories_and_verify_cases_and_every_stage_is_known() -> None:
     assert len(REPO_NAMES) == 6
     assert VERIFY_CASES
+    assert RULES_CASES
     for c in CASES:
-        assert c["stage"] in (STAGE_LOAD, STAGE_VERIFY), c["name"]
+        assert c["stage"] in (STAGE_LOAD, STAGE_VERIFY, STAGE_RULES), c["name"]
 
 
 @pytest.mark.parametrize("repo", REPO_NAMES)
-def test_rules_each_repository_raises_no_model_rule_finding(repo: str) -> None:
-    assert _findings(_load(REPOS / repo)) == []
+def test_rules_each_repository_raises_no_model_rule_or_rules_gate_finding(repo: str) -> None:
+    root = _load(REPOS / repo)
+    assert _findings(root) == []
+    assert _rules_findings(root, REPOS / repo) == []
 
 
-@pytest.mark.parametrize("case", VERIFY_CASES, ids=[c["name"] for c in VERIFY_CASES])
-def test_verify_case(case: dict[str, Any], tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "case", [*VERIFY_CASES, *RULES_CASES], ids=[c["name"] for c in [*VERIFY_CASES, *RULES_CASES]]
+)
+def test_verify_or_rules_case(case: dict[str, Any], tmp_path: Path) -> None:
     copy = tmp_path / "repos"
     shutil.copytree(REPOS, copy)
     repo_dir = copy / case["repo"]
     for change in case["changes"]:
         _apply(repo_dir, change)
 
-    got = _findings(_load(repo_dir))
+    root = _load(repo_dir)
+    got = _rules_findings(root, repo_dir) if case["stage"] == STAGE_RULES else _findings(root)
     if "expectError" in case:
         assert case["expectError"] in [g[1] for g in got]
     wanted = [(e["severity"], e["code"], e.get("path", "")) for e in case["expectFindings"]]

@@ -22,6 +22,26 @@
         }
       },
       {
+        "api.eventing": {
+          "name": "ChargeEvents",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "operation.event": {
+                "name": "chargeSettled",
+                "@key": "entryId",
+                "@outputRef": "quillhaven::ledger::api::ChargeSettled",
+                "children": [
+                  {
+                    "binding.messaging": {}
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
         "object.value": {
           "name": "ChargeReceipt",
           "package": "quillhaven::ledger::api",
@@ -36,6 +56,31 @@
         }
       },
       {
+        "object.value": {
+          "name": "ChargeSettled",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "entryId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
         "api.operational": {
           "name": "LedgerApi",
           "package": "quillhaven::ledger::api",
@@ -43,8 +88,12 @@
             {
               "operation.command": {
                 "name": "recordCharge",
+                "@errors": [
+                  "duplicate_charge"
+                ],
                 "@inputRef": "quillhaven::ledger::api::Charge",
                 "@outputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "@permission": "ledger.charges.record",
                 "children": [
                   {
                     "binding.rest": {
@@ -58,7 +107,11 @@
             {
               "operation.command": {
                 "name": "voidCharge",
+                "@errors": [
+                  "charge_already_settled"
+                ],
                 "@inputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "@permission": "ledger.charges.void",
                 "children": [
                   {
                     "binding.rest": {

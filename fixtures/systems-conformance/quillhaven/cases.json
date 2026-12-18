@@ -770,6 +770,62 @@
         }
       ],
       "expectError": "ERR_GRANT_OPERATION_UNKNOWN"
+    },
+    {
+      "name": "a-derived-permission-name-under-require",
+      "about": "Parcels sets rules.permissions.names to require. The dispatch transition loses its @permission, so its derived command would ask the policy about the derived name quillhaven::parcels.Shipment.dispatch: the rules gate fails it.",
+      "repo": "quillhaven-parcels",
+      "stage": "rules",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "object.entity:Shipment",
+            "field.enum:status",
+            "transition.action:dispatch"
+          ],
+          "attr": "permission"
+        }
+      ],
+      "expectError": "WARN_PERMISSION_DERIVED_NAME",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "WARN_PERMISSION_DERIVED_NAME",
+          "path": "quillhaven::parcels::Shipment.status.dispatch"
+        }
+      ]
+    },
+    {
+      "name": "an-unreachable-state-under-error",
+      "about": "Parcels sets verify.lifecycle.unreachable to error. Without holdForCollection nothing reaches awaitingCollection, so the state and collect, the one move out of it, are unreachable: both fail the rules gate.",
+      "repo": "quillhaven-parcels",
+      "stage": "rules",
+      "changes": [
+        {
+          "op": "removeNode",
+          "file": "metaobjects/meta.parcels.yaml",
+          "node": [
+            "object.entity:Shipment",
+            "field.enum:status",
+            "transition.action:holdForCollection"
+          ]
+        }
+      ],
+      "expectError": "WARN_LIFECYCLE_UNREACHABLE_STATE",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "WARN_LIFECYCLE_UNREACHABLE_STATE",
+          "path": "quillhaven::parcels::Shipment.status"
+        },
+        {
+          "severity": "error",
+          "code": "WARN_TRANSITION_UNREACHABLE",
+          "path": "quillhaven::parcels::Shipment.status.collect"
+        }
+      ]
     }
   ]
 }

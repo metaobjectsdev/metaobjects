@@ -12,10 +12,12 @@
 //   3. Packages: every package reads the same whoever loads it. Each package's document,
 //      cut from every root that loads it, equals expected/packages/<package>.json.
 //   4. Rules: each repository, loaded from its own root, raises no finding from the model
-//      rules `meta verify` runs (the systems provider's, over its own sources).
+//      rules `meta verify` runs (the systems provider's, over its own sources), nor from the
+//      business-rules gate under its own `rules` and `verify` settings.
 //   5. Cases: each entry of cases.json applied to a scratch copy of one repository. A
 //      "load" case is judged by the loader; a "verify" case loads clean and is judged by
-//      the model rules, every finding pinned as (severity, code, path).
+//      the model rules, a "rules" case by the business-rules gate under the repository's
+//      settings; either pins every finding as (severity, code, path).
 //
 // UPDATE_SYSTEMS_CONFORMANCE=1 rewrites what the engine produces (snapshots, locks,
 // artifacts/, expected/) instead of comparing. Review the diff: it is the contract.
@@ -28,6 +30,7 @@ import {
   type MetaRoot,
   METAMODEL_VERSION,
   packageOfResolutionKey,
+  rulesSettingsOf,
   serializeSharedDocument,
 } from "@metaobjectsdev/metadata";
 import {
@@ -36,6 +39,7 @@ import {
   LOCK_FILE,
   type Lock,
   type LockEntry,
+  ConfigSchema,
   loadMemory,
   resolveCollection,
   sha256Integrity,
@@ -43,6 +47,7 @@ import {
 } from "@metaobjectsdev/sdk";
 import { buildSharedModel, renderSharedModelFiles } from "@metaobjectsdev/codegen-ts";
 import { checkModelRules } from "../src/lib/model-rules-check.js";
+import { checkRules } from "../src/lib/rules-check.js";
 
 const CORPUS = resolve(import.meta.dir, "../../../../../fixtures/systems-conformance/quillhaven");
 const REPOS = join(CORPUS, "repos");
@@ -81,7 +86,7 @@ interface Case {
   readonly changes: readonly Change[];
   readonly expectError?: string;
   readonly expectCanonical?: string;
-  /** A verify case: every finding of the model rules, in order. */
+  /** A verify case: every finding of the model rules, in order. A rules case: of the rules gate. */
   readonly expectFindings?: readonly Finding[];
   /** A case the design asks for that main does not do yet: skipped, with the reason. */
   readonly knownGap?: string;
@@ -95,10 +100,22 @@ interface Finding {
 
 const STAGE_LOAD = "load";
 const STAGE_VERIFY = "verify";
+const STAGE_RULES = "rules";
 
 /** The model rules' findings over a loaded root, as (severity, code, path). */
 function findings(root: MetaRoot): Finding[] {
   return checkModelRules(root).diagnostics.map((d) => ({
+    severity: d.severity,
+    code: d.code,
+    ...(d.path !== undefined ? { path: d.path } : {}),
+  }));
+}
+
+/** The business-rules gate's findings over a loaded root, under the repository's own `rules`
+ *  and `verify` settings, read through the real config schema. */
+function rulesFindings(root: MetaRoot, repoDir: string): Finding[] {
+  const config = ConfigSchema.parse(readJson<unknown>(join(repoDir, DEFAULT_METAOBJECTS_DIR, CONFIG_FILE)));
+  return checkRules(root, rulesSettingsOf(config)).diagnostics.map((d) => ({
     severity: d.severity,
     code: d.code,
     ...(d.path !== undefined ? { path: d.path } : {}),
@@ -334,8 +351,10 @@ describe("systems conformance (Quillhaven)", () => {
   }
 
   for (const repo of repos) {
-    test(`rules: ${repo} raises no model-rule finding`, async () => {
-      expect(findings(await load(join(REPOS, repo)))).toEqual([]);
+    test(`rules: ${repo} raises no model-rule finding and no rules-gate finding`, async () => {
+      const root = await load(join(REPOS, repo));
+      expect(findings(root)).toEqual([]);
+      expect(rulesFindings(root, join(REPOS, repo))).toEqual([]);
     });
   }
 
@@ -363,14 +382,15 @@ describe("systems conformance (Quillhaven)", () => {
       continue;
     }
     test(`case: ${c.name}`, async () => {
-      expect([STAGE_LOAD, STAGE_VERIFY]).toContain(c.stage);
+      expect([STAGE_LOAD, STAGE_VERIFY, STAGE_RULES]).toContain(c.stage);
       const copy = mkdtempSync(join(scratch, "case-"));
       cpSync(REPOS, copy, { recursive: true });
       const repoDir = join(copy, c.repo);
       for (const change of c.changes) apply(repoDir, change);
-      if (c.stage === STAGE_VERIFY) {
-        if (c.expectFindings === undefined) throw new Error(`verify case "${c.name}" has no expectFindings`);
-        const got = findings(await load(repoDir));
+      if (c.stage === STAGE_VERIFY || c.stage === STAGE_RULES) {
+        if (c.expectFindings === undefined) throw new Error(`${c.stage} case "${c.name}" has no expectFindings`);
+        const root = await load(repoDir);
+        const got = c.stage === STAGE_VERIFY ? findings(root) : rulesFindings(root, repoDir);
         if (c.expectError !== undefined) expect(got.map((f) => f.code)).toContain(c.expectError);
         expect(got).toEqual([...c.expectFindings]);
         return;

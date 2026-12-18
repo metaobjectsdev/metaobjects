@@ -18,5 +18,19 @@
       "name": "corvid-wayfinder",
       "path": "../corvid-wayfinder/shared"
     }
-  ]
+  ],
+  "rules": {
+    "permissions": {
+      "names": "require"
+    },
+    "lifecycle": {
+      "commands": "unclaimed",
+      "create": "initial"
+    }
+  },
+  "verify": {
+    "lifecycle": {
+      "unreachable": "error"
+    }
+  }
 }

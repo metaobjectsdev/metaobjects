@@ -36,6 +36,7 @@ metadata:
               name: planRoute
               inputRef: StopList
               outputRef: RoutePlan
+              permission: wayfinder.routes.plan
               children:
 
                 - binding.rest:
@@ -53,6 +54,10 @@ metadata:
           - resource.keyValue:
               name: cache
               volatile: true
+
+          # The solver's preprocessed road graph, kept on disk so a restart does not rebuild it.
+          - resource.volume:
+              name: roadGraph
 
           - role.service:
               name: planner

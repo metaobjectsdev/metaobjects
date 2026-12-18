@@ -18,10 +18,10 @@ exchange files in every direction. The format and the arms are in the
 
 | System | Owner | Resources | Provides |
 |---|---|---|---|
-| `quillhaven::parcels::Parcels` | Quillhaven.ParcelOps | rdb, keyValue, 2 × objectStore, document, search, queue, stream | 1 web API, 1 event API, 3 file APIs |
+| `quillhaven::parcels::Parcels` | Quillhaven.ParcelOps | rdb, keyValue, 3 × objectStore, document, search, queue, stream | 2 web APIs, 1 event API, 3 file APIs |
 | `quillhaven::rates::Rates` | Quillhaven.Platform | rdb, keyValue | 1 web API |
-| `quillhaven::ledger::Ledger` | Quillhaven.Finance | rdb, objectStore, queue | 1 web API, 1 file API |
-| `corvid::wayfinder::Wayfinder` | Corvid | rdb, keyValue | 1 web API |
+| `quillhaven::ledger::Ledger` | Quillhaven.Finance | rdb, objectStore, queue | 1 web API, 1 event API, 1 file API |
+| `corvid::wayfinder::Wayfinder` | Corvid | rdb, keyValue, volume | 1 web API |
 | `larkspur::pay::Pay` | Larkspur | none declared | 1 web API |
 | `tidewell::Brokerage` | Tidewell | none declared | 1 file API |
 
@@ -59,12 +59,19 @@ the day it does. No repository depends on it; the case `the-stub-gives-way` adds
 | Several organizations, units | `quillhaven-common/metaobjects/meta.org.yaml`; Larkspur and Corvid in their own repositories |
 | A system known only by its contract | `tidewell::Brokerage`, a stub in `meta.tidewell.yaml` |
 | An outside party with no system | Osprey: `role.token ospreyOrders` in Parcels, `ospreyFinance` in Ledger, each `heldBy` |
-| Every resource kind but `volume` | Parcels; `resource.document` with `source.document`, `resource.search` with `source.search` |
+| Every resource kind | Parcels; `resource.document` with `source.document`, `resource.search` with `source.search`; `resource.volume roadGraph` in Wayfinder |
 | Web, event and file APIs | `meta.parcels.api.yaml`: `api.operational`, `api.eventing` (Kafka), `api.batch` over SFTP and an object store, in and out |
 | A file API we deliver to | `tidewell::CustomsFilingIntake`, PGP, adopted key `credential.secret tidewellSftp`, issued by Tidewell |
 | A job extracting a materialized view | Parcels `manifestExport` (`DailyManifestLine`), Ledger `settlementExport` (`WeeklySettlement`), with `maintain: true` grants |
 | People, groups, a pipeline token | Parcels `role.group support` and `role.user dana`; Ledger `auditors`; Rates `role.token ci` |
 | A prebuilt image from another company | `build.image` on Wayfinder's `planner` and `nightlySolve` |
+| Confined data and a public bucket | Parcels' `cache`, `labelJobs` and `events` and Ledger's `outbox` are `residency: confined`; Parcels' `site` bucket is `publicRead: true` |
+| A key the other side issues | `credential.secret wayfinderApiKey`, `issuerSystem: corvid::wayfinder::Wayfinder`, presented by `role.service labelWorker` (`credential:`) |
+| A lifecycle | `Shipment.status` in `meta.parcels.yaml`: ten states, twelve `transition.action`s, a guard `condition` (`releaseFromCustoms` needs `customsCleared`), one `public` transition (a recipient asks to collect) |
+| Commands and queries over the lifecycle | `api.operational DepotApi`: `cancelShipment` and `requestRedelivery` claim the `cancel` and `redeliver` transitions (`transitions:`); `registerReturn` names its entity (`objectRef`); `exceptionQueue` and `statusCounts` answer lists (`many: true`); each declares its `errors` |
+| Permissions and public operations | Every operation and transition names a `permission` or is `public: true`, because Parcels sets `rules.permissions.names: require`; the dependency contracts Parcels loads (Rates, Ledger, Wayfinder) name theirs too, because the gate judges every operation it loads |
+| Strict business-rules settings | Parcels' `.metaobjects/config.json`: `rules.permissions.names: require`, `rules.lifecycle.commands: unclaimed`, `rules.lifecycle.create: initial`, `verify.lifecycle.unreachable: error` |
+| An event API carried by a queue | Ledger `api.eventing ChargeEvents` (`chargeSettled`, keyed by `entryId`) on the `outbox` queue (`carries:`); its binding names no protocol, so each estate's queue product decides it |
 | A role and an app with one name | `role.service api` and `app.service api` in Parcels, Rates and Ledger: references resolve by the kind the attribute allows |
 
 ## The verify cases
@@ -90,6 +97,17 @@ carrier.
 credential (`ERR_GRANT_OPERATION_UNKNOWN`), held here by the load case
 `a-grant-names-an-operation-its-api-lacks`.
 
+## The rules cases
+
+The business-rules gate (ADR-0066) runs in arm 4 under each repository's own `rules` and `verify`
+settings, and every repository raises no finding as committed. Two `"stage": "rules"` cases pin
+what Parcels' strict settings refuse:
+
+| Setting | Code | Case |
+|---|---|---|
+| `rules.permissions.names: require` | `WARN_PERMISSION_DERIVED_NAME`, raised as an error | `a-derived-permission-name-under-require` (the `dispatch` transition loses its `permission`) |
+| `verify.lifecycle.unreachable: error` | `WARN_LIFECYCLE_UNREACHABLE_STATE`, `WARN_TRANSITION_UNREACHABLE`, raised as errors | `an-unreachable-state-under-error` (without `holdForCollection`, `awaitingCollection` and the `collect` transition out of it are unreachable) |
+
 ## Where this differs from the round-2 design
 
 The files are the design's Part 2, with these changes to load on main's vocabulary:
@@ -109,4 +127,6 @@ The files are the design's Part 2, with these changes to load on main's vocabula
 | The estate repository, settings and setups | The delivery pack's vocabulary, TypeScript only (ADR-0069). The estate repository and the placement rules' cases are the delivery pack's corpus, `packs/delivery/fixtures/quillhaven/`; settings and setups come with the settings rules |
 | `WARN_ADOPTED_KEY_UNNAMED` (the design's `ADV_ADOPTED_KEY_UNNAMED`) | Whether a provider is adopted depends on where the estate deploys it, which is the delivery pack's vocabulary. It is a delivery-pack rule (ADR-0070 Amendment 5); its case, `an-adopted-key-with-no-name`, is in `packs/delivery/fixtures/quillhaven/cases.json` |
 | A stub left in place beside the company's own package | The design expected `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. On main a local node with the same name as a dependency node merges with it, so that refusal covers only new nodes, and the stub fails with `ERR_MERGE_CONFLICT` only because it spells a reference (`owner: Tidewell`) differently from the published form (`tidewell::Tidewell`). Pinning that would pin the spelling, not a rule. The case `the-stub-refuses-a-publisher-beside-it` keeps the design's expectation, marked `knownGap`, so runners skip it until the ownership rule is decided. |
-| `resource.volume`, multi-region facts | Untouched by the systems rules, or estate facts |
+| Multi-region facts | Estate facts |
+| `app.client @runsAs` | Quillhaven's one client, the tracker, runs in a browser; a browser holds no service secret, so it runs as no role |
+| `@memberOf` on a service, token or group role; `@credential` on a user | Dana is in `support` already. Putting another kind of role in a group changes the provisioning SQL the delivery pack writes and its hand-listed Postgres probes; no Quillhaven role needs one yet, and a person signs in rather than presenting a declared key |

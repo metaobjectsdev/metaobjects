@@ -2,6 +2,25 @@
   "metadata.root": {
     "children": [
       {
+        "object.value": {
+          "name": "CancelRequest",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "field.uuid": {
+                "name": "shipmentId",
+                "extends": "quillhaven::parcels::Shipment.id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "reason"
+              }
+            }
+          ]
+        }
+      },
+      {
         "object.projection": {
           "name": "DailyManifestLine",
           "package": "quillhaven::parcels",
@@ -38,6 +57,70 @@
         }
       },
       {
+        "api.operational": {
+          "name": "DepotApi",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "operation.command": {
+                "name": "cancelShipment",
+                "@errors": [
+                  "charge_already_settled"
+                ],
+                "@inputRef": "quillhaven::parcels::CancelRequest",
+                "@permission": "parcels.shipments.cancel",
+                "@transitions": [
+                  "cancel"
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "requestRedelivery",
+                "@errors": [
+                  "date_not_offered"
+                ],
+                "@inputRef": "quillhaven::parcels::RedeliveryRequest",
+                "@public": true,
+                "@transitions": [
+                  "redeliver"
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "registerReturn",
+                "@errors": [
+                  "original_not_found",
+                  "original_not_delivered"
+                ],
+                "@inputRef": "quillhaven::parcels::ReturnRegistration",
+                "@objectRef": "quillhaven::parcels::Shipment",
+                "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "@permission": "parcels.returns.register"
+              }
+            },
+            {
+              "operation.query": {
+                "name": "exceptionQueue",
+                "@many": true,
+                "@outputRef": "quillhaven::parcels::Shipment",
+                "@permission": "parcels.support.read"
+              }
+            },
+            {
+              "operation.query": {
+                "name": "statusCounts",
+                "@many": true,
+                "@objectRef": "quillhaven::parcels::Shipment",
+                "@outputRef": "quillhaven::parcels::StatusCount",
+                "@permission": "parcels.support.read"
+              }
+            }
+          ]
+        }
+      },
+      {
         "system.software": {
           "name": "Parcels",
           "package": "quillhaven::parcels",
@@ -56,6 +139,7 @@
             {
               "resource.keyValue": {
                 "name": "cache",
+                "@residency": "confined",
                 "@volatile": true
               }
             },
@@ -80,7 +164,8 @@
             {
               "resource.queue": {
                 "name": "labelJobs",
-                "@deadLetter": true
+                "@deadLetter": true,
+                "@residency": "confined"
               }
             },
             {
@@ -88,7 +173,8 @@
                 "name": "events",
                 "@carries": [
                   "quillhaven::parcels::api::ShipmentEvents"
-                ]
+                ],
+                "@residency": "confined"
               }
             },
             {
@@ -103,10 +189,22 @@
               }
             },
             {
+              "resource.objectStore": {
+                "name": "site",
+                "@publicRead": true
+              }
+            },
+            {
               "credential.secret": {
                 "name": "tidewellSftp",
                 "@issuerOrganization": "tidewell::Tidewell",
                 "@maxAge": "P365D"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "wayfinderApiKey",
+                "@issuerSystem": "corvid::wayfinder::Wayfinder"
               }
             },
             {
@@ -179,6 +277,7 @@
             {
               "role.service": {
                 "name": "labelWorker",
+                "@credential": "quillhaven::parcels::Parcels.wayfinderApiKey",
                 "children": [
                   {
                     "grant.queue": {
@@ -286,6 +385,15 @@
                       "@access": "read",
                       "@resource": "quillhaven::parcels::Parcels.search"
                     }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "quillhaven::parcels::DepotApi",
+                      "@operations": [
+                        "exceptionQueue",
+                        "statusCounts"
+                      ]
+                    }
                   }
                 ]
               }
@@ -344,7 +452,8 @@
                 "name": "api",
                 "@provides": [
                   "quillhaven::parcels::api::ShipmentApi",
-                  "quillhaven::parcels::api::ShipmentEvents"
+                  "quillhaven::parcels::api::ShipmentEvents",
+                  "quillhaven::parcels::DepotApi"
                 ],
                 "@public": true,
                 "@runsAs": "quillhaven::parcels::Parcels.api"
@@ -397,6 +506,46 @@
                 ],
                 "@runsAs": "quillhaven::parcels::Parcels.importer",
                 "@schedule": "0 4 * * *"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RedeliveryRequest",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "field.uuid": {
+                "name": "shipmentId",
+                "extends": "quillhaven::parcels::Shipment.id"
+              }
+            },
+            {
+              "field.date": {
+                "name": "preferredDate",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ReturnRegistration",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "field.string": {
+                "name": "originalTrackingNumber",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "reason",
+                "@required": true
               }
             }
           ]
@@ -492,6 +641,163 @@
               }
             },
             {
+              "field.boolean": {
+                "name": "customsCleared",
+                "@default": false
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@default": "created",
+                "@values": [
+                  "created",
+                  "labelled",
+                  "inTransit",
+                  "heldAtCustoms",
+                  "outForDelivery",
+                  "deliveryFailed",
+                  "awaitingCollection",
+                  "delivered",
+                  "returned",
+                  "cancelled"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "printLabel",
+                      "@from": [
+                        "created"
+                      ],
+                      "@permission": "parcels.labels.print",
+                      "@to": "labelled"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "dispatch",
+                      "@from": [
+                        "labelled"
+                      ],
+                      "@permission": "parcels.depot.scan",
+                      "@to": "inTransit"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "holdAtCustoms",
+                      "@from": [
+                        "inTransit"
+                      ],
+                      "@permission": "parcels.customs.hold",
+                      "@to": "heldAtCustoms"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "releaseFromCustoms",
+                      "@condition": {
+                        "op": "eq",
+                        "left": {
+                          "field": "customsCleared"
+                        },
+                        "right": {
+                          "value": true
+                        }
+                      },
+                      "@from": [
+                        "heldAtCustoms"
+                      ],
+                      "@permission": "parcels.customs.release",
+                      "@to": "inTransit"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "loadForDelivery",
+                      "@from": [
+                        "inTransit"
+                      ],
+                      "@permission": "parcels.depot.scan",
+                      "@to": "outForDelivery"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "deliver",
+                      "@from": [
+                        "outForDelivery"
+                      ],
+                      "@permission": "parcels.courier.deliver",
+                      "@to": "delivered"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "failDelivery",
+                      "@from": [
+                        "outForDelivery"
+                      ],
+                      "@permission": "parcels.courier.deliver",
+                      "@to": "deliveryFailed"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "redeliver",
+                      "@from": [
+                        "deliveryFailed"
+                      ],
+                      "@to": "outForDelivery"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "holdForCollection",
+                      "@from": [
+                        "inTransit",
+                        "deliveryFailed"
+                      ],
+                      "@public": true,
+                      "@to": "awaitingCollection"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "collect",
+                      "@from": [
+                        "awaitingCollection"
+                      ],
+                      "@permission": "parcels.depot.handOver",
+                      "@to": "delivered"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "returnToSender",
+                      "@from": [
+                        "heldAtCustoms",
+                        "deliveryFailed",
+                        "awaitingCollection"
+                      ],
+                      "@permission": "parcels.returns.send",
+                      "@to": "returned"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "cancel",
+                      "@from": [
+                        "created",
+                        "labelled"
+                      ],
+                      "@to": "cancelled"
+                    }
+                  }
+                ]
+              }
+            },
+            {
               "identity.primary": {
                 "name": "primary",
                 "@fields": [
@@ -521,6 +827,26 @@
             {
               "field.string": {
                 "name": "status"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "StatusCount",
+          "package": "quillhaven::parcels",
+          "children": [
+            {
+              "field.string": {
+                "name": "status",
+                "@required": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "shipments",
+                "@required": true
               }
             }
           ]

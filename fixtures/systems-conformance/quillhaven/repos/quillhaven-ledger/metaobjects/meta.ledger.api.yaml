@@ -24,6 +24,21 @@ metadata:
               required: true
 
     - object.value:
+        name: ChargeSettled
+        children:
+
+          - field.string:
+              name: entryId
+              required: true
+
+          - field.string:
+              name: trackingNumber
+
+          - field.currency:
+              name: amount
+              required: true
+
+    - object.value:
         name: SettlementRow
         children:
 
@@ -47,6 +62,8 @@ metadata:
               name: recordCharge
               inputRef: Charge
               outputRef: ChargeReceipt
+              permission: ledger.charges.record
+              errors: [duplicate_charge]
               children:
 
                 - binding.rest:
@@ -56,11 +73,27 @@ metadata:
           - operation.command:
               name: voidCharge
               inputRef: ChargeReceipt
+              permission: ledger.charges.void
+              errors: [charge_already_settled]
               children:
 
                 - binding.rest:
                     method: POST
                     path: /charges/void
+
+    # Events: a charge has settled. Ledger's outbox queue carries them, in order per entry. No protocol is
+    # named: each estate's queue product decides it (SQS on one platform, AMQP in a data centre).
+    - api.eventing:
+        name: ChargeEvents
+        children:
+
+          - operation.event:
+              name: chargeSettled
+              outputRef: ChargeSettled
+              key: entryId
+              children:
+
+                - binding.messaging: {}
 
     # Flat file out, into an object store: the retailer collects its settlement file from a bucket.
     - api.batch:

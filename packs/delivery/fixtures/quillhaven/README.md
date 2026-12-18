@@ -89,7 +89,7 @@ the region the call is made from, how the copy was chosen (`rule`) and the copie
 
 What `deliveryNames` writes for the estate (the pack README's "Names and addresses" owns the
 rules). `expected/names.json` holds, for the four systems the estate deploys (Wayfinder, Ledger,
-Parcels, Rates), 21 role names, 15 resources' physical names and 13 apps' variables: every
+Parcels, Rates), 21 role names, 17 resources' physical names and 13 apps' variables: every
 variable an app reads, a secret one with the key it is kept under and never a value.
 `expected/addresses.md` is the 11 adopted-or-borrowed addresses of `expected/verify.json` (the
 resolved entries' addresses a platform wires from the provider's own deployment), per

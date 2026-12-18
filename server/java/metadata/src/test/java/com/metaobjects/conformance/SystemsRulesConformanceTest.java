@@ -20,7 +20,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.metaobjects.MetaRoot;
+import com.metaobjects.api.RulesCheck;
 import com.metaobjects.config.DependencySet;
+import com.metaobjects.config.NeutralConfig;
+import com.metaobjects.config.RulesSettings;
 import com.metaobjects.config.SourceResolver;
 import com.metaobjects.loader.FileSource;
 import com.metaobjects.loader.LoaderOptions;
@@ -54,11 +57,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The systems model rules over the Quillhaven estate ({@code fixtures/systems-conformance/quillhaven/}):
- * arm 4 (each repository, loaded from its own root, raises no model-rule finding) and the
- * {@code "stage": "verify"} cases of arm 5 (changes to a scratch copy of one repository; the load is
- * clean and the model rules report exactly {@code expectFindings}, as (severity, code, path), in
- * order). Mirrors the TypeScript reference and the C# runner; a mismatch is a bug in this port.
+ * The systems model rules and the business-rules gate over the Quillhaven estate
+ * ({@code fixtures/systems-conformance/quillhaven/}): arm 4 (each repository, loaded from its own
+ * root, raises no model-rule finding and no finding from the ADR-0066 rules gate run under its own
+ * {@code rules} and {@code verify} settings, read from its {@code .metaobjects/config.json}) and the
+ * {@code "stage": "verify"} and {@code "stage": "rules"} cases of arm 5 (changes to a scratch copy of
+ * one repository; the load is clean and the model rules, or the rules gate under the repository's
+ * settings, report exactly {@code expectFindings}, as (severity, code, path), in order). Mirrors the TypeScript reference and the C# runner; a mismatch is a bug in this port.
  */
 @RunWith(Parameterized.class)
 public class SystemsRulesConformanceTest {
@@ -67,6 +72,7 @@ public class SystemsRulesConformanceTest {
     private static final Path REPOS = ESTATE.resolve("repos");
     private static final String STAGE_LOAD = "load";
     private static final String STAGE_VERIFY = "verify";
+    private static final String STAGE_RULES = "rules";
     private static Path scratch;
 
     private final String kind;
@@ -82,7 +88,8 @@ public class SystemsRulesConformanceTest {
         List<Object[]> out = new ArrayList<>();
         for (String repo : repoNames()) out.add(new Object[]{"repo", repo});
         for (JsonObject c : allCases()) {
-            if (STAGE_VERIFY.equals(c.get("stage").getAsString()) && !c.has("knownGap")) {
+            String stage = c.get("stage").getAsString();
+            if ((STAGE_VERIFY.equals(stage) || STAGE_RULES.equals(stage)) && !c.has("knownGap")) {
                 out.add(new Object[]{"case", c.get("name").getAsString()});
             }
         }
@@ -146,6 +153,16 @@ public class SystemsRulesConformanceTest {
     private static List<String> findings(MetaRoot root) {
         List<String> out = new ArrayList<>();
         for (Diagnostic d : ModelRulesCheck.check(root).diagnostics()) {
+            out.add(row(d.severity().name().toLowerCase(Locale.ROOT), d.code(), d.path() == null ? "" : d.path()));
+        }
+        return out;
+    }
+
+    /** The rules gate's findings, under the {@code rules} and {@code verify} blocks of the repository's own config. */
+    private static List<String> rulesFindings(MetaRoot root, Path repoDir) {
+        RulesSettings settings = NeutralConfig.read(repoDir).map(NeutralConfig::getRulesSettings).orElse(RulesSettings.DEFAULT);
+        List<String> out = new ArrayList<>();
+        for (Diagnostic d : RulesCheck.check(root, settings).diagnostics()) {
             out.add(row(d.severity().name().toLowerCase(Locale.ROOT), d.code(), d.path() == null ? "" : d.path()));
         }
         return out;
@@ -283,7 +300,7 @@ public class SystemsRulesConformanceTest {
         boolean anyVerify = false;
         for (JsonObject c : allCases()) {
             String stage = c.get("stage").getAsString();
-            assertTrue(c.get("name") + ": unknown stage " + stage, STAGE_LOAD.equals(stage) || STAGE_VERIFY.equals(stage));
+            assertTrue(c.get("name") + ": unknown stage " + stage, STAGE_LOAD.equals(stage) || STAGE_VERIFY.equals(stage) || STAGE_RULES.equals(stage));
             anyVerify |= STAGE_VERIFY.equals(stage);
         }
         assertTrue(anyVerify);
@@ -292,7 +309,9 @@ public class SystemsRulesConformanceTest {
     @Test
     public void reportsWhatTheReferenceReports() throws IOException {
         if ("repo".equals(kind)) {
-            assertEquals(name, List.of(), findings(load(REPOS.resolve(name))));
+            MetaRoot root = load(REPOS.resolve(name));
+            assertEquals(name, List.of(), findings(root));
+            assertEquals(name + " (rules gate)", List.of(), rulesFindings(root, REPOS.resolve(name)));
             return;
         }
         JsonObject c = caseNamed(name);
@@ -301,7 +320,8 @@ public class SystemsRulesConformanceTest {
         Path repoDir = copy.resolve(c.get("repo").getAsString());
         for (JsonElement change : c.getAsJsonArray("changes")) apply(repoDir, change.getAsJsonObject());
 
-        List<String> got = findings(load(repoDir));
+        MetaRoot root = load(repoDir);
+        List<String> got = STAGE_RULES.equals(c.get("stage").getAsString()) ? rulesFindings(root, repoDir) : findings(root);
         if (c.has("expectError")) {
             String code = c.get("expectError").getAsString();
             assertFalse(name + ": expected " + code + " among " + got,

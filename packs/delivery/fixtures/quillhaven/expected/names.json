@@ -23,6 +23,11 @@
           "resource": "corvid::wayfinder::Wayfinder.db",
           "kind": "rdb",
           "database": "wayfinder_db"
+        },
+        {
+          "resource": "corvid::wayfinder::Wayfinder.roadGraph",
+          "kind": "volume",
+          "volume": "wayfinder-road-graph"
         }
       ],
       "apps": [
@@ -515,6 +520,11 @@
           ]
         },
         {
+          "resource": "quillhaven::parcels::Parcels.site",
+          "kind": "objectStore",
+          "bucket": "parcels-site"
+        },
+        {
           "resource": "quillhaven::parcels::Parcels.tracking",
           "kind": "document",
           "database": "parcels_tracking",
@@ -870,8 +880,8 @@
               "of": "corvid::wayfinder::RouteApi",
               "output": "credential",
               "secret": true,
-              "key": "PARCELS_LABEL_WORKER_ROUTE_API_CREDENTIAL",
-              "keySource": "generated"
+              "key": "PARCELS_WAYFINDER_API_KEY",
+              "keySource": "adopted"
             }
           ]
         },
