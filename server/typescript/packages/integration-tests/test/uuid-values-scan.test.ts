@@ -223,7 +223,21 @@ describe("meta verify --uuid-values — the scan's SQL against an independent wa
       };
       const results = await differential(async (table, columns, rows) => {
         await local.d1.exec(`CREATE TABLE "${table}" (${columns.map((c) => `"${c}" TEXT`).join(", ")})`);
-        for (const row of rows) await d1.prepare(`INSERT INTO "${table}" VALUES (${columns.map(() => "?").join(", ")})`).bind(...row).run();
+        // Plant in multi-row batches, not one round-trip per row. Every `d1.prepare`/`bind`/
+        // `run` is a property access on the D1 proxy, which Miniflare services synchronously
+        // through a worker-thread channel; under load that channel can hand back a stale or
+        // missing reply and a bare assert fires as `AssertionError: false == true` — a known
+        // Miniflare flake, not a defect in the scan. ~720 single-row inserts made that the
+        // dominant exposure; batching plants the identical values in far fewer round-trips,
+        // staying well under the bound-parameter budget.
+        const placeholders = `(${columns.map(() => "?").join(", ")})`;
+        const PARAM_BUDGET = 90;
+        const rowsPerStmt = Math.max(1, Math.floor(PARAM_BUDGET / columns.length));
+        for (let i = 0; i < rows.length; i += rowsPerStmt) {
+          const chunk = rows.slice(i, i + rowsPerStmt);
+          const sql = `INSERT INTO "${table}" VALUES ${chunk.map(() => placeholders).join(", ")}`;
+          await d1.prepare(sql).bind(...chunk.flat()).run();
+        }
       }, async (sql) => (await d1.prepare(sql).all()).results ?? []);
       expect(uuidVerdict(results)).toBe("found");
     } finally {
