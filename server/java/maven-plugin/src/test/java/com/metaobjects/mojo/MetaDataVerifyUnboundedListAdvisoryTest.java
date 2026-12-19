@@ -9,7 +9,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -78,10 +77,11 @@ public class MetaDataVerifyUnboundedListAdvisoryTest {
     }
 
     @Test
-    public void controllersWithoutAPageSizeAreAdvisedAndTheBuildPasses() throws Exception {
+    public void controllersWithoutAPageSizeDoNotEmitRetiredAdvisory() throws Exception {
+        // Generated list routes now default to 50 rows and enforce a 1000-row ceiling even when
+        // api.pagination is absent, so the retired unbounded-list-pages advisory is never printed.
         CapturingLog log = verify(project("{\"schema_version\": 1}"), true);
-        assertEquals(log.warnings.toString(), 1, log.warnings.size());
-        assertTrue(log.warnings.get(0), log.warnings.get(0).contains("api.pagination"));
+        assertTrue(log.warnings.toString(), log.warnings.isEmpty());
     }
 
     @Test
@@ -96,8 +96,8 @@ public class MetaDataVerifyUnboundedListAdvisoryTest {
     }
 
     @Test
-    public void turningTheFieldLintOffDoesNotSilenceIt() throws Exception {
+    public void turningTheFieldLintOffStillEmitsNoRetiredAdvisory() throws Exception {
         CapturingLog log = verify(project("{\"schema_version\": 1}"), true, true);
-        assertEquals(log.warnings.toString(), 1, log.warnings.size());
+        assertTrue(log.warnings.toString(), log.warnings.isEmpty());
     }
 }

@@ -113,12 +113,15 @@ describe("no api.pagination in the project config", () => {
     project.remove();
   });
 
-  test("lists are unbounded, as the generated routes are without the setting", async () => {
+  test("lists default to 50 rows and enforce the default ceiling of 1000", async () => {
     expect(rowsOf((await demo.get("/api/work_orders")).body)).toHaveLength(12);
     expect(rowsOf((await demo.get("/api/work_orders?limit=1000")).body)).toHaveLength(12);
+    const over = await demo.get("/api/work_orders?limit=1001");
+    expect(over.status).toBe(400);
+    expect(over.body).toEqual({ error: "limit_too_large", maxLimit: 1000 });
   });
 
-  test("an offset with no limit skips rows and returns the rest", async () => {
+  test("an offset with no limit skips rows and returns the rest of the default page", async () => {
     const res = await demo.get("/api/work_orders?offset=5");
     expect(res.status).toBe(200);
     expect((rowsOf(res.body) as { id: number }[]).map((row) => row.id)).toEqual([6, 7, 8, 9, 10, 11, 12]);

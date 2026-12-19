@@ -178,9 +178,10 @@ describe("EntityGrid — controlled, server-driven", () => {
         {...noopHandlers}
       />,
     );
-    // 100 / 10 = 10 pages. Pager shows "Page 1 of 10".
-    const pageSpan = container.querySelector("span");
-    expect(pageSpan?.textContent).toMatch(/Page 1 of 10/);
+    // 100 / 10 = 10 pages. Pager shows "Page 1 of 10" and total count "100 total".
+    const spans = Array.from(container.querySelectorAll("span")).map((s) => s.textContent);
+    expect(spans[0]).toMatch(/Page 1 of 10/);
+    expect(spans).toContain("100 total");
   });
 
   test("calls onSortingChange when a sortable header is clicked (does not sort in-memory)", () => {

@@ -354,6 +354,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> = transaction {
+        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val whereOp = AuthWhereOp(filterResult.predicates)
@@ -390,6 +392,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) sort: String?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> = transaction {
+        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val whereOp = AuthWhereOp(filterResult.predicates)
@@ -487,6 +491,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) sort: String?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> = transaction {
+        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val whereOp = AuthWhereOp(filterResult.predicates)
@@ -585,6 +591,8 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false) sort: String?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> = transaction {
+        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         val filterResult = parseAuthFilter(request.queryString)
         if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
         val whereOp = AuthWhereOp(filterResult.predicates)

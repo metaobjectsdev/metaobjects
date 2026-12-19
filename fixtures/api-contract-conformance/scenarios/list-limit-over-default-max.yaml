@@ -1,0 +1,22 @@
+name: list-limit-over-default-max
+description: >
+  In a project that sets no `api.pagination`, a list still enforces the default
+  page ceiling of 1000: `?limit=1000` is accepted, and `?limit=1001` answers
+  400 `{"error": "limit_too_large", "maxLimit": 1000}` rather than clamping.
+requests:
+  - id: r1
+    method: GET
+    path: /api/authors?limit=1000
+    expect:
+      status: 200
+      body:
+        length: 5
+  - id: r2
+    method: GET
+    path: /api/authors?limit=1001
+    expect:
+      status: 400
+      body:
+        equals:
+          error: "limit_too_large"
+          maxLimit: 1000
