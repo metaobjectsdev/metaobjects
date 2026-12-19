@@ -79,7 +79,7 @@ In your metadata, declare the owner-scoped operation under an `api.operational` 
       - operation.query:
           name: myNotes
           outputRef: Note
-          isArray: true
+          many: true
           permission: notes.readOwn
 ```
 
