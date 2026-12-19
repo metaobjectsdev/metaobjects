@@ -587,9 +587,9 @@ derived operations.
 
 `apiClientFile()` (stable name `api-client`, layer `client`) writes a typed `fetch` client for each
 `api.operational`, `<pkg path>/client/<Api>Client.ts`, from the operation model the service's
-routes are mounted from. So it calls every operation the routes serve, at the same method and path,
-`binding.rest` or derived, with `apiPrefix` in front. It needs `contract-types` in the same target
-and imports nothing else: no MetaObjects package, no framework.
+routes are mounted from. So it calls every declared operation of the API that the routes serve, at
+the same method and path, `binding.rest` or derived, with `apiPrefix` in front. It needs
+`contract-types` in the same target and imports nothing else: no MetaObjects package, no framework.
 
 `create<Api>Client(options)` answers a `<Api>Client` with one method per operation:
 
@@ -604,10 +604,11 @@ and imports nothing else: no MetaObjects package, no framework.
   does not describe (not JSON, or not an error body) throws `<Api>ClientError`.
 
 The base URL is `options.baseUrl`, or else the API's address variable, `<API>_ADDRESS` (the API's
-name in upper snake case, as the names contract the delivery pack writes gives it). When a
-`grant.api` gives a role the API, the client sends `Authorization: Bearer <key>`, the key being
-`options.token`, or else the API's credential variable, `<API>_CREDENTIAL`, which a deployment fills
-from the credential the grant names. Headers every call sends (such as the caller's own session) go
+name in upper snake case, as the delivery pack's
+[names contract](../../packs/delivery/README.md#names-and-addresses) gives it). The client sends
+`options.token`, when given, as `Authorization: Bearer <key>`. Without it, and when a `grant.api`
+gives a role the API, the key is read from the API's credential variable, `<API>_CREDENTIAL`, which
+the same contract names. Headers every call sends (such as the caller's own session) go
 in `options.headers`, and per call in the method's last argument.
 
 ```ts
