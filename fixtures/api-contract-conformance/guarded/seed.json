@@ -1,0 +1,19 @@
+{
+  "items": [
+    { "id": 1, "name": "Widget", "category": "hardware", "priceCents": 1500 },
+    { "id": 2, "name": "Gadget", "category": "hardware", "priceCents": 3000 },
+    { "id": 3, "name": "Bolt",   "category": "fastener", "priceCents": 250 }
+  ],
+  "tags": [
+    { "id": 10, "name": "featured" },
+    { "id": 20, "name": "sale" }
+  ],
+  "item_tags": [
+    { "itemId": 1, "tagId": 10 },
+    { "itemId": 1, "tagId": 20 }
+  ],
+  "assets": [
+    { "id": 1, "kind": "Book",  "title": "Design", "pages": 320,  "durationSec": null },
+    { "id": 2, "kind": "Video", "title": "Intro",  "pages": null, "durationSec": 900 }
+  ]
+}
