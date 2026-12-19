@@ -238,7 +238,16 @@ is derived and includes its owner:
   APIs may expose the same operation by declaring it identically, and then share its name;
 - a transition's derived command: `<package>.<Entity>.<transition>`, so `Order.cancel` and
   `Invoice.cancel` ask about different permissions. Above, `submit` derives
-  `acme::purchasing.PurchaseRequest.submit`.
+  `acme::purchasing.PurchaseRequest.submit`;
+- under `api.guard: required` ([ADR-0066 Amendment 1](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md#amendment-1-2026-12-19-derived-crud-permission-points-apiguard-and-the-401-rule)),
+  every derived CRUD route: `<package>.<Entity>.<verb>` (`list`, `get`, `create`, `update`,
+  `delete`, with `PUT` asking `update`, M:N traversals asking the target's `list`, and TPH
+  subtypes, projections and reports asking under their own names). Derived CRUD points pass the
+  permission name and actor (never a row) and are exempt from `WARN_PERMISSION_DERIVED_NAME` and
+  `rules.permissions.names: require`. Across every permission point, a refusal with no actor
+  answers `401 {"error": "unauthenticated"}` and a refusal with an actor answers
+  `403 {"error": "forbidden"}` (pinned by `fixtures/api-contract-conformance/guarded/`; each port
+  wires it in its guarded-routes PR).
 
 A package prefix may use `::`, so a derived name can be declared as it is. A derived name
 changes when the operation, transition or entity is renamed, which silently moves access. The

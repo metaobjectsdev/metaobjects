@@ -1,0 +1,27 @@
+name: entity-get
+description: >
+  GET /api/items/1 under api.guard=required asks for `acme::catalog.Item.get`: no actor gets 401
+  `unauthenticated`, an actor holding `list` gets 403 `forbidden`, and an actor holding `get`
+  receives the item.
+requests:
+  - id: r1
+    method: GET
+    path: /api/items/1
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r2
+    method: GET
+    path: /api/items/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.list" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r3
+    method: GET
+    path: /api/items/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.get" }
+    expect:
+      status: 200
+      body:
+        row: { id: 1, name: "Widget", category: "hardware", priceCents: 1500 }

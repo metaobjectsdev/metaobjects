@@ -1,0 +1,26 @@
+name: entity-delete
+description: >
+  DELETE /api/items/3 under api.guard=required asks for `acme::catalog.Item.delete`: no actor
+  gets 401 `unauthenticated`, an actor holding `update` gets 403 `forbidden`, and an actor
+  holding `delete` removes the row with 204. Item 3 has no item_tags references.
+requests:
+  - id: r1
+    method: DELETE
+    path: /api/items/3
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r2
+    method: DELETE
+    path: /api/items/3
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.update" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r3
+    method: DELETE
+    path: /api/items/3
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.delete" }
+    expect:
+      status: 204
+      body: { empty: true }
