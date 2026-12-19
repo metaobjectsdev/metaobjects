@@ -3,9 +3,9 @@
   one method per declared operation, at the method and path the generated service routes serve it
   on (`binding.rest`, or the derived path), with `apiPrefix`. A keyed operation takes its key
   first; the input goes in the query string for `GET` and `DELETE` and in a JSON body otherwise; a
-  `@many` query takes the list query. Each method answers `{ ok: true, value }` with the contract
-  types' output, or `{ ok: false, error }` with the operation's typed error body; any other
-  response throws `<Api>ClientError`. The base URL defaults to the API's address variable
+  `@many` query takes the list query. Each method answers `{ ok: true, status, value }` with the
+  contract types' output, or `{ ok: false, status, error }` with the operation's typed error body;
+  any other response throws `<Api>ClientError`. The base URL defaults to the API's address variable
   (`<API>_ADDRESS`) and, when a `grant.api` gives a role the API, the bearer token to its credential
   variable (`<API>_CREDENTIAL`), the names the delivery pack's names contract gives them. The client
   imports only the contract types. It reads the operations from the same model as `service-routes`
