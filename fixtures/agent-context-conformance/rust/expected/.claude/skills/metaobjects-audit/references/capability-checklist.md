@@ -406,12 +406,13 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
 - **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
   framework authentication guard when the model does not intend them to be public, and hunt
   stock CRUD mounted open over user-owned rows instead of narrowing stock verbs (e.g.
-  `expose`) or omitting them and declaring an owner-scoped `operation.query` or
+  `expose`) or excluding the entity from the stock routes generator (and regenerating) and
+  declaring an owner-scoped `operation.query` or
   `operation.command` with `@permission` whose body filters by the actor.
 - **Credentials on the wire and secrets in code** — hunt password or credential fields
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
   routes exclude `view.password` fields automatically), and hunt secret values stored in code,
-  settings or client builds instead of read from `@secret` settings at runtime.
+  settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
 
 ## Cross-cutting
 

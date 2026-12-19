@@ -2086,7 +2086,7 @@
       "types": [],
       "generators": [],
       "notAGap": false,
-      "hunt": "**Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a\nframework authentication guard when the model does not intend them to be public, and hunt\nstock CRUD mounted open over user-owned rows instead of narrowing stock verbs (e.g.\n`expose`) or omitting them and declaring an owner-scoped `operation.query` or\n`operation.command` with `@permission` whose body filters by the actor.",
+      "hunt": "**Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a\nframework authentication guard when the model does not intend them to be public, and hunt\nstock CRUD mounted open over user-owned rows instead of narrowing stock verbs (e.g.\n`expose`) or excluding the entity from the stock routes generator (and regenerating) and\ndeclaring an owner-scoped `operation.query` or\n`operation.command` with `@permission` whose body filters by the actor.",
       "layers": [
         "api",
         "service"
@@ -2107,7 +2107,7 @@
       "types": [],
       "generators": [],
       "notAGap": false,
-      "hunt": "**Credentials on the wire and secrets in code** — hunt password or credential fields\nreturned by an API, accepted on create/update, or filtered/sorted in project code (generated\nroutes exclude `view.password` fields automatically), and hunt secret values stored in code,\nsettings or client builds instead of read from `@secret` settings at runtime.",
+      "hunt": "**Credentials on the wire and secrets in code** — hunt password or credential fields\nreturned by an API, accepted on create/update, or filtered/sorted in project code (generated\nroutes exclude `view.password` fields automatically), and hunt secret values stored in code,\nsettings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.",
       "layers": [
         "api",
         "service"

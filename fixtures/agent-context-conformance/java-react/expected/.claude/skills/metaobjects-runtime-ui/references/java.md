@@ -163,11 +163,22 @@ by `service` and `service-routes` (`<Stem>Bodies<A>`, `<Stem>Policy<A>`,
 `@permission` (answering 403 on refusal), and then runs your body. Never type a permission
 check into a handler.
 
-**For owner-scoped rows**, omit stock CRUD for that entity (do not wire it, or narrow
-`SpringControllerGenerator`) and declare an owner-scoped `operation.query` or
-`operation.command` with `@permission`. Its route, input validation and permission point are
-generated, and the body reads `ctx.actor()` to filter or enforce ownership. A non-API response
-(an HTML page, SSE) may be hand-written, and asks the same policy.
+**For owner-scoped rows**, exclude that entity from the stock controllers and declare an
+owner-scoped `operation.query` or `operation.command` with `@permission`. Its route, input
+validation and permission point are generated, and the body reads `ctx.actor()` to filter or
+enforce ownership. A non-API response (an HTML page, SSE) may be hand-written, and asks the
+same policy.
+
+Not wiring a generated controller is **not** enough. Component scan picks up every
+`@RestController`, so the controller stays mounted. Exclude the entity with `<filters>` on
+`SpringControllerGenerator` in the pom:
+
+```xml
+<filters><filter>!acme::notes::Note</filter></filters>
+```
+
+Then run `mvn metaobjects:generate`, and delete any `<Entity>Controller` file that an
+earlier run left on disk.
 
 ## Physical names in your repository implementation
 

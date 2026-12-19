@@ -79,7 +79,7 @@ When the project serves the generated routes (any port):
 - Never mount a generated route without a guard unless the model says anyone may call it.
 - A permission is `@permission` on an operation, never an `if` you type.
 - A browser app never reaches a database or bucket directly.
-- Secrets are `@secret` settings read at runtime, never a value in code, settings or a client build.
+- Secrets are `credential.secret` nodes whose values come from a secret store at runtime, never a value in code, settings or a client build.
 - What the model cannot express gets a requirement and a test first.
 - Business rules are declared, and only their bodies are hand-written: a status enum with allowed moves is a `transition.action` lifecycle on that field, a named action is an `operation.command` (a named read an `operation.query`), each with its permission point (`metaobjects-authoring`). No port in this stack generates a service layer: the service that enforces them is yours, and `verify` still checks the declarations.
 - An LLM prompt in a project that declares `template.prompt` is a declared template (`metaobjects-prompts`); a grouped total or report view is an `object.report` (`metaobjects-authoring`). Open the skill before writing either by hand.
