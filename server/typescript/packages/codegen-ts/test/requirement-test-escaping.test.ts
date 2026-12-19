@@ -50,8 +50,9 @@ function render(statement: string, counterexample: string): string {
   });
 }
 
-/** Write the stub and run it, returning bun's exit code and combined output. */
-function runStub(src: string): { code: number; out: string } {
+/** Write the stub and run it, returning bun's exit code and combined output. `exitCode` is
+ *  `number | null` under bun-types 1.5.0 — null means the child was signal-killed, not exited. */
+function runStub(src: string): { code: number | null; out: string } {
   const dir = makeScratchDir("req-escape-");
   try {
     const file = join(dir, "stub.test.ts");
