@@ -99,6 +99,31 @@ Each is `{ "error": "<code>" }`. The rules are [business-rules.md](business-rule
 `rules/` sub-corpus pins the answers, generated lane, TypeScript only until each port's 1.3.0
 service work.
 
+#### Guarded CRUD routes: `api.guard` (ADR-0066 Amendment 1)
+
+Under `"api": { "guard": "required" }` in `.metaobjects/config.json`, every derived CRUD route
+is a permission point asking the project's policy for `<package>.<Entity>.<verb>` (`list`,
+`get`, `create`, `update`, `delete`; `PUT` asks `update`) with the permission name and the actor
+— never a row:
+
+- A read-only projection or view-backed report asks `list` (and `get` when keyed) under its own
+  name; write verbs on projections and reports still answer `405 { "error": "method_not_allowed" }`
+  before any permission check.
+- A many-to-many traversal route (`GET /<source>/{id}/<relation>`) asks the target entity's
+  `list` permission.
+- A single-table inheritance (TPH) subtype route asks under the subtype's own concrete entity
+  name (`<package>.<Subtype>.<verb>`), and polymorphic base routes ask under the base's name.
+- On any permission point (derived CRUD, derived transition commands, or declared operations), a
+  refusal with **no actor** answers `401 { "error": "unauthenticated" }`, and a refusal **with an
+  actor** answers `403 { "error": "forbidden" }`. `@public` operations still skip the policy.
+- `"api": { "guard": "open" }` leaves derived CRUD routes unguarded silently; omitting `api.guard`
+  keeps open behaviour for existing projects while `verify` advises `WARN_ROUTES_UNGUARDED`.
+
+Contract and shared scenarios:
+[`fixtures/api-contract-conformance/guarded/`](../../fixtures/api-contract-conformance/guarded/)
+(generated lane only; each port wires `api.guard`, the 401 rule and this sub-corpus in its own
+guarded-routes PR).
+
 #### The `<entity>` segment
 
 `<entity>` is the **entity name** `snake_case`d and then pluralized. One rule, the

@@ -245,6 +245,8 @@ event hook. It is a type the app defines:
 - It is passed **explicitly**, never through ambient context, because a job or a Kotlin coroutine
   has none.
 - For an operation marked `@public` the shell skips the policy, and the actor may be absent.
+- Under `api.guard: required` (ADR-0066 Amendment 1), the transport's actor resolver is mandatory
+  at the composition root, alongside the policy.
 
 The resolver reads as each framework reads: Fastify `getActor(request)`; Hono `getActor(c)`;
 ASP.NET a `Func<HttpContext, TActor>`; Spring a generated `ActorResolver<A>` interface the app

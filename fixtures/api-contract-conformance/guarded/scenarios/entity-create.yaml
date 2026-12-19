@@ -1,0 +1,31 @@
+name: entity-create
+description: >
+  POST /api/items under api.guard=required asks for `acme::catalog.Item.create`: no actor gets
+  401 `unauthenticated`, an actor holding `update` gets 403 `forbidden`, and an actor holding
+  `create` creates the row with 201.
+requests:
+  - id: r1
+    method: POST
+    path: /api/items
+    body: { name: "Sprocket", category: "hardware", priceCents: 2500 }
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r2
+    method: POST
+    path: /api/items
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.update" }
+    body: { name: "Sprocket", category: "hardware", priceCents: 2500 }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r3
+    method: POST
+    path: /api/items
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.create" }
+    body: { name: "Sprocket", category: "hardware", priceCents: 2500 }
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row: { name: "Sprocket", category: "hardware", priceCents: 2500 }
