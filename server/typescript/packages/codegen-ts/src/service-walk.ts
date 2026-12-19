@@ -17,6 +17,7 @@
 // declared operations that act on a covered entity or on none.
 
 import {
+  API_SUBTYPE_OPERATIONAL,
   BINDING_ATTR_METHOD,
   BINDING_ATTR_PATH,
   IDENTITY_ATTR_FIELDS,
@@ -29,8 +30,16 @@ import {
   OPERATION_SUBTYPE_COMMAND,
   TRANSITION_ATTR_CONDITION,
   BINDING_SUBTYPE_REST,
+  GRANT_ATTR_API,
+  GRANT_ATTR_CREDENTIAL,
+  GRANT_SUBTYPE_API,
+  ROLE_ATTR_CREDENTIAL,
+  TYPE_API,
   TYPE_BINDING,
+  TYPE_CREDENTIAL,
   TYPE_FIELD,
+  TYPE_GRANT,
+  TYPE_OPERATION,
   claimedTransitions,
   commandPermission,
   derivedCommandsOf,
@@ -38,6 +47,7 @@ import {
   entityLineage,
   isMetaObject,
   lifecyclesOf,
+  lookupReference,
   modelOperations,
   needsPermissionName,
   operationIsKeyed,
@@ -70,7 +80,7 @@ import { itemRouteField, servesReadApi } from "./api-surface.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
-import { listFnName, toCamelCase, toPascalCase } from "./naming.js";
+import { listFnName, toCamelCase, toPascalCase, toSnakeCase } from "./naming.js";
 
 /** The folder a package's service files go in, under the package's directory in either layout. */
 export const SERVICE_DIR = "service";
@@ -411,7 +421,7 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     const target = targetNode === undefined ? undefined : covered.get(targetNode);
     if (targetNode !== undefined && target === undefined) continue;
     const pkg = effectivePackageOf(topLevelNodeOf(op));
-    const id = `${pkg}\u0000${op.name.toLowerCase()}`;
+    const id = serviceOperationKey(pkg, op.name);
     if (seen.has(id)) continue;
     seen.add(id);
     bucket(pkg).operations.push(operationOf(op, target, settings));
@@ -423,6 +433,166 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
     for (const o of operations) if (o.permission !== undefined) permissions.add(o.permission);
     return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings };
   });
+}
+
+/** The service walk's key for one operation: its package and its name, case ignored (O6). */
+export function serviceOperationKey(pkg: string, name: string): string {
+  return `${pkg}\u0000${name.toLowerCase()}`;
+}
+
+/**
+ * Every declaration of each declared operation, keyed by {@link serviceOperationKey}, in model
+ * order. One operation two APIs declare identically (a versioned API) has two declarations and is
+ * one service operation; the first names its route.
+ */
+export function operationDeclarations(root: MetaRoot): Map<string, MetaData[]> {
+  const nodes = new Map<string, MetaData[]>();
+  for (const node of modelOperations(root)) {
+    const key = serviceOperationKey(effectivePackageOf(topLevelNodeOf(node)), node.name);
+    nodes.set(key, [...(nodes.get(key) ?? []), node]);
+  }
+  return nodes;
+}
+
+/** Every node under `node`, depth first. */
+function descendants(node: MetaData): MetaData[] {
+  return node.children().flatMap((c) => [c, ...descendants(c)]);
+}
+
+/** The node `holder`'s reference attribute `attr` names, when it is one of `type`. */
+function referenced(holder: MetaData, attr: string, type: string): MetaData | undefined {
+  const raw = holder.attr(attr);
+  if (typeof raw !== "string" || raw === "") return undefined;
+  const node = lookupReference(holder, attr, raw, { targetType: type }).path?.at(-1);
+  return node?.type === type ? node : undefined;
+}
+
+/** A child node's address: its top-level node's key, then each child name (`acme::shop::Shop.carrierKey`). */
+function nodeAddress(node: MetaData): string {
+  const names: string[] = [];
+  let n = node;
+  while (n.parent?.parent !== undefined) {
+    names.unshift(n.name);
+    n = n.parent;
+  }
+  return [n.resolutionKey(), ...names].join(".");
+}
+
+/**
+ * The APIs some `grant.api` gives a role, each with the credentials its grants declare: a grant's
+ * own `@credential`, else its role's, by address. A credential the model creates for its own role
+ * is implied and has no node, so it names nothing here.
+ */
+export function grantedApis(root: MetaRoot): Map<MetaData, Set<string>> {
+  const granted = new Map<MetaData, Set<string>>();
+  for (const grant of descendants(root)) {
+    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
+    const api = referenced(grant, GRANT_ATTR_API, TYPE_API);
+    if (api === undefined) continue;
+    const credentials = granted.get(api) ?? new Set<string>();
+    granted.set(api, credentials);
+    const credential = referenced(grant, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL) ??
+      (grant.parent === undefined ? undefined : referenced(grant.parent, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
+    if (credential !== undefined) credentials.add(nodeAddress(credential));
+  }
+  return granted;
+}
+
+// ---------------------------------------------------------------------------
+// API clients: one typed client per api.operational, over the routes the service serves
+// ---------------------------------------------------------------------------
+
+/** The folder a package's API clients go in, under the package's directory in either layout. */
+export const CLIENT_DIR = "client";
+
+/** One `api.operational`, as a caller of its routes sees it. */
+export interface ApiClientModel {
+  /** The `api.operational` node. */
+  readonly api: MetaData;
+  /** The API's name (`Notes`). */
+  readonly name: string;
+  /** The API's package, which is its operations' (`acme::notes`). */
+  readonly package: string;
+  /**
+   * The operations it declares that the service routes serve, as the service walk resolved them:
+   * the method, the path, the key, the input and the output are the routes' own. In model order.
+   */
+  readonly operations: readonly ServiceOperation[];
+  /** The variable an app that calls the API reads its address from (`NOTES_ADDRESS`), as the names contract writes it. */
+  readonly addressVariable: string;
+  /** The variable that app reads the key it presents from (`NOTES_CREDENTIAL`), as the names contract writes it. */
+  readonly credentialVariable: string;
+  /** Some `grant.api` gives a role the API: a caller presents its key as a bearer token. */
+  readonly bearer: boolean;
+  /** The declared credentials the grants on the API name (`acme::shop::Shop.carrierKey`), sorted. */
+  readonly credentials: readonly string[];
+}
+
+/**
+ * The variable an app reads one output of an API it calls from: `<API>_<OUTPUT>`, the API's name in
+ * upper snake case. The names contract (the delivery pack's `names.json`) names the same variables.
+ */
+export function apiVariableName(apiName: string, output: "address" | "credential"): string {
+  return `${toSnakeCase(apiName).toUpperCase()}_${output.toUpperCase()}`;
+}
+
+/**
+ * The API clients of `root`: one per `api.operational` with an operation the service routes serve,
+ * in model order. Its operations are the service walk's records, narrowed to those this API
+ * declares, so a client calls exactly the routes `service-routes` mounts.
+ */
+export function apiClientsOf(root: MetaRoot, opts: ServiceWalkOpts = {}): ApiClientModel[] {
+  const served = new Map<string, ServiceOperation>();
+  for (const pkg of serviceModelOf(root, opts)) {
+    for (const op of pkg.operations) served.set(serviceOperationKey(pkg.package, op.name), op);
+  }
+  const granted = grantedApis(root);
+  const out: ApiClientModel[] = [];
+  for (const api of root.children()) {
+    if (api.type !== TYPE_API || api.subType !== API_SUBTYPE_OPERATIONAL) continue;
+    const pkg = effectivePackageOf(api);
+    const operations: ServiceOperation[] = [];
+    const named = new Set<string>();
+    for (const node of api.children()) {
+      if (node.type !== TYPE_OPERATION) continue;
+      const key = serviceOperationKey(pkg, node.name);
+      const op = served.get(key);
+      // One operation declared twice in one API merges: it is one method.
+      if (op === undefined || named.has(key)) continue;
+      named.add(key);
+      operations.push(op);
+    }
+    if (operations.length === 0) continue;
+    const credentials = granted.get(api);
+    out.push({
+      api,
+      name: api.name,
+      package: pkg,
+      operations,
+      addressVariable: apiVariableName(api.name, "address"),
+      credentialVariable: apiVariableName(api.name, "credential"),
+      bearer: credentials !== undefined,
+      credentials: credentials === undefined ? [] : [...credentials].sort() /* code-unit order */,
+    });
+  }
+  return out;
+}
+
+/** The name of an API's client type: the API's name, PascalCase, plus `Client` (`NotesClient`). */
+export function apiClientTypeName(apiName: string): string {
+  return `${toPascalCase(apiName)}Client`;
+}
+
+/** The factory that builds an API's client: `create<Type>` (`createNotesClient`). */
+export function apiClientFactoryName(apiName: string): string {
+  return `create${apiClientTypeName(apiName)}`;
+}
+
+/** Where API `apiName` of package `pkg`'s client goes, relative to the target's outDir: `<pkg>/client/<Type>.ts`. */
+export function apiClientPath(pkg: string, apiName: string): string {
+  const dir = packageToPath(pkg);
+  const file = `${apiClientTypeName(apiName)}.ts`;
+  return dir === "" ? `${CLIENT_DIR}/${file}` : `${dir}/${CLIENT_DIR}/${file}`;
 }
 
 /** Where a file of package `pkg`'s service module goes, relative to the target's outDir. */
