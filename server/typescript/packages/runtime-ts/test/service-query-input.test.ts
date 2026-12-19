@@ -1,7 +1,7 @@
 // The query-string reader of the service transports: a declared GET or DELETE operation's input,
 // each member read as the kind the generated transport names before the input schema checks it.
 import { describe, expect, test } from "bun:test";
-import { queryInput } from "../src/service/query-input.js";
+import { listQueryBeside, queryInput } from "../src/service/query-input.js";
 import { queryInput as fromFastify } from "../src/service/fastify.js";
 import { queryInput as fromHono } from "../src/service/hono.js";
 
@@ -28,6 +28,12 @@ describe("queryInput", () => {
   test("a member it does not name is a string; a repeated scalar keeps every value", () => {
     expect(queryInput("cc=carol&to=a&to=b", { to: "string" })).toEqual({ cc: "carol", to: ["a", "b"] });
     expect(queryInput("", {})).toEqual({});
+  });
+
+  test("a @many operation's input and list query each read their own keys", () => {
+    const raw = "status=open&limit=10&offset=0&sort=title%3Adesc&withCount=1&filter%5Btitle%5D%5Beq%5D=a&search=x&extra=1";
+    expect(queryInput(raw, {}, ["status", "search"])).toEqual({ status: "open", search: "x", extra: "1" });
+    expect(listQueryBeside({ status: "open", search: "x", limit: "10" }, ["status", "search"])).toEqual({ search: "x", limit: "10" });
   });
 
   test("both transports' entries export it", () => {

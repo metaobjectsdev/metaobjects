@@ -4,6 +4,8 @@
 // type before the schema checks it. Shared by the Fastify and the Hono transport, so both read the
 // same query string the same way whatever their framework's own parser does with a repeated key.
 
+import { RESERVED_LIST_PARAMS } from "../drizzle-fastify/list-query.js";
+
 /**
  * How one input member is read: `number` (a JSON-number literal becomes a number), `boolean`
  * (`true` / `false`), `json` (an object or a map, sent as its JSON text), or `string`; with `[]`,
@@ -31,12 +33,19 @@ function readOne(kind: string, text: string): unknown {
  * read as its kind. A value that does not read as its kind is kept as the text it was, so the input
  * schema refuses it with the issue it would give any wrong value. A member not named is a string;
  * a key given more than once, and not named as an array, keeps every value, which the schema
- * refuses. Every key is kept, so the schema still reports one it does not declare.
+ * refuses. Every key is kept, so the schema still reports one it does not declare, except that
+ * with `listInput` (the members a `@many` operation's input declares) a list-query key the input
+ * does not declare is left to the list query.
  */
-export function queryInput(rawQuery: string, members: Readonly<Record<string, QueryMemberKind>>): Record<string, unknown> {
+export function queryInput(
+  rawQuery: string,
+  members: Readonly<Record<string, QueryMemberKind>>,
+  listInput?: readonly string[],
+): Record<string, unknown> {
   const params = new URLSearchParams(rawQuery);
   const out: Record<string, unknown> = {};
   for (const key of new Set(params.keys())) {
+    if (listInput !== undefined && RESERVED_LIST_PARAMS.has(key.split("[", 1)[0]!) && !listInput.includes(key)) continue;
     const values = params.getAll(key);
     const kind: string = Object.hasOwn(members, key) ? members[key]! : "string";
     if (kind.endsWith("[]")) {
@@ -47,4 +56,9 @@ export function queryInput(rawQuery: string, members: Readonly<Record<string, Qu
     }
   }
   return out;
+}
+
+/** The list query of a `@many` operation: `query` without the members only its input reads. */
+export function listQueryBeside(query: Record<string, unknown>, listInput: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(query).filter(([key]) => RESERVED_LIST_PARAMS.has(key) || !listInput.includes(key)));
 }

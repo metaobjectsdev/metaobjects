@@ -91,7 +91,7 @@ for (const lane of ["service", "service-hono"] as const) for (const layout of OU
 // each body answers its input, so a value that did not survive the trip shows in the answer.
 const QUERY_INPUTS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "api-client-query-inputs.json");
 
-type ProbesClient = Record<"lookup" | "purge", Call>;
+type ProbesClient = Record<"lookup" | "matches" | "purge", Call>;
 
 for (const lane of ["service", "service-hono"] as const) describe(`api client round trip, typed query inputs — ${laneLabel(lane)}`, () => {
   test("number, boolean, array and object members of a GET and a DELETE input arrive typed", async () => {
@@ -117,9 +117,14 @@ for (const lane of ["service", "service-hono"] as const) describe(`api client ro
       });
       expect(r.warnings).toEqual([]);
       const echo = (input: unknown) => input;
+      let listQuery: unknown;
+      const matches = (input: unknown, query: unknown) => {
+        listQuery = query;
+        return [input];
+      };
       served = await serveApi(lane, dir, drizzle(pool), async () => {
         throw new Error("service lanes only");
-      }, { deps: { bodies: { lookup: echo, purge: echo } } });
+      }, { deps: { bodies: { lookup: echo, matches, purge: echo } } });
       const { createProbesClient } = (await import(pathToFileURL(join(dir, "acme", "probe", "client", "ProbesClient.ts")).href)) as {
         createProbesClient(options: Record<string, unknown>): ProbesClient;
       };
@@ -134,6 +139,9 @@ for (const lane of ["service", "service-hono"] as const) describe(`api client ro
       // A value that does not read as its type is refused by the schema, as in a body.
       const bad = await probes.lookup({ limit: "many" });
       expect(bad).toMatchObject({ ok: false, status: 400, error: { error: "validation", issues: [{ path: ["limit"] }] } });
+      // A @many query's input and list query share the query string; each arrives without the other.
+      expect(await probes.matches({ label: "a" }, { limit: 10, sort: "label:desc" })).toEqual({ ok: true, status: 200, value: [{ label: "a" }] });
+      expect(listQuery).toEqual({ limit: "10", sort: "label:desc" });
       // DELETE carries its input in the query string too.
       expect(await probes.purge({ olderThanDays: 30, dryRun: true })).toEqual({ ok: true, status: 200, value: { olderThanDays: 30, dryRun: true } });
     } finally {

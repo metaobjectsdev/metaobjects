@@ -46,10 +46,19 @@
         }
       },
       {
+        "object.value": {
+          "name": "Match",
+          "children": [
+            { "field.string": { "name": "label", "@maxLength": 40 } }
+          ]
+        }
+      },
+      {
         "api.operational": {
           "name": "Probes",
           "children": [
             { "operation.query": { "name": "lookup", "@inputRef": "Lookup", "@outputRef": "Lookup", "@public": true } },
+            { "operation.query": { "name": "matches", "@inputRef": "Match", "@outputRef": "Match", "@many": true, "@public": true } },
             {
               "operation.command": {
                 "name": "purge",

@@ -11,7 +11,7 @@ import { HTTP_STATUS_BAD_REQUEST, INVALID_JSON_BODY } from "../route-errors.js";
 
 export { guardRoute } from "../hono/route-guard.js";
 export { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.js";
-export { queryInput, type QueryMemberKind } from "./query-input.js";
+export { listQueryBeside, queryInput, type QueryMemberKind } from "./query-input.js";
 
 /** The outcome of reading a request body: the value (undefined when there is none), or the 400 to answer. */
 export type BodyRead = { ok: true; body: unknown } | { ok: false; response: Response };
