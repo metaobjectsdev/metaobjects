@@ -517,6 +517,11 @@ The service also writes what the rules on this page declare:
   `binding.rest` method and path, or at the derived path (`<collection>/{id}/<operation>` when it
   addresses a row, `<collection>/<operation>` when it does not; a query is a `GET`, a command a
   `POST`). Two routes on one method and path are refused when the transport is generated.
+  An operation served on `GET` or `DELETE` reads its input from the query string. Each member that
+  is not a lone string is read as its type before the input schema checks it: a number subtype as
+  a number, a boolean as `true`/`false`, an array member as every occurrence of its key, and an
+  object, a map or a jsonb bag as its JSON text. A value that does not read as its type reaches
+  the schema as text, which refuses it with `400 validation`.
 
 Each one runs ADR-0066 §6's checks in this order, in one transaction unless the store has none (a query in the read scope):
 load the row (`not_found`), validate the input, the permission point (403 `forbidden`), the state

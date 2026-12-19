@@ -18,6 +18,16 @@
 
 import {
   API_SUBTYPE_OPERATIONAL,
+  DB_COLUMN_TYPE_JSONB,
+  FIELD_ATTR_DB_COLUMN_TYPE,
+  FIELD_SUBTYPE_BOOLEAN,
+  FIELD_SUBTYPE_CURRENCY,
+  FIELD_SUBTYPE_DOUBLE,
+  FIELD_SUBTYPE_FLOAT,
+  FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG,
+  FIELD_SUBTYPE_MAP,
+  FIELD_SUBTYPE_OBJECT,
   BINDING_ATTR_METHOD,
   BINDING_ATTR_PATH,
   IDENTITY_ATTR_FIELDS,
@@ -596,6 +606,33 @@ export function apiClientPath(pkg: string, apiName: string): string {
 }
 
 /** Where a file of package `pkg`'s service module goes, relative to the target's outDir. */
+/** How a member of an operation's input is read from a query string (runtime-ts `QueryMemberKind`). */
+export type QueryMemberKind = "number" | "boolean" | "json" | "string" | "number[]" | "boolean[]" | "json[]" | "string[]";
+
+const NUMBER_SUBTYPES: ReadonlySet<string> = new Set([
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
+]);
+
+/**
+ * The members of an operation's input that a query string cannot carry as a lone string, each with
+ * the kind a GET or DELETE transport reads it as before the input schema checks it, in declaration
+ * order: a number subtype as a number, a boolean as a boolean, an object, a map or a jsonb bag as its
+ * JSON text, and an array member as every occurrence of its key. A string-typed member (a string,
+ * a decimal, a date, an enum and the rest) is read as it is, and is not listed.
+ */
+export function queryMemberKinds(input: MetaObject): Array<readonly [string, QueryMemberKind]> {
+  const out: Array<readonly [string, QueryMemberKind]> = [];
+  // Resolving fields: an input member inherited through `extends` is read like any other (ADR-0039).
+  for (const f of input.fields()) {
+    const json = f.subType === FIELD_SUBTYPE_OBJECT || f.subType === FIELD_SUBTYPE_MAP || f.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
+    const base = json ? "json" : NUMBER_SUBTYPES.has(f.subType) ? "number" : f.subType === FIELD_SUBTYPE_BOOLEAN ? "boolean" : "string";
+    const array = f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP;
+    if (array) out.push([f.name, `${base}[]` as QueryMemberKind]);
+    else if (base !== "string") out.push([f.name, base as QueryMemberKind]);
+  }
+  return out;
+}
+
 export function servicePath(pkg: string, file: string): string {
   const dir = packageToPath(pkg);
   return dir === "" ? `${SERVICE_DIR}/${file}` : `${dir}/${SERVICE_DIR}/${file}`;

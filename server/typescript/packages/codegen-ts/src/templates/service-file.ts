@@ -31,6 +31,7 @@ import { effectivePackage } from "../docs-paths.js";
 import {
   fastifyTransportPath,
   honoTransportPath,
+  queryMemberKinds,
   serviceHonoRoutesName,
   runtimeSpecifierFrom,
   serviceFactoryName,
@@ -52,6 +53,15 @@ import { CodegenError } from "../errors.js";
 export interface ServiceFile {
   readonly path: string;
   readonly content: string;
+}
+
+/**
+ * The input of a GET or DELETE operation, read from the query string with each member that is not a
+ * lone string read as its type (`queryMemberKinds`), so the input schema checks typed values.
+ */
+function queryInputCall(w: TsWriter, runtime: string, input: MetaObject, raw: string): string {
+  const members = queryMemberKinds(input).map(([name, kind]) => `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : str(name)}: ${str(kind)}`);
+  return `${w.use("queryInput", runtime)}(${raw}, {${members.length === 0 ? "" : ` ${members.join(", ")} `}})`;
 }
 
 /** Where a module of `obj` (its entity module or its contract module) is, from the file at `from`. */
@@ -1130,7 +1140,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         const fromGet = op.method === "GET" || op.method === "DELETE";
         const args = [
           ...(key === undefined ? [] : [`req.params.${key}`]),
-          ...(op.input !== undefined ? [`(${fromGet ? "req.query" : "req.body ?? {}"}) as never`] : []),
+          ...(op.input !== undefined ? [`(${fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(req.raw.url)`) : "req.body ?? {}"}) as never`] : []),
           ...(op.kind === "query" && op.many ? [`${parseQuery}(${rawQuery}(req.raw.url))`] : []),
           "await actorOf(req)",
         ];
@@ -1276,7 +1286,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const readsBody = op.input !== undefined && !fromGet;
       const args = [
         ...(key === undefined ? [] : [`c.req.param(${str(key)}) ?? ""`]),
-        ...(op.input !== undefined ? [`(${fromGet ? "c.req.query()" : "read.body ?? {}"}) as never`] : []),
+        ...(op.input !== undefined ? [`(${fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(c.req.url)`) : "read.body ?? {}"}) as never`] : []),
         ...(op.kind === "query" && op.many ? [`${parseQuery}(${rawQuery}(c.req.url))`] : []),
         "await actorOf(c)",
       ];

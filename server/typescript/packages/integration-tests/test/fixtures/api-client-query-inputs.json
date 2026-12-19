@@ -1,0 +1,67 @@
+{
+  "metadata.root": {
+    "package": "acme::probe",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Probe",
+          "children": [
+            { "source.rdb": { "@table": "probes" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "label", "@maxLength": 40 } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Range",
+          "children": [
+            { "field.int": { "name": "from" } },
+            { "field.int": { "name": "to" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Lookup",
+          "children": [
+            { "field.int": { "name": "limit", "@required": true } },
+            { "field.boolean": { "name": "pinned" } },
+            { "field.double": { "name": "ratio" } },
+            { "field.string": { "name": "q", "@maxLength": 40 } },
+            { "field.string": { "name": "tags", "isArray": true } },
+            { "field.long": { "name": "ids", "isArray": true } },
+            { "field.object": { "name": "range", "@objectRef": "Range" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "PurgeInput",
+          "children": [
+            { "field.int": { "name": "olderThanDays", "@required": true } },
+            { "field.boolean": { "name": "dryRun", "@required": true } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Probes",
+          "children": [
+            { "operation.query": { "name": "lookup", "@inputRef": "Lookup", "@outputRef": "Lookup", "@public": true } },
+            {
+              "operation.command": {
+                "name": "purge",
+                "@inputRef": "PurgeInput",
+                "@outputRef": "PurgeInput",
+                "@public": true,
+                "children": [{ "binding.rest": { "@method": "DELETE", "@path": "/purge" } }]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

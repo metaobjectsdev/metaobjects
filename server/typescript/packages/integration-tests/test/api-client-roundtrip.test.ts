@@ -8,10 +8,16 @@
 // file proves the client calls them at the method, path and input placement the routes read.
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { apiClientFile } from "@metaobjectsdev/codegen-ts/generators";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
+import { defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
+import { apiClientFile, entityFile } from "@metaobjectsdev/codegen-ts/generators";
+import { apiGenerators, serveApi } from "../src/api-lane.ts";
+import { loadMetadataFile } from "../src/load-metadata.ts";
 import { API_CONTRACT_OPERATIONS_DIR } from "../src/paths.ts";
 import { OUTPUT_LAYOUTS, postgresFor } from "../src/output-layout.ts";
 import { laneLabel } from "../src/api-lane.ts";
@@ -74,6 +80,67 @@ for (const lane of ["service", "service-hono"] as const) for (const layout of OU
       delete process.env.NOTES_ADDRESS;
       if (server) await server.close();
       await pg.stop();
+    }
+  }, { timeout: 90_000 });
+});
+
+// A GET or DELETE operation's input travels in the query string, which carries only text. The
+// transports read each member as its declared type before the input schema checks it: a number, a
+// boolean, an array (every occurrence of its key) and an object member (its JSON text). This model
+// declares one input of each, on a query (GET, derived path) and on a command bound to DELETE, and
+// each body answers its input, so a value that did not survive the trip shows in the answer.
+const QUERY_INPUTS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "api-client-query-inputs.json");
+
+type ProbesClient = Record<"lookup" | "purge", Call>;
+
+for (const lane of ["service", "service-hono"] as const) describe(`api client round trip, typed query inputs — ${laneLabel(lane)}`, () => {
+  test("number, boolean, array and object members of a GET and a DELETE input arrive typed", async () => {
+    const db = await postgresFor("flat")();
+    const genRoot = join(dirname(fileURLToPath(import.meta.url)), "..", ".gen-tmp");
+    mkdirSync(genRoot, { recursive: true });
+    const dir = mkdtempSync(join(genRoot, "api-client-query-inputs-"));
+    const pool = new pg.Pool({ connectionString: db.connectionUri });
+    let served: { baseUrl: string; close(): Promise<void> } | undefined;
+    try {
+      const root = await loadMetadataFile(QUERY_INPUTS);
+      root.physicalNaming = DEFAULT_PHYSICAL_NAMING;
+      const r = await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          dialect: "postgres",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [...apiGenerators(lane, [entityFile()], () => []), apiClientFile()],
+        }),
+        metadata: root,
+      });
+      expect(r.warnings).toEqual([]);
+      const echo = (input: unknown) => input;
+      served = await serveApi(lane, dir, drizzle(pool), async () => {
+        throw new Error("service lanes only");
+      }, { deps: { bodies: { lookup: echo, purge: echo } } });
+      const { createProbesClient } = (await import(pathToFileURL(join(dir, "acme", "probe", "client", "ProbesClient.ts")).href)) as {
+        createProbesClient(options: Record<string, unknown>): ProbesClient;
+      };
+      const probes = createProbesClient({ baseUrl: served.baseUrl });
+
+      const full = { limit: 5, pinned: false, ratio: 0.25, q: "a b&c", tags: ["x", "y z"], ids: [3, 1], range: { from: 1, to: 9 } };
+      expect(await probes.lookup(full)).toEqual({ ok: true, status: 200, value: full });
+      // One element of an array member is still an array; an absent optional member stays absent.
+      expect(await probes.lookup({ limit: 0, pinned: true, tags: ["only"], ids: [7] })).toEqual({
+        ok: true, status: 200, value: { limit: 0, pinned: true, tags: ["only"], ids: [7] },
+      });
+      // A value that does not read as its type is refused by the schema, as in a body.
+      const bad = await probes.lookup({ limit: "many" });
+      expect(bad).toMatchObject({ ok: false, status: 400, error: { error: "validation", issues: [{ path: ["limit"] }] } });
+      // DELETE carries its input in the query string too.
+      expect(await probes.purge({ olderThanDays: 30, dryRun: true })).toEqual({ ok: true, status: 200, value: { olderThanDays: 30, dryRun: true } });
+    } finally {
+      if (served) await served.close();
+      await pool.end();
+      await db.stop();
+      rmSync(dir, { recursive: true, force: true });
     }
   }, { timeout: 90_000 });
 });
