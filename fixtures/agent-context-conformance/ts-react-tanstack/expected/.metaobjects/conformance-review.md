@@ -243,6 +243,11 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   permission point and the declared-error answers are generated, and the body is the one piece
   written by hand. Java, Kotlin, Python and C# refuse an operation with `@transitions` at
   generation until their service layer lands.
+- *Layers: api, service, client.* **API clients** (`api.operational` with its operations) — hunt a hand-written `fetch` wrapper
+  for a declared API: per-operation URL building, input in the query string or body, a status
+  switch onto the operation's error codes, and the base URL and bearer token read from
+  hand-named variables. The generated client takes them from the operation model the routes are
+  mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
 - *Layers: model, api, service.* **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.

@@ -282,6 +282,14 @@
       "eject": "full",
       "ports": ["rust"]
     },
+    "api-client": {
+      "concept": "A typed client per `api.operational` for the routes its declared operations are served on: one method per operation at the method and path `service-routes` mounts it on, answering the operation's output or its typed error body (a code the shell, the REST contract or the operation's `@errors` may answer). The base URL defaults to the API's address variable (`<API>_ADDRESS`) and, when a `grant.api` gives a role the API, the bearer token to its credential variable (`<API>_CREDENTIAL`), the names the delivery pack's names contract gives them.",
+      "tier": "native",
+      "layer": "client",
+      "note": "TypeScript only for now (a `fetch` client on the contract types). The Python, JVM, C# and Rust clients are planned 1.4.0 work; each port adds itself to `ports` when it ships one.",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "commands": {
       "concept": "clap command groups, one per metadata package, that call the generated `client`.",
       "tier": "native",

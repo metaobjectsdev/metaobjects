@@ -10,7 +10,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
+import { runGen, defineConfig, type Generator } from "@metaobjectsdev/codegen-ts";
 import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
@@ -26,6 +26,8 @@ export interface OperationsSeed {
 
 export interface GeneratedOperationsServerHandle {
   baseUrl: string;
+  /** Where the generated tree was written: the API client, when asked for, is under it. */
+  genDir: string;
   applySeed(seed: OperationsSeed): Promise<void>;
   close(): Promise<void>;
 }
@@ -60,6 +62,8 @@ export async function startGeneratedOperationsServer(
   configDir: string,
   outputLayout: OutputLayout = "flat",
   lane: Exclude<ApiLane, "routes"> = "service",
+  /** Generators run beside the service tier, such as the API client a round trip calls it with. */
+  extra: Generator[] = [],
 ): Promise<GeneratedOperationsServerHandle> {
   const here = dirname(fileURLToPath(import.meta.url));
   const genTmpRoot = join(here, "..", ".gen-tmp");
@@ -76,7 +80,7 @@ export async function startGeneratedOperationsServer(
       dbImport: "./db",
       dialect: "postgres",
       apiPrefix: "/api",
-      generators: apiGenerators(lane, [entityFile()], () => []),
+      generators: [...apiGenerators(lane, [entityFile()], () => []), ...extra],
     }),
     metadata: root,
   });
@@ -147,6 +151,7 @@ export const db = drizzle(pool);
 
   return {
     baseUrl: served.baseUrl,
+    genDir: tmp,
     applySeed: async (seed: OperationsSeed) => {
       await executeSql(connectionUri, `TRUNCATE TABLE "notes" RESTART IDENTITY;`);
       for (const n of seed.notes) {
