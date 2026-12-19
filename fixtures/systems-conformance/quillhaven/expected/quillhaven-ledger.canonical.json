@@ -174,8 +174,12 @@
             {
               "resource.queue": {
                 "name": "outbox",
+                "@carries": [
+                  "quillhaven::ledger::api::ChargeEvents"
+                ],
                 "@deadLetter": true,
-                "@ordered": true
+                "@ordered": true,
+                "@residency": "confined"
               }
             },
             {
@@ -299,7 +303,8 @@
               "app.service": {
                 "name": "api",
                 "@provides": [
-                  "quillhaven::ledger::api::LedgerApi"
+                  "quillhaven::ledger::api::LedgerApi",
+                  "quillhaven::ledger::api::ChargeEvents"
                 ],
                 "@runsAs": "quillhaven::ledger::Ledger.api"
               }
@@ -426,6 +431,26 @@
         }
       },
       {
+        "api.eventing": {
+          "name": "ChargeEvents",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "operation.event": {
+                "name": "chargeSettled",
+                "@key": "entryId",
+                "@outputRef": "quillhaven::ledger::api::ChargeSettled",
+                "children": [
+                  {
+                    "binding.messaging": {}
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
         "object.value": {
           "name": "ChargeReceipt",
           "package": "quillhaven::ledger::api",
@@ -440,6 +465,31 @@
         }
       },
       {
+        "object.value": {
+          "name": "ChargeSettled",
+          "package": "quillhaven::ledger::api",
+          "children": [
+            {
+              "field.string": {
+                "name": "entryId",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "trackingNumber"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "amount",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
         "api.operational": {
           "name": "LedgerApi",
           "package": "quillhaven::ledger::api",
@@ -447,8 +497,12 @@
             {
               "operation.command": {
                 "name": "recordCharge",
+                "@errors": [
+                  "duplicate_charge"
+                ],
                 "@inputRef": "quillhaven::ledger::api::Charge",
                 "@outputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "@permission": "ledger.charges.record",
                 "children": [
                   {
                     "binding.rest": {
@@ -462,7 +516,11 @@
             {
               "operation.command": {
                 "name": "voidCharge",
+                "@errors": [
+                  "charge_already_settled"
+                ],
                 "@inputRef": "quillhaven::ledger::api::ChargeReceipt",
+                "@permission": "ledger.charges.void",
                 "children": [
                   {
                     "binding.rest": {
@@ -723,6 +781,7 @@
                 "name": "createShipment",
                 "@inputRef": "quillhaven::parcels::api::NewShipment",
                 "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "@permission": "parcels.shipments.create",
                 "children": [
                   {
                     "binding.rest": {

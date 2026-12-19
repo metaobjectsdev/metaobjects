@@ -195,6 +195,7 @@
                 "name": "createShipment",
                 "@inputRef": "quillhaven::parcels::api::NewShipment",
                 "@outputRef": "quillhaven::parcels::api::ShipmentView",
+                "@permission": "parcels.shipments.create",
                 "children": [
                   {
                     "binding.rest": {

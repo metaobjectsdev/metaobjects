@@ -50,7 +50,6 @@ Run a job with `docker compose run --rm <job>`.
 | `PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY` | key `PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelWorker |
 | `PARCELS_LABEL_WORKER_IMAGE` | the image of Parcels.labelWorker, which declares no build.image | set by whoever deploys | Parcels.labelWorker |
 | `PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD` | key `PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelWorker |
-| `PARCELS_LABEL_WORKER_ROUTE_API_CREDENTIAL` | key `PARCELS_LABEL_WORKER_ROUTE_API_CREDENTIAL` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.labelWorker |
 | `PARCELS_MANIFEST_EXPORT_IMAGE` | the image of Parcels.manifestExport, which declares no build.image | set by whoever deploys | Parcels.manifestExport |
 | `PARCELS_MIGRATOR_DB_PASSWORD` | key `PARCELS_MIGRATOR_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | provision.sh (parcels_migrator on Parcels.db) |
 | `PARCELS_ORDER_IMPORT_IMAGE` | the image of Parcels.orderImport, which declares no build.image | set by whoever deploys | Parcels.orderImport |
@@ -59,6 +58,7 @@ Run a job with `docker compose run --rm <job>`.
 | `PARCELS_SEARCH_PORT` | the port of quillhaven::parcels::Parcels.search, which this pack does not start | set by whoever deploys | Parcels.api, Parcels.indexer |
 | `PARCELS_TRACKING_HOST` | the host of quillhaven::parcels::Parcels.tracking, which this pack does not start | set by whoever deploys | Parcels.indexer, Parcels.orderImport, Parcels.scanImport |
 | `PARCELS_TRACKING_PORT` | the port of quillhaven::parcels::Parcels.tracking, which this pack does not start | set by whoever deploys | Parcels.indexer, Parcels.orderImport, Parcels.scanImport |
+| `PARCELS_WAYFINDER_API_KEY` | key `PARCELS_WAYFINDER_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Parcels.labelWorker |
 | `RATE_API_ADDRESS` | the address of quillhaven::rates::api::RateApi, which this project does not run | set by whoever deploys | Parcels.api |
 | `ROUTE_API_ADDRESS` | the address of corvid::wayfinder::RouteApi, which this project does not run | set by whoever deploys | Parcels.labelWorker |
 | `TIDEWELL_SFTP` | key `TIDEWELL_SFTP` (adopted) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Parcels.manifestExport |

@@ -38,6 +38,7 @@ metadata:
               name: quote
               inputRef: RateQuery
               outputRef: RateQuote
+              permission: rates.quotes.read
               children:
 
                 - binding.rest:

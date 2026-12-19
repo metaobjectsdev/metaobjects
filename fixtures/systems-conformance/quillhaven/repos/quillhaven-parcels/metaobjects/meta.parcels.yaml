@@ -20,6 +20,7 @@ metadata:
           - resource.keyValue:
               name: cache
               volatile: true
+              residency: confined
 
           - resource.objectStore:
               name: documents
@@ -36,9 +37,11 @@ metadata:
           - resource.queue:
               name: labelJobs
               deadLetter: true
+              residency: confined
 
           - resource.stream:
               name: events
+              residency: confined
               carries:
                 - quillhaven::parcels::api::ShipmentEvents
 
@@ -50,6 +53,11 @@ metadata:
                 - quillhaven::parcels::api::ScanIntake
                 - quillhaven::parcels::api::OrderBatchIntake
 
+          # The tracker's built files. Anyone may read them, so a browser fetches them with no key.
+          - resource.objectStore:
+              name: site
+              publicRead: true
+
           # ---- credentials: the keys a role presents that the model cannot make ----
 
           # Tidewell issues the key Parcels delivers customs filings with. Its name in a key store is a setting.
@@ -57,6 +65,11 @@ metadata:
               name: tidewellSftp
               issuerOrganization: tidewell::Tidewell
               maxAge: P365D
+
+          # Each Wayfinder installation issues its own API keys; ours comes from the copy we deploy.
+          - credential.secret:
+              name: wayfinderApiKey
+              issuerSystem: corvid::wayfinder::Wayfinder
 
           # ---- roles: who is acting, and what each may do ----
 
@@ -104,8 +117,10 @@ metadata:
                     operations:
                       - recordCharge
 
+          # The worker presents Wayfinder's key on every call it makes.
           - role.service:
               name: labelWorker
+              credential: wayfinderApiKey
               children:
 
                 - grant.queue:
@@ -179,6 +194,12 @@ metadata:
                     resource: search
                     access: read
 
+                - grant.api:
+                    api: DepotApi
+                    operations:
+                      - exceptionQueue
+                      - statusCounts
+
           - role.user:
               name: dana
               memberOf:
@@ -220,6 +241,7 @@ metadata:
               provides:
                 - quillhaven::parcels::api::ShipmentApi
                 - quillhaven::parcels::api::ShipmentEvents
+                - DepotApi
 
           - app.client:
               name: tracker
@@ -288,8 +310,198 @@ metadata:
           - field.date:
               name: shipDate
 
+          # Customs sets this when the broker's clearance arrives; a held parcel waits for it.
+          - field.boolean:
+              name: customsCleared
+              default: false
+
+          # Where a parcel is. The enum's default is the state a new shipment starts in; the
+          # states no move leaves (delivered, returned, cancelled) are the terminal ones.
+          - field.enum:
+              name: status
+              values:
+                - created
+                - labelled
+                - inTransit
+                - heldAtCustoms
+                - outForDelivery
+                - deliveryFailed
+                - awaitingCollection
+                - delivered
+                - returned
+                - cancelled
+              default: created
+              children:
+
+                - transition.action:
+                    name: printLabel
+                    from: [created]
+                    to: labelled
+                    permission: parcels.labels.print
+
+                - transition.action:
+                    name: dispatch
+                    from: [labelled]
+                    to: inTransit
+                    permission: parcels.depot.scan
+
+                - transition.action:
+                    name: holdAtCustoms
+                    from: [inTransit]
+                    to: heldAtCustoms
+                    permission: parcels.customs.hold
+
+                # A held parcel moves on only once the broker has cleared it.
+                - transition.action:
+                    name: releaseFromCustoms
+                    from: [heldAtCustoms]
+                    to: inTransit
+                    condition: { op: eq, left: { field: customsCleared }, right: { value: true } }
+                    permission: parcels.customs.release
+
+                - transition.action:
+                    name: loadForDelivery
+                    from: [inTransit]
+                    to: outForDelivery
+                    permission: parcels.depot.scan
+
+                - transition.action:
+                    name: deliver
+                    from: [outForDelivery]
+                    to: delivered
+                    permission: parcels.courier.deliver
+
+                - transition.action:
+                    name: failDelivery
+                    from: [outForDelivery]
+                    to: deliveryFailed
+                    permission: parcels.courier.deliver
+
+                # Made only by DepotApi.requestRedelivery, which says who may ask.
+                - transition.action:
+                    name: redeliver
+                    from: [deliveryFailed]
+                    to: outForDelivery
+
+                # The recipient asks from the tracking page, with no account: anyone may.
+                - transition.action:
+                    name: holdForCollection
+                    from: [inTransit, deliveryFailed]
+                    to: awaitingCollection
+                    public: true
+
+                - transition.action:
+                    name: collect
+                    from: [awaitingCollection]
+                    to: delivered
+                    permission: parcels.depot.handOver
+
+                - transition.action:
+                    name: returnToSender
+                    from: [heldAtCustoms, deliveryFailed, awaitingCollection]
+                    to: returned
+                    permission: parcels.returns.send
+
+                # Made only by DepotApi.cancelShipment, which also voids the charge in Ledger.
+                - transition.action:
+                    name: cancel
+                    from: [created, labelled]
+                    to: cancelled
+
           - identity.primary:
               fields: id
+
+    # ---- the depot's own API: what staff and recipients do to a parcel, and who may ----
+
+    - object.value:
+        name: CancelRequest
+        children:
+
+          - field.uuid:
+              name: shipmentId
+              extends: Shipment.id
+
+          - field.string:
+              name: reason
+
+    - object.value:
+        name: RedeliveryRequest
+        children:
+
+          - field.uuid:
+              name: shipmentId
+              extends: Shipment.id
+
+          - field.date:
+              name: preferredDate
+              required: true
+
+    - object.value:
+        name: ReturnRegistration
+        children:
+
+          - field.string:
+              name: originalTrackingNumber
+              required: true
+
+          - field.string:
+              name: reason
+              required: true
+
+    - object.value:
+        name: StatusCount
+        children:
+
+          - field.string:
+              name: status
+              required: true
+
+          - field.long:
+              name: shipments
+              required: true
+
+    - api.operational:
+        name: DepotApi
+        children:
+
+          # Claims the cancel transition: there is no derived cancel command, only this one.
+          - operation.command:
+              name: cancelShipment
+              inputRef: CancelRequest
+              transitions: [cancel]
+              permission: parcels.shipments.cancel
+              errors: [charge_already_settled]
+
+          # A recipient whose delivery failed books another attempt with the tracking link.
+          - operation.command:
+              name: requestRedelivery
+              inputRef: RedeliveryRequest
+              transitions: [redeliver]
+              public: true
+              errors: [date_not_offered]
+
+          # Creates a shipment, so nothing derives its target: it is declared.
+          - operation.command:
+              name: registerReturn
+              inputRef: ReturnRegistration
+              objectRef: Shipment
+              outputRef: quillhaven::parcels::api::ShipmentView
+              permission: parcels.returns.register
+              errors: [original_not_found, original_not_delivered]
+
+          - operation.query:
+              name: exceptionQueue
+              outputRef: Shipment
+              many: true
+              permission: parcels.support.read
+
+          # The support dashboard: the target is not in the output, so it is declared.
+          - operation.query:
+              name: statusCounts
+              objectRef: Shipment
+              outputRef: StatusCount
+              many: true
+              permission: parcels.support.read
 
     - object.projection:
         name: DailyManifestLine

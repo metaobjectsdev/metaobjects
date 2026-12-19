@@ -773,6 +773,21 @@
           "path": "quillhaven::estate::parcels-production-us"
         },
         {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-production-us"
+        },
+        {
           "severity": "warn",
           "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
           "path": "quillhaven::estate::parcels-production-us"
@@ -791,7 +806,7 @@
     },
     {
       "name": "an-app-level-deployment-reaching-confined-data-from-outside",
-      "about": "P8 holds for deployment.app too. Parcels' indexer is placed on its own in Production, activePassive, over the US's first region and the EU's second. Through the US region it binds to the US provisions of the confined documents store and search index, and it runs them from the EU as well.",
+      "about": "P8 holds for deployment.app too. Parcels' indexer is placed on its own in Production, activePassive, over the US's first region and the EU's second. Through the US region it binds to the US provisions of the confined documents store, search index and event stream, and it runs them from the EU as well.",
       "stage": "verify",
       "rules": [
         "placement",
@@ -827,6 +842,11 @@
           "severity": "warn",
           "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
           "path": "quillhaven::estate::rates-production"
+        },
+        {
+          "severity": "error",
+          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
+          "path": "quillhaven::estate::parcels-indexer-production"
         },
         {
           "severity": "error",

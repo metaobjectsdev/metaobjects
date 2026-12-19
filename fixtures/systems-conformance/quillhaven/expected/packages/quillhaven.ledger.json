@@ -29,8 +29,12 @@
             {
               "resource.queue": {
                 "name": "outbox",
+                "@carries": [
+                  "quillhaven::ledger::api::ChargeEvents"
+                ],
                 "@deadLetter": true,
-                "@ordered": true
+                "@ordered": true,
+                "@residency": "confined"
               }
             },
             {
@@ -154,7 +158,8 @@
               "app.service": {
                 "name": "api",
                 "@provides": [
-                  "quillhaven::ledger::api::LedgerApi"
+                  "quillhaven::ledger::api::LedgerApi",
+                  "quillhaven::ledger::api::ChargeEvents"
                 ],
                 "@runsAs": "quillhaven::ledger::Ledger.api"
               }

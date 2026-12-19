@@ -5,7 +5,7 @@
       "version": "1.0.0",
       "metamodelVersion": "1.4",
       "artifact": "corvid-wayfinder.metaobjects.json",
-      "integrity": "sha256-da544b267c0b621b6ceb0b6774c36f9bd5497139aefd261c380d5adff52dc3a5",
+      "integrity": "sha256-bc03b048e9b1da9f7e21a7ba40d77e68108a5d8822e0154e5bf51782bcf16e1c",
       "packages": [
         "corvid::wayfinder"
       ],
@@ -46,13 +46,15 @@
       "version": "1.0.0",
       "metamodelVersion": "1.4",
       "artifact": "quillhaven-ledger-api.metaobjects.json",
-      "integrity": "sha256-57cf2aa87fd4003b1567bb09cc679e89232a6e6fa3d444c753b26ddbc3ebaf66",
+      "integrity": "sha256-067deca80813e8e7539a03c059cf8365a53ba9a11cdd6bf11d6a45e0b1b61db7",
       "packages": [
         "quillhaven::ledger::api"
       ],
       "nodes": [
         "quillhaven::ledger::api::Charge",
+        "quillhaven::ledger::api::ChargeEvents",
         "quillhaven::ledger::api::ChargeReceipt",
+        "quillhaven::ledger::api::ChargeSettled",
         "quillhaven::ledger::api::LedgerApi",
         "quillhaven::ledger::api::SettlementFeed",
         "quillhaven::ledger::api::SettlementRow"
@@ -65,7 +67,7 @@
       "version": "1.0.0",
       "metamodelVersion": "1.4",
       "artifact": "quillhaven-rates-api.metaobjects.json",
-      "integrity": "sha256-7350ab42cd7d15bf27b486e4f1c71db03fc5f39321cae03292ab21062ee41d74",
+      "integrity": "sha256-e1fd1ec255183ce1587afda912b39ab04f2294c2bbc25287b12a9b16bb18360c",
       "packages": [
         "quillhaven::rates::api"
       ],

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MetaObjects.Config;
+using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
 using Xunit;
 using YamlDotNet.RepresentationModel;
@@ -7,10 +8,13 @@ using YamlDotNet.RepresentationModel;
 namespace MetaObjects.Conformance.Tests;
 
 /// <summary>
-/// The model-rules arms of the Quillhaven systems corpus (<c>fixtures/systems-conformance/quillhaven/</c>,
-/// ADR-0070 Amendment 5): arm 4 (each repository, loaded from its own root, raises no model-rule finding)
-/// and the <c>"stage": "verify"</c> cases of arm 5 (one change to a scratch copy of one repository; the load
-/// is clean and the model rules report exactly <c>expectFindings</c>, as (severity, code, path)).
+/// The rules arms of the Quillhaven systems corpus (<c>fixtures/systems-conformance/quillhaven/</c>,
+/// ADR-0070 Amendment 5): arm 4 (each repository, loaded from its own root, raises no model-rule finding and
+/// no business-rules-gate finding, the gate (ADR-0066) run under that repository's own <c>rules</c> and
+/// <c>verify</c> settings read from its <c>.metaobjects/config.json</c>) and the <c>"stage": "verify"</c> and
+/// <c>"stage": "rules"</c> cases of arm 5 (one change to a scratch copy of one repository; the load is clean
+/// and the model rules, or for a <c>"rules"</c> case the business-rules gate under the repository's settings,
+/// report exactly <c>expectFindings</c>, as (severity, code, path)).
 ///
 /// <para>The publish, reader and packages arms and the <c>"load"</c> cases are the corpus's own runner's,
 /// which this port does not have yet; they are not run here. Mirrors the TypeScript reference
@@ -20,6 +24,7 @@ public sealed class SystemsRulesConformanceTests : IDisposable
 {
     private const string StageLoad = "load";
     private const string StageVerify = "verify";
+    private const string StageRules = "rules";
 
     private static readonly string Corpus = ResolveCorpus();
     private static readonly string Repos = Path.Combine(Corpus, "repos");
@@ -57,7 +62,7 @@ public sealed class SystemsRulesConformanceTests : IDisposable
 
     public static IEnumerable<object[]> VerifyCases() =>
         AllCases()
-            .Where(c => c.GetProperty("stage").GetString() == StageVerify && !c.TryGetProperty("knownGap", out _))
+            .Where(c => c.GetProperty("stage").GetString() is StageVerify or StageRules && !c.TryGetProperty("knownGap", out _))
             .Select(c => new object[] { c.GetProperty("name").GetString()! });
 
     /// <summary>Load a repository from its own root: its config, lock and dependency snapshots, as a project loads.</summary>
@@ -70,6 +75,13 @@ public sealed class SystemsRulesConformanceTests : IDisposable
 
     private static List<(string Severity, string Code, string Path)> Findings(MetaRoot root) =>
         ModelRulesCheck.Check(root).Diagnostics.Select(d => (d.Severity, d.Code, d.Path ?? "")).ToList();
+
+    /// <summary>The business-rules gate's findings over a loaded root, under the repository's own config settings.</summary>
+    private static List<(string Severity, string Code, string Path)> RulesFindings(MetaRoot root, string repoDir)
+    {
+        var settings = NeutralConfig.Read(repoDir)?.Rules ?? RulesSettings.Default;
+        return RulesCheck.Check(root, settings).Diagnostics.Select(d => (d.Severity, d.Code, d.Path ?? "")).ToList();
+    }
 
     // ---- case application ---------------------------------------------------------------------
 
@@ -194,13 +206,18 @@ public sealed class SystemsRulesConformanceTests : IDisposable
     {
         Assert.Equal(6, RepoNames().Count());
         Assert.NotEmpty(VerifyCases());
-        Assert.All(AllCases(), c => Assert.Contains(c.GetProperty("stage").GetString(), new[] { StageLoad, StageVerify }));
+        Assert.All(AllCases(), c => Assert.Contains(c.GetProperty("stage").GetString(), new[] { StageLoad, StageVerify, StageRules }));
     }
 
     [Theory]
     [MemberData(nameof(RepoNames))]
-    public void Rules_each_repository_raises_no_model_rule_finding(string repo) =>
-        Assert.Empty(Findings(Load(Path.Combine(Repos, repo))));
+    public void Rules_each_repository_raises_no_model_rule_finding_and_no_rules_gate_finding(string repo)
+    {
+        var dir = Path.Combine(Repos, repo);
+        var root = Load(dir);
+        Assert.Empty(Findings(root));
+        Assert.Empty(RulesFindings(root, dir));
+    }
 
     [Theory]
     [MemberData(nameof(VerifyCases))]
@@ -212,7 +229,9 @@ public sealed class SystemsRulesConformanceTests : IDisposable
         var repoDir = Path.Combine(copy, c.GetProperty("repo").GetString()!);
         foreach (var change in c.GetProperty("changes").EnumerateArray()) Apply(repoDir, change);
 
-        var got = Findings(Load(repoDir));
+        var stage = c.GetProperty("stage").GetString();
+        var loaded = Load(repoDir);
+        var got = stage == StageRules ? RulesFindings(loaded, repoDir) : Findings(loaded);
         if (c.TryGetProperty("expectError", out var code)) Assert.Contains(code.GetString(), got.Select(g => g.Code));
         var wanted = c.GetProperty("expectFindings").EnumerateArray()
             .Select(e => (

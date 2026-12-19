@@ -1,7 +1,10 @@
-//! The model-rules arms of the Quillhaven systems corpus
+//! The rules arms of the Quillhaven systems corpus
 //! (`fixtures/systems-conformance/quillhaven/`, ADR-0070 Amendment 5): arm 4 (each repository,
-//! loaded from its own root, raises no model-rule finding) and the `"stage": "verify"` cases of
-//! arm 5 (one change to a scratch copy of one repository; the load is clean and the model rules
+//! loaded from its own root, raises no model-rule finding and no business-rules gate finding,
+//! the gate run under the repository's own `rules` and `verify` settings from its
+//! `.metaobjects/config.json`) and the `"stage": "verify"` and `"stage": "rules"` cases of
+//! arm 5 (one change to a scratch copy of one repository; the load is clean and the model
+//! rules, or for a `"rules"` case the business-rules gate under the repository's settings,
 //! report exactly `expectFindings`, as `(severity, code, path)`).
 //!
 //! The publish, reader and packages arms and the `"load"` cases are the corpus's own runner's,
@@ -13,11 +16,14 @@ use std::path::{Path, PathBuf};
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
 use serde_json::Value;
 
+use metaobjects::rules_check::check_rules;
+use metaobjects::validate::util::ObjectIndex;
 use metaobjects_codegen::engine::model_rules_of;
-use metaobjects_codegen::project::load_project;
+use metaobjects_codegen::project::{LoadedProject, load_project};
 
 const STAGE_LOAD: &str = "load";
 const STAGE_VERIFY: &str = "verify";
+const STAGE_RULES: &str = "rules";
 
 fn corpus() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -41,9 +47,10 @@ fn repo_names() -> Vec<String> {
     names
 }
 
-/// Every finding of every registered model rule, as `(severity, code, path)`.
-fn findings(repo_dir: &Path) -> Vec<(String, String, String)> {
-    let loaded = load_project(repo_dir, Some(repo_dir), true).unwrap_or_else(|errors| {
+type Finding = (String, String, String);
+
+fn load(repo_dir: &Path) -> LoadedProject {
+    load_project(repo_dir, Some(repo_dir), true).unwrap_or_else(|errors| {
         panic!(
             "{}: the repository must load clean: {}",
             repo_dir.display(),
@@ -53,8 +60,12 @@ fn findings(repo_dir: &Path) -> Vec<(String, String, String)> {
                 .collect::<Vec<_>>()
                 .join("; ")
         )
-    });
-    model_rules_of(&loaded)
+    })
+}
+
+/// Every finding of every registered model rule, as `(severity, code, path)`.
+fn findings(repo_dir: &Path) -> Vec<Finding> {
+    model_rules_of(&load(repo_dir))
         .diagnostics
         .into_iter()
         .map(|d| {
@@ -65,6 +76,24 @@ fn findings(repo_dir: &Path) -> Vec<(String, String, String)> {
             )
         })
         .collect()
+}
+
+/// Every finding of the business-rules gate, under the repository's own `rules` and `verify`
+/// settings (read from its `.metaobjects/config.json` by the project loader).
+fn rules_findings(repo_dir: &Path) -> Vec<Finding> {
+    let loaded = load(repo_dir);
+    let result = &loaded.result;
+    let objects = ObjectIndex::build(&result.tree, result.root);
+    check_rules(
+        &result.tree,
+        result.root,
+        &objects,
+        &loaded.collection.config.rules,
+    )
+    .diagnostics
+    .into_iter()
+    .map(|d| (d.severity.as_str().to_string(), d.code.to_string(), d.path))
+    .collect()
 }
 
 // ---- scratch copies -----------------------------------------------------------------------
@@ -255,7 +284,7 @@ fn the_corpus_has_repositories_and_verify_cases_and_every_stage_is_known() {
     for c in &cases {
         let stage = c["stage"].as_str().unwrap();
         assert!(
-            stage == STAGE_LOAD || stage == STAGE_VERIFY,
+            stage == STAGE_LOAD || stage == STAGE_VERIFY || stage == STAGE_RULES,
             "{}: unknown stage \"{stage}\"",
             c["name"]
         );
@@ -264,10 +293,13 @@ fn the_corpus_has_repositories_and_verify_cases_and_every_stage_is_known() {
 }
 
 #[test]
-fn rules_each_repository_raises_no_model_rule_finding() {
+fn rules_each_repository_raises_no_model_rule_or_rules_gate_finding() {
     for repo in repo_names() {
-        let got = findings(&corpus().join("repos").join(&repo));
-        assert!(got.is_empty(), "{repo}: {got:?}");
+        let dir = corpus().join("repos").join(&repo);
+        let got = findings(&dir);
+        assert!(got.is_empty(), "{repo}: model rules: {got:?}");
+        let got = rules_findings(&dir);
+        assert!(got.is_empty(), "{repo}: rules gate: {got:?}");
     }
 }
 
@@ -276,7 +308,8 @@ fn verify_cases() {
     let mut failures = Vec::new();
     let mut ran = 0;
     for case in cases() {
-        if case["stage"] != STAGE_VERIFY {
+        let stage = case["stage"].as_str().unwrap();
+        if stage != STAGE_VERIFY && stage != STAGE_RULES {
             continue;
         }
         let name = case["name"].as_str().unwrap();
@@ -291,13 +324,17 @@ fn verify_cases() {
         for change in case["changes"].as_array().unwrap() {
             apply(&repo, change);
         }
-        let got = findings(&repo);
+        let got = if stage == STAGE_RULES {
+            rules_findings(&repo)
+        } else {
+            findings(&repo)
+        };
         if let Some(code) = case.get("expectError").and_then(Value::as_str)
             && !got.iter().any(|g| g.1 == code)
         {
             failures.push(format!("{name}: no {code} in {got:?}"));
         }
-        let wanted: Vec<(String, String, String)> = case["expectFindings"]
+        let wanted: Vec<Finding> = case["expectFindings"]
             .as_array()
             .unwrap()
             .iter()
@@ -319,6 +356,9 @@ fn verify_cases() {
         }
         ran += 1;
     }
-    assert_eq!(ran, 12, "the corpus README counts 12 verify cases");
+    assert_eq!(
+        ran, 14,
+        "the corpus holds 12 verify cases and 2 rules cases"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -11,6 +11,7 @@
                 "name": "quote",
                 "@inputRef": "quillhaven::rates::api::RateQuery",
                 "@outputRef": "quillhaven::rates::api::RateQuote",
+                "@permission": "rates.quotes.read",
                 "children": [
                   {
                     "binding.rest": {

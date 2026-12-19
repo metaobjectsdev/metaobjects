@@ -828,7 +828,8 @@
           "pointer": "/credentials",
           "value": {
             "quillhaven::ledger::Ledger.larkspurApiKey": { "store": "aws" },
-            "quillhaven::parcels::Parcels.tidewellSftp": { "store": "aws" }
+            "quillhaven::parcels::Parcels.tidewellSftp": { "store": "aws" },
+            "quillhaven::parcels::Parcels.wayfinderApiKey": { "store": "aws" }
           }
         }
       ],

@@ -25,6 +25,9 @@ metadata:
               name: outbox
               ordered: true
               deadLetter: true
+              residency: confined
+              carries:
+                - quillhaven::ledger::api::ChargeEvents
 
           # Larkspur issues the key Ledger calls its payments API with. Its name in a key store is a setting.
           - credential.secret:
@@ -109,6 +112,7 @@ metadata:
               runsAs: api
               provides:
                 - quillhaven::ledger::api::LedgerApi
+                - quillhaven::ledger::api::ChargeEvents
 
           - app.service:
               name: paymentsSync

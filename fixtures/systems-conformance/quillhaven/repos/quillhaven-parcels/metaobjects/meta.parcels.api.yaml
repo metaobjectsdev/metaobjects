@@ -127,6 +127,7 @@ metadata:
               name: createShipment
               inputRef: NewShipment
               outputRef: ShipmentView
+              permission: parcels.shipments.create
               children:
 
                 - binding.rest:
