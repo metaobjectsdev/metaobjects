@@ -602,8 +602,8 @@ the same method and path, `binding.rest` or derived, with `apiPrefix` in front. 
   does not ask for the input member that holds it again.
 - The input is sent where the routes read it: the query string for `GET` and `DELETE`, a JSON body
   otherwise. A `@many` query takes the list query too (`limit`, `offset`, `sort`, `filter[...]`). On a
-  GET, the input and the list query each receive their own keys, and a list-query key the input
-  declares goes to both.
+  `GET` or `DELETE`, the input and the list query each receive their own keys, and a list-query key
+  the input declares goes to both.
 - Each method answers `{ ok: true, status, value }` or `{ ok: false, status, error }`. The value is
   the operation's `<Op>Output` (the entity's contract type when a command answers its target row;
   `void` for a command with no output). The error is the operation's `<Op>Error`, typed by the
