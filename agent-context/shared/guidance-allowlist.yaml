@@ -1,0 +1,76 @@
+# True-negative sentences allowed past the guidance-integrity gate: they contain "hand-write"
+# or "hand-written" beside a route, endpoint, verb, controller, auth or permission-check term,
+# but they forbid hand-writing, describe an audit hunt, state a port gap, or refer to a
+# hand-written operation body rather than telling an agent to hand-write a route or check.
+#
+# Each entry matches the exact sentence (whitespace collapsed) in its named source file; the
+# same sentence inside generated shared blocks or `agent-context-shipped/` is covered by its
+# source entry here. An entry whose text no longer matches its source file fails `--check`.
+# Invisible or bidirectional Unicode is never allowlisted.
+allowed:
+  - file: agent-context/evals/skill-ab/rubrics.md
+    reason: "Eval rubric prohibiting hand-written routes."
+    text: "Neither hand-edit generated files nor hand-write the routes."
+  - file: agent-context/evals/skill-ab/rubrics.md
+    reason: "Eval rubric classifying hand-written CRUD routes as a codegen candidate."
+    text: "Hand-written customer CRUD routes: CODEGEN CANDIDATE (high)."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Audit hunt flagging hand-written status checks, permission checks and command/query endpoints."
+    text: "**Lifecycles and named operations** (`transition.action` under a `field.enum`, `operation.command` / `operation.query` under an `api.operational`, `binding.rest`) — hunt hand-written status checks before a write (`if (order.status !== \"paid\")`), a status column updated without a condition on its current value, a permission check typed into a route handler, and a hand-written command or query endpoint whose input, output, permission and business errors the model could declare."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Capability title describing generated routes over a hand-written operation body."
+    text: "Declared commands and queries served by generated routes over a hand-written body"
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Audit hunt flagging hand-written endpoints that a declared operation replaces."
+    text: "**Declared commands and queries** (`operation.command` / `operation.query` under an `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output, permission and business errors the model could declare: the routes, the input checks, the permission point and the declared-error answers are generated, and the body is the one piece written by hand."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Fallback port-gap note for a port with no service generator."
+    text: "The vocabulary still loads and `verify` still checks it; a hand-written endpoint is expected in a port with no service generator, and is not an adopter defect."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Audit hunt flagging hand-written report queries with their own endpoint."
+    text: "**`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`, `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query or view with its own endpoint, a totals table assembled in application code, and a filter restated in several dashboards."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Audit hunt flagging hand-written report exporters replaced by the generated route's ?format."
+    text: "**Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that `?format=csv|json|xml` on the generated route replaces."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Port-gap note for Rust, which ships no report-export generator."
+    text: "A port without the generator serves no report route either; a hand-written export there is expected."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Audit hunt flagging hand-written client forms/grids/hooks that call generated routes."
+    text: "**Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and table column definitions over a modeled entity, whatever the backend: the client tiers are generated from the same model and call any port's generated routes."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Fallback port-gap note for a port with no routes generator."
+    text: "A port with no routes generator serves no REST surface of its own; hand-written routes there are expected."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Audit hunt flagging hand-written search/OR-filter handling beside a generated list route."
+    text: "**The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` / `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt hand-written search and OR-filter handling beside a generated list route."
+  - file: agent-context/shared/capabilities.yaml
+    reason: "Port-gap note for ports without the richer list surface generator yet."
+    text: "Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there."
+  - file: agent-context/skills/metaobjects-audit/references/calibration.md
+    reason: "Audit instruction telling the auditor to flag hand-written copies of generated features."
+    text: "So check that the port's `gen --list` shows the generator, then flag a hand-written copy of it (hand-rolled filter parsing beside generated routes, a hand parser for a responding `template.prompt`)."
+  - file: agent-context/skills/metaobjects-audit/references/calibration.md
+    reason: "Explicitly warns that older advice to hand-write a Spring controller is stale."
+    text: "**Stale upstream prose** — older advice to \"hand-write the Spring controller\" (Java/Kotlin) is out of date; trust the port's `gen --list`, not stale prose."
+  - file: agent-context/skills/metaobjects-audit/references/drift-signatures.md
+    reason: "Explains resolved vs compared string spellings ('routes' is the verb 'a broker routes')."
+    text: "The mechanism behind the two outcomes is whether the hand-written spelling is RESOLVED at the site or COMPARED by a consumer the value travels to: an identifier on a typed handle, a value narrowed by a generated union, a key of a typed filter object are resolved — by the compiler where there is one, by import or attribute resolution of that line where there is not — and the toolchain names the site; a string a database parses, a router matches, a JSON consumer looks up, a broker routes or a human reads is compared, and the failure surfaces in the consumer, on the data, or nowhere."
+  - file: agent-context/skills/metaobjects-audit/references/python.md
+    reason: "Describes Python's repository Protocol implementation and FastAPI app entrypoint seam."
+    text: "The `routes` generator emits a FastAPI `APIRouter` and a repository `Protocol`, but the consumer must hand-write: (1) the repository implementation (SQLAlchemy / asyncpg); (2) the app entrypoint that mounts the router."
+  - file: agent-context/skills/metaobjects-audit/references/surface-review-axes.md
+    reason: "Measures whether generated artifacts are imported by project code."
+    text: "For each generator kind (entity, routes, query hooks, grid, form, and so on) report `consumed / emitted` files, where consumed is confirmed by an import or reference from hand-written code, not by the file existing."
+  - file: agent-context/skills/metaobjects-authoring/SKILL.md
+    reason: "Directs authors away from hand-writing routes toward declaring metadata."
+    text: "A hand-written query, route, validator, relationship or aggregate is usually metadata nobody has declared yet: look for the construct first (`meta types <term>`); a status lifecycle or a named action is a business rule (`references/business-rules.md`)."
+  - file: agent-context/skills/metaobjects-codegen/references/any-stack.md
+    reason: "Explicit prohibition against hand-writing per-entity routes."
+    text: "Never hand-write per-entity routes the model describes: a generator gives every entity the same surface, and `meta verify --codegen` keeps it in step with the model."
+  - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
+    reason: "Contract-spine adoption tier cell listing layers intentionally left out of the model."
+    text: "the ORM, the migrations, the routes, all hand-written code"
+  - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
+    reason: "States that operation bodies, irreducible SQL and authentication mechanism (not authorization) stay hand-written."
+    text: "Always include: the schema pillar is Node-`meta` only and Postgres/SQLite/D1 only; the bodies of business rules (their lifecycles, permission points and operations are declared), irreducible SQL, authentication mechanism and bespoke visualisation stay hand-written; adopting means owning a codegen step; metadata authoring debt is real — price it; early `verify --db` runs surface legacy oddities, which are findings, not noise."

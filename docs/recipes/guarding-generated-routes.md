@@ -1,15 +1,16 @@
-# Recipe: mount generated routes inside your own auth scope
+# Recipe: guard generated routes and declare access rules
 
-Generated CRUD routes are **unauthenticated**. Nothing in the metamodel says otherwise and
-nothing should: whether a caller may act is not derivable from a model, so there is no `@auth`
-attribute. You guard the routes with your framework's own composition. No edit to the generated
-file is needed.
+Generated stock CRUD routes are **unauthenticated** by default. Guard the mount with your
+framework's own composition — no edit to the generated file is needed — and for any rule
+beyond "is the caller signed in" (including row ownership), declare an `operation.command` or
+`operation.query` with `@permission`, served by `service` and `service-routes` (or
+`service-routes-hono`).
 
-This is the same recipe the generated routes file prints in its handler's JSDoc. Both
-snippets below are exercised against the real mount helpers by
-`server/typescript/packages/runtime-ts/test/route-auth-seam.test.ts`; the text is produced by
-`authSeamJsDoc` in `server/typescript/packages/codegen-ts/src/routes-expose.ts`. If you change a recipe's shape,
-change that test first.
+This is the same recipe the generated routes file prints in its handler's JSDoc. The snippets
+below are exercised against the real mount helpers and service runtime by
+`server/typescript/packages/runtime-ts/test/route-auth-seam.test.ts`; the JSDoc text is
+produced by `authSeamDoc` in `server/typescript/packages/codegen-ts/src/routes-expose.ts`. If
+you change a recipe's shape, change that test first.
 
 ## Fastify
 
@@ -51,21 +52,43 @@ The wildcard is load-bearing: in Hono `"/api/notes/*"` also matches the collecti
 Without it, `GET /api/notes` and `POST /api/notes` stay open while the recipe looks right.
 Order matters: `app.use` must be registered **before** the routes it should guard.
 
-## Narrow what is mounted with `expose`
+## Narrow stock CRUD with `expose` and declare owner-scoped operations
 
-A guard answers "is this caller authenticated?". It cannot answer "may this caller see **this
-row**". For an entity holding credentials, per-user rows, or anything a list endpoint would hand
-to the wrong person, stock CRUD is not safe at any verb. Hand-write those verbs and narrow the
-generated file to what remains:
+A mount hook answers "is this caller authenticated?". It cannot answer "may this caller see
+**this row**". For an entity holding per-user rows — anything a stock list endpoint would hand
+to the wrong person — stock CRUD is not safe at those verbs. Narrow the generated stock routes
+with `expose` (or omit the entity via `filter`) and declare an owner-scoped `operation.query`
+or `operation.command` with `@permission`:
 
 ```ts
 import { routesFile, routesFileHono } from "@metaobjectsdev/codegen-ts/generators";
 
 generators: [
-  routesFile({ expose: ["list", "get"] }),        // Fastify
+  routesFile({ expose: ["list", "get"] }),        // Fastify — or omit the entity with `filter`
   routesFileHono({ expose: ["list", "get"] }),    // Hono
 ]
 ```
+
+In your metadata, declare the owner-scoped operation under an `api.operational` with
+`@permission`:
+
+```yaml
+- api.operational:
+    name: NoteApi
+    children:
+      - operation.query:
+          name: myNotes
+          outputRef: Note
+          isArray: true
+          permission: notes.readOwn
+```
+
+Wire `service` and `service-routes` (or `service-routes-hono`). The generated shell mounts the
+route, validates input, asks your `Policy.allows` for `notes.readOwn` (answering 403 on
+refusal), and calls your body with `ctx.actor` so the query filters by the caller's identity —
+never type a permission check into a handler. Credential fields marked `view.password` are
+already excluded from generated reads and writes. A non-API response (an HTML page, SSE) may
+be hand-written, and asks the same policy.
 
 `expose` takes any subset of `"list" | "get" | "create" | "update" | "delete"`, or a function
 `(entity) => verbs | undefined` to choose per entity (`undefined` means all five). An unlisted verb
@@ -77,13 +100,12 @@ the app and not of the shared model.
 
 ## What was checked
 
-- The runtime-ts test above asserts, for both frameworks, `401` on all five verbs without the
-  header, `200` with it, and that a sibling route outside the guarded scope stays open.
-- A model generated with `routesFile({ expose: ["list", "get"] })` and
-  `routesFileHono({ expose: ["list", "get"] })` emits `expose: ["list", "get"]` in the mount call.
-  Run against in-memory SQLite behind the Hono recipe: `GET /api/notes` answered 401 without
-  credentials and 200 with them, and `POST /api/notes` and `DELETE /api/notes/1` answered 404
-  with them.
+- `runtime-ts/test/route-auth-seam.test.ts` asserts, for both Fastify and Hono, `401` on all
+  five stock verbs without credentials, `200` with them, and that a sibling route outside the
+  guarded scope stays open.
+- It also exercises the narrowed-stock + declared-operation recipe: stock `list` omitted via
+  `expose` answers `404`, and the declared owner-scoped operation answers `403` when the
+  policy refuses and returns only `ctx.actor`'s own rows when allowed.
 
 See also: [TypeScript port, Hono variant](../ports/typescript.md#hono-variant-workers--bun--edge),
 [Cloudflare Workers](cloudflare-workers.md).

@@ -330,7 +330,9 @@ private fun rowToProduct(row: ResultRow): Product = Product(
  * Auth: these endpoints are unauthenticated. In your Spring Security config, require
  * authentication for `/api/products` and every path under it (`requestMatchers` + `authenticated()`).
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.
+ * config — omit this controller and declare an owner-scoped `operation.query` or
+ * `operation.command` with `@permission` (served by `service` and `service-routes`) whose
+ * body filters by `ctx.actor`.
  */
 @RestController
 @RequestMapping("/api/products")

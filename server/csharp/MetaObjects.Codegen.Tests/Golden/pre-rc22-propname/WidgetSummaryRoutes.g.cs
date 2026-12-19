@@ -22,7 +22,8 @@ public static class WidgetSummaryRoutes
     /// These read endpoints are unauthenticated. Guard them by mapping on a group that requires
     /// authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapWidgetSummaryRoutes();</c>
     /// A row-ownership rule ("only the owner may read this row") cannot be expressed on a mount:
-    /// eject this generator with <c>dotnet meta eject</c> and hand-write those read endpoints.
+    /// omit these read endpoints and declare an owner-scoped <c>operation.query</c> with <c>@permission</c>
+    /// (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.
     /// </remarks>
     public static IEndpointRouteBuilder MapWidgetSummaryRoutes(this IEndpointRouteBuilder app, string prefix = "/api")
     {

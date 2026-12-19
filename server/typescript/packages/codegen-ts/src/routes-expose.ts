@@ -124,8 +124,9 @@ export function exposeMembers(verbs: readonly CrudVerb[] | undefined): string[] 
  *
  * The closing sentence is the part an adopter most needs and no knob can supply: a
  * row-ownership rule ("only the owner may read this row") is not expressible in a mount,
- * so the honest move is to hand-write those verbs and narrow the generated file with
- * `expose` — not to mount them and hope.
+ * so the honest move is to narrow the generated file with `expose` (or omit it) and
+ * declare an owner-scoped `operation.query` or `operation.command` with `@permission`
+ * whose body filters by `ctx.actor` — not to mount stock CRUD open and hope.
  */
 export function authSeamDoc(opts: {
   framework: "fastify" | "hono";
@@ -161,12 +162,14 @@ export function authSeamDoc(opts: {
   const narrowNote = opts.narrowable
     ? [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      "mount. Hand-write those verbs and narrow this file with",
-      `${generatorName}({ expose: ["list", "get"] }) rather than mounting them open.`,
+      `mount. Narrow this file with ${generatorName}({ expose: ["list", "get"] }) (or omit`,
+      "it) and declare an owner-scoped operation.query or operation.command with",
+      "@permission whose body filters by ctx.actor.",
     ]
     : [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      "mount. Hand-write those reads rather than exposing this one open.",
+      "mount. Do not mount this open: declare an owner-scoped operation.query with",
+      "@permission whose body filters by ctx.actor.",
     ];
   return ["", ...guarded, "", ...docSample(recipe), "", ...narrowNote];
 }

@@ -29,7 +29,8 @@ import {
  *     });
  *
  * A row-ownership rule ("only the owner may read this row") is not expressible in a
- * mount. Hand-write those reads rather than exposing this one open.
+ * mount. Do not mount this open: declare an owner-scoped operation.query with
+ * @permission whose body filters by ctx.actor.
  */
 export async function programSummaryRoutes(fastify: FastifyInstance) {
   await fastify.register(async (instance) => {

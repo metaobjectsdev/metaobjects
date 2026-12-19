@@ -25,8 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
  * in your Spring Security config, e.g. {@code http.authorizeHttpRequests(a ->
  * a.requestMatchers("/api/customer_status_totals/**").authenticated())}.
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with {@code mvn metaobjects:eject} and hand-write those
- * endpoints.
+ * config — omit this controller and declare an owner-scoped {@code operation.query} with
+ * {@code @permission} (served by {@code service} and {@code service-routes}) whose body
+ * filters by {@code ctx.actor()}.
  */
 @RestController
 @RequestMapping("/api/customer_status_totals")

@@ -294,9 +294,12 @@ dependency owns unless `scope.include` names that package
 
 ## You don't have to generate everything
 
-Codegen is à la carte. When the app's API does not match generated CRUD, generate the data
-layer and hand-write only the routes, calling the generated queries; do not abandon codegen
-for the data access too. An entity's own columns plus a joined extra is an entity read-view,
+Codegen is à la carte. When the app's API does not match stock CRUD, still generate the data
+layer and declare each custom action or read as an `operation.command` or `operation.query`
+with `@permission` (served by `service` and `service-routes`) — its route, input validation
+and permission point are generated, and only the body is written by hand, calling the
+generated queries. Keep hand-written handlers only for non-API responses (HTML pages, SSE),
+asking the same policy. An entity's own columns plus a joined extra is an entity read-view,
 not a projection; derived or aggregate data is a projection whose generated query you call.
 Details and the adoption rules: `references/choosing-layers.md`.
 

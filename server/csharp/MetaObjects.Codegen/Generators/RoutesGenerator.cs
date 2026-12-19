@@ -136,12 +136,14 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteUnauthenticatedRoutesDoc(CsWriter w, string cls, bool readOnly)
     {
         var verbs = readOnly ? "read endpoints" : "endpoints";
+        var opKind = readOnly ? "operation.query" : "operation.query or operation.command";
         w.Line($"/// <summary>Maps <c>{cls}</c> REST routes. Unauthenticated — see remarks.</summary>");
         w.Line("/// <remarks>");
         w.Line($"/// These {verbs} are unauthenticated. Guard them by mapping on a group that requires");
         w.Line($"/// authorization, e.g. <c>app.MapGroup(\"\").RequireAuthorization().Map{cls}Routes();</c>");
         w.Line("/// A row-ownership rule (\"only the owner may read this row\") cannot be expressed on a mount:");
-        w.Line($"/// eject this generator with <c>dotnet meta eject</c> and hand-write those {verbs}.");
+        w.Line($"/// omit these {verbs} and declare an owner-scoped <c>{opKind}</c> with <c>@permission</c>");
+        w.Line("/// (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.");
         w.Line("/// </remarks>");
     }
 

@@ -281,7 +281,9 @@ private fun rowToAuthLine(row: ResultRow): AuthLine = AuthLine(
  * Auth: these endpoints are unauthenticated. In your Spring Security config, require
  * authentication for `/api/auth_lines` and every path under it (`requestMatchers` + `authenticated()`).
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.
+ * config — omit this controller and declare an owner-scoped `operation.query` or
+ * `operation.command` with `@permission` (served by `service` and `service-routes`) whose
+ * body filters by `ctx.actor`.
  */
 @RestController
 @RequestMapping("/api/auth_lines")

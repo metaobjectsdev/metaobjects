@@ -333,8 +333,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         }
         out.add("a.requestMatchers(\"" + routeBase + "/**\").authenticated())}.");
         out.add("A row-ownership rule (\"only the owner may read this row\") can't be expressed in path");
-        out.add("config — eject this generator with {@code mvn metaobjects:eject} and hand-write those");
-        out.add("endpoints.");
+        if (readOnly) {
+            out.add("config — omit this controller and declare an owner-scoped {@code operation.query} with");
+            out.add("{@code @permission} (served by {@code service} and {@code service-routes}) whose body");
+            out.add("filters by {@code ctx.actor()}.");
+        } else {
+            out.add("config — omit this controller and declare an owner-scoped {@code operation.query} or");
+            out.add("{@code operation.command} with {@code @permission} (served by {@code service} and");
+            out.add("{@code service-routes}) whose body filters by {@code ctx.actor()}.");
+        }
         return out;
     }
 

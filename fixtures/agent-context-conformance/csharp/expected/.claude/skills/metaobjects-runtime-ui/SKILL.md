@@ -26,6 +26,11 @@ the imports and types for this project's stack are in the reference files.
   Omit it and every generated hook drops the prefix while compiling clean.
 - **Grids are opt-in per entity** (`layout.dataGrid`). No grid files for an entity without one
   is expected, not a broken build.
+- **Guard stock routes and declare access rules.** Guard stock CRUD mounts with your
+  framework's hook; for any rule beyond "is the caller signed in" (including user-owned rows),
+  declare an `operation.command` or `operation.query` with `@permission` (served by `service`
+  and `service-routes`) and read the actor in its body — never type a permission check into a
+  handler.
 
 ## Reference files — open the ones for your stack
 
@@ -85,8 +90,8 @@ literal because there is no constant.
 
 ## The REST contract
 
-Generated routes, and hand-written ones that want the same clients, speak one HTTP contract in
-every port, so one web client serves any backend language.
+Generated CRUD routes and declared-operation routes speak one HTTP contract in every port, so
+one web client serves any backend language.
 
 ### URLs
 

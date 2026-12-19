@@ -10,8 +10,9 @@ Auth: these read endpoints are unauthenticated. To guard them, include the route
 dependency, e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
 
 A row-ownership rule ("only the owner may read this row") cannot be expressed as a
-router dependency: eject this generator with `metaobjects eject` and hand-write
-those endpoints.
+router dependency: omit this router and declare an owner-scoped `operation.query` with
+`@permission` (served by `service` and `service-routes`) whose body filters by
+`ctx.actor`.
 """
 
 from __future__ import annotations

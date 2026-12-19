@@ -33,7 +33,9 @@
     "!src/agent-context/capabilities.ts",
     "!dist/agent-context/capabilities.*",
     "!src/agent-context/ledger-link.ts",
-    "!dist/agent-context/ledger-link.*"
+    "!dist/agent-context/ledger-link.*",
+    "!src/agent-context/guidance-integrity.ts",
+    "!dist/agent-context/guidance-integrity.*"
   ],
   "scripts": {
     "bundle-agent-context": "node scripts/bundle-agent-context.mjs",
