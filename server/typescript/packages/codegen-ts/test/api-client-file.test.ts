@@ -236,6 +236,22 @@ describe("api-client — what the client does", () => {
     await expect(bad.clearDrafts!()).rejects.toThrow("Notes answered 502 with a body the contract does not describe");
   });
 
+  test("a caller's header replaces the client's own in any letter case, and the call's wins over the client's", async () => {
+    const mod = await clientModule(BEARER, "acme/shipping/client/ShipmentApiClient.ts");
+    const seen: Seen[] = [];
+    const client = mod.createShipmentApiClient!({
+      baseUrl: "http://x",
+      token: "k-1",
+      headers: { Authorization: "Bearer client", Accept: "text/plain", "X-Actor": "amy" },
+      fetch: stubFetch({ status: 200, body: "[]" }, seen),
+    }) as AnyClient;
+    await client.openShipments!();
+    await client.openShipments!(undefined, { headers: { authorization: "Bearer call", "x-actor": "bo" } });
+    const sent = seen.map((s) => Object.fromEntries(new Headers(s.headers)));
+    expect(sent[0]).toEqual({ accept: "text/plain", authorization: "Bearer client", "x-actor": "amy" });
+    expect(sent[1]).toEqual({ accept: "text/plain", authorization: "Bearer call", "x-actor": "bo" });
+  });
+
   test("the address and the key come from the API's variables when no option gives them", async () => {
     const mod = await clientModule(BEARER, "acme/shipping/client/ShipmentApiClient.ts");
     const seen: Seen[] = [];

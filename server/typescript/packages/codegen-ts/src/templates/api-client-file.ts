@@ -252,10 +252,11 @@ export function renderApiClient(client: ApiClientModel, ctx: RenderContext): Api
           w.line(`for (const item of Array.isArray(v) ? v : [v]) search.append(k, typeof item === "object" ? JSON.stringify(item) : String(item));`);
         });
         w.line(`const own = typeof options.headers === "function" ? await options.headers() : options.headers;`);
-        w.line(`const headers: Record<string, string> = { accept: "application/json", ...own, ...opts?.headers };`);
+        w.line(`const headers: Record<string, string> = { accept: "application/json" };`);
         w.line("const key = await token();");
         w.line(`if (key !== undefined && key !== "") headers["authorization"] = \`Bearer \${key}\`;`);
         w.line(`if (body !== undefined) headers["content-type"] = "application/json";`);
+        w.line("for (const [k, v] of [...Object.entries(own ?? {}), ...Object.entries(opts?.headers ?? {})]) headers[k.toLowerCase()] = v;");
         w.line("const qs = search.toString();");
         w.block(`const response = await doFetch(\`\${baseUrl}\${route}\${qs === "" ? "" : \`?\${qs}\`}\`, {`, () => {
           w.line("method,");
