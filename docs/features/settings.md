@@ -55,6 +55,10 @@ and nothing changes for it.
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
 | `credentials` | Where a declared credential's key is kept: its name in the store (`key`) and the store (`store`). Absent, the name is derived (`<SYSTEM>_<CREDENTIAL>`) and the store is the one for adopted keys. Never a value | `pkg::System.credential` |
 
+A resource's block may hold more than `product` and `version`: a pack reads the keys it needs from
+the same layers, such as the systemd pack's cluster `port` and `admin` and its backup schedule (see
+`packs/systemd/README.md`).
+
 `fileTransports` is accepted so a complete settings file loads, and is read by a later 1.4.0
 change. Any other top-level key is an error.
 

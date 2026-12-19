@@ -32,9 +32,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 | Variable | Holds | Kept in |
 |---|---|---|
-| `DB_HOST` | the host of lighthouse::Beacon.db | set by whoever operates the host |
 | `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.lighthouse.example, mount beacon/) |
-| `DB_PORT` | the port of lighthouse::Beacon.db | set by whoever operates the host |
 
 ## Schedule
 

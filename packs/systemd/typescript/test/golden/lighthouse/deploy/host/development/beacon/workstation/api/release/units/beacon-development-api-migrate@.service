@@ -12,7 +12,9 @@ WorkingDirectory=%h/apps/beacon-development-api/releases/%i
 EnvironmentFile=%h/apps/beacon-development-api/app.env
 # What is deployed: project, version and commit. deploy.sh writes it into each release.
 EnvironmentFile=%h/apps/beacon-development-api/releases/%i/.release/release.env
+Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
+Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
 # Optional: what only the migration reads, such as the password of the login that owns the schema.
 EnvironmentFile=-%h/apps/beacon-development-api/migrate.env

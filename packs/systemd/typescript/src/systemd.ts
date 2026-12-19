@@ -10,6 +10,7 @@
 //
 // What the host needs and these files do not do (the variables' file, databases and caches, a
 // public address, a build kind with no host form) is listed in `unexpressed.md` with the manual step.
+import { posix } from "node:path";
 import {
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
@@ -55,6 +56,7 @@ import {
   ERR_SYSTEMD_SETTING,
   ERR_SYSTEMD_UNIT_CLASH,
   HOST_LOCAL,
+  BACKUP_SCRIPT,
   LOOPBACK,
   MIGRATE_ENV_FILE,
   MIGRATE_NAMES_FILE,
@@ -587,7 +589,7 @@ function readme(a: App, settings: Settings): string {
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
-      : `Migrates: runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
+      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
     `Points \`${dir}/current\` at the new release and ${
       service
         ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
@@ -623,6 +625,7 @@ function readme(a: App, settings: Settings): string {
     "",
     "## Before the first deployment",
     "",
+    ...a.backups.map((r) => `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates database \`${r.script!.database}\` in the cluster on the host and installs the script that dumps it.`),
     ...(user ? [`- \`loginctl enable-linger <account>\` on the host, once, so the units run while the account is not logged in.`] : []),
     ...(a.user !== undefined ? [`- Create the account \`${a.user}\`, which the unit runs as.`] : []),
     ...(image !== undefined ? [`- Install Docker${user ? ", and let the account use it" : ""}; log in to the registry if it needs one.`] : []),

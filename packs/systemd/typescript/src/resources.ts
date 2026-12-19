@@ -371,7 +371,7 @@ function readme(r: HostResource): string {
     "bash provision.sh",
     "```",
     "",
-    `Run it before the first deployment of an app that uses it, and again whenever the model's roles or grants change: it creates what is missing and changes nothing that is already as the model says.${r.on.host === HOST_LOCAL ? "" : " It connects with `ssh`, without a password prompt."}${user ? "" : " Every step on the host runs as root: the account connects as root, or may run `sudo` without a password."}`,
+    `${r.kind === "postgres" ? "Run it before the first deployment of an app that uses it, and again whenever the model's roles or grants change" : "Run it once, before an app uses it, and again when its backup schedule changes"}: it creates what is missing and changes nothing that is already as the model says.${r.on.host === HOST_LOCAL ? "" : " It connects with `ssh`, without a password prompt."}${user ? "" : " Every step on the host runs as root: the account connects as root, or may run `sudo` without a password."}`,
     "",
   ];
   if (r.kind === "postgres") {

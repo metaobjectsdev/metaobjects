@@ -13,7 +13,9 @@ WorkingDirectory=/opt/apps/beacon-production-tiles/current
 EnvironmentFile=/opt/apps/beacon-production-tiles/app.env
 # What is deployed: project, version and commit. deploy.sh writes it into each release.
 EnvironmentFile=/opt/apps/beacon-production-tiles/current/.release/release.env
+Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
+Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
 ExecStartPre=-/usr/bin/env docker rm --force beacon-production-tiles
 ExecStart=/usr/bin/env docker run --rm --network host --log-driver none --name beacon-production-tiles --env DB_HOST --env DB_NAME --env DB_PASSWORD --env DB_PORT --env DB_USERNAME --env RELEASE_APP --env RELEASE_COMMIT --env RELEASE_DEPLOY_COMMIT --env RELEASE_ENVIRONMENT --env RELEASE_PROJECT --env RELEASE_REPOSITORY --env RELEASE_VERSION ${RELEASE_IMAGE}

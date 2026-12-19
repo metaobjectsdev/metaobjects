@@ -16,7 +16,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 1. Pulls `registry.lighthouse.example/beacon/tiles:1.4.0` on the host and pins its digest. The image has to say which commit it was built from (label `org.opencontainers.image.revision`).
 2. Copies the units and the release record to `/opt/apps/beacon-production-tiles/releases/<commit>`, a new directory. Nothing is ever copied into the running one.
-3. Migrates: runs `migrate-tiles` in the new release. If it fails, the deployment stops and the running release is not touched.
+3. Migrates: first dumps database `beacon_db` (`/opt/apps/beacon-production-db/backup.sh`), then runs `migrate-tiles` in the new release. If it fails, the deployment stops and the running release is not touched.
 4. Points `/opt/apps/beacon-production-tiles/current` at the new release and restarts the service. The old process stops before the new one starts, so the port is closed in between.
 5. Checks health, as below.
 6. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
@@ -26,6 +26,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 ## Before the first deployment
 
+- Run `../db/provision.sh`, which creates database `beacon_db` in the cluster on the host and installs the script that dumps it.
 - Install Docker; log in to the registry if it needs one.
 - Write `/opt/apps/beacon-production-tiles/app.env`, mode 600, owned by root: one `NAME=value` a line for each variable below. Whoever operates the host writes it; nothing here does.
 - Write `/opt/apps/beacon-production-tiles/migrate.env`, mode 600, owned by root, with what only the migration reads, such as the password of the login that owns the schema. It has to exist, even empty. Docker reads this file and systemd reads `app.env`, so here each `NAME=value` line is taken literally, with no quotes.
@@ -34,9 +35,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 | Variable | Holds | Kept in |
 |---|---|---|
-| `DB_HOST` | the host of lighthouse::Beacon.db | set by whoever operates the host |
 | `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.lighthouse.example, mount beacon/) |
-| `DB_PORT` | the port of lighthouse::Beacon.db | set by whoever operates the host |
 
 ## Health
 
