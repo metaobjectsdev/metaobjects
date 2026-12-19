@@ -31,6 +31,7 @@ from .meta.core.field.field_constants import (
     MUTABILITY_MODES,
     FIELD_ATTR_REQUIRED,
     FIELD_ATTR_SCALE,
+    FIELD_ATTR_SECRET,
     FIELD_ATTR_STORAGE,
     FIELD_ATTR_STRING_FORMAT,
     FIELD_ATTR_UNIQUE,
@@ -210,6 +211,9 @@ class _CoreProvider(Provider):
         super().register_types(registry)
         registry.set_default_sub_type(TYPE_METADATA, SUBTYPE_ROOT)
         registry.set_default_sub_type(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)
+        from .meta.core.field.credential import CREDENTIAL_BY_VIEW_RULE
+
+        registry.register_model_rule(CREDENTIAL_BY_VIEW_RULE)
 
 
 core_provider = _CoreProvider("metaobjects-core-types")
@@ -392,6 +396,7 @@ _FIELD_COMMON_ATTRS = [
         allowed_values=MUTABILITY_MODES,
     ),
     AttrSchema(name=FIELD_ATTR_UNIQUE, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
+    AttrSchema(name=FIELD_ATTR_SECRET, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
     # @db.indexed — DB-domain index-intent flag on every field subtype. The TS
     # port registers it through a dedicated metaobjects-db provider; Python keeps
     # the DB-domain physical attrs (@column / @dbColumnType / @db.indexed) on the

@@ -18,6 +18,7 @@
  */
 import {
   FIELD_ATTR_FILTERABLE,
+  FIELD_ATTR_SECRET,
   FIELD_ATTR_SORTABLE,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
   FIELD_ATTR_VALUES,
@@ -154,13 +155,16 @@ export function enumMembers(field: MetaField): readonly string[] {
 }
 
 /**
- * True for a credential: a field that declares a `view.password`, the one place the
- * metamodel says a value is secret. No route here reads or writes one, as no generated
- * route does: a CRUD route cannot hash it on the way in and must not show it on the way
- * out. The application writes it through its own code.
+ * True for a credential: a field carrying `@secret: true` or declaring/inheriting
+ * `view.password`. No route here reads or writes one, as no generated route does:
+ * a CRUD route cannot hash it on the way in and must not show it on the way out.
+ * The application writes it through its own code.
  */
 export function isCredential(field: MetaField): boolean {
-  return field.views().some((view) => view.subType === VIEW_SUBTYPE_PASSWORD);
+  return (
+    field.attr(FIELD_ATTR_SECRET) === true ||
+    field.views().some((view) => view.subType === VIEW_SUBTYPE_PASSWORD)
+  );
 }
 
 /**

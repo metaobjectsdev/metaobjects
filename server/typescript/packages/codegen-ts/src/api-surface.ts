@@ -27,6 +27,7 @@
 import {
   FIELD_ATTR_FORM_EXCLUDE,
   FIELD_ATTR_OBJECT_REF,
+  FIELD_ATTR_SECRET,
   FIELD_SUBTYPE_DECIMAL,
   FIELD_SUBTYPE_MAP,
   FIELD_SUBTYPE_OBJECT,
@@ -155,8 +156,9 @@ export function decimalFieldNames(entity: MetaObject): readonly string[] {
 }
 
 /**
- * True when the field is a credential: it declares a `view.password` ("masked input for
- * sensitive values"), the one place the metamodel already says a value is secret.
+ * True when the field is a credential: it carries `@secret: true` (the core credential
+ * marker), or declares/inherits a `view.password` (legacy UI-based marker, deprecated in
+ * favour of `@secret: true` and flagged by `WARN_CREDENTIAL_BY_VIEW`).
  *
  * A generated CRUD route can never be a correct writer of a credential (it has no hashing
  * seam), nor a safe reader of one, so a credential is never read or written through the
@@ -165,8 +167,11 @@ export function decimalFieldNames(entity: MetaObject): readonly string[] {
  * through its own code.
  */
 export function isCredentialField(field: MetaField): boolean {
-  // ADR-0039: resolving. A view may be inherited via extends.
-  return field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD);
+  // ADR-0039: resolving. Both `@secret` and views may be inherited via extends.
+  return (
+    field.attr(FIELD_ATTR_SECRET) === true ||
+    field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD)
+  );
 }
 
 /**

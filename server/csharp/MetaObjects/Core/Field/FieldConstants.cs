@@ -99,6 +99,8 @@ public static class FieldConstants
 
     public const string FIELD_ATTR_REQUIRED              = "required";
     public const string FIELD_ATTR_UNIQUE                = "unique";
+    /// <summary>When true, the field holds a secret or credential — omitted from generated routes, filters, sorts, grids and exports, and ignored by generated write routes.</summary>
+    public const string FIELD_ATTR_SECRET                = "secret";
 
     /// <summary>
     /// ADR-0036 Wave 3 — <c>@stringFormat</c> on <c>field.string</c>: a closed validation

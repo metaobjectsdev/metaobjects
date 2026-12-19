@@ -92,7 +92,7 @@ public sealed class VerifyModelRulesTests : IDisposable
         var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(Model("0 2 * * *")));
 
         Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
-        Assert.Equal(["dotnet meta verify — model rules: 3 rule(s) from 1 provider(s)."],
+        Assert.Equal(["dotnet meta verify — model rules: 4 rule(s) from 2 provider(s)."],
             Lines(stderr).Where(l => l.Contains("model rules")).ToList());
         Assert.DoesNotContain("ERR_", stderr);
     }
@@ -119,5 +119,40 @@ public sealed class VerifyModelRulesTests : IDisposable
         Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
         Assert.Contains(Lines(stderr), l => l.StartsWith("WARN_MATVIEW_NEVER_REFRESHED [acme::Parcels.feedJob]: ", StringComparison.Ordinal));
         Assert.DoesNotContain("model rules: 1 error(s)", stderr);
+    }
+
+    [Fact]
+    public void Warn_credential_by_view_advises_on_view_password_without_secret_and_exits_0()
+    {
+        const string yaml = """
+            metadata:
+              package: acme::auth
+              children:
+                - object.entity:
+                    name: Account
+                    children:
+                      - field.long: { name: id }
+                      - field.string:
+                          name: legacyPin
+                          children:
+                            - view.password: {}
+                      - field.string:
+                          name: migratedPin
+                          secret: true
+                          children:
+                            - view.password: {}
+                      - field.string: { name: apiKey, secret: true }
+                      - identity.primary: { name: id, fields: [id] }
+            """;
+        var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(yaml));
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
+        Assert.Contains(
+            "WARN_CREDENTIAL_BY_VIEW [acme::auth::Account.legacyPin]: field \"legacyPin\" uses " +
+            "view.password without @secret: true. Marking a credential through a UI view is deprecated " +
+            "and will stop hiding the field at the next major; add @secret: true (or run `meta upgrade --apply`).",
+            Lines(stderr));
+        Assert.DoesNotContain("migratedPin", stderr);
+        Assert.DoesNotContain("apiKey", stderr);
     }
 }

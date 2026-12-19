@@ -640,7 +640,13 @@ Two marks narrow what the generated routes accept and send, in every port (#484)
 | Mark | Create, PATCH, PUT | List, get, and the echo of a write |
 |---|---|---|
 | `@formExclude: true` | the field is **ignored** | returned |
-| a child `view.password` (a credential) | the field is **ignored** | **never returned** (the key is absent, not `null`) |
+| `@secret: true` (or deprecated child `view.password`, a credential) | the field is **ignored** | **never returned** (the key is absent, not `null`) |
+
+Declare credentials on the field with `@secret: true`; keep `view.password` only when a UI form should
+mask an input. Marking a credential through `view.password` alone still works during the deprecation window,
+but every port's `verify` advises `WARN_CREDENTIAL_BY_VIEW` on any field with `view.password` and no
+`@secret: true`, and `meta upgrade --apply` adds `@secret: true` (JSON) / `secret: true` (YAML) beside each
+`view.password`.
 
 A value for an ignored field is dropped, never rejected: the request answers `200` or `201` as if the key
 were absent, and a present `null` does not clear it. That is the rule for every key outside the settable
@@ -719,7 +725,7 @@ and its order leaks it): the allowlist is built without it, so a request that na
 the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. To return a credential from a route, hand-write that
 route; the generated one will not. Generated forms and the api docs omit both kinds of field as well.
 
-**Known limit:** a credential (`view.password`) declared on a value-object member is not listed, checked or
+**Known limit:** a credential (`@secret: true` or deprecated `view.password`) declared on a value-object member is not listed, checked or
 stripped. Only an entity's top-level fields count, and stripping does not recurse into nested objects. Declare
 credentials as top-level entity fields.
 

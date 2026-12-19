@@ -50,6 +50,7 @@
         "default",
         "mutability",
         "required",
+        "secret",
         "unique"
       ],
       "children": [

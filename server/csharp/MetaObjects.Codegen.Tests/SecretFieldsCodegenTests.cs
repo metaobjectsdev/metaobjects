@@ -234,6 +234,8 @@ public class SecretFieldsCodegenTests
     [Theory]
     [InlineData("", ", \"children\": [ { \"view.password\": {} } ]")]
     [InlineData(", \"children\": [ { \"view.password\": {} } ]", "")]
+    [InlineData(", \"@secret\": true", "")]
+    [InlineData("", ", \"@secret\": true")]
     public void A_column_any_sibling_subtype_hides_is_on_no_filter_or_sort_allowlist(string aChildren, string bChildren)
     {
         var r = new MetaDataLoader().Load([new InMemoryStringSource(TphFilterableToken(aChildren, bChildren), id: "secrets.json")]);

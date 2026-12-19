@@ -122,4 +122,29 @@ public class SpringReportCredentialTest extends SharedRegistryTestBase {
         String plainCtl = read("AccountsByNameController");
         assertTrue(sortList(plainCtl).contains("\"accounts\""));
     }
+
+    @Test
+    public void secretAttrCredentialReportColumnIsHiddenAndExcluded() throws Exception {
+        String secretModel = MODEL.replace(
+            "\"children\": [ { \"view.password\": {} } ]",
+            "\"@secret\": true");
+        gen = tmp.newFolder("gen-secret-attr").toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(
+            tmp.newFolder("ws-secret-attr").toPath(), "report-secret-attr", secretModel);
+        Map<String, String> args = new HashMap<>();
+        args.put("outputDir", gen.toString());
+        for (com.metaobjects.generator.direct.MultiFileDirectGeneratorBase<?> g : java.util.List.of(
+                new SpringDtoGenerator(), new SpringRepositoryGenerator(),
+                new SpringControllerGenerator(), new SpringFilterAllowlistGenerator(),
+                new SpringReportExportGenerator())) {
+            g.setArgs(args);
+            g.execute(loader);
+        }
+        assertTrue(read("AccountsByPinController").contains("redactAll(rows, \"pinHash\")"));
+        assertFalse(read("AccountsByPinExport").contains("pinHash"));
+        assertFalse(read("AccountsByPinFilterAllowlist").contains("pinHash"));
+        assertFalse(sortList(read("AccountsByPinController")).contains("pinHash"));
+        assertTrue(read("AccountPinRangeController").contains("redactAll(rows, \"firstPin\")"));
+        assertFalse(read("AccountPinRangeExport").contains("firstPin"));
+    }
 }

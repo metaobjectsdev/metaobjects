@@ -80,10 +80,12 @@ public static class InstanceArtifacts
         && !HasAnyRdbSource(entity);
 
     /// <summary>
-    /// #484 — a credential is a field that declares (or inherits, ADR-0039) a view.password child.
-    /// It is never returned, written, filtered on or sorted by a generated route. A model question
-    /// shared by the routes and filter-allowlist generators.
+    /// #484 — a credential is a field that carries <c>@secret: true</c> or declares (or inherits,
+    /// ADR-0039) a <c>view.password</c> child. It is never returned, written, filtered on or
+    /// sorted by a generated route. A model question shared by the routes, report-export and
+    /// filter-allowlist generators.
     /// </summary>
     public static bool IsCredentialField(MetaField f) =>
-        f.Views().Any(v => v.SubType == MetaObjects.Presentation.View.ViewConstants.VIEW_SUBTYPE_PASSWORD);
+        f.Attr(MetaObjects.Core.Field.FieldConstants.FIELD_ATTR_SECRET) is true
+        || f.Views().Any(v => v.SubType == MetaObjects.Presentation.View.ViewConstants.VIEW_SUBTYPE_PASSWORD);
 }

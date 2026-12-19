@@ -87,12 +87,13 @@ describe("readSettings", () => {
     expect(groups[0]!.settings.map((s) => s.envName).sort()).toEqual(["DB_HOST", "DB_PORT"]);
   });
 
-  test("names setting attributes put on a field of something other than settings", async () => {
+  test("names setting attributes put on a field of something other than settings (and accepts @secret anywhere)", async () => {
     const found = misplacedSettingAttrs(await objects(withSettings([
       { "object.value": { name: "Token", children: [{ "field.string": { name: "value", "@secret": true, "@envName": "TOKEN" } }] } },
+      { "object.value": { name: "Cred", children: [{ "field.string": { name: "hash", "@secret": true } }] } },
       { "object.settings": { name: "Ok", children: [{ "field.string": { name: "x", "@secret": true } }] } },
     ])));
-    expect(found).toEqual(["acme::app::Token.value: @secret, @envName only mean something on a field of an object.settings; here nothing reads them"]);
+    expect(found).toEqual(["acme::app::Token.value: @envName only mean something on a field of an object.settings; here nothing reads them"]);
   });
 
   test("derives upper snake case through acronyms and digits", () => {

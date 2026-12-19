@@ -190,4 +190,41 @@ class KotlinSecretFieldsTest {
             }
         }
     }
+
+    @Test
+    fun `a field with secret true and no view password is hidden stripped and excluded from allowlists`() {
+        val out = Files.createTempDirectory("ksecret-attr-")
+        try {
+            val source = """{
+              "metadata.root": { "package": "acme::secrets", "children": [
+                { "object.entity": { "name": "Account", "children": [
+                    { "source.rdb":   { "@table": "accounts" } },
+                    { "field.long":   { "name": "id" } },
+                    { "field.string": { "name": "name", "@required": true, "@maxLength": 100, "@filterable": true, "@sortable": true } },
+                    { "field.string": { "name": "apiKey", "@maxLength": 100, "@secret": true, "@filterable": true, "@sortable": true } },
+                    { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+                ] } }
+              ] }
+            }""".trimIndent()
+            val loader = loadString("secret-attr-only", source)
+            KotlinEntityGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            KotlinSpringControllerGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            KotlinFilterAllowlistGenerator().apply { setArgs(mapOf("outputDir" to out.toString())) }.execute(loader)
+            val dir = out.resolve("acme/secrets")
+
+            val controller = Files.readString(dir.resolve("AccountController.kt"))
+            assertTrue("stripCredentials(mapper, row, \"apiKey\")" in controller, controller)
+            assertFalse("it[AccountTable.apiKey] = dto.apiKey" in controller, controller)
+            assertFalse("body.has(\"apiKey\")" in controller, controller)
+            val sort = controller.substringAfter("AccountSortAllowlist = setOf(").substringBefore("\n)")
+            assertTrue("\"name\"" in sort, sort)
+            assertFalse("apiKey" in sort, sort)
+
+            val filter = Files.readString(dir.resolve("AccountFilterAllowlist.kt"))
+            assertTrue("\"name\"" in filter, filter)
+            assertFalse("apiKey" in filter, filter)
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
 }

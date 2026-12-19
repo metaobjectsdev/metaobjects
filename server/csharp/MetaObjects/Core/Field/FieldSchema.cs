@@ -48,6 +48,12 @@ public static class FieldSchema
             Required: false,
             Description: "When true, the field gets a column-level UNIQUE constraint."),
 
+        new AttrSchema(
+            Name: FieldConstants.FIELD_ATTR_SECRET,
+            ValueType: AttrConstants.ATTR_SUBTYPE_BOOLEAN,
+            Required: false,
+            Description: "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."),
+
         // FR-037 R1: who may write this field, and when. One axis, three mutually
         // exclusive modes. Cross-port attr on every field subtype.
         new AttrSchema(

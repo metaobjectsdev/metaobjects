@@ -61,7 +61,7 @@ public sealed class VerifyRequirementsTests : IDisposable
         // find nothing in a model with no system): no requirement line on either stream.
         Assert.Equal(0, exitCode);
         Assert.Equal("dotnet meta verify --templates: OK" + Environment.NewLine, stdout);
-        Assert.Equal("dotnet meta verify — model rules: 3 rule(s) from 1 provider(s)." + Environment.NewLine, stderr);
+        Assert.Equal("dotnet meta verify — model rules: 4 rule(s) from 2 provider(s)." + Environment.NewLine, stderr);
     }
 
     private const string WritableOrder = """
@@ -143,7 +143,7 @@ public sealed class VerifyRequirementsTests : IDisposable
         Assert.Contains(stderr.Split('\n'), l => l.StartsWith("  ERR_REQUIREMENT_DANGLING_REF [Recorded]: "));
         // The error count closes the gate's output; the model-rules gate's summary follows it.
         Assert.Equal("dotnet meta verify — requirements: 1 error(s).", lines[^2]);
-        Assert.Equal("dotnet meta verify — model rules: 3 rule(s) from 1 provider(s).", lines[^1]);
+        Assert.Equal("dotnet meta verify — model rules: 4 rule(s) from 2 provider(s).", lines[^1]);
     }
 
     [Fact]

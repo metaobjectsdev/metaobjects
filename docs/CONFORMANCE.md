@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 629 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (629 / 629, empty ledger) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 632 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (632 / 632, empty ledger) |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 19 | 19 / 19 | 19 / 19 | inherits via Java | 18 / 19 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 19 / 19 | 19 / 19 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
@@ -84,7 +84,7 @@ and render ledgers; the api-contract runner's list of sub-corpora not built yet)
 shrink, and the corpora without one assert each case outright. A new fixture that fails in
 Rust and is not on the ledger prints a warning and does not fail the lane; it becomes a hard
 failure when ADR-0065 turns the warning off. A regression still fails: the ledger's
-`minPassing` (629) is the number of fixtures known to pass, and the run fails when fewer do.
+`minPassing` (632) is the number of fixtures known to pass, and the run fails when fewer do.
 Beside the corpora it runs the codegen-compile gate (below) with every shipped generator, a
 scale gate over twenty copies of the fitness model, and `examples/rust-service/`'s HTTP test.
 [The Rust port page](ports/rust.md#conformance) has the detail.
@@ -449,7 +449,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (629)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (632)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -463,7 +463,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `attr-filter-*`, `loader-filterable-*`, `warning-filterable-*`, `layout-data-grid-*`, `error-data-grid-*` | [features/entities.md](features/entities.md) (filter / sort / grid) |
 | `overlay-*` | [features/entities.md](features/entities.md) (overlay / merge) |
 | `merge-three-way-no-conflict`, `error-merge-conflict-attr`, `merge-conflict-unmarked-attr-redeclaration`, `warning-duplicate-declaration` | [features/loaders.md](features/loaders.md) (multi-file merge attribution, FR5c) |
-| `field-string-*`, `field-decimal-*`, `field-object-storage-*`, `error-field-object-storage-*` | [features/field-types.md](features/field-types.md) |
+| `field-string-*`, `field-decimal-*`, `field-object-storage-*`, `error-field-object-storage-*`, `field-secret-*`, `error-field-secret-*` | [features/field-types.md](features/field-types.md) |
 | `currency-*` | [features/field-types.md](features/field-types.md) (currency) |
 | `enum-*`, `error-enum-*`, `warning-enum-*` | [features/field-types.md](features/field-types.md) (enum) |
 | `source-rdb-*`, `source-db-table-*`, `source-db-view-*`, `source-multi-source-*`, `error-source-*` | [features/source-kinds.md](features/source-kinds.md) |
@@ -570,7 +570,7 @@ inheritance; a subtype decimal filters and refuses extra digits, and the input r
 the whole hierarchy), `m2m/` (9 — 3 plain, 5 gating TPH x M:N together, the combination
 each corpus alone could not reach, and 1 pinning the collection-URL spelling),
 `jsonb/` (6, typed value-object columns; numbers inside them: a double stays a JSON number, a decimal is the canonical string; an undeclared member inside a value object is dropped),
-`write-through/` (2, table-write + view-read entities), `secret-fields/` (4, #484: a `@formExclude` or credential `view.password` field is ignored on create, PATCH and PUT, a credential is never returned, and a credential marked `@filterable` or `@sortable` is still on neither allowlist, so a filter or sort naming it is a 400; the `tph/` sub-directory is a TPH hierarchy whose subtypes share a column one of them marks as a credential, which is on no allowlist of the base or either subtype), `enum-default/` (2, a create that omits a `field.enum` with `@default` stores the default, and a supplied value is kept), `projection/` (12, a
+`write-through/` (2, table-write + view-read entities), `secret-fields/` (4, #484: a `@formExclude` or credential `@secret: true` / deprecated `view.password` field is ignored on create, PATCH and PUT, a credential is never returned, and a credential marked `@filterable` or `@sortable` is still on neither allowlist, so a filter or sort naming it is a 400; the `tph/` sub-directory is a TPH hierarchy whose subtypes share a column one of them marks as a credential, which is on no allowlist of the base or either subtype), `enum-default/` (2, a create that omits a `field.enum` with `@default` stores the default, and a supplied value is kept), `projection/` (12, a
 read-only view answers reads and refuses writes with 405; a projection with no declared
 identity has no item route; a projection keyed on a field not named `id` is addressed by
 it, whether its identity names `@fields` or derives them; decimal and float fields filter), `decimal/` (11, ADR-0019 Amendment 1: a decimal, array element and undeclared-precision column included, is one
@@ -1023,7 +1023,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 629 + yaml 19 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 632 + yaml 19 + verify 45
 + render 26 + persistence 70 + api-contract 200 + source-resolution 30 + scope 10 +
 dependency 47) each map to a feature doc, and so do the two requirement corpora, `rules-check-conformance`, `model-rules-conformance`, `shared-model-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

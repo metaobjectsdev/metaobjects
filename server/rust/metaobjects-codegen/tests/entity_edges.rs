@@ -385,3 +385,90 @@ fn a_long_field_line_keeps_rustfmt_from_reflowing_the_struct() {
     let out = generate(&[("metaobjects/meta.wide.json", &m)]).unwrap();
     assert!(out["wide/src/thing.rs"].contains("#[rustfmt::skip]"));
 }
+
+#[test]
+fn a_secret_attr_without_view_password_is_a_credential_on_entity_and_report() {
+    let m = model(
+        "auth",
+        r#"{ "object.entity": { "name": "Account", "children": [
+          { "source.rdb": { "@table": "accounts" } },
+          { "field.long": { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@filterable": true, "@sortable": true } },
+          { "field.string": { "name": "apiKey", "@required": true, "@secret": true, "@filterable": true, "@sortable": true } },
+          { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+          { "dimension.attribute": { "name": "apiKey", "@of": "Account.apiKey" } },
+          { "measure.aggregate": { "name": "accounts", "@agg": "count", "@of": "Account.id" } }
+        ] } },
+        { "object.report": { "name": "AccountsByKey", "@from": "Account", "@dimensions": ["apiKey"], "@measures": ["accounts"],
+          "children": [ { "source.rdb": { "@kind": "view", "@view": "v_accounts_by_key" } } ] } }"#,
+    );
+    let project = Scratch::project("secret-attr", &[("metaobjects/meta.auth.json", &m)]);
+    let loaded = load_project(project.path(), None, false).expect("the model loads clean");
+    let ctx = GenContext {
+        tree: &loaded.result.tree,
+        root: loaded.result.root,
+        entities: &[],
+        collection: &loaded.collection,
+        reference_nodes: &loaded.reference_nodes,
+        generated_files: None,
+    };
+    let entity_files: BTreeMap<String, String> = EntityGenerator
+        .generate(&ctx)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.path, f.content))
+        .collect();
+    let account = &entity_files["auth/src/account.rs"];
+    // Even with @required: true, a credential is Option on the read struct (redacted on wire).
+    let read_body = account
+        .split("pub struct Account {")
+        .nth(1)
+        .expect("Account struct")
+        .split('}')
+        .next()
+        .unwrap();
+    assert!(
+        read_body.contains("pub api_key: Option<String>"),
+        "required @secret field must be Option on read struct:\n{read_body}"
+    );
+    let routes_files: BTreeMap<String, String> = metaobjects_codegen::ServiceRoutesGenerator
+        .generate(&ctx)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.path, f.content))
+        .collect();
+    let http_acct = &routes_files["auth_http/src/account.rs"];
+    assert!(
+        http_acct.contains("fields: &[\"id\", \"name\"]"),
+        "entity LIST spec must exclude apiKey:\n{http_acct}"
+    );
+    assert!(
+        http_acct.contains("create: &[\"name\"]") && http_acct.contains("update: &[\"name\"]"),
+        "entity BODY spec must exclude apiKey from HTTP create/update:\n{http_acct}"
+    );
+    let http_report = &routes_files["auth_http/src/accounts_by_key.rs"];
+    let report_list = http_report
+        .split("pub static BODY")
+        .next()
+        .expect("LIST section");
+    assert!(
+        report_list.contains("fields: &[\"accounts\"]") && !report_list.contains("\"apiKey\""),
+        "report LIST spec must exclude derived credential apiKey:\n{report_list}"
+    );
+    let http_lib = &routes_files["auth_http/src/lib.rs"];
+    assert!(
+        http_lib.contains("&[\"apiKey\"]"),
+        "router must redact apiKey on responses:\n{http_lib}"
+    );
+    let repo_files: BTreeMap<String, String> = metaobjects_codegen::RepositoryGenerator
+        .generate(&ctx)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.path, f.content))
+        .collect();
+    let repo_acct = &repo_files["auth_store/src/account.rs"];
+    assert!(
+        !repo_acct.contains("\"apiKey\" =>"),
+        "credential must not be on filter/sort allowlist:\n{repo_acct}"
+    );
+}

@@ -955,7 +955,7 @@ fn verify_runs_the_model_rules_and_an_error_finding_fails_it() {
     let err = text(&r.stderr);
     assert_eq!(r.status.code(), Some(0), "{err}");
     assert!(
-        err.contains("cargo meta verify — model rules: 3 rule(s) from 1 provider(s)."),
+        err.contains("cargo meta verify — model rules: 4 rule(s) from 2 provider(s)."),
         "{err}"
     );
     assert!(!err.contains("ERR_API"), "{err}");
@@ -1169,4 +1169,30 @@ fn verify_strict_rejects_the_unregistered_attribute_the_corpus_pins() {
         "{}",
         text(&lax.stderr)
     );
+}
+
+#[test]
+fn verify_advises_credential_by_view_without_failing() {
+    let model = r#"{ "metadata.root": { "package": "shop", "children": [
+      { "object.entity": { "name": "Account", "children": [
+        { "source.rdb": { "@table": "accounts" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "passwordHash", "children": [ { "view.password": {} } ] } },
+        { "field.string": { "name": "apiKey", "@secret": true } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+      ] } }
+    ] } }"#;
+    let p = Project::new("credential-by-view");
+    std::fs::write(p.0.join("metaobjects/meta.shop.json"), model).unwrap();
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "a warning never fails: {err}");
+    assert!(
+        err.contains(
+            "WARN_CREDENTIAL_BY_VIEW [shop::Account.passwordHash]: field \"passwordHash\" uses view.password without @secret: true."
+        ),
+        "{err}"
+    );
+    assert!(!err.contains("apiKey"), "{err}");
 }

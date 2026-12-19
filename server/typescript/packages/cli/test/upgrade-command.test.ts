@@ -207,4 +207,44 @@ describe("meta upgrade", () => {
     );
     expect((await run([root, "--apply"], root)).code).toBe(1);
   });
+
+  test("adds @secret: true beside view.password on --apply so WARN_CREDENTIAL_BY_VIEW clears", async () => {
+    const { MetaDataLoader, credentialByViewRule, WARN_CREDENTIAL_BY_VIEW } = await import("@metaobjectsdev/metadata");
+    const legacy = [
+      "metadata:",
+      "  package: acme::auth",
+      "  children:",
+      "    - object.entity:",
+      "        name: Account",
+      "        children:",
+      "          - field.long: { name: id }",
+      "          - field.string:",
+      "              name: passwordHash",
+      "              children:",
+      "                - view.password: {}",
+      "          - identity.primary: { name: id, fields: [id] }",
+      "",
+    ].join("\n");
+    const root = await yamlProject(legacy);
+    const metaDir = join(root, "metaobjects");
+
+    // Before upgrade: WARN_CREDENTIAL_BY_VIEW fires.
+    const before = await MetaDataLoader.fromDirectory(metaDir, { strict: true });
+    expect([...credentialByViewRule.check(before.root)].map((f) => f.code)).toEqual([WARN_CREDENTIAL_BY_VIEW]);
+
+    // Preview does not edit disk.
+    const preview = await run([root], root);
+    expect(preview.code).toBe(0);
+    expect(preview.out).toContain("view.password → secret: true");
+    expect(await readFile(join(metaDir, "meta0.yaml"), "utf8")).toBe(legacy);
+
+    // --apply writes secret: true while keeping view.password, and clears WARN_CREDENTIAL_BY_VIEW.
+    expect((await run([root, "--apply"], root)).code).toBe(0);
+    const afterText = await readFile(join(metaDir, "meta0.yaml"), "utf8");
+    expect(afterText).toContain("secret: true");
+    expect(afterText).toContain("view.password");
+    const after = await MetaDataLoader.fromDirectory(metaDir, { strict: true });
+    expect(after.errors).toEqual([]);
+    expect([...credentialByViewRule.check(after.root)]).toEqual([]);
+  });
 });

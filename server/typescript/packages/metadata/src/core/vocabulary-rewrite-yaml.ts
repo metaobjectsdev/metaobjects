@@ -43,6 +43,16 @@ import {
 } from "../retired-vocabulary.js";
 import type { RewriteChange, RewriteRefusal, RewriteOpts, RewriteResult } from "../vocabulary-rewrite.js";
 import { authoredBaseRefusal } from "../vocabulary-rewrite.js";
+import { FIELD_ATTR_SECRET } from "./field/field-constants.js";
+import { TYPE_FIELD, TYPE_VIEW } from "../shared/base-types.js";
+import { RESERVED_KEY_CHILDREN } from "../shared/structural.js";
+import { VIEW_SUBTYPE_PASSWORD } from "../presentation/view/view-constants.js";
+
+/** Release that introduced `@secret` on `field.*` and began advising `WARN_CREDENTIAL_BY_VIEW`. */
+const VIEW_PASSWORD_SECRET_SINCE = "1.4.0";
+const VIEW_PASSWORD_KEY = `${TYPE_VIEW}.${VIEW_SUBTYPE_PASSWORD}`;
+/** A YAML field type key, optionally carrying the `[]` array sugar (`field.string[]`). */
+const FIELD_TYPE_KEY = new RegExp(`^${TYPE_FIELD}\\.[A-Za-z0-9_*]+(?:\\[\\])?$`);
 
 /**
  * A rewrite result that can also report "I could not read this file".
@@ -189,8 +199,11 @@ function eachNodeBody(node: unknown, visit: (typeKey: string, body: NodeBody) =>
   if (isMap(node)) {
     for (const pair of node.items) {
       const k = keyText(pair.key);
-      if (k !== undefined && TYPE_KEY.test(k) && isMap(pair.value)) {
-        visit(k, { items: pair.value.items as Pair[], flow: pair.value.flow === true });
+      if (k !== undefined && (TYPE_KEY.test(k) || FIELD_TYPE_KEY.test(k)) && isMap(pair.value)) {
+        visit(k.endsWith("[]") ? k.slice(0, -2) : k, {
+          items: pair.value.items as Pair[],
+          flow: pair.value.flow === true,
+        });
       }
       if (pair.value != null) eachNodeBody(pair.value, visit);
     }
@@ -286,6 +299,46 @@ export function rewriteYamlDocument(source: string, opts: RewriteOpts = {}): Yam
           to: `(removed — ${c.keep} keys this node)`,
           line: lineOf(span.keyStart),
         });
+      }
+    }
+
+    // ── Credential marker migration (1.4.0): add `secret: true` beside `view.password` ──
+    if (
+      typeKey.startsWith(`${TYPE_FIELD}.`) &&
+      (opts.maxVersion === undefined || atOrBefore(VIEW_PASSWORD_SECRET_SINCE, opts.maxVersion)) &&
+      !body.items.some((p) => bareKey(p) === FIELD_ATTR_SECRET)
+    ) {
+      const childrenPair = body.items.find((p) => bareKey(p) === RESERVED_KEY_CHILDREN);
+      if (childrenPair !== undefined && isSeq(childrenPair.value)) {
+        let viewPasswordOffset: number | undefined;
+        for (const item of childrenPair.value.items) {
+          if (!isMap(item)) continue;
+          const vp = (item.items as Pair[]).find((p) => keyText(p.key) === VIEW_PASSWORD_KEY);
+          if (vp !== undefined) {
+            viewPasswordOffset = pairSpan(vp)?.keyStart;
+            break;
+          }
+        }
+        const childrenSpan = viewPasswordOffset !== undefined ? pairSpan(childrenPair) : undefined;
+        if (viewPasswordOffset !== undefined && childrenSpan !== undefined) {
+          let insertText: string;
+          if (body.flow) {
+            insertText = `${FIELD_ATTR_SECRET}: true, `;
+          } else {
+            let lineStart = childrenSpan.keyStart;
+            while (lineStart > 0 && source[lineStart - 1] !== "\n") lineStart--;
+            const prefix = source.slice(lineStart, childrenSpan.keyStart);
+            const indent = /^[ \t]*$/.test(prefix) ? prefix : " ".repeat(prefix.length);
+            insertText = `${FIELD_ATTR_SECRET}: true\n${indent}`;
+          }
+          edits.push({ start: childrenSpan.keyStart, end: childrenSpan.keyStart, text: insertText });
+          changes.push({
+            attr: FIELD_ATTR_SECRET,
+            from: VIEW_PASSWORD_KEY,
+            to: `${FIELD_ATTR_SECRET}: true`,
+            line: lineOf(viewPasswordOffset),
+          });
+        }
       }
     }
   });

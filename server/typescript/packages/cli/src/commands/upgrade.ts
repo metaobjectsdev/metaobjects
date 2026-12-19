@@ -180,7 +180,10 @@ export async function upgradeCommand(args: string[], cwd: string): Promise<numbe
     if (r.changes.length === 0 && r.refusals.length === 0) continue;
 
     log.info(`\n${rel}`);
-    for (const c of r.changes) log.info(`  ${c.line}: @${c.from} → ${c.to}`);
+    for (const c of r.changes) {
+      const lhs = c.from.includes(".") ? c.from : `@${c.from}`;
+      log.info(`  ${c.line}: ${lhs} → ${c.to}`);
+    }
     for (const f of r.refusals) {
       // The occurrence line is per-line information: file, line, subject, the value found.
       // The RATIONALE that goes with it is per RULE and prints once, after the listing —

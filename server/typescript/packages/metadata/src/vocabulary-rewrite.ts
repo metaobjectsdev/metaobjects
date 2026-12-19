@@ -61,6 +61,14 @@ import {
   type RetiredEntry,
   type RetirementNote,
 } from "./retired-vocabulary.js";
+import { FIELD_ATTR_SECRET } from "./core/field/field-constants.js";
+import { TYPE_FIELD, TYPE_VIEW } from "./shared/base-types.js";
+import { RESERVED_KEY_CHILDREN } from "./shared/structural.js";
+import { VIEW_SUBTYPE_PASSWORD } from "./presentation/view/view-constants.js";
+
+/** Release that introduced `@secret` on `field.*` and began advising `WARN_CREDENTIAL_BY_VIEW`. */
+const VIEW_PASSWORD_SECRET_SINCE = "1.4.0";
+const VIEW_PASSWORD_KEY = `${TYPE_VIEW}.${VIEW_SUBTYPE_PASSWORD}`;
 
 export interface RewriteChange {
   /** Attribute name, without the sigil. */
@@ -481,6 +489,40 @@ export function rewriteDocument(original: string, opts: RewriteOpts = {}): Rewri
           line: lineAt(source, site.keyStart),
         });
       }
+    }
+  }
+
+  // ── Credential marker migration (1.4.0): add `@secret: true` beside `view.password` ──
+  //
+  // `view.password` keeps its masked UI input, so it is NOT removed — `@secret: true` is
+  // added on the enclosing `field.*` node when absent. Idempotent: a field already declaring
+  // `@secret` (or `secret`) is left untouched.
+  if (opts.maxVersion === undefined || atOrBefore(VIEW_PASSWORD_SECRET_SINCE, opts.maxVersion)) {
+    const upgradedFields = new Set<number>();
+    for (const r of ranges) {
+      if (r.typeKey !== VIEW_PASSWORD_KEY) continue;
+      const fieldRange = scopeRangeAt(ranges, r.keyIndex);
+      if (fieldRange === undefined || !fieldRange.typeKey.startsWith(`${TYPE_FIELD}.`)) continue;
+      if (upgradedFields.has(fieldRange.bodyStart)) continue;
+      if (ownKeys(source, ranges, fieldRange, FIELD_ATTR_SECRET).length > 0) continue;
+      const childrenKey = ownKeys(source, ranges, fieldRange, RESERVED_KEY_CHILDREN)[0];
+      if (childrenKey === undefined) continue;
+      upgradedFields.add(fieldRange.bodyStart);
+      let lineStart = childrenKey.keyStart;
+      while (lineStart > 0 && (source[lineStart - 1] === " " || source[lineStart - 1] === "\t")) {
+        lineStart--;
+      }
+      const onOwnLine = lineStart === 0 || source[lineStart - 1] === "\n";
+      const insertText = onOwnLine
+        ? `"@${FIELD_ATTR_SECRET}": true,\n${original.slice(lineStart, childrenKey.keyStart)}`
+        : `"@${FIELD_ATTR_SECRET}": true, `;
+      edits.push({ start: childrenKey.keyStart, end: childrenKey.keyStart, text: insertText });
+      changes.push({
+        attr: FIELD_ATTR_SECRET,
+        from: VIEW_PASSWORD_KEY,
+        to: `@${FIELD_ATTR_SECRET}: true`,
+        line: lineAt(source, r.keyIndex),
+      });
     }
   }
 

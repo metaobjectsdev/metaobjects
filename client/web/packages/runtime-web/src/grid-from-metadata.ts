@@ -26,6 +26,7 @@ import {
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER,
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
+  FIELD_ATTR_SECRET,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
   DOC_ATTR_TITLE,
   VIEW_SUBTYPE_PASSWORD,
@@ -63,11 +64,14 @@ function firstView(field: MetaFieldRead): MetaViewRead | undefined {
   return field.views()[0];
 }
 
-// A credential (a field declaring or inheriting `view.password`) is never a grid column or
-// initial sort: the server's filter and sort allowlists refuse it. A TPH sibling subtype's
-// credential mark on a shared column is not visible here without a model root.
+// A credential (a field carrying `@secret: true` or declaring/inheriting `view.password`)
+// is never a grid column or initial sort: the server's filter and sort allowlists refuse it.
+// A TPH sibling subtype's credential mark on a shared column is not visible here without a model root.
 function isCredential(field: MetaFieldRead): boolean {
-  return field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD);
+  return (
+    field.attr(FIELD_ATTR_SECRET) === true ||
+    field.views().some((v) => v.subType === VIEW_SUBTYPE_PASSWORD)
+  );
 }
 
 function header(field: MetaFieldRead): string {

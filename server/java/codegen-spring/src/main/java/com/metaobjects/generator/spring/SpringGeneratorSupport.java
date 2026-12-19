@@ -112,10 +112,15 @@ public final class SpringGeneratorSupport {
     public static final String ATTR_FORM_EXCLUDE = "formExclude";
 
     /**
-     * #484 — a credential: the field declares (or inherits, ADR-0039) a child {@code view.password}.
-     * A credential is never returned by a generated route and never written through one.
+     * #484 — a credential: the field carries {@code @secret: true} or declares (or inherits,
+     * ADR-0039) a child {@code view.password}. A credential is never returned by a generated
+     * route and never written through one.
      */
     public static boolean isCredentialField(MetaField field) {
+        if (field.hasMetaAttr(MetaField.ATTR_SECRET, true)
+                && "true".equalsIgnoreCase(field.getMetaAttr(MetaField.ATTR_SECRET, true).getValueAsString())) {
+            return true;
+        }
         for (Object child : field.getViews()) {
             com.metaobjects.view.MetaView view = (com.metaobjects.view.MetaView) child;
             if (com.metaobjects.view.PresentationView.SUBTYPE_PASSWORD.equals(view.getSubType())) return true;

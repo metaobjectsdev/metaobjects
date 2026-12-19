@@ -139,15 +139,17 @@ export function readSettings(objects: readonly MetaObject[]): SettingsGroup[] {
 }
 
 /**
- * Where a model puts `@secret`, `@envName` or `@phase` on a field of something other than a
+ * Where a model puts `@envName` or `@phase` on a field of something other than a
  * settings group: they load there (every field subtype carries them) and nothing reads them.
+ * `@secret` is core vocabulary read on entities, projections, reports and settings alike, so
+ * it is valid on any object's field and is not flagged here.
  */
 export function misplacedSettingAttrs(objects: readonly MetaObject[]): string[] {
   const out: string[] = [];
   for (const o of objects) {
     if (isSettings(o)) continue;
     for (const f of o.fields()) {
-      const names = [FIELD_ATTR_SECRET, FIELD_ATTR_ENV_NAME, FIELD_ATTR_PHASE].filter((a) => f.attr(a) !== undefined);
+      const names = [FIELD_ATTR_ENV_NAME, FIELD_ATTR_PHASE].filter((a) => f.attr(a) !== undefined);
       if (names.length > 0) out.push(`${o.resolutionKey()}.${f.name}: ${names.map((a) => `@${a}`).join(", ")} only mean something on a field of an object.settings; here nothing reads them`);
     }
   }
