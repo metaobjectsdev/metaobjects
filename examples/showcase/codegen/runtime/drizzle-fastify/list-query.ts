@@ -104,7 +104,7 @@ export function rawQueryOf(url: string | undefined): string {
 /** Top-level list-query parameters this parser (or the mount around it) reads. A
  *  filterable field that happens to share one of these names is addressed only through
  *  `filter[<name>]`, so the bare-field check below never claims them. */
-const RESERVED_LIST_PARAMS: ReadonlySet<string> = new Set([
+export const RESERVED_LIST_PARAMS: ReadonlySet<string> = new Set([
   "filter", "sort", "limit", "offset", "search", "withCount",
 ]);
 
