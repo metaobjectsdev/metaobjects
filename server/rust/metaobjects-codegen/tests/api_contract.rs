@@ -45,6 +45,10 @@ const LEDGER: &[(&str, &str)] = &[
         "operations",
         "the corpus's hand-written bodies and policy in the probe (declared operations are served under `rules`)",
     ),
+    (
+        "guarded",
+        "derived CRUD permission points and the 401 rule (pending the Rust guarded-routes PR)",
+    ),
 ];
 
 fn corpus_dir() -> PathBuf {

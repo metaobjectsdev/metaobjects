@@ -1,0 +1,141 @@
+name: tph-subtype-verbs
+description: >
+  Every derived CRUD verb on a TPH subtype (`BookAsset`, PUT included) asks under the subtype's
+  own concrete entity name (`acme::catalog.BookAsset.<verb>`), not the base entity's: no actor
+  gets 401 `unauthenticated`, an actor holding `Asset.<verb>` gets 403 `forbidden`, and an actor
+  holding `BookAsset.<verb>` gets the normal answer.
+requests:
+  - id: list-401
+    method: GET
+    path: /api/assets/book?sort=id:asc
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: list-403
+    method: GET
+    path: /api/assets/book?sort=id:asc
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Asset.list" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: list-200
+    method: GET
+    path: /api/assets/book?sort=id:asc
+    headers: { x-actor: "ann", x-grants: "acme::catalog.BookAsset.list" }
+    expect:
+      status: 200
+      body: { ids: [1] }
+  - id: get-401
+    method: GET
+    path: /api/assets/book/1
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: get-403
+    method: GET
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Asset.get" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: get-200
+    method: GET
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.BookAsset.get" }
+    expect:
+      status: 200
+      body:
+        row: { id: 1, kind: "Book", title: "Design", pages: 320 }
+  - id: create-401
+    method: POST
+    path: /api/assets/book
+    body: { title: "Patterns", pages: 410 }
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: create-403
+    method: POST
+    path: /api/assets/book
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Asset.create" }
+    body: { title: "Patterns", pages: 410 }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: create-201
+    method: POST
+    path: /api/assets/book
+    headers: { x-actor: "ann", x-grants: "acme::catalog.BookAsset.create" }
+    body: { title: "Patterns", pages: 410 }
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row: { kind: "Book", title: "Patterns", pages: 410 }
+  - id: patch-401
+    method: PATCH
+    path: /api/assets/book/1
+    body: { title: "Design 2e" }
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: patch-403
+    method: PATCH
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Asset.update" }
+    body: { title: "Design 2e" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: patch-200
+    method: PATCH
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.BookAsset.update" }
+    body: { title: "Design 2e" }
+    expect:
+      status: 200
+      body:
+        row: { id: 1, kind: "Book", title: "Design 2e", pages: 320 }
+  - id: put-401
+    method: PUT
+    path: /api/assets/book/1
+    body: { title: "Design 3e", pages: 350 }
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: put-403
+    method: PUT
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Asset.update" }
+    body: { title: "Design 3e", pages: 350 }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: put-200
+    method: PUT
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.BookAsset.update" }
+    body: { title: "Design 3e", pages: 350 }
+    expect:
+      status: 200
+      body:
+        row: { id: 1, kind: "Book", title: "Design 3e", pages: 350 }
+  - id: delete-401
+    method: DELETE
+    path: /api/assets/book/1
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: delete-403
+    method: DELETE
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Asset.delete" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: delete-204
+    method: DELETE
+    path: /api/assets/book/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.BookAsset.delete" }
+    expect:
+      status: 204
+      body: { empty: true }

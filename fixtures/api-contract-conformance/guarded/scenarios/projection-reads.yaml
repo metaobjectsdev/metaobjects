@@ -1,0 +1,48 @@
+name: projection-reads
+description: >
+  A read-only projection asks for `list` and `get` under its own name (`ItemSummary.list`,
+  `ItemSummary.get`), not the base entity's (`Item.list`): no actor gets 401 `unauthenticated`,
+  an actor holding the wrong permission gets 403 `forbidden`, and an actor holding the exact
+  projection permission receives the rows.
+requests:
+  - id: r1
+    method: GET
+    path: /api/item_summaries?sort=id:asc
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r2
+    method: GET
+    path: /api/item_summaries?sort=id:asc
+    headers: { x-actor: "ann", x-grants: "acme::catalog.Item.list" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r3
+    method: GET
+    path: /api/item_summaries?sort=id:asc
+    headers: { x-actor: "ann", x-grants: "acme::catalog.ItemSummary.list" }
+    expect:
+      status: 200
+      body: { ids: [1, 2, 3] }
+  - id: r4
+    method: GET
+    path: /api/item_summaries/1
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r5
+    method: GET
+    path: /api/item_summaries/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.ItemSummary.list" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r6
+    method: GET
+    path: /api/item_summaries/1
+    headers: { x-actor: "ann", x-grants: "acme::catalog.ItemSummary.get" }
+    expect:
+      status: 200
+      body:
+        row: { id: 1, name: "Widget", priceCents: 1500 }
