@@ -35,7 +35,10 @@ function args(status: string): RequirementTestArgs {
   };
 }
 
-function runStub(src: string): { code: number; out: string } {
+// `exitCode` is `number | null` under bun-types 1.5.0: null means the child was killed by a
+// signal rather than exiting. Propagated, not cast or defaulted — every assertion below reads
+// it as "did the stub exit 0", and a signal-killed stub did not, so null is a failure here too.
+function runStub(src: string): { code: number | null; out: string } {
   const dir = makeScratchDir("req-stub-");
   const file = join(dir, "stub.test.ts");
   writeFileSync(file, src);

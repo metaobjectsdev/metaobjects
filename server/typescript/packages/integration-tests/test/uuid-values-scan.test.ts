@@ -223,7 +223,22 @@ describe("meta verify --uuid-values — the scan's SQL against an independent wa
       };
       const results = await differential(async (table, columns, rows) => {
         await local.d1.exec(`CREATE TABLE "${table}" (${columns.map((c) => `"${c}" TEXT`).join(", ")})`);
-        for (const row of rows) await d1.prepare(`INSERT INTO "${table}" VALUES (${columns.map(() => "?").join(", ")})`).bind(...row).run();
+        // Plant in multi-row batches, not one round-trip per row. CI run 50408675533 failed
+        // the differential `toEqual` for `claims.meta $.byKey.*.tagId` with
+        // `{ status: "unreadable", reason: "false == true", n: 0 }` against the expected
+        // `{ status: "scanned", n: 22 }`: the scan caught a bare Miniflare assert
+        // (`AssertionError: false == true`) and reported the place unreadable, so the
+        // mismatch is that assert, not a D1/bun:sqlite difference. ~720 single-row inserts
+        // made that the dominant exposure; batching plants the identical values in far
+        // fewer round-trips, staying well under the bound-parameter budget.
+        const placeholders = `(${columns.map(() => "?").join(", ")})`;
+        const PARAM_BUDGET = 90;
+        const rowsPerStmt = Math.max(1, Math.floor(PARAM_BUDGET / columns.length));
+        for (let i = 0; i < rows.length; i += rowsPerStmt) {
+          const chunk = rows.slice(i, i + rowsPerStmt);
+          const sql = `INSERT INTO "${table}" VALUES ${chunk.map(() => placeholders).join(", ")}`;
+          await d1.prepare(sql).bind(...chunk.flat()).run();
+        }
       }, async (sql) => (await d1.prepare(sql).all()).results ?? []);
       expect(uuidVerdict(results)).toBe("found");
     } finally {
