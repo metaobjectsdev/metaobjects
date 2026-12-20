@@ -2086,7 +2086,7 @@
       "types": [],
       "generators": [],
       "notAGap": false,
-      "hunt": "**Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a\nframework authentication guard when the model does not intend them to be public, and hunt\nstock CRUD mounted open over user-owned rows instead of narrowing stock verbs (e.g.\n`expose`) or excluding the entity from the stock routes generator (and regenerating) and\ndeclaring an owner-scoped `operation.query` or\n`operation.command` with `@permission` whose body filters by the actor.",
+      "hunt": "**Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a\nframework authentication guard when the model does not intend them to be public, and hunt\nstock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still\nleaks them) instead of excluding the entity from the stock routes and service generators\n(and regenerating) and declaring an owner-scoped `operation.query` or\n`operation.command` with `@permission` whose body filters by the actor.",
       "layers": [
         "api",
         "service"

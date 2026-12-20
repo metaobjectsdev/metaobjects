@@ -55,7 +55,7 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/Subscriber.routes.ts": {
-    "hash": "b30db83cd5afb1a57810f2395254345e411e82d7f64a616fa66f53a7db728c2e",
+    "hash": "4df370f7110ab682c6a3bca179625ef3365d918a8fe758187afd20ba7d150f51",
     "generatedBy": "routes-file",
     "sourceNode": "acme::Subscriber"
   },

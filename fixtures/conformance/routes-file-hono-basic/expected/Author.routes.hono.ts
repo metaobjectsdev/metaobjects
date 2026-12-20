@@ -28,9 +28,9 @@ import {
  *     registerAuthorRoutes(app, { db });
  *
  * A row-ownership rule ("only the owner may read this row") is not expressible in a
- * mount. Narrow this file with routesFileHono({ expose: ["list", "get"] }) (or omit
- * it) and declare an owner-scoped operation.query or operation.command with
- * @permission whose body filters by ctx.actor.
+ * mount, and list and get would return every user's rows. Filter this entity out of
+ * routesFileHono and both service generators, and declare an operation.query with
+ * @permission and an object.value @outputRef whose body filters by ctx.actor.
  */
 export function registerAuthorRoutes(app: Hono<any, any, any>, deps: { db: unknown }): void {
   mountCrudRoutes({

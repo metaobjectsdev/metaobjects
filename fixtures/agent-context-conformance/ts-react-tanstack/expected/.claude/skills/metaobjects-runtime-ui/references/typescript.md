@@ -259,10 +259,21 @@ served by `service` and `service-routes` (or `service-routes-hono`). The generat
 validates the input, calls your `Policy.allows` for `@permission` (answering 403 on
 refusal), and then runs your body. Never type a permission check into a handler.
 
-**For owner-scoped rows**, narrow the stock route with `expose` (or omit the entity from
-`routesFile` / `routesFileHono` with `filter`) and declare an owner-scoped
-`operation.query` or `operation.command` with `@permission`. Its route, input validation
-and permission point are generated, and the body reads `ctx.actor` to filter or enforce
-ownership (credential fields marked `view.password` are already excluded from generated
-reads and writes). A non-API response (an HTML page, SSE) may be hand-written,
+**For owner-scoped rows**, mount no derived CRUD for the entity. `expose` does not help:
+`list` and `get` are the verbs that return other users' rows. The shape that works today:
+
+- Declare an `operation.query` or `operation.command` with `@permission`, and give its
+  `@outputRef` an `object.value` (`NoteItem`), not the entity.
+- Filter the entity out of BOTH service generators: `serviceFile({ filter: (o) => o.name !== "Note" })`
+  and `serviceRoutesFile` (or `serviceRoutesFileHono`) with the same `filter`. Give `routesFile` /
+  `routesFileHono` that `filter` too if listed. Mounting both route sets for one entity fails
+  with `FST_ERR_DUPLICATED_ROUTE`.
+- Leave `@objectRef` unset, and do not let an input field `extends` `Note.id`. Either one, like
+  an entity `@outputRef`, ties the operation to `Note`, and the filter then drops it.
+- The body reads `ctx.actor` to filter or enforce ownership, and selects only the value
+  object's fields, because the transport sends what the body returns.
+
+Derived CRUD mounted by `service-routes` is not permission-checked yet, so the filter is what
+keeps the owned rows unreachable. Credential fields marked `view.password` are already excluded
+from generated reads and writes. A non-API response (an HTML page, SSE) may be hand-written,
 and asks the same policy.

@@ -52,43 +52,102 @@ The wildcard is load-bearing: in Hono `"/api/notes/*"` also matches the collecti
 Without it, `GET /api/notes` and `POST /api/notes` stay open while the recipe looks right.
 Order matters: `app.use` must be registered **before** the routes it should guard.
 
-## Narrow stock CRUD with `expose` and declare owner-scoped operations
+## Keep owner-scoped entities off the stock routes
 
 A mount hook answers "is this caller authenticated?". It cannot answer "may this caller see
-**this row**". For an entity holding per-user rows — anything a stock list endpoint would hand
-to the wrong person — stock CRUD is not safe at those verbs. Narrow the generated stock routes
-with `expose` (or omit the entity via `filter`) and declare an owner-scoped `operation.query`
-or `operation.command` with `@permission`:
+**this row**". `expose` does not answer it either: `list` and `get` are the verbs that return
+other users' rows. For an entity holding per-user rows, mount no derived CRUD at all, and serve
+it through declared operations.
+
+The TypeScript shape that works today has two parts.
+
+**1. Declare the operation, with an `object.value` as its output.**
+
+```yaml
+metadata.root:
+  package: acme::notes
+  children:
+    - object.entity:
+        name: Note
+        children:
+          - source.rdb: { table: notes }
+          - field.long: { name: id }
+          - field.string: { name: ownerId, required: true }
+          - field.string: { name: title, required: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+    - object.value:
+        name: NoteItem
+        children:
+          - field.long: { name: id }
+          - field.string: { name: title }
+    - api.operational:
+        name: NoteApi
+        children:
+          - operation.query:
+              name: myNotes
+              outputRef: NoteItem
+              many: true
+              permission: notes.readOwn
+```
+
+**2. Filter the owned entity out of both service generators.**
+
+```ts
+import { entityFile, contractTypes, serviceFile, serviceRoutesFile } from "@metaobjectsdev/codegen-ts/generators";
+
+const notOwned = (o: { name: string }) => o.name !== "Note";
+
+generators: [
+  entityFile(),
+  contractTypes(),
+  serviceFile({ filter: notOwned }),
+  serviceRoutesFile({ filter: notOwned }),   // Hono: serviceRoutesFileHono
+]
+```
+
+If `routesFile` or `routesFileHono` is listed, give it the same `filter`, and remove any mount
+of `noteRoutes`. Never mount both route sets for one entity: Fastify refuses the second with
+`FST_ERR_DUPLICATED_ROUTE`.
+
+The generated shell mounts `GET /api/myNotes` (with `apiPrefix: "/api"`), asks your
+`Policy.allows` for `notes.readOwn` (answering 403 on refusal), and calls your body with
+`ctx.actor`. The body filters by the caller's identity, and never checks a permission itself:
+
+```ts
+import { eq } from "drizzle-orm";
+import { notes } from "./generated/Note.js";
+
+const bodies = {
+  myNotes: (_query, ctx) =>
+    ctx.tx.select({ id: notes.id, title: notes.title }).from(notes)
+      .where(eq(notes.ownerId, ctx.actor.id)),
+};
+```
+
+The transport sends what the body returns, so select only the value object's fields.
+
+Why a value object: an operation with `outputRef: Note` belongs to `Note`, so the filter drops
+the operation too. `objectRef: Note`, or an input field that `extends` `Note.id`, does the same.
+
+Derived CRUD mounted by `service-routes` is **not permission-checked yet** (guarded CRUD is not
+shipped). That is why the owned entity is filtered out. It also mounts derived CRUD for every
+entity that passes the filter, so register those routes inside your authenticated scope.
+
+Credential fields marked `view.password` are already excluded from generated reads and writes.
+A non-API response (an HTML page, SSE) may be hand-written, and asks the same policy.
+
+## Narrowing stock CRUD with `expose`
+
+`expose` suits an entity whose remaining verbs are safe for every signed-in caller on every row:
 
 ```ts
 import { routesFile, routesFileHono } from "@metaobjectsdev/codegen-ts/generators";
 
 generators: [
-  routesFile({ expose: ["list", "get"] }),        // Fastify — or omit the entity with `filter`
+  routesFile({ expose: ["list", "get"] }),        // Fastify: a catalogue everyone may read
   routesFileHono({ expose: ["list", "get"] }),    // Hono
 ]
 ```
-
-In your metadata, declare the owner-scoped operation under an `api.operational` with
-`@permission`:
-
-```yaml
-- api.operational:
-    name: NoteApi
-    children:
-      - operation.query:
-          name: myNotes
-          outputRef: Note
-          many: true
-          permission: notes.readOwn
-```
-
-Wire `service` and `service-routes` (or `service-routes-hono`). The generated shell mounts the
-route, validates input, asks your `Policy.allows` for `notes.readOwn` (answering 403 on
-refusal), and calls your body with `ctx.actor` so the query filters by the caller's identity —
-never type a permission check into a handler. Credential fields marked `view.password` are
-already excluded from generated reads and writes. A non-API response (an HTML page, SSE) may
-be hand-written, and asks the same policy.
 
 `expose` takes any subset of `"list" | "get" | "create" | "update" | "delete"`, or a function
 `(entity) => verbs | undefined` to choose per entity (`undefined` means all five). An unlisted verb
@@ -103,9 +162,11 @@ the app and not of the shared model.
 - `runtime-ts/test/route-auth-seam.test.ts` asserts, for both Fastify and Hono, `401` on all
   five stock verbs without credentials, `200` with them, and that a sibling route outside the
   guarded scope stays open.
-- It also exercises the narrowed-stock + declared-operation recipe: stock `list` omitted via
-  `expose` answers `404`, and the declared owner-scoped operation answers `403` when the
-  policy refuses and returns only `ctx.actor`'s own rows when allowed.
+- It also asserts that with no stock routes for the owned entity, `GET`, `PATCH` and `DELETE` on
+  `/api/notes` answer `404`, and that the declared operation answers `403` when the policy
+  refuses and returns only `ctx.actor`'s own rows when allowed.
+- `codegen-ts/test/owner-scoped-recipe.test.ts` runs the generators above on this model and
+  asserts the same against the generated Fastify transport.
 
 See also: [TypeScript port, Hono variant](../ports/typescript.md#hono-variant-workers--bun--edge),
 [Cloudflare Workers](cloudflare-workers.md).

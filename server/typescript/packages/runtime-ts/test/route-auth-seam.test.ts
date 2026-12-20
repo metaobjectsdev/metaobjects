@@ -7,11 +7,11 @@
  * with the load-bearing trailing wildcard). An unguarded sibling `/health` route proves
  * the guard is scoped rather than global.
  *
- * Part 2 — owner-scoped rows: narrow stock CRUD with `expose` (so unexposed stock verbs
+ * Part 2 — owner-scoped rows: mount no stock CRUD for the owned entity (so its stock paths
  * answer 404) and serve owner-scoped reads through a declared `operation.query` with
  * `@permission` via the service runtime (`checkPermission` + `handlerContext` / `ctx.actor`),
  * never a hand-typed permission check in a route handler. Proves:
- *   - unexposed stock verbs answer 404;
+ *   - the unmounted stock paths answer 404;
  *   - a caller without the declared permission answers 403 `forbidden` from `Policy.allows`;
  *   - an authorized caller sees only their own rows, filtered by `ctx.actor`.
  *
@@ -306,14 +306,14 @@ describe("hono — app.use with a trailing wildcard guards the generated mount",
 
 // ---------------------------------------------------------------------------
 // Owner-scoped rows — the recipe for user-owned entities:
-//   1. Narrow stock CRUD with `expose` (here: stock `list` / `delete` omitted so
-//      stock CRUD cannot dump every user's rows).
+//   1. Mount no stock CRUD for the entity (the generators filter it out;
+//      `codegen-ts/test/owner-scoped-recipe.test.ts` runs that end to end).
 //   2. Declare an owner-scoped `operation.query` (`myNotes`) with `@permission: notes.readOwn`,
 //      served by `service` + `service-routes`: the generated shell calls `checkPermission`
 //      against the project's `Policy` and passes `ctx.actor` to the operation body, which
 //      filters the query by `ctx.actor.id`.
 // ---------------------------------------------------------------------------
-describe("owner-scoped rows — narrow stock CRUD with expose + declared operation with @permission and ctx.actor", () => {
+describe("owner-scoped rows — no stock CRUD + declared operation with @permission and ctx.actor", () => {
   interface Actor {
     id: string;
     grants: readonly string[];
@@ -356,24 +356,9 @@ describe("owner-scoped rows — narrow stock CRUD with expose + declared operati
     }
 
     app = Fastify();
-    // 1. Narrowed stock CRUD: `list` and `delete` omitted via `expose`.
-    await app.register(async (s) => {
-      s.addHook("preHandler", requireAuth);
-      mountCrudRoutes({
-        fastify: s,
-        path: "/api/notes",
-        // biome-ignore lint/suspicious/noExplicitAny: drizzle client is dynamically typed here
-        db: db as any,
-        table: notes,
-        insertSchema: z.object({ id: z.number().optional(), ownerId: z.string(), title: z.string() }),
-        updateSchema: z.object({ title: z.string() }).partial(),
-        dialect: "sqlite",
-        expose: ["create"],
-      });
-    });
-
-    // 2. Declared operation route (`/api/notes/my_notes`).
-    app.get("/api/notes/my_notes", async (req, reply) => {
+    // 1. No stock CRUD is mounted for `notes`.
+    // 2. Declared operation route (`/api/myNotes`).
+    app.get("/api/myNotes", async (req, reply) => {
       const res = await runMyNotes(actorFromHeaders(req.headers));
       if (!res.ok) return reply.code(res.status).send(res.error);
       return reply.code(200).send(res.value);
@@ -386,19 +371,22 @@ describe("owner-scoped rows — narrow stock CRUD with expose + declared operati
     client.close();
   });
 
-  test("omitted stock list verb answers 404 even with credentials", async () => {
-    const res = await app.inject({
-      method: "GET",
-      url: "/api/notes",
-      headers: { authorization: "token" },
+  for (const [method, url] of [
+    ["GET", "/api/notes"],
+    ["GET", "/api/notes/2"],
+    ["PATCH", "/api/notes/2"],
+    ["DELETE", "/api/notes/2"],
+  ] as const) {
+    test(`${method} ${url} answers 404 even with credentials`, async () => {
+      const res = await app.inject({ method, url, headers: { authorization: "token" } });
+      expect(res.statusCode).toBe(404);
     });
-    expect(res.statusCode).toBe(404);
-  });
+  }
 
   test("declared operation answers 403 forbidden when the caller lacks @permission", async () => {
     const res = await app.inject({
       method: "GET",
-      url: "/api/notes/my_notes",
+      url: "/api/myNotes",
       headers: { "x-actor": "alice", "x-grants": "" },
     });
     expect(res.statusCode).toBe(403);
@@ -408,7 +396,7 @@ describe("owner-scoped rows — narrow stock CRUD with expose + declared operati
   test("declared operation returns only Alice's rows via ctx.actor when permitted", async () => {
     const res = await app.inject({
       method: "GET",
-      url: "/api/notes/my_notes",
+      url: "/api/myNotes",
       headers: { "x-actor": "alice", "x-grants": "notes.readOwn" },
     });
     expect(res.statusCode).toBe(200);
@@ -418,7 +406,7 @@ describe("owner-scoped rows — narrow stock CRUD with expose + declared operati
   test("declared operation returns only Bob's rows via ctx.actor when permitted", async () => {
     const res = await app.inject({
       method: "GET",
-      url: "/api/notes/my_notes",
+      url: "/api/myNotes",
       headers: { "x-actor": "bob", "x-grants": "notes.readOwn" },
     });
     expect(res.statusCode).toBe(200);

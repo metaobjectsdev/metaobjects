@@ -124,9 +124,10 @@ export function exposeMembers(verbs: readonly CrudVerb[] | undefined): string[] 
  *
  * The closing sentence is the part an adopter most needs and no knob can supply: a
  * row-ownership rule ("only the owner may read this row") is not expressible in a mount,
- * so the honest move is to narrow the generated file with `expose` (or omit it) and
- * declare an owner-scoped `operation.query` or `operation.command` with `@permission`
- * whose body filters by `ctx.actor` — not to mount stock CRUD open and hope.
+ * and `expose` does not fix it (`list` and `get` are the verbs that leak). So the honest
+ * move is to filter the entity out of the routes and service generators and declare an
+ * owner-scoped operation with `@permission`, whose `@outputRef` is an `object.value` (an
+ * entity output would be filtered out with its entity) and whose body filters by `ctx.actor`.
  */
 export function authSeamDoc(opts: {
   framework: "fastify" | "hono";
@@ -162,9 +163,9 @@ export function authSeamDoc(opts: {
   const narrowNote = opts.narrowable
     ? [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      `mount. Narrow this file with ${generatorName}({ expose: ["list", "get"] }) (or omit`,
-      "it) and declare an owner-scoped operation.query or operation.command with",
-      "@permission whose body filters by ctx.actor.",
+      "mount, and list and get would return every user's rows. Filter this entity out of",
+      `${generatorName} and both service generators, and declare an operation.query with`,
+      "@permission and an object.value @outputRef whose body filters by ctx.actor.",
     ]
     : [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
