@@ -13,4 +13,5 @@
   `WARN_ROUTES_UNGUARDED` when `api.guard` is absent and `routes` or `service-routes` is wired.
   Gated by the 12-scenario `fixtures/api-contract-conformance/guarded/` sub-corpus in the C#
   generated lane and the Roslyn compile gate under `api.guard: required`. Generated-output change —
-  regenerate to pick it up; three-way merge preserves hand edits.
+  regenerate to pick it up; `dotnet meta gen` has no three-way merge and refuses to overwrite a
+  hand-edited file, naming it.
