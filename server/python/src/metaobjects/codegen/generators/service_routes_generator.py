@@ -8,8 +8,9 @@ Each route reads the input (the query string of a GET or DELETE, else the JSON b
 keyed operation's key from its path into the input member that borrows it, refuses an undeclared
 key (``400 unknown_fields``), validates the input against its generated model (``400
 validation``, every issue listed), resolves the actor with the project's ``get_actor`` and calls
-the ``<Stem>Service`` the ``service`` generator writes. A refusal answers its status: 403, 404, or
-409 for one of the operation's ``@errors``. A command with no ``@outputRef`` answers 204.
+the ``<Stem>Service`` the ``service`` generator writes. A refusal answers its status: 401
+(no actor), 403, 404, or 409 for one of the operation's ``@errors``. A command with no
+``@outputRef`` answers 204.
 
 The project wires two dependencies, as it wires a generated router's ``get_repository``:
 ``app.dependency_overrides[get_service]`` (the service over its bodies and policy) and

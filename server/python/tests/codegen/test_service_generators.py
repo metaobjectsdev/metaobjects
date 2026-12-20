@@ -204,3 +204,64 @@ def test_identical_shared_runtime_files_collapse_and_conflicting_ones_are_refuse
     with pytest.raises(ValueError, match="Output path collision"):
         run_gen(GenConfig(out_dir=str(tmp_path / "out2")), root,
                 generators=[_Emits("a", "# x\n"), _Emits("b", "# y\n")])
+
+
+def test_service_runtime_answers_401_without_actor_and_403_with_actor() -> None:
+    from metaobjects.codegen.runtime.service_runtime import ServiceRefusal
+
+    anon = ServiceRefusal.permission_denied(None)
+    assert anon.status == 401
+    assert anon.body == {"error": "unauthenticated"}
+    identified = ServiceRefusal.permission_denied("ann")
+    assert identified.status == 403
+    assert identified.body == {"error": "forbidden"}
+
+
+def test_service_emits_policy_for_routed_packages_under_api_guard_required(tmp_path: Path) -> None:
+    from metaobjects.api_settings import GUARD_REQUIRED, ApiSettings
+
+    doc = copy.deepcopy(_OPERATIONS)
+    doc["metadata.root"]["children"] = [c for c in doc["metadata.root"]["children"] if "api.operational" not in c]
+    root = _load(tmp_path, doc)
+    root.api = ApiSettings(guard=GUARD_REQUIRED)
+    out = tmp_path / "out"
+    run_gen(GenConfig(out_dir=str(out)), root, generators=[service_generator()])
+    service = (out / "notes_service.py").read_text()
+    assert "class NotesPolicy(Protocol[A]):" in service
+    assert "NOTES_PERMISSIONS" in service
+    assert '"acme::notes.Note.list"' in service
+    assert '"acme::notes.Note.delete"' in service
+    assert "NotesBodies" not in service
+    assert "NotesService" not in service
+
+
+def test_service_combines_operations_and_crud_permissions_under_api_guard_required(tmp_path: Path) -> None:
+    from metaobjects.api_settings import GUARD_REQUIRED, ApiSettings
+
+    root = _load(tmp_path, _OPERATIONS)
+    root.api = ApiSettings(guard=GUARD_REQUIRED)
+    out = tmp_path / "out"
+    run_gen(GenConfig(out_dir=str(out)), root, generators=[entity_model(), service_generator()])
+    service = (out / "notes_service.py").read_text()
+    assert "class NotesBodies(Protocol[A]):" in service
+    assert "class NotesPolicy(Protocol[A]):" in service
+    assert "class NotesService(Generic[A]):" in service
+    assert "ServiceRefusal.permission_denied(actor)" in service
+    assert '"messages.post"' in service
+    assert '"notes.write"' in service
+    assert '"acme::notes.Note.list"' in service
+    assert '"acme::notes.Note.update"' in service
+
+
+def test_derived_crud_permissions_are_exempt_from_require_permission_names(tmp_path: Path) -> None:
+    """ADR-0066 Amendment 1 §2: derived CRUD names are exempt from ``rules.permissions.names: require``."""
+    from metaobjects.api_settings import GUARD_REQUIRED, ApiSettings
+
+    doc = copy.deepcopy(_OPERATIONS)
+    doc["metadata.root"]["children"] = [c for c in doc["metadata.root"]["children"] if "api.operational" not in c]
+    root = _load(tmp_path, doc)
+    root.api = ApiSettings(guard=GUARD_REQUIRED)
+    root.rules_settings = RulesSettings(permission_names="require")
+    out = tmp_path / "out"
+    run_gen(GenConfig(out_dir=str(out)), root, generators=[service_generator()])
+    assert (out / "notes_service.py").is_file()
