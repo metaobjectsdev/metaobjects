@@ -61,7 +61,8 @@ export function writeRoutesIndex(
       "",
       "Auth: every endpoint registered here is unauthenticated. Guard them with middleware",
       "on the mount paths before calling this. An entity that needs a row-ownership rule",
-      "should not be registered open: narrow its routes with `expose` or hand-write them.",
+      "should not be registered: filter it out of the routes and service generators and",
+      "declare an `operation.query` with `@permission` and an `object.value` `@outputRef`.",
     );
     w.block(`export function registerAllRoutes(app: ${hono}<any, any, any>, deps: { db: unknown }): void {`, () => {
       for (const h of handlers) w.line(`${h}(app, deps);`);
@@ -74,8 +75,9 @@ export function writeRoutesIndex(
       "",
       "Auth: every endpoint registered here is unauthenticated. Register this inside a",
       "scope that carries your hook to guard all of them at once. An entity that needs a",
-      "row-ownership rule should not be registered open: narrow its routes with `expose`",
-      "or hand-write them.",
+      "row-ownership rule should not be registered: filter it out of the routes and service",
+      "generators and declare an `operation.query` with `@permission` and an `object.value`",
+      "`@outputRef`.",
     );
     w.block(`export async function registerAllRoutes(fastify: ${fastify}): Promise<void> {`, () => {
       for (const h of handlers) w.line(`await ${h}(fastify);`);

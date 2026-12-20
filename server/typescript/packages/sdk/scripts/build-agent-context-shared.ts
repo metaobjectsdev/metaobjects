@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { buildAgentContextShared } from "../src/agent-context/capabilities.js";
 import { CLAIM_ALLOWLIST_FILE, lintClaims } from "../src/agent-context/claim-lint.js";
+import { checkGuidanceIntegrity, GUIDANCE_ALLOWLIST_FILE } from "../src/agent-context/guidance-integrity.js";
 import { type Ledger, loadLedger } from "../src/agent-context/ledger-link.js";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
@@ -48,7 +49,20 @@ if (process.argv.includes("--check")) {
         `agent-context/${CLAIM_ALLOWLIST_FILE} with a reason.`,
     );
   }
-  const failed = findings.length > 0 || unusedAllowed.length > 0;
+  const integrity = checkGuidanceIntegrity(REPO_ROOT);
+  for (const f of integrity.findings) console.error(`${f.kind}: ${f.file}\n  ${f.text.slice(0, 240)}`);
+  for (const a of integrity.unusedAllowed) console.error(`unused entry in agent-context/${GUIDANCE_ALLOWLIST_FILE}: ${a.file}\n  ${a.text.slice(0, 240)}`);
+  if (integrity.findings.some((f) => f.kind === "forbidden-hand-write")) {
+    console.error(
+      "Replace hand-write route/auth guidance with declared operations (`operation.command` / `operation.query` + `@permission`), " +
+        `or add a true negative to agent-context/${GUIDANCE_ALLOWLIST_FILE} with a reason.`,
+    );
+  }
+  const failed =
+    findings.length > 0 ||
+    unusedAllowed.length > 0 ||
+    integrity.findings.length > 0 ||
+    integrity.unusedAllowed.length > 0;
   if (stale.length === 0 && !failed) {
     console.log(`agent-context shared blocks are current (${want.size} files)`);
     process.exit(0);

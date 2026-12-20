@@ -162,10 +162,9 @@ describe("#348 — the verb vocabulary cannot drift from the runtime it calls", 
 });
 
 describe("authSeamJsDoc — the 1.2 string form an owned routes generator still calls", () => {
-  test("returns the 1.2 doc lines byte for byte, with no trailing break", () => {
-    // Oracle: the string `authSeamJsDoc` returned in 1.2.3, copied from that release. An owned
-    // 1.2 generator wraps the result in `/**` ... ` */` itself, so a re-indented, unprefixed or
-    // reworded line changes its output.
+  test("returns the authSeamDoc lines formatted as JSDoc lines, with no trailing break", () => {
+    // An owned 1.2 generator wraps the result in `/**` ... ` */` itself, so the formatting
+    // shape (` * ` prefix, no trailing newline) stays stable while the wording tracks authSeamDoc.
     const fastify = [
       " *",
       " * Auth: these endpoints are unauthenticated. Register this inside a scope that",
@@ -178,8 +177,9 @@ describe("authSeamJsDoc — the 1.2 string form an owned routes generator still 
       " *     });",
       " *",
       ' * A row-ownership rule ("only the owner may read this row") is not expressible in a',
-      " * mount. Hand-write those verbs and narrow this file with",
-      ' * routesFile({ expose: ["list", "get"] }) rather than mounting them open.',
+      " * mount, and list and get would return every user's rows. Filter this entity out of",
+      " * routesFile and both service generators, and declare an operation.query with",
+      " * @permission and an object.value @outputRef whose body filters by ctx.actor.",
     ];
     const hono = [
       " *",
@@ -190,7 +190,8 @@ describe("authSeamJsDoc — the 1.2 string form an owned routes generator still 
       " *     mountUserRoutes(app, { db });",
       " *",
       ' * A row-ownership rule ("only the owner may read this row") is not expressible in a',
-      " * mount. Hand-write those reads rather than exposing this one open.",
+      " * mount. Do not mount this open: declare an owner-scoped operation.query with",
+      " * @permission whose body filters by ctx.actor.",
     ];
     expect(authSeamJsDoc({ framework: "fastify", handlerName: "registerUserRoutes", narrowable: true }))
       .toBe(fastify.join("\n"));

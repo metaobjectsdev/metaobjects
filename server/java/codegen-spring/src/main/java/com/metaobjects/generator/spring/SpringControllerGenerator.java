@@ -333,8 +333,18 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         }
         out.add("a.requestMatchers(\"" + routeBase + "/**\").authenticated())}.");
         out.add("A row-ownership rule (\"only the owner may read this row\") can't be expressed in path");
-        out.add("config — eject this generator with {@code mvn metaobjects:eject} and hand-write those");
-        out.add("endpoints.");
+        if (readOnly) {
+            out.add("config — declare an owner-scoped {@code operation.query} with {@code @permission}");
+            out.add("(served by {@code service} and {@code service-routes}) whose body filters by");
+            out.add("{@code ctx.actor()}.");
+        } else {
+            out.add("config — declare an owner-scoped {@code operation.query} or {@code operation.command}");
+            out.add("with {@code @permission} (served by {@code service} and {@code service-routes}) whose");
+            out.add("body filters by {@code ctx.actor()}.");
+        }
+        out.add("Component scan mounts this controller even if nothing wires it. Exclude the entity in");
+        out.add("this generator's pom {@code <filters>} (e.g. {@code <filter>!pkg::Entity</filter>}),");
+        out.add("regenerate, and delete this file if it is still on disk.");
         return out;
     }
 
