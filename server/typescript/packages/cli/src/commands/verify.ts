@@ -25,12 +25,14 @@ import {
   warnAdvisory,
   referentialActionConflictRows,
   unenforcedLifecycleRows,
+  routesUnguardedRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
+import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
@@ -1287,6 +1289,21 @@ export async function verifyCommand(
       // advisory only — never breaks verify.
     }
 
+    // ADR-0066 Amendment 1 §1 — routes or service-routes wired with `api.guard` absent from
+    // `.metaobjects/config.json`: derived CRUD routes stay open on upgrade, and verify advises
+    // setting `required` or explicit `open`. Advisory only — never fails the build.
+    let unguardedRoutes: UnguardedRoutesFinding[] = [];
+    try {
+      if (forgeConfig !== undefined) {
+        unguardedRoutes = scanForUnguardedRoutes(
+          collection.apiGuard,
+          declaredGeneratorNames(forgeConfig, composeCatalog()),
+        );
+      }
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // Self-cleanup: whole generator categories nothing uses, owned copies that are the shipped
     // reference, and literals that retype a generated name. Only with a loaded TypeScript config,
     // whose generator list and gen-state they read. Each is advisory, in its own try.
@@ -1367,6 +1384,7 @@ export async function verifyCommand(
         header: (n) => `${n} foreign key(s) whose two sides declare relationships that disagree on its referential action`,
       },
       { rows: unenforcedLifecycleRows(unenforcedLifecycles), header: (n) => `${n} entit(ies) declare a lifecycle no service generator enforces` },
+      { rows: routesUnguardedRows(unguardedRoutes), header: () => `generated routes have no "api.guard" setting` },
       {
         rows: unconsumed,
         header: (n) => `${n} generator categor(ies) whose output nothing outside generated code and tests imports`,

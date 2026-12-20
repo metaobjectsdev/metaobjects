@@ -44,7 +44,9 @@ import { notFound, readOne, refuse, REFUSAL_STATUS, type ServiceErrorBody } from
 // biome-ignore lint/suspicious/noExplicitAny: the adopter's Drizzle database, table or transaction
 type Drizzle = any;
 
-/** The wire code of a policy refusal (ADR-0066 §6 step 2). */
+/** The wire code of a policy refusal with no actor (ADR-0066 Amendment 1 §3). */
+export const UNAUTHENTICATED = "unauthenticated";
+/** The wire code of a policy refusal with an actor (ADR-0066 §6 step 2, Amendment 1 §3). */
 export const FORBIDDEN = "forbidden";
 /** The row's state is not one a move the operation may make starts from (§6 steps 3 and 5). */
 export const INVALID_TRANSITION = "invalid_transition";
@@ -144,7 +146,10 @@ export interface Policy<P extends string, A, Tx> {
   allows(permission: P, actor: A | undefined, row: unknown, input: unknown, tx: Tx): boolean | Promise<boolean>;
 }
 
-/** The permission point (ADR-0066 §6 step 2): 403 `forbidden` unless the policy allows it. */
+/**
+ * The permission point (ADR-0066 §6 step 2, Amendment 1 §3): when the policy refuses, answers
+ * 401 `unauthenticated` if there is no actor, or 403 `forbidden` if there is an actor.
+ */
 export async function checkPermission<P extends string, A, Tx>(
   policy: Policy<P, A, Tx>,
   permission: P,
@@ -153,7 +158,10 @@ export async function checkPermission<P extends string, A, Tx>(
   input: unknown,
   tx: Tx,
 ): Promise<void> {
-  if (!(await policy.allows(permission, actor, row, input, tx))) refuse({ error: FORBIDDEN }, 403);
+  if (!(await policy.allows(permission, actor, row, input, tx))) {
+    if (actor === undefined || actor === null) refuse({ error: UNAUTHENTICATED }, 401);
+    refuse({ error: FORBIDDEN }, 403);
+  }
 }
 
 /** A move a lifecycle may make: its field, the states it starts from and the state it ends in. */

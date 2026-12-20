@@ -1,0 +1,17 @@
+{
+  "title": "ItemTag",
+  "type": "object",
+  "properties": {
+    "itemId": {
+      "type": "integer"
+    },
+    "tagId": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "itemId",
+    "tagId"
+  ],
+  "additionalProperties": false
+}
