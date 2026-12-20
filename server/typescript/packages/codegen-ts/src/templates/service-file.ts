@@ -31,6 +31,7 @@ import { effectivePackage } from "../docs-paths.js";
 import {
   fastifyTransportPath,
   honoTransportPath,
+  queryMemberKinds,
   serviceHonoRoutesName,
   runtimeSpecifierFrom,
   serviceFactoryName,
@@ -52,6 +53,25 @@ import { CodegenError } from "../errors.js";
 export interface ServiceFile {
   readonly path: string;
   readonly content: string;
+}
+
+/**
+ * The input of a GET or DELETE operation, read from the query string with each member that is not a
+ * lone string read as its type (`queryMemberKinds`), so the input schema checks typed values.
+ * `listInput` (a `@many` operation) names the input's members, apart from the list query's keys.
+ */
+function queryInputCall(w: TsWriter, runtime: string, input: MetaObject, raw: string, listInput: string | undefined): string {
+  const members = queryMemberKinds(input).map(([name, kind]) => `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : str(name)}: ${str(kind)}`);
+  const list = listInput === undefined ? "" : `, ${listInput}`;
+  return `${w.use("queryInput", runtime)}(${raw}, {${members.length === 0 ? "" : ` ${members.join(", ")} `}}${list})`;
+}
+
+/** The names of the input members a `@many` GET or DELETE operation reads beside its list query. */
+function listInputOf(op: ServiceOperation): string | undefined {
+  const inQuery = op.method === "GET" || op.method === "DELETE";
+  if (!inQuery || op.kind !== "query" || !op.many || op.input === undefined) return undefined;
+  // ADR-0039: resolving, so a member the input inherits counts.
+  return `[${op.input.fields().map((f) => str(f.name)).join(", ")}]`;
 }
 
 /** Where a module of `obj` (its entity module or its contract module) is, from the file at `from`. */
@@ -1128,10 +1148,12 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         const key = op.keyed ? op.target!.keyField : undefined;
         const generic = key === undefined ? "" : `<{ Params: { ${key}: string } }>`;
         const fromGet = op.method === "GET" || op.method === "DELETE";
+        const listInput = listInputOf(op);
+        const listQuery = `${parseQuery}(${rawQuery}(req.raw.url))`;
         const args = [
           ...(key === undefined ? [] : [`req.params.${key}`]),
-          ...(op.input !== undefined ? [`(${fromGet ? "req.query" : "req.body ?? {}"}) as never`] : []),
-          ...(op.kind === "query" && op.many ? [`${parseQuery}(${rawQuery}(req.raw.url))`] : []),
+          ...(op.input !== undefined ? [`(${fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(req.raw.url)`, listInput) : "req.body ?? {}"}) as never`] : []),
+          ...(op.kind === "query" && op.many ? [listInput === undefined ? listQuery : `${w.use("listQueryBeside", runtime)}(${listQuery}, ${listInput})`] : []),
           "await actorOf(req)",
         ];
         const result = `await service.${op.name}(${args.join(", ")})`;
@@ -1274,10 +1296,12 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const key = op.keyed ? op.target!.keyField : undefined;
       const fromGet = op.method === "GET" || op.method === "DELETE";
       const readsBody = op.input !== undefined && !fromGet;
+      const listInput = listInputOf(op);
+      const listQuery = `${parseQuery}(${rawQuery}(c.req.url))`;
       const args = [
         ...(key === undefined ? [] : [`c.req.param(${str(key)}) ?? ""`]),
-        ...(op.input !== undefined ? [`(${fromGet ? "c.req.query()" : "read.body ?? {}"}) as never`] : []),
-        ...(op.kind === "query" && op.many ? [`${parseQuery}(${rawQuery}(c.req.url))`] : []),
+        ...(op.input !== undefined ? [`(${fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(c.req.url)`, listInput) : "read.body ?? {}"}) as never`] : []),
+        ...(op.kind === "query" && op.many ? [listInput === undefined ? listQuery : `${w.use("listQueryBeside", runtime)}(${listQuery}, ${listInput})`] : []),
         "await actorOf(c)",
       ];
       const result = `await service.${op.name}(${args.join(", ")})`;

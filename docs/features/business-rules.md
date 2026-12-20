@@ -517,6 +517,11 @@ The service also writes what the rules on this page declare:
   `binding.rest` method and path, or at the derived path (`<collection>/{id}/<operation>` when it
   addresses a row, `<collection>/<operation>` when it does not; a query is a `GET`, a command a
   `POST`). Two routes on one method and path are refused when the transport is generated.
+  An operation served on `GET` or `DELETE` reads its input from the query string. Each member that
+  is not a lone string is read as its type before the input schema checks it: a number subtype as
+  a number, a boolean as `true`/`false`, an array member as every occurrence of its key, and an
+  object, a map or a jsonb bag as its JSON text. A value that does not read as its type reaches
+  the schema as text, which refuses it with `400 validation`.
 
 Each one runs ADR-0066 §6's checks in this order, in one transaction unless the store has none (a query in the read scope):
 load the row (`not_found`), validate the input, the permission point (403 `forbidden`), the state
@@ -582,6 +587,50 @@ The service covers every object the flat routes serve, with the same answers:
 The `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/` and `secret-fields/`
 corpora run on the service lanes as well as the routes lane. An entity with a composite key has no
 derived operations.
+
+## The API client (TypeScript)
+
+`apiClientFile()` (stable name `api-client`, layer `client`) writes a typed `fetch` client for each
+`api.operational`, `<pkg path>/client/<Api>Client.ts`, from the operation model the service's
+routes are mounted from. So it calls every declared operation of the API that the routes serve, at
+the same method and path, `binding.rest` or derived, with `apiPrefix` in front. It needs
+`contract-types` in the same target and imports nothing else: no MetaObjects package, no framework.
+
+`create<Api>Client(options)` answers a `<Api>Client` with one method per operation:
+
+- A keyed operation takes the key first (`renameNote(2, { title })`), fills it into the path, and
+  does not ask for the input member that holds it again.
+- The input is sent where the routes read it: the query string for `GET` and `DELETE`, a JSON body
+  otherwise. A `@many` query takes the list query too (`limit`, `offset`, `sort`, `filter[...]`). On a
+  `GET` or `DELETE`, the input and the list query each receive their own keys, and a list-query key
+  the input declares goes to both.
+- Each method answers `{ ok: true, status, value }` or `{ ok: false, status, error }`. The value is
+  the operation's `<Op>Output` (the entity's contract type when a command answers its target row;
+  `void` for a command with no output). The error is the operation's `<Op>Error`, typed by the
+  shell's and the REST contract's codes and the operation's own `@errors`. A response the contract
+  does not describe (not JSON, or not an error body) throws `<Api>ClientError`.
+
+The base URL is `options.baseUrl`, or else the API's address variable, `<API>_ADDRESS` (the API's
+name in upper snake case, as the delivery pack's
+[names contract](../../packs/delivery/README.md#names-and-addresses) gives it). The client sends
+`options.token`, when given, as `Authorization: Bearer <key>`. Without it, and when a `grant.api`
+gives a role the API, the key is read from the API's credential variable, `<API>_CREDENTIAL`, which
+the same contract names. Headers every call sends (such as the caller's own session) go
+in `options.headers`, and per call in the method's last argument.
+
+```ts
+import { createNotesClient } from "./generated/acme/notes/client/NotesClient.js";
+
+const notes = createNotesClient(); // NOTES_ADDRESS, and NOTES_CREDENTIAL when the API is granted
+const renamed = await notes.renameNote(2, { title: "Plan the retreat" });
+if (renamed.ok) show(renamed.value);
+else if (renamed.error.error === "title_unchanged") keepEditing();
+```
+
+A test generates the operations corpus's service, transport and client in one run and calls every
+operation through the client against the running routes, on Fastify and on Hono
+(`integration-tests/test/api-client-roundtrip.test.ts`); the service compile gate builds the client
+with the rest of the tier. Clients for the other ports are planned.
 
 ## Requirements can claim operations and transitions
 

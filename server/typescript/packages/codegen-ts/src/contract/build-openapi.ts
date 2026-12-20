@@ -23,30 +23,19 @@ import {
   type ApiPagination,
   DEFAULT_MAX_PAGE_LIMIT,
   DEFAULT_PAGE_LIMIT,
-  GRANT_ATTR_API,
-  GRANT_ATTR_CREDENTIAL,
-  GRANT_SUBTYPE_API,
-  ROLE_ATTR_CREDENTIAL,
-  TYPE_API,
-  TYPE_CREDENTIAL,
-  TYPE_GRANT,
   apiPaginationOf,
   apiUnknownFieldsOf,
-  effectivePackageOf,
-  lookupReference,
   type MetaData,
   type MetaField,
   type MetaObject,
   type MetaRoot,
-  modelOperations,
   opsForField,
-  topLevelNodeOf,
   UNKNOWN_FIELDS_REJECT,
 } from "@metaobjectsdev/metadata";
 import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
 import { toPascalCase } from "../naming.js";
-import { serviceModelOf, type ServiceOperation } from "../service-walk.js";
+import { grantedApis, operationDeclarations, serviceModelOf, serviceOperationKey, type ServiceOperation } from "../service-walk.js";
 import { isProjection } from "../projection/projection-detector.js";
 import type { RelationMap } from "../relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "../routes-expose.js";
@@ -496,55 +485,6 @@ interface DeclaredOperation {
   readonly bearer: boolean;
 }
 
-/** Every node under `node`, depth first. */
-function descendants(node: MetaData): MetaData[] {
-  return node.children().flatMap((c) => [c, ...descendants(c)]);
-}
-
-/** The node `holder`'s reference attribute `attr` names, when it is one of `type`. */
-function referenced(holder: MetaData, attr: string, type: string): MetaData | undefined {
-  const raw = holder.attr(attr);
-  if (typeof raw !== "string" || raw === "") return undefined;
-  const node = lookupReference(holder, attr, raw, { targetType: type }).path?.at(-1);
-  return node?.type === type ? node : undefined;
-}
-
-/** A child node's address: its top-level node's key, then each child name (`acme::shop::Shop.carrierKey`). */
-function nodeAddress(node: MetaData): string {
-  const names: string[] = [];
-  let n = node;
-  while (n.parent?.parent !== undefined) {
-    names.unshift(n.name);
-    n = n.parent;
-  }
-  return [n.resolutionKey(), ...names].join(".");
-}
-
-/**
- * The APIs some `grant.api` gives a role, each with the credentials its grants declare: a grant's
- * own `@credential`, else its role's. A credential the model creates for its own role is implied and
- * has no node, so it names nothing here.
- */
-function grantedApis(root: MetaRoot): Map<MetaData, Set<string>> {
-  const granted = new Map<MetaData, Set<string>>();
-  for (const grant of descendants(root)) {
-    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
-    const api = referenced(grant, GRANT_ATTR_API, TYPE_API);
-    if (api === undefined) continue;
-    const credentials = granted.get(api) ?? new Set<string>();
-    granted.set(api, credentials);
-    const credential = referenced(grant, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL) ??
-      (grant.parent === undefined ? undefined : referenced(grant.parent, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
-    if (credential !== undefined) credentials.add(nodeAddress(credential));
-  }
-  return granted;
-}
-
-/** The service walk's key for one operation: its package and its name, case ignored (O6). */
-function operationKey(node: MetaData): string {
-  return `${effectivePackageOf(topLevelNodeOf(node))}\u0000${node.name.toLowerCase()}`;
-}
-
 /**
  * The declared operations the service routes mount, for the objects the document covers: each one
  * whose target is among them, or that has none. Taken from the service walk, so the method, the
@@ -552,16 +492,12 @@ function operationKey(node: MetaData): string {
  */
 function declaredOperations(input: OpenApiBuildInput, granted: ReadonlyMap<MetaData, unknown>): DeclaredOperation[] {
   const covered = new Set<MetaObject>(input.objects);
-  const nodes = new Map<string, MetaData[]>();
-  for (const node of modelOperations(input.root)) {
-    const key = operationKey(node);
-    nodes.set(key, [...(nodes.get(key) ?? []), node]);
-  }
+  const nodes = operationDeclarations(input.root);
   const declared: DeclaredOperation[] = [];
   for (const pkg of serviceModelOf(input.root, { matches: (o) => covered.has(o) })) {
     for (const op of pkg.operations) {
       // One operation declared identically by two APIs is one route: the first declaration names it.
-      const all = nodes.get(`${pkg.package}\u0000${op.name.toLowerCase()}`) ?? [];
+      const all = nodes.get(serviceOperationKey(pkg.package, op.name)) ?? [];
       const node = all[0];
       if (node === undefined || node.parent === undefined) continue;
       declared.push({ op, node, api: node.parent, bearer: all.some((n) => n.parent !== undefined && granted.has(n.parent)) });

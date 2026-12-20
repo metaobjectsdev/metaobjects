@@ -9,6 +9,7 @@ import { EXPORT_CONTENT_TYPES, exportContentDisposition, renderExport, type Repo
 
 export { withContractErrorHandler } from "../drizzle-fastify/route-error-handler.js";
 export { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.js";
+export { listQueryBeside, queryInput, type QueryMemberKind } from "./query-input.js";
 
 /**
  * Send `result` on `reply`: a failure with the status the service gave it and its body as is, a
