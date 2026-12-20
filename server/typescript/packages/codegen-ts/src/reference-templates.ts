@@ -24,6 +24,9 @@ export const REFERENCE_GENERATOR_NAMES = [
   // The service layer and its Fastify and Hono transports (ADR-0067 layers 4 and 5): the operations'
   // and the routes' shape is the adopter's, while which entities get operations stays the engine walk.
   "service", "service-routes", "service-routes-hono",
+  // The API client: a typed fetch client per api.operational over the routes the service serves;
+  // which operations it calls, at which method and path, stays the engine walk.
+  "api-client",
   // The report export (`?format=csv|json|xml` on a served report): which reports get a module, the
   // column list and the CSV/XML writers, handed over as one file.
   "report-export",

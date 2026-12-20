@@ -60,6 +60,7 @@ import {
   serviceFile,
   serviceRoutesFile,
   serviceRoutesHonoFile,
+  apiClientFile,
 } from "./generators/index.js";
 
 export type GeneratorTier = "native" | "neutral";
@@ -392,6 +393,23 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: ["hono"],
     configKeys: ["apiPrefix", "extStyle", "outputLayout"],
     ejectable: ejectable("service-routes-hono"),
+  },
+  "api-client": {
+    name: "api-client",
+    kind: "generator",
+    layer: "client",
+    description:
+      "A typed fetch client per api.operational: one method per declared operation at the route the service serves, answering the contract types' output or typed error body; base URL and bearer token from the API's address and credential variables.",
+    tier: "native",
+    factory: () => apiClientFile(),
+    factoryExport: "apiClientFile",
+    options: "filter?, target?",
+    // The client imports the contract types and calls fetch: no runtime package, no framework.
+    requires: ["contract-types"],
+    runtimePackages: [],
+    runtimePeers: [],
+    configKeys: ["apiPrefix", "extStyle", "outputLayout"],
+    ejectable: ejectable("api-client"),
   },
   "routes-hono": {
     name: "routes-hono",

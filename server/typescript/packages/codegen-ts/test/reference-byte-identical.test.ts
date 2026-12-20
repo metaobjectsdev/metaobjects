@@ -32,6 +32,8 @@ import { serviceRoutesFile as builtinServiceRoutes } from "../src/generators/ser
 import { serviceRoutesFile as refServiceRoutes } from "../src/reference/service-routes.js";
 import { serviceRoutesHonoFile as builtinServiceRoutesHono } from "../src/generators/service-routes-hono-file.js";
 import { serviceRoutesHonoFile as refServiceRoutesHono } from "../src/reference/service-routes-hono.js";
+import { apiClientFile as builtinApiClient } from "../src/generators/api-client-file.js";
+import { apiClientFile as refApiClient } from "../src/reference/api-client.js";
 import { reportExport as builtinReportExport } from "../src/generators/report-export-file.js";
 import { reportExport as refReportExport } from "../src/reference/report-export.js";
 import { promptRender as builtinPromptRender } from "../src/generators/prompt-render-file.js";
@@ -195,6 +197,9 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   service: { builtin: builtinService, ref: () => refService(PKG) },
   "service-routes": { builtin: builtinServiceRoutes, ref: () => refServiceRoutes(PKG) },
   "service-routes-hono": { builtin: builtinServiceRoutesHono, ref: () => refServiceRoutesHono(PKG) },
+  // Emits nothing over the entity-shaped fixtures (none declares an api.operational);
+  // test/api-client-file.test.ts runs both over the operations corpora.
+  "api-client": { builtin: builtinApiClient, ref: refApiClient },
   // Emits nothing over the entity-shaped fixtures (none declares a served report); the
   // describe after the route-composition one runs the pair, with the routes, over the report corpus.
   "report-export": { builtin: builtinReportExport, ref: refReportExport },

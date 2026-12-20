@@ -154,9 +154,15 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   an operation (ADR-0066); this fixture declares neither. The file it
     //                   writes imports nothing (`requires: []`, no runtime packages), and the
     //                   inert test (rules-inert.test.ts) runs it over a model that declares them.
+    //   api-client      writes a client only for an `api.operational`; this fixture declares
+    //                   none. Its files import only the contract types beside them
+    //                   (`requires: ["contract-types"]`, no runtime packages); the inert test runs
+    //                   it over a model that declares an API, and codegen-ts's api-client tests
+    //                   compile what it writes.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
+      "api-client",
       "api-docs",
       "cube-model",
       "docs-site",
