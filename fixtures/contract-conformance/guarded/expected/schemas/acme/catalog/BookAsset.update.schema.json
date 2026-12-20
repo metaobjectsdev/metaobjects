@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/catalog/BookAsset.update.schema.json",
+  "title": "BookAsset.update",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "pages": {
+      "type": "integer",
+      "format": "int32"
+    }
+  }
+}

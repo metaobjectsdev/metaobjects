@@ -116,5 +116,10 @@ callers, so it does not pin load-order or validation-order differences between p
 
 ## Port coverage
 
-Each port wires its generated lane against this sub-corpus in its guarded-routes PR (TypeScript,
-Rust, C#, Java, Kotlin, Python); none runs it yet.
+- **TypeScript**: wired (`api-contract-guarded.test.ts` across flat Fastify, flat Hono, service
+  Fastify, and service Hono, plus the `guarded` OpenAPI contract-conformance case).
+- **Java**: wired (`GuardedGeneratedApiContractConformanceTest` over the generated Spring
+  controllers + `service`).
+- **Kotlin**: wired (`GuardedGeneratedApiContractConformanceTest` over the generated Kotlin Spring
+  controllers + Exposed + `service`).
+- **Rust, C#, Python**: pending each port's guarded-routes PR.

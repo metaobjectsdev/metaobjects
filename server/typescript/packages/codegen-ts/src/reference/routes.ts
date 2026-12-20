@@ -137,9 +137,14 @@ export const routesFile = function routesFile(opts?: RoutesFileOpts): Generator 
       if (!opts?.registerAll) return files;
       const matched = ctx.entities.filter(ctx.matches);
       if (matched.length === 0 || !ctx.renderContext) return files;
+      const renderContext: RenderContext = {
+        ...ctx.renderContext,
+        httpRuntimeImport: opts?.runtimeImport
+          ?? ownedRuntimeImport(ctx.projectRoot ?? ".", ctx.renderContext.selfTarget.outDir),
+      };
       return [...files, {
         path: routesIndexFileName("fastify"),
-        content: renderRoutesIndex(matched, ctx.renderContext, "fastify"),
+        content: renderRoutesIndex(matched, renderContext, "fastify"),
       }];
     },
   };
