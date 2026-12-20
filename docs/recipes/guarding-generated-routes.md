@@ -1,6 +1,10 @@
 # Recipe: guard generated routes and declare access rules
 
-Generated stock CRUD routes are **unauthenticated** by default. Guard the mount with your
+Generated stock CRUD routes are **unauthenticated** by default. Under `api.guard: "required"` (the
+value `meta init` writes) each route also asks the project's policy per verb and answers `401`
+without an actor, so the mount hook is a second layer, not the only one; see
+[api-contract](../features/api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
+Guard the mount with your
 framework's own composition — no edit to the generated file is needed — and for any rule
 beyond "is the caller signed in" (including row ownership), declare an `operation.command` or
 `operation.query` with `@permission`, served by `service` and `service-routes` (or
@@ -129,9 +133,11 @@ The transport sends what the body returns, so select only the value object's fie
 Why a value object: an operation with `outputRef: Note` belongs to `Note`, so the filter drops
 the operation too. `objectRef: Note`, or an input field that `extends` `Note.id`, does the same.
 
-Derived CRUD mounted by `service-routes` is **not permission-checked yet** (guarded CRUD is not
-shipped). That is why the owned entity is filtered out. It also mounts derived CRUD for every
-entity that passes the filter, so register those routes inside your authenticated scope.
+Derived CRUD mounted by `service-routes` asks the policy per verb only under `api.guard: "required"`
+(see [api-contract](../features/api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1));
+without it, the routes are not permission-checked. That is why the owned entity is filtered out. It
+also mounts derived CRUD for every entity that passes the filter, so register those routes inside
+your authenticated scope.
 
 Credential fields marked `view.password` are already excluded from generated reads and writes.
 A non-API response (an HTML page, SSE) may be hand-written, and asks the same policy.

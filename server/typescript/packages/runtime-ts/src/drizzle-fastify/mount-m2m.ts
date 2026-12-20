@@ -30,12 +30,20 @@
 // subtype segment in the path would be decorative. `sourceDiscriminator` adds a stage 0
 // that checks the source row's own discriminator first.
 
-import type { FastifyInstance, RouteShorthandOptions } from "fastify";
+import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { m2mRelated } from "../m2m-read.js";
 import { InvalidIdError } from "../read-only-read.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
+import { evaluateRouteGuard, type RoutePolicy } from "../route-guard-policy.js";
+
+/** Permission guard for a Fastify M:N traversal mount (asks target entity's `list`). */
+export interface FastifyM2mGuard<P extends string = string, A = unknown> {
+  readonly policy: RoutePolicy<P, A>;
+  readonly getActor: (request: FastifyRequest) => A | undefined | Promise<A | undefined>;
+  readonly permission: P;
+}
 
 // Loose Drizzle types — the helper works across libsql / better-sqlite3 / pg.
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user's Drizzle instance
@@ -81,6 +89,9 @@ export interface M2mRouteOptions extends WireOptions {
   sourceDiscriminator?: { table: AnyTable; pkColumn: string; column: string; value: string };
   /** Fastify route-level hooks (auth, etc.). */
   routeOptions?: RouteShorthandOptions;
+  /** Permission guard (`api.guard: required`, ADR-0066 Amendment 1): asks the target entity's `list` permission. */
+  // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
+  guard?: FastifyM2mGuard<any, any>;
 }
 
 export function mountM2mRoute(opts: M2mRouteOptions): void {
@@ -91,6 +102,10 @@ export function mountM2mRoute(opts: M2mRouteOptions): void {
   const toWire = withWire(timestampWire(opts.targetTable), opts);
 
   opts.fastify.get(route, ro, async (req, reply) => {
+    if (opts.guard !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, opts.guard.permission, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     const { id } = req.params as { id: string };
     try {
       return (await m2mRelated(opts.db, opts, id)).map(toWire);
