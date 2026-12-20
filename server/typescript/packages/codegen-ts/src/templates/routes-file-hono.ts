@@ -24,7 +24,7 @@
 //   isProjection(entity)              → mountReadOnlyCrudRoutes (GET list + GET :id)
 //   vanilla / write-through entity    → mountCrudRoutes (all 5 CRUD verbs)
 
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import { API_GUARD_REQUIRED, apiGuardOf, crudPermission, type MetaObject } from "@metaobjectsdev/metadata";
 import { type RenderContext } from "../render-context.js";
 import { entityModuleSpecifier, siblingSpecifier } from "../import-path.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
@@ -39,7 +39,7 @@ import {
   writeDeniedColumnsMembers,
   idColumnMembers,
 } from "../api-surface.js";
-import { authSeamDoc, type CrudVerb, exposeMembers } from "../routes-expose.js";
+import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
@@ -91,6 +91,7 @@ export function writeRoutesFileHono(
     sidecarComment(`${entityName}.extra.ts`),
   );
   const hono = w.useType("Hono", "hono");
+  const guarded = apiGuardOf(ctx.loadedRoot ?? entity) === API_GUARD_REQUIRED;
   const constRef = fromEntity(entityName);
   const camelName = entityName.charAt(0).toLowerCase() + entityName.slice(1);
 
@@ -111,7 +112,8 @@ export function writeRoutesFileHono(
     // A keyless read-only object (a projection with no identity and no `id` column, and
     // every report: FR-044) has no row to address, so it mounts GET list and the collection 405
     // and no `/:id` route of any verb.
-    const exposes = itemRouteField(entity) === undefined
+    const keyed = itemRouteField(entity) !== undefined;
+    const exposes = !keyed
       ? "Exposes GET list only. POST returns 405."
       : "Exposes GET list + GET :id only. POST/PATCH/DELETE return 405.";
     const viewRef = fromEntity(`${camelName}View`);
@@ -123,15 +125,19 @@ export function writeRoutesFileHono(
       ? w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle))
       : undefined;
     const mount = w.use("mountReadOnlyCrudRoutes", runtimeSpec);
+    const readOnlyVerbs: readonly CrudVerb[] = keyed ? ["list", "get"] : ["list"];
+    const depsType = guarded
+      ? writeGuardedHonoDeps(w, entityName, readOnlyVerbs.map((v) => crudPermission(entity, v)), runtimeSpec)
+      : undefined;
     w.doc(
       `Mount read-only REST endpoints for ${entityName} (${noun} — view-backed, no writes).`,
       "",
       exposes,
       "Customize: register this as-is, or import individual route helpers from",
       `${runtimeSpec}.`,
-      ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: false }),
+      ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: false, guarded }),
     );
-    writeHandler(w, handlerName, hono, mount, [
+    writeHandler(w, handlerName, hono, depsType, mount, [
       "app,",
       `path: ${pathExpr},`,
       "db: deps.db,",
@@ -140,6 +146,7 @@ export function writeRoutesFileHono(
       `sortAllowlist: ${sortRef},`,
       `dialect: ${str(ctx.dialect)},`,
       ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
+      ...(guarded ? guardMembersHono(entity, readOnlyVerbs) : []),
     ]);
     return;
   }
@@ -158,6 +165,10 @@ export function writeRoutesFileHono(
   const sortRef = fromEntity(`${entityName}SortAllowlist`);
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const mount = w.use("mountCrudRoutes", runtimeSpec);
+  const mountedVerbs = expose ?? CRUD_VERBS;
+  const depsType = guarded
+    ? writeGuardedHonoDeps(w, entityName, mountedVerbs.map((v) => crudPermission(entity, v)), runtimeSpec)
+    : undefined;
   w.doc(
     `Mount the 5 standard REST endpoints for ${entityName} using Drizzle directly.`,
     "",
@@ -165,9 +176,9 @@ export function writeRoutesFileHono(
     "helpers (mountListRoute, mountGetRoute, ...) from",
     `${runtimeSpec} and mix with your own handlers`,
     "(auth, side effects, etc.).",
-    ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: true }),
+    ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: true, guarded }),
   );
-  writeHandler(w, handlerName, hono, mount, [
+  writeHandler(w, handlerName, hono, depsType, mount, [
     "app,",
     `path: ${pathExpr},`,
     "db: deps.db,",
@@ -184,12 +195,53 @@ export function writeRoutesFileHono(
     ...knownFieldsMembers(entity, ctx.loadedRoot),
     ...paginationMembers(entity, ctx.loadedRoot),
     ...exposeMembers(expose),
+    ...(guarded ? guardMembersHono(entity, mountedVerbs) : []),
   ]);
 }
 
+/** Emit `<Entity>Permission` and `<Entity>HonoRoutesDeps<A>` under `api.guard: required`. */
+function writeGuardedHonoDeps(
+  w: TsWriter,
+  entityName: string,
+  permissions: readonly string[],
+  runtimeSpec: string,
+): string {
+  const unique = [...new Set(permissions)];
+  const permType = `${entityName}Permission`;
+  const depsType = `${entityName}HonoRoutesDeps`;
+  const routePolicy = w.useType("RoutePolicy", runtimeSpec);
+  const contextType = w.useType("Context", "hono");
+  w.doc(`Derived CRUD permission names asked by ${entityName}'s routes (\`api.guard: required\`).`);
+  w.line(`export type ${permType} = ${unique.length === 0 ? "never" : unique.map(str).join(" | ")};`);
+  w.blank();
+  w.doc(`Required dependencies and guard options for ${entityName}'s Hono routes (\`api.guard: required\`).`);
+  w.block(`export interface ${depsType}<A = unknown> {`, () => {
+    w.line("readonly db: unknown;");
+    w.line(`readonly policy: ${routePolicy}<${permType}, A>;`);
+    w.line(`readonly getActor: (c: ${contextType}) => A | undefined | Promise<A | undefined>;`);
+  });
+  w.blank();
+  return depsType;
+}
+
+function guardMembersHono(obj: MetaObject, verbs: readonly CrudVerb[]): string[] {
+  const perms = verbs.map((v) => `${v}: ${str(crudPermission(obj, v))}`).join(", ");
+  return [`guard: { policy: deps.policy, getActor: deps.getActor, permissions: { ${perms} } },`];
+}
+
 /** `export function register<Entity>Routes(app, deps)`, whose body is the one mount call. */
-function writeHandler(w: TsWriter, handlerName: string, hono: string, mount: string, members: readonly string[]): void {
-  w.block(`export function ${handlerName}(app: ${hono}<any, any, any>, deps: { db: unknown }): void {`, () => {
+function writeHandler(
+  w: TsWriter,
+  handlerName: string,
+  hono: string,
+  depsType: string | undefined,
+  mount: string,
+  members: readonly string[],
+): void {
+  const sig = depsType === undefined
+    ? `export function ${handlerName}(app: ${hono}<any, any, any>, deps: { db: unknown }): void {`
+    : `export function ${handlerName}<A = unknown>(app: ${hono}<any, any, any>, deps: ${depsType}<A>): void {`;
+  w.block(sig, () => {
     w.block(`${mount}({`, () => {
       for (const m of members) w.line(m);
     }, "});");

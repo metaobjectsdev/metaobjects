@@ -433,6 +433,32 @@ describe("the document states what the routes do beyond the happy path", () => {
     expect(operation(doc, "/api/invoices", "get").description).toBeUndefined();
     expect(Object.keys((doc["paths"] as JsonDoc)["/api/invoice_ledgers"] as JsonDoc)).toEqual(["get"]);
   });
+
+  test("api.guard: required adds bearer security, 401 and 403 to every guarded route", async () => {
+    const doc = await document("guarded");
+    const schemes = (doc["components"] as { securitySchemes?: Record<string, { type: string; scheme: string }> }).securitySchemes;
+    expect(schemes?.["bearer"]?.type).toBe("http");
+    expect(schemes?.["bearer"]?.scheme).toBe("bearer");
+    for (const [path, method, perm] of [
+      ["/api/items", "get", "acme::catalog.Item.list"],
+      ["/api/items/{id}", "get", "acme::catalog.Item.get"],
+      ["/api/items", "post", "acme::catalog.Item.create"],
+      ["/api/items/{id}", "patch", "acme::catalog.Item.update"],
+      ["/api/items/{id}", "put", "acme::catalog.Item.update"],
+      ["/api/items/{id}", "delete", "acme::catalog.Item.delete"],
+      ["/api/items/{id}/tags", "get", "acme::catalog.Tag.list"],
+      ["/api/item_summaries", "get", "acme::catalog.ItemSummary.list"],
+      ["/api/item_summaries/{id}", "get", "acme::catalog.ItemSummary.get"],
+      ["/api/category_totals", "get", "acme::catalog.CategoryTotals.list"],
+      ["/api/assets", "get", "acme::catalog.Asset.list"],
+      ["/api/assets/book", "post", "acme::catalog.BookAsset.create"],
+    ] as const) {
+      const op = operation(doc, path, method) as { security?: unknown; responses?: Record<string, { description?: string }> };
+      expect(op.security, `${method} ${path}`).toEqual([{ bearer: [] }]);
+      expect(op.responses?.["401"]?.description, `${method} ${path}`).toContain("unauthenticated");
+      expect(op.responses?.["403"]?.description, `${method} ${path}`).toContain(perm);
+    }
+  });
 });
 
 describe("the reference copies", () => {

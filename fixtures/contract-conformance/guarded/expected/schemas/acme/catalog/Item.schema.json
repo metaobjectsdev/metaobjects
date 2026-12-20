@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/catalog/Item.schema.json",
+  "title": "Item",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "category": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "priceCents": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "category",
+    "priceCents"
+  ]
+}

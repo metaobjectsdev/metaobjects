@@ -233,12 +233,46 @@ Narrowing at the GENERATOR is the same axis without hand-written mounts:
 a function, `undefined` meaning all five. A `filter` cannot express it: filter decides
 whether the file emits at all.
 
-### Generated routes are unauthenticated — guard them or don't mount them
+### Guarded routes (`api.guard: required`)
 
-Stock CRUD mounts five open endpoints. Nothing in the metamodel says otherwise, and
-nothing should: authentication is not derivable from a model, and there is no `@auth`
-attribute to reach for. Guard them with the framework's own composition — no MetaObjects
-feature involved, and no edit to the generated file:
+New projects start with `"api": { "guard": "required" }` in `.metaobjects/config.json`
+(`meta init` writes it; `meta verify` emits `WARN_ROUTES_UNGUARDED` when a routes or
+service-routes generator is wired without it). Under `api.guard: required`:
+
+- **Every generated CRUD verb asks your policy** for `<package>.<Entity>.<verb>` (`list`,
+  `get`, `create`, `update` for both `PATCH` and `PUT`, `delete`), passing only the
+  permission name and the actor (never a row). M:N traversals ask the target entity's
+  `list`; projections and reports ask their own `list`/`get` while write verbs stay `405`
+  before any permission check; TPH subtypes ask under their concrete entity name.
+- **No actor answers `401 {"error": "unauthenticated"}`**, and a refused actor answers
+  `403 {"error": "forbidden"}`, across derived CRUD, transition commands and declared
+  operations (`@public` operations skip the policy).
+- **The mount requires `policy` and `getActor` at compile time.** Leaving either out fails
+  to type-check:
+
+```ts
+// Flat Fastify routes (`routesFile`)
+await app.register(recipeRoutes, { policy, getActor });
+
+// Flat Hono routes (`routesFileHono`)
+registerRecipeRoutes(app, { db, policy, getActor });
+
+// Service layer (`serviceFile` + `serviceRoutesFile` / `serviceRoutesHonoFile`)
+const service = createRecipesService({ db, policy });
+await app.register(recipesServiceRoutes, { service, getActor });
+```
+
+Each generated route file exports `<Entity>Permission` (and each service index exports
+`<Pkg>Permission`) listing every permission string its routes ask about. Row ownership
+("only the owner may read this row") is not checked by a CRUD guard — declare an
+owner-scoped `operation.query` or `operation.command` with `@permission` whose body
+filters by `ctx.actor`, and narrow stock verbs with `expose` when needed.
+
+### Legacy unguarded routes (`api.guard: open` or absent)
+
+When `api.guard` is `"open"` or absent, stock CRUD mounts open endpoints. Guard them with
+the framework's own composition, or set `"api": { "guard": "required" }` in
+`.metaobjects/config.json` and regenerate:
 
 ```ts
 // Fastify — hooks are encapsulated per plugin scope and inherited by child scopes, so

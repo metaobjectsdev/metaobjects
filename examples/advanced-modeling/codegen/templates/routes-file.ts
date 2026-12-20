@@ -19,7 +19,10 @@
 import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
+  API_GUARD_REQUIRED,
   TYPE_FIELD,
+  apiGuardOf,
+  crudPermission,
   resolveColumnName,
 } from "@metaobjectsdev/metadata";
 import { type RenderContext } from "@metaobjectsdev/codegen-ts/engine";
@@ -42,7 +45,7 @@ import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 import { isTphDiscriminatorBase, tphPlan } from "./tph-discriminator.js";
 import { hasInsertRefinements } from "./zod-validators.js";
-import { authSeamDoc, type CrudVerb, exposeMembers, intersectExpose, TPH_POLYMORPHIC_VERBS } from "@metaobjectsdev/codegen-ts/engine";
+import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose, TPH_POLYMORPHIC_VERBS } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { tphDiscriminatorPin, tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { httpRuntimeSpecifier } from "@metaobjectsdev/codegen-ts/engine";
@@ -103,6 +106,7 @@ export function writeRoutesFile(
   );
   w.use("db", relativeModuleSpecifier(ctx.outputLayout, entityPkg, ctx.dbImport, ctx.extStyle));
   const fastifyType = w.useType("FastifyInstance", "fastify");
+  const guarded = apiGuardOf(ctx.loadedRoot ?? entity) === API_GUARD_REQUIRED;
 
   // Where the mount helpers come from: the package, or an owned copy (owned-runtime.ts).
   const runtimeSpec = httpRuntimeSpecifier("drizzle-fastify", ctx, entityPkg);
@@ -115,7 +119,8 @@ export function writeRoutesFile(
     // A keyless read-only object (a projection with no identity and no `id` column, and
     // every report: FR-044) has no row to address, so it mounts GET list and the collection 405
     // and no `/:id` route of any verb.
-    const exposes = itemRouteField(entity) === undefined
+    const keyed = itemRouteField(entity) !== undefined;
+    const exposes = !keyed
       ? "Exposes GET list only. POST returns 405."
       : "Exposes GET list + GET :id only. POST/PATCH/DELETE return 405.";
     const constRef = fromEntity(entityName);
@@ -128,6 +133,10 @@ export function writeRoutesFile(
       ? w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle))
       : undefined;
     const mount = w.use("mountReadOnlyCrudRoutes", runtimeSpec);
+    const readOnlyVerbs: readonly CrudVerb[] = keyed ? ["list", "get"] : ["list"];
+    const optsType = guarded
+      ? writeGuardedOptions(w, entityName, readOnlyVerbs.map((v) => crudPermission(entity, v)), runtimeSpec)
+      : undefined;
     w.doc(
       `Mount read-only REST endpoints for ${entityName} (${noun} — view-backed, no writes).`,
       "",
@@ -136,9 +145,9 @@ export function writeRoutesFile(
       `${runtimeSpec}.`,
       // A projection mount is read-only by construction, so `expose` cannot narrow it —
       // the paragraph drops the narrowing advice and keeps the auth seam.
-      ...authSeamDoc({ framework: "fastify", handlerName, narrowable: false }),
+      ...authSeamDoc({ framework: "fastify", handlerName, narrowable: false, guarded }),
     );
-    writeHandler(w, ctx, handlerName, fastifyType, (fastify) => {
+    writeHandler(w, ctx, handlerName, fastifyType, optsType, (fastify) => {
       writeMount(w, mount, [
         fastify === "fastify" ? "fastify," : `fastify: ${fastify},`,
         `path: ${constRef}.$path,`,
@@ -148,6 +157,7 @@ export function writeRoutesFile(
         `sortAllowlist: ${sortRef},`,
         `dialect: ${str(ctx.dialect)},`,
         ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
+        ...(guarded ? guardMembers("opts", entity, readOnlyVerbs) : []),
       ]);
     });
     return;
@@ -174,6 +184,18 @@ export function writeRoutesFile(
   // SSOT) by the relation-resolver pre-pass; here we resolve them to physical
   // column names for the Drizzle two-stage join.
   const m2mEntries = m2mEntriesOf(ctx, entityName);
+  const mountedVerbs = expose ?? CRUD_VERBS;
+  const optsType = guarded
+    ? writeGuardedOptions(
+      w,
+      entityName,
+      [
+        ...mountedVerbs.map((v) => crudPermission(entity, v)),
+        ...m2mEntries.map((m) => crudPermission(m.target, "list")),
+      ],
+      runtimeSpec,
+    )
+    : undefined;
 
   w.doc(
     `Mount the 5 standard REST endpoints for ${entityName} using Drizzle directly.`,
@@ -182,9 +204,9 @@ export function writeRoutesFile(
     "helpers (mountListRoute, mountGetRoute, ...) from",
     `${runtimeSpec} and mix with your own handlers`,
     "(auth, side effects, etc.).",
-    ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true }),
+    ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true, guarded }),
   );
-  writeHandler(w, ctx, handlerName, fastifyType, (fastify) => {
+  writeHandler(w, ctx, handlerName, fastifyType, optsType, (fastify) => {
     writeMount(w, mount, [
       fastify === "fastify" ? "fastify," : `fastify: ${fastify},`,
       `path: ${constRef}.$path,`,
@@ -202,11 +224,42 @@ export function writeRoutesFile(
       ...knownFieldsMembers(entity, ctx.loadedRoot),
       ...paginationMembers(entity, ctx.loadedRoot),
       ...exposeMembers(expose),
+      ...(guarded ? guardMembers("opts", entity, mountedVerbs) : []),
     ]);
     // Under an apiPrefix the mounts live inside the register-block (`instance`); otherwise
     // they bind directly to `fastify`.
-    writeM2mMounts(w, m2mEntries, entity, ctx, fastify);
+    writeM2mMounts(w, m2mEntries, entity, ctx, fastify, { guarded });
   });
+}
+
+/** Emit `<Entity>Permission` and `<Entity>RoutesOptions<A>` under `api.guard: required`. */
+function writeGuardedOptions(
+  w: TsWriter,
+  entityName: string,
+  permissions: readonly string[],
+  runtimeSpec: string,
+): string {
+  const unique = [...new Set(permissions)];
+  const permType = `${entityName}Permission`;
+  const optsType = `${entityName}RoutesOptions`;
+  const routePolicy = w.useType("RoutePolicy", runtimeSpec);
+  const fastifyRequest = w.useType("FastifyRequest", "fastify");
+  w.doc(`Derived CRUD permission names asked by ${entityName}'s routes (\`api.guard: required\`).`);
+  w.line(`export type ${permType} = ${unique.length === 0 ? "never" : unique.map(str).join(" | ")};`);
+  w.blank();
+  w.doc(`Required guard options for ${entityName}'s routes (\`api.guard: required\`).`);
+  w.block(`export interface ${optsType}<A = unknown> {`, () => {
+    w.line(`readonly policy: ${routePolicy}<${permType}, A>;`);
+    w.line(`readonly getActor: (request: ${fastifyRequest}) => A | undefined | Promise<A | undefined>;`);
+  });
+  w.blank();
+  return optsType;
+}
+
+/** The `guard: { ... },` member of a mount call under `api.guard: required`. */
+function guardMembers(optsVar: string, obj: MetaObject, verbs: readonly CrudVerb[]): string[] {
+  const perms = verbs.map((v) => `${v}: ${str(crudPermission(obj, v))}`).join(", ");
+  return [`guard: { policy: ${optsVar}.policy, getActor: ${optsVar}.getActor, permissions: { ${perms} } },`];
 }
 
 /** `fn({ ...members })`: one member per line. */
@@ -225,9 +278,13 @@ function writeHandler(
   ctx: RenderContext,
   handlerName: string,
   fastifyType: string,
+  optsType: string | undefined,
   body: (fastify: string) => void,
 ): void {
-  w.block(`export async function ${handlerName}(fastify: ${fastifyType}) {`, () => {
+  const sig = optsType === undefined
+    ? `export async function ${handlerName}(fastify: ${fastifyType}) {`
+    : `export async function ${handlerName}<A = unknown>(fastify: ${fastifyType}, opts: ${optsType}<A>) {`;
+  w.block(sig, () => {
     if (ctx.apiPrefix) {
       w.block("await fastify.register(async (instance) => {", () => body("instance"), `}, { prefix: ${str(ctx.apiPrefix)} });`);
     } else {
@@ -260,10 +317,10 @@ function writeM2mMounts(
   source: MetaObject,
   ctx: RenderContext,
   fastifyVar: string,
-  opts: { separate?: boolean; tphSource?: TphM2mSource } = {},
+  opts: { separate?: boolean; tphSource?: TphM2mSource; guarded?: boolean } = {},
 ): void {
   if (opts.separate === true && entries.length > 0) w.blank();
-  for (const e of entries) writeM2mMount(w, e, source, ctx, fastifyVar, opts.tphSource);
+  for (const e of entries) writeM2mMount(w, e, source, ctx, fastifyVar, opts.tphSource, opts.guarded === true);
 }
 
 /**
@@ -312,6 +369,7 @@ function writeM2mMount(
   ctx: RenderContext,
   fastifyVar: string,
   tphSource?: TphM2mSource,
+  guarded = false,
 ): void {
   // `source` never changes across this function, so its effective package is computed
   // once and reused below (both crossEntitySpecifier calls, and the three
@@ -376,6 +434,9 @@ function writeM2mMount(
         `sourceDiscriminator: { table: ${tphSource.table}, pkColumn: `, tphSource.pkColumn,
         ", column: ", tphSource.discriminatorColumn, `, value: ${str(tphSource.value)} },`,
       ]]
+      : []),
+    ...(guarded
+      ? [`guard: { policy: opts.policy, getActor: opts.getActor, permission: ${str(crudPermission(entry.target, "list"))} },`]
       : []),
   ]);
 }
@@ -454,7 +515,9 @@ function writeTphRoutesFile(
     sidecarComment(`${baseName}.extra.ts`),
   );
   const fastifyType = w.useType("FastifyInstance", "fastify");
-  const mount = w.use("mountCrudRoutes", httpRuntimeSpecifier("drizzle-fastify", ctx, basePkg));
+  const guarded = apiGuardOf(ctx.loadedRoot ?? base) === API_GUARD_REQUIRED;
+  const runtimeSpec = httpRuntimeSpecifier("drizzle-fastify", ctx, basePkg);
+  const mount = w.use("mountCrudRoutes", runtimeSpec);
   const db = w.use("db", relativeModuleSpecifier(ctx.outputLayout, basePkg, ctx.dbImport, ctx.extStyle));
   const fromBase = (name: string): string => w.use(name, baseFileSpec);
   const table = fromBase(ctx.collectionName(baseName));
@@ -473,6 +536,25 @@ function writeTphRoutesFile(
   const basePkColumn = resolveJunctionColumn(base, pkInfoOf(base)?.fieldName ?? "id", ctx, basePkg);
   const baseDiscColumn = resolveJunctionColumn(base, discField, ctx, basePkg);
 
+  const baseVerbs = intersectExpose([...TPH_POLYMORPHIC_VERBS], expose);
+  const subVerbs = expose ?? CRUD_VERBS;
+  const baseM2m = m2mEntriesOf(ctx, baseName);
+  const optsType = guarded
+    ? writeGuardedOptions(
+      w,
+      baseName,
+      [
+        ...baseVerbs.map((v) => crudPermission(base, v)),
+        ...baseM2m.map((m) => crudPermission(m.target, "list")),
+        ...plan.subtypes.flatMap(({ entity: sub }) => [
+          ...subVerbs.map((v) => crudPermission(sub, v)),
+          ...m2mEntriesOf(ctx, sub.name).map((m) => crudPermission(m.target, "list")),
+        ]),
+      ],
+      runtimeSpec,
+    )
+    : undefined;
+
   w.doc(
     `Mount polymorphic + per-subtype REST endpoints for the ${baseName} TPH hierarchy.`,
     "",
@@ -480,9 +562,9 @@ function writeTphRoutesFile(
     `/${baseName}.$path/<subtype> path is a full per-subtype CRUD set.`,
     // The base path is read-only by construction (TPH_POLYMORPHIC_VERBS), but the
     // per-subtype mounts below it are full CRUD — so `expose` does narrow this file.
-    ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true }),
+    ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true, guarded }),
   );
-  writeHandler(w, ctx, handlerName, fastifyType, (fastify) => {
+  writeHandler(w, ctx, handlerName, fastifyType, optsType, (fastify) => {
     // The polymorphic mount is read-only BY CONSTRUCTION — the discriminated union has no
     // single writable shape — so an author-supplied `expose` intersects with that fixed set
     // rather than replacing it: it may narrow to just `list`, never widen to `create`.
@@ -499,9 +581,10 @@ function writeTphRoutesFile(
       dialect,
       ...decimalColumnsMembers(hierarchy, ctx.loadedRoot),
       ...paginationMembers(base, ctx.loadedRoot),
-      ...exposeMembers(intersectExpose([...TPH_POLYMORPHIC_VERBS], expose)),
+      ...exposeMembers(baseVerbs),
+      ...(guarded ? guardMembers("opts", base, baseVerbs) : []),
     ]);
-    writeM2mMounts(w, m2mEntriesOf(ctx, baseName), base, ctx, fastify, { separate: true });
+    writeM2mMounts(w, baseM2m, base, ctx, fastify, { separate: true, guarded });
 
     for (const { entity: sub, value, routeSegment: segment } of plan.subtypes) {
       const subFileSpec = entityModuleSpecifier(
@@ -540,6 +623,7 @@ function writeTphRoutesFile(
         ...paginationMembers(sub, ctx.loadedRoot),
         `discriminator: { column: ${str(discField)}, value: ${str(value)} },`,
         ...exposeMembers(expose),
+        ...(guarded ? guardMembers("opts", sub, subVerbs) : []),
       ]);
       // This subtype's own M:N navigations, mounted beneath its segment and gated on the
       // discriminator so a sibling's id yields [] instead of the sibling's relations.
@@ -556,6 +640,7 @@ function writeTphRoutesFile(
       writeM2mMounts(w, m2mEntriesOf(ctx, sub.name), base, ctx, fastify, {
         separate: true,
         tphSource: { pathSuffix: `/${segment}`, table, pkColumn: basePkColumn, discriminatorColumn: baseDiscColumn, value },
+        guarded,
       });
     }
   });

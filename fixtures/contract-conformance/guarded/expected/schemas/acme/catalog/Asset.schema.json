@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/catalog/Asset.schema.json",
+  "title": "Asset",
+  "oneOf": [
+    {
+      "$ref": "./BookAsset.schema.json"
+    },
+    {
+      "$ref": "./VideoAsset.schema.json"
+    }
+  ]
+}

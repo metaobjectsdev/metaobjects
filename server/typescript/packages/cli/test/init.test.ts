@@ -190,10 +190,14 @@ describe("init() — happy path", () => {
     expect(config.pending_in_git).toBe(true);
   });
 
-  test("a new project starts with a page size and refuses undeclared body keys", async () => {
+  test("a new project starts guarded, with a page size and refusing undeclared body keys", async () => {
     await init({ cwd });
     const config = JSON.parse(readFileSync(join(cwd, ".metaobjects", "config.json"), "utf8"));
-    expect(config.api).toEqual({ pagination: { defaultLimit: 50, maxLimit: 1000 }, unknownFields: "reject" });
+    expect(config.api).toEqual({
+      pagination: { defaultLimit: 50, maxLimit: 1000 },
+      unknownFields: "reject",
+      guard: "required",
+    });
   });
 
   test("writes the new-project defaults as visible settings: FK indexes on, hand edits fail verify", async () => {

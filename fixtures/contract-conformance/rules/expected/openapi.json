@@ -708,6 +708,16 @@
               }
             }
           },
+          "401": {
+            "description": "No actor was supplied: error \"unauthenticated\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "403": {
             "description": "The policy refused the permission purchasing.decide: error \"forbidden\".",
             "content": {

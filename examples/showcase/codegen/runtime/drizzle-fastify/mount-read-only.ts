@@ -1,4 +1,4 @@
-import type { FastifyInstance, RouteShorthandOptions } from "fastify";
+import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { parseListQueryString } from "./list-query.js";
 import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "./filter-parser.js";
 import { ReportExportError, exportContentDisposition, renderExport, EXPORT_CONTENT_TYPES, type ReportExportSpec } from "./report-export.js";
@@ -9,6 +9,14 @@ import { timestampWire } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
 import { InvalidIdError, readOnlyGet, readOnlyList, rawViewName, type ReadOnlySpec } from "../read-only-read.js";
+import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
+
+/** Per-verb permission guard for Fastify read-only mounts (ADR-0066 Amendment 1). */
+export interface FastifyReadOnlyGuard<P extends string = string, A = unknown> {
+  readonly policy: RoutePolicy<P, A>;
+  readonly getActor: (request: FastifyRequest) => A | undefined | Promise<A | undefined>;
+  readonly permissions: { readonly list: P; readonly get?: P };
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied views
 type AnyView = any;
@@ -73,6 +81,13 @@ export interface MountReadOnlyOptions extends WireOptions {
    * Absent: `?format=` is ignored like any unknown parameter.
    */
   readonly export?: ReportExportSpec;
+  /**
+   * Per-verb permission guard (`api.guard: required`, ADR-0066 Amendment 1). Checked on GET list
+   * and (when mounted) GET :id only; write verbs still answer 405 `method_not_allowed` before any
+   * permission check.
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
+  readonly guard?: FastifyReadOnlyGuard<any, any>;
 }
 
 const rejectMutation = (resource: string) => async (
@@ -112,7 +127,12 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   };
 
   // ── List ──────────────────────────────────────────────────────────────────
+  const listPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
   fastify.get(path, ro, async (req, reply) => {
+    if (opts.guard && listPerm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, listPerm, await opts.guard.getActor(req));
+      if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+    }
     try {
       const url = req.raw.url ?? "";
       const qIdx = url.indexOf("?");
@@ -152,7 +172,12 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   // of any verb, so the framework's own 404 answers.
   if (itemRoutes) {
     // ── Get by ID ─────────────────────────────────────────────────────────────
+    const getPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
     fastify.get(`${path}/:id`, ro, async (req, reply) => {
+      if (opts.guard && getPerm !== undefined) {
+        const denied = await evaluateRouteGuard(opts.guard.policy, getPerm, await opts.guard.getActor(req));
+        if (denied !== undefined) return reply.code(denied.status).send(denied.body);
+      }
       const { id } = req.params as { id: string };
       try {
         const row = await readOnlyGet(db, view, id, spec);

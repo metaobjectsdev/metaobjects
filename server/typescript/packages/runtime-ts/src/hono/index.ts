@@ -52,6 +52,8 @@ import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWir
 // `500 { error: "internal" }`, logged server-side) and reads its body through
 // readJsonBody (a malformed body answers `400 { error: "invalid_json" }`).
 import { guardRoute, readJsonBody } from "./route-guard.js";
+import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
+export type { RoutePolicy } from "../route-guard-policy.js";
 // Back-compat re-export — the unsafe local copy was consolidated onto the one
 // shared (deprecated) helper so the three adapters can't silently diverge.
 export { parseId } from "../drizzle-fastify/util.js";
@@ -75,6 +77,13 @@ type AnyTable = any;
 type AnyHono = Hono<any, any, any>;
 
 export type CrudVerb = "list" | "get" | "create" | "update" | "delete";
+
+/** Per-verb permission guard for Hono flat CRUD mounts (ADR-0066 Amendment 1). */
+export interface HonoCrudGuard<P extends string = string, A = unknown> {
+  readonly policy: RoutePolicy<P, A>;
+  readonly getActor: (c: Context) => A | undefined | Promise<A | undefined>;
+  readonly permissions: Partial<Record<CrudVerb, P>>;
+}
 
 export interface CrudRoutesOptions extends WireOptions {
   /** Hono app instance. Bindings type is the consumer's — kept generic here. */
@@ -141,6 +150,14 @@ export interface CrudRoutesOptions extends WireOptions {
    * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and there is no ceiling.
    */
   pagination?: PageSize;
+  /**
+   * Per-verb permission guard (`api.guard: required`, ADR-0066 Amendment 1). When set, every
+   * mounted verb resolves the actor via `getActor(c)` and asks `policy.allows(perm, actor)`
+   * before touching the store — answering 401 `unauthenticated` with no actor or 403 `forbidden`
+   * when refused.
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
+  guard?: HonoCrudGuard<any, any>;
 }
 
 const ALL_VERBS: readonly CrudVerb[] = ["list", "get", "create", "update", "delete"];
@@ -222,7 +239,12 @@ async function reReadThroughView(
 
 export function mountListRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
   opts.app.get(opts.path, guardRoute(async (c) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
+      if (denied !== undefined) return c.json(denied.body, denied.status);
+    }
     try {
       const listSrc = readSource(opts);
       let q = opts.db.select().from(listSrc).$dynamic();
@@ -284,7 +306,12 @@ export function mountListRoute(opts: VerbOptions): void {
 
 export function mountGetRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
   opts.app.get(`${opts.path}/:id`, guardRoute(async (c) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
+      if (denied !== undefined) return c.json(denied.body, denied.status);
+    }
     const id = c.req.param("id") ?? "";
     // Compare against the PK's real type — a numeric-LOOKING id on a TEXT pk
     // must stay a string ('0123' ≠ '123'), or affinity matches the WRONG row.
@@ -298,7 +325,12 @@ export function mountGetRoute(opts: VerbOptions): void {
 
 export function mountCreateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "create") : undefined;
   opts.app.post(opts.path, guardRoute(async (c) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
+      if (denied !== undefined) return c.json(denied.body, denied.status);
+    }
     const read = await readJsonBody(c);
     if (!read.ok) return read.response;
     const unknown = unknownBodyKeys(read.body, opts.knownFields);
@@ -334,7 +366,12 @@ export function mountCreateRoute(opts: VerbOptions): void {
 
 export function mountUpdateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
   const handler = guardRoute(async (c: Context) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
+      if (denied !== undefined) return c.json(denied.body, denied.status);
+    }
     const id = c.req.param("id") ?? "";
     const read = await readJsonBody(c);
     if (!read.ok) return read.response;
@@ -388,7 +425,12 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 }
 
 export function mountDeleteRoute(opts: VerbOptions): void {
+  const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
   opts.app.delete(`${opts.path}/:id`, guardRoute(async (c) => {
+    if (opts.guard && perm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
+      if (denied !== undefined) return c.json(denied.body, denied.status);
+    }
     const id = c.req.param("id") ?? "";
     // Compare against the PK's real type (see mountGetRoute) — a numeric-
     // LOOKING id on a TEXT pk would otherwise DELETE the wrong row (data loss).
@@ -412,7 +454,7 @@ export function mountDeleteRoute(opts: VerbOptions): void {
   }));
 }
 
-export { mountReadOnlyCrudRoutes, type MountReadOnlyOptions } from "./mount-read-only.js";
+export { mountReadOnlyCrudRoutes, type HonoReadOnlyGuard, type MountReadOnlyOptions } from "./mount-read-only.js";
 export { EXPORT_FORMATS, type ExportFormat, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 
 // ---------------------------------------------------------------------------

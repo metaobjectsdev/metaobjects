@@ -133,3 +133,12 @@ export function commandPermission(entity: MetaData, t: MetaData): string | undef
   const declared = t.attr(OPERATION_ATTR_PERMISSION);
   return typeof declared === "string" ? declared : derivedPermissionName(entity, `${entity.name}.${t.name}`);
 }
+
+/**
+ * The derived CRUD permission name for `obj` and `verb` (`list`, `get`, `create`, `update`,
+ * `delete`) under `api.guard: required` (ADR-0066 Amendment 1 §2): `<package>.<Entity>.<verb>`,
+ * dropping `<package>.` when there is no package.
+ */
+export function crudPermission(obj: MetaData, verb: "list" | "get" | "create" | "update" | "delete"): string {
+  return derivedPermissionName(obj, `${obj.name}.${verb}`);
+}
