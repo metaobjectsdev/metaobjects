@@ -380,7 +380,7 @@ live("a workstation: user units, no root, deploy and roll back", () => {
   ok(asKeeper(`mkdir -p ~/apps/beacon-development-api && umask 077 && printf '%s' ${`'${ENV.replace(/'/g, "'\\''")}'`} > ~/apps/beacon-development-api/app.env`));
   const here = "bash ~/beacon/deploy/host/development/beacon/workstation/api/deploy.sh";
   // The workstation's database is in the same cluster, provisioned as the account, which may act as its administrator.
-  const provisioned = ok(asKeeper("bash ~/beacon/deploy/host/development/beacon/workstation/db/provision.sh"));
+  const provisioned = ok(asKeeper("PATH=/usr/bin:/bin bash ~/beacon/deploy/host/development/beacon/workstation/db/provision.sh"));
   expect(provisioned).toContain("provisioned: /srv/keeper/apps/beacon-development-db");
 
   const good = ok(asKeeper("git -C ~/beacon rev-parse HEAD"));

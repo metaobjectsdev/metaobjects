@@ -63,7 +63,8 @@ app_value() { # <file> <name>
 # The database in the cluster already on the host: what the model grants, and each login's password.
 postgres() {
   local tool entry login app variable file value
-  for tool in psql pg_dump runuser; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
+  for tool in psql pg_dump; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
+  [ "$SCOPE" != system ] || command -v runuser >/dev/null || stop "the host has no runuser"
   pg -c 'SELECT 1' >/dev/null || stop "no PostgreSQL cluster on this host answers on port $PORT to $ADMIN over its local socket"
   say "creating what is missing of database $DATABASE: its roles, schemas and grants"
   pg < "$here/$DATABASE.sql"
