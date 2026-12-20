@@ -71,7 +71,7 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
             run(loader, out);
         }
         Path pkg = out.resolve("acme/notes");
-        for (String f : List.of("NotesBodies.java", "NotesPolicy.java", "NotesService.java", "NotesServiceRoutes.java")) {
+        for (String f : List.of("Actors.java", "NotesBodies.java", "NotesPolicy.java", "NotesService.java", "NotesServiceRoutes.java")) {
             assertTrue(f + " written", Files.isRegularFile(pkg.resolve(f)));
         }
         String routes = Files.readString(pkg.resolve("NotesServiceRoutes.java"));
@@ -82,6 +82,7 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
         assertTrue(routes, routes.contains("return ResponseEntity.noContent().build();"));
         String service = Files.readString(pkg.resolve("NotesService.java"));
         assertTrue(service, service.contains("check(\"messages.post\", actor, null, input);"));
+        assertTrue(service, service.contains("ServiceRefusal.unauthenticated()"));
         assertTrue(service, service.contains("java.util.Set.of(\"title_unchanged\")"));
         SpringTestFixtures.compileGenerated(out, tempFolder.newFolder("classes").toPath());
 
@@ -92,6 +93,34 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
             run(loader, out);
         }
         assertEquals(before, mtimes(out));
+    }
+
+    @Test
+    public void emitsPackagePolicyForCrudOnlyPackagesUnderApiGuardRequired() throws Exception {
+        Path guardedDir = fixtures().resolve("api-contract-conformance/guarded");
+        MetaDataLoader loader = load(guardedDir.resolve("meta.json"), "guarded");
+        loader.getRoot().setApiSettings(
+            com.metaobjects.config.SourceResolver.discoverApiSettings(List.of(guardedDir.toUri())).orElseThrow());
+        Path out = tempFolder.newFolder("gen-guarded").toPath();
+        try (GeneratedFileWriter.Run r = GeneratedFileWriter.beginRun()) {
+            SpringServiceGenerator gen = new SpringServiceGenerator();
+            gen.setArgs(Map.of("outputDir", out.toString()));
+            gen.execute(loader);
+        }
+        Path pkg = out.resolve("acme/catalog");
+        assertTrue("CatalogPolicy.java written", Files.isRegularFile(pkg.resolve("CatalogPolicy.java")));
+        assertTrue("no CatalogBodies when package has no operations", !Files.exists(pkg.resolve("CatalogBodies.java")));
+        assertTrue("no CatalogService when package has no operations", !Files.exists(pkg.resolve("CatalogService.java")));
+        String policy = Files.readString(pkg.resolve("CatalogPolicy.java"));
+        for (String perm : List.of(
+                "acme::catalog.Item.list", "acme::catalog.Item.get", "acme::catalog.Item.create",
+                "acme::catalog.Item.update", "acme::catalog.Item.delete",
+                "acme::catalog.Tag.list", "acme::catalog.ItemSummary.list", "acme::catalog.ItemSummary.get",
+                "acme::catalog.CategoryTotals.list", "acme::catalog.Asset.list", "acme::catalog.Asset.get",
+                "acme::catalog.BookAsset.list", "acme::catalog.BookAsset.create", "acme::catalog.BookAsset.delete")) {
+            assertTrue("expected " + perm + " in CatalogPolicy:\n" + policy, policy.contains("\"" + perm + "\""));
+        }
+        SpringTestFixtures.compileGenerated(out, tempFolder.newFolder("classes-guarded").toPath());
     }
 
     @Test

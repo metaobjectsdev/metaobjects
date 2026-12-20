@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.relationship.M2MFields
@@ -88,6 +89,8 @@ object KotlinM2mSupport {
         val junctionPackage: String = "",
         /** #484: target fields that are credentials, never returned (their keys are omitted from the serialized row). */
         val targetCredentialFields: Set<String> = emptySet(),
+        /** ADR-0066 Amendment 1: derived permission asked by traversal routes (`<targetPkg>.<Target>.list`). */
+        val targetListPermission: String = "",
     )
 
     /**
@@ -203,6 +206,7 @@ object KotlinM2mSupport {
                     junctionPackage = junctionPkg,
                     targetCredentialFields = (target.metaFields + KotlinTphPlan.everySubtypeField(target, loader))
                         .filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet(),
+                    targetListPermission = CrudPermissions.permission(declaredTarget, CrudPermissions.VERB_LIST),
                 )
             )
         }
