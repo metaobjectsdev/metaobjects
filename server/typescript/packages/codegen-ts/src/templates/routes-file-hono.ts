@@ -91,7 +91,7 @@ export function writeRoutesFileHono(
     sidecarComment(`${entityName}.extra.ts`),
   );
   const hono = w.useType("Hono", "hono");
-  const guarded = apiGuardOf(ctx.loadedRoot ?? entity) === API_GUARD_REQUIRED;
+  const guarded = apiGuardOf(ctx.loadedRoot) === API_GUARD_REQUIRED;
   const constRef = fromEntity(entityName);
   const camelName = entityName.charAt(0).toLowerCase() + entityName.slice(1);
 

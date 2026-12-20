@@ -54,7 +54,7 @@ export function writeRoutesIndex(
     return w.use(flavor === "hono" ? `register${e.name}Routes` : routesHandlerName(e.name), spec);
   };
   w.header(`// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`);
-  const guarded = ctx.loadedRoot !== undefined && apiGuardOf(ctx.loadedRoot) === API_GUARD_REQUIRED;
+  const guarded = apiGuardOf(ctx.loadedRoot) === API_GUARD_REQUIRED;
   if (flavor === "hono") {
     const hono = w.useType("Hono", "hono");
     const handlers = sorted.map(handler);

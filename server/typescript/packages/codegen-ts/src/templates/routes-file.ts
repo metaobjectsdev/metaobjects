@@ -106,7 +106,7 @@ export function writeRoutesFile(
   );
   w.use("db", relativeModuleSpecifier(ctx.outputLayout, entityPkg, ctx.dbImport, ctx.extStyle));
   const fastifyType = w.useType("FastifyInstance", "fastify");
-  const guarded = apiGuardOf(ctx.loadedRoot ?? entity) === API_GUARD_REQUIRED;
+  const guarded = apiGuardOf(ctx.loadedRoot) === API_GUARD_REQUIRED;
 
   // Where the mount helpers come from: the package, or an owned copy (owned-runtime.ts).
   const runtimeSpec = httpRuntimeSpecifier("drizzle-fastify", ctx, entityPkg);
@@ -515,7 +515,7 @@ function writeTphRoutesFile(
     sidecarComment(`${baseName}.extra.ts`),
   );
   const fastifyType = w.useType("FastifyInstance", "fastify");
-  const guarded = apiGuardOf(ctx.loadedRoot ?? base) === API_GUARD_REQUIRED;
+  const guarded = apiGuardOf(ctx.loadedRoot) === API_GUARD_REQUIRED;
   const runtimeSpec = httpRuntimeSpecifier("drizzle-fastify", ctx, basePkg);
   const mount = w.use("mountCrudRoutes", runtimeSpec);
   const db = w.use("db", relativeModuleSpecifier(ctx.outputLayout, basePkg, ctx.dbImport, ctx.extStyle));
