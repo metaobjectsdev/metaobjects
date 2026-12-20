@@ -76,7 +76,7 @@ When the project serves the generated routes (any port):
   fields filter.
 - `?sort=<field>:asc|desc`, `?limit=N&offset=N`; `withCount=1` returns `{"rows", "total"}`.
   Always send `limit`: without it the project's `api.pagination.defaultLimit` applies, or with
-  none set C# returns every row, the other ports 50; above `maxLimit` is 400.
+  none set the default is 50; above `maxLimit` (1000 by default) is 400.
 - `PUT` is the same partial update as `PATCH`. Send only declared fields: an undeclared key is
   400 `unknown_fields` (unless `api.unknownFields` is `drop`).
 - Errors are `{"error": "<code>"}`: 400 for validation (`issues` lists each problem) and for
