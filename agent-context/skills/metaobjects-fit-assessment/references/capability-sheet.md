@@ -1,7 +1,9 @@
 # Capability sheet — what each port ships (never promise across these lines)
 
 ## Contents
+- Metadata only: the model, its documentation and the systems view
 - Contract-only generation, per port
+- Seams inside one app: files, a page, command output, messages
 - What contract-only does not do
 - Full-stack caps per port
 - Reporting, requirements and the wire setting (1.1)
@@ -13,6 +15,32 @@ Paths are relative to the MetaObjects repository on GitHub.
 <!-- shared:start release-line — generated from agent-context/servers (the CLI package version); edit that, not this block -->
 Written for MetaObjects 1.3.1 / Maven 8.3.1.
 <!-- shared:end release-line -->
+
+**Metadata only (the model declared beside the code; no generated code compiled or shipped)** —
+the METADATA ONLY tier. It works on any stack, because the metadata is plain files and the
+application never imports MetaObjects.
+
+- **The model loads and is checked.** Objects, fields, relationships, identities, value objects
+  and requirements load in every port. The loader refuses an unknown attribute and an unresolved
+  reference, and `meta verify` reports a requirement whose `@implementedBy` names nothing
+  (`docs/features/requirements.md`). `meta types` lists the vocabulary the installed build
+  registers.
+- **Generated documentation.** The `docs-site` generator writes the model explorer as static
+  files: a model map of every top-level node and the edges between them, a page per object, a
+  generic page for every other top-level node, and requirement and gap pages
+  (`docs/features/explorer-site.md`). `api-docs` and `agent-docs` write Markdown pages for people
+  and for coding agents (`docs/features/docs-view.md`). Each is a generator in the project's
+  list, run by `meta gen`; the output is documentation, not application code.
+- **The systems view.** `system.software`, its apps (`app.service`, `app.job`, `app.client`),
+  its resources (`resource.*`), roles, grants and the APIs between apps are declared in the
+  same model, checked by `meta verify`, and shown on the model map and the generic pages. This
+  vocabulary is **experimental since metamodel 1.4** (ADR-0070): it may change in a minor
+  release, the core generates no application code from it, and a build that does not register
+  it (`meta types system` lists no `system.software`) gives the documentation of the objects alone.
+- **What it does not do.** Nothing compares the metadata to the application code. The model is
+  as true as its author made it until the application compiles against one generated type,
+  which is the first step of the next tier: `docs/features/adopting-existing-models.md` proves a
+  generated shape equal to an existing hand-written one without moving a call site.
 
 **Contract-only generation (types, DTOs, validators; no ORM, no routes)** — the CONTRACT SPINE
 building block. Every generator is a reference helper an adopter selects, ejects and owns
@@ -58,6 +86,36 @@ building block. Every generator is a reference helper an adopter selects, ejects
 - **Libraries** (`docs/features/libraries.md`): `iam` (preview) and `ai` (stable) ship as
   declared designs; the core layer is sourceless and adds no tables. Mention one only when the
   target is hand-building the same design.
+
+**Seams inside one app: files, a page, command output, messages.** A seam does not need a
+second service. `examples/small-app/` is a working one with no database: a shell script appends
+JSON lines, a TypeScript server reads them and serves JSON to a browser page, a command prints
+the same JSON, and a notice is rendered from a template
+(`docs/recipes/small-app-file-store.md`).
+
+- **A file or record one program writes and another reads.** Declare the record as an
+  `object.value` (or a sourceless `object.entity` when it has an identity). The contract
+  generators in the table above write its type and validator, so a reader checks each line as
+  it enters the program. JSON Schema (below) covers a reader or writer in a language with no
+  generator, a shell script included.
+- **There are no generated file readers, writers or appenders**, for JSON Lines, CSV,
+  `key=value` or any other format, and no file locking. No source subtype for a file is
+  registered. The few lines that read and write the file are hand-written over the generated
+  validator, or come from a generator the project writes.
+- **JSON a server sends to a browser page.** The page imports the generated TypeScript type
+  (`import type`, which adds nothing to the bundle) or the generated Zod schema to check the
+  response. The server builds the response as the same type. Routes, TanStack hooks, grids,
+  forms and the typed `api-client` are generators (the per-port table below).
+- **JSON a command prints.** The same generated type on the producing side, and the JSON
+  Schema for whatever reads it.
+- **A store with no database.** Sourceless entities generate types and create/PATCH validators
+  and need no `dialect`. `meta migrate` and `verify --db` have nothing to do.
+- **A message, notice or email built from objects.** `template.output` with a typed payload:
+  the text lives in a file, the `render-helper` generator writes a typed render function, and
+  `verify --templates` fails when the text names a field the payload does not declare. In
+  TypeScript `meta gen` reads template bodies from `templates/` and `meta verify` from
+  `prompts/` unless `--prompts <dir>` names another directory, so a project that uses one
+  directory passes it to `verify`.
 
 **Out of the box, contract-only does not** (say so when it matters, and say the fix):
 - ship a generator for TypeORM entities, SQLAlchemy/Django models or JPA entities — alongside
