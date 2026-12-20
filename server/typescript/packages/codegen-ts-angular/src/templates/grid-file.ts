@@ -11,12 +11,15 @@ import {
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
   LAYOUT_DATA_GRID_ATTR_COLUMNS,
   VIEW_SUBTYPE_HIDDEN,
+  apiPaginationOf,
+  DEFAULT_MAX_PAGE_LIMIT,
 } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts";
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
   entityModuleSpecifier,
+  siblingSpecifier,
   viewForContext,
   VIEW_CONTEXT_GRID,
   resolveGridDefaultSort,
@@ -97,9 +100,10 @@ function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
     });
     // A @defaultSortField naming a credential resolves to no initial sort.
     const defaultSort = resolveGridDefaultSort(entity, layout, root);
+    const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
     const grid: GridSpec = {
       name: layout.name || "default",
-      pageSize: (layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25,
+      pageSize: Math.min((layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25, maxLimit),
       filterable: layout.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
       columns,
     };
@@ -158,14 +162,20 @@ export function writeGridFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     `// Source metadata: ${entityName} (${entity.fqn()})`,
   );
   const row = w.useType(entityName, entityModule, `${entityName}Row`);
+  const serviceSpec = siblingSpecifier(ctx.selfTarget, effectivePackage(entity), `${entityName}.service`, ctx.extStyle);
+  const serviceCls = w.use(`${entityName}Service`, serviceSpec);
+  const injectFn = w.use("inject", "@angular/core");
   const signal = w.use("signal", "@angular/core");
+  const onInit = w.useType("OnInit", "@angular/core");
   const ANGULAR = "@metaobjectsdev/angular";
+  const pageChangeType = w.useType("EntityGridPageChange", ANGULAR);
+  const defaultSortParam = primary.defaultSort ? `${primary.defaultSort.field}:${primary.defaultSort.order}` : undefined;
 
   w.blank();
   w.doc(
     `Generated Angular grid component for ${entityName}. Wraps <mo-entity-grid>`,
-    "with column defs derived from layout.dataGrid metadata. Rows arrive via the",
-    "`data` signal — wire it from your component / service.",
+    "with column defs derived from layout.dataGrid metadata and requests pages",
+    `from ${entityName}Service with withCount=1 by default.`,
   );
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
     w.line(`selector: ${str(`${entityName.toLowerCase()}-grid`)},`);
@@ -178,15 +188,50 @@ export function writeGridFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
         w.line('[data]="data()"');
         w.line('[grid]="gridConfig"');
         w.line('[rowCount]="rowCount()"');
+        w.line('[pageIndex]="pageIndex()"');
+        w.line('[pageSize]="gridConfig.pageSize"');
+        w.line('[isLoading]="isLoading()"');
+        w.line('(pageChange)="onPageChange($event)"');
       }, "></mo-entity-grid>");
     }, "`,");
   }, "})");
-  w.block(`export class ${entityName}GridComponent {`, () => {
+  w.block(`export class ${entityName}GridComponent implements ${onInit} {`, () => {
+    w.line(`private readonly service = ${injectFn}(${serviceCls});`);
+    w.blank();
     w.line(`readonly data = ${signal}<${row}[]>([]);`);
     w.line(`readonly rowCount = ${signal}<number>(0);`);
+    w.line(`readonly pageIndex = ${signal}<number>(0);`);
+    w.line(`readonly isLoading = ${signal}<boolean>(false);`);
+    w.line(`readonly error = ${signal}<unknown>(null);`);
     w.blank();
     w.line(`readonly columns: ${w.useType("EntityGridColumn", ANGULAR)}[] = `, arr(primary.columns.map(columnDef)), ";");
     w.blank();
     w.line(`readonly gridConfig: ${w.useType("GridConfig", ANGULAR)} = `, gridConfig, ";");
+    w.blank();
+    w.block("ngOnInit(): void {", () => {
+      w.line("void this.loadPage(0);");
+    });
+    w.blank();
+    w.block(`onPageChange(event: ${pageChangeType}): void {`, () => {
+      w.line("void this.loadPage(event.pageIndex);");
+    });
+    w.blank();
+    w.block("async loadPage(index: number): Promise<void> {", () => {
+      w.line("this.isLoading.set(true);");
+      w.line("this.error.set(null);");
+      w.open("try {");
+      const opts = defaultSortParam !== undefined
+        ? `{ limit: this.gridConfig.pageSize, offset: index * this.gridConfig.pageSize, sort: ${str(defaultSortParam)} }`
+        : "{ limit: this.gridConfig.pageSize, offset: index * this.gridConfig.pageSize }";
+      w.line(`const page = await this.service.listPage(${opts});`);
+      w.line("this.data.set(page.rows);");
+      w.line("this.rowCount.set(page.total);");
+      w.line("this.pageIndex.set(index);");
+      w.reopen("} catch (err: unknown) {");
+      w.line("this.error.set(err);");
+      w.reopen("} finally {");
+      w.line("this.isLoading.set(false);");
+      w.close("}");
+    });
   });
 }

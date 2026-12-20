@@ -204,9 +204,12 @@ describe("ObjectManager Fastify list mount — default page without api.paginati
     expect(res.json()).toHaveLength(50);
   });
 
-  test("a large ?limit= answers every row: no maximum without the setting", async () => {
-    const res = await app.inject({ method: "GET", url: "/parts?limit=100000" });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toHaveLength(55);
+  test("?limit= at the default ceiling (1000) is accepted, and 1001 is 400 limit_too_large", async () => {
+    const ok = await app.inject({ method: "GET", url: "/parts?limit=1000" });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toHaveLength(55);
+    const over = await app.inject({ method: "GET", url: "/parts?limit=1001" });
+    expect(over.statusCode).toBe(400);
+    expect(over.json()).toEqual({ error: "limit_too_large", maxLimit: 1000 });
   });
 });

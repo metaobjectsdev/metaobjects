@@ -674,10 +674,9 @@ carries `naming` and `wire` (`NeutralConfig.getApiSettings()`, carried on the lo
 { "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
 ```
 
-What each setting answers, and the default with no block, are in
+What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
-Java-specific: with no `api.pagination`, `mvn metaobjects:verify` warns (`unbounded-list-pages`,
-advisory, never fails the build). The body keys are read off the raw `JsonNode`
+Java-specific: the body keys are read off the raw `JsonNode`
 (`UnknownBodyKeys`, shipped with the generated runtime) before the body is bound, so under
 `reject` the generated create handler takes `@RequestBody JsonNode body` rather than the DTO.
 

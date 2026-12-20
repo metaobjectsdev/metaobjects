@@ -21,6 +21,9 @@ use serde_json::Value;
 /// The page size a list answers with when the query names no limit, the same in every port.
 pub const DEFAULT_LIMIT: u64 = 50;
 
+/// The largest `limit` a list accepts when the project sets no `api.pagination`, the same in every port.
+pub const DEFAULT_MAX_LIMIT: u64 = 1000;
+
 /// Why an operation did not complete. Each answers one wire code (ADR-0066 §6).
 #[derive(Debug)]
 pub enum ServiceError {

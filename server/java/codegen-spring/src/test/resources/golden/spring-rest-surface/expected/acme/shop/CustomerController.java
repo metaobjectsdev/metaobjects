@@ -75,6 +75,12 @@ public class CustomerController {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false, name = "withCount") Integer withCount,
             HttpServletRequest request) {
+        if (limit != null && limit < 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "pagination.invalid_value", "param", "limit", "value", String.valueOf(limit), "expected", "a non-negative integer (0 or more)"));
+        }
+        if (limit != null && limit > 1000) {
+            return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000));
+        }
         int actualLimit = limit != null ? limit : 50;
         int actualOffset = offset != null ? offset : 0;
         CustomerRepository.SortClause sortClause = null;
