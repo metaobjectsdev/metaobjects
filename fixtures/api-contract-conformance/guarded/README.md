@@ -116,5 +116,5 @@ callers, so it does not pin load-order or validation-order differences between p
 
 ## Port coverage
 
-Each port wires its generated lane against this sub-corpus in its guarded-routes PR (TypeScript,
-Rust, C#, Java, Kotlin, Python); none runs it yet.
+- **C#:** generated lane (`MetaObjects.IntegrationTests/Api/ApiContractGuardedConformanceTest.cs`).
+- TypeScript, Rust, Java, Kotlin and Python wire their generated lanes in their own guarded-routes PRs.

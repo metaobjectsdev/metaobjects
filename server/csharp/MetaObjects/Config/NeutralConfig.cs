@@ -798,7 +798,8 @@ public sealed class NeutralConfig
     }
 
     /// The `api` block: `pagination` takes both `defaultLimit` and `maxLimit` as positive integers with
-    /// `defaultLimit <= maxLimit`; `unknownFields` is "reject" (the default) or "drop". Anything else is refused.
+    /// `defaultLimit <= maxLimit`; `unknownFields` is "reject" (the default) or "drop"; `guard` is
+    /// "required" or "open" (absent stays open with a verify advisory). Anything else is refused.
     private static ApiSettings ReadApi(JsonElement root, string path)
     {
         if (!root.TryGetProperty("api", out var api)) return ApiSettings.Default;
@@ -807,6 +808,7 @@ public sealed class NeutralConfig
 
         ApiPagination? pagination = null;
         var unknown = UnknownFieldsMode.Reject;
+        ApiGuardMode? guard = null;
         foreach (var p in api.EnumerateObject())
         {
             switch (p.Name)
@@ -823,13 +825,22 @@ public sealed class NeutralConfig
                             $"{path}: \"api.unknownFields\" must be \"reject\" or \"drop\"", ErrorCode.ERR_BAD_ATTR_VALUE),
                     };
                     break;
+                case "guard":
+                    guard = (p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null) switch
+                    {
+                        "required" => ApiGuardMode.Required,
+                        "open" => ApiGuardMode.Open,
+                        _ => throw new MetaModelException(
+                            $"{path}: \"api.guard\" must be \"required\" or \"open\"", ErrorCode.ERR_BAD_ATTR_VALUE),
+                    };
+                    break;
                 default:
                     throw new MetaModelException(
-                        $"{path}: \"api\" has an unknown key \"{p.Name}\" (expected \"pagination\" and/or \"unknownFields\")",
+                        $"{path}: \"api\" has an unknown key \"{p.Name}\" (expected \"pagination\", \"unknownFields\" and/or \"guard\")",
                         ErrorCode.ERR_BAD_ATTR_VALUE);
             }
         }
-        return new ApiSettings(pagination, unknown);
+        return new ApiSettings(pagination, unknown, guard);
     }
 
     private static ApiPagination ReadPagination(JsonElement block, string path)
