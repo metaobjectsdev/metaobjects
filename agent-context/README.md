@@ -16,6 +16,11 @@ install under `.claude/skills/` unless `--skills-dir` names another directory (s
 - `skills/<skill>/references/<token>-<topic>.md` — a topic split out of a `<token>.md` fragment; scoped by the same token.
 - `skills/<skill>/references/<topic>.md` — any other name is a universal topic file and installs in every stack; the skill's `SKILL.md` says when to open it.
 
+- `shared/guidance-allowlist.yaml` — true-negative sentences allowed past the guidance-integrity
+  gate (audit hunts, port-gap notes, or prohibitions), each with a reason. Checked by
+  `bun server/typescript/packages/sdk/scripts/build-shipped-agent-context.ts --check` and
+  `sdk/test/agent-context/guidance-integrity.test.ts` (no forbidden route/authorization phrasing
+  and no invisible or bidirectional Unicode).
 The **scaffolded** set is exactly the six skills in the SDK's `SKILL_NAMES`
 (`src/agent-context/types.ts`) — the assembler emits only those. `skills/`
 additionally holds **`metaobjects-fit-assessment`**, a *pre-adoption* tool that is

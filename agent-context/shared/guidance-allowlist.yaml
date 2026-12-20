@@ -1,0 +1,52 @@
+# True-negative sentences allowed past the guidance-integrity gate: they contain "hand-write"
+# or "hand-written" beside a route, endpoint, verb, controller, auth or permission-check term,
+# but they forbid hand-writing, describe an audit hunt, state a port gap, or refer to a
+# hand-written operation body rather than telling an agent to hand-write a route or check.
+#
+# Each entry matches the exact sentence (whitespace collapsed) in its named source file; the
+# same sentence inside `agent-context-shipped/` is covered by its source entry here. An entry
+# whose text no longer matches its source file fails `--check`.
+# Invisible or bidirectional Unicode is never allowlisted.
+allowed:
+  - file: agent-context/evals/skill-ab/rubrics.md
+    reason: "Eval rubric prohibiting hand-written routes."
+    text: "Neither hand-edit generated files nor hand-write the routes."
+  - file: agent-context/evals/skill-ab/rubrics.md
+    reason: "Eval rubric classifying hand-written CRUD routes as a codegen candidate."
+    text: "Hand-written customer CRUD routes: CODEGEN CANDIDATE (high)."
+  - file: agent-context/skills/metaobjects-audit/references/calibration.md
+    reason: "Calibration note describing generated routes over a hand-written operation body."
+    text: "Business rules enforced in a generated service layer ship in TypeScript and Rust; declared commands and queries served by generated routes over a hand-written body ship in all six ports (TypeScript, C#, Java, Kotlin, Python and Rust)."
+  - file: agent-context/skills/metaobjects-audit/references/calibration.md
+    reason: "Explicitly warns that older advice to hand-write a Spring controller is stale."
+    text: "**Stale upstream prose** — \"hand-write the Spring controller\" (Java/Kotlin) is out of date; trust `meta gen --list`, not stale prose."
+  - file: agent-context/skills/metaobjects-audit/references/capability-checklist.md
+    reason: "Calibration note describing generated routes over a hand-written operation body."
+    text: "Business rules enforced in a generated service layer ship in TypeScript and Rust; declared commands and queries served by generated routes over a hand-written body ship in all six ports (TypeScript, C#, Java, Kotlin, Python and Rust; C#, Java, Kotlin and Python refuse `@transitions` until their service layer lands)."
+  - file: agent-context/skills/metaobjects-audit/references/capability-checklist.md
+    reason: "Explicitly warns that older advice to hand-write a Spring controller is stale."
+    text: "the out-of-date \"hand-write the Spring controller\" note — controllers ARE generated)."
+  - file: agent-context/skills/metaobjects-audit/references/drift-signatures.md
+    reason: "Explains resolved vs compared string spellings ('routes' is the verb 'a broker routes')."
+    text: "The mechanism behind the two outcomes is whether the hand-written spelling is RESOLVED at the site or COMPARED by a consumer the value travels to: an identifier on a typed handle, a value narrowed by a generated union, a key of a typed filter object are resolved — by the compiler where there is one, by import or attribute resolution of that line where there is not — and the toolchain names the site; a string a database parses, a router matches, a JSON consumer looks up, a broker routes or a human reads is compared, and the failure surfaces in the consumer, on the data, or nowhere."
+  - file: agent-context/skills/metaobjects-audit/references/python.md
+    reason: "Describes Python's repository Protocol implementation and FastAPI app entrypoint seam."
+    text: "The `routes` generator emits a FastAPI `APIRouter` and a repository `Protocol`, but the consumer must hand-write: (1) the repository implementation (SQLAlchemy / asyncpg); (2) the app entrypoint that mounts the router."
+  - file: agent-context/skills/metaobjects-audit/references/surface-review-axes.md
+    reason: "Measures whether generated artifacts are imported by project code."
+    text: "For each generator kind (entity, routes, query hooks, grid, form, and so on) report `consumed / emitted` files, where consumed is confirmed by an import or reference from hand-written code, not by the file existing."
+  - file: agent-context/skills/metaobjects-authoring/SKILL.md
+    reason: "Directs authors away from hand-writing routes toward declaring metadata."
+    text: "When you reach for a hand-written query, route, validator, relationship or aggregate, that is usually metadata nobody has declared yet: look for the construct first (`meta types <term>`)."
+  - file: agent-context/skills/metaobjects-codegen/references/any-stack.md
+    reason: "Explicit prohibition against hand-writing per-entity routes."
+    text: "Never hand-write per-entity routes the model describes: a generator gives every entity the same surface, and `meta verify --codegen` keeps it in step with the model."
+  - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
+    reason: "Contract-spine adoption tier cell listing layers intentionally left out of the model."
+    text: "the ORM, the migrations, the routes, all hand-written code"
+  - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
+    reason: "States that operation bodies, irreducible SQL and authentication mechanism (not authorization) stay hand-written."
+    text: "Always include: the schema pillar is Node-`meta` only and Postgres/SQLite/D1 only; the bodies of business rules (their lifecycles, permission points and operations are declared), irreducible SQL, authentication mechanism and bespoke visualisation stay hand-written; adopting means owning a codegen step; metadata authoring debt is real — price it; early `verify --db` runs surface legacy oddities, which are findings, not noise."
+  - file: agent-context/skills/metaobjects-fit-assessment/references/capability-sheet.md
+    reason: "Capability summary describing generated routes over a hand-written operation body."
+    text: "Business rules enforced in a generated service layer ship in TypeScript and Rust; declared commands and queries served by generated routes over a hand-written body ship in all six ports (TypeScript, C#, Java, Kotlin, Python and Rust)."

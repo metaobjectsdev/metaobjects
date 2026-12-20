@@ -83,6 +83,40 @@ function verifySteps(contentRoot: string, stack: Stack): string {
   return lines.join("");
 }
 
+const FULL_SERVICE_PORTS = new Set<string>(["typescript", "rust"]);
+const PORT_DISPLAY_NAMES: Record<string, string> = {
+  typescript: "TypeScript",
+  csharp: "C#",
+  java: "Java",
+  kotlin: "Kotlin",
+  python: "Python",
+  rust: "Rust",
+};
+
+function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * What enforces declared business rules in this stack, so a stack whose ports ship only
+ * declared-operation shells is never told to wire a full service layer.
+ */
+function serviceSentence(stack: Stack): string {
+  const inStack = stack.servers.length === 0
+    ? ["typescript", "rust"]
+    : stack.servers.filter((p) => FULL_SERVICE_PORTS.has(p));
+  if (inStack.length === 0) {
+    return "The generated `service` and `service-routes` shells serve declared operations and ask their `@permission` points. " +
+      "No port in this stack generates a business-rules service layer: only transitions and state rules need your own service code, and `verify` still checks the declarations.";
+  }
+  const wire = !inStack.includes("typescript")
+    ? ""
+    : inStack.length === 1
+      ? "; `meta init --with-services` wires them"
+      : "; `meta init --with-services` wires the TypeScript ones";
+  return `The ${joinNames(inStack.map((p) => PORT_DISPLAY_NAMES[p] ?? p))} service generators enforce them${wire}.`;
+}
 /**
  * Substitute `{{var}}` and the two section forms `{{#name}}…{{/name}}` (render when the
  * flag is true) and `{{^name}}…{{/name}}` (render when it is false).
@@ -158,6 +192,7 @@ export function assemble(opts: { contentRoot: string; stack: Stack; docsRef?: st
       stackLine: stackLine(stack),
       stackLoops: stackLoops(contentRoot, stack),
       verifySteps: verifySteps(contentRoot, stack),
+      serviceSentence: serviceSentence(stack),
       skillsDir,
     },
     // The reference migration helper's steps only for a project that chose a `meta migrate`

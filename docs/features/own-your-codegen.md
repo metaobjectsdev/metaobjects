@@ -827,8 +827,10 @@ needs `meta eject routes --force` to be honoured). To register every entity's ro
 pass `registerAll: true`: the generator also emits `routes.index.ts` (or
 `routes.index.hono.ts`) with a `registerAllRoutes(...)`, so adding an entity needs no edit
 to your host file. What neither can express is a row-ownership
-rule — "only the owner may read this row" is not a property of a mount — so hand-write
-those verbs and narrow the generated file around them.
+rule — "only the owner may read this row" is not a property of a mount. For that entity,
+filter it out of the routes and service generators and declare an owner-scoped
+`operation.query` or `operation.command` with `@permission`; the recipe is in
+[guarding-generated-routes.md](../recipes/guarding-generated-routes.md#keep-owner-scoped-entities-off-the-stock-routes).
 
 [#367]: https://github.com/metaobjectsdev/metaobjects/issues/367
 

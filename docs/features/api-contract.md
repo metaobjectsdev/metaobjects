@@ -738,8 +738,8 @@ Only the generated HTTP boundary changes. The entity, its DTO and the generated 
 field, so your own code writes a hash or token and reads it back. A credential is also never on a filter or sort
 allowlist, whatever `@filterable` or `@sortable` say on it (a filter on a secret answers whether a guess is right,
 and its order leaks it): the allowlist is built without it, so a request that names it is refused as any other field
-the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. To return a credential from a route, hand-write that
-route; the generated one will not. Generated forms and the api docs omit both kinds of field as well.
+the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. A generated route will not return a credential. If the
+design needs one, record the need as a requirement with a test before you add any route for it. Generated forms and the api docs omit both kinds of field as well.
 
 **Known limit:** a credential (`view.password`) declared on a value-object member is not listed, checked or
 stripped. Only an entity's top-level fields count, and stripping does not recurse into nested objects. Declare
@@ -842,127 +842,25 @@ Gated by [`fixtures/api-contract-conformance/report/`](../../fixtures/api-contra
 gives. The columns, their types and the per-port generated files are in
 [reporting.md](reporting.md#how-a-report-is-served).
 
-## Hand-writing a conforming controller (if you outgrow the generated one)
+## Hand-writing a conforming controller (escape hatch only)
 
-Every port ships a route generator today (see the status table above) —
-you do not need to hand-write a controller to get a conforming API. This
-section is for the rare case where you need a shape the generator
-doesn't cover (a custom auth scheme, a framework the generator doesn't
-target, etc.) and want a hand-rolled controller that still speaks the
-contract. The shape is the same in every language — mount five (or six,
-if you want PUT) routes under `apiPrefix` that match the URL grammar
-above.
+Do not hand-write a route. Every port ships a route generator (see the status
+table above), and a custom API shape or an owner-scoped rule is a declared
+`operation.command` or `operation.query` with `@permission`. See
+[guarding-generated-routes.md](../recipes/guarding-generated-routes.md) and the
+[URL grammar](#url-grammar) and [wire format](#wire-format) sections above.
 
-### Java — Spring `@RestController`
+A hand-written controller is an escape hatch for a framework no generator
+targets. It must:
 
-```java
-// AuthorController.java
-import com.metaobjects.generator.spring.runtime.FilterParser;
-import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import java.util.Map;
-
-@RestController
-@RequestMapping("/api/authors")
-public class AuthorController {
-  private final AuthorRepository repo;
-
-  public AuthorController(AuthorRepository repo) { this.repo = repo; }
-
-  @GetMapping
-  public ResponseEntity<?> list(HttpServletRequest request) {
-    // The RAW query string: a servlet container drops a parameter with a malformed escape.
-    var filter = FilterParser.parse(request.getQueryString(), AuthorFilterAllowlist.FIELDS,
-        AuthorFilterAllowlist.OPS_BY_FIELD, AuthorFilterAllowlist.DECIMAL_FIELDS);
-    if (filter.error() != null) {
-      return ResponseEntity.badRequest().body(Map.of("error", filter.error(), "field", filter.field()));
-    }
-    var page = repo.find(filter.predicates());
-    return ResponseEntity.ok(request.getParameter("withCount") != null
-      ? Map.of("rows", page.rows(), "total", page.total())
-      : page.rows());
-  }
-
-  @GetMapping("/{id}")           public Author get(@PathVariable long id)              { return repo.findById(id).orElseThrow(() -> new NotFound()); }
-  @PostMapping                   public ResponseEntity<Author> create(@RequestBody AuthorInsert in) { return ResponseEntity.status(201).body(repo.insert(in)); }
-  @PatchMapping("/{id}")         public Author update(@PathVariable long id, @RequestBody AuthorUpdate in) { return repo.update(id, in); }
-  @DeleteMapping("/{id}")        public ResponseEntity<Void> delete(@PathVariable long id) { repo.delete(id); return ResponseEntity.noContent().build(); }
-}
-```
-
-### Kotlin — Spring `@RestController`
-
-```kotlin
-// AuthorController.kt
-import jakarta.servlet.http.HttpServletRequest
-import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.*
-
-@RestController
-@RequestMapping("/api/authors")
-class AuthorController(private val repo: AuthorRepository) {
-
-  @GetMapping
-  fun list(request: HttpServletRequest): ResponseEntity<*> {
-    // Parse the RAW query string, as the generated controller's parseAuthorFilter does.
-    val filter = parseAuthorFilter(request.queryString)
-    filter.error?.let { return ResponseEntity.badRequest().body(mapOf("error" to it, "field" to filter.field)) }
-    val page = repo.find(filter.predicates)
-    return ResponseEntity.ok(
-      if (request.getParameter("withCount") != null) mapOf("rows" to page.rows, "total" to page.total) else page.rows,
-    )
-  }
-
-  @GetMapping("/{id}")           fun get(@PathVariable id: Long): Author          = repo.findById(id) ?: throw NotFound()
-  @PostMapping                   fun create(@RequestBody input: AuthorInsert): ResponseEntity<Author> = ResponseEntity.status(201).body(repo.insert(input))
-  @PatchMapping("/{id}")         fun update(@PathVariable id: Long, @RequestBody input: AuthorUpdate): Author = repo.update(id, input)
-  @DeleteMapping("/{id}")        fun delete(@PathVariable id: Long): ResponseEntity<Void> { repo.delete(id); return ResponseEntity.noContent().build() }
-}
-```
-
-### Python — FastAPI router
-
-```python
-# author_router.py
-from fastapi import APIRouter, HTTPException, Request, status
-from .author import Author, AuthorInsert, AuthorUpdate, AuthorFilterAllowlist
-from .repo import AuthorRepository
-from .filter_parser import parse_filter_qs
-
-router = APIRouter(prefix="/api/authors")
-repo = AuthorRepository()
-
-@router.get("")
-async def list_authors(request: Request):
-    qs = dict(request.query_params)
-    page = repo.find(parse_filter_qs(qs, AuthorFilterAllowlist))
-    return {"rows": page.rows, "total": page.total} if "withCount" in qs else page.rows
-
-@router.get("/{id}")
-async def get_author(id: int) -> Author:
-    row = repo.find_by_id(id)
-    if row is None: raise HTTPException(status_code=404, detail={"error": "not_found"})
-    return row
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def create_author(input: AuthorInsert) -> Author:
-    return repo.insert(input)
-
-@router.patch("/{id}")
-async def update_author(id: int, input: AuthorUpdate) -> Author:
-    return repo.update(id, input)
-
-@router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_author(id: int) -> None:
-    repo.delete(id)
-```
-
-The filter-parser implementation is the bulk of the work; the route
-shapes themselves are trivial. The TS `parseListQuery` (in `@metaobjectsdev/runtime-ts`) is the
-reference for the parse, and `fixtures/list-query-conformance/` pins its answers. Port it, then
-compile the parsed query into your framework's idiomatic query-builder, gated by the generated
-`<Entity>FilterAllowlist`.
+- Speak the URL grammar and wire format above.
+- Return `401` when no actor is present and `403` when the actor lacks the
+  declared `@permission`.
+- Pass the shared corpora: `fixtures/api-contract-conformance/` and
+  `fixtures/api-contract-conformance/operations/`.
+- Parse the list query with the same rules as the TS `parseListQuery` in
+  `@metaobjectsdev/runtime-ts`, pinned by `fixtures/list-query-conformance/`,
+  and gate it with the generated `<Entity>FilterAllowlist`.
 
 ## Future direction
 

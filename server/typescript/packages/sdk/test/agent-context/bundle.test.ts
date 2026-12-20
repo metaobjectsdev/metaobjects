@@ -7,14 +7,12 @@ const pkgDir = join(import.meta.dir, "../..");
 const bundled = join(pkgDir, "agent-context");
 // test/agent-context → sdk → packages → typescript → server → repo root
 const source = join(pkgDir, "../../../..", "agent-context");
-// What an install never reads: the skill eval harness, and the two inputs of the repo-only
-// shared-content build. Written out here, apart from the script, so a wrong edit to the script's
-// list fails this test instead of being accepted by it.
-const EXPECTED_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml"];
+// What an install never reads: the skill eval harness and the repo-only guidance allowlist.
+// Written out here, apart from the script, so a wrong edit to the script's list fails this test
+// instead of being accepted by it.
+const EXPECTED_EXCLUDED = ["evals", "shared/guidance-allowlist.yaml"];
 // What an install does read (`meta init` and the assembler), so the bundle must ship it.
 const INSTALL_READS = [
-  "shared/generated/capabilities.json",
-  "shared/requirements-rules.md",
   "skills/metaobjects-authoring/SKILL.md",
 ];
 const { BUNDLE_EXCLUDED } = (await import(pathToFileURL(join(pkgDir, "scripts", "bundle-agent-context.mjs")).href)) as {

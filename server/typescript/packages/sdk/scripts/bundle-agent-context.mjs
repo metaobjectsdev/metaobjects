@@ -6,11 +6,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * Paths under the monorepo agent-context/ that the bundle leaves out, because the bundle is what
  * the npm package ships and an installed project never reads them:
  * - evals/ is the test harness for the skills (trigger cases, the skill A/B).
- * - shared/capabilities.yaml and shared/claim-allowlist.yaml are the inputs of
- *   scripts/build-agent-context-shared.ts, which runs in this repository only. What an install
- *   reads is its output: shared/generated/capabilities.json and the blocks it writes into the skills.
+ * - shared/guidance-allowlist.yaml is the input of the repo-only guidance-integrity gate.
  */
-export const BUNDLE_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml"];
+export const BUNDLE_EXCLUDED = ["evals", "shared/guidance-allowlist.yaml"];
 
 function bundle() {
   // scripts/ → package root → walk up to the monorepo agent-context/
