@@ -1,0 +1,104 @@
+{
+  "metadata.root": {
+    "package": "acme::fleet",
+    "children": [
+      {
+        "object.entity": {
+          "name": "FleetEvent",
+          "abstract": true,
+          "@discriminator": "type",
+          "children": [
+            {
+              "field.int": {
+                "name": "version",
+                "@fileKey": "v",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "type",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "occurredAt",
+                "@fileFormat": "unixSeconds",
+                "@fileKey": "ts",
+                "@required": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "eventKey",
+                "@fields": [
+                  "occurredAt",
+                  "type"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TaskDispatched",
+          "extends": "acme::fleet::FleetEvent",
+          "@discriminatorValue": "task.dispatched",
+          "children": [
+            {
+              "field.string": {
+                "name": "taskId",
+                "@fileKey": "task",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "branch",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TaskStatus",
+          "extends": "acme::fleet::FleetEvent",
+          "@discriminatorValue": "task.status",
+          "children": [
+            {
+              "field.string": {
+                "name": "taskId",
+                "@fileKey": "task",
+                "@required": true
+              }
+            },
+            {
+              "field.enum": {
+                "name": "state",
+                "@required": true,
+                "@values": [
+                  "working",
+                  "paused",
+                  "done",
+                  "blocked",
+                  "failed"
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "decisionKey",
+                "@fileKey": "key"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

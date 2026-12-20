@@ -1,0 +1,27 @@
+{
+  "metadata.root": {
+    "package": "acme::ops",
+    "children": [
+      {
+        "object.value": {
+          "name": "IdleExitConfig",
+          "children": [
+            { "field.boolean": { "name": "workers", "@default": true, "@fileFormat": "onOff" } },
+            { "field.boolean": { "name": "secondmates", "@default": false, "@fileFormat": "onOff" } },
+            { "field.int": { "name": "graceSeconds", "@default": 300, "@fileKey": "grace_seconds" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "TaskMeta",
+          "children": [
+            { "field.string": { "name": "branch", "@required": true, "@fileFormat": "quoted" } },
+            { "field.string": { "name": "tags", "isArray": true, "@fileListFormat": "comma" } },
+            { "field.date": { "name": "createdDate", "@fileFormat": "basicDate" } }
+          ]
+        }
+      }
+    ]
+  }
+}
