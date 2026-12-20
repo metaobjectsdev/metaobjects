@@ -126,7 +126,7 @@ is a permission point asking the project's policy for `<package>.<Entity>.<verb>
 Contract and shared scenarios:
 [`fixtures/api-contract-conformance/guarded/`](../../fixtures/api-contract-conformance/guarded/)
 (generated lane: TypeScript wired on flat Fastify, flat Hono, service Fastify and service Hono;
-Rust, C#, Java, Kotlin and Python pending each port's guarded-routes PR), and
+Rust wired; C#, Java, Kotlin and Python pending each port's guarded-routes PR), and
 [`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document.
 
 #### The `<entity>` segment

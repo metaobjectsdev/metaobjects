@@ -178,7 +178,7 @@ pub fn check(names: &[String], available: &[&str]) -> Result<(), String> {
 }
 
 /// The opt-in axum transport, the one opt-in generator `cargo meta init --transport` lists.
-const TRANSPORT: &str = "service-routes";
+pub(crate) const TRANSPORT: &str = "service-routes";
 
 /// Every shipped generator's name, in the order a run applies them.
 pub fn shipped_names() -> Vec<&'static str> {

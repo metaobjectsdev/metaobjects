@@ -59,7 +59,8 @@ fn main() {
     assert!(serde_json::from_str::<DecideError>(r#"{"error": "nonsense"}"#).is_err());
     // A query that declares no business error takes only the fixed codes.
     let forbidden: OpenRequestsError = serde_json::from_str(r#"{"error": "forbidden"}"#).unwrap();
-    println!("query {:?}", forbidden.error);
+    let unauth: OpenRequestsError = serde_json::from_str(r#"{"error": "unauthenticated"}"#).unwrap();
+    println!("query {:?} {:?}", forbidden.error, unauth.error);
     assert!(serde_json::from_str::<OpenRequestsError>(r#"{"error": "over_budget"}"#).is_err());
     println!("codes {:?}", DecideBusinessError::ALL.iter().map(|e| e.code()).collect::<Vec<_>>());
 
@@ -83,9 +84,10 @@ rows 2 Some(\"Desk\")
 one 3
 business Business(OverBudget) {\"error\":\"over_budget\"}
 fixed Fixed(NotFound) Some(\"gone\")
-query Fixed(Forbidden)
+query Fixed(Forbidden) Fixed(Unauthenticated)
 codes [\"over_budget\", \"already_decided\"]
 status not_found Some(404)
+status unauthenticated Some(401)
 status forbidden Some(403)
 status invalid_transition Some(409)
 status transition_condition_failed Some(409)

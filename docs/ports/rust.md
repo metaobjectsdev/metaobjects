@@ -57,9 +57,9 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 
 | Command | What it does |
 |---|---|
-| `cargo meta init [--project <dir>] [--transport]` | Scaffolds `.metaobjects/config.json`, `.metaobjects/.gitignore` (which keeps `.gen-state/.hashes/` committed), a first `metaobjects/meta.app.yaml` and `metaobjects.config.json`, the list of generators to run (see [Choosing generators](#choosing-generators)). `--transport` adds the opt-in `service-routes` generator to that list. It writes only what is missing, and never adds an empty metadata file to a project that already has metadata. |
+| `cargo meta init [--project <dir>] [--transport]` | Scaffolds `.metaobjects/config.json` (with `"api": { "guard": "required", ... }`), `.metaobjects/.gitignore` (which keeps `.gen-state/.hashes/` committed), a first `metaobjects/meta.app.yaml` and `metaobjects.config.json`, the list of generators to run (see [Choosing generators](#choosing-generators)). `--transport` adds the opt-in `service-routes` generator to that list. It writes only what is missing, and never adds an empty metadata file to a project that already has metadata. |
 | `cargo meta gen [ENTITY...]` | Generates the crates. It skips the whole run when the model, the project config and the generators are unchanged ([ADR-0064](../../spec/decisions/ADR-0064-skip-codegen-when-nothing-changed.md)), writes only files whose bytes changed, removes a generated file nothing emits any more, and refuses to overwrite or delete a generated file that was edited by hand. It prints what it created, updated and removed, and the crates to re-check. |
-| `cargo meta verify [--codegen] [--templates] [--full]` | The codegen drift gate: renders in memory, compares with disk, writes nothing, and exits 1 on drift, naming each file. Locally it may answer from the stored skip key; `--full`, or a set `CI` variable, always renders. `--codegen` runs that gate alone. `--templates` is the template drift gate: each `template.*` body (under `prompts/`, or `--prompts <dir>`) against its payload value object, and each prompt's `@responseRef` reply; a bare `verify` runs it too, and a Jinja body is refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`). A bare `verify` also runs the business-rules gate ([ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)) on the loaded model, and prints nothing about it when the model declares no operation and no transition; an error-severity finding (a `rules.permissions.names` of `require`, or `verify.lifecycle.unreachable` of `error`) exits 1. `--db` and `--deps` exit 2 with the reason and where that check lives. |
+| `cargo meta verify [--codegen] [--templates] [--full]` | The codegen drift gate: renders in memory, compares with disk, writes nothing, and exits 1 on drift, naming each file. Locally it may answer from the stored skip key; `--full`, or a set `CI` variable, always renders. `--codegen` runs that gate alone. `--templates` is the template drift gate: each `template.*` body (under `prompts/`, or `--prompts <dir>`) against its payload value object, and each prompt's `@responseRef` reply; a bare `verify` runs it too, and a Jinja body is refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`). A bare `verify` also runs the business-rules gate ([ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)) on the loaded model, and prints nothing about it when the model declares no operation and no transition; an error-severity finding (a `rules.permissions.names` of `require`, or `verify.lifecycle.unreachable` of `error`) exits 1. A bare `verify` also advises `WARN_ROUTES_UNGUARDED` when `service-routes` is wired and `api.guard` is absent in `.metaobjects/config.json` (explicit `"open"` is silent). `--db` and `--deps` exit 2 with the reason and where that check lives. |
 | `cargo meta eject <generator>...` | Copies a shipped generator into the project to own. An existing copy is refused; `--force` replaces it with the reference, and leaves a copy that already matches untouched. `--undo` takes back copies still identical to the shipped source; `--list` shows what can be ejected and how each owned copy compares. See [Owning a generator](#owning-a-generator). |
 | `cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]` | Writes the static agent files, `.metaobjects/AGENTS.md`, the `metaobjects-*` skills under `.claude/skills/` and the `.metaobjects/.agent-context.json` manifest, byte for byte what every other port's `agent-docs` writes (`fixtures/agent-context-conformance/`), with no Node: the files are embedded in the crate. With no `--server` and no `--client` it reuses the stack the last run recorded, else `rust`. A re-run writes nothing for an unchanged file and puts fresh text beside a hand-edited one as `<file>.new`; it also adds the `@.metaobjects/AGENTS.md` import to the root `AGENTS.md` / `CLAUDE.md` unless `--no-wire-root`. An unknown stack exits 2. |
 
@@ -327,9 +327,13 @@ changes nothing for a model without rules.
   `TERMINAL` and `Transition` (`name()`, `from()`, `to()`), plus `Command`, the commands derived
   from the transitions no operation claims, with the permission each asks about;
 - `Operation` (`kind()`, `permission()`, `transitions()`, `errors()`), `Permission` (every
-  permission the package asks about, declared or derived: `<package>.<operation>` and
-  `<package>.<Entity>.<transition>`), `BusinessError` and `ShellError` (the five codes the
-  enforcing shell answers with). Each is a closed enum with `ALL`.
+  permission the package asks about, declared or derived: `<package>.<operation>`,
+  `<package>.<Entity>.<transition>`, and under `api.guard: required` every derived CRUD verb
+  `<package>.<Entity>.<verb>` and M:N target `<targetPackage>.<TargetEntity>.list`), `BusinessError`
+  and `ShellError` (the five codes the
+  enforcing shell answers with). Each is a closed enum with `ALL`. Under `api.guard: required`,
+  `rules-names` emits a rules crate for every package with a stored object even when it declares no
+  lifecycle or operation.
 
 `contract-types` (layer 1) writes a `<package>_contract` crate. Its `operations` module has, per
 operation, `<Op>Input` and `<Op>Output` (the model's own types, a `Vec` for `@many`),
@@ -422,7 +426,8 @@ and the actor type (`A`, whatever the transport resolves a caller to), and is bu
 app writes:
 
 - `P: <Pkg>Policy<A, C>`: `allows(permission, actor, row, input, conn)` answers whether the actor
-  may run a command, a transition or an operation; the permission is the rules crate's enum;
+  may run a command, a transition, an operation or (under `api.guard: required`) a derived CRUD
+  verb; the permission is the rules crate's enum. Derived CRUD points pass no row and no input;
 - `B: <Pkg>Bodies<A, C>`: a method per declared operation. A command's body answers the move to
   make (`<Op>Move`, one variant per `@transitions` entry, or `None`) and its output;
   `BodyError::Business` answers one of the operation's declared errors;
@@ -436,10 +441,15 @@ Each derived operation and transition command is a method: `list_<entity>` (page
 `<relation>_of_<entity>`, `create_`, `update_`, `delete_`, and `<transition>_<entity>`; a declared
 operation is `<operation>`. A write opens one transaction, or runs inside a caller's through its
 `_in` twin (`create_order_in(&mut tx, ...)`), and a refusal anywhere undoes it. The checks run in
-ADR-0066 §6's order: the row (404 `not_found`), validation (400), the permission point (403
-`forbidden`), the state (409 `invalid_transition`), the body, the guarded update (409
+ADR-0066 §6's order: the row (404 `not_found`), validation (400), the permission point (401
+`unauthenticated` when there is no actor, 403 `forbidden` when there is one — ADR-0066 Amendment 1),
+the state (409 `invalid_transition`), the body, the guarded update (409
 `invalid_transition`, or `transition_condition_failed` when the row is in a legal state and the
-`@condition` failed) and the event hook. An update that changes a lifecycle field is 409
+`@condition` failed) and the event hook. Under `api.guard: required`, every derived CRUD method
+(`list_`, `get_`, `<relation>_of_`, `create_`, `update_`, `delete_`) also takes `actor: Option<&A>`
+and checks `<package>.<Entity>.<verb>` (and `<targetPackage>.<TargetEntity>.list` on M:N
+traversals) before reading or writing, passing no row, and `<Pkg>Service::new` requires a policy at
+compile time. An update that changes a lifecycle field is 409
 `state_managed`, and so is a create naming a state other than the initial one (unless
 `rules.create` allows any). An `@autoSet` timestamp is stamped by the service, whatever the caller
 sent ([ADR-0045](../../spec/decisions/ADR-0045-generated-api-surface-owns-write-semantics.md)
@@ -661,7 +671,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | all 56 scenarios, through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 95 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `write-through` 2, `secret-fields` 3, `list-query` 21, `rules` 14 and one in each of its three settings variants: 78 scenarios, 153 requests. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `write-through` 2, `secret-fields` 3, `list-query` 21, `key-types` 12, `guarded` 12, `rules` 14 and one in each of its three settings variants: 102 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 
@@ -681,14 +691,13 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
 - **The rest of the API-contract corpus.** The transport passes `core`, `write-through`,
-  `secret-fields`, `list-query` and `rules` with its settings variants. These sub-corpora are not
-  built yet and are on the runner's ledger (`metaobjects-codegen/tests/api_contract.rs`): `tph` and
-  `secret-fields/tph` (single-table inheritance), `m2m` (many-to-many traversal), `jsonb` (object
-  fields stored as JSON), `projection`, `report`, `decimal`, `duration`, `api-settings`,
-  `enum-default`, `operations` (declared operations over hand-written bodies, which the
-  transport serves under `rules`; the probe does not carry that corpus's bodies yet) and
-  `guarded` (derived CRUD permission points and the 401 rule, pending the Rust guarded-routes
-  PR).
+  `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants.
+  These sub-corpora are not built yet and are on the runner's ledger
+  (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
+  inheritance), `m2m` (many-to-many traversal), `jsonb` (object fields stored as JSON),
+  `projection`, `report`, `decimal`, `duration`, `api-settings`, `enum-default` and `operations`
+  (declared operations over hand-written bodies, which the transport serves under `rules`; the probe
+  does not carry that corpus's bodies yet).
 - **Other gates.** `verify --codegen`, `verify --templates` and the business-rules gate are the ones
   it has. There is no requirement gate and no `fmt`.
 - **A three-way merge.** A hand-edited generated file is refused by name, as in every port but
