@@ -954,21 +954,23 @@ def _auth_docstring_lines(*, read_only: bool) -> list[str]:
     the blank line that separates it from what comes before. A generated router is
     unauthenticated by construction — the consumer wires a dependency onto
     `app.include_router` — and the module says so, as the TS route generators do for #367
-    with a doc-comment above the register function. Python has no `expose` option to narrow
-    a generated router down to a safe subset, so the escape hatch for anything a dependency
-    cannot express — a row-ownership rule — is `metaobjects eject`, not a narrowing flag.
+    with a doc-comment above the register function. For rules a router dependency cannot
+    express — such as row ownership — omit the stock router and declare an owner-scoped
+    operation with `@permission` (served by `service` and `service-routes`).
 
     *read_only* only swaps "these endpoints" for "these read endpoints" on a projection's
     GET-only surface; the guidance is otherwise identical."""
     verbs = "read endpoints" if read_only else "endpoints"
+    op_kind = "`operation.query`" if read_only else "`operation.query` or `operation.command`"
     return [
         "",
         f"Auth: these {verbs} are unauthenticated. To guard them, include the router with a",
         "dependency, e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.",
         "",
         'A row-ownership rule ("only the owner may read this row") cannot be expressed as a',
-        "router dependency: eject this generator with `metaobjects eject` and hand-write",
-        "those endpoints.",
+        f"router dependency: omit this router and declare an owner-scoped {op_kind} with",
+        "`@permission` (served by `service` and `service-routes`) whose body filters by",
+        "`ctx.actor`.",
     ]
 
 

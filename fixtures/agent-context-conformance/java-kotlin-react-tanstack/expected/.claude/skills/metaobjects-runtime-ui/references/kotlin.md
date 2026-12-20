@@ -19,6 +19,7 @@ CRUD / query / codec / transactions. Schema migrations run in your own tool or t
 - Physical names outside the DSL
 - Return-type contract
 - Serving the REST contract
+- Guarding generated routes and declaring access rules
 
 ## The generated table
 
@@ -149,3 +150,36 @@ servlet parameter map (`Character decoding failed … has been ignored`), so a f
 from `@RequestParam` would vanish and the list would come back unfiltered. The generated
 controller parses the raw query string instead and keeps the `%` literal, as the other
 ports' servers do. Keep it that way if you edit the list handler.
+
+### Guarding generated routes and declaring access rules
+
+Stock CRUD controllers are unauthenticated. Guard the mount in Spring Security — no edit to
+the generated controller is needed:
+
+```kotlin
+http.authorizeHttpRequests { it.requestMatchers("/api/authors/**").authenticated() }
+```
+
+**For any rule beyond "is the caller signed in", declare it.** A named action or read is an
+`operation.command` or `operation.query` under an `api.operational` with `@permission`, served
+by `service` and `service-routes` (`<Stem>Bodies<A>`, `<Stem>Policy<A>`,
+`<Stem>ServiceRoutes<A>`). The generated shell validates the input, asks your policy for
+`@permission` (answering 403 on refusal), and then runs your body. Never type a permission
+check into a handler.
+
+**For owner-scoped rows**, exclude that entity from the stock controllers and declare an
+owner-scoped `operation.query` or `operation.command` with `@permission`. Its route, input
+validation and permission point are generated, and the body reads `ctx.actor` to filter or
+enforce ownership. A non-API response (an HTML page, SSE) may be hand-written, and asks the
+same policy.
+
+Not wiring a generated controller is **not** enough. Component scan picks up every
+`@RestController`, so the controller stays mounted. Exclude the entity with `<filters>` on
+`KotlinSpringControllerGenerator` in the pom:
+
+```xml
+<filters><filter>!acme::notes::Note</filter></filters>
+```
+
+Then run `mvn metaobjects:generate`, and delete any `<Entity>Controller` file that an
+earlier run left on disk.

@@ -124,8 +124,10 @@ export function exposeMembers(verbs: readonly CrudVerb[] | undefined): string[] 
  *
  * The closing sentence is the part an adopter most needs and no knob can supply: a
  * row-ownership rule ("only the owner may read this row") is not expressible in a mount,
- * so the honest move is to hand-write those verbs and narrow the generated file with
- * `expose` — not to mount them and hope.
+ * and `expose` does not fix it (`list` and `get` are the verbs that leak). So the honest
+ * move is to filter the entity out of the routes and service generators and declare an
+ * owner-scoped operation with `@permission`, whose `@outputRef` is an `object.value` (an
+ * entity output would be filtered out with its entity) and whose body filters by `ctx.actor`.
  */
 export function authSeamDoc(opts: {
   framework: "fastify" | "hono";
@@ -150,12 +152,12 @@ export function authSeamDoc(opts: {
     const rowNote = opts.narrowable
       ? [
         `Row ownership ("only the owner may read this row") is not checked by a CRUD guard.`,
-        "Declare an owner-scoped operation with `@permission` whose body filters by `ctx.actor`,",
-        `and narrow stock verbs with ${generatorName}({ expose: [...] }) when needed.`,
+        `Filter this entity out of ${generatorName} and both service generators, and declare`,
+        "an operation.query with @permission and an object.value @outputRef whose body filters by ctx.actor.",
       ]
       : [
         `Row ownership ("only the owner may read this row") is not checked by a CRUD guard.`,
-        "Declare an owner-scoped query with `@permission` whose body filters by `ctx.actor`.",
+        "Declare an owner-scoped operation.query with @permission whose body filters by ctx.actor.",
       ];
     return [
       "",
@@ -192,12 +194,14 @@ export function authSeamDoc(opts: {
   const narrowNote = opts.narrowable
     ? [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      "mount. Hand-write those verbs and narrow this file with",
-      `${generatorName}({ expose: ["list", "get"] }) rather than mounting them open.`,
+      "mount, and list and get would return every user's rows. Filter this entity out of",
+      `${generatorName} and both service generators, and declare an operation.query with`,
+      "@permission and an object.value @outputRef whose body filters by ctx.actor.",
     ]
     : [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      "mount. Hand-write those reads rather than exposing this one open.",
+      "mount. Do not mount this open: declare an owner-scoped operation.query with",
+      "@permission whose body filters by ctx.actor.",
     ];
   return ["", ...guarded, "", ...docSample(recipe), "", ...narrowNote];
 }

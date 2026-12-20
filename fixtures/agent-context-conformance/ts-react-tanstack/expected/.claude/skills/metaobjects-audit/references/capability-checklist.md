@@ -32,6 +32,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
 - Systems and estate — `system.*`, `app.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `organization.*`, `build.*`
 - Common documentation attrs (any node)
 - Client tier — forms, grids, hooks
+- Security — guards, operation permissions and credentials
 - Cross-cutting
 
 ## Object — `object.*`
@@ -397,6 +398,27 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
 - **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
   the generated form and grid compose through the app's UI component map.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+
+## Security — guards, operation permissions and credentials
+
+- **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
+  permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
+  route or controller, and hand-coded API handlers added for owner-scoped or permissioned
+  actions instead of declaring an `operation.command` or `operation.query` with `@permission`
+  (served by `service` and `service-routes`). Authentication mechanisms (token or session
+  verification, resolving the actor) stay bespoke; authorization points belong on declared
+  operations so the generated shell asks the policy and only the body (reading the actor)
+  stays project code.
+- **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
+  framework authentication guard when the model does not intend them to be public, and hunt
+  stock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still
+  leaks them) instead of excluding the entity from the stock routes and service generators
+  (and regenerating) and declaring an owner-scoped `operation.query` or
+  `operation.command` with `@permission` whose body filters by the actor.
+- **Credentials on the wire and secrets in code** — hunt password or credential fields
+  returned by an API, accepted on create/update, or filtered/sorted in project code (generated
+  routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+  settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
 
 ## Cross-cutting
 
