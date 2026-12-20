@@ -235,8 +235,38 @@ whether the file emits at all.
 
 ### Guarding generated routes and declaring access rules
 
-Stock CRUD mounts five open endpoints. Guard the mount with the framework's own hook —
-no edit to the generated file is needed:
+New projects start with `"api": { "guard": "required" }` in `.metaobjects/config.json`
+(`meta init` writes it; `meta verify` emits `WARN_ROUTES_UNGUARDED` when a routes or
+service-routes generator is wired without it). Under `api.guard: required`:
+
+- **Every generated CRUD verb asks your policy** for `<package>.<Entity>.<verb>` (`list`,
+  `get`, `create`, `update` for both `PATCH` and `PUT`, `delete`), passing only the
+  permission name and the actor (never a row). M:N traversals ask the target entity's
+  `list`; projections and reports ask their own `list`/`get` while write verbs stay `405`
+  before any permission check; TPH subtypes ask under their concrete entity name.
+- **No actor answers `401 {"error": "unauthenticated"}`**, and a refused actor answers
+  `403 {"error": "forbidden"}`, across derived CRUD, transition commands and declared
+  operations (`@public` operations skip the policy).
+- **The mount requires `policy` and `getActor` at compile time.** Leaving either out fails
+  to type-check:
+
+```ts
+// Flat Fastify routes (`routesFile`)
+await app.register(recipeRoutes, { policy, getActor });
+
+// Flat Hono routes (`routesFileHono`)
+registerRecipeRoutes(app, { db, policy, getActor });
+
+// Service layer (`serviceFile` + `serviceRoutesFile` / `serviceRoutesHonoFile`)
+const service = createRecipesService({ db, policy });
+await app.register(recipesServiceRoutes, { service, getActor });
+```
+
+Each generated route file exports `<Entity>Permission` (and each service index exports
+`<Pkg>Permission`) listing every permission string its routes ask about.
+
+When `api.guard` is `"open"` or absent, stock CRUD mounts five open endpoints. Guard the
+mount with the framework's own hook — no edit to the generated file is needed:
 
 ```ts
 // Fastify — hooks are encapsulated per plugin scope and inherited by child scopes, so
@@ -273,7 +303,8 @@ refusal), and then runs your body. Never type a permission check into a handler.
 - The body reads `ctx.actor` to filter or enforce ownership, and selects only the value
   object's fields, because the transport sends what the body returns.
 
-Derived CRUD mounted by `service-routes` is not permission-checked yet, so the filter is what
-keeps the owned rows unreachable. Credential fields marked `view.password` are already excluded
+Derived CRUD checks the coarse `<package>.<Entity>.<verb>` permission under
+`api.guard: required` (not row ownership), so the filter is what keeps the owned rows
+unreachable. Credential fields marked `view.password` are already excluded
 from generated reads and writes. A non-API response (an HTML page, SSE) may be hand-written,
 and asks the same policy.

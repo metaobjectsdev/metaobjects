@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/catalog/VideoAsset.create.schema.json",
+  "title": "VideoAsset.create",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "durationSec": {
+      "type": "integer",
+      "format": "int32"
+    }
+  },
+  "required": [
+    "title",
+    "durationSec"
+  ]
+}

@@ -209,6 +209,8 @@ the operation's `description`.
   `components.securitySchemes.bearer` is an HTTP bearer scheme whose description names the
   credentials the grants declare (a grant's `@credential`, else its role's). A scheme of the same
   name passed in `securitySchemes` replaces it.
+- **Guarded CRUD.** Under `api.guard: required`, every derived CRUD route carries `security`, `401`
+  and `403`. The rule is in [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
 
 An operation bound to the method and path of a CRUD route, or to another operation's, stops the run
 with `ERR_CONTRACT_NAME_COLLISION`, and so does an operation named like a CRUD route's

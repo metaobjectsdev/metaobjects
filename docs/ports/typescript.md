@@ -496,6 +496,10 @@ mounts (`mountCrudRoutes` in `@metaobjectsdev/runtime-ts/drizzle-fastify` and `/
 { "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
 ```
 
+Under `api.guard: "required"` the same block also makes each generated route ask the project's policy
+per verb: `routesFile()`, `routesFileHono()` and the service routes then require a `policy` and a
+`getActor` option at compile time ([api-contract](../features/api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1)).
+
 `api.pagination` becomes the mount's `pagination` option, and under `api.unknownFields: reject` the
 generated mount passes the entity's declared field names as `knownFields`, checked before Zod runs; a
 hand-written mount given no `knownFields` ignores an undeclared key. What each setting answers, and

@@ -135,9 +135,14 @@ export const routesFileHono = function routesFileHono(opts?: RoutesFileHonoOpts)
       if (!opts?.registerAll) return files;
       const matched = ctx.entities.filter(ctx.matches);
       if (matched.length === 0 || !ctx.renderContext) return files;
+      const renderContext: RenderContext = {
+        ...ctx.renderContext,
+        httpRuntimeImport: opts?.runtimeImport
+          ?? ownedRuntimeImport(ctx.projectRoot ?? ".", ctx.renderContext.selfTarget.outDir),
+      };
       return [...files, {
         path: routesIndexFileName("hono"),
-        content: renderRoutesIndex(matched, ctx.renderContext, "hono"),
+        content: renderRoutesIndex(matched, renderContext, "hono"),
       }];
     },
   };

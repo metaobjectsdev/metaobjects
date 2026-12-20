@@ -116,8 +116,8 @@ callers, so it does not pin load-order or validation-order differences between p
 
 ## Port coverage
 
-| Port | Lane |
-|---|---|
-| Python | `server/python/tests/integration/test_api_contract_guarded.py`: the `service` and `routes` output over FastAPI's `TestClient`, both output layouts |
-
-Other ports (TypeScript, Rust, C#, Java, Kotlin) wire their generated lanes in their own guarded-routes PRs.
+- **TypeScript**: wired (`api-contract-guarded.test.ts` across flat Fastify, flat Hono, service
+  Fastify, and service Hono, plus the `guarded` OpenAPI contract-conformance case).
+- **Python**: wired (`server/python/tests/integration/test_api_contract_guarded.py`: the
+  `service` and `routes` output over FastAPI's `TestClient`, both output layouts).
+- **Rust, C#, Java, Kotlin**: pending each port's guarded-routes PR.
