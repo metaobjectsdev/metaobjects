@@ -28,6 +28,9 @@ const API = "/opt/apps/beacon-production-api";
 const ENV = "DB_PASSWORD='p $w\"d'\n";
 const SERVER = "deploy/host/production/beacon/beacon-01";
 const PGDATA = "/var/lib/postgresql/18/main";
+// The workstation's account (test/host/Dockerfile). The container has no user namespace, and the kernel
+// counts inotify instances per uid: a uid the machine's own login has can leave the user manager none.
+const KEEPER = 47011;
 
 interface Result {
   readonly status: number | null;
@@ -48,7 +51,7 @@ const git = (...args: string[]): string =>
   ok(run("git", ["-c", "user.name=test", "-c", "user.email=test@lighthouse.example", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", repo, ...args]));
 const inHost = (script: string, input?: string): Result => run("docker", ["exec", "-i", container, "bash", "-c", script], input === undefined ? {} : { input });
 const asKeeper = (script: string): Result =>
-  run("docker", ["exec", "-i", "-u", "keeper", "-e", "HOME=/srv/keeper", "-e", "XDG_RUNTIME_DIR=/run/user/1000", container, "bash", "-c", script]);
+  run("docker", ["exec", "-i", "-u", "keeper", "-e", "HOME=/srv/keeper", "-e", `XDG_RUNTIME_DIR=/run/user/${KEEPER}`, container, "bash", "-c", script]);
 
 /** Commits the app with these files changed, and returns the commit. */
 function commit(message: string, files: Record<string, string> = {}): string {
@@ -203,8 +206,9 @@ live("a server: a SQLite file and a volume get a directory and a backup timer, t
   expect(ok(inHost("tar -tzf /opt/apps/beacon-production-media/backups/data-*-scheduled.tar.gz"))).toContain("./photo.jpg");
   // Only root reads them, and the newest three are kept.
   expect(ok(inHost("stat -c %a /opt/apps/beacon-production-ledger/backups"))).toBe("700");
-  for (let i = 0; i < 4; i++) ok(inHost(`bash /opt/apps/beacon-production-ledger/backup.sh n${i}`));
-  expect(ok(inHost("ls /opt/apps/beacon-production-ledger/backups")).split("\n").map((f) => f.replace(/-\d{8}T\d{6}Z-/, "-")).sort()).toEqual(["beacon_ledger.sqlite3-n1", "beacon_ledger.sqlite3-n2", "beacon_ledger.sqlite3-n3"]);
+  // Labelled in falling order, so that names from the same second sort against the order they were made in.
+  for (const label of ["d", "c", "b", "a"]) ok(inHost(`bash /opt/apps/beacon-production-ledger/backup.sh ${label}`));
+  expect(ok(inHost("ls /opt/apps/beacon-production-ledger/backups")).split("\n").map((f) => f.replace(/-\d{8}T\d{6}Z-/, "-")).sort()).toEqual(["beacon_ledger.sqlite3-a", "beacon_ledger.sqlite3-b", "beacon_ledger.sqlite3-c"]);
 }, 120_000);
 
 live("a server: deploys, swaps, rolls back on a failing health check, and prunes", () => {
@@ -372,7 +376,7 @@ live("an image's migration gets migrate.env's value as written, over the one the
 }, 60_000);
 
 live("a workstation: user units, no root, deploy and roll back", () => {
-  ok(inHost("systemctl start user@1000.service"));
+  ok(inHost(`systemctl start user@${KEEPER}.service`));
   const tar = spawnSync("tar", ["-cf", "-", "-C", repo, "."], { maxBuffer: 1 << 28 });
   const copied = spawnSync("docker", ["exec", "-i", "-u", "keeper", container, "sh", "-c", "mkdir /srv/keeper/beacon && tar -xf - --no-same-owner -C /srv/keeper/beacon"], { input: tar.stdout });
   expect(copied.status).toBe(0);
@@ -385,7 +389,7 @@ live("a workstation: user units, no root, deploy and roll back", () => {
 
   const good = ok(asKeeper("git -C ~/beacon rev-parse HEAD"));
   expect(ok(asKeeper(here))).toContain(`release ${good} is running`);
-  expect(answer()).toMatchObject({ RELEASE_COMMIT: good, uid: 1000 });
+  expect(answer()).toMatchObject({ RELEASE_COMMIT: good, uid: KEEPER });
   expect(ok(asKeeper("ls ~/.config/systemd/user"))).toContain("beacon-development-api.service");
 
   ok(asKeeper("cd ~/beacon && echo 503 > app/health && git -c user.name=t -c user.email=t@lighthouse.example commit -qam sick"));

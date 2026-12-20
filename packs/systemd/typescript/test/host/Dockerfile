@@ -20,7 +20,7 @@ RUN ln -sf /dev/null /etc/systemd/system/getty.target \
       ln -sf /dev/null "/etc/systemd/system/$u"; done \
  && systemctl set-default multi-user.target
 # The account the api runs as, and the workstation's user, whose units run without a login.
-RUN useradd --system beacon && useradd --create-home --home-dir /srv/keeper --uid 1000 keeper \
+RUN useradd --system beacon && useradd --create-home --home-dir /srv/keeper --uid 47011 keeper \
  && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/keeper
 # logind is masked, and it is what tells a user's service manager its runtime directory.
 RUN mkdir /etc/systemd/system/user@.service.d \

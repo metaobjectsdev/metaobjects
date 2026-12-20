@@ -47,6 +47,6 @@ case "$KIND" in
 esac
 mv "$out.partial" "$out"
 printf '%s: backed up to %s\n' "$NAME" "$out"
-# Keeps the newest $KEEP: every name starts with the same word, then the time it was made.
-find "$here/backups" -maxdepth 1 -type f ! -name '*.partial' -printf '%f\n' | sort -r | tail -n +$((KEEP + 1)) |
+# Keeps the newest $KEEP by the time each was written: two names can carry the same second.
+find "$here/backups" -maxdepth 1 -type f ! -name '*.partial' -printf '%T@ %f\n' | LC_ALL=C sort -rn | cut -d' ' -f2- | tail -n +$((KEEP + 1)) |
   while read -r old; do rm -f "$here/backups/$old"; done
