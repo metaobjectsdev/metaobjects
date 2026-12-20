@@ -27,8 +27,9 @@ public static class LineRoutes
 
     /// <summary>Maps <c>Line</c> REST routes. Unauthenticated — see remarks.</summary>
     /// <remarks>
-    /// These endpoints are unauthenticated. Guard them by mapping on a group that requires
-    /// authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapLineRoutes();</c>
+    /// These endpoints are unauthenticated. Guard them by setting <c>"api": { "guard": "required" }</c>
+    /// in <c>.metaobjects/config.json</c> (with <c>service</c> in <c>codegen/Generators.cs</c>), or by mapping on a
+    /// group that requires authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapLineRoutes();</c>
     /// A row-ownership rule ("only the owner may read this row") cannot be expressed on a mount:
     /// omit these endpoints and declare an owner-scoped <c>operation.query or operation.command</c> with <c>@permission</c>
     /// (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.

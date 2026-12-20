@@ -10,9 +10,9 @@
 //      the key replaces the input member that borrows it;
 //   3. refuses a key the input does not declare (400 unknown_fields, under api.unknownFields: reject),
 //      then binds and validates the input, every issue listed (400 validation);
-//   4. calls <Stem>Service, which asks the policy (403 forbidden) and calls the body;
+//   4. calls <Stem>Service, which asks the policy (401 with no actor, 403 forbidden) and calls the body;
 //   5. answers the output (200), nothing for a command with no output (204), or the refusal the
-//      service or body raised (403, 404 not_found, 409 with a declared @errors code).
+//      service or body raised (401, 403, 404 not_found, 409 with a declared @errors code).
 //
 // The service is read from the request's services (register <Stem>Service<TActor>, the bodies and the
 // policy); the actor from the actorOf the project passes, null for an anonymous caller.

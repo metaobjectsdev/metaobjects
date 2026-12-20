@@ -902,16 +902,16 @@ state and refuses a change on the generic update with `409 state_managed` (ADR-0
 to see the member. This is a layer generator, separate from the flat ones (ADR-0067 §5), so adding
 it changes no other generator's output. Eject hands `ContractMembers` over with either generator.
 
-### Declared operations — `service` and `service-routes`
+### Declared operations and guarded CRUD — `service`, `service-routes` and `api.guard`
 
 A declared operation (`operation.command` or `operation.query` under an `api.operational`,
-ADR-0066) is mounted by these two generators, the ASP.NET Core counterpart of TypeScript's
+ADR-0066) is mounted by `service` and `service-routes`, the ASP.NET Core counterpart of TypeScript's
 `service-routes` and of the Java, Kotlin and Python shells. Per metadata package with a declared
 operation, `service` writes `<Stem>Service.g.cs` (`acme::notes` gives `NotesService.g.cs`):
 `INotesBodies<TActor>`, the interface you implement with one method per operation;
-`INotesPolicy<TActor>`, when an operation asks a permission; and the generated
-`NotesService<TActor>`, which asks the policy and then calls your body (its `Permissions` list
-names every permission the package asks). `service-routes` writes `NotesServiceRoutes.g.cs`, a
+`INotesPolicy<TActor>`, when an operation asks a permission (or under `api.guard: required`); and the
+generated `NotesService<TActor>`, which asks the policy and then calls your body (its `Permissions`
+list names every permission the package asks). `service-routes` writes `NotesServiceRoutes.g.cs`, a
 `MapNotesServiceRoutes<TActor>(actorOf, prefix)` extension on `IEndpointRouteBuilder` that mounts
 each operation as a minimal-API endpoint at its `binding.rest` method and path (else GET for a
 query and POST for a command at the derived path). Both need `entity` in the run, for the input
@@ -923,7 +923,8 @@ holds the order of the checks and you hold the bodies:
 2. An undeclared key answers `400 {"error": "unknown_fields"}` (under `api.unknownFields: reject`);
    a failed constraint answers `400 {"error": "validation", "issues": [...]}`, every issue listed.
 3. The service asks your policy (`AllowsAsync(PermissionRequest<TActor>, CancellationToken)`)
-   unless the operation is `@public`; a refusal answers `403 {"error": "forbidden"}`.
+   unless the operation is `@public`; a refusal with no actor answers `401 {"error": "unauthenticated"}`,
+   and with an actor `403 {"error": "forbidden"}` (ADR-0066 Amendment 1).
 4. Your body runs. `throw ctx.Refuse(code)` answers one of the operation's `@errors` as 409 (an
    undeclared code throws `ArgumentException`); `throw ctx.NotFound()` answers 404. A command with
    no `@outputRef` answers 204.
@@ -936,29 +937,52 @@ builder.Services.AddSingleton<NotesService<User>>();
 app.MapNotesServiceRoutes<User>(http => UserFrom(http), "/api");
 ```
 
-The routes resolve `NotesService<TActor>` from the request's services, so it is registered like
-any other service, and `actorOf` reads the caller from the request (`null` for none). ASP.NET
-Core ranks a literal segment above a route parameter, so an operation at `/notes/<name>` and the
-derived `GET /notes/{id}` coexist in any mapping order. An operation mounted on the same method
-and path as a derived CRUD route, two operations on one route, and an operation whose PascalCase
-name is not a C# identifier or equals another operation's in its package are refused at
-generation, naming both.
+**Guarded CRUD routes (`api.guard: required`, ADR-0066 Amendment 1).** Set
+`"api": { "guard": "required" }` in `.metaobjects/config.json` (what `dotnet meta init` writes for
+new projects) and list `service` alongside `routes` in `codegen/Generators.cs` (`routes` refuses
+generation naming `service` otherwise):
 
-`ServiceRefusal`, `BodyContext<TActor>`, `PermissionRequest<TActor>` and `ServiceInput` come from
-`MetaObjects.AspNetCore` (`ServiceRuntime.cs`); an owned copy writes them into the project's
-`Codegen.Runtime` helper runtime with the routes' helpers.
+- `service` emits `I<Stem>Policy<TActor>` and `<Stem>Service.Permissions` for every package with
+  served CRUD routes, even when the package declares no operations (merging derived CRUD permissions
+  with operation permissions when both exist).
+- `routes` emits `Map<Entity>Routes<TActor>(this IEndpointRouteBuilder app, Func<HttpContext, TActor?> actorOf, string prefix = "/api")`:
+  omitting `actorOf` fails at compile time, and a missing `I<Stem>Policy<TActor>` DI registration
+  fails at startup (`RouteGuard.EnsurePolicyRegistered`).
+- Every derived CRUD verb asks `I<Stem>Policy<TActor>` about `<package>.<Entity>.<verb>` (with no
+  row; `PUT` asks `update`; M:N traversals ask the target's `list`; projections and reports ask
+  under their own names while writes stay `405 {"error": "method_not_allowed"}` before any
+  permission check; TPH subtypes ask under their own concrete names). Refusal answers
+  `401 {"error": "unauthenticated"}` with no actor and `403 {"error": "forbidden"}` with an actor.
+- When `api.guard` is absent from `.metaobjects/config.json` and `routes` or `service-routes` is
+  wired, `dotnet meta verify --codegen` emits the non-failing advisory `WARN_ROUTES_UNGUARDED`.
+  Set `"api": { "guard": "open" }` to keep routes open without the warning.
+- Gated by the api-contract `guarded/` sub-corpus in the generated lane
+  (`MetaObjects.IntegrationTests/Api/ApiContractGuardedConformanceTest.cs`) and the Roslyn compile
+  gate (`MetaObjects.Codegen.Tests/GuardedRoutesCompileTests.cs`).
+
+The routes resolve `NotesService<TActor>` (and `I<Stem>Policy<TActor>` for guarded CRUD) from the
+request's services, so they are registered like any other service (singleton, scoped, or transient),
+and `actorOf` reads the caller from the request (`null` for none). ASP.NET Core ranks a literal
+segment above a route parameter, so an operation at `/notes/<name>` and the derived
+`GET /notes/{id}` coexist in any mapping order. An operation mounted on the same method and path as
+a derived CRUD route, two operations on one route, and an operation whose PascalCase name is not a
+C# identifier or equals another operation's in its package are refused at generation, naming both.
+
+`ServiceRefusal`, `BodyContext<TActor>`, `PermissionRequest<TActor>`, `ServiceInput` and
+`RouteGuard` come from `MetaObjects.AspNetCore` (`ServiceRuntime.cs`); an owned copy writes them
+into the project's `Codegen.Runtime` helper runtime with the routes' helpers.
 
 **What is not there yet.** The C# port has no service layer: no row loaded under a lock, no
 state check, no guarded update. So a keyed body gets the key (`ctx.Key`, or the typed key
 argument) and reads its own row, the policy is asked before that read (a key that names no row
-answers 403 to an actor without the permission, where TypeScript answers 404), and an operation
+answers 401/403 to a caller without the permission, where TypeScript answers 404), and an operation
 with `@transitions`, or a command answering its target's row, is refused at generation with the
 follow-up named. Derived CRUD stays on `routes`. When the service layer lands it sits under
 `NotesService`: the bodies and policy signatures stay, and `BodyContext` and `PermissionRequest`
 gain the loaded row. Under `rules.permissions.names: require` an operation that declares no
 `@permission` and is not `@public` is refused at generation, naming the permission it would
-derive. Gated by the api-contract `operations/` sub-corpus in the generated lane
-(`MetaObjects.IntegrationTests/Api/ApiContractOperationsConformanceTest.cs`).
+derive (derived CRUD permission names are exempt). Gated by the api-contract `operations/`
+sub-corpus in the generated lane (`MetaObjects.IntegrationTests/Api/ApiContractOperationsConformanceTest.cs`).
 
 ### Report export
 
@@ -1349,8 +1373,9 @@ The `api` block of `.metaobjects/config.json` reaches the generated routes throu
 the route binds the body (the app's System.Text.Json options). What each setting answers is in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
 `dotnet meta init` writes `.metaobjects/config.json` with the same new-project settings as `meta init`:
-`api.pagination` 50/1000, `api.unknownFields: reject`, `verify.handEdits: fail` and
-`migrate.foreignKeyIndexes: true`; an existing config is left alone. A project that sets no `api.pagination`
+`api.pagination` 50/1000, `api.unknownFields: reject`, `api.guard: required` (see
+[guarded CRUD routes](#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
+`verify.handEdits: fail` and `migrate.foreignKeyIndexes: true`; an existing config is left alone. A project that sets no `api.pagination`
 still pages: a list with no `limit` answers the first 50 rows (`ApiSettings.DefaultPageLimit`, the default of
 every port) and a `limit` above 1000 (`ApiSettings.DefaultMaxPageLimit`) is refused with `400 limit_too_large`. A bound that is not a non-negative
 integer is `400 pagination.invalid_value` with or without the setting.

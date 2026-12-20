@@ -256,4 +256,29 @@ public class ServiceGeneratorTests
             "and rules.permissions.names is \"require\"; declare its permission (it would derive \"acme::shop.orderCount\")",
             Refusal(root));
     }
+
+    [Fact]
+    public void Under_api_guard_required_service_merges_crud_and_operation_permissions_and_emits_policy_even_for_public_ops()
+    {
+        var root = Shop("""
+            { "operation.query": { "name": "orderCount", "@outputRef": "Total", "@public": true } }
+            """);
+        root.Api = new ApiSettings(null, UnknownFieldsMode.Reject, ApiGuardMode.Required);
+        var files = EmitAll(root);
+        var service = files.Single(f => f.Path == "ShopService.g.cs").Content;
+        // Policy is emitted for the guarded CRUD routes even though the one operation is @public.
+        Assert.Contains("public interface IShopPolicy<TActor>", service);
+        // Service constructor keeps taking bodies only (no unused _policy field for @public-only ops).
+        Assert.Contains("public ShopService(IShopBodies<TActor> bodies)", service);
+        // Permissions lists the derived CRUD names.
+        Assert.Contains("\"acme::shop.Order.list\", \"acme::shop.Order.get\", \"acme::shop.Order.create\", \"acme::shop.Order.update\", \"acme::shop.Order.delete\"", service);
+        AssertCompiles(files);
+    }
+
+    [Fact]
+    public void Service_check_throws_401_for_missing_actor_and_403_for_present_actor()
+    {
+        var file = Emit(LoadCorpus(), new ServiceGenerator()).Single().Content;
+        Assert.Contains("throw ServiceRefusal.Denied(actor);", file);
+    }
 }
