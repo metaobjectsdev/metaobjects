@@ -716,8 +716,8 @@ Only the generated HTTP boundary changes. The entity, its DTO and the generated 
 field, so your own code writes a hash or token and reads it back. A credential is also never on a filter or sort
 allowlist, whatever `@filterable` or `@sortable` say on it (a filter on a secret answers whether a guess is right,
 and its order leaks it): the allowlist is built without it, so a request that names it is refused as any other field
-the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. To return a credential from a route, hand-write that
-route; the generated one will not. Generated forms and the api docs omit both kinds of field as well.
+the allowlist does not hold (`400` `invalid_filter_field` or `invalid_sort`, naming the field). On a single-table (TPH) hierarchy the mark holds for the shared column: a column one subtype marks as a credential is on no allowlist of the base or of any subtype. A generated route will not return a credential. If the
+design needs one, record the need as a requirement with a test before you add any route for it. Generated forms and the api docs omit both kinds of field as well.
 
 **Known limit:** a credential (`view.password`) declared on a value-object member is not listed, checked or
 stripped. Only an entity's top-level fields count, and stripping does not recurse into nested objects. Declare
@@ -823,11 +823,12 @@ gives. The columns, their types and the per-port generated files are in
 ## Hand-writing a conforming controller (if you outgrow the generated one)
 
 Every port ships a route generator today (see the status table above) —
-you do not need to hand-write a controller to get a conforming API. This
-section is for the rare case where you need a shape the generator
-doesn't cover (a custom auth scheme, a framework the generator doesn't
-target, etc.) and want a hand-rolled controller that still speaks the
-contract. The shape is the same in every language — mount five (or six,
+you do not need to hand-write a controller to get a conforming API. A custom
+API shape or an owner-scoped rule is a declared `operation.command` or
+`operation.query` with `@permission`, not a hand-written route; see
+[guarding-generated-routes.md](../recipes/guarding-generated-routes.md). This
+section is for the rare case where you need a framework the generator doesn't
+target and want a hand-rolled controller that still speaks the contract. The shape is the same in every language — mount five (or six,
 if you want PUT) routes under `apiPrefix` that match the URL grammar
 above.
 

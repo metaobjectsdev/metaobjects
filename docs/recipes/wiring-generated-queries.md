@@ -197,31 +197,13 @@ export default { fetch: router.fetch };
 ## Composing generated queries with custom routes
 
 Generated queries do not lock you into "all CRUD, in this shape." Pick the
-verbs you want; hand-write whatever's interesting:
+verbs you want with `expose` on the routes generator. A custom API shape, such as
+`POST /users/:id/promote`, is a declared `operation.command` with `@permission`, not a
+hand-written endpoint: the generator writes the route and the permission check, and its
+body holds the logic. See [guarding-generated-routes.md](guarding-generated-routes.md).
 
-```ts
-import { Hono } from "hono";
-import { findUserById, updateUser } from "./generated/User.queries";
-import { drizzle } from "drizzle-orm/d1";
-
-const app = new Hono<{ Bindings: { DB: D1Database } }>();
-
-// Hand-written endpoint — custom verb, custom logic
-app.post("/users/:id/promote", async (c) => {
-  const db = drizzle(c.env.DB);
-  const user = await findUserById(db, c.req.param("id"));
-  if (!user) return c.notFound();
-  await updateUser(db, user.id, { role: "admin", promotedAt: Date.now() });
-  return c.json({ ok: true });
-});
-
-// Generated endpoint (composed via routesFile output, or hand-written from the
-// queries directly — your call)
-app.get("/users/:id", async (c) => {
-  const user = await findUserById(drizzle(c.env.DB), c.req.param("id"));
-  return user ? c.json(user) : c.notFound();
-});
-```
+Only a response that is not an API response (an HTML page, SSE) is written by hand, and it
+asks the same policy.
 
 ## Wrapping into your own `Generator` factory
 
