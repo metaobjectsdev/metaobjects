@@ -6,15 +6,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use metaobjects::config::{RulesLifecycleCreate, RulesPermissionNames};
+use metaobjects::config::{ApiGuardMode, RulesLifecycleCreate, RulesPermissionNames};
 use metaobjects::node::{NodeId, Tree};
-use metaobjects::rules_names::{OperationKind, RulesNamesOperation, rules_names_of};
+use metaobjects::rules_names::{OperationKind, RulesNamesOperation};
 use metaobjects::validate::util::ObjectIndex;
 
 use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError};
-use crate::layers::rules::{EntityNames, RULES_SUFFIX, RulesCrate, crate_of};
+use crate::layers::rules::{
+    EntityNames, RULES_SUFFIX, RulesCrate, crud_permission_name, rules_crates_in,
+};
 use crate::layers::store::{StoredCrate, StoredEntity, stored_crates_in};
-use crate::names::{crate_name, pascal, snake, type_ident};
+use crate::names::{pascal, snake, type_ident};
 use crate::plan::{Plan, Presence, StructPlan};
 
 pub use crate::plan::{CONTRACT_SUFFIX, SERVICE_CRATE, SERVICE_SUFFIX};
@@ -76,6 +78,18 @@ pub struct ServiceStamp {
     pub patch: bool,
 }
 
+/// Derived CRUD permission variants on `<rules crate>::Permission` under `api.guard: required`
+/// (ADR-0066 Amendment 1 §2).
+pub struct ServiceCrudPermissions {
+    pub list: String,
+    pub get: Option<String>,
+    pub create: Option<String>,
+    pub update: Option<String>,
+    pub delete: Option<String>,
+    /// One variant per traversal in `store.traversals`, in the same order: the target's `list`.
+    pub traversals: Vec<String>,
+}
+
 /// One stored entity's operations.
 pub struct ServiceEntity {
     pub store: StoredEntity,
@@ -86,6 +100,8 @@ pub struct ServiceEntity {
     pub lifecycles: Vec<ServiceLifecycle>,
     pub commands: Vec<ServiceCommand>,
     pub stamps: Vec<ServiceStamp>,
+    /// Present when `api.guard: required`: the derived CRUD permission variant per verb.
+    pub crud_permissions: Option<ServiceCrudPermissions>,
 }
 
 impl ServiceEntity {
@@ -146,6 +162,8 @@ pub struct ServicePackage {
     pub entities: Vec<ServiceEntity>,
     pub operations: Vec<ServiceOperation>,
     pub has_policy: bool,
+    /// `api.guard: required`: derived CRUD methods take `actor` and ask the policy.
+    pub guarded: bool,
     pub deps: BTreeSet<String>,
     pub create_initial: bool,
     /// `api.pagination`: the default page and the largest, when the project sets them.
@@ -277,10 +295,8 @@ pub fn service_packages_in(
     let index = ObjectIndex::build(tree, ctx.root);
     let settings = &ctx.collection.config.rules;
     let require = settings.permission_names == RulesPermissionNames::Require;
-    let mut rules: BTreeMap<String, RulesCrate> = BTreeMap::new();
-    for p in rules_names_of(tree, ctx.root, &index, settings, &|_| true) {
-        rules.insert(crate_name(&p.package), crate_of(plan, p)?);
-    }
+    let guarded = ctx.collection.config.api_guard() == Some(ApiGuardMode::Required);
+    let rules = rules_crates_in(ctx, plan)?;
 
     let mut out = Vec::new();
     for StoredCrate {
@@ -354,6 +370,37 @@ pub fn service_packages_in(
                     })
                 })
                 .collect();
+            let crud_permissions = if guarded {
+                let r = rc.expect("a guarded stored package has a rules crate");
+                let perm = |verb: &str| {
+                    r.permission(&crud_permission_name(&package, &e.object, verb))
+                        .to_string()
+                };
+                let keyed = e.key.is_some();
+                let writable = !e.read_only;
+                let traversals = e
+                    .traversals
+                    .iter()
+                    .map(|t| {
+                        r.permission(&crud_permission_name(
+                            &t.target_package,
+                            &t.target_object,
+                            "list",
+                        ))
+                        .to_string()
+                    })
+                    .collect();
+                Some(ServiceCrudPermissions {
+                    list: perm("list"),
+                    get: keyed.then(|| perm("get")),
+                    create: writable.then(|| perm("create")),
+                    update: (writable && keyed).then(|| perm("update")),
+                    delete: (writable && keyed).then(|| perm("delete")),
+                    traversals,
+                })
+            } else {
+                None
+            };
             list.push(ServiceEntity {
                 stamps,
                 rules_module,
@@ -361,6 +408,7 @@ pub fn service_packages_in(
                 store: e,
                 lifecycles,
                 commands,
+                crud_permissions,
             });
         }
 
@@ -459,9 +507,10 @@ pub fn service_packages_in(
             claim(&o.function, format!("operation {}", o.names.name))?;
         }
 
-        let has_policy = list
-            .iter()
-            .any(|e| e.commands.iter().any(|c| c.permission.is_some()))
+        let has_policy = guarded
+            || list
+                .iter()
+                .any(|e| e.commands.iter().any(|c| c.permission.is_some()))
             || operations.iter().any(|o| o.permission.is_some());
         let has_rules = !list.iter().all(|e| e.lifecycles.is_empty()) || has_policy;
         if has_rules {
@@ -486,6 +535,7 @@ pub fn service_packages_in(
             entities: list,
             operations,
             has_policy,
+            guarded,
             deps,
             create_initial: settings.lifecycle_create == RulesLifecycleCreate::Initial,
             pagination: ctx
