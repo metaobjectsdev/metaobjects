@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadUris } from "@metaobjectsdev/metadata";
+import { loadUris, rulesSettingsOf, type RulesConfigBlocks } from "@metaobjectsdev/metadata";
 import {
   securityTestPlan,
   toSecurityTestConformancePlan,
@@ -37,10 +37,11 @@ describe("fixtures/security-tests-conformance (cross-port security-tests plan)",
       if (existsSync(cfgPath)) {
         const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as {
           api?: { guard?: "required" | "open"; pagination?: { defaultLimit: number; maxLimit: number } };
-          rules?: Record<string, unknown>;
+          rules?: RulesConfigBlocks["rules"];
         };
         if (cfg.api?.guard !== undefined) loaded.root.apiGuard = cfg.api.guard;
         if (cfg.api?.pagination !== undefined) loaded.root.apiPagination = cfg.api.pagination;
+        if (cfg.rules !== undefined) loaded.root.rulesSettings = rulesSettingsOf({ rules: cfg.rules });
       }
 
       const optsPath = join(dir, "options.json");
