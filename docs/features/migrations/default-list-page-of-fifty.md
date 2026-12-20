@@ -1,11 +1,12 @@
-# Migration — a list with no `limit` answers 50 rows (`1.3.0`)
+# Migration — a list with no `limit` answers 50 rows, and a list caps at 1000 (`1.3.0`)
 
-**TypeScript and C#; check any client that reads a whole list.** A generated list route (entity
-or projection, on the Fastify, Hono and ObjectManager mounts, and the C# minimal-API entity, TPH and
-projection routes) in a project that sets no `api.pagination` used to answer **every** matching row
-when the request carried no `limit`.
-From 1.3.0 it answers the first **50**, as the Java, Kotlin and Python routes always have. An
-explicit `limit` is still served as asked: without `api.pagination` there is no maximum.
+**Check any client that reads a whole list.** A generated list route (entity or projection) in a
+project that sets no `api.pagination` used to answer **every** matching row when the request carried
+no `limit`, and an explicit `limit` of any size was served as asked. From 1.3.0 every port answers the
+first **50** when `limit` is omitted, and refuses an explicit `limit` above **1000** with
+`400 { "error": "limit_too_large", "maxLimit": 1000 }`. The TypeScript (Fastify, Hono, ObjectManager and
+service mounts) and C# routes changed from unbounded to 50/1000 here; Java, Kotlin, Python and Rust
+gained the 1000 ceiling.
 
 A project that sets `api.pagination` (every project `meta init` has scaffolded since the setting
 shipped) sees no change: its `defaultLimit` and `maxLimit` apply as before.
@@ -15,6 +16,7 @@ shipped) sees no change: its `defaultLimit` and `maxLimit` apply as before.
 | Before | After |
 |---|---|
 | `GET /api/items` returns the whole table | it returns 50 rows; send `?limit=N`, or page with `offset` and `withCount=1` |
+| `GET /api/items?limit=100000` returns every row asked for | `400 limit_too_large` above 1000; page with `offset`, or set `api.pagination.maxLimit` |
 | a client that reads `rows.length` as the total | read `total` from `?withCount=1` |
 | `meta verify` or `dotnet meta verify --codegen` advises `unbounded-list-pages` | the advisory is gone: the lists are bounded |
 | C#: `?limit=abc` or `?offset=-1` is ignored | it is `400 pagination.invalid_value`, as it already was with `api.pagination` set |

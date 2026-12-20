@@ -185,6 +185,20 @@ def list_auths_bridge(
     sort: str | None = Query(None),
     with_count: int | None = Query(None, alias="withCount"),
 ) -> Any:
+    if limit is not None and limit < 0:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "pagination.invalid_value",
+                "param": "limit",
+                "value": str(limit),
+                "expected": "a non-negative integer (0 or more)",
+            },
+        )
+    if limit is not None and limit > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+        )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
     sort_clause: _SortClause | None = None
@@ -340,6 +354,20 @@ def list_auths_coupon(
     sort: str | None = Query(None),
     with_count: int | None = Query(None, alias="withCount"),
 ) -> Any:
+    if limit is not None and limit < 0:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "pagination.invalid_value",
+                "param": "limit",
+                "value": str(limit),
+                "expected": "a non-negative integer (0 or more)",
+            },
+        )
+    if limit is not None and limit > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+        )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
     sort_clause: _SortClause | None = None
@@ -495,6 +523,20 @@ def list_auths_permit(
     sort: str | None = Query(None),
     with_count: int | None = Query(None, alias="withCount"),
 ) -> Any:
+    if limit is not None and limit < 0:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "pagination.invalid_value",
+                "param": "limit",
+                "value": str(limit),
+                "expected": "a non-negative integer (0 or more)",
+            },
+        )
+    if limit is not None and limit > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+        )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
     sort_clause: _SortClause | None = None
@@ -650,6 +692,20 @@ def list_auths_referral(
     sort: str | None = Query(None),
     with_count: int | None = Query(None, alias="withCount"),
 ) -> Any:
+    if limit is not None and limit < 0:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "pagination.invalid_value",
+                "param": "limit",
+                "value": str(limit),
+                "expected": "a non-negative integer (0 or more)",
+            },
+        )
+    if limit is not None and limit > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+        )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
     sort_clause: _SortClause | None = None
@@ -819,6 +875,20 @@ def list_auths(
     sort: str | None = Query(None),
     with_count: int | None = Query(None, alias="withCount"),
 ) -> Any:
+    if limit is not None and limit < 0:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "pagination.invalid_value",
+                "param": "limit",
+                "value": str(limit),
+                "expected": "a non-negative integer (0 or more)",
+            },
+        )
+    if limit is not None and limit > 1000:
+        return JSONResponse(
+            status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+        )
     actual_limit = limit if limit is not None else 50
     actual_offset = offset if offset is not None else 0
     sort_clause: _SortClause | None = None

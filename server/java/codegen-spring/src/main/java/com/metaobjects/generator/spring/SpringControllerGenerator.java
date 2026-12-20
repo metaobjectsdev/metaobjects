@@ -1892,26 +1892,25 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /**
      * The {@code actualLimit} line of a list handler: no {@code limit} reads the page default
-     * (50 unless the project sets {@code api.pagination}), and a {@code limit} above
-     * {@code api.pagination.maxLimit} is {@code 400 {"error": "limit_too_large", "maxLimit": N}}.
-     * Under {@code api.pagination} a negative {@code limit} is refused with the malformed-bound
-     * envelope, as the TypeScript routes refuse it, so it never reaches a store that reads
-     * {@code LIMIT -1} as no limit (SQLite) and steps around the cap.
+     * ({@code api.pagination.defaultLimit}, else {@link ApiSettings#DEFAULT_PAGE_LIMIT} = 50), and
+     * a {@code limit} above the ceiling ({@code api.pagination.maxLimit}, else
+     * {@link ApiSettings#DEFAULT_MAX_PAGE_LIMIT} = 1000) is
+     * {@code 400 {"error": "limit_too_large", "maxLimit": N}}. A negative {@code limit} is refused
+     * with the malformed-bound envelope, as the TypeScript routes refuse it, so it never reaches a
+     * store that reads {@code LIMIT -1} as no limit (SQLite) and steps around the cap.
      */
     protected void writeLimit(SpringJavaWriter w, ApiSettings.Pagination page) {
-        if (page == null) {
-            w.line("int actualLimit = limit != null ? limit : 50;");
-            return;
-        }
+        long defaultLimit = page != null ? page.defaultLimit() : ApiSettings.DEFAULT_PAGE_LIMIT;
+        long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
         try (CodeWriter.Block b = w.block("if (limit != null && limit < 0) {")) {
             w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"pagination.invalid_value\", \"param\", \"limit\", "
                 + "\"value\", String.valueOf(limit), \"expected\", \"a non-negative integer (0 or more)\"));");
         }
-        try (CodeWriter.Block b = w.block("if (limit != null && limit > " + page.maxLimit() + ") {")) {
+        try (CodeWriter.Block b = w.block("if (limit != null && limit > " + maxLimit + ") {")) {
             w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"limit_too_large\", \"maxLimit\", "
-                + page.maxLimit() + "));");
+                + maxLimit + "));");
         }
-        w.line("int actualLimit = limit != null ? limit : " + page.defaultLimit() + ";");
+        w.line("int actualLimit = limit != null ? limit : " + defaultLimit + ";");
     }
 
     /** A field no client may set on create regardless of the entity's key: readOnly or derived. */

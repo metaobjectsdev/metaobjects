@@ -260,6 +260,11 @@ internal sealed class AuthorApiServer : IAsyncDisposable
             sortDir = dir.ToUpperInvariant();
         }
         int? limit = ParseIntOrNull(qs["limit"]);
+        if (limit is int limCheck && limCheck > 1000)
+        {
+            await SendJsonAsync(ctx, 400, new Dictionary<string, object?> { ["error"] = "limit_too_large", ["maxLimit"] = 1000 });
+            return;
+        }
         long offset = ParseLongOrNull(qs["offset"]) ?? 0L;
         string? wc = qs["withCount"];
         bool withCount = wc == "1" || wc == "true";

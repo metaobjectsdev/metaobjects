@@ -452,9 +452,12 @@ describe("mountReadOnlyCrudRoutes — default page without api.pagination", () =
     expect(JSON.parse(res.body)).toHaveLength(50);
   });
 
-  test("a large ?limit= answers every row: no maximum without the setting", async () => {
-    const res = await fastify.inject({ method: "GET", url: "/totals?limit=100000" });
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toHaveLength(55);
+  test("?limit= at the default ceiling (1000) is accepted, and 1001 is 400 limit_too_large", async () => {
+    const ok = await fastify.inject({ method: "GET", url: "/totals?limit=1000" });
+    expect(ok.statusCode).toBe(200);
+    expect(JSON.parse(ok.body)).toHaveLength(55);
+    const over = await fastify.inject({ method: "GET", url: "/totals?limit=1001" });
+    expect(over.statusCode).toBe(400);
+    expect(JSON.parse(over.body)).toMatchObject({ error: "limit_too_large", maxLimit: 1000 });
   });
 });

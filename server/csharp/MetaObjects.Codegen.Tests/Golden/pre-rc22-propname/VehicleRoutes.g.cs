@@ -76,10 +76,11 @@ public static class VehicleRoutes
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
+            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
+                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
@@ -130,10 +131,11 @@ public static class VehicleRoutes
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
+            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
+                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);
@@ -307,10 +309,11 @@ public static class VehicleRoutes
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
+            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
+                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);

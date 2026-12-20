@@ -144,4 +144,37 @@ describe("tanstackGrid() factory", () => {
     const ctx = await ctxForRoot(root);
     expect(await gen.generate({ ...ctx, matches: (e) => gen.filter?.(e) ?? true })).toEqual([]);
   });
+
+  test("clamps @pageSize to the default 1000 ceiling and to api.pagination.maxLimit", async () => {
+    const { tanstackGridHook } = await import("../src/tanstack-grid-hook.js");
+    const bigPageModel = JSON.stringify({
+      "metadata.root": {
+        children: [{
+          "object.entity": {
+            name: "Subscriber",
+            children: [
+              { "source.rdb": { "@table": "subscribers" } },
+              { "field.long": { name: "id" } },
+              { "field.string": { name: "email" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              { "layout.dataGrid": { name: "default", "@columns": ["email"], "@pageSize": 5000 } },
+            ],
+          },
+        }],
+      },
+    });
+    const { root } = await new MetaDataLoader().load([new InMemoryStringSource(bigPageModel)]);
+    const defaultCtx = await ctxForRoot(root);
+    const colsDefault = (await tanstackGrid().generate(defaultCtx))[0]!;
+    const hookDefault = (await tanstackGridHook().generate(defaultCtx)).find((f) => f.path === "Subscriber.grid.ts")!;
+    expect(colsDefault.content).toContain("pageSize: 1000");
+    expect(hookDefault.content).toContain("pageSize: 1000");
+
+    root.apiPagination = { defaultLimit: 20, maxLimit: 100 };
+    const cappedCtx = await ctxForRoot(root);
+    const colsCapped = (await tanstackGrid().generate(cappedCtx))[0]!;
+    const hookCapped = (await tanstackGridHook().generate(cappedCtx)).find((f) => f.path === "Subscriber.grid.ts")!;
+    expect(colsCapped.content).toContain("pageSize: 100");
+    expect(hookCapped.content).toContain("pageSize: 100");
+  });
 });

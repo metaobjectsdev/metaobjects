@@ -32,10 +32,19 @@ export interface EntityGridColumn {
   meta?: { view?: string; sortable?: boolean; width?: number };
 }
 
+/** Page change event emitted by `<mo-entity-grid>` when the user navigates pages. */
+export interface EntityGridPageChange {
+  /** Zero-based page index. */
+  readonly pageIndex: number;
+  /** Rows requested per page. */
+  readonly pageSize: number;
+}
+
 /**
  * Opinionated metadata-driven grid. Renders a simple `<table>` with header +
- * body rows. Cell rendering routes through `CellRendererRegistry`; falls back
- * to `String(value ?? "")` when no override is registered.
+ * body rows and server-driven page controls. Cell rendering routes through
+ * `CellRendererRegistry`; falls back to `String(value ?? "")` when no override
+ * is registered.
  *
  * Pagination + sort are surface-level: callbacks fire so the parent re-queries
  * the backend. The component is server-controlled (no client-side filter row
@@ -74,6 +83,12 @@ export interface EntityGridColumn {
       <div *ngIf="data.length === 0 && !isLoading">
         <ng-content select="[empty]"></ng-content>
       </div>
+      <div *ngIf="pageCount() > 1" [class]="paginationClassName ?? ''">
+        <button type="button" (click)="previousPage()" [disabled]="!canPreviousPage()">Prev</button>
+        <span>Page {{ pageIndex + 1 }} of {{ pageCount() }}</span>
+        <span>{{ rowCount }} total</span>
+        <button type="button" (click)="nextPage()" [disabled]="!canNextPage()">Next</button>
+      </div>
     </div>
   `,
 })
@@ -82,9 +97,13 @@ export class EntityGridComponent implements OnChanges {
   @Input() data: Record<string, unknown>[] = [];
   @Input() grid!: GridConfig;
   @Input() rowCount = 0;
+  @Input() pageIndex = 0;
+  @Input() pageSize?: number;
   @Input() isLoading = false;
   @Input() className?: string;
+  @Input() paginationClassName?: string;
   @Output() rowClick = new EventEmitter<Record<string, unknown>>();
+  @Output() pageChange = new EventEmitter<EntityGridPageChange>();
 
   readonly columnsSig = signal<EntityGridColumn[]>([]);
   readonly dataSig = signal<Record<string, unknown>[]>([]);
@@ -100,6 +119,33 @@ export class EntityGridComponent implements OnChanges {
 
   trackById = (_: number, col: EntityGridColumn): string => col.id;
   trackByIndex = (i: number): number => i;
+
+  effectivePageSize(): number {
+    const size = this.pageSize ?? this.grid?.pageSize ?? 25;
+    return size > 0 ? size : 25;
+  }
+
+  pageCount(): number {
+    return Math.max(1, Math.ceil(this.rowCount / this.effectivePageSize()));
+  }
+
+  canPreviousPage(): boolean {
+    return this.pageIndex > 0;
+  }
+
+  canNextPage(): boolean {
+    return this.pageIndex + 1 < this.pageCount();
+  }
+
+  previousPage(): void {
+    if (!this.canPreviousPage()) return;
+    this.pageChange.emit({ pageIndex: this.pageIndex - 1, pageSize: this.effectivePageSize() });
+  }
+
+  nextPage(): void {
+    if (!this.canNextPage()) return;
+    this.pageChange.emit({ pageIndex: this.pageIndex + 1, pageSize: this.effectivePageSize() });
+  }
 
   onRowClickInternal(row: Record<string, unknown>): void {
     this.rowClick.emit(row);

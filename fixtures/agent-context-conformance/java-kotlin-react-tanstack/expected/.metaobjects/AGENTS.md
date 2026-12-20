@@ -65,7 +65,7 @@ When the project serves the generated routes (any port):
 
 - Filter as `?filter[<field>][<op>]=<value>`: `?filter[status][eq]=active`, never
   `?status=active` (TypeScript refuses that with 400; the other ports ignore it). Operators: `eq`, `ne`, `isNull` (`true`/`false`), `in` (comma list, at most 100), `like` (case-sensitive, `%` and `_`), `gt`, `gte`, `lt`, `lte`. Filters AND; only `@filterable` fields filter.
-- `?sort=<field>:asc|desc`, `?limit=N&offset=N`; `withCount=1` returns `{"rows", "total"}`. Always send `limit`: without it `api.pagination.defaultLimit` applies, or with none set C# returns every row, the other ports 50; above `maxLimit` is 400.
+- `?sort=<field>:asc|desc`, `?limit=N&offset=N`; `withCount=1` returns `{"rows", "total"}`. Always send `limit`: without it `api.pagination.defaultLimit` applies, or with none set the default is 50; above `maxLimit` (1000 by default) is 400.
 - `PUT` is the same partial update as `PATCH`. Send only declared fields: an undeclared key is 400 `unknown_fields` (unless `api.unknownFields` is `drop`).
 - Errors are `{"error": "<code>"}`: 400 for validation (`issues` lists each problem) and bad filter/sort (`invalid_filter_field`, `_op`, `_value`, `invalid_sort`, each naming `field`), 404 `not_found`, 409 unique/FK conflict.
 

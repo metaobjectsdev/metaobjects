@@ -10,7 +10,8 @@
 // (see docs/features/api-contract.md):
 //   - GET list honours ?limit=N&offset=N pagination. With `api.pagination` set, no limit
 //     takes `defaultLimit` and a limit above `maxLimit` is 400 { "error": "limit_too_large",
-//     "maxLimit": N }; without it, no limit answers 50 rows (ApiSettings.DefaultPageLimit,
+//     "maxLimit": N }; without it, no limit answers 50 rows (ApiSettings.DefaultPageLimit)
+//     and a limit above 1000 (ApiSettings.DefaultMaxPageLimit) is 400 limit_too_large.
 //     the default of every port) and an explicit limit is served as asked.
 //   - GET list honours ?sort=<field>:asc|desc against static SortRules derived from the
 //     entity's scalar fields (case-insensitive lookup); ?sort=<field> takes the field's
@@ -1209,8 +1210,8 @@ public class RoutesGenerator : PerEntityGenerator
     // The offset + limit lines of a list route, over the bounds ListQueryParser already read (a bound that is
     // present but not a non-negative integer was refused there, pagination.invalid_value). No limit takes
     // `api.pagination`'s defaultLimit, or ApiSettings.DefaultPageLimit (50, as in every port) when the project
-    // sets no block; with the block, a limit above maxLimit is 400 limit_too_large, and without it there is no
-    // maximum. `limit=0` is a page of zero rows, as every other port serves it, not "no limit".
+    // sets no block; a limit above maxLimit (or ApiSettings.DefaultMaxPageLimit, 1000, when unset) is
+    // 400 limit_too_large. `limit=0` is a page of zero rows, as every other port serves it, not "no limit".
     // The parsed ?offset, skipped (an offset is at most 2^53 - 1; EF's Skip takes an int).
     private void WriteSkip(CsWriter w)
     {
@@ -1220,17 +1221,18 @@ public class RoutesGenerator : PerEntityGenerator
 
     protected virtual void WriteListPage(CsWriter w, ApiPagination? page)
     {
+        var defaultLimit = page?.DefaultLimit ?? ApiSettings.DefaultPageLimit;
+        var maxLimit = page?.MaxLimit ?? ApiSettings.DefaultMaxPageLimit;
         w.Line("// Pagination: ?offset=N first (skip), then ?limit=N (take).");
         WriteSkip(w);
         if (page is not null)
             w.Line("// api.pagination: no limit takes defaultLimit; a limit above maxLimit is refused.");
         else
-            w.Line("// No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.");
-        w.Line($"var __take = {page?.DefaultLimit ?? ApiSettings.DefaultPageLimit};");
+            w.Line($"// No api.pagination: no limit takes the default page of {defaultLimit}; a limit above {maxLimit} is refused.");
+        w.Line($"var __take = {defaultLimit};");
         w.Line("if (listQuery.Limit is { } __limit)");
         w.Open("{");
-        if (page is not null)
-            w.Line($"if (__limit > {page.MaxLimit}) return Results.BadRequest(new {{ error = \"limit_too_large\", maxLimit = {page.MaxLimit} }});");
+        w.Line($"if (__limit > {maxLimit}) return Results.BadRequest(new {{ error = \"limit_too_large\", maxLimit = {maxLimit} }});");
         w.Line($"__take = (int){Fx}System.Math.Min(__limit, int.MaxValue);");
         w.Close("}");
         w.Line("q = q.Take(__take);");
