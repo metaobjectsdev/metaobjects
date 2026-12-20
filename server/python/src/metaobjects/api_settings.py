@@ -5,7 +5,8 @@
 
 * ``api.pagination`` (``{"defaultLimit": N, "maxLimit": M}``): a list route with no ``limit`` returns
   ``defaultLimit`` rows, and a ``limit`` above ``maxLimit`` is refused with
-  ``400 {"error": "limit_too_large", "maxLimit": M}``. Absent, a route behaves as it always has.
+  ``400 {"error": "limit_too_large", "maxLimit": M}``. Absent, a list route defaults to 50 rows
+  and refuses a ``limit`` above 1000.
 * ``api.unknownFields`` (``"reject"`` | ``"drop"``): what a generated create, PUT or PATCH does with
   a body key the entity declares no field for. ``reject`` (the default) answers
   ``400 {"error": "unknown_fields", "fields": [...]}``; ``drop`` ignores the key.
@@ -27,9 +28,13 @@ UNKNOWN_FIELDS_REJECT = "reject"
 UNKNOWN_FIELDS_DROP = "drop"
 UNKNOWN_FIELDS_MODES = (UNKNOWN_FIELDS_REJECT, UNKNOWN_FIELDS_DROP)
 
+#: Default page size and ceiling when ``api.pagination`` is absent.
+DEFAULT_PAGE_LIMIT = 50
+DEFAULT_MAX_PAGE_LIMIT = 1000
+
 #: What a fresh ``init`` writes.
-INIT_DEFAULT_LIMIT = 50
-INIT_MAX_LIMIT = 1000
+INIT_DEFAULT_LIMIT = DEFAULT_PAGE_LIMIT
+INIT_MAX_LIMIT = DEFAULT_MAX_PAGE_LIMIT
 
 
 @dataclass(frozen=True)

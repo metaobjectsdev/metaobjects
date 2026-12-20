@@ -3306,54 +3306,6 @@ def _run_field_lint_advisory(args: argparse.Namespace, model: "_VerifyModel | No
         print(f"  {finding.code} [{finding.path}]: {finding.message}", file=sys.stderr)
 
 
-#: The registry id of the generator that writes the REST list routes.
-_ROUTES_GENERATOR = "routes"
-
-
-def _routes_generator_wired(args: argparse.Namespace) -> bool:
-    """Whether this run's generator list includes the routes generator: the ``--generators``
-    narrowing when given, else any target of ``metaobjects.config.yaml``. A project with no
-    config, or one whose routes are owned rather than generated, has no generated list route."""
-    selection = _selection_from_args(args)
-    if selection is not None:
-        return _ROUTES_GENERATOR in selection
-    config_path = _find_config(args)
-    if config_path is None:
-        return False
-    try:
-        config = load_project_config(config_path)
-    except ConfigError:
-        return False
-    return any(_ROUTES_GENERATOR in (t.generators or []) for t in config.targets)
-
-
-def _run_pagination_advisory(args: argparse.Namespace, model: "_VerifyModel | None") -> None:
-    """``unbounded-list-pages``: ONE advisory line when the project generates REST list routes
-    (the routes generator is wired and the model has an entity it serves) and sets no
-    ``api.pagination``, so a request with no ``limit`` is served by the 50-row historic default
-    and ``?limit=`` has no cap. Advisory only: stderr, never the exit code."""
-    if model is None or model.root.api.pagination is not None:
-        return
-    if not _routes_generator_wired(args):
-        return
-    try:
-        from metaobjects.codegen.runtime.shared_predicates import emits_router
-
-        serves = any(
-            isinstance(c, MetaObject) and emits_router(c) for c in model.root.children()
-        )
-    except Exception:  # noqa: BLE001 — an advisory scan never breaks verify
-        return
-    if serves:
-        print(
-            "metaobjects verify — unbounded-list-pages (advisory — does not fail the build): "
-            "generated list routes have no page cap, so a request may ask for any ?limit=. "
-            'Set "api": {"pagination": {"defaultLimit": 50, "maxLimit": 1000}} in '
-            ".metaobjects/config.json.",
-            file=sys.stderr,
-        )
-
-
 #: Raises ``WARN_REQUIREMENT_NOTHING_IMPLEMENTS`` to an error, beside ``--require-implementers``
 #: (Node `meta` parity, ADR-0057).
 REQUIRE_IMPLEMENTERS_ENV = "META_REQUIRE_IMPLEMENTERS"
@@ -3583,8 +3535,6 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     # ADR-0066: the business-rules gate, also on every verify and also opt-in by declaration.
     exit_code = max(exit_code, _verify_rules(args, model))
     _run_field_lint_advisory(args, model)
-    if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
-        _run_pagination_advisory(args, model)
     return exit_code
 
 

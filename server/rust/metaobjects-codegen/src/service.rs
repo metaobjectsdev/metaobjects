@@ -1054,14 +1054,14 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             format!("meta_service::page_limit(query.limit, {default}, Some({max}))?")
         }
         None => {
-            "meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, None)?".to_string()
+            "meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, Some(meta_service::DEFAULT_MAX_LIMIT))?".to_string()
         }
     };
     let page_doc = match s.pagination {
         Some((default, max)) => {
             format!("{default} rows when it names no limit, `limit_too_large` above {max}")
         }
-        None => "50 rows when it names no limit".to_string(),
+        None => "50 rows when it names no limit, `limit_too_large` above 1000".to_string(),
     };
     items.push(impl_block(s, |w| {
         let mut list = Body::default();

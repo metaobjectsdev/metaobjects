@@ -156,6 +156,7 @@ export function EntityGrid<T extends object>(
         <div className={props.paginationClassName}>
           <button onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>Prev</button>
           <span>Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</span>
+          <span>{props.rowCount} total</span>
           <button onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>Next</button>
         </div>
       )}

@@ -21,6 +21,7 @@ import { flatSurfaceFields } from "../flattened.js";
 import { compareCodeUnits } from "../code-unit-order.js";
 import {
   type ApiPagination,
+  DEFAULT_MAX_PAGE_LIMIT,
   DEFAULT_PAGE_LIMIT,
   apiPaginationOf,
   apiUnknownFieldsOf,
@@ -217,23 +218,23 @@ function sortParameter(obj: MetaObject, excludeField: string | undefined, root: 
 
 /**
  * The page parameters. A project that sets `api.pagination` serves `defaultLimit` rows when `limit`
- * is absent and refuses a `limit` above `maxLimit`, so the document says both; one that sets none
- * serves `DEFAULT_PAGE_LIMIT` (50) and has no maximum. A report keeps its own row cap (a generator
- * option the model does not hold), so it states neither.
+ * is absent and refuses a `limit` above `maxLimit`; one that sets none serves `DEFAULT_PAGE_LIMIT`
+ * (50) and refuses a `limit` above `DEFAULT_MAX_PAGE_LIMIT` (1000). The document always writes both
+ * `default` and `maximum` on a list's `limit` parameter. A report keeps its own row cap (a
+ * generator option the model does not hold), so it states neither.
  */
 function pageParameters(minLimit: number, page: ApiPagination | undefined, report: boolean): JsonSchema[] {
   const defaultLimit = page?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
+  const maxLimit = page?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const limit: JsonSchema = {
     type: "integer",
     minimum: minLimit,
-    ...(!report && page !== undefined && { maximum: page.maxLimit }),
+    ...(!report && { maximum: maxLimit }),
     ...(!report && { default: defaultLimit }),
   };
   const description = report
     ? undefined
-    : page !== undefined
-      ? `Rows per page. Absent, the server answers ${page.defaultLimit}; above ${page.maxLimit} it answers 400 limit_too_large.`
-      : `Rows per page. Absent, the server answers ${defaultLimit}.`;
+    : `Rows per page. Absent, the server answers ${defaultLimit}; above ${maxLimit} it answers 400 limit_too_large.`;
   return [
     {
       name: "limit",

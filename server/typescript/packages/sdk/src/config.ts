@@ -353,8 +353,8 @@ export const ConfigSchema = z.object({
   /**
    * The page size of the generated list routes. `pagination.defaultLimit` is how many rows a list
    * with no `limit` returns; an explicit `limit` above `pagination.maxLimit` is refused with
-   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent means no default and no ceiling,
-   * as before. `meta init` writes 50 and 1000.
+   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, lists still default to 50 rows
+   * and refuse a `limit` above 1000. `meta init` writes 50 and 1000.
    *
    * `unknownFields` is what a generated create, PUT or PATCH route does with a body key the
    * entity does not declare: `reject` (the default, also when absent) answers

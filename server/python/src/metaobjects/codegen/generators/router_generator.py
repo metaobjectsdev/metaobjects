@@ -81,7 +81,13 @@ from metaobjects.meta.persistence.source.source_constants import (
 from metaobjects.codegen.config import DEFAULT_API_PREFIX
 from metaobjects.naming import DEFAULT_COLUMN_NAMING
 from metaobjects.naming_refs import ref_target
-from metaobjects.api_settings import UNKNOWN_FIELDS_REJECT, ApiPagination, api_of
+from metaobjects.api_settings import (
+    DEFAULT_MAX_PAGE_LIMIT,
+    DEFAULT_PAGE_LIMIT,
+    UNKNOWN_FIELDS_REJECT,
+    ApiPagination,
+    api_of,
+)
 from metaobjects.wire import WIRE_DURATIONS_ISO, WIRE_NATIVE, WireFormat, wire_of
 from metaobjects.shared.base_types import TYPE_IDENTITY
 
@@ -252,14 +258,13 @@ def _write_known_fields(w: PyWriter, entities: list[MetaObject]) -> None:
 
 
 def _write_list_limit(w: PyWriter, page: ApiPagination | None) -> None:
-    """The limit handling at the top of a list handler body. With no ``api.pagination`` it is the
-    historic default of 50 and no cap; with one, the project's default page and a refusal above
-    the cap (not a clamp: the client is told it asked for more than the server serves). A
-    negative limit is refused too, as the TypeScript routes refuse it, so it never reaches a
-    store that reads ``LIMIT -1`` as "no limit" (SQLite)."""
-    if page is None:
-        w.line("actual_limit = limit if limit is not None else 50")
-        return
+    """The limit handling at the top of a list handler body. Uses ``api.pagination`` when set,
+    else the default page of 50 and ceiling of 1000; a limit above the ceiling is refused with
+    ``400 limit_too_large`` (not clamped: the client is told it asked for more than the server
+    serves). A negative limit is refused too, as the TypeScript routes refuse it, so it never
+    reaches a store that reads ``LIMIT -1`` as "no limit" (SQLite)."""
+    default_limit = page.default_limit if page is not None else DEFAULT_PAGE_LIMIT
+    max_limit = page.max_limit if page is not None else DEFAULT_MAX_PAGE_LIMIT
     w.text("""
         if limit is not None and limit < 0:
             return JSONResponse(
@@ -272,12 +277,12 @@ def _write_list_limit(w: PyWriter, page: ApiPagination | None) -> None:
                 },
             )
     """)
-    w.open(f"if limit is not None and limit > {page.max_limit}:")
+    w.open(f"if limit is not None and limit > {max_limit}:")
     w.open("return JSONResponse(")
-    w.line(f'status_code=400, content={{"error": "limit_too_large", "maxLimit": {page.max_limit}}}')
+    w.line(f'status_code=400, content={{"error": "limit_too_large", "maxLimit": {max_limit}}}')
     w.close(")")
     w.dedent()
-    w.line(f"actual_limit = limit if limit is not None else {page.default_limit}")
+    w.line(f"actual_limit = limit if limit is not None else {default_limit}")
 
 
 #: The request-body dependency of every write route: the body is read with

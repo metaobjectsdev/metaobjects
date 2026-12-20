@@ -20,6 +20,7 @@ fixtures/api-contract-conformance/
 ├── seed.json                   # 5 seed Author rows applied before each scenario
 └── scenarios/
     ├── list-empty.yaml
+    ├── list-limit-over-default-max.yaml # default page ceiling of 1000 when api.pagination is absent → 400 limit_too_large
     ├── list-with-pagination.yaml
     ├── list-with-withcount.yaml
     ├── sort-asc-desc.yaml
@@ -56,8 +57,8 @@ fixtures/api-contract-conformance/
     └── filter-invalid-value.yaml   # uncoercible value → 400; the fourth envelope, previously ungated
 ```
 
-Beside the 34 core scenarios above sit sixteen **sub-corpora**, each a directory with its
-own `meta.json`, `seed.json`, `scenarios/` and `README.md` (178 scenarios in all, 212 with the
+Beside the 35 core scenarios above sit sixteen **sub-corpora**, each a directory with its
+own `meta.json`, `seed.json`, `scenarios/` and `README.md` (178 scenarios in all, 213 with the
 core):
 
 | Directory | Scenarios | Gates | Lanes |

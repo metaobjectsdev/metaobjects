@@ -143,19 +143,21 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     }
 
     /**
-     * The refusal of a `limit` above `api.pagination.maxLimit`, at the head of a list handler, and
+     * The refusal of a `limit` above the ceiling (`api.pagination.maxLimit`, else
+     * [ApiSettings.DEFAULT_MAX_PAGE_LIMIT] = 1000), at the head of a list handler, and
      * of a negative one (the malformed-bound envelope, as the TypeScript routes answer), so a
      * `LIMIT -1` never reaches a store that reads it as no limit (SQLite) and steps around the cap.
      */
     private fun appendLimitGuard(w: KotlinWriter) {
-        val page = apiSettings.pagination() ?: return
+        val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
         w.line("if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"pagination.invalid_value\", \"param\" to \"limit\", \"value\" to limit.toString(), \"expected\" to \"a non-negative integer (0 or more)\") as Any)")
-        w.line("if (limit != null && limit > ${page.maxLimit()}L) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"limit_too_large\", \"maxLimit\" to ${page.maxLimit()}L) as Any)")
+        w.line("if (limit != null && limit > ${maxLimit}L) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to \"limit_too_large\", \"maxLimit\" to ${maxLimit}L) as Any)")
     }
 
     /** The page size a list handler uses when `limit` is omitted. */
     private fun defaultLimit(): String =
-        apiSettings.pagination()?.defaultLimit()?.coerceAtMost(Int.MAX_VALUE.toLong())?.toString() ?: "50"
+        (apiSettings.pagination()?.defaultLimit() ?: ApiSettings.DEFAULT_PAGE_LIMIT)
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toString()
 
     override fun setRun(run: Collection<Generator>) {
         exportWired = EmitsReportExport.includedIn(run)

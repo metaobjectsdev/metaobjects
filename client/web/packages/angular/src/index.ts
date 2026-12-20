@@ -10,6 +10,7 @@ export {
 export {
   EntityGridComponent,
   type EntityGridColumn,
+  type EntityGridPageChange,
 } from "./entity-grid.component.js";
 
 // Re-exports from runtime-web — single import path for consumers.
