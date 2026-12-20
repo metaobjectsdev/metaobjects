@@ -128,6 +128,8 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
   "service-routes-hono": { added: [], changed: ["src/generated/acme/purchasing/transport/hono.ts"] },
   // The document states the routes the service transports mount, the declared operations among them.
   openapi: { added: [], changed: ["src/generated/openapi.json"] },
+  // The client of the declared API: one file per api.operational, which a model without one lacks.
+  "api-client": { added: ["src/generated/acme/purchasing/client/PurchasingClient.ts"], changed: [] },
 };
 
 let withRules: MetaRoot;

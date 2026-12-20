@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** (2026-11-13). Both vocabulary slices are agreed under ADR-0023 §3: slice A
+**Accepted** (2026-11-13), **amended 2026-12-19** (see "Amendment 1" at the end). Both vocabulary slices are agreed under ADR-0023 §3: slice A
 (operations and permission points) and slice B (lifecycles). This ADR registers the names
 ADR-0030 reserved, adds `transition.*`, eleven loader error codes and a `verify` gate, in all five
 ports in one change. `metamodelVersion` stays `1.3`, because this lands in the unpublished 1.3.0.
@@ -367,3 +367,80 @@ particular language and framework is a helper (ADR-0067).
 - **Refusing a lifecycle on an entity with no source.** A library's core layer is sourceless by
   rule, so its lifecycles, and requirements pointing at them, could live only in its `db`
   layer.
+
+## Amendment 1 (2026-12-19): derived CRUD permission points, `api.guard` and the 401 rule
+
+Engineering amendment; **no new vocabulary** (ADR-0023). `api.guard` is a project setting in
+`.metaobjects/config.json`, not metamodel vocabulary, so `metamodelVersion` does not move.
+
+### 1. Project setting `api.guard`
+
+`.metaobjects/config.json` gains an optional `api.guard` key with two valid string values:
+`"required"` and `"open"`. Any other value or type is refused when the config is read, in every
+port.
+
+- **`"required"`.** Every derived CRUD route is a permission point (below), and the generated
+  transport mount requires a policy and an actor resolver at the composition root (ADR-0067 §7).
+  Leaving either out fails at compile time (TypeScript, C#), startup (Java/Kotlin Spring), or
+  import (Python FastAPI); Rust's router already requires an actor source.
+- **`"open"`.** Derived CRUD routes remain unguarded, with no warning: an explicit `"open"` is a
+  reviewed choice in a diff.
+- **Absent.** Keeps `"open"` behaviour so existing projects do not break on upgrade, and every
+  port's `verify` emits the advisory `WARN_ROUTES_UNGUARDED` whenever a routes or `service-routes`
+  generator is wired. Every port's `init` writes `"api": { "guard": "required" }` for new projects.
+  The absent default flips to `"required"` at the next major version.
+
+### 2. Derived CRUD permission points
+
+§1 designed a permission point for every derived CRUD verb and deferred it. Under
+`api.guard: required`, every port's generated `routes`, `service` and `service-routes` enforce it:
+
+- **Permission names.** `<package>.<Entity>.<verb>` where `<verb>` is `list`, `get`, `create`,
+  `update` or `delete` (dropping `<package>.` when there is no package, as in §1). The loader
+  already reserves those five verb names (L5, O0), so no operation or transition can collide with
+  them.
+  - `PUT` asks `update` (the same verb as `PATCH`).
+  - A read-only `object.projection` or view-backed `object.report` asks `list` and (when keyed)
+    `get` under its own name (`<package>.<Projection>.list|get`, `<package>.<Report>.list`).
+    Write verbs on a projection or report still answer `405 {"error": "method_not_allowed"}`
+    **before** any permission check.
+  - A many-to-many traversal route (`GET /<source>/{id}/<relation>`) asks the **target entity's**
+    `list` permission (`<targetPackage>.<TargetEntity>.list`).
+  - A single-table inheritance (TPH) subtype route asks under **its own concrete entity name**
+    (`<package>.<Subtype>.<verb>`), while a polymorphic base route asks under the base's name
+    (`<package>.<Base>.<verb>`).
+- **No row passed to the policy.** A derived CRUD permission point passes the permission name and
+  the actor — **never a row** — in any port. The JVM, Python and C# shells ask the policy before
+  reading the row while TypeScript loads after; passing a row only where it happens to be loaded
+  would invite row-ownership checks on an uneven seam. Row ownership is a separate later design.
+- **Exempt from derived-name rules.** Derived CRUD permission names are exempt from
+  `WARN_PERMISSION_DERIVED_NAME` and from `rules.permissions.names: require`, because they are
+  derived by design and carry no `@permission` attribute.
+- **Policy source in C#, Java, Kotlin and Python.** Under `api.guard: required`, the package's
+  `<Stem>Policy` interface (and permission list) comes from the `service` generator, even when a
+  package declares no operations. `routes` requires `service` in the same run and refuses
+  generation with a message naming it otherwise, matching `service-routes`.
+- **OpenAPI.** Under `api.guard: required`, every guarded route declares `security` using the
+  default bearer scheme (overridable via the generator's existing `securitySchemes` and `security`
+  options) and documents `401` and `403` responses.
+
+### 3. The 401 rule (every permission point)
+
+Applies to every permission point — derived CRUD, derived transition commands and declared
+operations — updating §6 step 2's single `403 forbidden` refusal:
+
+- When a permission point is refused and there is **no actor**, the shell answers
+  **`401 {"error": "unauthenticated"}`**.
+- When a permission point is refused and there **is an actor**, the shell answers
+  **`403 {"error": "forbidden"}`**.
+- `@public` keeps its meaning: the shell skips the policy, so no actor is required.
+
+### 4. Conformance
+
+`fixtures/api-contract-conformance/guarded/` pins the derived CRUD permission points, the 401/403
+distinction, M:N target `list`, TPH subtype names, and 405-before-permission on projections and
+reports, in the generated lane of every port. Each port wires its runner and implements `api.guard`
+and the 401 rule in its own PR; once all ports carry the 401 rule, the existing no-actor requests
+in `operations/scenarios/command-permission-refused.yaml` (`r1`) and `rules/scenarios/`
+(`derived-command-forbidden.yaml` `r2`, `declared-command-transitions.yaml` `r3`) flip from `403`
+to `401`.

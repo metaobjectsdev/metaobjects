@@ -336,6 +336,7 @@ job is a finding.
 - **Function-call derived fields** (in TypeScript, C# and Python only). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
+- **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). A port without the generator serves no report route either; a hand-written export there is expected.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.

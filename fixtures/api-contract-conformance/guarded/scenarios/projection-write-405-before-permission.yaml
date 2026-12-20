@@ -1,0 +1,32 @@
+name: projection-write-405-before-permission
+description: >
+  Write verbs on a read-only projection stay 405 `method_not_allowed` before any permission
+  check: even with no actor at all, POST, PATCH, PUT and DELETE answer 405 rather than 401.
+requests:
+  - id: r1
+    method: POST
+    path: /api/item_summaries
+    body: { name: "Sprocket", priceCents: 2500 }
+    expect:
+      status: 405
+      body: { error: "method_not_allowed" }
+  - id: r2
+    method: PATCH
+    path: /api/item_summaries/1
+    body: { name: "Widget Pro" }
+    expect:
+      status: 405
+      body: { error: "method_not_allowed" }
+  - id: r3
+    method: PUT
+    path: /api/item_summaries/1
+    body: { name: "Widget Max", priceCents: 1800 }
+    expect:
+      status: 405
+      body: { error: "method_not_allowed" }
+  - id: r4
+    method: DELETE
+    path: /api/item_summaries/1
+    expect:
+      status: 405
+      body: { error: "method_not_allowed" }

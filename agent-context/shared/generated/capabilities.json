@@ -1433,6 +1433,31 @@
       ]
     },
     {
+      "id": "api-client",
+      "capability": "A typed client of an API's declared operations",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "api.operational",
+        "operation.command",
+        "operation.query",
+        "binding.rest"
+      ],
+      "generators": [
+        "api-client"
+      ],
+      "whenMissing": "Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.",
+      "notAGap": false,
+      "hunt": "**API clients** (`api.operational` with its operations) — hunt a hand-written `fetch` wrapper\nfor a declared API: per-operation URL building, input in the query string or body, a status\nswitch onto the operation's error codes, and the base URL and bearer token read from\nhand-named variables. The generated client takes them from the operation model the routes are\nmounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).",
+      "layers": [
+        "api",
+        "service",
+        "client"
+      ]
+    },
+    {
       "id": "rules-contract-types",
       "capability": "Business-rule names and persistence-free contract types",
       "kind": "generator",

@@ -770,6 +770,9 @@ same target. None is scaffolded; add them to `generators` or `meta eject` them. 
 service takes a sync or an async Drizzle driver. A store that holds no transaction across
 application code (Cloudflare D1) takes `serviceFile({ interactiveTransactions: false })`, and a
 report's row cap is `serviceFile({ reportMaxRows })`, as `routesFile` takes it.
+`apiClientFile()` (stable name `api-client`) writes a typed `fetch` client per `api.operational`,
+`<pkg path>/client/<Api>Client.ts`, that calls each declared operation at the route the service
+serves and answers its output or its typed error; it needs `contract-types` in the same target.
 See [Business rules](../features/business-rules.md#the-service-layer-typescript).
 
 ### Prove it works

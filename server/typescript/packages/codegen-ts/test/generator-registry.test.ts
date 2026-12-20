@@ -27,6 +27,7 @@ const EXPECTED_NATIVE = [
   "service",
   "service-routes",
   "service-routes-hono",
+  "api-client",
   "report-export",
   "prompt-render",
   "output-parser",
