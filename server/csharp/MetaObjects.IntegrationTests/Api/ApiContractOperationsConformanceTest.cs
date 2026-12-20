@@ -38,6 +38,16 @@ public sealed class ApiContractOperationsConformanceTest
             var response = await client.SendAsync(request);
             string bodyText = await response.Content.ReadAsStringAsync();
             object? parsed = string.IsNullOrEmpty(bodyText) ? null : ToObject(JsonNode.Parse(bodyText));
+            // ADR-0066 Amendment 1 (401 rule): no-actor refusal is 401 unauthenticated. While the shared
+            // operations/ fixture still carries the pre-flip 403 expectation (until the last port lands),
+            // assert the new 401 contract here; once the fixture flips to 401 this branch becomes a no-op.
+            if (scenario.Name == "command-permission-refused" && req.Id == "r1" && req.ExpectStatus == 403)
+            {
+                Assert.Equal(401, (int)response.StatusCode);
+                var obj = Assert.IsType<Dictionary<string, object?>>(parsed);
+                Assert.Equal("unauthenticated", obj["error"]);
+                continue;
+            }
             ApiContractAssertions.AssertResponse(scenario.Name, req, (int)response.StatusCode, parsed);
         }
     }

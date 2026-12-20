@@ -119,4 +119,5 @@ callers, so it does not pin load-order or validation-order differences between p
 - **TypeScript**: wired (`api-contract-guarded.test.ts` across flat Fastify, flat Hono, service
   Fastify, and service Hono, plus the `guarded` OpenAPI contract-conformance case).
 - **Rust**: wired (`server/rust/metaobjects-codegen/tests/api_contract.rs` generated lane).
-- **C#, Java, Kotlin, Python**: pending each port's guarded-routes PR.
+- **C#**: wired (`MetaObjects.IntegrationTests/Api/ApiContractGuardedConformanceTest.cs`).
+- **Java, Kotlin, Python**: pending each port's guarded-routes PR.
