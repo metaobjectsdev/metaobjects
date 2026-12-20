@@ -116,5 +116,6 @@ callers, so it does not pin load-order or validation-order differences between p
 
 ## Port coverage
 
-Each port wires its generated lane against this sub-corpus in its guarded-routes PR (TypeScript,
-Rust, C#, Java, Kotlin, Python); none runs it yet.
+Rust runs all 12 scenarios in its generated lane (`server/rust/metaobjects-codegen/tests/api_contract.rs`).
+The other ports (TypeScript, C#, Java, Kotlin, Python) wire their generated lanes in their own
+guarded-routes PRs.

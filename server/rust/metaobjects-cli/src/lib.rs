@@ -811,6 +811,9 @@ fn verify_codegen(
                     // The advisory has no node to point at, so no `[path]`.
                     let _ = writeln!(err, "  {}: {}", d.code, d.message);
                 }
+                if let Some(d) = &report.routes_unguarded {
+                    let _ = writeln!(err, "  {}: {}", d.code, d.message);
+                }
                 // Round 2 call 16(a): the whole-model rules providers register.
                 for line in model_rules_lines(&report) {
                     let _ = writeln!(err, "{line}");
@@ -919,7 +922,7 @@ fn init_files(transport: bool) -> [(&'static str, String); 4] {
     [
         (
             ".metaobjects/config.json",
-            "{\n  \"schema_version\": 1,\n  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n  \"api\": {\n    \"pagination\": {\n      \"defaultLimit\": 50,\n      \"maxLimit\": 1000\n    },\n    \"unknownFields\": \"reject\"\n  }\n}\n".to_string(),
+            "{\n  \"schema_version\": 1,\n  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n  \"api\": {\n    \"guard\": \"required\",\n    \"pagination\": {\n      \"defaultLimit\": 50,\n      \"maxLimit\": 1000\n    },\n    \"unknownFields\": \"reject\"\n  }\n}\n".to_string(),
         ),
         (
             ".metaobjects/.gitignore",
