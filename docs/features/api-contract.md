@@ -119,7 +119,7 @@ is a permission point asking the project's policy for `<package>.<Entity>.<verb>
 - `"api": { "guard": "open" }` leaves derived CRUD routes unguarded silently; omitting `api.guard`
   keeps open behaviour for existing projects while `verify` advises `WARN_ROUTES_UNGUARDED`.
 
-- `meta init` (TypeScript) and `dotnet meta init` (C#) write `"guard": "required"` for a new project. Under `required`, the
+- `meta init` (TypeScript) and `dotnet meta init` (C#) write `"api": { "guard": "required" }` for a new project. Under `required`, the
   TypeScript generated routes and service layer require a `policy` and a `getActor` resolver at
   compile time, and the OpenAPI document carries `security`, `401` and `403` on every guarded route.
 

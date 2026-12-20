@@ -1374,8 +1374,9 @@ The `api` block of `.metaobjects/config.json` reaches the generated routes throu
 the route binds the body (the app's System.Text.Json options). What each setting answers is in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
 `dotnet meta init` writes `.metaobjects/config.json` with the same new-project settings as `meta init`:
-`api.pagination` 50/1000, `api.unknownFields: reject`, `verify.handEdits: fail` and
-`migrate.foreignKeyIndexes: true`; an existing config is left alone. A project that sets no `api.pagination`
+`api.pagination` 50/1000, `api.unknownFields: reject`, `api.guard: required` (see
+[guarded CRUD routes](#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
+`verify.handEdits: fail` and `migrate.foreignKeyIndexes: true`; an existing config is left alone. A project that sets no `api.pagination`
 still pages: a list with no `limit` answers the first 50 rows (`ApiSettings.DefaultPageLimit`, the default of
 every port) and a `limit` above 1000 (`ApiSettings.DefaultMaxPageLimit`) is refused with `400 limit_too_large`. A bound that is not a non-negative
 integer is `400 pagination.invalid_value` with or without the setting.
