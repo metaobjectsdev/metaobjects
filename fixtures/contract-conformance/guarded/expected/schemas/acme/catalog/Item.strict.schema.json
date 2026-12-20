@@ -1,0 +1,23 @@
+{
+  "title": "Item",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "Minimum length: 1. Maximum length: 80.",
+      "type": "string"
+    },
+    "category": {
+      "description": "Minimum length: 1. Maximum length: 40.",
+      "type": "string"
+    },
+    "priceCents": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "category",
+    "priceCents"
+  ],
+  "additionalProperties": false
+}

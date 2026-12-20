@@ -1,0 +1,11 @@
+{
+  "meta": "fixtures/api-contract-conformance/guarded/meta.json",
+  "wire": {
+    "decimals": "string",
+    "nullMembers": "omit",
+    "durations": "iso"
+  },
+  "api": {
+    "guard": "required"
+  }
+}

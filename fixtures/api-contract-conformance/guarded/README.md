@@ -116,6 +116,7 @@ callers, so it does not pin load-order or validation-order differences between p
 
 ## Port coverage
 
-Rust runs all 12 scenarios in its generated lane (`server/rust/metaobjects-codegen/tests/api_contract.rs`).
-The other ports (TypeScript, C#, Java, Kotlin, Python) wire their generated lanes in their own
-guarded-routes PRs.
+- **TypeScript**: wired (`api-contract-guarded.test.ts` across flat Fastify, flat Hono, service
+  Fastify, and service Hono, plus the `guarded` OpenAPI contract-conformance case).
+- **Rust**: wired (`server/rust/metaobjects-codegen/tests/api_contract.rs` generated lane).
+- **C#, Java, Kotlin, Python**: pending each port's guarded-routes PR.

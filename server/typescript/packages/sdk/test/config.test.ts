@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigSchema, DEFAULT_CONFIG, apiPaginationFromConfig, apiUnknownFieldsFromConfig, loadConfig, rulesSettingsFromConfig, saveConfig, setConfigWarningSink, type Config } from "../src/config.js";
+import { ConfigSchema, DEFAULT_CONFIG, apiGuardFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, loadConfig, rulesSettingsFromConfig, saveConfig, setConfigWarningSink, type Config } from "../src/config.js";
 
 let metaRoot: string;
 beforeEach(() => {
@@ -394,7 +394,29 @@ describe("api.unknownFields (what a generated write does with an undeclared key)
     expect(messages({ unknownFields: "ignore" })).toEqual([`"api.unknownFields" must be "reject" or "drop"`]);
   });
 
-  test("an unknown api key names both keys the block takes", () => {
-    expect(messages({ unknown: "drop" }).join(" ")).toContain(`(expected "pagination" or "unknownFields")`);
+  test("an unknown api key names the keys the block takes", () => {
+    expect(messages({ unknown: "drop" }).join(" ")).toContain(`(expected "pagination", "unknownFields" or "guard")`);
+  });
+});
+
+describe("api.guard (derived CRUD permission guard mode)", () => {
+  const messages = (api: unknown) => {
+    const r = ConfigSchema.safeParse({ schema_version: 1, api });
+    return r.success ? [] : r.error.issues.map((i) => i.message);
+  };
+
+  test("absent: undefined here (open on upgrade, advised by verify)", () => {
+    expect(apiGuardFromConfig(DEFAULT_CONFIG)).toBeUndefined();
+  });
+
+  test("required and open are read as given", () => {
+    for (const mode of ["required", "open"] as const) {
+      expect(apiGuardFromConfig(ConfigSchema.parse({ schema_version: 1, api: { guard: mode } }))).toBe(mode);
+    }
+  });
+
+  test("any other value or non-string is refused, naming the two it may be", () => {
+    expect(messages({ guard: "strict" })).toEqual([`"api.guard" must be "required" or "open"`]);
+    expect(messages({ guard: true })).toEqual([`"api.guard" must be "required" or "open"`]);
   });
 });
