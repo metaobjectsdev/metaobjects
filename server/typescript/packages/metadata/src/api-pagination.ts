@@ -69,3 +69,26 @@ export const ERROR_UNKNOWN_FIELDS = "unknown_fields";
 export function apiUnknownFieldsOf(node: MetaData): UnknownFieldsMode {
   return (node.root() as { apiUnknownFields?: UnknownFieldsMode | undefined }).apiUnknownFields ?? DEFAULT_UNKNOWN_FIELDS;
 }
+
+// ── api.guard ────────────────────────────────────────────────────────────────────────────────
+// Whether derived CRUD routes require a policy and actor resolver (ADR-0066 Amendment 1).
+
+/** The key of `api.guard` in `.metaobjects/config.json`. */
+export const API_KEY_GUARD = "guard";
+/** Every derived CRUD verb asks the policy for `<package>.<Entity>.<verb>` and requires a policy + actor resolver. */
+export const API_GUARD_REQUIRED = "required";
+/** Derived CRUD routes mount unguarded (silent; explicit reviewed choice). */
+export const API_GUARD_OPEN = "open";
+export const API_GUARD_MODES = [API_GUARD_REQUIRED, API_GUARD_OPEN] as const;
+export type ApiGuardMode = (typeof API_GUARD_MODES)[number];
+/** Absent keeps `open` behaviour on upgrade (with `WARN_ROUTES_UNGUARDED` from `verify`); `init` writes `required`. */
+export const DEFAULT_API_GUARD: ApiGuardMode = API_GUARD_OPEN;
+
+/**
+ * The route-guard setting of the tree `node` belongs to: what its root carries, else the
+ * absent default (`open`). Pass `loadedRoot ?? entity` for synthetic nodes (such as a report read
+ * model) whose `parent` is undefined.
+ */
+export function apiGuardOf(node: MetaData): ApiGuardMode {
+  return (node.root() as { apiGuard?: ApiGuardMode | undefined }).apiGuard ?? DEFAULT_API_GUARD;
+}

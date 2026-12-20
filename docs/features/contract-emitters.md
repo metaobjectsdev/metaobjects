@@ -205,6 +205,8 @@ the operation's `description`.
   `transition_condition_failed` for a command with `@transitions`, then each of its `@errors`. The
   code stays an open string, because a hook may refuse with a code of its own and the database
   answers `constraint_violation`.
+- **Guarded CRUD.** Under `api.guard: required`, every derived CRUD route carries `security`, `401`
+  and `403`. The rule is in [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
 
 An operation bound to the method and path of a CRUD route, or to another operation's, stops the run
 with `ERR_CONTRACT_NAME_COLLISION`, and so does an operation named like a CRUD route's
