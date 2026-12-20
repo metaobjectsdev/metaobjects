@@ -76,7 +76,7 @@ The answer is a **tier**. Each tier includes the ones before it:
 | **METADATA ONLY** | the model, declared beside the code: the objects and, where more than one program is involved, the systems, apps, resources and the APIs between them. From it: the generated documentation (the model explorer site with its map, and the API and agent pages) and `meta verify` on the model | nothing. No application code changes, and nothing generated is compiled or shipped |
 | **CONTRACT SPINE** | plus the shapes that cross a seam, declared once; each side generates only the types, DTOs and validators it compiles against; `verify --codegen` fails the build of any side whose copy is stale | the hand copies of those shapes. The ORM, the migrations, the routes and all other hand-written code stay |
 | **GENERATORS** | plus the reference generators this stack can use, one layer or subsystem at a time (the schema drift gate on a set of tables, routes, prompt and message templates, the UI tier, the whole stack of one new service), and an owned generator for a layer no stock one emits | the layers picked. Everything outside them stays |
-| **FULL** | the model end to end: DDL via `meta migrate`, generated entities/ORM wiring, routes, validators, UI tier where the port has one | the bodies of business rules (their lifecycles, permission points and operations are declared), auth and irreducible SQL stay hand-written |
+| **FULL** | the model end to end: DDL via `meta migrate`, generated entities/ORM wiring, routes, validators, UI tier where the port has one | the bodies of business rules (their lifecycles, permission points and operations are declared), the authentication mechanism and irreducible SQL stay hand-written |
 
 **How to choose the tier** (a product ruling: apply it as given):
 
@@ -417,7 +417,7 @@ Each suggestion: `metadata_sketch` + honest effort. If a hunt line has hits, it 
 
 Work § Capability sheet for the target's ports. Always include: the schema pillar is Node-`meta`
 only and Postgres/SQLite/D1 only; the bodies of business rules (their lifecycles,
-permission points and operations are declared), irreducible SQL, auth and bespoke
+permission points and operations are declared), irreducible SQL, authentication mechanism and bespoke
 visualisation stay hand-written; adopting means owning a codegen step; metadata authoring debt
 is real — price it; early `verify --db` runs surface legacy oddities, which are findings, not
 noise. Each limit that bites this project carries its work item (M9). And, explicitly: *this
