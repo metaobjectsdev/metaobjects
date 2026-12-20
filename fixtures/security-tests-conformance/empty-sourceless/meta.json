@@ -1,0 +1,24 @@
+{
+  "metadata.root": {
+    "package": "acme::domain",
+    "children": [
+      {
+        "object.entity": {
+          "name": "InertEntity",
+          "children": [
+            { "field.string": { "name": "code", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Money",
+          "children": [
+            { "field.long": { "name": "cents", "@required": true } },
+            { "field.string": { "name": "currency", "@required": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

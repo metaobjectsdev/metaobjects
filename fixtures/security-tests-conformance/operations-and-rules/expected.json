@@ -1,0 +1,291 @@
+{
+  "guarded": true,
+  "maxLimit": 100,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/shipments",
+      "permission": "acme::shipping.Shipment.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments",
+      "permission": "acme::shipping.Shipment.create",
+      "paginated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/bookShipment",
+      "permission": "shipping.create",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/myShipments",
+      "permission": "acme::shipping.myShipments",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/track",
+      "permission": null,
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/{id}",
+      "permission": "acme::shipping.Shipment.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/shipments/{id}",
+      "permission": "acme::shipping.Shipment.update",
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/shipments/{id}",
+      "permission": "acme::shipping.Shipment.update",
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/shipments/{id}",
+      "permission": "acme::shipping.Shipment.delete",
+      "paginated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/cancelShipment",
+      "permission": "shipping.cancel",
+      "paginated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/confirm",
+      "permission": "acme::shipping.Shipment.confirm",
+      "paginated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/dispatch",
+      "permission": "shipping.dispatch",
+      "paginated": false
+    }
+  ],
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/api/shipments",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments",
+      "case": "limit_too_large",
+      "permission": "acme::shipping.Shipment.list",
+      "limit": 101
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.create"
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/bookShipment",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/bookShipment",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/bookShipment",
+      "case": "granted",
+      "permission": "shipping.create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/myShipments",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/myShipments",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/myShipments",
+      "case": "granted",
+      "permission": "acme::shipping.myShipments"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipments/{id}",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/shipments/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/shipments/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/shipments/{id}",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.update"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/shipments/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/shipments/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/shipments/{id}",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.update"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/shipments/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/shipments/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/shipments/{id}",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.delete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/cancelShipment",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/cancelShipment",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/cancelShipment",
+      "case": "granted",
+      "permission": "shipping.cancel"
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/confirm",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/confirm",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/confirm",
+      "case": "granted",
+      "permission": "acme::shipping.Shipment.confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/dispatch",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/dispatch",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipments/{id}/dispatch",
+      "case": "granted",
+      "permission": "shipping.dispatch"
+    },
+    {
+      "method": null,
+      "path": null,
+      "case": "route_inventory",
+      "permission": null
+    }
+  ]
+}

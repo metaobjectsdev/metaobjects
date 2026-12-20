@@ -325,6 +325,11 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
   routes exclude `view.password` fields automatically), and hunt secret values stored in code,
   settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+- *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file.
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a

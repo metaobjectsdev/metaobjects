@@ -1,0 +1,87 @@
+{
+  "guarded": false,
+  "maxLimit": 1000,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "permission": null,
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/notes",
+      "permission": null,
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/notes",
+      "permission": null,
+      "paginated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/notes/archiveAll",
+      "permission": "notes.archive",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/notes/{id}",
+      "permission": null,
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/notes/{id}",
+      "permission": null,
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/notes/{id}",
+      "permission": null,
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/notes/{id}",
+      "permission": null,
+      "paginated": false
+    }
+  ],
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/api/notes",
+      "case": "limit_too_large",
+      "permission": null,
+      "limit": 1001
+    },
+    {
+      "method": "POST",
+      "path": "/api/notes/archiveAll",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/notes/archiveAll",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/notes/archiveAll",
+      "case": "granted",
+      "permission": "notes.archive"
+    },
+    {
+      "method": null,
+      "path": null,
+      "case": "route_inventory",
+      "permission": null
+    }
+  ]
+}

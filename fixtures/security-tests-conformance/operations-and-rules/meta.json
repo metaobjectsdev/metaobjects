@@ -1,0 +1,128 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            { "source.rdb": { "@table": "shipments" } },
+            { "field.long": { "name": "id", "@sortable": true } },
+            { "field.string": { "name": "trackingNumber", "@required": true, "@maxLength": 40 } },
+            { "field.string": { "name": "destination", "@required": true, "@maxLength": 120 } },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["draft", "booked", "dispatched", "cancelled"],
+                "@default": "draft",
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "confirm",
+                      "@from": ["draft"],
+                      "@to": "booked"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "dispatch",
+                      "@from": ["booked"],
+                      "@to": "dispatched",
+                      "@permission": "shipping.dispatch"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "cancel",
+                      "@from": ["draft", "booked"],
+                      "@to": "cancelled"
+                    }
+                  }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "TrackInput",
+          "children": [
+            { "field.string": { "name": "trackingNumber", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "CancelInput",
+          "children": [
+            { "field.long": { "name": "id", "extends": "Shipment.id" } },
+            { "field.string": { "name": "reason", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "BookInput",
+          "children": [
+            { "field.string": { "name": "destination", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "BookingReceipt",
+          "children": [
+            { "field.string": { "name": "trackingNumber", "@required": true } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShippingApi",
+          "children": [
+            {
+              "operation.query": {
+                "name": "track",
+                "@objectRef": "Shipment",
+                "@inputRef": "TrackInput",
+                "@outputRef": "Shipment",
+                "@public": true,
+                "children": [
+                  { "binding.rest": { "name": "rest", "@method": "GET", "@path": "/shipments/track" } }
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "bookShipment",
+                "@objectRef": "Shipment",
+                "@inputRef": "BookInput",
+                "@outputRef": "BookingReceipt",
+                "@permission": "shipping.create"
+              }
+            },
+            {
+              "operation.command": {
+                "name": "cancelShipment",
+                "@inputRef": "CancelInput",
+                "@outputRef": "Shipment",
+                "@transitions": ["cancel"],
+                "@permission": "shipping.cancel"
+              }
+            },
+            {
+              "operation.query": {
+                "name": "myShipments",
+                "@objectRef": "Shipment",
+                "@outputRef": "Shipment",
+                "@many": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

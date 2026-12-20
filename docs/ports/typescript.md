@@ -1066,6 +1066,26 @@ See [Generated requirement tests and witnesses](../features/requirements.md#gene
 project's verify script or pre-push hook. See
 [Requiring implementers](../features/requirements.md#requiring-implementers).
 
+## Security tests
+
+`securityTests()` (stable name `security-tests`, ejectable via `meta eject security-tests`) emits
+`security/security.test.ts` — a runnable HTTP test suite over your generated routes with zero
+MetaObjects runtime imports (it imports only `bun:test`, `vitest`, or `@jest/globals` and your
+adopter-owned `security.harness.ts`):
+
+- every guarded route answers `401` with no actor (`harness.as(null)`);
+- every guarded route answers `403` with an actor holding no permissions (`harness.as([])`);
+- every guarded route answers anything other than `401` or `403` with its exact permission (`harness.as([permission])`);
+- every paginated list route refuses `limit = maxLimit + 1` with `400 { "error": "limit_too_large" }`;
+- a route-inventory check fails whenever the framework serves a route not declared in the model or listed in `harness.allow` (Fastify via an `onRoute` hook attached before registration; Hono via `app.routes`).
+
+| Option | Purpose |
+|---|---|
+| `harnessImport` | Module specifier for the adopter-owned harness file (`createApp`, `as`, optional `allow` and `sampleId`). Default `./security.harness.js` (or `./security.harness` under `extStyle: "none"`). |
+| `framework` | `"bun"`, `"vitest"`, or `"jest"`. Absent, auto-detected from `package.json`. |
+| `surface` | `"auto"` (default: matches sibling `routes`, `routes-hono`, or `service-routes` generators in the run, else `"all"`), `"all"`, `"routes"`, `"routes-hono"`, or `"service"`. |
+| `expose`, `filter`, `path`, `target` | Narrow covered verbs or objects, or move the emitted test file. |
+
 ## Known gaps
 
 TypeScript is the reference port and has no separate gaps file; the capability snapshot below is
