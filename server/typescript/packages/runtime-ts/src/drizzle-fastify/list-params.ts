@@ -4,7 +4,7 @@
  * OPTIONAL peer): the ObjectManager mount must not pull it in.
  */
 
-import { DEFAULT_PAGE_LIMIT } from "@metaobjectsdev/metadata";
+import { DEFAULT_PAGE_LIMIT, DEFAULT_MAX_PAGE_LIMIT } from "@metaobjectsdev/metadata";
 
 export class FilterParseError extends Error {
   constructor(public readonly code: string, message: string, public readonly details?: Record<string, unknown>) {
@@ -68,16 +68,17 @@ export const ERROR_CODE_LIMIT_TOO_LARGE = "limit_too_large";
  * The `limit` a list route applies: the caller's, else the default page size, and a caller's
  * above the maximum is refused with `400 { "error": "limit_too_large", "maxLimit": N }`. Without
  * a page size a list with no `limit` answers {@link DEFAULT_PAGE_LIMIT} rows (50, as in every
- * port) and a caller's `limit` is served as asked: there is no maximum to refuse it against.
+ * port) and a caller's `limit` above {@link DEFAULT_MAX_PAGE_LIMIT} (1000) is refused the same way.
  */
 export function pageLimit(limit: number | undefined, pageSize: PageSize | undefined): number {
-  if (pageSize === undefined) return limit ?? DEFAULT_PAGE_LIMIT;
-  if (limit === undefined) return pageSize.defaultLimit;
-  if (limit > pageSize.maxLimit) {
+  const defaultLimit = pageSize?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
+  const maxLimit = pageSize?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
+  if (limit === undefined) return defaultLimit;
+  if (limit > maxLimit) {
     throw new FilterParseError(
       ERROR_CODE_LIMIT_TOO_LARGE,
-      `?limit= must be at most ${pageSize.maxLimit}, got ${limit}.`,
-      { maxLimit: pageSize.maxLimit },
+      `?limit= must be at most ${maxLimit}, got ${limit}.`,
+      { maxLimit },
     );
   }
   return limit;

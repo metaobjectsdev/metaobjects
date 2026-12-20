@@ -290,9 +290,9 @@ export function knownFieldsMembers(entity: MetaObject, root?: MetaData, hierarch
 /**
  * The `pagination` option of a list mount: the project's page size (`api.pagination` in
  * `.metaobjects/config.json`), or nothing when the project declares none, which keeps the output
- * byte-identical; the mount then answers 50 rows when `limit` is absent and has no ceiling
- * (`DEFAULT_PAGE_LIMIT`). `root` is the loaded root the setting is read from (`ctx.loadedRoot`);
- * without one the object's own root answers.
+ * byte-identical; the mount then answers 50 rows when `limit` is absent (`DEFAULT_PAGE_LIMIT`)
+ * and refuses a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`). `root` is the loaded root the
+ * setting is read from (`ctx.loadedRoot`); without one the object's own root answers.
  */
 export function paginationMembers(entity: MetaObject, root?: MetaData): string[] {
   const page = apiPaginationOf(root ?? entity);

@@ -251,7 +251,7 @@ makes none.
   leaves the field out of what it sends. A field that holds a list (`isArray`) is shown in
   the grid and gets the same note in the form.
 - **Small reference lists only.** A foreign-key select loads the first page of the
-  referenced entity, at most `api.pagination.maxLimit` rows. A table larger than that needs
+  referenced entity, at most `api.pagination.maxLimit` rows (1000 when the project sets no `api.pagination`). A table larger than that needs
   a search picker, which is not built.
 - **To-many relationships are listed only through a filterable foreign key.** A
   many-to-many relationship (`@through`) is not shown.

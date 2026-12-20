@@ -17,6 +17,8 @@
  * as filterable.
  */
 import {
+  DEFAULT_MAX_PAGE_LIMIT,
+  DEFAULT_PAGE_LIMIT,
   FIELD_ATTR_FILTERABLE,
   FIELD_ATTR_SORTABLE,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
@@ -344,13 +346,14 @@ function readPageBound(query: Readonly<Record<string, unknown>>, param: "limit" 
   return n;
 }
 
-/** The limit a list applies: the caller's, else the default; above the maximum is refused. */
-function pageLimit(limit: number | undefined, pageSize: ApiPagination | undefined): number | undefined {
-  if (pageSize === undefined) return limit;
-  if (limit === undefined) return pageSize.defaultLimit;
-  if (limit > pageSize.maxLimit) {
-    throw new ListQueryError(ERROR_LIMIT_TOO_LARGE, `?limit= must be at most ${pageSize.maxLimit}, got ${limit}.`, {
-      maxLimit: pageSize.maxLimit,
+/** The limit a list applies: the caller's, else the default (50 when unset); above the maximum (1000 when unset) is refused. */
+function pageLimit(limit: number | undefined, pageSize: ApiPagination | undefined): number {
+  const defaultLimit = pageSize?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
+  const maxLimit = pageSize?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
+  if (limit === undefined) return defaultLimit;
+  if (limit > maxLimit) {
+    throw new ListQueryError(ERROR_LIMIT_TOO_LARGE, `?limit= must be at most ${maxLimit}, got ${limit}.`, {
+      maxLimit,
     });
   }
   return limit;

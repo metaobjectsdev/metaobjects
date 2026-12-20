@@ -478,6 +478,10 @@ def make_app(repo: AuthorRepository) -> FastAPI:
         sort: str | None = None,
         withCount: int | None = None,  # noqa: N803 — match wire param name exactly
     ) -> Any:
+        if limit is not None and limit > 1000:
+            return JSONResponse(
+                status_code=400, content={"error": "limit_too_large", "maxLimit": 1000}
+            )
         actual_offset = offset if offset is not None else 0
         sort_field, sort_dir = "id", "ASC"
         if sort is not None:

@@ -32,10 +32,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -213,10 +214,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -702,10 +704,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -1523,10 +1526,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -2072,10 +2076,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -2242,10 +2247,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -2731,10 +2737,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },

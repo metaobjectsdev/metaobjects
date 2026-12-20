@@ -153,9 +153,12 @@ describe("hono mountReadOnlyCrudRoutes — default page without api.pagination",
     expect(await res.json()).toHaveLength(50);
   });
 
-  test("a large ?limit= answers every row: no maximum without the setting", async () => {
-    const res = await app.request("/totals?limit=100000");
-    expect(res.status).toBe(200);
-    expect(await res.json()).toHaveLength(55);
+  test("?limit= at the default ceiling (1000) is accepted, and 1001 is 400 limit_too_large", async () => {
+    const ok = await app.request("/totals?limit=1000");
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toHaveLength(55);
+    const over = await app.request("/totals?limit=1001");
+    expect(over.status).toBe(400);
+    expect(await over.json()).toMatchObject({ error: "limit_too_large", maxLimit: 1000 });
   });
 });

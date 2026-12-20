@@ -483,7 +483,7 @@ check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<p
 
 The list query is the REST standard every port serves: `filter[<field>][<op>]=` with the nine
 operators and `or`/`and` groups, `search=<term>` over the search fields, `sort=<field>:asc|desc`,
-`limit` and `offset` (page size 50 unless `api.pagination` says otherwise; a limit over its `maxLimit`
+`limit` and `offset` (page size 50 and ceiling 1000 unless `api.pagination` says otherwise; a limit over the ceiling
 is a 400 `limit_too_large`), and `withCount=true` for the total. The allowlist is the model's: a field is filterable
 with `@filterable`, sortable with `@sortable` (or, with no `@sortable`, when it is filterable), and a
 field with a password view is neither. Every refusal is a named 400 (`invalid_filter_field`,
@@ -707,7 +707,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | all 56 scenarios, through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 95 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 34 scenarios, `write-through` 2, `secret-fields` 3, `list-query` 21, `rules` 14 and one in each of its three settings variants: 77 scenarios, 151 requests. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `write-through` 2, `secret-fields` 3, `list-query` 21, `rules` 14 and one in each of its three settings variants: 78 scenarios, 153 requests. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 

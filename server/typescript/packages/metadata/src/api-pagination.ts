@@ -1,7 +1,8 @@
 // The page size of a generated list route: `api.pagination` in .metaobjects/config.json,
 // carried on the loaded root beside the naming rules and read through `apiPaginationOf`.
 // A project without the block still pages: a list with no `limit` answers DEFAULT_PAGE_LIMIT rows,
-// the same default in every port, and no maximum is enforced.
+// and an explicit `limit` above DEFAULT_MAX_PAGE_LIMIT is refused with 400 `limit_too_large`,
+// the same defaults in every port.
 
 import type { MetaData } from "./shared/meta-data.js";
 
@@ -13,13 +14,19 @@ export const PAGINATION_KEY_MAX_LIMIT = "maxLimit";
 
 /**
  * The rows a list with no `limit` answers when the project sets no `api.pagination`: the same 50
- * in every port. Without the block there is no maximum, so an explicit `limit` is served as asked.
+ * in every port.
  */
 export const DEFAULT_PAGE_LIMIT = 50;
 
+/**
+ * The largest `limit` a list accepts when the project sets no `api.pagination`: the same 1000
+ * in every port. A larger `limit` is refused with `400 { "error": "limit_too_large", "maxLimit": 1000 }`.
+ */
+export const DEFAULT_MAX_PAGE_LIMIT = 1000;
+
 /** What `meta init` writes for a new project. */
 export const INIT_DEFAULT_LIMIT = DEFAULT_PAGE_LIMIT;
-export const INIT_MAX_LIMIT = 1000;
+export const INIT_MAX_LIMIT = DEFAULT_MAX_PAGE_LIMIT;
 
 /**
  * `api.pagination`: a list route with no `limit` returns `defaultLimit` rows, and an explicit

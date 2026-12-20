@@ -82,11 +82,13 @@ public class ApiSettingsTests
     }
 
     [Fact]
-    public void Absent_settings_emit_the_unknown_field_check_and_no_page_size()
+    public void Absent_settings_emit_the_unknown_field_check_and_default_page_ceiling()
     {
         var src = Routes(null);
         Assert.Contains("UnknownFieldCheck.Reject(", src);
-        Assert.DoesNotContain("limit_too_large", src);
+        Assert.Contains("limit_too_large", src);
+        Assert.Contains("maxLimit = 1000", src);
+        Assert.Contains("var __take = 50;", src);
     }
 
     [Fact]

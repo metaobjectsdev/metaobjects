@@ -505,10 +505,9 @@ The routers read the `api` block of `.metaobjects/config.json` from the loaded r
 { "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
 ```
 
-What each setting answers, and the default with no block, are in
+What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
-Python-specific: with no `api.pagination`, `metaobjects verify` prints an `unbounded-list-pages`
-advisory that never changes the exit code, and the unknown-key check is `unknown_body_keys` in
+Python-specific: the unknown-key check is `unknown_body_keys` in
 `metaobjects.codegen.runtime.constraint_errors`, run before validation.
 
 ### Decimals and null members on the wire
