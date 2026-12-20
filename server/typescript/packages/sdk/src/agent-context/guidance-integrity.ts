@@ -37,14 +37,6 @@ export const ROUTE_DOC_HELPERS: readonly string[] = [
   "docs/recipes/guarding-generated-routes.md",
 ];
 
-/** Every invisible or bidirectional Unicode code point forbidden in guidance and route docs. */
-export const FORBIDDEN_UNICODE_CODE_POINTS: readonly number[] = [
-  0x200b, 0x200c, 0x200d, 0x200e, 0x200f,
-  0x202a, 0x202b, 0x202c, 0x202d, 0x202e,
-  0x2066, 0x2067, 0x2068, 0x2069,
-  0xfeff,
-];
-
 const FORBIDDEN_UNICODE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const HAND_WRITE_RE = /\bhand-writ(?:e|es|ing|ten)\b/i;
 const FORBIDDEN_TOPIC_RE = /\b(?:routes?|endpoints?|verbs?|controllers?|auth(?:entication|orization)?|permission\s+checks?)\b/i;

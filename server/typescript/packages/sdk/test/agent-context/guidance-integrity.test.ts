@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   checkGuidanceIntegrity,
-  FORBIDDEN_UNICODE_CODE_POINTS,
   GUIDANCE_ALLOWLIST_FILE,
 } from "../../src/agent-context/guidance-integrity.js";
 
@@ -33,6 +32,13 @@ function withTempRepo(files: Record<string, string>, fn: (root: string) => void)
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+const REQUIRED_FORBIDDEN_CODE_POINTS: readonly number[] = [
+  0x200b, 0x200c, 0x200d, 0x200e, 0x200f,
+  0x202a, 0x202b, 0x202c, 0x202d, 0x202e,
+  0x2066, 0x2067, 0x2068, 0x2069,
+  0xfeff,
+];
 
 describe("repository guidance-integrity gate", () => {
   test("the real repository passes with zero findings and zero unused allowlist entries", () => {
@@ -143,7 +149,7 @@ describe("repository guidance-integrity gate", () => {
     );
   });
 
-  for (const cp of FORBIDDEN_UNICODE_CODE_POINTS) {
+  for (const cp of REQUIRED_FORBIDDEN_CODE_POINTS) {
     const hex = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
     test(`flags forbidden invisible/bidi Unicode ${hex} inside a file`, () => {
       const ch = String.fromCodePoint(cp);
