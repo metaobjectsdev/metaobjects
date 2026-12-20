@@ -4,12 +4,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use metaobjects::config::ApiGuardMode;
 use metaobjects::rules_names::{
-    RulesNamesEntity, RulesNamesLifecycle, RulesNamesOperation, RulesNamesPackage,
+    RulesNamesEntity, RulesNamesLifecycle, RulesNamesOperation, RulesNamesPackage, rules_names_of,
 };
+use metaobjects::validate::util::ObjectIndex;
 
-use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenError};
-use crate::names::{module_name, pascal, type_ident};
+use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError};
+use crate::layers::store::stored_crates_in;
+use crate::names::{crate_name, module_name, pascal, type_ident};
 use crate::plan::{EnumPlan, Plan, Ty};
 
 /// The suffix of the rules crate of a package: `shop`'s names are in `shop_rules`.
@@ -72,6 +75,71 @@ impl RulesCrate {
             .map(|(_, v)| v.as_str())
             .expect("every business error a command declares is in the package's list")
     }
+}
+
+/// The derived CRUD permission name for `object` in `package` (`<package>.<Object>.<verb>`,
+/// or `<Object>.<verb>` when there is no package; ADR-0066 Amendment 1 §2).
+pub fn crud_permission_name(package: &str, object: &str, verb: &str) -> String {
+    if package.is_empty() {
+        format!("{object}.{verb}")
+    } else {
+        format!("{package}.{object}.{verb}")
+    }
+}
+
+/// Every package's rules crate, keyed by its model crate name. Includes packages that declare
+/// a lifecycle or an operation, and under `api.guard: required` every package with a stored
+/// object so its derived CRUD permission points have variants on `Permission`.
+pub fn rules_crates_in(
+    ctx: &GenContext<'_>,
+    plan: &Plan,
+) -> Result<BTreeMap<String, RulesCrate>, GenError> {
+    let index = ObjectIndex::build(ctx.tree, ctx.root);
+    let settings = &ctx.collection.config.rules;
+    let mut by_crate: BTreeMap<String, RulesNamesPackage> = BTreeMap::new();
+    for pkg in rules_names_of(ctx.tree, ctx.root, &index, settings, &|_| true) {
+        by_crate.insert(crate_name(&pkg.package), pkg);
+    }
+    if ctx.collection.config.api_guard() == Some(ApiGuardMode::Required) {
+        for stored in stored_crates_in(ctx, plan)? {
+            let entry = by_crate
+                .entry(stored.model)
+                .or_insert_with(|| RulesNamesPackage {
+                    package: stored.package.clone(),
+                    entities: Vec::new(),
+                    operations: Vec::new(),
+                    permissions: Vec::new(),
+                    errors: Vec::new(),
+                });
+            let mut perms: BTreeSet<String> = entry.permissions.iter().cloned().collect();
+            for e in &stored.entities {
+                perms.insert(crud_permission_name(&stored.package, &e.object, "list"));
+                if e.key.is_some() {
+                    perms.insert(crud_permission_name(&stored.package, &e.object, "get"));
+                }
+                if !e.read_only {
+                    perms.insert(crud_permission_name(&stored.package, &e.object, "create"));
+                    if e.key.is_some() {
+                        perms.insert(crud_permission_name(&stored.package, &e.object, "update"));
+                        perms.insert(crud_permission_name(&stored.package, &e.object, "delete"));
+                    }
+                }
+                for t in &e.traversals {
+                    perms.insert(crud_permission_name(
+                        &t.target_package,
+                        &t.target_object,
+                        "list",
+                    ));
+                }
+            }
+            entry.permissions = perms.into_iter().collect();
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (model, pkg) in by_crate {
+        out.insert(model, crate_of(plan, pkg)?);
+    }
+    Ok(out)
 }
 
 /// `acme.shop.Order.submit` becomes `AcmeShopOrderSubmit`: each dotted (or `::`) segment in

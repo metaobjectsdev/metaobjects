@@ -232,6 +232,7 @@ fn init_scaffolds_a_project_that_loads_and_never_overwrites() {
     let config: serde_json::Value =
         serde_json::from_str(&p.read(".metaobjects/config.json")).unwrap();
     assert_eq!(config["schema_version"], 1);
+    assert_eq!(config["api"]["guard"], "required");
     assert_eq!(config["api"]["pagination"]["maxLimit"], 1000);
 
     // The scaffold is a project the tool itself accepts, and an empty model is in sync.
@@ -1014,6 +1015,68 @@ fn verify_advises_an_absent_requirement_ledger_and_a_setting_turns_it_off() {
     )
     .unwrap();
     assert_ne!(p.run(&["meta", "verify"]).status.code(), Some(0));
+}
+
+#[test]
+fn verify_advises_unguarded_routes_when_transport_is_wired_and_guard_is_absent() {
+    // No `service-routes` in the list: silent even with no `api.guard`.
+    let p = Project::new("routes-unguarded");
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    assert_eq!(r.status.code(), Some(0), "{}", text(&r.stderr));
+    assert!(
+        !text(&r.stderr).contains("WARN_ROUTES_UNGUARDED"),
+        "{}",
+        text(&r.stderr)
+    );
+
+    // Wire `service-routes` with no `api.guard`: advisory warning, exit 0.
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": ["entity", "rules-names", "contract-types", "repository", "service", "service-routes"] }"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "a warning never fails: {err}");
+    assert!(err.contains("WARN_ROUTES_UNGUARDED:"), "{err}");
+
+    // `--codegen` alone runs only the generated-code gate.
+    let r = p.run(&["meta", "verify", "--codegen"]);
+    assert_eq!(r.status.code(), Some(0), "{}", text(&r.stderr));
+    assert!(
+        !text(&r.stderr).contains("WARN_ROUTES_UNGUARDED"),
+        "{}",
+        text(&r.stderr)
+    );
+
+    // Explicit `api.guard: "open"` silences the advisory.
+    p.write(
+        ".metaobjects/config.json",
+        r#"{ "schema_version": 1, "api": { "guard": "open" } }"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    assert_eq!(r.status.code(), Some(0), "{}", text(&r.stderr));
+    assert!(
+        !text(&r.stderr).contains("WARN_ROUTES_UNGUARDED"),
+        "{}",
+        text(&r.stderr)
+    );
+
+    // `api.guard: "required"` silences the advisory too.
+    p.write(
+        ".metaobjects/config.json",
+        r#"{ "schema_version": 1, "api": { "guard": "required" } }"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    assert_eq!(r.status.code(), Some(0), "{}", text(&r.stderr));
+    assert!(
+        !text(&r.stderr).contains("WARN_ROUTES_UNGUARDED"),
+        "{}",
+        text(&r.stderr)
+    );
 }
 
 /// A prompt over a payload value object, replying with a typed answer in xml.

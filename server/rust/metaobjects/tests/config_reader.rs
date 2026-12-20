@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use metaobjects::collection::{discover_collection_root, resolve_collection};
 use metaobjects::config::{
-    DependencyTransport, HandEditsPolicy, LoadedConfig, UnknownFieldsMode, WireDecimals,
-    WireDurations, WireNullMembers, parse_config, parse_config_text,
+    ApiGuardMode, DependencyTransport, HandEditsPolicy, LoadedConfig, UnknownFieldsMode,
+    WireDecimals, WireDurations, WireNullMembers, parse_config, parse_config_text,
 };
 use metaobjects::errors::{
     ERR_BAD_ATTR_VALUE, ERR_COLLECTION_NOT_FOUND, ERR_MALFORMED_JSON, ERR_SOURCE_UNRESOLVED,
@@ -115,6 +115,36 @@ fn api_block_corpus() {
         let name = c["name"].as_str().unwrap();
         let err = parse("api", &c["api"]).expect_err(name);
         assert_eq!(err.code, ERR_BAD_ATTR_VALUE, "{name}");
+    }
+}
+
+#[test]
+fn api_guard_accepts_required_and_open_and_refuses_anything_else() {
+    assert_eq!(parse("api", &json!({})).unwrap().config.api_guard(), None);
+    assert_eq!(
+        parse("api", &json!({"guard": "required"}))
+            .unwrap()
+            .config
+            .api_guard(),
+        Some(ApiGuardMode::Required)
+    );
+    assert_eq!(
+        parse("api", &json!({"guard": "open"}))
+            .unwrap()
+            .config
+            .api_guard(),
+        Some(ApiGuardMode::Open)
+    );
+    for bad in [
+        json!({"guard": "strict"}),
+        json!({"guard": ""}),
+        json!({"guard": true}),
+        json!({"guard": 1}),
+        json!({"guard": null}),
+    ] {
+        let err = parse("api", &bad).expect_err(&bad.to_string());
+        assert_eq!(err.code, ERR_BAD_ATTR_VALUE, "{bad}");
+        assert!(err.message.contains("api.guard"), "{bad}: {}", err.message);
     }
 }
 
@@ -487,7 +517,7 @@ fn collection_carries_the_declared_settings() {
     s.config(&json!({
         "schema_version": 1, "sources": [{"path": "model"}],
         "naming": {"columns": "literal"}, "wire": {"decimals": "string"},
-        "api": {"unknownFields": "drop"}, "enums": {"maxLength": 16},
+        "api": {"unknownFields": "drop", "guard": "required"}, "enums": {"maxLength": 16},
         "migrate": {"conventions": "efcore", "checks": {"skipRedundant": true}, "foreignKeyIndexes": true, "scope": ["a::**"]},
         "verify": {"handEdits": "fail"}, "foo": 1
     }));
@@ -495,6 +525,7 @@ fn collection_carries_the_declared_settings() {
     assert_eq!(c.physical_naming.columns, "literal");
     assert_eq!(c.wire_format.decimals, WireDecimals::String);
     assert_eq!(c.api_unknown_fields, Some(UnknownFieldsMode::Drop));
+    assert_eq!(c.api_guard, Some(ApiGuardMode::Required));
     assert_eq!(c.enum_defaults.max_length, Some(16));
     assert_eq!(c.schema_conventions.as_deref(), Some("efcore"));
     assert!(c.skip_redundant_checks && c.foreign_key_indexes);

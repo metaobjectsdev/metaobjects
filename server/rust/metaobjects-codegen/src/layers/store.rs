@@ -75,6 +75,9 @@ pub struct TraversalPlan {
     /// The path of the target's `TABLE`, and of its row type.
     pub target_table: String,
     pub target_row: String,
+    /// The target entity's package and model name, for its derived `list` permission.
+    pub target_package: String,
+    pub target_object: String,
 }
 
 /// One stored entity, with everything its file needs resolved.
@@ -461,6 +464,8 @@ fn traversals(
             symmetric: m2m.symmetric,
             target_table,
             target_row: format!("{}::{}", target.crate_name, target.type_name),
+            target_package: tree.effective_package(target.node),
+            target_object: target.name.clone(),
         });
     }
     Ok(out)
