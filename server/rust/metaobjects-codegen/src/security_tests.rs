@@ -80,10 +80,7 @@ fn configure_from(
     name: &str,
     options: &Options,
 ) -> Result<Box<dyn Generator>, GenError> {
-    if options
-        .keys()
-        .any(|k| !KNOWN_OPTIONS.contains(&k.as_str()))
-    {
+    if options.keys().any(|k| !KNOWN_OPTIONS.contains(&k.as_str())) {
         return Err(unknown_options(name, options, KNOWN_OPTIONS));
     }
     let mut next = base.clone();
@@ -199,7 +196,10 @@ impl Generator for ConfiguredSecurityTests {
                 format!("{SECURITY_TESTS_CRATE}/rustfmt.toml"),
                 RUSTFMT_TOML.to_string(),
             ),
-            EmittedFile::new(format!("{SECURITY_TESTS_CRATE}/src/lib.rs"), lib_file(&plan)),
+            EmittedFile::new(
+                format!("{SECURITY_TESTS_CRATE}/src/lib.rs"),
+                lib_file(&plan),
+            ),
         ])
     }
 }
@@ -211,10 +211,7 @@ fn cargo_toml() -> String {
         &toml_string("Generated HTTP security test suite for MetaObjects axum routes."),
     );
     m.blank().table("dependencies");
-    m.entry(
-        "axum",
-        r#"{ version = "0.8", default-features = false }"#,
-    );
+    m.entry("axum", r#"{ version = "0.8", default-features = false }"#);
     m.entry("http", &toml_string("1"));
     m.entry("http-body-util", &toml_string("0.1"));
     m.entry("serde_json", &toml_string("1"));
@@ -341,7 +338,9 @@ fn lib_file(plan: &SecurityTestPlan) -> String {
         head.line("//! to guard every generated CRUD route.");
     }
     head.line("//!");
-    head.line("//! What a green run does NOT prove: that your policy logic is right, or row ownership.");
+    head.line(
+        "//! What a green run does NOT prove: that your policy logic is right, or row ownership.",
+    );
     head.blank();
     head.line("use axum::body::Body;");
     head.line("use http::{HeaderName, HeaderValue, Method, Request};");

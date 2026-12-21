@@ -26,9 +26,10 @@ fn security_tests_conformance_corpus_matches_reference() {
         .expect("read fixtures/security-tests-conformance")
         .filter_map(|e| {
             let e = e.ok()?;
-            e.file_type().ok()?.is_dir().then(|| {
-                e.file_name().to_string_lossy().into_owned()
-            })
+            e.file_type()
+                .ok()?
+                .is_dir()
+                .then(|| e.file_name().to_string_lossy().into_owned())
         })
         .collect();
     cases.sort();

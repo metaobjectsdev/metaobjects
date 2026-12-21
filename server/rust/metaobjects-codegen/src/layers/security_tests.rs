@@ -492,11 +492,7 @@ fn sample_payload_for_entity(tree: &Tree, obj: NodeId, is_update: bool) -> Value
     Value::Object(map)
 }
 
-fn sample_payload_for_input(
-    tree: &Tree,
-    input: NodeId,
-    exclude_key_field: Option<&str>,
-) -> Value {
+fn sample_payload_for_input(tree: &Tree, input: NodeId, exclude_key_field: Option<&str>) -> Value {
     let mut map = Map::new();
     for &c in tree.children(input).iter() {
         let n = tree.node(c);
@@ -847,15 +843,10 @@ fn add_declared_operation_route(
         }
     };
     let path = canonical_path(&raw_path);
-    let from_query = matches!(
-        method,
-        SecurityHttpMethod::Get | SecurityHttpMethod::Delete
-    );
+    let from_query = matches!(method, SecurityHttpMethod::Get | SecurityHttpMethod::Delete);
     let mut sample_params = BTreeMap::new();
     for param in path_params(&path) {
-        let sub = op
-            .target
-            .and_then(|t| field_subtype(tree, t, Some(&param)));
+        let sub = op.target.and_then(|t| field_subtype(tree, t, Some(&param)));
         sample_params.insert(param, sample_id_for_subtype(sub.as_deref(), false));
     }
     let input = index.ref_target(tree, op.node, ATTR_INPUT_REF);
@@ -1176,7 +1167,14 @@ pub fn security_test_plan_for_ctx(
                 keyed,
             );
             if keyed {
-                add_m2m_routes(&mut raw_routes, tree, &index, e.store.node, &base_path, guarded);
+                add_m2m_routes(
+                    &mut raw_routes,
+                    tree,
+                    &index,
+                    e.store.node,
+                    &base_path,
+                    guarded,
+                );
             }
             let key_sub = field_subtype(tree, e.store.node, e.store.key_field.as_deref());
             let sample_id = sample_id_for_subtype(key_sub.as_deref(), false);

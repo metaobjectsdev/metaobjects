@@ -15,9 +15,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{
-    Scratch, assert_builds, assert_formatted, assert_pinned, cargo, generated_workspace,
-};
+use common::{Scratch, assert_builds, assert_formatted, assert_pinned, cargo, generated_workspace};
 use metaobjects_codegen::{RunOptions, run, shipped_generators};
 
 const GUARDED_SCHEMA: &str = r#"CREATE TABLE "items" (
@@ -250,7 +248,9 @@ fn operations_and_rules_security_tests_prove_public_commands_and_custom_limit() 
         &[
             (
                 ".metaobjects/config.json",
-                &fixture_file("security-tests-conformance/operations-and-rules/.metaobjects/config.json"),
+                &fixture_file(
+                    "security-tests-conformance/operations-and-rules/.metaobjects/config.json",
+                ),
             ),
             (
                 "metaobjects/meta.json",
