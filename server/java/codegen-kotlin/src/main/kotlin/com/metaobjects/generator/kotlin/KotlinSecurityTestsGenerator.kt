@@ -120,6 +120,7 @@ open class KotlinSecurityTestsGenerator : FileEmittingGenerator() {
         w.use("org.springframework.test.web.servlet.request.MockMvcRequestBuilders")
         w.use("org.springframework.web.bind.annotation.RequestMethod")
         w.use("org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping")
+        w.use("java.net.URI")
         w.use("java.net.URLEncoder")
         w.use("java.nio.charset.StandardCharsets")
         w.use("java.util.Locale")
@@ -186,7 +187,7 @@ open class KotlinSecurityTestsGenerator : FileEmittingGenerator() {
             }
 
             w.block("private fun send(method: String, url: String, grants: List<String>?, bodyJson: String?): MvcResult {") {
-                w.line("val req = MockMvcRequestBuilders.request(HttpMethod.valueOf(method), url)")
+                w.line("val req = MockMvcRequestBuilders.request(HttpMethod.valueOf(method), URI.create(url))")
                 w.block("for ((k, v) in harness.`as`(grants)) {") {
                     w.line("req.header(k, v)")
                 }

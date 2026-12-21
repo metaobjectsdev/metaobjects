@@ -63,6 +63,9 @@ A model of only value objects and sourceless projections needs no `dialect`. A s
 object generates its type and nothing else: no table, no migration, no routes. See
 [Own your codegen](../features/own-your-codegen.md) for ejecting a generator, and the
 [fit assessment](https://metaobjects.dev/assess.md) for deciding which pieces to adopt.
+[A small app with no database](../recipes/small-app-file-store.md) shows the whole of it
+working: a file a shell script writes, a server, a browser page and a command, all on one
+declared model.
 
 ## Install
 

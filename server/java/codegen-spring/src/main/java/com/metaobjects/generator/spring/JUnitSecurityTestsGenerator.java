@@ -134,6 +134,7 @@ public class JUnitSecurityTestsGenerator extends FileEmittingGenerator {
         w.use("org.springframework.web.bind.annotation.RequestMethod");
         w.use("org.springframework.web.servlet.mvc.method.RequestMappingInfo");
         w.use("org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping");
+        w.use("java.net.URI");
         w.use("java.net.URLEncoder");
         w.use("java.nio.charset.StandardCharsets");
         w.use("java.util.ArrayList");
@@ -264,7 +265,7 @@ public class JUnitSecurityTestsGenerator extends FileEmittingGenerator {
             }
 
             try (var b = w.block("private MvcResult send(String method, String url, List<String> grants, String bodyJson) throws Exception {")) {
-                w.line("MockHttpServletRequestBuilder req = MockMvcRequestBuilders.request(HttpMethod.valueOf(method), url);");
+                w.line("MockHttpServletRequestBuilder req = MockMvcRequestBuilders.request(HttpMethod.valueOf(method), URI.create(url));");
                 w.line("Map<String, String> headers = harness.as(grants);");
                 try (var hf = w.block("if (headers != null) {")) {
                     try (var f = w.block("for (Map.Entry<String, String> h : headers.entrySet()) {")) {

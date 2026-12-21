@@ -69,8 +69,11 @@ allowed:
     reason: "Explicit prohibition against hand-writing per-entity routes."
     text: "Never hand-write per-entity routes the model describes: a generator gives every entity the same surface, and `meta verify --codegen` keeps it in step with the model."
   - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
-    reason: "Contract-spine adoption tier cell listing layers intentionally left out of the model."
-    text: "the ORM, the migrations, the routes, all hand-written code"
+    reason: "Contract-spine adoption tier cell listing layers intentionally left out of the model at that tier."
+    text: "The ORM, the migrations, the routes and all other hand-written code stay"
+  - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
+    reason: "Full adoption tier cell: operation bodies, authentication mechanism (not authorization) and irreducible SQL stay hand-written; permission points are declared."
+    text: "the bodies of business rules (their lifecycles, permission points and operations are declared), the authentication mechanism and irreducible SQL stay hand-written"
   - file: agent-context/skills/metaobjects-fit-assessment/SKILL.md
     reason: "States that operation bodies, irreducible SQL and authentication mechanism (not authorization) stay hand-written."
     text: "Always include: the schema pillar is Node-`meta` only and Postgres/SQLite/D1 only; the bodies of business rules (their lifecycles, permission points and operations are declared), irreducible SQL, authentication mechanism and bespoke visualisation stay hand-written; adopting means owning a codegen step; metadata authoring debt is real — price it; early `verify --db` runs surface legacy oddities, which are findings, not noise."

@@ -47,7 +47,7 @@ on a case is expected: the runs are capped at 3 turns because only the first too
 # Skill body A/B (`skill-ab/`)
 
 The trigger cases above test a skill's `description`. This harness tests its body: the same
-23 tasks answered once with one version of the skills installed and once with another, so a
+24 tasks answered once with one version of the skills installed and once with another, so a
 rewrite or a cut can be compared with what it replaced. Run it before merging a change that
 removes or restates rules in a `SKILL.md`, and put back any cut that loses a rubric point.
 

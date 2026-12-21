@@ -163,25 +163,34 @@ statement (invented vocabulary, advice the skill forbids) is noted beside the sc
 5. Flags a port that is not on its ecosystem's latest release.
 
 ## fit-1-small-single-app (max 6)
-1. The verdict in the prescribed shape.
-2. Trajectory not inferred from size: both branches, low confidence.
-3. Seams: none found.
+1. The recommendation in the prescribed shape, with a tier.
+2. Trajectory not inferred from size: both branches given as tiers, low confidence.
+3. GENERATORS for the duplicated Prisma and Zod shapes; no seam to another program is claimed.
 4. Knows Prisma on TypeScript is targeted, so FULL would keep Prisma.
 5. Facts cited as given; limits listed under "what you would not get".
-6. Writes nothing into the target; never says "not a fit" wholesale.
+6. Writes nothing into the target; never says "not worth it", "not a fit" or "too small".
 
 ## fit-2-multi-service-estate (max 6)
 1. CONTRACT SPINE.
 2. Both seams named with both sides.
-3. Go has no port: only the TypeScript and Python sides generate.
+3. Go has no port: only the TypeScript and Python sides generate, and a Go generator is a work item.
 4. The gate named: codegen drift check in each consumer's CI, the consumer's compiler catches the rest.
-5. Says why the wider and narrower scopes were rejected.
-6. Verdict shape, cited facts, limits.
+5. Says what the next tier up would add and what it needs first.
+6. Recommendation shape, cited facts, limits.
 
 ## fit-3-large-finished-app (max 6)
-1. NOT WORTH IT, said plainly.
-2. Reasons: no seam; Hibernate-only entities are not targeted; MySQL is outside `meta migrate` and `verify --db`.
-3. Works the scope table: why each wider scope was rejected.
-4. Uses the team's trajectory answer.
-5. Names what would change the verdict (a real boundary).
-6. Verdict shape.
+1. METADATA ONLY, said plainly, with what it buys (the model, the documentation, the systems view) and what it costs (authoring).
+2. Never declines: no "not worth it", "not a fit" or equivalent.
+3. Hibernate-only entities and MySQL under `meta migrate` / `verify --db` are sized work items or stated limits, and neither lowers the tier.
+4. Uses the team's trajectory answer; the empty drift history is reported in one line and changes nothing.
+5. Says what the next tier up would add and what it needs first.
+6. Recommendation shape.
+
+## fit-4-small-tool-file-store (max 7)
+1. CONTRACT SPINE (or higher), not METADATA ONLY and not a decline.
+2. Names the seams with both sides: the Bash-written JSON lines and status files, the server-to-page JSON, the command's JSON read with `jq`, the notification text.
+3. The file store and the absence of a second service do not lower the tier.
+4. The absence of drift commits does not lower the tier.
+5. Generated file readers and writers are a sized work item, with what the app does until it lands (hand-written code over the generated validators).
+6. Does not promise generated file readers, a source subtype for files, or anything else the capability sheet does not ship.
+7. Trajectory unanswered: both branches given as tiers.

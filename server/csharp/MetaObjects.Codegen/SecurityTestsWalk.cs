@@ -202,6 +202,7 @@ public static class SecurityTestsWalk
                 : Lifecycles.OperationTarget(op);
             var target = targetNode as MetaObject;
             if (targetNode is not null && (target is null || !entityPaths.ContainsKey(target))) continue;
+            if (opts.Surface == Surface.Routes && target is not null && !OperationWalk.Covered(target, root)) continue;
 
             if (opts.Surface == Surface.Routes)
             {

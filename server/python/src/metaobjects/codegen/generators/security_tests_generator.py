@@ -314,7 +314,7 @@ class SecurityTestsGenerator:
     def __init__(
         self,
         *,
-        api_prefix: str = DEFAULT_API_PREFIX,
+        api_prefix: str | None = None,
         harness_module: str = DEFAULT_HARNESS_MODULE,
         expose: Sequence[str] | None = None,
         surface: str = "routes",
@@ -333,10 +333,15 @@ class SecurityTestsGenerator:
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         if ctx.loaded_root is None:
             return []
-        entity_filter = [e.name for e in ctx.entities] if ctx.entities is not None else None
+        entity_filter = [e.name for e in ctx.entities if ctx.matches(e)] if ctx.entities is not None else None
+        prefix = (
+            self._api_prefix
+            if self._api_prefix is not None
+            else (ctx.config.api_prefix if ctx.config.api_prefix is not None else DEFAULT_API_PREFIX)
+        )
         plan = security_tests_plan(
             ctx.loaded_root,
-            api_prefix=self._api_prefix,
+            api_prefix=prefix,
             expose=self._expose,
             surface=self._surface,
             entity_filter=entity_filter,
@@ -353,7 +358,7 @@ class SecurityTestsGenerator:
 
 def security_tests_generator(
     *,
-    api_prefix: str = DEFAULT_API_PREFIX,
+    api_prefix: str | None = None,
     harness_module: str = DEFAULT_HARNESS_MODULE,
     expose: Sequence[str] | None = None,
     surface: str = "routes",
