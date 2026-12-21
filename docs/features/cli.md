@@ -153,9 +153,10 @@ Rules of the contract:
 
   The codes and message text are identical in every port, gated by
   [`fixtures/field-lint-conformance/`](../../fixtures/field-lint-conformance/README.md).
-- **`WARN_ROUTES_UNGUARDED` (TypeScript).** When a `routes`, `routes-hono`, `service-routes` or
-  `service-routes-hono` generator is wired and `.metaobjects/config.json` has no `api.guard`, `verify`
-  advises once. It never fails a build. Set `"api": { "guard": "required" }` (permission point per
+- **`WARN_ROUTES_UNGUARDED` (TypeScript, Rust and C#).** When a `routes`, `routes-hono`,
+  `service-routes` or `service-routes-hono` generator (TypeScript), Rust's `service-routes`, or
+  C#'s `routes` or `service-routes`, is wired and `.metaobjects/config.json` has no `api.guard`,
+  `verify` advises once. It never fails a build. Set `"api": { "guard": "required" }` (permission point per
   verb) or `"api": { "guard": "open" }` (explicit open routes). See
   [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
 - **The requirement gate runs on every `verify`, in every port**

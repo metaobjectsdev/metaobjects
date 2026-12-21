@@ -6,7 +6,8 @@
 // codegen/runtime/ with them by `dotnet meta eject`. Mirrors the JVM and Python BodyContext,
 // PermissionRequest and ServiceRefusal.
 //
-//   403 { "error": "forbidden" }                 the policy refused the permission point
+//   401 { "error": "unauthenticated" }           the policy refused and no actor was present
+//   403 { "error": "forbidden" }                 the policy refused the permission point for an actor
 //   404 { "error": "not_found" }                 a keyed body found no row for its key
 //   409 { "error": "<code>", ...details }        a body refused with one of the operation's @errors
 //   400 { "error": "unknown_fields", ... }       an input key the value object does not declare
@@ -17,6 +18,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace MetaObjects.AspNetCore;
@@ -27,7 +29,10 @@ namespace MetaObjects.AspNetCore;
 /// </summary>
 public sealed class ServiceRefusal : Exception
 {
-    /// <summary>The <c>error</c> of a refused permission point.</summary>
+    /// <summary>The <c>error</c> of a refused permission point with no actor.</summary>
+    public const string UnauthenticatedCode = "unauthenticated";
+
+    /// <summary>The <c>error</c> of a refused permission point with an actor.</summary>
     public const string ForbiddenCode = "forbidden";
 
     /// <summary>The <c>error</c> of a key that names no row.</summary>
@@ -50,8 +55,14 @@ public sealed class ServiceRefusal : Exception
     /// <summary>The JSON body the routes answer.</summary>
     public IReadOnlyDictionary<string, object?> Body { get; }
 
+    /// <summary>401: the policy refused the permission point and no actor was present.</summary>
+    public static ServiceRefusal Unauthenticated() => new(401, new Dictionary<string, object?> { ["error"] = UnauthenticatedCode });
+
     /// <summary>403: the policy refused the permission point.</summary>
     public static ServiceRefusal Forbidden() => new(403, new Dictionary<string, object?> { ["error"] = ForbiddenCode });
+
+    /// <summary>401 when <paramref name="actor"/> is absent, else 403 (ADR-0066 Amendment 1).</summary>
+    public static ServiceRefusal Denied<TActor>(TActor? actor) => actor is null ? Unauthenticated() : Forbidden();
 
     /// <summary>404: the key names no row.</summary>
     public static ServiceRefusal NotFound() => new(404, new Dictionary<string, object?> { ["error"] = NotFoundCode });
@@ -267,4 +278,46 @@ public static class ServiceInput
 
     /// <summary>The 200 answer: <paramref name="output"/> written with the app's JSON options.</summary>
     public static IResult Ok<T>(HttpContext http, T output) => Results.Json(output, JsonOptions(http));
+}
+
+/// <summary>
+/// Derived CRUD route guard helpers under <c>api.guard: required</c> (ADR-0066 Amendment 1, ADR-0067 §7):
+/// fail at startup when the package's policy is not registered, and ask the policy per verb with no row,
+/// answering 401 <c>unauthenticated</c> when no actor is present and 403 <c>forbidden</c> when an actor is.
+/// </summary>
+public static class RouteGuard
+{
+    /// <summary>
+    /// Verify at startup (when routes are mapped) that <typeparamref name="TPolicy"/> is registered in
+    /// <paramref name="services"/>, throwing <see cref="InvalidOperationException"/> when missing. Supports
+    /// singleton, scoped and transient registrations without activating the service when
+    /// <see cref="IServiceProviderIsService"/> is available.
+    /// </summary>
+    public static void EnsurePolicyRegistered<TPolicy>(IServiceProvider services) where TPolicy : class
+    {
+        if (services.GetService(typeof(IServiceProviderIsService)) is IServiceProviderIsService probe)
+        {
+            if (!probe.IsService(typeof(TPolicy)))
+                throw new InvalidOperationException(
+                    $"api.guard is \"required\": no service for type '{typeof(TPolicy)}' has been registered. " +
+                    $"Register an implementation of {typeof(TPolicy).Name} before mapping routes.");
+            return;
+        }
+        using var scope = services.CreateScope();
+        _ = scope.ServiceProvider.GetRequiredService<TPolicy>();
+    }
+
+    /// <summary>
+    /// Ask <paramref name="allowsAsync"/> about <paramref name="permission"/> for <paramref name="actor"/>
+    /// (never a row). Returns <c>null</c> when allowed, else 401 <c>unauthenticated</c> (no actor) or
+    /// 403 <c>forbidden</c> (actor present).
+    /// </summary>
+    public static async Task<IResult?> CheckAsync<TActor>(
+        Func<PermissionRequest<TActor>, CancellationToken, Task<bool>> allowsAsync,
+        string permission, TActor? actor, CancellationToken cancellationToken)
+    {
+        if (await allowsAsync(new PermissionRequest<TActor>(permission, actor, null, null), cancellationToken))
+            return null;
+        return ServiceRefusal.Denied(actor).ToResult();
+    }
 }

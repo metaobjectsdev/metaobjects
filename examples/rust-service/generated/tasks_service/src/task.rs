@@ -161,8 +161,8 @@ where
     }
 
     /// The `start` move of the `Task` row `id` names (ADR-0066 §2), in ADR-0066 §6's order: load it
-    /// under a row lock (`not_found`), the permission point (`forbidden`), the state
-    /// (`invalid_transition`), the guarded update (`invalid_transition`, or
+    /// under a row lock (`not_found`), the permission point (`unauthenticated` or `forbidden`), the
+    /// state (`invalid_transition`), the guarded update (`invalid_transition`, or
     /// `transition_condition_failed` when its condition fails), the event hook. Answers the row
     /// written. In one transaction.
     pub async fn start_task(&self, actor: Option<&A>, id: i64) -> Result<Row, ServiceError> {
@@ -185,7 +185,7 @@ where
         let permission = tasks_rules::Permission::TasksTaskStart;
         let allowed = self.policy.allows(permission, actor, seen.0, seen.1, &mut *conn);
         if !allowed.await? {
-            return Err(ServiceError::Forbidden);
+            return Err(meta_service::permission_refused(actor));
         }
         let t = rules::status::Transition::Start;
         if !meta_service::in_state(&current.status, t.from()) {
@@ -210,8 +210,8 @@ where
     }
 
     /// The `finish` move of the `Task` row `id` names (ADR-0066 §2), in ADR-0066 §6's order: load
-    /// it under a row lock (`not_found`), the permission point (`forbidden`), the state
-    /// (`invalid_transition`), the guarded update (`invalid_transition`, or
+    /// it under a row lock (`not_found`), the permission point (`unauthenticated` or `forbidden`),
+    /// the state (`invalid_transition`), the guarded update (`invalid_transition`, or
     /// `transition_condition_failed` when its condition fails), the event hook. Answers the row
     /// written. In one transaction.
     pub async fn finish_task(&self, actor: Option<&A>, id: i64) -> Result<Row, ServiceError> {
@@ -234,7 +234,7 @@ where
         let permission = tasks_rules::Permission::TasksTaskFinish;
         let allowed = self.policy.allows(permission, actor, seen.0, seen.1, &mut *conn);
         if !allowed.await? {
-            return Err(ServiceError::Forbidden);
+            return Err(meta_service::permission_refused(actor));
         }
         let t = rules::status::Transition::Finish;
         if !meta_service::in_state(&current.status, t.from()) {
@@ -259,8 +259,8 @@ where
     }
 
     /// The `reopen` move of the `Task` row `id` names (ADR-0066 §2), in ADR-0066 §6's order: load
-    /// it under a row lock (`not_found`), the permission point (`forbidden`), the state
-    /// (`invalid_transition`), the guarded update (`invalid_transition`, or
+    /// it under a row lock (`not_found`), the permission point (`unauthenticated` or `forbidden`),
+    /// the state (`invalid_transition`), the guarded update (`invalid_transition`, or
     /// `transition_condition_failed` when its condition fails), the event hook. Answers the row
     /// written. In one transaction.
     pub async fn reopen_task(&self, actor: Option<&A>, id: i64) -> Result<Row, ServiceError> {

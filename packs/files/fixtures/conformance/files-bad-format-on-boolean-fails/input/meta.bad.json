@@ -1,0 +1,15 @@
+{
+  "metadata.root": {
+    "package": "acme::bad",
+    "children": [
+      {
+        "object.value": {
+          "name": "BadBool",
+          "children": [
+            { "field.boolean": { "name": "enabled", "@fileFormat": "unixSeconds" } }
+          ]
+        }
+      }
+    ]
+  }
+}

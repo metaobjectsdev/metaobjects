@@ -222,7 +222,7 @@ const EXPECTED: &str = r#"create-other-state 409 state_managed
 create ok {"id":6,"status":"draft","title":"Phone"}
 decide-approve ok {"id":2,"status":"approved"}
 decide-reject ok {"id":3,"status":"rejected"}
-decide-no-actor 403 forbidden
+decide-no-actor 401 unauthenticated
 decide-audit ["transition:PurchaseRequest 2 approve submitted->approved by rita", "transition:PurchaseRequest 3 reject submitted->rejected by rita"]
 decide-no-note 409 note_required
 decide-no-note-after ok {"id":2,"status":"submitted","title":"Desk"}
@@ -230,7 +230,7 @@ decide-approved 409 invalid_transition
 reopen-derived 403 forbidden
 reopen-declared ok {"id":4,"status":"draft"}
 submit-other-grant 403 forbidden
-submit-no-actor 403 forbidden
+submit-no-actor 401 unauthenticated
 submit-missing 404 not_found
 submit-forbidden-after ok {"id":1,"status":"draft","title":"Laptop"}
 submit ok {"id":1,"status":"submitted","title":"Laptop"}
@@ -382,4 +382,64 @@ fn the_service_stamps_auto_set_timestamps_on_create_and_update() {
         out,
         "create-stamped true\ncreate-same true\nupdate-created 2000-01-01T00:00:00.000Z\nupdate-bumped true\n"
     );
+}
+
+#[test]
+fn guarded_service_requires_a_policy_at_compile_time_and_exempts_crud_from_require_names() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/api-contract-conformance/guarded");
+    let model = std::fs::read_to_string(dir.join("meta.json")).unwrap();
+    // Derived CRUD names are exempt from `rules.permissions.names: require` (ADR-0066 Amendment 1 §2).
+    let config = r#"{
+        "schema_version": 1,
+        "api": { "guard": "required" },
+        "rules": { "permissions": { "names": "require" } }
+    }"#;
+    let p = Scratch::project(
+        "service-guarded-negative",
+        &[
+            ("metaobjects/meta.json", &model),
+            (".metaobjects/config.json", config),
+        ],
+    );
+    generate_all(&p, &[]);
+    assert!(p.exists("generated/acme_catalog_rules/src/lib.rs"));
+    let deps = "acme_catalog_service = { path = \"../out/acme_catalog_service\" }\n\
+        sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n";
+    let missing_policy = r#"
+async fn bad(pool: sqlx::SqlitePool) {
+    let _svc: acme_catalog_service::CatalogService<_, ()> =
+        acme_catalog_service::CatalogService::new(pool);
+}
+fn main() {}
+"#;
+    let ws = generated_workspace(
+        "service-guarded-negative-ws",
+        &p,
+        Some((deps, missing_policy)),
+    );
+    let check = common::cargo(ws.path(), &["check", "--workspace", "--all-targets"]);
+    assert!(
+        !check.status.success(),
+        "constructing a guarded service without a policy must fail to compile"
+    );
+}
+
+#[test]
+fn api_guard_open_leaves_crud_unguarded_and_emits_no_rules_crate_without_rules() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/api-contract-conformance/guarded");
+    let model = std::fs::read_to_string(dir.join("meta.json")).unwrap();
+    let config = r#"{ "schema_version": 1, "api": { "guard": "open" } }"#;
+    let p = Scratch::project(
+        "service-guard-open",
+        &[
+            ("metaobjects/meta.json", &model),
+            (".metaobjects/config.json", config),
+        ],
+    );
+    generate_all(&p, &[]);
+    assert!(!p.exists("generated/acme_catalog_rules"));
+    let lib = p.read("generated/acme_catalog_service/src/lib.rs");
+    assert!(!lib.contains("CatalogPolicy"), "{lib}");
 }

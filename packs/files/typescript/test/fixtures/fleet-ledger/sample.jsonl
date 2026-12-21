@@ -1,0 +1,8 @@
+{"v":1,"type":"task.dispatched","ts":1766188800,"task":"t-101","branch":"fm/codec","extra_field":"ignored"}
+
+{"v":1,"type":"task.status","ts":1766188860,"task":"t-101","state":"working","key":null}
+{"v":1,"type":"task.future_event","ts":1766188920,"task":"t-101","payload":{"new":true}}
+{"v":1,"type":"task.status","ts":1766188980,"task":"t-101","state":"bogus"}
+{"v":1,"type":"task.status","ts":1766189040,"task":"t-101","state":"done","key":"dec-42"}
+{not-json
+{"v":1,"type":"task.dispatched","ts":1766189100,"task":"t-102"

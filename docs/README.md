@@ -57,6 +57,7 @@ docs/
 │   ├── explorer-data.md             # the docs view's inputs: the verify ledger rows, manifest provenance, routes, export --effective
 │   ├── explorer-site.md             # the model explorer site docsSiteFile() builds from explorer.json
 │   ├── metadata-driven-runtime.md   # one grid, one form and one route mount for every entity, read from the loaded metadata (TypeScript example, measured)
+│   ├── target-naming.md             # per-target field naming (@column, @fileKey, @envName) and file value formats (@fileFormat, @fileListFormat)
 │   ├── own-your-codegen.md          # scaffold-and-own generator ownership (ADR-0034)
 │   └── stability-labels.md          # which pieces are stable, preview or experimental today (a list of facts, no promise)
 └── ports/                       # one file per language/framework port
@@ -92,6 +93,8 @@ this tree is documentation, not the source of truth.
 | Move existing Zod, Drizzle or Pydantic models into the model, and prove the generated types match before you switch | [`features/adopting-existing-models.md`](features/adopting-existing-models.md) |
 | Keep Prisma as the ORM, with `schema.prisma` generated from the model and gated by `verify` (TypeScript) | [`recipes/prisma.md`](recipes/prisma.md) |
 | Publish the API as JSON Schema or OpenAPI, and check a change against the last release | [`features/contract-emitters.md`](features/contract-emitters.md), [`recipes/check-api-against-last-release.md`](recipes/check-api-against-last-release.md) |
+| Map one logical field name to different database, file, env, or wire names (`@column`, `@fileKey`, `@fileFormat`, `@fileListFormat`) | [`features/target-naming.md`](features/target-naming.md) |
+| Generate zero-dependency TypeScript codecs for local JSON, JSON Lines, and `key=value` files and wire Node file I/O + Bash/`jq` validation | [`recipes/read-and-write-record-files.md`](recipes/read-and-write-record-files.md) |
 | Restyle the generated forms and grids with your own components, or generate a list, create and edit screen per entity (`componentMap`, `recordAdmin()`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |
 | Build the data a model explorer reads (the docs view, `explorer.json`, from the loaded model, `meta verify --format json`, the generated-file manifest and the routes) | [`features/docs-view.md`](features/docs-view.md), [`features/explorer-data.md`](features/explorer-data.md) |

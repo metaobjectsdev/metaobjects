@@ -19,8 +19,9 @@ public static class WidgetSummaryRoutes
 
     /// <summary>Maps <c>WidgetSummary</c> REST routes. Unauthenticated — see remarks.</summary>
     /// <remarks>
-    /// These read endpoints are unauthenticated. Guard them by mapping on a group that requires
-    /// authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapWidgetSummaryRoutes();</c>
+    /// These read endpoints are unauthenticated. Guard them by setting <c>"api": { "guard": "required" }</c>
+    /// in <c>.metaobjects/config.json</c> (with <c>service</c> in <c>codegen/Generators.cs</c>), or by mapping on a
+    /// group that requires authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapWidgetSummaryRoutes();</c>
     /// A row-ownership rule ("only the owner may read this row") cannot be expressed on a mount:
     /// omit these read endpoints and declare an owner-scoped <c>operation.query</c> with <c>@permission</c>
     /// (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.

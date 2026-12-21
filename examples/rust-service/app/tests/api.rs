@@ -60,7 +60,7 @@ async fn a_task_is_written_listed_and_moved_through_its_lifecycle() {
     // Starting needs a caller; finishing needs a lead; the service checks, not the route.
     let start = format!("/api/tasks/{id}/start");
     let finish = format!("/api/tasks/{id}/finish");
-    assert_eq!(send(&addr, "POST", &start, &[], None).await.0, 403);
+    assert_eq!(send(&addr, "POST", &start, &[], None).await.0, 401);
     let (status, task) = send(&addr, "POST", &start, ADA, None).await;
     assert_eq!((status, task["status"].clone()), (200, json!("doing")), "{task}");
     let (status, refused) = send(&addr, "POST", &start, ADA, None).await;

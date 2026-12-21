@@ -119,14 +119,15 @@ is a permission point asking the project's policy for `<package>.<Entity>.<verb>
 - `"api": { "guard": "open" }` leaves derived CRUD routes unguarded silently; omitting `api.guard`
   keeps open behaviour for existing projects while `verify` advises `WARN_ROUTES_UNGUARDED`.
 
-- `meta init` writes `"guard": "required"` for a new TypeScript project. Under `required`, the
+- `meta init` (TypeScript) and `dotnet meta init` (C#) write `"api": { "guard": "required" }` for a new project. Under `required`, the
   TypeScript generated routes and service layer require a `policy` and a `getActor` resolver at
   compile time, and the OpenAPI document carries `security`, `401` and `403` on every guarded route.
 
 Contract and shared scenarios:
 [`fixtures/api-contract-conformance/guarded/`](../../fixtures/api-contract-conformance/guarded/)
 (generated lane: TypeScript wired on flat Fastify, flat Hono, service Fastify and service Hono;
-Rust, C#, Java, Kotlin and Python pending each port's guarded-routes PR), and
+Rust wired; C# wired on the generated guarded `routes` and `service`; Java, Kotlin and Python
+pending each port's guarded-routes PR; the C# mapping is in [the C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)), and
 [`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document.
 
 #### The `<entity>` segment
