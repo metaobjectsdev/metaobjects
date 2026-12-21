@@ -279,7 +279,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
         "{out}"
     );
     assert_eq!(out.matches("[configured]").count(), 10, "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 6, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 7, "{out}");
     assert!(
         out.contains("(layer: docs) [not configured] [package-only]"),
         "docs-site is listed as package-only: {out}"
@@ -296,7 +296,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
     );
     let out = ok(&p.run(&["meta", "gen", "--list"]));
     assert!(out.contains("runs: entity\n"), "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 15, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 16, "{out}");
 }
 
 #[test]
