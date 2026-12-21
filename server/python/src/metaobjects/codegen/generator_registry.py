@@ -54,6 +54,7 @@ from metaobjects.codegen.generators.requirement_tests_generator import (
 )
 from metaobjects.codegen.generators.router_generator import (
     EXPORT_RUNTIME_MODULE as _EXPORT_RUNTIME,
+    GUARD_RUNTIME_MODULE as _GUARD_RUNTIME,
     RUNTIME_MODULES as _ROUTER_RUNTIME,
     router_generator,
 )
@@ -398,7 +399,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
             "filter-allowlist": lambda o, _objects: (o,) if emits_router(o) else (),
         },
         source=router_generator,
-        runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME,) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
+        runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME, _GUARD_RUNTIME) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
     ),
     "service": GeneratorEntry(
         name="service",

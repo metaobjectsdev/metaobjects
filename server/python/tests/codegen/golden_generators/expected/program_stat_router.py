@@ -6,8 +6,10 @@
 Implements the cross-port API contract: GET list + GET by id; every write
 verb answers 405 {"error": "method_not_allowed"}.
 
-Auth: these read endpoints are unauthenticated. To guard them, include the router with a
-dependency, e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
+Auth: these read endpoints are unauthenticated (`api.guard` is not `required`). Set
+`"api": {"guard": "required"}` in `.metaobjects/config.json` (and wire `service`)
+to ask the package policy on every verb, or include the router with a dependency,
+e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
 
 A row-ownership rule ("only the owner may read this row") cannot be expressed as a
 router dependency: omit this router and declare an owner-scoped `operation.query` with

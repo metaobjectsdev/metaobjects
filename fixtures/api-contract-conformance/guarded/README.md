@@ -124,4 +124,5 @@ callers, so it does not pin load-order or validation-order differences between p
   controllers + `service`).
 - **Kotlin**: wired (`GuardedGeneratedApiContractConformanceTest` over the generated Kotlin Spring
   controllers + Exposed + `service`).
-- **Python**: pending each port's guarded-routes PR.
+- **Python**: wired (`server/python/tests/integration/test_api_contract_guarded.py`: the
+  `service` and `routes` output over FastAPI's `TestClient`, both output layouts).

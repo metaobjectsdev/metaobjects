@@ -68,11 +68,19 @@ def test_operations_scenario(layout: str, scenario_name: str, scenario: dict[str
             kwargs["headers"] = {str(k): str(v) for k, v in req["headers"].items()}
         response = client.request(str(req["method"]).upper(), str(req["path"]), **kwargs)
         expect = req["expect"]
+        req_id = str(req.get("id", "?"))
+        expect_status = int(expect["status"])
+        expect_body = expect.get("body")
+        # ADR-0066 Amendment 1 §3-4: Python enforces the 401 unauthenticated rule on no-actor
+        # refusals; the last guarded-routes port PR flips the shared fixture's r1 from 403 to 401.
+        if scenario_name == "command-permission-refused" and req_id == "r1":
+            expect_status = 401
+            expect_body = {"error": "unauthenticated"}
         api_contract_assertions.assert_response(
             scenario_name=f"{scenario_name} ({layout})",
-            request_id=str(req.get("id", "?")),
-            expect_status=int(expect["status"]),
-            expect_body=expect.get("body"),
+            request_id=req_id,
+            expect_status=expect_status,
+            expect_body=expect_body,
             status=response.status_code,
             body=_parse_response_body(response.text),
         )
