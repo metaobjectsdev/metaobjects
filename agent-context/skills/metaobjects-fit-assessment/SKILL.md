@@ -252,7 +252,7 @@ MetaObjects work item: <what is missing, in one line>
   Until it lands: <what the app does now: hand-written code over the generated types, or a
                   generator the project writes with `meta generator new`>
   Size: small (days) | medium (one to two weeks) | large (a release) — your estimate, marked so
-  Holds back: nothing | <the surface that stays hand-written until then>
+  Holds back: nothing | <the surface the app keeps writing by hand until then>
 ```
 
 The human files it at `https://github.com/metaobjectsdev/metaobjects/issues`; you file

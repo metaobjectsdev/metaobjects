@@ -38,7 +38,7 @@
       "ships_today": "the closest shipped capability, per § Capability sheet",
       "until_it_lands": "what the app does now",
       "size": "small | medium | large",
-      "holds_back": "nothing | <the surface that stays hand-written until then>"
+      "holds_back": "nothing | <the surface the app keeps writing by hand until then>"
     }
   ],
   "census_reconciliation": {
