@@ -80,6 +80,7 @@ public class EjectedGeneratorsAloneTests
         ["MetaObjects.Codegen.OperationWalk"] = "the model walk: which declared operations the service shells cover, their paths and the ones refused at generation",
         ["MetaObjects.Codegen.OperationPackage"] = "what OperationWalk returns: one package's operations and the names its service types take",
         ["MetaObjects.Codegen.DeclaredOperation"] = "what OperationWalk returns: one declared operation, its target, input, output, permission and route",
+        ["MetaObjects.Codegen.SecurityTestsWalk"] = "the model walk: which routes and security test cases the model implies (gated cross-port by fixtures/security-tests-conformance/)",
         ["MetaObjects.Codegen.DesignTimeServicesReferences"] = "whether EF reads the generated design-time services reference: a question about the adopter's project layout, not emitted code",
         ["MetaObjects.Codegen.ObjectNames"] = "the resolved physical names of an object, what CSharpNaming returns",
         ["MetaObjects.Codegen.FieldNames"] = "the resolved physical names of a field, what CSharpNaming returns",

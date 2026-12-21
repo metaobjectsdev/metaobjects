@@ -42,17 +42,30 @@ public class ApiSettingsTest {
         assertFalse(a.hasPagination());
         assertNull(a.pagination());
         assertTrue(a.rejectsUnknownFields());
+        assertFalse(a.hasGuard());
+        assertFalse(a.isGuardRequired());
+        assertNull(a.guard());
         assertEquals(ApiSettings.DEFAULT, a);
     }
 
     @Test
-    public void readsPaginationAndUnknownFields() {
-        ApiSettings a = api("{\"pagination\": {\"defaultLimit\": 50, \"maxLimit\": 1000}, \"unknownFields\": \"drop\"}");
+    public void readsPaginationUnknownFieldsAndGuard() {
+        ApiSettings a = api("{\"pagination\": {\"defaultLimit\": 50, \"maxLimit\": 1000}, \"unknownFields\": \"drop\", \"guard\": \"required\"}");
         assertEquals(new ApiSettings.Pagination(50, 1000), a.pagination());
         assertFalse(a.rejectsUnknownFields());
         assertEquals(ApiSettings.UnknownFields.DROP, a.unknownFields());
+        assertTrue(a.hasGuard());
+        assertTrue(a.isGuardRequired());
+        assertEquals(ApiSettings.Guard.REQUIRED, a.guard());
+
+        ApiSettings open = api("{\"guard\": \"open\"}");
+        assertTrue(open.hasGuard());
+        assertFalse(open.isGuardRequired());
+        assertEquals(ApiSettings.Guard.OPEN, open.guard());
+
         assertTrue(api("{\"unknownFields\": \"reject\"}").rejectsUnknownFields());
         assertFalse(api("{\"unknownFields\": \"reject\"}").hasPagination());
+        assertFalse(api("{\"unknownFields\": \"reject\"}").hasGuard());
     }
 
     @Test
@@ -69,6 +82,10 @@ public class ApiSettingsTest {
         assertTrue(refusal("{\"pagination\": {\"defaultLimit\": 1, \"maxLimit\": 2, \"x\": 1}}").contains("unknown key \"x\""));
         assertTrue(refusal("{\"unknownFields\": \"ignore\"}").contains("\"api.unknownFields\" must be \"reject\" or \"drop\""));
         assertTrue(refusal("{\"unknownFields\": true}").contains("\"api.unknownFields\" must be \"reject\" or \"drop\""));
+        assertTrue(refusal("{\"guard\": \"strict\"}").contains("\"api.guard\" must be \"required\" or \"open\""));
+        assertTrue(refusal("{\"guard\": true}").contains("\"api.guard\" must be \"required\" or \"open\""));
+        assertTrue(refusal("{\"guard\": null}").contains("\"api.guard\" must be \"required\" or \"open\""));
+        assertTrue(refusal("{\"guard\": 1}").contains("\"api.guard\" must be \"required\" or \"open\""));
         assertTrue(refusal("{\"other\": 1}").contains("\"api\" has an unknown key \"other\""));
         assertTrue(refusal("[]").contains("\"api\" must be an object"));
     }

@@ -11,9 +11,9 @@
 //                `db`. Its copied ../templates/routes-file.ts is the file to retarget for
 //                another HTTP framework; see also the routes-hono template, whose
 //                deps-injected shape ports more easily to hosts that hand you a request.
-// use-when:      you want generated Fastify REST routes per entity. Drop it and hand-write routes
-//                if you need bespoke endpoints — or keep it and register extra handlers YOURSELF
-//                alongside the generated `register<Entity>Routes(app)` call. Nothing here
+// use-when:      you want generated Fastify REST routes per entity. Drop it, or narrow it with
+//                `expose`; a bespoke endpoint is a declared `operation.command`/`operation.query`
+//                with `@permission`, not a hand-written route. Nothing here
 //                discovers a sibling module: a `<Entity>.extra.ts` next to the output is a naming
 //                convention, not a plugin point, so its handlers only mount if your server calls them.
 // emits:         <target>/<Entity>.routes.ts — full CRUD for write-through entities, read-only
@@ -137,9 +137,14 @@ export const routesFile = function routesFile(opts?: RoutesFileOpts): Generator 
       if (!opts?.registerAll) return files;
       const matched = ctx.entities.filter(ctx.matches);
       if (matched.length === 0 || !ctx.renderContext) return files;
+      const renderContext: RenderContext = {
+        ...ctx.renderContext,
+        httpRuntimeImport: opts?.runtimeImport
+          ?? ownedRuntimeImport(ctx.projectRoot ?? ".", ctx.renderContext.selfTarget.outDir),
+      };
       return [...files, {
         path: routesIndexFileName("fastify"),
-        content: renderRoutesIndex(matched, ctx.renderContext, "fastify"),
+        content: renderRoutesIndex(matched, renderContext, "fastify"),
       }];
     },
   };

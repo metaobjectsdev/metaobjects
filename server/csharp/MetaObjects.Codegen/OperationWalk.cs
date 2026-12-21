@@ -72,11 +72,16 @@ public sealed record DeclaredOperation(
     }
 }
 
-/// <summary>One metadata package's declared operations, in model order.</summary>
+/// <summary>One metadata package's declared operations (and, under <c>api.guard: required</c>, its derived CRUD
+/// permissions), in model order.</summary>
 /// <param name="Package">The metadata package (<c>""</c> for the root package).</param>
-/// <param name="Api">The first <c>api.operational</c> declaring one of them: where the package's files are written.</param>
-/// <param name="Operations">The operations.</param>
-public sealed record OperationPackage(string Package, MetaData Api, IReadOnlyList<DeclaredOperation> Operations)
+/// <param name="Api">The first <c>api.operational</c> declaring one of them (or the first routed object for a
+/// CRUD-only package under <c>api.guard: required</c>): where the package's files are written.</param>
+/// <param name="Operations">The declared operations (empty for a CRUD-only package).</param>
+/// <param name="CrudPermissions">The derived CRUD permission names under <c>api.guard: required</c>, or null.</param>
+public sealed record OperationPackage(
+    string Package, MetaData Api, IReadOnlyList<DeclaredOperation> Operations,
+    IReadOnlyList<string>? CrudPermissions = null)
 {
     /// <summary>The stem the package's files and types are named by (<see cref="OperationWalk.ServiceStem"/>).</summary>
     public string Stem => OperationWalk.ServiceStem(Package);
@@ -90,9 +95,17 @@ public sealed record OperationPackage(string Package, MetaData Api, IReadOnlyLis
     /// <summary>The service class: <c>&lt;Stem&gt;Service</c>.</summary>
     public string ServiceType => $"{Stem}Service";
 
-    /// <summary>The permissions the package's operations ask, in declaration order.</summary>
-    public IReadOnlyList<string> Permissions =>
+    /// <summary>The permissions the package's declared operations ask, in declaration order.</summary>
+    public IReadOnlyList<string> OperationPermissions =>
         Operations.Select(o => o.Permission).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>All permissions the package asks: declared operations first, then derived CRUD permissions under
+    /// <c>api.guard: required</c>, distinct in order.</summary>
+    public IReadOnlyList<string> Permissions =>
+        Operations.Select(o => o.Permission).OfType<string>()
+            .Concat(CrudPermissions ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 }
 
 /// <summary>The declared operations the C# service generators serve (see the file header).</summary>
@@ -141,6 +154,82 @@ public static class OperationWalk
         RefuseRouteCollisions(root, packages.SelectMany(p => p.Operations).ToList());
         return packages;
     }
+
+    /// <summary>
+    /// Derived CRUD permission name for <paramref name="entity"/> and <paramref name="verb"/>
+    /// (<c>&lt;package&gt;.&lt;Entity&gt;.&lt;verb&gt;</c>, dropping <c>&lt;package&gt;.</c> for the root
+    /// package; ADR-0066 Amendment 1).
+    /// </summary>
+    public static string CrudPermission(MetaObject entity, string verb)
+    {
+        var pkg = PackageBindingResolver.EffectivePackage(entity) ?? "";
+        return pkg.Length == 0 ? $"{entity.Name}.{verb}" : $"{pkg}.{entity.Name}.{verb}";
+    }
+
+    /// <summary>
+    /// The packages <c>service</c> emits for <paramref name="root"/>: <see cref="PackagesOf"/> when
+    /// <c>api.guard</c> is not <c>"required"</c>; under <c>"required"</c>, every package with a covered
+    /// declared operation OR a served CRUD route, carrying the package's derived CRUD permission names so
+    /// <c>I&lt;Stem&gt;Policy&lt;TActor&gt;</c> and <c>Permissions</c> are emitted even with no declared
+    /// operation (ADR-0066 Amendment 1).
+    /// </summary>
+    public static IReadOnlyList<OperationPackage> ServicePackagesOf(MetaRoot root)
+    {
+        var opPackages = PackagesOf(root);
+        if (!root.Api.IsGuarded) return opPackages;
+
+        var crudByPkg = new SortedDictionary<string, (MetaData Anchor, List<string> Perms)>(StringComparer.Ordinal);
+        void Add(MetaObject obj, params string[] verbs)
+        {
+            var pkg = PackageBindingResolver.EffectivePackage(obj) ?? "";
+            if (!crudByPkg.TryGetValue(pkg, out var entry))
+                crudByPkg[pkg] = entry = (obj, []);
+            foreach (var verb in verbs)
+                entry.Perms.Add(CrudPermission(obj, verb));
+        }
+
+        foreach (var obj in root.Objects().Where(o => root.InScope(o) && RoutesGenerator.AppliesTo(o, root)))
+        {
+            if (obj.IsReport())
+            {
+                Add(obj, "list");
+                continue;
+            }
+            var hasItem = HasSinglePk(obj);
+            if (TphPlanBuilder.For(obj, root) is { } tph)
+            {
+                Add(obj, hasItem ? ["list", "get"] : ["list"]);
+                if (hasItem)
+                    foreach (var st in tph.Subtypes)
+                        Add(st.Entity, "list", "get", "create", "update", "delete");
+                continue;
+            }
+            if (!hasItem)
+                Add(obj, "list");
+            else if (obj.IsReadOnlyProjection())
+                Add(obj, "list", "get");
+            else
+                Add(obj, "list", "get", "create", "update", "delete");
+        }
+
+        var merged = new SortedDictionary<string, OperationPackage>(StringComparer.Ordinal);
+        foreach (var p in opPackages)
+        {
+            var crud = crudByPkg.TryGetValue(p.Package, out var entry)
+                ? entry.Perms.Distinct(StringComparer.Ordinal).ToList()
+                : null;
+            merged[p.Package] = crud is { Count: > 0 } ? p with { CrudPermissions = crud } : p;
+        }
+        foreach (var (pkg, (anchor, perms)) in crudByPkg)
+        {
+            if (merged.ContainsKey(pkg)) continue;
+            merged[pkg] = new OperationPackage(pkg, anchor, [], perms.Distinct(StringComparer.Ordinal).ToList());
+        }
+        return merged.Values.ToList();
+    }
+
+    private static bool HasSinglePk(MetaObject obj) =>
+        obj.PrimaryIdentity()?.Fields is [var pk] && obj.Fields().Any(f => f.Name == pk);
 
     /// <summary>
     /// The stem the service files of metadata package <paramref name="pkg"/> are named by: its last segment in

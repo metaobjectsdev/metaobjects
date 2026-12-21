@@ -6,9 +6,10 @@
 //                           and a BodyContext (the actor, the key, the way to refuse with a declared
 //                           @errors code or not_found).
 //   I<Stem>Policy<TActor>   the one question the service asks before a body runs: may this actor have
-//                           this permission (here, for this key and input)? Written only when some
-//                           operation asks a permission; a @public operation asks none.
-//   <Stem>Service<TActor>   asks the policy (403 when it says no) and then calls the body.
+//                           this permission (here, for this key and input)? Written when some operation
+//                           asks a permission, or under api.guard: required for every package with
+//                           served CRUD routes; a @public operation asks none.
+//   <Stem>Service<TActor>   asks the policy (401 with no actor, 403 when it refuses) and then calls the body.
 //
 // The routes `service-routes` writes call the service; a project may call it from anywhere else too.
 // Which operations are covered, their names and paths come from OperationWalk (engine), so an owned copy
@@ -41,7 +42,7 @@ public class ServiceGenerator : IGenerator
 
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
-        var packages = OperationWalk.PackagesOf(ctx.Root);
+        var packages = OperationWalk.ServicePackagesOf(ctx.Root);
         var accepted = Include is null
             ? null
             : ctx.Root.Objects().Where(Include).Select(o => PackageBindingResolver.EffectivePackage(o) ?? "").ToHashSet(StringComparer.Ordinal);
@@ -61,15 +62,29 @@ public class ServiceGenerator : IGenerator
         WriteFileHeader(w);
         w.Blank();
         w.Line($"namespace {ns};");
-        w.Blank();
-        WriteBodies(w, package, ctx, ns);
-        if (package.Permissions.Count > 0)
+        if (package.Operations.Count > 0)
+        {
+            w.Blank();
+            WriteBodies(w, package, ctx, ns);
+            if (package.Permissions.Count > 0)
+            {
+                w.Blank();
+                WritePolicy(w, package);
+            }
+            w.Blank();
+            WriteService(w, package, ctx, ns);
+        }
+        else if (package.Permissions.Count > 0)
         {
             w.Blank();
             WritePolicy(w, package);
+            w.Blank();
+            WriteCrudPermissionsService(w, package);
         }
-        w.Blank();
-        WriteService(w, package, ctx, ns);
+        else
+        {
+            return null;
+        }
         return new EmittedFile(OutputPaths.Of(package.Api, ctx, $"{stem}Service.g.cs"), w.ToString())
         {
             SourceNode = package.Api.ResolutionKey(),
@@ -104,16 +119,33 @@ public class ServiceGenerator : IGenerator
         }
     }
 
-    /// <summary>The policy interface: asked once per operation that has a permission.</summary>
+    /// <summary>The policy interface: asked once per operation or guarded CRUD route that has a permission.</summary>
     protected virtual void WritePolicy(CsWriter w, OperationPackage package)
     {
+        var permsRef = package.Operations.Count > 0
+            ? $"{package.ServiceType}{{TActor}}.Permissions"
+            : $"{package.ServiceType}.Permissions";
         w.DocSummary(
-            $"GENERATED — what package \"{PackageLabel(package)}\"'s operations ask before a body runs: may the actor have the permission?",
-            $"Answer false to refuse with 403 <c>forbidden</c>. The permissions asked are <see cref=\"{package.ServiceType}{{TActor}}.Permissions\"/>.");
+            $"GENERATED — what package \"{PackageLabel(package)}\"'s routes and operations ask before running: may the actor have the permission?",
+            $"Answer false to refuse with 401 <c>unauthenticated</c> (no actor) or 403 <c>forbidden</c>. The permissions asked are <see cref=\"{permsRef}\"/>.");
         using (w.Braced($"public interface {package.PolicyType}<TActor>"))
         {
             w.DocSummary("Whether the request's actor may have its permission.");
             w.Line($"{TaskType}<bool> AllowsAsync({Runtime("PermissionRequest<TActor>")} request, {CancellationType} cancellationToken);");
+        }
+    }
+
+    /// <summary>The permission list of a CRUD-only package under <c>api.guard: required</c> (no declared operations).</summary>
+    protected virtual void WriteCrudPermissionsService(CsWriter w, OperationPackage package)
+    {
+        w.DocSummary(
+            $"GENERATED — the derived CRUD permissions package \"{PackageLabel(package)}\"'s guarded routes ask",
+            $"<see cref=\"{package.PolicyType}{{TActor}}\"/> about.");
+        using (w.Braced($"public static class {package.ServiceType}"))
+        {
+            w.DocSummary("The permissions the package's guarded routes ask, in model order.");
+            w.Line("public static readonly global::System.Collections.Generic.IReadOnlyList<string> Permissions =");
+            using (w.Hanging()) w.Line($"[{string.Join(", ", package.Permissions.Select(Literal))}];");
         }
     }
 
@@ -122,16 +154,16 @@ public class ServiceGenerator : IGenerator
     {
         var bodies = package.BodiesType + "<TActor>";
         var policy = package.PolicyType + "<TActor>";
-        var hasPolicy = package.Permissions.Count > 0;
+        var hasOpPolicy = package.OperationPermissions.Count > 0;
         w.DocSummary(
-            $"GENERATED — package \"{PackageLabel(package)}\"'s declared operations: each asks the policy (403 when it refuses),",
+            $"GENERATED — package \"{PackageLabel(package)}\"'s declared operations: each asks the policy (401 with no actor, 403 when it refuses),",
             "then calls its body. A @public operation asks nothing.");
         using (w.Braced($"public class {package.ServiceType}<TActor>"))
         {
             w.Line($"private readonly {bodies} _bodies;");
-            if (hasPolicy) w.Line($"private readonly {policy} _policy;");
+            if (hasOpPolicy) w.Line($"private readonly {policy} _policy;");
             w.Blank();
-            w.DocSummary("The permissions the operations ask, in declaration order.");
+            w.DocSummary("The permissions the package asks, in declaration order.");
             w.Line("public static readonly global::System.Collections.Generic.IReadOnlyList<string> Permissions =");
             using (w.Hanging()) w.Line($"[{string.Join(", ", package.Permissions.Select(Literal))}];");
             w.Blank();
@@ -141,27 +173,27 @@ public class ServiceGenerator : IGenerator
                 using (w.Hanging()) w.Line($"new global::System.Collections.Generic.HashSet<string>(global::System.StringComparer.Ordinal) {Items(op.Errors)};");
             }
             w.Blank();
-            w.DocSummary("The service over the project's bodies" + (hasPolicy ? " and policy." : "."));
-            using (w.Braced(hasPolicy
+            w.DocSummary("The service over the project's bodies" + (hasOpPolicy ? " and policy." : "."));
+            using (w.Braced(hasOpPolicy
                 ? $"public {package.ServiceType}({bodies} bodies, {policy} policy)"
                 : $"public {package.ServiceType}({bodies} bodies)"))
             {
                 w.Line("_bodies = bodies;");
-                if (hasPolicy) w.Line("_policy = policy;");
+                if (hasOpPolicy) w.Line("_policy = policy;");
             }
             foreach (var op in package.Operations)
             {
                 w.Blank();
                 WriteOperation(w, op, ctx, ns);
             }
-            if (hasPolicy)
+            if (hasOpPolicy)
             {
                 w.Blank();
-                w.DocSummary("Ask the policy; refuse with 403 <c>forbidden</c> when it says no.");
+                w.DocSummary("Ask the policy; refuse with 401 <c>unauthenticated</c> (no actor) or 403 <c>forbidden</c> when it says no.");
                 using (w.Braced($"protected virtual async {TaskType} CheckAsync(string permission, TActor? actor, object? key, object? input, {CancellationType} cancellationToken)"))
                 {
                     w.Line($"if (!await _policy.AllowsAsync(new {Runtime("PermissionRequest<TActor>")}(permission, actor, key, input), cancellationToken))");
-                    using (w.Hanging()) w.Line($"throw {Runtime("ServiceRefusal")}.Forbidden();");
+                    using (w.Hanging()) w.Line($"throw {Runtime("ServiceRefusal")}.Denied(actor);");
                 }
             }
         }

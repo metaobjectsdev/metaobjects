@@ -91,7 +91,7 @@ export interface CrudRoutesOptions {
   /**
    * The list page size (`api.pagination` in `.metaobjects/config.json`): a list with no
    * `limit` returns `defaultLimit` rows, and a `limit` above `maxLimit` answers
-   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and there is no ceiling.
+   * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused with `400 limit_too_large`.
    */
   pagination?: PageSize;
 }

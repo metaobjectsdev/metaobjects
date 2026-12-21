@@ -102,6 +102,10 @@ string_enum!(
     UnknownFieldsMode { Reject => "reject", Drop => "drop" }
 );
 string_enum!(
+    /// `api.guard`: whether derived CRUD routes require a policy check.
+    ApiGuardMode { Required => "required", Open => "open" }
+);
+string_enum!(
     /// `verify.handEdits`.
     HandEditsPolicy { Fail => "fail", Notice => "notice" }
 );
@@ -190,6 +194,7 @@ pub struct ApiPagination {
 pub struct ApiConfig {
     pub pagination: Option<ApiPagination>,
     pub unknown_fields: Option<UnknownFieldsMode>,
+    pub guard: Option<ApiGuardMode>,
 }
 
 /// The string-stored enum defaults (`enums`); none when absent.
@@ -397,6 +402,11 @@ impl Config {
     /// `api.unknownFields`; `None` when absent (the default, `reject`).
     pub fn api_unknown_fields(&self) -> Option<UnknownFieldsMode> {
         self.api.and_then(|a| a.unknown_fields)
+    }
+
+    /// `api.guard`; `None` when absent (keeps open behaviour; `verify` advises `WARN_ROUTES_UNGUARDED`).
+    pub fn api_guard(&self) -> Option<ApiGuardMode> {
+        self.api.and_then(|a| a.guard)
     }
 }
 
@@ -932,12 +942,12 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
     };
     if let Some(k) = o
         .keys()
-        .find(|k| !["pagination", "unknownFields"].contains(&k.as_str()))
+        .find(|k| !["pagination", "unknownFields", "guard"].contains(&k.as_str()))
     {
         issues.add(
             "api",
             format!(
-                "\"api\" has an unknown key \"{k}\" (expected \"pagination\" or \"unknownFields\")"
+                "\"api\" has an unknown key \"{k}\" (expected \"pagination\", \"unknownFields\" or \"guard\")"
             ),
         );
     }
@@ -985,6 +995,11 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
             issues,
         )
         .and_then(|s| UnknownFieldsMode::parse(&s));
+    }
+    if let Some(g) = o.get("guard") {
+        let message = "\"api.guard\" must be \"required\" or \"open\"".to_string();
+        cfg.guard = enum_of(g, "api.guard", ApiGuardMode::ALL, Some(message), issues)
+            .and_then(|s| ApiGuardMode::parse(&s));
     }
     Some(cfg)
 }

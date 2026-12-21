@@ -299,6 +299,8 @@ A requirement that becomes live adds a failing member (a red test, no compile br
 
 **Own a generator.** `mvn metaobjects:eject -Dnames=<name,...>` copies a reference generator into a `codegen/` Maven module under your own package, and prints the module, dependency and `<classname>` to wire. See [Own your codegen → Java and Kotlin](../features/own-your-codegen.md#java-and-kotlin-mvn-metaobjectseject).
 
+**Security tests (`security-tests` / `KotlinSecurityTestsGenerator`).** Emits `GeneratedSecurityTest.kt` (JUnit Jupiter, zero MetaObjects imports) proving over Spring `MockMvc` and `RequestMappingHandlerMapping` that every guarded route answers `401` with no actor, `403` without its named permission, non-`401`/`403` with it, `400 limit_too_large` above `maxLimit` on paginated list routes, and that every route registered in `RequestMappingHandlerMapping.getHandlerMethods()` is declared in the model or listed in `harness.allow()`. Args: `testPackage` (default `security`), `harnessClass` (default `<testPackage>.SecurityHarness`), `apiPrefix` (default `/api`), `expose`, `surface`. Ejectable via `mvn metaobjects:eject -Dnames=security-tests -Dport=kotlin`.
+
 **Ejecting hands over the emitters a generator writes through.** `entity` takes `KotlinEnumEmitter` with it, `output-parser` takes `KotlinExtractSchemaEmitter`, and `output-prompt` takes `KotlinOutputFormatSpecEmitter` and `KotlinExtractSchemaEmitter`, into the same package, with the imports the copies have of one another pointed at the copies. `Fr019SharedEnum` stays in the package: it writes nothing and the type mapper takes its `ProvidedEnumConfig` as an argument. See [Own your codegen → emitters](../features/own-your-codegen.md#ejecting-a-generator-hands-over-the-emitters-it-writes-through-java-and-kotlin).
 
 **Nothing else to hand over.** Unlike the Java `routes`/`dto`/`repository` output, no Kotlin generator's output imports helper runtime. The generated controller declares its filter parser, constraint mapping and patch handling inline, per file, and the rest imports only core: render and extract, the loader, and `metadata-ktx`. So an ejected Kotlin generator's output depends on nothing you do not own beyond the core. `EjectRuntimeRoundTripTest` in the Maven plugin checks this against every Kotlin generator's real output. `com.metaobjects.generator.kotlin.runtime.M2mJoinResolver` is a helper you may call from hand-written traversal code. No generated file imports it, so eject does not copy it; copy it yourself if you use it and want to own it.
@@ -607,7 +609,8 @@ order of the checks and you hold the bodies:
    required member missing, answers `400 {"error": "validation", "issues": [...]}` with every
    issue listed.
 3. The service asks your `<Stem>Policy` (`allows(PermissionRequest)`) unless the operation is
-   `@public`; a refusal answers `403 {"error": "forbidden"}`.
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when no actor is present and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
 4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
    `ctx.notFound()` answers 404. A command with no `@outputRef` answers 204.
 
@@ -617,6 +620,30 @@ val routes = NotesServiceRoutes(service, { request -> actorFrom(request) }, obje
 ```
 
 Register the routes object as a bean with Spring's `ObjectMapper` and `Validator`.
+
+### Guarded CRUD routes (`api.guard: required`)
+
+`mvn metaobjects:init` writes `"api": { "guard": "required" }` into `.metaobjects/config.json`.
+Under `api.guard: required` (ADR-0066 Amendment 1):
+
+- Every generated `<Entity>Controller<A>` (entities, M:N traversals, read-only projections,
+  view-backed reports, and TPH bases/subtypes) injects the package's `<Stem>Policy<A>` (emitted by
+  `KotlinServiceGenerator`, together with `MetaOperations.kt`, even when the package declares no
+  operations) and `Actors<A>` (emitted per package by `KotlinSpringControllerGenerator` and
+  `KotlinServiceRoutesGenerator`). The Spring context fails to start until both beans are
+  registered.
+- Every derived CRUD route asks `<Stem>Policy` before opening an Exposed transaction, passing
+  `<package>.<Entity>.<verb>` and the resolved actor (no row): `PUT` asks `update`, M:N traversal
+  asks the target's `list`, projections/reports ask under their own names (write verbs stay
+  `405 method_not_allowed` before any permission check), and TPH subtypes ask under their own
+  concrete names. Refusal answers `401 {"error": "unauthenticated"}` with no actor and
+  `403 {"error": "forbidden"}` with an actor.
+- `mvn metaobjects:generate` requires `KotlinServiceGenerator` (`service`) alongside
+  `KotlinSpringControllerGenerator` (`routes`) when `api.guard: required`.
+- Projects omitting `api.guard` keep open routes and receive the `WARN_ROUTES_UNGUARDED` advisory
+  from `mvn metaobjects:verify`; explicit `"open"` silences it. Gated by
+  `fixtures/api-contract-conformance/guarded/` in the generated lane and the Exposed 0.x / 1.x
+  controller compile gates.
 
 **What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
 state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own

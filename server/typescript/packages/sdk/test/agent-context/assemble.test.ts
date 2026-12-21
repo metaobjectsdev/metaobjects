@@ -71,7 +71,10 @@ describe("assemble", () => {
     // stack whose ports ship no service generator is never told to wire one.
     expect(node).toContain("The TypeScript service generators enforce them; `meta init --with-services` wires them.");
     expect(onAgents(["rust"], [])).toContain("The Rust service generators enforce them.");
-    expect(onAgents(["python"], [])).toContain("No port in this stack generates a service layer");
+    expect(onAgents(["python"], [])).toContain(
+      "The generated `service` and `service-routes` shells serve declared operations and ask their `@permission` points.",
+    );
+    expect(onAgents(["python"], [])).toContain("only transitions and state rules need your own service code");
     expect(onAgents(["python"], [])).not.toContain("--with-services");
     expect(node).not.toContain("metaobjects.config.yaml");
     expect(node).not.toContain("### Web client");

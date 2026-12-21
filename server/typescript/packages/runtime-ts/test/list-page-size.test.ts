@@ -15,7 +15,7 @@ import {
   pageLimit,
   ERROR_CODE_LIMIT_TOO_LARGE,
 } from "../src/drizzle-fastify/index.js";
-import { DEFAULT_PAGE_LIMIT } from "@metaobjectsdev/metadata";
+import { DEFAULT_MAX_PAGE_LIMIT, DEFAULT_PAGE_LIMIT } from "@metaobjectsdev/metadata";
 import { FilterParseError } from "../src/drizzle-fastify/filter-parser.js";
 import { mountCrudRoutes as mountHonoCrud } from "../src/hono/index.js";
 
@@ -35,10 +35,16 @@ async function seeded(): Promise<Client> {
 }
 
 describe("pageLimit", () => {
-  test("no page size: the request's limit, or the default page of 50", () => {
+  test("no page size: defaults to 50 and caps at 1000", () => {
     expect(pageLimit(undefined, undefined)).toBe(DEFAULT_PAGE_LIMIT);
     expect(DEFAULT_PAGE_LIMIT).toBe(50);
-    expect(pageLimit(100000, undefined)).toBe(100000);
+    expect(DEFAULT_MAX_PAGE_LIMIT).toBe(1000);
+    expect(pageLimit(1000, undefined)).toBe(1000);
+    let caught: unknown;
+    try { pageLimit(1001, undefined); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(FilterParseError);
+    expect((caught as FilterParseError).code).toBe(ERROR_CODE_LIMIT_TOO_LARGE);
+    expect((caught as FilterParseError).details).toEqual({ maxLimit: DEFAULT_MAX_PAGE_LIMIT });
   });
   test("no limit: the default page size", () => {
     expect(pageLimit(undefined, PAGE)).toBe(2);
@@ -98,10 +104,13 @@ function listBehaviour(name: string, setup: (pagination: typeof PAGE | undefined
     test("no ?limit= answers the default page of 50, not the whole table", async () => {
       expect(((await h.get("/items")).body as unknown[]).length).toBe(50);
     });
-    test("a large ?limit= is accepted: there is no maximum without the setting", async () => {
-      const r = await h.get("/items?limit=100000");
-      expect(r.status).toBe(200);
-      expect((r.body as unknown[]).length).toBe(55);
+    test("?limit= at the default ceiling (1000) is accepted, and 1001 is 400 limit_too_large", async () => {
+      const ok = await h.get("/items?limit=1000");
+      expect(ok.status).toBe(200);
+      expect((ok.body as unknown[]).length).toBe(55);
+      const refused = await h.get("/items?limit=1001");
+      expect(refused.status).toBe(400);
+      expect(refused.body).toEqual({ error: "limit_too_large", maxLimit: 1000 });
     });
   });
 }

@@ -1,0 +1,88 @@
+{
+  "metadata.root": {
+    "package": "acme::catalog",
+    "children": [
+      { "object.entity": {
+        "name": "Item",
+        "children": [
+          { "source.rdb":       { "@table": "items" } },
+          { "field.long":       { "name": "id", "@sortable": true } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 80 } },
+          { "field.string":     { "name": "category", "@required": true, "@maxLength": 40 } },
+          { "field.long":       { "name": "priceCents", "@required": true } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "relationship.association": { "name": "tags", "@cardinality": "many", "@objectRef": "Tag", "@through": "ItemTag" } },
+          { "dimension.attribute": { "name": "category", "@of": "Item.category" } },
+          { "measure.aggregate":   { "name": "items", "@agg": "count", "@of": "Item.id" } },
+          { "measure.aggregate":   { "name": "totalPriceCents", "@agg": "sum", "@of": "Item.priceCents" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Tag",
+        "children": [
+          { "source.rdb":       { "@table": "tags" } },
+          { "field.long":       { "name": "id", "@sortable": true } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 40 } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "ItemTag",
+        "children": [
+          { "source.rdb":         { "@table": "item_tags" } },
+          { "field.long":         { "name": "itemId", "@required": true } },
+          { "field.long":         { "name": "tagId",  "@required": true } },
+          { "identity.primary":   { "name": "pk", "@fields": ["itemId", "tagId"] } },
+          { "identity.reference": { "name": "fkItem", "@fields": "itemId", "@references": "Item" } },
+          { "identity.reference": { "name": "fkTag",  "@fields": "tagId",  "@references": "Tag" } }
+        ]
+      }},
+      { "object.projection": {
+        "name": "ItemSummary",
+        "children": [
+          { "source.rdb":       { "@kind": "view", "@view": "v_item_summary" } },
+          { "field.long":       { "name": "id",         "extends": "Item.id",         "@sortable": true } },
+          { "field.string":     { "name": "name",       "extends": "Item.name" } },
+          { "field.long":       { "name": "priceCents", "extends": "Item.priceCents" } },
+          { "identity.primary": { "name": "pk", "extends": "Item.pk" } }
+        ]
+      }},
+      { "object.report": {
+        "name": "CategoryTotals",
+        "@from": "Item",
+        "@dimensions": ["category"],
+        "@measures": ["items", "totalPriceCents"],
+        "children": [
+          { "source.rdb": { "@kind": "view", "@view": "v_category_totals" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Asset",
+        "@discriminator": "kind",
+        "children": [
+          { "source.rdb":       { "@table": "assets" } },
+          { "field.long":       { "name": "id", "@sortable": true } },
+          { "field.enum":       { "name": "kind", "@values": ["Book", "Video"] } },
+          { "field.string":     { "name": "title", "@required": true, "@maxLength": 80 } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "BookAsset",
+        "extends": "Asset",
+        "@discriminatorValue": "Book",
+        "children": [
+          { "field.int": { "name": "pages", "@required": true } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "VideoAsset",
+        "extends": "Asset",
+        "@discriminatorValue": "Video",
+        "children": [
+          { "field.int": { "name": "durationSec", "@required": true } }
+        ]
+      }}
+    ]
+  }
+}

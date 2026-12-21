@@ -1,0 +1,15 @@
+{
+  "metadata.root": {
+    "package": "acme::bad",
+    "children": [
+      {
+        "object.value": {
+          "name": "BadTs",
+          "children": [
+            { "field.timestamp": { "name": "at", "@fileFormat": "onOff" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -10,7 +10,7 @@ import type { MetaField } from "../core/field/meta-field.js";
 import { DEFAULT_PHYSICAL_NAMING, type PhysicalNaming } from "../naming.js";
 import { DEFAULT_WIRE_FORMAT, type WireFormat } from "../wire.js";
 import { DEFAULT_ENUM_DEFAULTS, type EnumDefaults } from "../enum-length.js";
-import type { ApiPagination, UnknownFieldsMode } from "../api-pagination.js";
+import type { ApiGuardMode, ApiPagination, UnknownFieldsMode } from "../api-pagination.js";
 import { DEFAULT_RULES_SETTINGS, type RulesSettings } from "../rules-settings.js";
 import { PACKAGE_SEPARATOR } from "./structural.js";
 import type { RegisteredModelRule } from "../model-rules.js";
@@ -49,6 +49,14 @@ export class MetaRoot extends MetaData {
    * `apiUnknownFieldsOf`. Undefined when the project declares none (the default, `reject`).
    */
   apiUnknownFields: UnknownFieldsMode | undefined = undefined;
+
+  /**
+   * Whether generated CRUD routes require a policy and actor resolver (`api.guard` in
+   * `.metaobjects/config.json`, ADR-0066 Amendment 1), set by the project-aware load and read
+   * through `apiGuardOf`. Undefined when the project declares none (behaves as `open`, with
+   * `WARN_ROUTES_UNGUARDED` from `meta verify`).
+   */
+  apiGuard: ApiGuardMode | undefined = undefined;
 
   /**
    * The project's business-rules settings (`rules` and `verify.lifecycle` in

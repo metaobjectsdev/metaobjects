@@ -7,6 +7,7 @@ type Row = shop::Category;
 type Create = shop::CategoryCreate;
 type Patch = shop::CategoryPatch;
 
+#[rustfmt::skip]
 impl<D, A, H, E> crate::ShopService<D, A, H, E>
 where
     D: meta_service::Db,
@@ -15,8 +16,8 @@ where
     E: crate::ShopEvents<A, D::Conn>,
 {
     /// A page of `Category` rows: the filter, sort and page of `query` (50 rows when it names no
-    /// limit), ordered by the key when it names no sort; with the count of the rows the filter
-    /// selects when `with_count`.
+    /// limit, `limit_too_large` above 1000), ordered by the key when it names no sort; with the
+    /// count of the rows the filter selects when `with_count`.
     pub async fn list_category(
         &self,
         query: &meta_store::Query,
@@ -24,7 +25,7 @@ where
     ) -> Result<Page<Row>, ServiceError> {
         let mut c = self.db.read().await?;
         let mut query = query.clone();
-        let limit = meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, None)?;
+        let limit = meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, Some(meta_service::DEFAULT_MAX_LIMIT))?;
         query.limit = Some(limit);
         if query.sort.is_empty() {
             query.sort.push(meta_store::Sort { field: "id".to_string(), descending: false });

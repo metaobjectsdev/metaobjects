@@ -281,7 +281,11 @@ private fun rowToAuthLine(row: ResultRow): AuthLine = AuthLine(
  * Auth: these endpoints are unauthenticated. In your Spring Security config, require
  * authentication for `/api/auth_lines` and every path under it (`requestMatchers` + `authenticated()`).
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.
+ * config — declare an owner-scoped `operation.query` or `operation.command` with
+ * `@permission` (served by `service` and `service-routes`) whose body filters by `ctx.actor`.
+ * Component scan mounts this controller even if nothing wires it. Exclude the entity in
+ * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,
+ * and delete this file if it is still on disk.
  */
 @RestController
 @RequestMapping("/api/auth_lines")
@@ -294,6 +298,8 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> = transaction {
+        if (limit != null && limit < 0) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
+        if (limit != null && limit > 1000L) return@transaction ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L) as Any)
         // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
         val filterResult = parseAuthLineFilter(request.queryString)
         if (filterResult.error != null) {

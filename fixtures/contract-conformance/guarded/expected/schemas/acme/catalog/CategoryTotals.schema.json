@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/acme/catalog/CategoryTotals.schema.json",
+  "title": "CategoryTotals",
+  "type": "object",
+  "properties": {
+    "category": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "items": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "totalPriceCents": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    }
+  },
+  "required": [
+    "category",
+    "items",
+    "totalPriceCents"
+  ]
+}

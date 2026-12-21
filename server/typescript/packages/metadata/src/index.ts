@@ -87,6 +87,7 @@ export {
   needsPermissionName,
   operationPermission,
   commandPermission,
+  crudPermission,
   type TransitionClaim,
 } from "./core/transition/commands.js";
 export { isDerivedExpr, derivedExprFields, type DerivedExprNode } from "./core/reporting/derived-expr.js";
@@ -515,11 +516,13 @@ export { resolveEnumMaxLength, enumDefaultsOf, DEFAULT_ENUM_DEFAULTS, ENUMS_KEY_
 export type { EnumDefaults } from "./enum-length.js";
 export {
   apiPaginationOf, API_KEY_PAGINATION, PAGINATION_KEY_DEFAULT_LIMIT, PAGINATION_KEY_MAX_LIMIT,
-  DEFAULT_PAGE_LIMIT, INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT,
+  DEFAULT_PAGE_LIMIT, DEFAULT_MAX_PAGE_LIMIT, INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT,
   apiUnknownFieldsOf, API_KEY_UNKNOWN_FIELDS, UNKNOWN_FIELDS_REJECT, UNKNOWN_FIELDS_DROP,
   UNKNOWN_FIELDS_MODES, DEFAULT_UNKNOWN_FIELDS, ERROR_UNKNOWN_FIELDS,
+  apiGuardOf, API_KEY_GUARD, API_GUARD_REQUIRED, API_GUARD_OPEN,
+  API_GUARD_MODES, DEFAULT_API_GUARD,
 } from "./api-pagination.js";
-export type { ApiPagination, UnknownFieldsMode } from "./api-pagination.js";
+export type { ApiGuardMode, ApiPagination, UnknownFieldsMode } from "./api-pagination.js";
 
 // Wire format (ADR-0019 Amendment 2): the `wire` block of .metaobjects/config.json.
 export {

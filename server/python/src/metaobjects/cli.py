@@ -87,9 +87,11 @@ from metaobjects.config.dependency_check import (
 )
 from metaobjects.config.neutral_config import find_project_dir, read_neutral_config
 from metaobjects.api_settings import (
+    API_KEY_GUARD,
     API_KEY_PAGINATION,
     API_KEY_UNKNOWN_FIELDS,
     INIT_DEFAULT_LIMIT,
+    INIT_GUARD,
     INIT_MAX_LIMIT,
     PAGINATION_KEY_DEFAULT_LIMIT,
     PAGINATION_KEY_MAX_LIMIT,
@@ -1519,8 +1521,9 @@ def _init_neutral_config() -> str:
     new-project settings TypeScript ``meta init`` writes. ``migrate.foreignKeyIndexes`` on (read by
     the TypeScript ``meta migrate`` that owns the schema), ``verify.handEdits`` "fail" (this port's
     ``verify --codegen`` already fails on a hand edit), a page size on every generated list route,
-    and ``api.unknownFields`` spelled out at its default so the choice is visible. Never written
-    over an existing file, so an upgraded project gains none of them."""
+    ``api.unknownFields`` spelled out at its default so the choice is visible, and
+    ``api.guard: "required"`` so generated routes start guarded (ADR-0066 Amendment 1). Never
+    written over an existing file, so an upgraded project gains none of them."""
     body = {
         "schema_version": 1,
         "migrate": {"foreignKeyIndexes": True},
@@ -1531,6 +1534,7 @@ def _init_neutral_config() -> str:
                 PAGINATION_KEY_MAX_LIMIT: INIT_MAX_LIMIT,
             },
             API_KEY_UNKNOWN_FIELDS: UNKNOWN_FIELDS_REJECT,
+            API_KEY_GUARD: INIT_GUARD,
         },
     }
     return json.dumps(body, indent=2) + "\n"
@@ -3309,17 +3313,19 @@ def _run_field_lint_advisory(args: argparse.Namespace, model: "_VerifyModel | No
         print(f"  {finding.code} [{finding.path}]: {finding.message}", file=sys.stderr)
 
 
-#: The registry id of the generator that writes the REST list routes.
-_ROUTES_GENERATOR = "routes"
+#: Registry ids of the generators that mount REST routes (ADR-0066 Amendment 1 §1).
+_GUARDED_ROUTE_GENERATORS: frozenset[str] = frozenset({"routes", "service-routes"})
+
+#: Advisory code emitted by ``verify`` when routes are wired and ``api.guard`` is absent.
+WARN_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED"
 
 
-def _routes_generator_wired(args: argparse.Namespace) -> bool:
-    """Whether this run's generator list includes the routes generator: the ``--generators``
-    narrowing when given, else any target of ``metaobjects.config.yaml``. A project with no
-    config, or one whose routes are owned rather than generated, has no generated list route."""
+def _route_generator_wired(args: argparse.Namespace) -> bool:
+    """Whether this run's generator list includes ``routes`` or ``service-routes``: the
+    ``--generators`` narrowing when given, else any target of ``metaobjects.config.yaml``."""
     selection = _selection_from_args(args)
     if selection is not None:
-        return _ROUTES_GENERATOR in selection
+        return any(g in _GUARDED_ROUTE_GENERATORS for g in selection)
     config_path = _find_config(args)
     if config_path is None:
         return False
@@ -3327,34 +3333,25 @@ def _routes_generator_wired(args: argparse.Namespace) -> bool:
         config = load_project_config(config_path)
     except ConfigError:
         return False
-    return any(_ROUTES_GENERATOR in (t.generators or []) for t in config.targets)
+    return any(g in _GUARDED_ROUTE_GENERATORS for t in config.targets for g in (t.generators or []))
 
 
-def _run_pagination_advisory(args: argparse.Namespace, model: "_VerifyModel | None") -> None:
-    """``unbounded-list-pages``: ONE advisory line when the project generates REST list routes
-    (the routes generator is wired and the model has an entity it serves) and sets no
-    ``api.pagination``, so a request with no ``limit`` is served by the 50-row historic default
-    and ``?limit=`` has no cap. Advisory only: stderr, never the exit code."""
-    if model is None or model.root.api.pagination is not None:
+def _run_routes_unguarded_advisory(args: argparse.Namespace, model: "_VerifyModel | None") -> None:
+    """``WARN_ROUTES_UNGUARDED``: ONE advisory line on stderr when a ``routes`` or
+    ``service-routes`` generator is wired and ``api.guard`` is absent in
+    ``.metaobjects/config.json``. Silent when ``api.guard`` is explicitly ``"required"`` or
+    ``"open"``. Advisory only: never changes the exit code (ADR-0066 Amendment 1 §1)."""
+    if model is None or model.root.api.guard is not None:
         return
-    if not _routes_generator_wired(args):
+    if not _route_generator_wired(args):
         return
-    try:
-        from metaobjects.codegen.runtime.shared_predicates import emits_router
-
-        serves = any(
-            isinstance(c, MetaObject) and emits_router(c) for c in model.root.children()
-        )
-    except Exception:  # noqa: BLE001 — an advisory scan never breaks verify
-        return
-    if serves:
-        print(
-            "metaobjects verify — unbounded-list-pages (advisory — does not fail the build): "
-            "generated list routes have no page cap, so a request may ask for any ?limit=. "
-            'Set "api": {"pagination": {"defaultLimit": 50, "maxLimit": 1000}} in '
-            ".metaobjects/config.json.",
-            file=sys.stderr,
-        )
+    print(
+        f"metaobjects verify — {WARN_ROUTES_UNGUARDED} (advisory — does not fail the build): "
+        "generated routes are unauthenticated because api.guard is not set. "
+        'Set "api": {"guard": "required"} in .metaobjects/config.json (and wire "service") '
+        'to guard every route, or set "api": {"guard": "open"} to silence this warning.',
+        file=sys.stderr,
+    )
 
 
 #: Raises ``WARN_REQUIREMENT_NOTHING_IMPLEMENTS`` to an error, beside ``--require-implementers``
@@ -3626,7 +3623,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     exit_code = max(exit_code, _verify_model_rules(model))
     _run_field_lint_advisory(args, model)
     if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
-        _run_pagination_advisory(args, model)
+        _run_routes_unguarded_advisory(args, model)
     return exit_code
 
 

@@ -28,5 +28,5 @@ requests:
     path: /api/purchase-requests/2/decision
     body: { approve: true }
     expect:
-      status: 403
-      body: { error: "forbidden" }
+      status: 401
+      body: { error: "unauthenticated" }

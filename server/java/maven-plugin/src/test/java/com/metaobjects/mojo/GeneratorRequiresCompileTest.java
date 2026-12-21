@@ -192,6 +192,57 @@ public class GeneratorRequiresCompileTest {
     }
 
     @Test
+    public void routesRequireServiceUnderApiGuardRequiredAndCompileWithIt() throws Exception {
+        com.metaobjects.config.ApiSettings guarded = new com.metaobjects.config.ApiSettings(
+                null, com.metaobjects.config.ApiSettings.UnknownFields.REJECT,
+                com.metaobjects.config.ApiSettings.Guard.REQUIRED);
+        loader.getRoot().setApiSettings(guarded);
+        try {
+            List<Generator> withoutService = new ArrayList<>();
+            for (String n : closure("routes")) withoutService.add(construct(GeneratorRegistry.get(n).classname()));
+            List<String> unmet = RequiresCheck.unmetFor(withoutService, true);
+            assertEquals(1, unmet.size());
+            assertTrue(unmet.get(0), unmet.get(0).contains("\"service\" ("
+                    + GeneratorRegistry.get("service").classname() + ")"));
+
+            MetaDataGeneratorMojo mojo = new MetaDataGeneratorMojo();
+            try {
+                mojo.refuseUnmetRequires(loader, withoutService);
+                fail("routes under api.guard: required must refuse generation without service");
+            } catch (MetaDataException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("\"service\""));
+            }
+
+            // Kotlin routes also require Kotlin service under api.guard: required.
+            List<Generator> kotlinWithoutService = List.of(
+                    construct("com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator"),
+                    construct("com.metaobjects.generator.kotlin.KotlinEntityGenerator"),
+                    construct("com.metaobjects.generator.kotlin.KotlinExposedTableGenerator"),
+                    construct("com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator"),
+                    construct("com.metaobjects.generator.kotlin.KotlinRelationsGenerator"));
+            List<String> kotlinUnmet = RequiresCheck.unmetFor(kotlinWithoutService, true);
+            assertEquals(1, kotlinUnmet.size());
+            assertTrue(kotlinUnmet.get(0), kotlinUnmet.get(0).contains("\"service\" (com.metaobjects.generator.kotlin.KotlinServiceGenerator)"));
+
+            // With service included, the check passes and the full Java fitness corpus compiles with javac.
+            List<String> withService = new ArrayList<>(closure("routes"));
+            withService.add("service");
+            List<Generator> withServiceImpls = new ArrayList<>();
+            for (String n : withService) withServiceImpls.add(construct(GeneratorRegistry.get(n).classname()));
+            assertEquals(List.of(), RequiresCheck.unmetFor(withServiceImpls, true));
+            mojo.refuseUnmetRequires(loader, withServiceImpls);
+
+            Path out = generate(withService);
+            assertTrue("expected FitnessPolicy.java from service", Files.isRegularFile(out.resolve("fitness/FitnessPolicy.java")));
+            assertTrue("expected Actors.java from routes", Files.isRegularFile(out.resolve("fitness/Actors.java")));
+            String errors = compileErrors(out);
+            assertTrue("guarded routes + service over fitness corpus failed to compile:\n" + errors, errors.isEmpty());
+        } finally {
+            loader.getRoot().setApiSettings(com.metaobjects.config.ApiSettings.DEFAULT);
+        }
+    }
+
+    @Test
     public void anOwnedCopyIsMatchedByItsSimpleNameAndAnUnknownGeneratorRequiresNothing() {
         assertEquals(1, RequiresCheck.unmet(List.of("com.acme.codegen.SpringControllerGenerator")).size());
         assertEquals(List.of(), RequiresCheck.unmet(List.of("com.acme.codegen.FieldListGenerator")));

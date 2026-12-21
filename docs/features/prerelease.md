@@ -462,3 +462,27 @@ The publisher and the link helper are registry-agnostic; nothing else changes.
 > A CDN in front of the registry may cap request bodies (100 MB on Cloudflare's free plan),
 > in which case a very large artifact fails at the edge rather than at Gitea. Every artifact
 > this repo publishes is far below that.
+
+---
+
+## 8. Independent packs (`packs/*`)
+
+Independent packs ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)) carry
+their own versions and are never enumerated by core's `scripts/prerelease.mjs` or
+`scripts/release.mjs`. To publish a pack pre-release (`<pack-version>-rc.<N>`) to the same
+private registry for estate validation before flipping `publish: true`:
+
+```bash
+# Verify the pack builds and passes its smoke test against the lowest published core
+# allowed by packs/<name>/pack.json (e.g. 1.3.0 for ">=1.3.0 <2.0.0"):
+bun scripts/pack-core-floor-test.mjs files
+
+# Publish @metaobjectsdev/pack-files@0.1.0-rc.<N> to the configured private npm registry
+# (enforces pack manifests, pack-<name>-v* tag gate, floor test, dry-run target check,
+# and always restores package.json and temporary CHANGELOG.md on exit):
+bun scripts/pack-prerelease.mjs files --dry-run
+bun scripts/pack-prerelease.mjs files
+```
+
+`scripts/pack-prerelease.mjs` uses the same `MO_REGISTRY_BASE` / `MO_REGISTRY_OWNER` /
+`MO_REGISTRY_TOKEN` configuration and public-registry deny-list as `scripts/prerelease.mjs`.

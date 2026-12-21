@@ -1,7 +1,8 @@
 // The page size of a generated list route: `api.pagination` in .metaobjects/config.json,
 // carried on the loaded root beside the naming rules and read through `apiPaginationOf`.
 // A project without the block still pages: a list with no `limit` answers DEFAULT_PAGE_LIMIT rows,
-// the same default in every port, and no maximum is enforced.
+// and an explicit `limit` above DEFAULT_MAX_PAGE_LIMIT is refused with 400 `limit_too_large`,
+// the same defaults in every port.
 
 import type { MetaData } from "./shared/meta-data.js";
 
@@ -13,13 +14,19 @@ export const PAGINATION_KEY_MAX_LIMIT = "maxLimit";
 
 /**
  * The rows a list with no `limit` answers when the project sets no `api.pagination`: the same 50
- * in every port. Without the block there is no maximum, so an explicit `limit` is served as asked.
+ * in every port.
  */
 export const DEFAULT_PAGE_LIMIT = 50;
 
+/**
+ * The largest `limit` a list accepts when the project sets no `api.pagination`: the same 1000
+ * in every port. A larger `limit` is refused with `400 { "error": "limit_too_large", "maxLimit": 1000 }`.
+ */
+export const DEFAULT_MAX_PAGE_LIMIT = 1000;
+
 /** What `meta init` writes for a new project. */
 export const INIT_DEFAULT_LIMIT = DEFAULT_PAGE_LIMIT;
-export const INIT_MAX_LIMIT = 1000;
+export const INIT_MAX_LIMIT = DEFAULT_MAX_PAGE_LIMIT;
 
 /**
  * `api.pagination`: a list route with no `limit` returns `defaultLimit` rows, and an explicit
@@ -61,4 +68,27 @@ export const ERROR_UNKNOWN_FIELDS = "unknown_fields";
  */
 export function apiUnknownFieldsOf(node: MetaData): UnknownFieldsMode {
   return (node.root() as { apiUnknownFields?: UnknownFieldsMode | undefined }).apiUnknownFields ?? DEFAULT_UNKNOWN_FIELDS;
+}
+
+// ── api.guard ────────────────────────────────────────────────────────────────────────────────
+// Whether derived CRUD routes require a policy and actor resolver (ADR-0066 Amendment 1).
+
+/** The key of `api.guard` in `.metaobjects/config.json`. */
+export const API_KEY_GUARD = "guard";
+/** Every derived CRUD verb asks the policy for `<package>.<Entity>.<verb>` and requires a policy + actor resolver. */
+export const API_GUARD_REQUIRED = "required";
+/** Derived CRUD routes mount unguarded (silent; explicit reviewed choice). */
+export const API_GUARD_OPEN = "open";
+export const API_GUARD_MODES = [API_GUARD_REQUIRED, API_GUARD_OPEN] as const;
+export type ApiGuardMode = (typeof API_GUARD_MODES)[number];
+/** Absent keeps `open` behaviour on upgrade (with `WARN_ROUTES_UNGUARDED` from `verify`); `init` writes `required`. */
+export const DEFAULT_API_GUARD: ApiGuardMode = API_GUARD_OPEN;
+
+/**
+ * The route-guard setting of the tree `node` belongs to: what its root carries, else the
+ * absent default (`open`). Pass `loadedRoot ?? entity` for synthetic nodes (such as a report read
+ * model) whose `parent` is undefined.
+ */
+export function apiGuardOf(node: MetaData): ApiGuardMode {
+  return (node.root() as { apiGuard?: ApiGuardMode | undefined }).apiGuard ?? DEFAULT_API_GUARD;
 }

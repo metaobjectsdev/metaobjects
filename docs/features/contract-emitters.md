@@ -162,11 +162,10 @@ wired), the operations an `api.operational` declares, and the error envelope.
 
 It also states what the routes do beyond the happy path:
 
-- **Page size.** When the project sets `api.pagination`, a list's `limit` carries that `default` and
-  `maximum`, and the description names the `limit_too_large` answer. Without the setting `limit`
-  carries `default: 50` and no `maximum`, because the server answers 50 rows and has no ceiling
-  ([api-contract.md](api-contract.md#sort--pagination)). A report keeps its own row cap and states
-  neither.
+- **Page size.** A list's `limit` parameter always carries `default` and `maximum`, and its
+  description names the `400 limit_too_large` answer: from `api.pagination` when set, else the
+  cross-port defaults `default: 50` and `maximum: 1000` ([api-contract.md](api-contract.md#sort--pagination)).
+  A report keeps its own row cap and states neither.
 - **Undeclared body keys.** A create, `PUT` or `PATCH` body description says an undeclared key is
   refused with `400 unknown_fields` (the default) or dropped under `api.unknownFields: drop`.
   The shapes stay open: the server still drops a declared key a client may not set, such as the
@@ -210,6 +209,8 @@ the operation's `description`.
   `components.securitySchemes.bearer` is an HTTP bearer scheme whose description names the
   credentials the grants declare (a grant's `@credential`, else its role's). A scheme of the same
   name passed in `securitySchemes` replaces it.
+- **Guarded CRUD.** Under `api.guard: required`, every derived CRUD route carries `security`, `401`
+  and `403`. The rule is in [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
 
 An operation bound to the method and path of a CRUD route, or to another operation's, stops the run
 with `ERR_CONTRACT_NAME_COLLISION`, and so does an operation named like a CRUD route's

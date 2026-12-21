@@ -70,10 +70,12 @@ public sealed class PackageLayoutConfigTests : IDisposable
         // left implicit would hide the choice).
         Assert.True(cfg.MigrateForeignKeyIndexes);
         Assert.Equal(new ApiPagination(50, 1000), cfg.Api.Pagination);
+        Assert.Equal(ApiGuardMode.Required, cfg.Api.Guard);
         using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(fresh, ".metaobjects", "config.json"))))
         {
             Assert.Equal("fail", doc.RootElement.GetProperty("verify").GetProperty("handEdits").GetString());
             Assert.Equal("reject", doc.RootElement.GetProperty("api").GetProperty("unknownFields").GetString());
+            Assert.Equal("required", doc.RootElement.GetProperty("api").GetProperty("guard").GetString());
         }
 
         File.WriteAllText(Path.Combine(fresh, ".metaobjects", "config.json"), "{ \"schema_version\": 1 }");

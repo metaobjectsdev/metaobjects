@@ -3,7 +3,7 @@
 // equivalent so the cross-port API contract holds for projection endpoints.
 
 import { quoteIdent, type SqlDialect } from "../sql-dialect.js";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { sql, eq, and, count } from "drizzle-orm";
 import { parseListQueryString } from "../drizzle-fastify/list-query.js";
 import { parseFilterParams, parsePageBound, pageLimit, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "../drizzle-fastify/filter-parser.js";
@@ -20,6 +20,14 @@ import { timestampWire } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
 // An unexpected error on a mounted route answers `500 { error: "internal" }`.
 import { guardRoute } from "./route-guard.js";
+import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
+
+/** Per-verb permission guard for Hono read-only mounts (ADR-0066 Amendment 1). */
+export interface HonoReadOnlyGuard<P extends string = string, A = unknown> {
+  readonly policy: RoutePolicy<P, A>;
+  readonly getActor: (c: Context) => A | undefined | Promise<A | undefined>;
+  readonly permissions: { readonly list: P; readonly get?: P };
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied views
 type AnyView = any;
@@ -65,11 +73,18 @@ export interface MountReadOnlyOptions extends WireOptions {
    * for a report, which has `reportMaxRows`, and for a raw view, which pages to at most 1000).
    * A list with no `limit` returns `defaultLimit` rows; a `limit` above `maxLimit` answers
    * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns
-   * 50 rows (`DEFAULT_PAGE_LIMIT`) and there is no ceiling.
+   * 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused.
    */
   readonly pagination?: PageSize;
   /** Report export, as on the Fastify mount: `?format=csv|json|xml`, capped by `export.maxRows`. */
   readonly export?: ReportExportSpec;
+  /**
+   * Per-verb permission guard (`api.guard: required`, ADR-0066 Amendment 1). Checked on GET list
+   * and (when mounted) GET :id only; write verbs still answer 405 `method_not_allowed` before any
+   * permission check.
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
+  readonly guard?: HonoReadOnlyGuard<any, any>;
 }
 
 function resolveViewName(view: AnyView): string | undefined {
@@ -159,7 +174,12 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   const toWire = withWire(timestamps, opts);
 
   // ── List ──────────────────────────────────────────────────────────────────
+  const listPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
   app.get(path, guardRoute(async (c) => {
+    if (opts.guard && listPerm !== undefined) {
+      const denied = await evaluateRouteGuard(opts.guard.policy, listPerm, await opts.guard.getActor(c));
+      if (denied !== undefined) return c.json(denied.body, denied.status);
+    }
     try {
       if (useRawSql) {
         const url = c.req.url;
@@ -258,7 +278,12 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   // of any verb, so the framework's own 404 answers.
   if (itemRoutes) {
     // ── Get by ID ─────────────────────────────────────────────────────────────
+    const getPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
     app.get(`${path}/:id`, guardRoute(async (c) => {
+      if (opts.guard && getPerm !== undefined) {
+        const denied = await evaluateRouteGuard(opts.guard.policy, getPerm, await opts.guard.getActor(c));
+        if (denied !== undefined) return c.json(denied.body, denied.status);
+      }
       const id = c.req.param("id") ?? "";
       if (useRawSql) {
         const idLiteral = rawIdLiteral(id);

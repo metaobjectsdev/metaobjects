@@ -33,6 +33,8 @@ public sealed class GeneratorRegistryTests
         "expression-indexes",
         // ADR-0057 — per-requirement xUnit tests calling a project-owned witness.
         "requirement-tests",
+        // ADR-0066 Amendment 1 — generated HTTP security test suite.
+        "security-tests",
         // FR-023 — publishes a shared model: the artifact and the manifest a consumer syncs.
         "shared-model",
         // Report export — the CSV / JSON / XML download of a served report; standalone.

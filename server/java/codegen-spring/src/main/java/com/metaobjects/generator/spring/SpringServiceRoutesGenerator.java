@@ -54,9 +54,15 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
             String javaPkg = SpringNaming.toJavaPackage(pkg.pkg());
             String stem = OperationWalk.serviceStem(pkg.pkg());
             String dir = javaPkg.isEmpty() ? "" : javaPkg.replace('.', '/') + "/";
+            files.add(new EmittedFile(dir + "Actors.java", actors(javaPkg)));
             files.add(new EmittedFile(dir + stem + "ServiceRoutes.java", routes(pkg, javaPkg, stem, runtime)));
         }
         return files;
+    }
+
+    /** Per-package {@code Actors<A>}, byte-identical to the one {@code SpringControllerGenerator} writes. */
+    protected String actors(String javaPkg) {
+        return SpringNaming.renderActors(javaPkg);
     }
 
     /** The input members an operation's input may name. */
@@ -112,12 +118,6 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
         w.line("@RestController");
         w.line("@RequestMapping(" + SpringJavaWriter.str(API_PREFIX) + ")");
         try (CodeWriter.Block cls = w.block("public class " + stem + "ServiceRoutes<A> {")) {
-            w.doc("Who is calling: the project's own reading of a request. {@code null} is an anonymous caller.");
-            w.line("@FunctionalInterface");
-            try (CodeWriter.Block i = w.block("public interface Actors<A> {")) {
-                w.line("A actorOf(HttpServletRequest request);");
-            }
-            w.blank();
             for (Operation op : pkg.operations()) {
                 if (op.input() == null) continue;
                 List<String> names = new ArrayList<>();
@@ -125,7 +125,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 w.line("private static final java.util.Set<String> " + knownConstant(op) + " = java.util.Set.of("
                     + String.join(", ", names) + ");");
             }
-            w.blank();
+            if (pkg.operations().stream().anyMatch(o -> o.input() != null)) w.blank();
             w.line("private final " + stem + "Service<A> service;");
             w.line("private final Actors<A> actors;");
             w.line("private final ObjectMapper objectMapper;");

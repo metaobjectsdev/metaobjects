@@ -1,0 +1,8 @@
+# The event log is data, and the bundled page is built from src/page.ts.
+data/
+public/page.js
+# Generated on `meta gen`; this example does not commit its output.
+src/generated/
+schema/
+docs/generated/
+.metaobjects/

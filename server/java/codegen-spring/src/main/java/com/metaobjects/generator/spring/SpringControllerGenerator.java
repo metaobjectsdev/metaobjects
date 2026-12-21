@@ -24,6 +24,8 @@ import com.metaobjects.generator.GeneratorIOWriter;
 import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase;
 import com.metaobjects.generator.writer.CodeWriter;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.generator.util.CrudPermissions;
+import com.metaobjects.generator.util.OperationWalk;
 import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.source.MetaSource;
@@ -38,6 +40,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -179,6 +182,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         reportMaxRows = Integer.parseInt(getArg(ARG_REPORT_MAX_ROWS, String.valueOf(DEFAULT_REPORT_MAX_ROWS)));
         this.loader = loader;
         Path outRoot = Paths.get(outDir.getAbsolutePath());
+        boolean guardRequired = loader.getRoot().getApiSettings().isGuardRequired();
+        Set<String> guardedPackages = new LinkedHashSet<>();
         for (MetaObject declared : loader.getMetaObjects()) {
             if (!isSelected(declared)) continue;
             // FR-044: a served report is emitted from its read model; any other report
@@ -198,6 +203,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 logSkip(entity.getName(), sourceRdb.getEffectiveKind());
                 continue;
             }
+            if (guardRequired) guardedPackages.add(SpringNaming.splitFqn(entity.getName())[0]);
             // F22 — a view-only projection gets a READ-ONLY controller: reads served, every
             // write verb answering the cross-port 405 envelope. A served report (FR-044)
             // takes the same path and, having no identity, comes out keyless.
@@ -210,6 +216,24 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             TphPlan.Plan tph = TphPlan.planFor(entity, loader);
             if (tph != null) emitTph(entity, tph, outRoot);
             else emit(entity, outRoot);
+        }
+        for (String pkg : guardedPackages) {
+            writeActorsFile(outRoot, pkg);
+        }
+    }
+
+    /** Read the project's {@code api} block from the loaded root (synthetic shapes like {@code ReportReadModel} have no parent). */
+    protected ApiSettings apiSettingsOf(MetaObject entity) {
+        return loader != null ? loader.getRoot().getApiSettings() : ApiSettings.of(entity);
+    }
+
+    /** Write the per-package {@code Actors.java} interface, byte-identical to {@code service-routes}. */
+    protected void writeActorsFile(Path outRoot, String pkg) {
+        try {
+            Path outFile = outRoot.resolve(pkg.replace('.', '/')).resolve("Actors.java");
+            GeneratedFileWriter.write(outFile, SpringNaming.renderActors(pkg));
+        } catch (IOException e) {
+            throw new GeneratorException("failed writing Actors.java for package " + pkg + ": " + e, e);
         }
     }
 
@@ -321,9 +345,45 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.use("java.util.Set");
     }
 
+    /** Runtime imports added when {@code api.guard: required}. */
+    protected void useGuardImports(SpringJavaWriter w) {
+        w.use(runtimeType("PermissionRequest"));
+        w.use(runtimeType("ServiceRefusal"));
+    }
+
+    /** The {@code <Stem>Policy<A>} type for {@code entity}'s metadata package. */
+    protected static String policyTypeOf(MetaObject entity) {
+        return OperationWalk.serviceStem(CrudPermissions.effectivePackage(entity)) + "Policy<A>";
+    }
+
     /** The Javadoc paragraph telling an adopter where the routes' authentication belongs. */
     protected List<String> authDoc(String routeBase, boolean readOnly) {
+        return authDoc(routeBase, readOnly, false, null);
+    }
+
+    /** The Javadoc paragraph for an open or guarded controller. */
+    protected List<String> authDoc(String routeBase, boolean readOnly, boolean guarded, String policyStem) {
         List<String> out = new ArrayList<>();
+        if (guarded) {
+            out.add("<p>Auth: every route asks {@link " + policyStem + "Policy} for its derived permission");
+            out.add("({@code <package>.<Entity>.<verb>}) using the actor resolved by {@link Actors},");
+            out.add("answering 401 {@code unauthenticated} when no actor is present and 403 {@code forbidden}");
+            out.add("when the policy refuses. Register both as Spring beans (the context fails to start");
+            out.add("without them).");
+            out.add("A row-ownership rule (\"only the owner may read this row\") is not enforced here —");
+            if (readOnly) {
+                out.add("declare an owner-scoped {@code operation.query} with {@code @permission} (served by");
+                out.add("{@code service} and {@code service-routes}) whose body filters by {@code ctx.actor()}.");
+            } else {
+                out.add("declare an owner-scoped {@code operation.query} or {@code operation.command} with");
+                out.add("{@code @permission} (served by {@code service} and {@code service-routes}) whose body");
+                out.add("filters by {@code ctx.actor()}.");
+            }
+            out.add("Component scan mounts this controller even if nothing wires it. Exclude the entity in");
+            out.add("this generator's pom {@code <filters>} (e.g. {@code <filter>!pkg::Entity</filter>}),");
+            out.add("regenerate, and delete this file if it is still on disk.");
+            return out;
+        }
         if (readOnly) {
             out.add("<p>Auth: these read endpoints are unauthenticated. Require authentication for this path");
             out.add("in your Spring Security config, e.g. {@code http.authorizeHttpRequests(a ->");
@@ -333,18 +393,59 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         }
         out.add("a.requestMatchers(\"" + routeBase + "/**\").authenticated())}.");
         out.add("A row-ownership rule (\"only the owner may read this row\") can't be expressed in path");
-        out.add("config — eject this generator with {@code mvn metaobjects:eject} and hand-write those");
-        out.add("endpoints.");
+        if (readOnly) {
+            out.add("config — declare an owner-scoped {@code operation.query} with {@code @permission}");
+            out.add("(served by {@code service} and {@code service-routes}) whose body filters by");
+            out.add("{@code ctx.actor()}.");
+        } else {
+            out.add("config — declare an owner-scoped {@code operation.query} or {@code operation.command}");
+            out.add("with {@code @permission} (served by {@code service} and {@code service-routes}) whose");
+            out.add("body filters by {@code ctx.actor()}.");
+        }
+        out.add("Component scan mounts this controller even if nothing wires it. Exclude the entity in");
+        out.add("this generator's pom {@code <filters>} (e.g. {@code <filter>!pkg::Entity</filter>}),");
+        out.add("regenerate, and delete this file if it is still on disk.");
         return out;
     }
 
     /** The class Javadoc, its two annotations and its opening line; the caller closes the block. */
     protected CodeWriter.Block openControllerClass(SpringJavaWriter w, List<String> doc, String routeBase,
                                                    String controllerName) {
+        return openControllerClass(w, doc, routeBase, controllerName, false);
+    }
+
+    /** As {@link #openControllerClass(SpringJavaWriter, List, String, String)}, generic over {@code <A>} when guarded. */
+    protected CodeWriter.Block openControllerClass(SpringJavaWriter w, List<String> doc, String routeBase,
+                                                   String controllerName, boolean guarded) {
         w.doc(doc.toArray(new String[0]));
         w.line("@RestController");
         w.line("@RequestMapping(\"" + routeBase + "\")");
-        return w.block("public class " + controllerName + " {");
+        return w.block("public class " + controllerName + (guarded ? "<A>" : "") + " {");
+    }
+
+    /** Emit {@code requirePermission(permission, request);} when {@code permission} is non-null. */
+    protected void writePermissionCheck(SpringJavaWriter w, String permission) {
+        if (permission != null) {
+            w.line("requirePermission(" + javaLiteral(permission) + ", request);");
+        }
+    }
+
+    /** The permission-check helper and {@link ServiceRefusal} exception handler of a guarded controller. */
+    protected void writeGuardHelpers(SpringJavaWriter w) {
+        w.text("""
+            private void requirePermission(String permission, HttpServletRequest request) {
+                A actor = actors.actorOf(request);
+                if (!policy.allows(new PermissionRequest<>(permission, actor, null, null))) {
+                    throw actor == null ? ServiceRefusal.unauthenticated() : ServiceRefusal.forbidden();
+                }
+            }
+
+            @org.springframework.web.bind.annotation.ExceptionHandler(ServiceRefusal.class)
+            public ResponseEntity<?> onRefusal(ServiceRefusal e) {
+                return ResponseEntity.status(e.status()).body(e.body());
+            }
+            """);
+        w.blank();
     }
 
     /** Write the finished controller through the shared write path. */
@@ -385,18 +486,22 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // ordering, and a 400 on the ports that reject it.)
         List<String> sortFields = sortableFields(entity);
 
+        ApiSettings api = apiSettingsOf(entity);
+        boolean guarded = api.isGuardRequired();
+        String policyStem = OperationWalk.serviceStem(CrudPermissions.effectivePackage(entity));
+
         SpringJavaWriter w = newWriter(pkg);
         useWritableImports(w);
+        if (guarded) useGuardImports(w);
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — REST controller for " + shortName + " entity. Implements the cross-port API contract.");
         doc.add("");
-        doc.addAll(authDoc(routeBase, false));
-        try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName)) {
+        doc.addAll(authDoc(routeBase, false, guarded, policyStem));
+        try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName, guarded)) {
             // Sort allowlist — static per-entity Set. Field-prefixed inner constant keeps it
             // private to this controller (no cross-file collision risk).
             writeSortAllowlist(w, entity, sortFields);
             writeServerOwnedOnCreate(w, entity);
-            ApiSettings api = ApiSettings.of(entity);
             writeKnownFields(w, api, new ArrayList<>(entity.getMetaFields()));
             // #484: the credential fields this entity's rows carry, hidden from every response body.
             List<String> hidden = SpringGeneratorSupport.credentialNames(entity);
@@ -410,18 +515,27 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // FR-036: the injected jakarta Validator runs the DTO's field constraints over HTTP
             // (POST validates the whole DTO; PATCH validates each present value) so a constraint
             // violation returns the cross-port {"error":"validation"} envelope, not Spring's default.
-            writeWritableConstructor(w, controllerName, repoName);
+            writeWritableConstructor(w, controllerName, repoName, guarded ? policyTypeOf(entity) : null);
             writeUnreadableBodyHandler(w);
+            if (guarded) writeGuardHelpers(w);
             if (redacts) writeRedactHelpers(w);
 
             // GET (list) — pagination + sort + withCount + FR-009 filter operators.
-            writeListHandler(w, shortName, dtoName, repoName, hidden, api.pagination());
+            writeListHandler(w, shortName, dtoName, repoName, hidden, api.pagination(),
+                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null);
             // GET /{id} — single by primary key.
-            writeGetByIdHandler(w, pkType, hidden);
-            writeCreateHandler(w, entity, dtoName, repoName, api, hidden);
-            writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden);
-            writeDeleteHandler(w, pkType);
-            for (SpringM2mSupport.M2mNav nav : navs) writeM2mHandler(w, entity, nav, pkType);
+            writeGetByIdHandler(w, pkType, hidden,
+                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_GET) : null);
+            writeCreateHandler(w, entity, dtoName, repoName, api, hidden,
+                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_CREATE) : null);
+            writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden,
+                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_UPDATE) : null);
+            writeDeleteHandler(w, pkType,
+                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) : null);
+            for (SpringM2mSupport.M2mNav nav : navs) {
+                writeM2mHandler(w, entity, nav, pkType,
+                    guarded ? CrudPermissions.m2mTargetListPermission(entity, nav.relationName()) : null);
+            }
             writeParseSortHelper(w, repoName);
         }
         writeControllerFile(entity, outRoot, pkg, controllerName, w, "{file} for entity " + entity.getName());
@@ -432,17 +546,41 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * the ObjectMapper (binds each present PATCH value) and the jakarta Validator.
      */
     protected void writeWritableConstructor(SpringJavaWriter w, String controllerName, String repoName) {
+        writeWritableConstructor(w, controllerName, repoName, null);
+    }
+
+    /** As {@link #writeWritableConstructor(SpringJavaWriter, String, String)}, also injecting policy and actors when guarded. */
+    protected void writeWritableConstructor(SpringJavaWriter w, String controllerName, String repoName,
+                                            String policyType) {
         w.line("private final " + repoName + " repository;");
         w.line("private final ObjectMapper objectMapper;");
         w.line("private final Validator validator;");
+        if (policyType != null) {
+            w.line("private final " + policyType + " policy;");
+            w.line("private final Actors<A> actors;");
+        }
         w.blank();
-        try (CodeWriter.Block b = w.block(
-                "public " + controllerName + "(" + repoName + " repository, ObjectMapper objectMapper, Validator validator) {")) {
-            w.text("""
-                this.repository = repository;
-                this.objectMapper = objectMapper;
-                this.validator = validator;
-                """);
+        if (policyType == null) {
+            try (CodeWriter.Block b = w.block(
+                    "public " + controllerName + "(" + repoName + " repository, ObjectMapper objectMapper, Validator validator) {")) {
+                w.text("""
+                    this.repository = repository;
+                    this.objectMapper = objectMapper;
+                    this.validator = validator;
+                    """);
+            }
+        } else {
+            w.line("public " + controllerName + "(" + repoName + " repository, ObjectMapper objectMapper, Validator validator,");
+            w.continuation(policyType + " policy, Actors<A> actors) {");
+            try (CodeWriter.Block b = w.bodyBlock()) {
+                w.text("""
+                    this.repository = repository;
+                    this.objectMapper = objectMapper;
+                    this.validator = validator;
+                    this.policy = java.util.Objects.requireNonNull(policy, "policy");
+                    this.actors = java.util.Objects.requireNonNull(actors, "actors");
+                    """);
+            }
         }
         w.blank();
     }
@@ -455,6 +593,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeCreateHandler(SpringJavaWriter w, MetaObject entity, String dtoName, String repoName,
                                       ApiSettings api, List<String> hidden) {
+        writeCreateHandler(w, entity, dtoName, repoName, api, hidden, null);
+    }
+
+    protected void writeCreateHandler(SpringJavaWriter w, MetaObject entity, String dtoName, String repoName,
+                                      ApiSettings api, List<String> hidden, String permission) {
         w.line("@PostMapping");
         // A create body that omits a field with a literal @default binds @default, as every
         // other port's create shape does. The DTO is a record, which cannot default a component,
@@ -467,10 +610,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // read off the JSON itself, so the answer does not depend on how the host's ObjectMapper
         // treats an unknown property.
         boolean bindsRaw = !defaultPuts.isEmpty() || api.rejectsUnknownFields();
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         String head = bindsRaw
-            ? "public ResponseEntity<?> create(@RequestBody JsonNode body) {"
-            : "public ResponseEntity<?> create(@RequestBody " + dtoName + " dto) {";
+            ? "public ResponseEntity<?> create(@RequestBody JsonNode body" + reqParam + ") {"
+            : "public ResponseEntity<?> create(@RequestBody " + dtoName + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head)) {
+            writePermissionCheck(w, permission);
             if (bindsRaw) writeFillDefaults(w, dtoName, defaultPuts, api.rejectsUnknownFields());
             // #484: a @formExclude / credential value is IGNORED (never rejected): the DTO is rebuilt
             // without it, so the column is left to the repository's default.
@@ -534,10 +679,17 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeUpdateHandler(SpringJavaWriter w, MetaObject entity, String shortName, String dtoName,
                                       String pkType, ApiSettings api, List<String> hidden) {
+        writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden, null);
+    }
+
+    protected void writeUpdateHandler(SpringJavaWriter w, MetaObject entity, String shortName, String dtoName,
+                                      String pkType, ApiSettings api, List<String> hidden, String permission) {
         String patchName = SpringNaming.patchName(shortName);
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@RequestMapping(value = \"/{id}\", method = { RequestMethod.PATCH, RequestMethod.PUT })");
         try (CodeWriter.Block m = w.block(
-                "public ResponseEntity<?> update(@PathVariable " + pkType + " id, @RequestBody JsonNode body) {")) {
+                "public ResponseEntity<?> update(@PathVariable " + pkType + " id, @RequestBody JsonNode body" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
             writePatchBinding(w, patchName, dtoName);
             // Program D (spec section 0): validateValue does NOT cascade @Valid into a nested value
@@ -566,8 +718,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** DELETE — 204 on success, 404 envelope on miss. */
     protected void writeDeleteHandler(SpringJavaWriter w, String pkType) {
+        writeDeleteHandler(w, pkType, null);
+    }
+
+    protected void writeDeleteHandler(SpringJavaWriter w, String pkType, String permission) {
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@DeleteMapping(\"/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete(@PathVariable " + pkType + " id) {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             try (CodeWriter.Block t = w.block("try {", CATCH_RUNTIME)) {
                 w.text("""
                     if (repository.delete(id)) {
@@ -590,13 +748,20 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * traverses the junction (hetero / directed self-join / symmetric union-on-read).
      */
     protected void writeM2mHandler(SpringJavaWriter w, MetaObject source, SpringM2mSupport.M2mNav nav, String pkType) {
+        writeM2mHandler(w, source, nav, pkType, null);
+    }
+
+    protected void writeM2mHandler(SpringJavaWriter w, MetaObject source, SpringM2mSupport.M2mNav nav, String pkType,
+                                   String permission) {
         String finder = SpringGeneratorSupport.m2mFinderName(nav.relationName());
         String navCall = "repository." + finder + "(id" + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ")";
         List<String> targetHidden = targetCredentials(source, nav);
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/{id}/" + nav.relationName() + "\")");
         String rowType = targetHidden.isEmpty() ? nav.targetDtoType() : "Object";
         try (CodeWriter.Block m = w.block("public ResponseEntity<List<" + rowType + ">> "
-                + finder + "(@PathVariable " + pkType + " id) {")) {
+                + finder + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             w.line("return ResponseEntity.ok(" + redactAll(navCall, targetHidden) + ");");
         }
         w.blank();
@@ -776,8 +941,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
         List<String> sortFields = sortableFields(entity);
 
+        ApiSettings api = apiSettingsOf(entity);
+        boolean guarded = api.isGuardRequired();
+        String policyStem = OperationWalk.serviceStem(CrudPermissions.effectivePackage(entity));
+
         SpringJavaWriter w = newWriter(pkg);
         useReadOnlyImports(w, entity, hasItem);
+        if (guarded) useGuardImports(w);
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — READ-ONLY REST controller for the " + shortName + " " + noun + ".");
         if (!report) {
@@ -789,23 +959,28 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             doc.add("route is mounted.");
         }
         doc.add("");
-        doc.addAll(authDoc(routeBase, true));
-        try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName)) {
+        doc.addAll(authDoc(routeBase, true, guarded, policyStem));
+        try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName, guarded)) {
             writeSortAllowlist(w, entity, sortFields);
 
             // #484: a projection field that inherits a credential (view.password) is hidden from its
             // rows. A served report is covered too: a derived column over a credential is a credential.
             List<String> hidden = SpringGeneratorSupport.credentialNames(entity);
-            writeReadOnlyConstructor(w, controllerName, repoName, !hidden.isEmpty());
+            writeReadOnlyConstructor(w, controllerName, repoName, !hidden.isEmpty(),
+                guarded ? policyTypeOf(entity) : null);
+            if (guarded) writeGuardHelpers(w);
             if (!hidden.isEmpty()) writeRedactHelpers(w);
 
             if (report) {
-                writeReportListHandler(w, shortName, dtoName, repoName, reportMaxRows, reportExport, routeBase, hidden);
+                writeReportListHandler(w, shortName, dtoName, repoName, reportMaxRows, reportExport, routeBase, hidden,
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null);
             } else {
-                writeListHandler(w, shortName, dtoName, repoName, hidden, ApiSettings.of(entity).pagination());
+                writeListHandler(w, shortName, dtoName, repoName, hidden, api.pagination(),
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null);
             }
             if (hasItem) {
-                writeGetByIdHandler(w, pkType, hidden);
+                writeGetByIdHandler(w, pkType, hidden,
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_GET) : null);
             }
             writeRejectWrites(w, hasItem, pkType);
             writeMethodNotAllowed(w, noun);
@@ -822,19 +997,34 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeReadOnlyConstructor(SpringJavaWriter w, String controllerName, String repoName,
                                             boolean redacts) {
+        writeReadOnlyConstructor(w, controllerName, repoName, redacts, null);
+    }
+
+    /** As {@link #writeReadOnlyConstructor(SpringJavaWriter, String, String, boolean)}, also injecting policy and actors when guarded. */
+    protected void writeReadOnlyConstructor(SpringJavaWriter w, String controllerName, String repoName,
+                                            boolean redacts, String policyType) {
         w.line("private final " + repoName + " repository;");
-        if (!redacts) {
-            w.blank();
-            try (CodeWriter.Block b = w.block("public " + controllerName + "(" + repoName + " repository) {")) {
-                w.line("this.repository = repository;");
-            }
-        } else {
+        if (redacts) {
             w.line("private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;");
-            w.blank();
-            try (CodeWriter.Block b = w.block("public " + controllerName + "(" + repoName
-                    + " repository, com.fasterxml.jackson.databind.ObjectMapper objectMapper) {")) {
-                w.line("this.objectMapper = objectMapper;");
-                w.line("this.repository = repository;");
+        }
+        if (policyType != null) {
+            w.line("private final " + policyType + " policy;");
+            w.line("private final Actors<A> actors;");
+        }
+        w.blank();
+        List<String> params = new ArrayList<>();
+        params.add(repoName + " repository");
+        if (redacts) params.add("com.fasterxml.jackson.databind.ObjectMapper objectMapper");
+        if (policyType != null) {
+            params.add(policyType + " policy");
+            params.add("Actors<A> actors");
+        }
+        try (CodeWriter.Block b = w.block("public " + controllerName + "(" + String.join(", ", params) + ") {")) {
+            if (redacts) w.line("this.objectMapper = objectMapper;");
+            w.line("this.repository = repository;");
+            if (policyType != null) {
+                w.line("this.policy = java.util.Objects.requireNonNull(policy, \"policy\");");
+                w.line("this.actors = java.util.Objects.requireNonNull(actors, \"actors\");");
             }
         }
         w.blank();
@@ -995,10 +1185,16 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
                                     List<String> hidden, ApiSettings.Pagination page) {
+        writeListHandler(w, shortName, dtoName, repoName, hidden, page, null);
+    }
+
+    protected void writeListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
+                                    List<String> hidden, ApiSettings.Pagination page, String permission) {
         String bad = "ResponseEntity.badRequest().body(";
         w.line("@GetMapping");
         try (CodeWriter.Block m = openHandler(w, "list",
                 List.of(PARAM_LIMIT, PARAM_OFFSET, PARAM_SORT, PARAM_WITH_COUNT, PARAM_REQUEST))) {
+            writePermissionCheck(w, permission);
             writeLimit(w, page);
             w.line("int actualOffset = offset != null ? offset : 0;");
             writeSortParse(w, repoName, bad);
@@ -1031,6 +1227,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeReportListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
                                           int maxRows, boolean export, String routeBase, List<String> hidden) {
+        writeReportListHandler(w, shortName, dtoName, repoName, maxRows, export, routeBase, hidden, null);
+    }
+
+    protected void writeReportListHandler(SpringJavaWriter w, String shortName, String dtoName, String repoName,
+                                          int maxRows, boolean export, String routeBase, List<String> hidden,
+                                          String permission) {
         String bad = export ? "badRequest(" : "ResponseEntity.badRequest().body(";
         String ok = export ? "ok(" : "ResponseEntity.ok(";
         List<String> params = new ArrayList<>(List.of(
@@ -1048,6 +1250,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         params.add(PARAM_REQUEST);
         w.line("@GetMapping");
         try (CodeWriter.Block m = openHandler(w, "list", params)) {
+            writePermissionCheck(w, permission);
             if (export) {
                 try (CodeWriter.Block b = w.block("if (format != null) {")) {
                     w.line("return export(format, limit, offset, sort, withCount, request);");
@@ -1193,8 +1396,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** GET /{id} — single by primary key, 404 envelope on a miss. */
     protected void writeGetByIdHandler(SpringJavaWriter w, String pkType, List<String> hidden) {
+        writeGetByIdHandler(w, pkType, hidden, null);
+    }
+
+    protected void writeGetByIdHandler(SpringJavaWriter w, String pkType, List<String> hidden, String permission) {
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id) {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             w.line("return repository.findById(id)");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
             w.continuation(".orElseGet(() -> " + NOT_FOUND_RESPONSE + ");");
@@ -1273,25 +1482,29 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             sortFields.add(field.getName());
         }
 
+        ApiSettings api = apiSettingsOf(base);
+        boolean guarded = api.isGuardRequired();
+        String policyStem = OperationWalk.serviceStem(CrudPermissions.effectivePackage(base));
+
         SpringJavaWriter w = newWriter(pkg);
         // FR-036 Program B: the per-subtype update handler binds the RAW JsonNode + builds the
         // presence-tracked <Sub>Patch (present-key PATCH tristate), so it needs Jackson + the
         // PatchValidationException + the jakarta Validator (present-value constraint checks) —
         // exactly the vanilla update handler's dependency set.
         useWritableImports(w);
+        if (guarded) useGuardImports(w);
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — TPH discriminator-base controller for " + shortName
             + " (polymorphic collection + per-subtype CRUD).");
         doc.add("Implements the cross-port API contract.");
         doc.add("");
-        doc.addAll(authDoc(routeBase, false));
-        try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName)) {
+        doc.addAll(authDoc(routeBase, false, guarded, policyStem));
+        try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName, guarded)) {
             // The polymorphic sort surface is the BASE's own columns, so the declared orders
             // are read off the base too — same owner the allowlist above was built from.
             writeSortAllowlist(w, base, sortFields);
             // A key declared by the base or by ANY subtype is known on every subtype route: a sibling
             // subtype's column is dropped there (it is not this route's to write), never refused.
-            ApiSettings api = ApiSettings.of(base);
             List<MetaField> declared = new ArrayList<>(base.getMetaFields());
             declared.addAll(TphPlan.everySubtypeField(base, loader));
             writeKnownFields(w, api, declared);
@@ -1300,8 +1513,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // <Sub>Patch.fromJson, same wire codecs as create) + the jakarta Validator (per-field
             // present-value constraint checks on the per-subtype update) — same 3-arg shape the vanilla
             // controller uses. The polymorphic + read routes ignore them.
-            writeWritableConstructor(w, controllerName, repoName);
+            writeWritableConstructor(w, controllerName, repoName, guarded ? policyTypeOf(base) : null);
             writeUnreadableBodyHandler(w);
+            if (guarded) writeGuardHelpers(w);
             // #484: the TPH rows are union-DTO rows, so hide a credential declared on the base or on
             // ANY subtype from every response, and ignore a write-denied one on every subtype create.
             List<MetaField> unionFields = new ArrayList<>(SpringGeneratorSupport.scalarFields(base));
@@ -1318,15 +1532,20 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     .anyMatch(n -> !targetCredentials(st.entity(), n).isEmpty()));
             if (redacts) writeRedactHelpers(w);
 
-            writeTphListHandler(w, dtoName, repoName, allowlistName, api, hidden);
-            writeTphGetHandler(w, pkType, hidden);
+            writeTphListHandler(w, dtoName, repoName, allowlistName, api, hidden,
+                guarded ? CrudPermissions.permission(base, CrudPermissions.VERB_LIST) : null);
+            writeTphGetHandler(w, pkType, hidden,
+                guarded ? CrudPermissions.permission(base, CrudPermissions.VERB_GET) : null);
             // FR-018 x FR-017 — M:N traversal declared on the BASE: every row of the shared
             // table is a legitimate source, so this is the SAME mount + finder shape a vanilla
             // entity gets — no discriminator gating needed. Per-subtype traversal (including this
             // same relationship, inherited) is written inside the per-subtype set — the overlap is
             // deliberate (FR-017 design): a subtype resource carries the same sub-resources as any
             // other resource.
-            for (SpringM2mSupport.M2mNav nav : baseNavs) writeM2mHandler(w, base, nav, pkType);
+            for (SpringM2mSupport.M2mNav nav : baseNavs) {
+                writeM2mHandler(w, base, nav, pkType,
+                    guarded ? CrudPermissions.m2mTargetListPermission(base, nav.relationName()) : null);
+            }
 
             for (TphPlan.Subtype st : plan.subtypes()) {
                 writeTphSubtypeHandlers(w, base, st, dtoName, repoName, allowlistName, pkType, api, hidden,
@@ -1342,10 +1561,16 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     /** Polymorphic list — the union across all subtypes, each row tagged by its discriminator. */
     protected void writeTphListHandler(SpringJavaWriter w, String dtoName, String repoName, String allowlistName,
                                        ApiSettings api, List<String> hidden) {
+        writeTphListHandler(w, dtoName, repoName, allowlistName, api, hidden, null);
+    }
+
+    protected void writeTphListHandler(SpringJavaWriter w, String dtoName, String repoName, String allowlistName,
+                                       ApiSettings api, List<String> hidden, String permission) {
         w.line("// Polymorphic list — the union across all subtypes, each row tagged by its discriminator.");
         w.line("@GetMapping");
         try (CodeWriter.Block m = openHandler(w, "list",
                 List.of(PARAM_LIMIT, PARAM_OFFSET, PARAM_SORT, PARAM_WITH_COUNT, PARAM_REQUEST))) {
+            writePermissionCheck(w, permission);
             writeTphListHead(w, repoName, allowlistName, api);
             w.line("List<FilterPredicate> filters = filter.predicates();");
             w.line("List<" + dtoName + "> rows = repository.list(actualLimit, actualOffset, sortClause, filters);");
@@ -1376,9 +1601,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** Polymorphic get — one row of whatever subtype it is. */
     protected void writeTphGetHandler(SpringJavaWriter w, String pkType, List<String> hidden) {
+        writeTphGetHandler(w, pkType, hidden, null);
+    }
+
+    protected void writeTphGetHandler(SpringJavaWriter w, String pkType, List<String> hidden, String permission) {
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("// Polymorphic get — one row of whatever subtype it is.");
         w.line("@GetMapping(\"/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id) {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             w.line("return repository.findById(id)");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
             w.continuation(".orElseGet(this::notFound);");
@@ -1393,25 +1624,38 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String seg = st.routeSegment();              // url segment (e.g. "bridge")
         String disc = st.value();                    // discriminator value (e.g. "Bridge")
         String suffix = SpringNaming.capitalize(disc); // method-name suffix (e.g. "Bridge")
+        boolean guarded = api.isGuardRequired();
         w.line("// --- subtype " + disc + " (segment /" + seg + ") ---");
-        writeTphSubtypeList(w, seg, disc, suffix, repoName, allowlistName, api, hidden);
-        writeTphSubtypeGet(w, seg, disc, suffix, pkType, hidden);
-        writeTphSubtypeCreate(w, base, st, seg, disc, suffix, dtoName, api, hidden, unionFields, writeDenied);
-        writeTphSubtypeUpdate(w, base, st, seg, disc, suffix, pkType, api, hidden);
-        writeTphSubtypeDelete(w, seg, disc, suffix, pkType);
+        writeTphSubtypeList(w, seg, disc, suffix, repoName, allowlistName, api, hidden,
+            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_LIST) : null);
+        writeTphSubtypeGet(w, seg, disc, suffix, pkType, hidden,
+            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_GET) : null);
+        writeTphSubtypeCreate(w, base, st, seg, disc, suffix, dtoName, api, hidden, unionFields, writeDenied,
+            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_CREATE) : null);
+        writeTphSubtypeUpdate(w, base, st, seg, disc, suffix, pkType, api, hidden,
+            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_UPDATE) : null);
+        writeTphSubtypeDelete(w, seg, disc, suffix, pkType,
+            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_DELETE) : null);
         // FR-018 x FR-017 — M:N traversal scoped to THIS subtype: every relationship it
         // resolves, inherited ones (e.g. a base-declared relationship) included.
         for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(st.entity(), loader)) {
-            writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType);
+            writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType,
+                guarded ? CrudPermissions.m2mTargetListPermission(st.entity(), nav.relationName()) : null);
         }
     }
 
     /** Per-subtype list, scoped by the discriminator. */
     protected void writeTphSubtypeList(SpringJavaWriter w, String seg, String disc, String suffix, String repoName,
                                        String allowlistName, ApiSettings api, List<String> hidden) {
+        writeTphSubtypeList(w, seg, disc, suffix, repoName, allowlistName, api, hidden, null);
+    }
+
+    protected void writeTphSubtypeList(SpringJavaWriter w, String seg, String disc, String suffix, String repoName,
+                                       String allowlistName, ApiSettings api, List<String> hidden, String permission) {
         w.line("@GetMapping(\"/" + seg + "\")");
         try (CodeWriter.Block m = openHandler(w, "list" + suffix,
                 List.of(PARAM_LIMIT, PARAM_OFFSET, PARAM_SORT, PARAM_REQUEST))) {
+            writePermissionCheck(w, permission);
             writeTphListHead(w, repoName, allowlistName, api);
             w.line("return ResponseEntity.ok(" + redactAll(
                 "repository.listByType(\"" + disc + "\", actualLimit, actualOffset, sortClause, filter.predicates())",
@@ -1423,8 +1667,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     /** Per-subtype get (404 cross-subtype). */
     protected void writeTphSubtypeGet(SpringJavaWriter w, String seg, String disc, String suffix, String pkType,
                                       List<String> hidden) {
+        writeTphSubtypeGet(w, seg, disc, suffix, pkType, hidden, null);
+    }
+
+    protected void writeTphSubtypeGet(SpringJavaWriter w, String seg, String disc, String suffix, String pkType,
+                                      List<String> hidden, String permission) {
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/" + seg + "/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get" + suffix + "(@PathVariable " + pkType + " id) {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get" + suffix + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             w.line("return repository.findByIdAndType(id, \"" + disc + "\")");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
             w.continuation(".orElseGet(this::notFound);");
@@ -1448,6 +1699,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeTphSubtypeCreate(SpringJavaWriter w, MetaObject base, TphPlan.Subtype st, String seg,
                                          String disc, String suffix, String dtoName, ApiSettings api,
                                          List<String> hidden, List<MetaField> unionFields, Set<String> writeDenied) {
+        writeTphSubtypeCreate(w, base, st, seg, disc, suffix, dtoName, api, hidden, unionFields, writeDenied, null);
+    }
+
+    protected void writeTphSubtypeCreate(SpringJavaWriter w, MetaObject base, TphPlan.Subtype st, String seg,
+                                         String disc, String suffix, String dtoName, ApiSettings api,
+                                         List<String> hidden, List<MetaField> unionFields, Set<String> writeDenied,
+                                         String permission) {
         // FR-036 Program B: referenced by FQN so a subtype in another package still resolves
         // without an import.
         String[] stSplit = SpringNaming.splitFqn(st.entity().getName());
@@ -1469,10 +1727,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // the raw body, then bind the union DTO. No such field: the direct binding, byte-identical.
         List<String> subDefaultPuts = createDefaultPuts(st.entity(), SpringGeneratorSupport.dtoComponentFields(st.entity()));
         boolean bindsRaw = !subDefaultPuts.isEmpty() || api.rejectsUnknownFields();
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         String head = bindsRaw
-            ? "public ResponseEntity<?> create" + suffix + "(@RequestBody JsonNode body) {"
-            : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + dtoName + " dto) {";
+            ? "public ResponseEntity<?> create" + suffix + "(@RequestBody JsonNode body" + reqParam + ") {"
+            : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + dtoName + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head)) {
+            writePermissionCheck(w, permission);
             if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields());
             w.line("ValidationIssues __issues = new ValidationIssues();");
             for (MetaField vf : createValidated) {
@@ -1542,13 +1802,21 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeTphSubtypeUpdate(SpringJavaWriter w, MetaObject base, TphPlan.Subtype st, String seg,
                                          String disc, String suffix, String pkType, ApiSettings api,
                                          List<String> hidden) {
+        writeTphSubtypeUpdate(w, base, st, seg, disc, suffix, pkType, api, hidden, null);
+    }
+
+    protected void writeTphSubtypeUpdate(SpringJavaWriter w, MetaObject base, TphPlan.Subtype st, String seg,
+                                         String disc, String suffix, String pkType, ApiSettings api,
+                                         List<String> hidden, String permission) {
         String[] stSplit = SpringNaming.splitFqn(st.entity().getName());
         String stPrefix = stSplit[0].isEmpty() ? "" : stSplit[0] + ".";
         String subPatch = stPrefix + SpringNaming.patchName(stSplit[1]);
         String subDto = stPrefix + SpringNaming.dtoName(stSplit[1]);
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@RequestMapping(value = \"/" + seg + "/{id}\", method = { RequestMethod.PATCH, RequestMethod.PUT })");
         try (CodeWriter.Block m = w.block("public ResponseEntity<?> update" + suffix + "(@PathVariable " + pkType
-                + " id, @RequestBody JsonNode body) {")) {
+                + " id, @RequestBody JsonNode body" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
             writePatchBinding(w, subPatch, subDto);
             writeValueObjectMapValidation(w, st.entity());
@@ -1573,8 +1841,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** Per-subtype delete (404 cross-subtype). */
     protected void writeTphSubtypeDelete(SpringJavaWriter w, String seg, String disc, String suffix, String pkType) {
+        writeTphSubtypeDelete(w, seg, disc, suffix, pkType, null);
+    }
+
+    protected void writeTphSubtypeDelete(SpringJavaWriter w, String seg, String disc, String suffix, String pkType,
+                                         String permission) {
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@DeleteMapping(\"/" + seg + "/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete" + suffix + "(@PathVariable " + pkType + " id) {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete" + suffix + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             try (CodeWriter.Block t = w.block("try {", CATCH_RUNTIME)) {
                 w.line("if (repository.deleteByIdAndType(id, \"" + disc + "\")) return ResponseEntity.noContent().build();");
                 w.line("return notFound();");
@@ -1598,12 +1873,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeTphSubtypeM2mHandler(SpringJavaWriter w, TphPlan.Subtype st, String seg, String disc,
                                              SpringM2mSupport.M2mNav nav, String pkType) {
+        writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType, null);
+    }
+
+    protected void writeTphSubtypeM2mHandler(SpringJavaWriter w, TphPlan.Subtype st, String seg, String disc,
+                                             SpringM2mSupport.M2mNav nav, String pkType, String permission) {
         String subFinder = SpringGeneratorSupport.m2mFinderNameForSubtype(nav.relationName(), disc);
         List<String> targetHidden = targetCredentials(st.entity(), nav);
+        String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/" + seg + "/{id}/" + nav.relationName() + "\")");
         String rowType = targetHidden.isEmpty() ? nav.targetDtoType() : "Object";
         try (CodeWriter.Block m = w.block("public ResponseEntity<List<" + rowType + ">> " + subFinder
-                + "(@PathVariable " + pkType + " id) {")) {
+                + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+            writePermissionCheck(w, permission);
             try (CodeWriter.Block b = w.block("if (repository.findByIdAndType(id, \"" + disc + "\").isEmpty()) {")) {
                 w.line("return ResponseEntity.ok(List.of());");
             }
@@ -1882,26 +2164,25 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /**
      * The {@code actualLimit} line of a list handler: no {@code limit} reads the page default
-     * (50 unless the project sets {@code api.pagination}), and a {@code limit} above
-     * {@code api.pagination.maxLimit} is {@code 400 {"error": "limit_too_large", "maxLimit": N}}.
-     * Under {@code api.pagination} a negative {@code limit} is refused with the malformed-bound
-     * envelope, as the TypeScript routes refuse it, so it never reaches a store that reads
-     * {@code LIMIT -1} as no limit (SQLite) and steps around the cap.
+     * ({@code api.pagination.defaultLimit}, else {@link ApiSettings#DEFAULT_PAGE_LIMIT} = 50), and
+     * a {@code limit} above the ceiling ({@code api.pagination.maxLimit}, else
+     * {@link ApiSettings#DEFAULT_MAX_PAGE_LIMIT} = 1000) is
+     * {@code 400 {"error": "limit_too_large", "maxLimit": N}}. A negative {@code limit} is refused
+     * with the malformed-bound envelope, as the TypeScript routes refuse it, so it never reaches a
+     * store that reads {@code LIMIT -1} as no limit (SQLite) and steps around the cap.
      */
     protected void writeLimit(SpringJavaWriter w, ApiSettings.Pagination page) {
-        if (page == null) {
-            w.line("int actualLimit = limit != null ? limit : 50;");
-            return;
-        }
+        long defaultLimit = page != null ? page.defaultLimit() : ApiSettings.DEFAULT_PAGE_LIMIT;
+        long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
         try (CodeWriter.Block b = w.block("if (limit != null && limit < 0) {")) {
             w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"pagination.invalid_value\", \"param\", \"limit\", "
                 + "\"value\", String.valueOf(limit), \"expected\", \"a non-negative integer (0 or more)\"));");
         }
-        try (CodeWriter.Block b = w.block("if (limit != null && limit > " + page.maxLimit() + ") {")) {
+        try (CodeWriter.Block b = w.block("if (limit != null && limit > " + maxLimit + ") {")) {
             w.line("return ResponseEntity.badRequest().body(Map.of(\"error\", \"limit_too_large\", \"maxLimit\", "
-                + page.maxLimit() + "));");
+                + maxLimit + "));");
         }
-        w.line("int actualLimit = limit != null ? limit : " + page.defaultLimit() + ";");
+        w.line("int actualLimit = limit != null ? limit : " + defaultLimit + ";");
     }
 
     /** A field no client may set on create regardless of the entity's key: readOnly or derived. */

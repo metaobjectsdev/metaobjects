@@ -19,6 +19,7 @@ import {
   type PhysicalNaming,
   type WireFormat,
   type EnumDefaults,
+  type ApiGuardMode,
   type ApiPagination,
   type UnknownFieldsMode,
   type RulesSettings,
@@ -134,6 +135,8 @@ export interface LoadMemoryOptions {
   apiPagination?: ApiPagination | undefined;
   /** `api.unknownFields`; on the no-`files` arm the collection supplies it. */
   apiUnknownFields?: UnknownFieldsMode | undefined;
+  /** `api.guard`; on the no-`files` arm the collection supplies it. */
+  apiGuard?: ApiGuardMode | undefined;
   /** The business-rules settings (`rules`, `verify.lifecycle`); on the no-`files` arm the collection supplies them. */
   rulesSettings?: RulesSettings | undefined;
 }
@@ -229,7 +232,7 @@ type RawLoad = Awaited<ReturnType<typeof loadCollectionRaw>>;
 
 /** The checks {@link loadMemory} makes after the loader, and the root they leave. */
 function finishLoad(run: RawLoad): MetaRoot {
-  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, rulesSettings } = run;
+  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, rulesSettings } = run;
 
   if (result.errors.length > 0) {
     const first = result.errors[0]!;
@@ -258,6 +261,7 @@ function finishLoad(run: RawLoad): MetaRoot {
   if (enumDefaults !== undefined) result.root.enumDefaults = enumDefaults;
   if (apiPagination !== undefined) result.root.apiPagination = apiPagination;
   if (apiUnknownFields !== undefined) result.root.apiUnknownFields = apiUnknownFields;
+  if (apiGuard !== undefined) result.root.apiGuard = apiGuard;
   if (rulesSettings !== undefined) result.root.rulesSettings = rulesSettings;
   return result.root;
 }
@@ -349,6 +353,7 @@ async function loadCollectionRaw(
   enumDefaults: EnumDefaults | undefined;
   apiPagination: ApiPagination | undefined;
   apiUnknownFields: UnknownFieldsMode | undefined;
+  apiGuard: ApiGuardMode | undefined;
   rulesSettings: RulesSettings | undefined;
 }> {
   const extra = options?.providers ?? [];
@@ -382,6 +387,7 @@ async function loadCollectionRaw(
   let enumDefaults: EnumDefaults | undefined = options?.enumDefaults;
   let apiPagination: ApiPagination | undefined = options?.apiPagination;
   let apiUnknownFields: UnknownFieldsMode | undefined = options?.apiUnknownFields;
+  let apiGuard: ApiGuardMode | undefined = options?.apiGuard;
   let rulesSettings: RulesSettings | undefined = options?.rulesSettings;
   if (options?.files !== undefined) {
     paths = [...options.files];
@@ -408,6 +414,7 @@ async function loadCollectionRaw(
     enumDefaults ??= collection.enumDefaults;
     apiPagination ??= collection.apiPagination;
     apiUnknownFields ??= collection.apiUnknownFields;
+    apiGuard ??= collection.apiGuard;
     rulesSettings ??= collection.rulesSettings;
   }
 
@@ -434,7 +441,7 @@ async function loadCollectionRaw(
       return id === undefined ? new FileSource(p) : new FileSource(p, { id });
     }),
   ]);
-  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, rulesSettings };
+  return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, rulesSettings };
 }
 
 /** Every source file that contributed to a node, across the envelope variants that

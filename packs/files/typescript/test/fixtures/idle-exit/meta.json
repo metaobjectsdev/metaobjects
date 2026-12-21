@@ -1,0 +1,19 @@
+{
+  "metadata.root": {
+    "package": "acme::ops",
+    "children": [
+      {
+        "object.value": {
+          "name": "IdleExitConfig",
+          "children": [
+            { "field.boolean": { "name": "workers", "@default": true, "@fileFormat": "onOff" } },
+            { "field.boolean": { "name": "secondmates", "@default": false, "@fileFormat": "onOff" } },
+            { "field.int": { "name": "graceSeconds", "@default": 300 } },
+            { "field.string": { "name": "label", "@fileFormat": "quoted" } },
+            { "field.string": { "name": "watchedQueues", "isArray": true, "@fileListFormat": "comma" } }
+          ]
+        }
+      }
+    ]
+  }
+}

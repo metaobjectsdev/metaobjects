@@ -181,9 +181,10 @@ public class EjectRuntimeRoundTripTest {
                     .map(i -> i.substring(probe.length() + 1)).collect(Collectors.toCollection(TreeSet::new));
             Set<String> declared = new TreeSet<>(e.runtime);
             // ReportExport is imported only by a report's controller when the run holds a
-            // report-export generator. This probe's corpus serves no report, so it is declared (an
-            // owned routes generator needs the copy) and never used here.
-            declared.removeAll(OPTIONAL_RUNTIME);
+            // report-export generator, and PermissionRequest / ServiceRefusal are imported by
+            // routes only under api.guard: required. This probe's fitness corpus serves no report
+            // and leaves api.guard absent, so those three are optional on routes only.
+            if ("routes".equals(e.stableName)) declared.removeAll(ROUTES_OPTIONAL_RUNTIME);
             // Imports alone under-count a closure (FilterParser uses FilterParseResult without
             // importing it — same package), so compare the CLOSURE of what is imported.
             assertEquals(e.stableName + ": the runtime eject copies must be exactly what the output needs",
@@ -193,8 +194,8 @@ public class EjectRuntimeRoundTripTest {
         assertEquals("routes, dto, repository, value-object, service and service-routes carry runtime", 6, withRuntime);
     }
 
-    /** Runtime classes an entry declares that the probe's model cannot make its output import. */
-    private static final Set<String> OPTIONAL_RUNTIME = Set.of("ReportExport");
+    /** Runtime classes {@code routes} declares that the unguarded fitness probe does not import. */
+    private static final Set<String> ROUTES_OPTIONAL_RUNTIME = Set.of("ReportExport", "PermissionRequest", "ServiceRefusal");
 
     private static final String DECIMAL_VALUE_OBJECT_MODEL = """
         {"metadata.root":{"package":"acme","children":[

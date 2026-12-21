@@ -264,6 +264,30 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and
   `@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the
   internal-only rationale slot — never emitted to user-facing doc-gen.)
+- *Layers: api, service.* **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
+  permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
+  route or controller, and hand-coded API handlers added for owner-scoped or permissioned
+  actions instead of declaring an `operation.command` or `operation.query` with `@permission`
+  (served by `service` and `service-routes`). Authentication mechanisms (token or session
+  verification, resolving the actor) stay bespoke; authorization points belong on declared
+  operations so the generated shell asks the policy and only the body (reading the actor)
+  stays project code.
+- *Layers: api, service.* **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
+  framework authentication guard when the model does not intend them to be public, and hunt
+  stock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still
+  leaks them) instead of excluding the entity from the stock routes and service generators
+  (and regenerating) and declaring an owner-scoped `operation.query` or
+  `operation.command` with `@permission` whose body filters by the actor.
+- *Layers: api, service.* **Credentials on the wire and secrets in code** — hunt password or credential fields
+  returned by an API, accepted on create/update, or filtered/sorted in project code (generated
+  routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+  settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+- *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a

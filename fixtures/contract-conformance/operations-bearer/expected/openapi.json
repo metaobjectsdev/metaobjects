@@ -15,10 +15,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Rows per page. Absent, the server answers 50.",
+            "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -375,6 +376,16 @@
               }
             }
           },
+          "401": {
+            "description": "No actor was supplied: error \"unauthenticated\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "403": {
             "description": "The policy refused the permission shipping.create: error \"forbidden\".",
             "content": {
@@ -456,6 +467,16 @@
           },
           "400": {
             "description": "The request was refused: an id the key column cannot hold answers error \"invalid_id\"; an input key the input does not declare answers error \"unknown_fields\", and an input that fails validation error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No actor was supplied: error \"unauthenticated\".",
             "content": {
               "application/json": {
                 "schema": {
@@ -636,6 +657,16 @@
           },
           "400": {
             "description": "The request was refused: a list query the body refuses answers the list routes' codes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No actor was supplied: error \"unauthenticated\".",
             "content": {
               "application/json": {
                 "schema": {
