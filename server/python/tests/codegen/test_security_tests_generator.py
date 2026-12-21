@@ -43,11 +43,13 @@ def _load_guarded() -> MetaDataLoader:
     return loaded
 
 
-def _generate_all(out_dir: Path, harness_module: str = "security_harness") -> Path:
+def _generate_all(
+    out_dir: Path, harness_module: str = "security_harness", api_prefix: str = "/api"
+) -> Path:
     loaded = _load_guarded()
     app_pkg = out_dir / "gen_app"
     run_gen(
-        GenConfig(out_dir=str(app_pkg), output_layout="flat"),
+        GenConfig(out_dir=str(app_pkg), output_layout="flat", api_prefix=api_prefix),
         loaded.root,
         generators=[
             entity_model(),
@@ -58,7 +60,7 @@ def _generate_all(out_dir: Path, harness_module: str = "security_harness") -> Pa
     )
     test_dir = out_dir / "sec_tests"
     run_gen(
-        GenConfig(out_dir=str(test_dir), emit_package_init=False),
+        GenConfig(out_dir=str(test_dir), emit_package_init=False, api_prefix=api_prefix),
         loaded.root,
         generators=[security_tests_generator(harness_module=harness_module)],
     )
@@ -232,6 +234,13 @@ def test_sourceless_model_emits_nothing(tmp_path: Path) -> None:
 
 def test_guarded_fastapi_routers_pass_all_generated_security_tests(tmp_path: Path) -> None:
     test_file = _generate_all(tmp_path)
+    _write_harness(tmp_path)
+    proc = _run_generated_pytest(tmp_path, test_file)
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
+def test_suite_follows_the_configured_api_prefix(tmp_path: Path) -> None:
+    test_file = _generate_all(tmp_path, api_prefix="/v1")
     _write_harness(tmp_path)
     proc = _run_generated_pytest(tmp_path, test_file)
     assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
