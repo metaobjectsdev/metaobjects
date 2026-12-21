@@ -423,8 +423,8 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   route-inventory coverage on guarded generated routes: the `security-tests` generator derives
   one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
   the exact permission), a `400 limit_too_large` check on every paginated list, and a
-  route-inventory check against an adopter-owned harness file.
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
 
 ## Cross-cutting
 

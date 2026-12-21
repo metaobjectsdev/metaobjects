@@ -4,5 +4,6 @@
 //! the same walk the shipped one does.
 
 pub mod rules;
+pub mod security_tests;
 pub mod service;
 pub mod store;

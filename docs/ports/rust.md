@@ -38,7 +38,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Report shapes | `metaobjects::report_shape::report_shape` derives an `object.report`'s fields (FR-044 Table B, with Table C's `required`): each dimension and measure, its subtype, and the `@of` field it takes its type from. It byte-matches `fixtures/persistence-conformance/report-shapes.json`, as every port does. |
 | Docs view | `metaobjects::docs_view::build` builds the port-neutral docs view (`docs/features/docs-view.md`) from the loaded model, with the requirement ledger, the generated files and the routes when it is given them. It byte-matches `fixtures/explorer-conformance/`, as every port does. |
 | Metadata routes | `metaobjects::meta_endpoint` holds the bodies of `GET /_meta` (`meta_json`) and `GET /_meta/docs` (`docs`, with its ETag and the `If-None-Match` check), framework-free, for the host to mount ([Metadata API](../features/metadata-api.md#rust--axum)). |
-| Code generation (`cargo meta`) | The run engine, sixteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
+| Code generation (`cargo meta`) | The run engine, seventeen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `security-tests` suite — proving 401/403/granted and `limit_too_large` over `tower::ServiceExt::oneshot`, omitting route inventory because axum exposes no route table — the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
 
 ## The command: `cargo meta`
 
@@ -131,6 +131,7 @@ generated/
   shop_store/     repository list, count, get, create, update, delete and the guarded update per stored entity, on sqlx
   shop_service/   service    each operation in one transaction, with the rules checks, over the store
   shop_http/      service-routes  the axum routes over the service (when listed)
+  meta_security_tests/ security-tests generated HTTP security test suite over axum Router (when listed; no route inventory because axum exposes no route table)
   meta_support/   entity     exact decimals, durations, patch helpers, the validation checks
   meta_client/    client     the HTTP transport (reqwest), errors, the query builder
   meta_cli/       commands   what a command uses to build a body and a query

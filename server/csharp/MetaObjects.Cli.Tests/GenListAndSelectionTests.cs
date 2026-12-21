@@ -47,7 +47,7 @@ public sealed class GenListAndSelectionTests : IDisposable
     public void ListLines_prints_all_generators_with_stable_names_and_descriptions()
     {
         var lines = GenCommand.ListLines(_tmp);
-        Assert.Equal(24, lines.Count);
+        Assert.Equal(25, lines.Count);
         foreach (var name in new[]
         {
             "entity", "db-context", "routes", "output-parser", "extractor",
@@ -75,6 +75,8 @@ public sealed class GenListAndSelectionTests : IDisposable
             "docs-site",
             // The @expr indexes the EF model cannot carry, as SQL.
             "expression-indexes",
+            // The generated HTTP security suite (401/403/permission/limit/route inventory).
+            "security-tests",
         })
         {
             Assert.Contains(lines, l => l.Contains($" {name} —"));

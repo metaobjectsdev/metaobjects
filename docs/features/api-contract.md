@@ -134,7 +134,7 @@ service Hono; Rust; C# on the generated guarded `routes` and `service`, see
 Java and Kotlin on the generated guarded Spring controllers and `service`; Python on the generated
 `service` and `routes` in both output layouts),
 [`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document, and
-[`fixtures/security-tests-conformance/`](../../fixtures/security-tests-conformance/) for the generated HTTP security test suite (`security-tests`, TypeScript wired; other ports pending).
+[`fixtures/security-tests-conformance/`](../../fixtures/security-tests-conformance/) for the generated HTTP security test suite (`security-tests`, wired in all six ports: TypeScript, C#, Java, Kotlin, Python and Rust; Rust/axum omits route inventory).
 
 #### The `<entity>` segment
 

@@ -111,6 +111,37 @@ public final class RulesCheck {
         return derivedPermissionName(op, op.getShortName());
     }
 
+    /**
+     * Transitions of {@code entity} that derive a command under {@code settings} (excluding
+     * transitions claimed by a declared command under {@code unclaimed}, and empty under
+     * {@code none} or on abstract/sourceless entities).
+     */
+    public static List<MetaData> commandTransitions(MetaRoot root, RulesSettings settings, MetaData entity) {
+        if (Lifecycles.isAbstract(entity) || !Lifecycles.lifecycleIsLive(entity)) return List.of();
+        if (settings.lifecycleCommands() == RulesSettings.LifecycleCommands.NONE) return List.of();
+        Map<MetaData, List<Claim>> claimed = claimedTransitions(root);
+        List<MetaData> out = new ArrayList<>();
+        for (MetaData t : Lifecycles.entityTransitions(entity)) {
+            if (derivesCommand(claimed, settings, entity, t)) out.add(t);
+        }
+        return out;
+    }
+
+    /**
+     * The permission a derived transition command on {@code entity} asks the policy about:
+     * its {@code @permission}, else {@code <package>.<Entity>.<transition>}; {@code null} when {@code @public}.
+     */
+    public static String transitionCommandPermission(MetaData entity, MetaData transition) {
+        if (transition.hasMetaAttr(ApiConstants.ATTR_PUBLIC)
+                && Boolean.TRUE.equals(transition.getMetaAttr(ApiConstants.ATTR_PUBLIC).getValue())) {
+            return null;
+        }
+        if (transition.hasMetaAttr(ApiConstants.ATTR_PERMISSION)) {
+            return String.valueOf(transition.getMetaAttr(ApiConstants.ATTR_PERMISSION).getValue());
+        }
+        return derivedPermissionName(entity, entity.getShortName() + "." + transition.getShortName());
+    }
+
     private static List<MetaData> operations(MetaRoot root) {
         List<MetaData> out = new ArrayList<>();
         for (MetaData api : root.getChildren(MetaData.class, true)) {

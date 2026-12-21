@@ -151,6 +151,21 @@
             <version>6.2.11</version>
             <scope>test</scope>
         </dependency>
+        <!-- compile-and-run test (JUnitSecurityTestsGeneratorTest): drives the generated
+             GeneratedSecurityTest over Spring MockMvc + RequestMappingHandlerMapping against
+             the generated guarded controllers. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webmvc</artifactId>
+            <version>6.2.11</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <version>6.2.11</version>
+            <scope>test</scope>
+        </dependency>
         <!-- jakarta servlet: the generated controller's list() takes HttpServletRequest, so the
              whole file needs this on the classpath to compile even though this test never calls
              that method. -->
@@ -220,6 +235,7 @@
                                         <include>LlmTraceHelperGenerator.java</include>
                                         <include>SpringNamesGenerator.java</include>
                                         <include>JUnitRequirementTestsGenerator.java</include>
+                                        <include>JUnitSecurityTestsGenerator.java</include>
                                         <include>SpringReportExportGenerator.java</include>
                                         <include>SpringServiceGenerator.java</include>
                                         <include>SpringServiceRoutesGenerator.java</include>

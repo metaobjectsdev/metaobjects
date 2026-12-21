@@ -52,6 +52,9 @@ from metaobjects.codegen.generators.requirements_generator import requirements_g
 from metaobjects.codegen.generators.requirement_tests_generator import (
     requirement_tests_generator,
 )
+from metaobjects.codegen.generators.security_tests_generator import (
+    security_tests_generator,
+)
 from metaobjects.codegen.generators.router_generator import (
     EXPORT_RUNTIME_MODULE as _EXPORT_RUNTIME,
     GUARD_RUNTIME_MODULE as _GUARD_RUNTIME,
@@ -518,6 +521,25 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         layer="capability",
         factory=requirement_tests_generator,
         source=requirement_tests_generator,
+    ),
+    "security-tests": GeneratorEntry(
+        name="security-tests",
+        description=(
+            "Generated pytest HTTP security suite over FastAPI TestClient and app.routes: "
+            "proves 401 with no actor, 403 without the named permission, non-401/403 with it, "
+            "400 limit_too_large above maxLimit on paginated lists, and a route-inventory check "
+            "failing on undeclared routes."
+        ),
+        tier="native",
+        layer="capability",
+        factory=lambda ctx: security_tests_generator(**ctx.options),
+        options=(
+            GeneratorOption("apiPrefix", "string", description="Path prefix prepended to every generated route (default /api)."),
+            GeneratorOption("harnessModule", "string", description="Dotted Python module defining create_app() and as_actor(grants) (default security_harness)."),
+            GeneratorOption("expose", "stringList", description="Subset of CRUD verbs (list, get, create, update, delete) to assert."),
+            GeneratorOption("surface", "string", choices=("routes", "all"), description="Route surface: routes (default) or all."),
+        ),
+        source=security_tests_generator,
     ),
     "template": GeneratorEntry(
         name="template",
