@@ -1,0 +1,89 @@
+{
+  "provider": "metaobjects-files",
+  "types": [],
+  "extends": [
+    {
+      "type": "field",
+      "subType": "*",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileKey",
+          "min": 0,
+          "max": 1,
+          "description": "Serialized key name for this field in a file (JSON, JSON Lines, key=value, CSV), overriding the field's logical name and any per-file key-casing rule."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileListFormat",
+          "min": 0,
+          "max": 1,
+          "allowedValues": ["comma", "space", "colon", "json"],
+          "description": "How an isArray scalar field is joined and split in flat text files (defaults to comma in key=value; native array in JSON unless set to comma, space or colon). Refused on non-array fields by the file codec generator."
+        }
+      ]
+    },
+    {
+      "type": "field",
+      "subType": "timestamp",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileFormat",
+          "min": 0,
+          "max": 1,
+          "allowedValues": ["iso8601", "unixSeconds", "unixMillis"],
+          "description": "File wire encoding for a field.timestamp: iso8601 (default canonical ISO-8601 UTC Z), unixSeconds (integer Unix seconds), or unixMillis (integer Unix milliseconds)."
+        }
+      ]
+    },
+    {
+      "type": "field",
+      "subType": "date",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileFormat",
+          "min": 0,
+          "max": 1,
+          "allowedValues": ["isoDate", "basicDate"],
+          "description": "File wire encoding for a field.date: isoDate (default YYYY-MM-DD) or basicDate (YYYYMMDD)."
+        }
+      ]
+    },
+    {
+      "type": "field",
+      "subType": "boolean",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileFormat",
+          "min": 0,
+          "max": 1,
+          "allowedValues": ["trueFalse", "onOff", "yesNo", "oneZero"],
+          "description": "File wire encoding for a field.boolean: trueFalse (default), onOff (on/off), yesNo (yes/no), or oneZero (1/0)."
+        }
+      ]
+    },
+    {
+      "type": "field",
+      "subType": "string",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "fileFormat",
+          "min": 0,
+          "max": 1,
+          "allowedValues": ["auto", "quoted", "singleQuoted", "raw"],
+          "description": "Flat key=value string quoting for a field.string: auto (default, quote only when needed), quoted (always double-quoted), singleQuoted (always single-quoted), or raw (never add or strip quotes). No-op in JSON/JSONL."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "metadata.root": {
+    "package": "acme::bad",
+    "children": [
+      {
+        "object.value": {
+          "name": "BadList",
+          "children": [
+            { "field.string": { "name": "tags", "isArray": true, "@fileListFormat": "semicolon" } }
+          ]
+        }
+      }
+    ]
+  }
+}
