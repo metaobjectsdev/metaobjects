@@ -68,19 +68,7 @@ final class OperationsGeneratedApiContractConformanceTest {
             for (ApiRequest req : scenario.requests()) {
                 TomcatHost.Response res = HARNESS.exchange(req.method(), req.path(), req.body(), req.headers());
                 Object body = HARNESS.parseBody(res.body());
-                // ADR-0066 Amendment 1 §3 / §4: JVM shells now enforce the 401 unauthenticated rule
-                // on no-actor permission refusals. Until the last port PR lands and flips
-                // operations/scenarios/command-permission-refused.yaml r1 from 403 to 401, assert
-                // the new 401 contract here when the fixture still carries 403.
-                if ("command-permission-refused".equals(scenario.name()) && "r1".equals(req.id())
-                        && req.expectStatus() == 403) {
-                    org.junit.jupiter.api.Assertions.assertEquals(401, res.status(),
-                        "command-permission-refused/r1 must answer 401 unauthenticated (no actor); body=" + body);
-                    org.junit.jupiter.api.Assertions.assertEquals(Map.of("error", "unauthenticated"), body,
-                        "command-permission-refused/r1 body");
-                } else {
-                    ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), body);
-                }
+                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), body);
             }
         });
     }
