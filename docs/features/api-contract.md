@@ -92,7 +92,7 @@ every field. The TS mounts can restrict the update to one verb with
 A generated service (ADR-0067) adds the routes of a model's rules: `POST
 /<apiPrefix>/<entity>/{id}/<transition>` for each transition that derives a command, and each
 declared command or query at its `binding.rest` method and path or its derived one. They answer
-four codes of their own: 403 `forbidden` (the policy refused), 409 `invalid_transition` (the row
+five codes of their own: 401 `unauthenticated` (the policy refused with no actor), 403 `forbidden` (the policy refused an actor), 409 `invalid_transition` (the row
 is in no `@from` state), 409 `transition_condition_failed` (the `@condition` did not hold) and 409
 `state_managed` (a write named a lifecycle field). A declared business error is 409 with its code.
 Each is `{ "error": "<code>" }`. The rules are [business-rules.md](business-rules.md); the
