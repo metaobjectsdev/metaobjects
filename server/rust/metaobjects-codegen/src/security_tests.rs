@@ -423,6 +423,7 @@ fn lib_file(plan: &SecurityTestPlan) -> String {
     if needs_resolve {
         items.push(
             item(|w| {
+                w.line("#[allow(dead_code)]");
                 w.block(
                     "fn resolve_path<H: SecurityHarness + ?Sized>(harness: &H, template: &str, entity: &str, method: &str, defaults: &[(&str, &str)]) -> String {",
                     |w| {
