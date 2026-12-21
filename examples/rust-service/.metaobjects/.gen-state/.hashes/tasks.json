@@ -10,7 +10,7 @@
     "sourceNode": "tasks::Task"
   },
   "generated/tasks_service/src/task.rs": {
-    "hash": "11fba25fd503ae858bcf6e3395c95b30ebcca1e4444dc4cfba1926c7fc8cfd11",
+    "hash": "ccfdf15f7b0da9fe709bdff1bdcf8f5ad2f5b2f4d7d0d0fad82032f8e94eb382",
     "generatedBy": "service",
     "sourceNode": "tasks::Task"
   },

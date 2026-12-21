@@ -58,7 +58,7 @@ class KotlinServiceGeneratorTest {
         try {
             GeneratedFileWriter.beginRun().use { run(loader, out) }
             val pkg = out.resolve("acme/notes")
-            for (f in listOf("NotesBodies.kt", "NotesPolicy.kt", "NotesService.kt", "NotesServiceRoutes.kt", "MetaOperations.kt")) {
+            for (f in listOf("Actors.kt", "NotesBodies.kt", "NotesPolicy.kt", "NotesService.kt", "NotesServiceRoutes.kt", "MetaOperations.kt")) {
                 assertTrue(Files.isRegularFile(pkg.resolve(f)), "$f written")
             }
             val routes = pkg.resolve("NotesServiceRoutes.kt").readText()
@@ -69,10 +69,11 @@ class KotlinServiceGeneratorTest {
             assertTrue(routes.contains("return ResponseEntity.noContent().build()"), routes)
             val service = pkg.resolve("NotesService.kt").readText()
             assertTrue(service.contains("check(\"messages.post\", actor, null, input)"), service)
+            assertTrue(service.contains("ServiceRefusal.unauthenticated()"), service)
             assertTrue(service.contains("setOf(\"title_unchanged\")"), service)
 
-            // The routes need Spring and the servlet API, which the integration lane supplies.
-            val sources = files(out).filterKeys { !it.endsWith("ServiceRoutes.kt") }
+            // The routes and Actors need Spring and the servlet API, which the integration lane supplies.
+            val sources = files(out).filterKeys { !it.endsWith("ServiceRoutes.kt") && !it.endsWith("Actors.kt") }
                 .map { (rel, path) -> SourceFile.kotlin(rel.replace('/', '_'), path.readText()) }
             val result = KotlinCompilation().apply {
                 this.sources = sources
@@ -86,6 +87,48 @@ class KotlinServiceGeneratorTest {
             Thread.sleep(20)
             GeneratedFileWriter.beginRun().use { run(loader, out) }
             assertEquals(before, files(out).mapValues { Files.getLastModifiedTime(it.value).toMillis() })
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `emits package policy and MetaOperations for CRUD-only packages under api guard required`() {
+        val guardedDir = fixture("api-contract-conformance/guarded")
+        val model = guardedDir.resolve("meta.json")
+        val loader = loadUris("guarded", listOf(URIHelper.toURI("model:file:" + model.toAbsolutePath().toString().replace('\\', '/'))))
+        loader.root.apiSettings = com.metaobjects.config.SourceResolver
+            .discoverApiSettings(listOf(guardedDir.toUri()))
+            .orElseThrow()
+        val out = Files.createTempDirectory("kotlin-service-guarded")
+        try {
+            GeneratedFileWriter.beginRun().use {
+                val gen = KotlinServiceGenerator()
+                gen.setArgs(mapOf("outputDir" to out.toString()))
+                gen.execute(loader)
+            }
+            val pkg = out.resolve("acme/catalog")
+            assertTrue(Files.isRegularFile(pkg.resolve("MetaOperations.kt")), "MetaOperations.kt written")
+            assertTrue(Files.isRegularFile(pkg.resolve("CatalogPolicy.kt")), "CatalogPolicy.kt written")
+            assertTrue(!Files.exists(pkg.resolve("CatalogBodies.kt")), "no Bodies when package has no operations")
+            assertTrue(!Files.exists(pkg.resolve("CatalogService.kt")), "no Service when package has no operations")
+            val policy = pkg.resolve("CatalogPolicy.kt").readText()
+            for (perm in listOf(
+                "acme::catalog.Item.list", "acme::catalog.Item.get", "acme::catalog.Item.create",
+                "acme::catalog.Item.update", "acme::catalog.Item.delete",
+                "acme::catalog.Tag.list", "acme::catalog.ItemSummary.list", "acme::catalog.ItemSummary.get",
+                "acme::catalog.CategoryTotals.list", "acme::catalog.Asset.list", "acme::catalog.Asset.get",
+                "acme::catalog.BookAsset.list", "acme::catalog.BookAsset.create", "acme::catalog.BookAsset.delete",
+            )) {
+                assertTrue(policy.contains("\"$perm\""), "expected $perm in CatalogPolicy:\n$policy")
+            }
+            val sources = files(out).map { (rel, path) -> SourceFile.kotlin(rel.replace('/', '_'), path.readText()) }
+            val result = KotlinCompilation().apply {
+                this.sources = sources
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
         } finally {
             out.toFile().deleteRecursively()
         }

@@ -1,0 +1,18 @@
+{
+  "title": "VideoAsset",
+  "type": "object",
+  "properties": {
+    "title": {
+      "description": "Minimum length: 1. Maximum length: 80.",
+      "type": "string"
+    },
+    "durationSec": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "title",
+    "durationSec"
+  ],
+  "additionalProperties": false
+}

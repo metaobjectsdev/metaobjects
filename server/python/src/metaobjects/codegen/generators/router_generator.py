@@ -46,7 +46,8 @@ from typing import Any
 from pathlib import Path
 
 from metaobjects.apidocs.naming import collection_segment as _collection_segment
-from metaobjects.apidocs.naming import reverse_finder_fn, reverse_finder_in_fn
+from metaobjects.apidocs.naming import crud_permission, reverse_finder_fn, reverse_finder_in_fn
+from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
@@ -86,6 +87,7 @@ from metaobjects.api_settings import (
     DEFAULT_PAGE_LIMIT,
     UNKNOWN_FIELDS_REJECT,
     ApiPagination,
+    ApiSettings,
     api_of,
 )
 from metaobjects.wire import WIRE_DURATIONS_ISO, WIRE_NATIVE, WireFormat, wire_of
@@ -124,11 +126,19 @@ RUNTIME_MODULES: tuple[str, ...] = ("constraint_errors", "decimal_wire", "filter
 #: gets the same output as before.
 EXPORT_RUNTIME_MODULE = "report_export"
 
+#: The service runtime helper (``PermissionRequest``, ``ServiceRefusal``). A router imports
+#: it only under ``api.guard: required``, and an owned router emits it only then.
+GUARD_RUNTIME_MODULE = "service_runtime"
+
 #: The shared module the ``report-export`` generator emits; the router imports its cap from it.
 EXPORT_WRITER_MODULE = "report_export_writer"
 
 #: The generator name whose presence in a run turns the ``?format=`` branch on.
 REPORT_EXPORT_GENERATOR = "report-export"
+
+#: The generator name required beside ``routes`` under ``api.guard: required`` (emits each
+#: package's ``<Stem>Policy`` protocol and permission list).
+SERVICE_GENERATOR = "service"
 
 #: The generated subpackage an owned router emits the runtime into.
 RUNTIME_SUBPACKAGE = "_runtime"
@@ -155,7 +165,7 @@ def _comment_lines(*lines: str) -> str:
     return w.to_string()
 
 
-def _owned_runtime_files(export: bool = False) -> list[EmittedFile]:
+def _owned_runtime_files(export: bool = False, guarded: bool = False) -> list[EmittedFile]:
     """The runtime source an owned router emits beside itself, marked as generated."""
     files = [EmittedFile(
         path=f"{RUNTIME_SUBPACKAGE}/__init__.py",
@@ -164,7 +174,12 @@ def _owned_runtime_files(export: bool = False) -> list[EmittedFile]:
             "Helper runtime for the generated routers. Its source is codegen/runtime/.",
         ),
     )]
-    for module in (*RUNTIME_MODULES, *((EXPORT_RUNTIME_MODULE,) if export else ())):
+    extra: list[str] = []
+    if export:
+        extra.append(EXPORT_RUNTIME_MODULE)
+    if guarded:
+        extra.append(GUARD_RUNTIME_MODULE)
+    for module in (*RUNTIME_MODULES, *extra):
         src = RUNTIME_SOURCE_DIR / f"{module}.py"
         if not src.is_file():
             raise FileNotFoundError(
@@ -949,27 +964,155 @@ def _write_sort_parse_fn(w: PyWriter) -> None:
     ''')
 
 
-def _auth_docstring_lines(*, read_only: bool) -> list[str]:
-    """The auth-seam paragraph of every generated router's module docstring (#367), led by
-    the blank line that separates it from what comes before. A generated router is
-    unauthenticated by construction — the consumer wires a dependency onto
-    `app.include_router` — and the module says so, as the TS route generators do for #367
-    with a doc-comment above the register function. Python has no `expose` option to narrow
-    a generated router down to a safe subset, so the escape hatch for anything a dependency
-    cannot express — a row-ownership rule — is `metaobjects eject`, not a narrowing flag.
+def _auth_docstring_lines(
+    *, read_only: bool, guarded: bool = False, policy_class: str = ""
+) -> list[str]:
+    """The auth-seam paragraph of every generated router's module docstring (#367, ADR-0066
+    Amendment 1), led by the blank line that separates it from what comes before.
+
+    Under ``api.guard: required``, every verb asks the package policy for its derived CRUD
+    permission (401 ``unauthenticated`` with no actor, 403 ``forbidden`` when refused) and the
+    router is mounted through ``include(app, policy=..., get_actor=...)``. Otherwise the router
+    is unauthenticated and points at ``api.guard: required``.
 
     *read_only* only swaps "these endpoints" for "these read endpoints" on a projection's
     GET-only surface; the guidance is otherwise identical."""
     verbs = "read endpoints" if read_only else "endpoints"
+    op_kind = "`operation.query`" if read_only else "`operation.query` or `operation.command`"
+    if guarded:
+        return [
+            "",
+            f"Auth: these {verbs} are guarded (`api.guard: required`). Every verb asks",
+            f"`{policy_class}.allows` for its derived CRUD permission (401 `unauthenticated`",
+            "with no actor, 403 `forbidden` when refused). Mount with",
+            "`include(app, policy=..., get_actor=...)` — omitting either raises `TypeError`.",
+            "",
+            'A row-ownership rule ("only the owner may read this row") cannot be expressed as a',
+            f"derived CRUD permission: omit this router and declare an owner-scoped {op_kind}",
+            "with `@permission` (served by `service` and `service-routes`) whose body filters by",
+            "`ctx.actor`.",
+        ]
     return [
         "",
-        f"Auth: these {verbs} are unauthenticated. To guard them, include the router with a",
-        "dependency, e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.",
+        f"Auth: these {verbs} are unauthenticated (`api.guard` is not `required`). Set",
+        '`"api": {"guard": "required"}` in `.metaobjects/config.json` (and wire `service`)',
+        "to ask the package policy on every verb, or include the router with a dependency,",
+        "e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.",
         "",
         'A row-ownership rule ("only the owner may read this row") cannot be expressed as a',
-        "router dependency: eject this generator with `metaobjects eject` and hand-write",
-        "those endpoints.",
+        f"router dependency: omit this router and declare an owner-scoped {op_kind} with",
+        "`@permission` (served by `service` and `service-routes`) whose body filters by",
+        "`ctx.actor`.",
     ]
+
+
+def _policy_class_name(entity: MetaObject) -> str:
+    """The package policy Protocol name for *entity*: ``CatalogPolicy``."""
+    return f"{service_stem(pkg_of(entity))}Policy"
+
+
+def _m2m_permission(d: M2mDescriptor) -> str:
+    """The derived permission an M:N traversal asks: the target entity's ``list`` permission."""
+    return f"{d.target_entity}.list" if not d.target_package else f"{d.target_package}.{d.target_entity}.list"
+
+
+def _use_guard_imports(w: PyWriter, scope: ModuleScope, policy_class: str) -> None:
+    """Imports a guarded router needs for ``include(...)`` and ``_check_permission``."""
+    w.use("Callable", "collections.abc")
+    w.use("FastAPI", "fastapi")
+    use_import(w, import_line(scope.sibling(scope.pkg, service_module_name(scope.pkg)), policy_class))
+    w.use("PermissionRequest", _runtime_module(GUARD_RUNTIME_MODULE, scope))
+    w.use("ServiceRefusal", _runtime_module(GUARD_RUNTIME_MODULE, scope))
+
+
+def _write_guard_helpers(w: PyWriter, policy_class: str) -> None:
+    """Emit ``_get_policy``, ``_get_actor``, ``_check_permission`` and ``include(...)`` for a
+    guarded router under ``api.guard: required``."""
+    w.gap()
+    w.open(f"def _get_policy() -> {policy_class}[Any]:")
+    w.doc("GENERATED — the package policy. Wired by `include(app, policy=..., get_actor=...)`.")
+    w.line(
+        "raise ",
+        call("NotImplementedError", [
+            str_lit("Mount this router with include(app, policy=..., get_actor=...)")
+        ]),
+    )
+    w.dedent()
+    w.gap()
+    w.open("def _get_actor(request: Request) -> Any:")
+    w.doc("GENERATED — the caller resolved from `request` (`None` if anonymous). Wired by `include(...)`.")
+    w.line(
+        "raise ",
+        call("NotImplementedError", [
+            str_lit("Mount this router with include(app, policy=..., get_actor=...)")
+        ]),
+    )
+    w.dedent()
+    w.gap()
+    w.open(
+        group(
+            "def _check_permission(",
+            [f"policy: {policy_class}[Any]", "actor: Any", "permission: str"],
+            ")",
+        ),
+        " -> JSONResponse | None:",
+    )
+    w.doc("GENERATED — ask the policy; refused, answer 401 `unauthenticated` with no actor else 403 `forbidden`.")
+    w.open("if policy.allows(PermissionRequest(permission, actor)):")
+    w.line("return None")
+    w.dedent()
+    w.line("refusal = ServiceRefusal.permission_denied(actor)")
+    w.line("return JSONResponse(status_code=refusal.status, content=refusal.body)")
+    w.dedent()
+    w.gap()
+    w.open(
+        group(
+            "def include(",
+            [
+                "app: FastAPI",
+                "*",
+                f"policy: {policy_class}[Any]",
+                "get_actor: Callable[[Request], Any]",
+            ],
+            ")",
+        ),
+        " -> None:",
+    )
+    w.doc(
+        "GENERATED — mount this guarded router onto `app` with its required `policy` and `get_actor`.",
+        "",
+        "Both `policy` and `get_actor` are required keyword arguments; leaving either out raises",
+        "`TypeError` at import.",
+    )
+    w.open("if policy is None:")
+    w.line('raise TypeError("include() requires a policy (got None)")')
+    w.dedent()
+    w.open("if not callable(get_actor):")
+    w.line('raise TypeError("include() requires a callable get_actor")')
+    w.dedent()
+    w.line("app.include_router(router)")
+    w.line("app.dependency_overrides[_get_policy] = lambda: policy")
+    w.line("app.dependency_overrides[_get_actor] = get_actor")
+    w.dedent()
+
+
+def _guard_params(policy_class: str | None) -> list[str]:
+    """FastAPI dependencies injected into a guarded route handler."""
+    if policy_class is None:
+        return []
+    return [
+        f"policy: Annotated[{policy_class}[Any], Depends(_get_policy)]",
+        "actor: Annotated[Any, Depends(_get_actor)]",
+    ]
+
+
+def _write_guard_check(w: PyWriter, permission: str | None) -> None:
+    """First lines of a guarded route handler: ask the policy before reading or writing."""
+    if permission is None:
+        return
+    w.open(f'if (_denied := _check_permission(policy, actor, "{permission}")) is not None:')
+    w.line("return _denied")
+    w.dedent()
 
 
 def _write_get_repository(w: PyWriter, repo_class: str) -> None:
@@ -1106,12 +1249,15 @@ def _write_related_rows(w: PyWriter, d: M2mDescriptor, args: str) -> None:
     w.line("return rows")
 
 
-def _report_list_params(repo_class: str, *, with_count: str) -> list[str]:
+def _report_list_params(
+    repo_class: str, *, with_count: str, policy_class: str | None = None
+) -> list[str]:
     """A report list's parameters: paging read as text, so a malformed value is the
     cross-port 400 and not FastAPI's 422."""
     return [
         "request: Request",
         _repo_param(repo_class),
+        *_guard_params(policy_class),
         "limit: str | None = Query(None)",
         "offset: str | None = Query(None)",
         "sort: str | None = Query(None)",
@@ -1263,6 +1409,8 @@ class RouterGenerator:
         fields_const: str,
         ops_const: str,
         report_max_rows: int,
+        policy_class: str | None = None,
+        permission: str | None = None,
     ) -> None:
         """A served report's list handler when a ``report-export`` generator is wired.
 
@@ -1276,9 +1424,13 @@ class RouterGenerator:
         ``xml`` is the ``export_with_count`` 400 and not FastAPI's own 422. A JSON export with
         ``withCount=1`` is the list route's own ``{rows, total}`` envelope."""
         _open_def(
-            w, f"list_{plural}", _report_list_params(repo_class, with_count="str"), "Any",
+            w,
+            f"list_{plural}",
+            _report_list_params(repo_class, with_count="str", policy_class=policy_class),
+            "Any",
             '@router.get("")',
         )
+        _write_guard_check(w, permission)
         w.text(f"""
             fmt = requested_format(request.query_params)
             if fmt is not None:
@@ -1347,6 +1499,8 @@ class RouterGenerator:
         report_export: bool = False,
         reject_unknown: bool = False,
         pagination: ApiPagination | None = None,
+        policy_class: str | None = None,
+        permission: str | None = None,
     ) -> None:
         """One CRUD route handler, dispatched by *name*
         (``list`` / ``get`` / ``create`` / ``update`` / ``delete``). Override to
@@ -1361,6 +1515,7 @@ class RouterGenerator:
         pk_arg = f"{pk_param}: {pk_type}"
         item = f'"/{{{pk_param}}}"'
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
+        gp = _guard_params(policy_class)
         if name == "list" and report_max_rows is not None and report_export:
             self._report_list_with_export(
                 w,
@@ -1369,13 +1524,17 @@ class RouterGenerator:
                 fields_const=fields_const,
                 ops_const=ops_const,
                 report_max_rows=report_max_rows,
+                policy_class=policy_class,
+                permission=permission,
             )
             return
         if name == "list" and report_max_rows is not None:
             _open_def(
-                w, f"list_{plural}", _report_list_params(repo_class, with_count="int"), "Any",
-                '@router.get("")',
+                w, f"list_{plural}",
+                _report_list_params(repo_class, with_count="int", policy_class=policy_class),
+                "Any", '@router.get("")',
             )
+            _write_guard_check(w, permission)
             w.text(f"""
                 max_rows = {report_max_rows}
                 too_large = JSONResponse(
@@ -1390,9 +1549,10 @@ class RouterGenerator:
             return
         if name == "list":
             _open_def(
-                w, f"list_{plural}", ["request: Request", _repo_param(repo_class), *_LIST_QUERY_PARAMS],
+                w, f"list_{plural}", ["request: Request", _repo_param(repo_class), *gp, *_LIST_QUERY_PARAMS],
                 "Any", '@router.get("")',
             )
+            _write_guard_check(w, permission)
             _write_list_limit(w, pagination)
             w.line("actual_offset = offset if offset is not None else 0")
             _write_sort_and_filter(w, fields_const, ops_const)
@@ -1401,7 +1561,8 @@ class RouterGenerator:
             w.dedent()
             return
         if name == "get":
-            _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class)], "Any", f"@router.get({item})")
+            _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
+            _write_guard_check(w, permission)
             w.line(f"row = repo.find_by_id({pk_param})")
             _write_not_found(w, "row is None")
             w.line("return render_wire(row, _WIRE)")
@@ -1409,9 +1570,10 @@ class RouterGenerator:
             return
         if name == "create":
             _open_def(
-                w, f"create_{snake}", [dto_param, _repo_param(repo_class)], "Any",
+                w, f"create_{snake}", [dto_param, _repo_param(repo_class), *gp], "Any",
                 '@router.post("", status_code=status.HTTP_201_CREATED)',
             )
+            _write_guard_check(w, permission)
             _write_prelude(w, reject_unknown)
             denied_strip(w)
             _write_validated_check(
@@ -1432,9 +1594,10 @@ class RouterGenerator:
             return
         if name == "update":
             _open_def(
-                w, f"update_{snake}", [pk_arg, dto_param, _repo_param(repo_class)], "Any",
+                w, f"update_{snake}", [pk_arg, dto_param, _repo_param(repo_class), *gp], "Any",
                 f"@router.patch({item})", f"@router.put({item})",
             )
+            _write_guard_check(w, permission)
             _write_prelude(w, reject_unknown)
             denied_strip(w)
             _write_validated_check(
@@ -1462,9 +1625,10 @@ class RouterGenerator:
             return
         if name == "delete":
             _open_def(
-                w, f"delete_{snake}", [pk_arg, _repo_param(repo_class)], "Response",
+                w, f"delete_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Response",
                 f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
             )
+            _write_guard_check(w, permission)
             w.open("try:")
             w.line(f"deleted = repo.delete({pk_param})")
             w.dedent()
@@ -1476,7 +1640,16 @@ class RouterGenerator:
         raise ValueError(f"unknown route handler '{name}'")
 
     def _emit_m2m_route(
-        self, w: PyWriter, d: M2mDescriptor, snake: str, pk_param: str, pk_type: str, repo_class: str
+        self,
+        w: PyWriter,
+        d: M2mDescriptor,
+        snake: str,
+        pk_param: str,
+        pk_type: str,
+        repo_class: str,
+        *,
+        policy_class: str | None = None,
+        permission: str | None = None,
     ) -> None:
         """One M:N traversal route ``GET /{id}/<relationName>`` — a thin pass-through
         to the repository's ``find_related_*`` finder. Override to add filtering /
@@ -1485,10 +1658,15 @@ class RouterGenerator:
         (see :func:`_target_subtype_arg`) — empty for a vanilla target. A vanilla
         render mounts a name exactly once, so the name's decision set is the
         mount's own singleton."""
+        returns = "Any" if policy_class is not None else "list[Any]"
         _open_def(
-            w, f"list_{snake}_{d.relation_name}", [f"{pk_param}: {pk_type}", _repo_param(repo_class)],
-            "list[Any]", f'@router.get("/{{{pk_param}}}/{d.relation_name}")',
+            w,
+            f"list_{snake}_{d.relation_name}",
+            [f"{pk_param}: {pk_type}", _repo_param(repo_class), *_guard_params(policy_class)],
+            returns,
+            f'@router.get("/{{{pk_param}}}/{d.relation_name}")',
         )
+        _write_guard_check(w, permission)
         _write_related_rows(
             w, d, f"{pk_param}{_target_subtype_arg(d, {d.target_discriminator})}"
         )
@@ -1507,6 +1685,8 @@ class RouterGenerator:
         subtype_expr: str,
         gated: bool,
         target_discs: set[str | None],
+        policy_class: str | None = None,
+        permission: str | None = None,
     ) -> None:
         """One M:N traversal route INSIDE a TPH hierarchy (FW-8) — ``GET`` *route*
         delegating to the subtype-keyed ``find_related_<relation>(subtype, id)`` seam,
@@ -1535,10 +1715,15 @@ class RouterGenerator:
         consumer must already implement correctly. False (the BASE mount) skips
         the gate — a redundant lookup there would be pure overhead, since every
         row of the shared table is already a legitimate source (rule a)."""
+        returns = "Any" if policy_class is not None else "list[Any]"
         _open_def(
-            w, handler_name, [f"{pk_param}: {pk_type}", _repo_param(repo_class)], "list[Any]",
+            w,
+            handler_name,
+            [f"{pk_param}: {pk_type}", _repo_param(repo_class), *_guard_params(policy_class)],
+            returns,
             f'@router.get("{route}")',
         )
+        _write_guard_check(w, permission)
         if gated:
             w.open(f"if repo.find_by_id({subtype_expr}, {pk_param}) is None:")
             w.line("return []")
@@ -1577,6 +1762,7 @@ class RouterGenerator:
         wire: WireFormat = WireFormat(),
         api_prefix: str = DEFAULT_API_PREFIX,
         scope: ModuleScope = ModuleScope(),
+        api: ApiSettings | None = None,
     ) -> str:
         """FR-017 TPH: emit the discriminator base's router — a polymorphic collection
         at the base path + a full per-subtype CRUD set at /<base>/<segment>. The repo
@@ -1590,11 +1776,13 @@ class RouterGenerator:
         ``render_router``, which returns ``None`` for a TPH subtype before reaching
         M:N resolution at all — the two independent gaps this fix closes)."""
         short_name = entity.name
-        # The project's `api` setting: the page size of every list route here and whether an
-        # undeclared body key is refused (the default) or dropped.
-        api = api_of(entity)
+        # The project's `api` setting: the page size of every list route here, whether an
+        # undeclared body key is refused (the default) or dropped, and whether routes are guarded.
+        api = api if api is not None else api_of(entity)
         page = api.pagination
         reject = api.unknown_fields == UNKNOWN_FIELDS_REJECT
+        guarded = api.guarded
+        policy_class = _policy_class_name(entity) if guarded else None
         snake = _snake_case(short_name)
         plural = _collection_segment(entity)
         pk_param = f"{snake}_id"
@@ -1678,9 +1866,11 @@ class RouterGenerator:
         w.module_doc(
             f"GENERATED — TPH polymorphic REST router for the {short_name} hierarchy "
             "(single-table inheritance: polymorphic base + per-subtype CRUD).",
-            *_auth_docstring_lines(read_only=False),
+            *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
         )
         _use_writable_imports(w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports)
+        if policy_class is not None:
+            _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
         # FR-036: each concrete subtype's CREATE + all-optional PATCH validation models
         # drive the field constraints run on the per-subtype POST / PATCH (sibling
@@ -1749,8 +1939,11 @@ class RouterGenerator:
             ])
         w.dedent()
         _write_get_repository(w, repo_class)
+        if policy_class is not None:
+            _write_guard_helpers(w, policy_class)
 
-        list_params = ["request: Request", _repo_param(repo_class), *_LIST_QUERY_PARAMS]
+        gp = _guard_params(policy_class)
+        list_params = ["request: Request", _repo_param(repo_class), *gp, *_LIST_QUERY_PARAMS]
         pk_arg = f"{pk_param}: {pk_type}"
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
 
@@ -1762,13 +1955,15 @@ class RouterGenerator:
             sfx = st.route_segment  # handler-name suffix = URL segment (e.g. "bridge"), matches the route
             item = f'"/{seg}/{{{pk_param}}}"'
             _open_def(w, f"list_{plural}_{sfx}", list_params, "Any", f'@router.get("/{seg}")')
+            _write_guard_check(w, crud_permission(st.entity, "list") if guarded else None)
             self._emit_tph_list_body(w, f'"{val}"', fields_const, ops_const, pagination=page)
             w.dedent()
 
             _open_def(
-                w, f"create_{plural}_{sfx}", [dto_param, _repo_param(repo_class)], "Any",
+                w, f"create_{plural}_{sfx}", [dto_param, _repo_param(repo_class), *gp], "Any",
                 f'@router.post("/{seg}", status_code=status.HTTP_201_CREATED)',
             )
+            _write_guard_check(w, crud_permission(st.entity, "create") if guarded else None)
             _write_prelude(w, reject)
             denied_strip_tph(w)
             # The route's subtype is the only source of the discriminator: a body value is
@@ -1787,16 +1982,18 @@ class RouterGenerator:
             _write_constraint_except(w)
             w.dedent()
 
-            _open_def(w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class)], "Any", f"@router.get({item})")
+            _open_def(w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
+            _write_guard_check(w, crud_permission(st.entity, "get") if guarded else None)
             w.line(f'row = repo.find_by_id("{val}", {pk_param})')
             _write_not_found(w, "row is None")
             w.line("return render_wire(row, _WIRE)")
             w.dedent()
 
             _open_def(
-                w, f"update_{plural}_{sfx}", [pk_arg, dto_param, _repo_param(repo_class)], "Any",
+                w, f"update_{plural}_{sfx}", [pk_arg, dto_param, _repo_param(repo_class), *gp], "Any",
                 f"@router.patch({item})", f"@router.put({item})",
             )
+            _write_guard_check(w, crud_permission(st.entity, "update") if guarded else None)
             _write_prelude(w, reject)
             denied_strip_tph(w)
             w.line(f'dto.pop("{plan.discriminator_field}", None)')
@@ -1820,9 +2017,10 @@ class RouterGenerator:
             w.dedent()
 
             _open_def(
-                w, f"delete_{plural}_{sfx}", [pk_arg, _repo_param(repo_class)], "Response",
+                w, f"delete_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Response",
                 f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
             )
+            _write_guard_check(w, crud_permission(st.entity, "delete") if guarded else None)
             w.open("try:")
             w.line(f'deleted = repo.delete("{val}", {pk_param})')
             w.dedent()
@@ -1849,13 +2047,16 @@ class RouterGenerator:
                     subtype_expr=f'"{val}"',
                     gated=True,
                     target_discs=m2m_target_discs[d.relation_name],
+                    **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
                 )
 
         # --- Polymorphic base routes LAST (so /{id} doesn't shadow /<segment>). ---
         _open_def(w, f"list_{plural}", list_params, "Any", '@router.get("")')
+        _write_guard_check(w, crud_permission(entity, "list") if guarded else None)
         self._emit_tph_list_body(w, "None", fields_const, ops_const, pagination=page)
         w.dedent()
-        _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class)], "Any", f'@router.get("/{{{pk_param}}}")')
+        _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f'@router.get("/{{{pk_param}}}")')
+        _write_guard_check(w, crud_permission(entity, "get") if guarded else None)
         w.line(f"row = repo.find_by_id(None, {pk_param})")
         _write_not_found(w, "row is None")
         w.line("return render_wire(row, _WIRE)")
@@ -1876,6 +2077,7 @@ class RouterGenerator:
                 subtype_expr="None",
                 gated=False,
                 target_discs=m2m_target_discs[d.relation_name],
+                **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
             )
         return w.to_string()
 
@@ -1888,6 +2090,7 @@ class RouterGenerator:
         report_export: bool = False,
         api_prefix: str = DEFAULT_API_PREFIX,
         output_layout: str = OUTPUT_LAYOUT_FLAT,
+        api: ApiSettings | None = None,
     ) -> str | None:
         """Render an entity as a FastAPI ``APIRouter`` module.
 
@@ -1919,12 +2122,14 @@ class RouterGenerator:
         """
         if not emits_router(entity):
             return None
-        # ADR-0019 Amendment 2: the project's `wire` setting, from the loaded root. A caller
-        # that holds an object detached from the root (a report's read model) passes it.
+        # ADR-0019 Amendment 2: the project's `wire` and `api` settings, from the loaded root.
+        # A caller holding a detached object (a report's read model) passes them explicitly.
         wire = wire if wire is not None else wire_of(entity)
-        api = api_of(entity)
+        api = api if api is not None else api_of(entity)
         page = api.pagination
         reject = api.unknown_fields == UNKNOWN_FIELDS_REJECT
+        guarded = api.guarded
+        policy_class = _policy_class_name(entity) if guarded else None
         scope = ModuleScope(output_layout, pkg_of(entity))
         # FR-017 TPH: a concrete subtype is folded into its base's single table — it
         # emits no standalone router (its CRUD lives under the base's per-subtype segment).
@@ -1945,7 +2150,7 @@ class RouterGenerator:
             # fixtures/api-contract-conformance/projection/.
             if is_read_only_routed(entity):
                 return self._render_readonly_router(
-                    entity, column_naming, wire, report_export, api_prefix, scope
+                    entity, column_naming, wire, report_export, api_prefix, scope, api
                 )
             return None
 
@@ -1955,7 +2160,7 @@ class RouterGenerator:
             plan = tph_plan_for(entity, object_index)
             if plan is not None:
                 return self._render_tph_router(
-                    entity, plan, object_index, column_naming, wire, api_prefix, scope
+                    entity, plan, object_index, column_naming, wire, api_prefix, scope, api
                 )
 
         m2m: list[M2mDescriptor] = (
@@ -1996,9 +2201,11 @@ class RouterGenerator:
         w.header(*generated_header_lines(short_name, _effective_fqn(entity)))
         w.module_doc(
             f"GENERATED — REST router for {short_name} entity. Implements the cross-port API contract.",
-            *_auth_docstring_lines(read_only=False),
+            *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
         )
         _use_writable_imports(w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports)
+        if policy_class is not None:
+            _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
         # FR-036: the generated CREATE + all-optional PATCH validation models drive the
         # field constraints run on POST / PATCH. These are the WIRE-shaped validation
@@ -2041,6 +2248,8 @@ class RouterGenerator:
         self._emit_reverse_finders(w, entity)
         w.dedent()
         _write_get_repository(w, repo_class)
+        if policy_class is not None:
+            _write_guard_helpers(w, policy_class)
 
         _handler_kwargs = dict(
             snake=snake,
@@ -2063,7 +2272,12 @@ class RouterGenerator:
             pagination=page,
         )
         for hname in ("list", "get", "create", "update", "delete"):
-            self._emit_route_handler(w, hname, **_handler_kwargs)
+            self._emit_route_handler(
+                w,
+                hname,
+                **_handler_kwargs,
+                **({"policy_class": policy_class, "permission": crud_permission(entity, hname)} if guarded else {}),
+            )
 
         # FR-018 — M:N traversal routes: GET /{id}/<relationName> returns the
         # related target rows reached through the junction. The repository seam
@@ -2071,7 +2285,15 @@ class RouterGenerator:
         # the route is a thin pass-through returning the related collection (empty
         # array for an orphan source — never a 404).
         for d in m2m:
-            self._emit_m2m_route(w, d, snake, pk_param, pk_type, repo_class)
+            self._emit_m2m_route(
+                w,
+                d,
+                snake,
+                pk_param,
+                pk_type,
+                repo_class,
+                **({"policy_class": policy_class, "permission": _m2m_permission(d)} if guarded else {}),
+            )
         return w.to_string()
 
     def _emit_readonly_reject_handlers(
@@ -2129,6 +2351,7 @@ class RouterGenerator:
         report_export: bool = False,
         api_prefix: str = DEFAULT_API_PREFIX,
         scope: ModuleScope = ModuleScope(),
+        api: ApiSettings | None = None,
     ) -> str:
         """Render a read-only (`@kind: view` / `materializedView`) object as a FastAPI
         ``APIRouter``: GET list + GET by id, and the four write verbs answering 405. An
@@ -2143,6 +2366,9 @@ class RouterGenerator:
         would drift into carrying write machinery it can never run. The two paths share
         what they genuinely share (the list + get handlers, the sort helper, the filter
         allowlist wiring) by calling the same emitters."""
+        api = api if api is not None else api_of(entity)
+        guarded = api.guarded
+        policy_class = _policy_class_name(entity) if guarded else None
         short_name = entity.name
         snake = _snake_case(short_name)
         plural = _collection_segment(entity)
@@ -2181,7 +2407,7 @@ class RouterGenerator:
             f"GENERATED — read-only REST router for the {short_name} {noun}.",
             "",
             *contract,
-            *_auth_docstring_lines(read_only=True),
+            *_auth_docstring_lines(read_only=True, guarded=guarded, policy_class=policy_class or ""),
         )
         w.use_future()
         for pk_import in pk.imports if pk is not None else ():
@@ -2207,6 +2433,8 @@ class RouterGenerator:
                 w.use(name, _runtime_module(EXPORT_RUNTIME_MODULE, scope))
         for name in ("FilterPredicate", "parse_filter"):
             w.use(name, _runtime_module("filter_parser", scope))
+        if policy_class is not None:
+            _use_guard_imports(w, scope, policy_class)
         use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), fields_const, ops_const))
         if export:
             use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv", "export_xml"))
@@ -2241,6 +2469,8 @@ class RouterGenerator:
             w.line(f"def find_by_id(self, id: {pk_type}) -> Any | None: ...")
         w.dedent()
         _write_get_repository(w, repo_class)
+        if policy_class is not None:
+            _write_guard_helpers(w, policy_class)
 
         _handler_kwargs = dict(
             snake=snake,
@@ -2257,11 +2487,16 @@ class RouterGenerator:
             # Only a report is capped; passed for it alone so an adopter's `_emit_route_handler`
             # override that does not take the keyword keeps working for a projection.
             **({"report_max_rows": self.report_max_rows} if is_report else {}),
-            **({"pagination": api_of(entity).pagination} if not is_report and api_of(entity).pagination else {}),
+            **({"pagination": api.pagination} if not is_report and api.pagination else {}),
             **({"report_export": True} if export else {}),
         )
         for hname in ("list", "get") if item_route else ("list",):
-            self._emit_route_handler(w, hname, **_handler_kwargs)
+            self._emit_route_handler(
+                w,
+                hname,
+                **_handler_kwargs,
+                **({"policy_class": policy_class, "permission": crud_permission(entity, hname)} if guarded else {}),
+            )
         self._emit_readonly_reject_handlers(
             w, snake, plural, pk_param, item_route=item_route, noun=noun
         )
@@ -2269,6 +2504,19 @@ class RouterGenerator:
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         index = build_object_index(ctx.entities)
+        api = api_of(ctx.loaded_root) if ctx.loaded_root is not None else ApiSettings()
+        if api.guarded and SERVICE_GENERATOR not in ctx.generators:
+            has_routed = any(
+                ctx.matches(o) and emits_router(o) and not is_tph_subtype(o)
+                for o in ctx.entities
+            )
+            if has_routed:
+                raise ValueError(
+                    'api.guard is "required": the "routes" generator requires the "service" generator '
+                    "in the same run (it emits each package's <Stem>Policy protocol and permission list). "
+                    'Add "service" to the target\'s generators list, or set "api": {"guard": "open"} '
+                    "in .metaobjects/config.json."
+                )
 
         def emit(entity: MetaObject, c: GenContext) -> list[EmittedFile]:
             # The run's column-naming strategy — same seam `names_generator.py`
@@ -2278,7 +2526,7 @@ class RouterGenerator:
             wire = wire_of(c.loaded_root) if c.loaded_root is not None else None
             source = self.render_router(
                 entity, index, c.config.column_naming, wire, REPORT_EXPORT_GENERATOR in c.generators,
-                c.config.api_prefix, c.config.output_layout,
+                c.config.api_prefix, c.config.output_layout, api,
             )
             if source is None:
                 return []
@@ -2294,7 +2542,7 @@ class RouterGenerator:
 
         files = per_entity(emit)(ctx)
         if OWNED_RUNTIME and files:
-            files.extend(_owned_runtime_files(REPORT_EXPORT_GENERATOR in ctx.generators))
+            files.extend(_owned_runtime_files(REPORT_EXPORT_GENERATOR in ctx.generators, api.guarded))
         return files
 
 

@@ -280,7 +280,11 @@ private fun rowToSalesReport(row: ResultRow): SalesReport = SalesReport(
  * Auth: these read endpoints are unauthenticated. In your Spring Security config, require
  * authentication for `/api/sales_reports` and every path under it (`requestMatchers` + `authenticated()`).
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with `mvn metaobjects:eject` and hand-write those endpoints.
+ * config — declare an owner-scoped `operation.query` with `@permission` (served by
+ * `service` and `service-routes`) whose body filters by `ctx.actor`.
+ * Component scan mounts this controller even if nothing wires it. Exclude the entity in
+ * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,
+ * and delete this file if it is still on disk.
  */
 @RestController
 @RequestMapping("/api/sales_reports")

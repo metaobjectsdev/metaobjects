@@ -70,7 +70,7 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
             g.execute(loader);
         }
         Path pkgDir = srcDir.resolve(PKG.replace('.', '/'));
-        for (String f : List.of("NotesBodies.java", "NotesPolicy.java", "NotesService.java", "NotesServiceRoutes.java")) {
+        for (String f : List.of("Actors.java", "NotesBodies.java", "NotesPolicy.java", "NotesService.java", "NotesServiceRoutes.java")) {
             if (!Files.exists(pkgDir.resolve(f))) throw new IllegalStateException("not generated: " + pkgDir.resolve(f));
         }
         Files.writeString(pkgDir.resolve("HandNotes.java"), HAND_NOTES);
@@ -131,7 +131,7 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
                     hand.notes.put(id, new Note(id, (String) row.get("title"), (Boolean) row.get("pinned")));
                 }
                 NotesService<Actor> service = new NotesService<>(hand, hand);
-                NotesServiceRoutes.Actors<Actor> actors = request -> {
+                Actors<Actor> actors = request -> {
                     String name = request.getHeader("x-actor");
                     if (name == null) return null;
                     String grants = request.getHeader("x-grants");

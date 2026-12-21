@@ -5,8 +5,9 @@
 //! scenario expects.
 //!
 //! The Rust lane runs `core` (the root corpus), `write-through`, `secret-fields`, `list-query`,
-//! `key-types` and `rules` with its settings variants. The rest are on [`LEDGER`]: what each needs is a
-//! capability the Rust port does not have yet, and `docs/ports/rust.md` lists the same set.
+//! `key-types`, `guarded` and `rules` with its settings variants. The rest are on [`LEDGER`]: what
+//! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
+//! same set.
 
 mod common;
 
@@ -44,10 +45,6 @@ const LEDGER: &[(&str, &str)] = &[
     (
         "operations",
         "the corpus's hand-written bodies and policy in the probe (declared operations are served under `rules`)",
-    ),
-    (
-        "guarded",
-        "derived CRUD permission points and the 401 rule (pending the Rust guarded-routes PR)",
     ),
 ];
 
@@ -227,6 +224,97 @@ const RULES_CRATES: &[&str] = &[
     "acme_purchasing_http",
 ];
 
+const GUARDED_SCHEMA: &str = r#"CREATE TABLE "items" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL,
+    "category" TEXT NOT NULL,
+    "priceCents" INTEGER NOT NULL
+);
+CREATE TABLE "tags" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "item_tags" (
+    "itemId" INTEGER NOT NULL REFERENCES "items" ("id"),
+    "tagId" INTEGER NOT NULL REFERENCES "tags" ("id"),
+    PRIMARY KEY ("itemId", "tagId")
+);
+CREATE TABLE "assets" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "kind" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "pages" INTEGER,
+    "durationSec" INTEGER
+);
+CREATE VIEW "v_item_summary" AS
+    SELECT "id", "name", "priceCents" FROM "items";
+CREATE VIEW "v_category_totals" AS
+    SELECT "category", COUNT("id") AS "items", SUM("priceCents") AS "totalPriceCents"
+    FROM "items" GROUP BY "category";
+"#;
+
+/// The guarded corpus's actor (`x-actor`, `x-grants`) and policy (exact permission match; asserts
+/// derived CRUD points pass no row and no input).
+const GUARDED_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("items", &acme_catalog_store::item::TABLE),
+    ("tags", &acme_catalog_store::tag::TABLE),
+    ("item_tags", &acme_catalog_store::item_tag::TABLE),
+    ("assets", &acme_catalog_store::asset::TABLE),
+];
+
+struct Actor {
+    grants: Vec<String>,
+}
+
+fn header(h: &axum::http::HeaderMap, name: &str) -> String {
+    h.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+}
+
+fn read_actor(h: &axum::http::HeaderMap) -> Option<Actor> {
+    if header(h, "x-actor").is_empty() {
+        return None;
+    }
+    let grants = header(h, "x-grants")
+        .split(',')
+        .map(str::trim)
+        .filter(|g| !g.is_empty())
+        .map(str::to_string)
+        .collect();
+    Some(Actor { grants })
+}
+
+struct Grants;
+
+impl acme_catalog_service::CatalogPolicy<Actor, sqlx::SqliteConnection> for Grants {
+    async fn allows<'a>(
+        &'a self,
+        permission: acme_catalog_rules::Permission,
+        actor: Option<&'a Actor>,
+        row: Option<&'a serde_json::Value>,
+        input: Option<&'a serde_json::Value>,
+        _conn: &'a mut sqlx::SqliteConnection,
+    ) -> Result<bool, acme_catalog_service::CatalogError> {
+        assert!(row.is_none(), "derived CRUD point must not pass a row: {row:?}");
+        assert!(input.is_none(), "derived CRUD point must not pass an input: {input:?}");
+        Ok(actor.is_some_and(|a| a.grants.iter().any(|g| g == permission.name())))
+    }
+}
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    let service = acme_catalog_service::CatalogService::new(pool, Grants);
+    acme_catalog_http::router(service, meta_http::ActorFn(read_actor))
+}
+"#;
+
+const GUARDED_CRATES: &[&str] = &[
+    "acme_catalog",
+    "acme_catalog_rules",
+    "acme_catalog_service",
+    "acme_catalog_store",
+    "acme_catalog_http",
+];
+
 fn corpora() -> Vec<Corpus> {
     let rules = |tag, config, scenarios| Corpus {
         tag,
@@ -295,6 +383,15 @@ fn corpora() -> Vec<Corpus> {
             module: KEY_TYPES_MODULE,
             crates: &["acme_keys_store", "acme_keys_service", "acme_keys_http"],
         },
+        Corpus {
+            tag: "guarded",
+            dir: "guarded",
+            config: Some("guarded/.metaobjects/config.json"),
+            scenarios: "guarded/scenarios",
+            schema: GUARDED_SCHEMA,
+            module: GUARDED_MODULE,
+            crates: GUARDED_CRATES,
+        },
         rules("rules", None, "rules/scenarios"),
         rules(
             "rules-commands-all",
@@ -331,8 +428,12 @@ async fn seed(pool: &SqlitePool) {
             let columns: Vec<String> = row
                 .keys()
                 .map(|k| {
-                    let c = table.columns.iter().find(|c| c.field == k).unwrap();
-                    format!("\"{}\"", c.column)
+                    let col = table
+                        .columns
+                        .iter()
+                        .find(|c| c.field == k)
+                        .map_or(k.as_str(), |c| c.column);
+                    format!("\"{col}\"")
                 })
                 .collect();
             let marks = vec!["?"; columns.len()].join(", ");
@@ -575,6 +676,31 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
                     format!("{key} {got:?}, expected {want}"),
                 );
             }
+            "namesUnordered" => {
+                let mut got: Vec<String> = body
+                    .as_array()
+                    .map(|rows| {
+                        rows.iter()
+                            .filter_map(|r| r["name"].as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut want_list: Vec<String> = want
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                got.sort();
+                want_list.sort();
+                fault(
+                    got == want_list,
+                    format!("namesUnordered {got:?}, expected {want_list:?}"),
+                );
+            }
             "row" => {
                 for (k, v) in want.as_object().unwrap() {
                     fault(
@@ -728,7 +854,7 @@ fn run_corpus(c: &Corpus) {
         "probe/seed.json",
         &std::fs::read_to_string(dir.join("seed.json")).unwrap(),
     );
-    if c.tag == "core" {
+    if c.tag == "core" || c.tag == "guarded" {
         assert_formatted(&ws);
     }
     assert_builds(&ws, &format!("the {} corpus", c.tag));

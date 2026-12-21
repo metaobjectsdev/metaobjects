@@ -17,7 +17,7 @@
 // back. Reads open no write transaction and call no hooks. The mechanics are
 // `@metaobjectsdev/runtime-ts/service`; what runs, against which schema and table, is written here.
 
-import { TYPE_FIELD, resolveColumnName, type MetaObject } from "@metaobjectsdev/metadata";
+import { TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
 import { hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
@@ -147,7 +147,7 @@ export function renderServiceFiles(pkg: ServicePackage, ctx: RenderContext): Ser
     }
     for (const r of e.relations) {
       const path = servicePath(pkg.package, `${r.fn}.ts`);
-      files.push({ path, content: renderRelation(r, e, path, ctx) });
+      files.push({ path, content: renderRelation(r, e, path, ctx, pkg) });
     }
     for (const c of e.commands) {
       const path = servicePath(pkg.package, `${c.fn}.ts`);
@@ -250,6 +250,12 @@ function renderOperation(
   const scope = scopeExpr(w, e, table, runtime);
   const addressed = (on: string) => addressedCond(w, e, on, table, runtime);
   const readOnly = e.kind !== "entity";
+  const guardPerm = pkg.guarded ? crudPermission(obj, op) : undefined;
+  const emitGuard = (txVar: string) => {
+    if (guardPerm !== undefined) {
+      w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(guardPerm)}, opts.actor, undefined, undefined, ${txVar});`);
+    }
+  };
 
   if (op === "list" && readOnly) {
     const readOnlyList = w.use("readOnlyList", runtime);
@@ -277,6 +283,7 @@ function renderOperation(
       `export async function ${fn}<A>(deps: ${deps}, query: ${query} = {}, opts: ${opOptions} = {}): Promise<${opResult}<${page}<${row}>>> {`,
       () => {
         w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
+          emitGuard("db");
           objectLiteral(
             w,
             `const spec: ${w.useType("ReadOnlySpec", runtime)} = `,
@@ -305,6 +312,7 @@ function renderOperation(
     w.doc(`The ${name} row \`id\` names: \`not_found\` when there is none, \`invalid_id\` when \`id\` is no key.`);
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
+        emitGuard("db");
         w.line(`const row = await ${w.use("readOnlyGet", runtime)}(db, ${table}, id, { dialect: ${dialect}${e.keyField !== "id" ? `, idColumn: ${keyField}` : ""} });`);
         w.line(`if (row === undefined) ${notFound}();`);
         w.line(`return row as ${row};`);
@@ -330,6 +338,7 @@ function renderOperation(
       `export async function ${fn}<A>(deps: ${deps}, query: ${query} = {}, opts: ${opOptions} = {}): Promise<${opResult}<${listPage}<${row}>>> {`,
       () => {
         w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
+          emitGuard("db");
           objectLiteral(
             w,
             `const spec: ${w.useType("ListSpec", runtime)} = `,
@@ -357,6 +366,7 @@ function renderOperation(
     w.doc(`The ${name} row \`id\` names: \`not_found\` when there is none, \`invalid_id\` when \`id\` is no key.`);
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
+        emitGuard("db");
         w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read)});`);
         w.line(`if (row === undefined) ${notFound}();`);
         w.line(`return row as ${row};`);
@@ -411,6 +421,7 @@ function renderOperation(
       );
       w.block(`export async function ${fn}<A>(deps: ${deps}, input: ${input}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
+          emitGuard("tx");
           if (tx) {
             w.line(`const ctx = ${w.use("handlerContext", runtime)}(tx, opts.actor);`);
             w.line(`const given = (await deps.hooks?.before${toPascalCase(fn)}?.(input, ctx)) ?? input;`);
@@ -462,6 +473,7 @@ function renderOperation(
       `export async function ${fn}<A>(deps: ${deps}, ${id}, patch: ${patch}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`,
       () => {
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
+          emitGuard("tx");
           w.line(`const cond = ${addressed(table)};`);
           w.line(`const current = (await ${loadForWrite}(tx, ${table}, cond, ${dialect})) as ${row} | undefined;`);
           w.line(`if (current === undefined) ${notFound}();`);
@@ -505,6 +517,7 @@ function renderOperation(
   );
   w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<void>> {`, () => {
     w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
+      emitGuard("tx");
       w.line(`const cond = ${addressed(table)};`);
       w.line(`const current = (await ${loadForWrite}(tx, ${table}, cond, ${dialect})) as ${row} | undefined;`);
       w.line(`if (current === undefined) ${notFound}();`);
@@ -538,7 +551,7 @@ function physicalColumn(obj: MetaObject, fieldName: string, ctx: RenderContext):
 }
 
 /** A many-to-many traversal of `e`: the target rows the junction links a source row to. */
-function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx: RenderContext): string {
+function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx: RenderContext, pkg: ServicePackage): string {
   const w = new TsWriter();
   header(w, `${e.obj.name} (${e.obj.fqn()}) — service query ${r.fn}, the ${r.name} relationship (ADR-0067 layer 4)`);
   const runtime = runtimeSpecifierFrom(path, "service", ctx);
@@ -577,7 +590,14 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   );
   w.blank();
   w.block(`export async function ${r.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}): Promise<${opResult}<${targetRow}[]>> {`, () => {
-    w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id)) as ${targetRow}[]);`);
+    if (pkg.guarded) {
+      w.block(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => {`, () => {
+        w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(r.permission)}, opts.actor, undefined, undefined, db);`);
+        w.line(`return (await ${w.use("m2mRelated", runtime)}(db, spec, id)) as ${targetRow}[];`);
+      }, "});");
+    } else {
+      w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id)) as ${targetRow}[]);`);
+    }
   });
   return w.toString();
 }
@@ -1072,11 +1092,20 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
   w.block(`export interface ${type}RoutesOptions<A = unknown> {`, () => {
     w.line(`readonly service: ${type}<A>;`);
     w.doc(
-      "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
-      "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
-      "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
+      ...(pkg.guarded
+        ? [
+            "Who a request is for (ADR-0067 §7, required under `api.guard: required`): the app's own",
+            "resolver, from its own authentication. The service never looks inside the actor; it hands",
+            "it to the policy, the bodies, the hooks and the event hook. Returning `undefined` answers",
+            "401 `unauthenticated` on every guarded route.",
+          ]
+        : [
+            "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
+            "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
+            "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
+          ]),
     );
-    w.line(`readonly getActor?: (request: ${fastifyRequest}) => A | undefined | Promise<A | undefined>;`);
+    w.line(`readonly getActor${pkg.guarded ? "" : "?"}: (request: ${fastifyRequest}) => A | undefined | Promise<A | undefined>;`);
   });
   w.blank();
   w.doc(
@@ -1086,7 +1115,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
   );
   w.block(`export async function ${routes}<A = unknown>(fastify: ${fastifyInstance}, opts: ${type}RoutesOptions<A>): Promise<void> {`, () => {
     w.line("const { service } = opts;");
-    w.line(`const actorOf = async (req: ${fastifyRequest}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor?.(req)) as A | undefined });`);
+    w.line(`const actorOf = async (req: ${fastifyRequest}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor${pkg.guarded ? "" : "?."}(req)) as A | undefined });`);
     w.line(`const ro = ${handler}(undefined);`);
     const mount = (app: string) => {
       for (const e of pkg.entities) {
@@ -1198,11 +1227,20 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
   w.block(`export interface ${type}HonoRoutesOptions<A = unknown> {`, () => {
     w.line(`readonly service: ${type}<A>;`);
     w.doc(
-      "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
-      "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
-      "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
+      ...(pkg.guarded
+        ? [
+            "Who a request is for (ADR-0067 §7, required under `api.guard: required`): the app's own",
+            "resolver, from its own authentication. The service never looks inside the actor; it hands",
+            "it to the policy, the bodies, the hooks and the event hook. Returning `undefined` answers",
+            "401 `unauthenticated` on every guarded route.",
+          ]
+        : [
+            "Who a request is for (ADR-0067 §7): the app's own resolver, from its own authentication. The",
+            "service never looks inside the actor; it hands it to the policy, the bodies, the hooks and the",
+            "event hook. Absent, every operation runs with no actor, which a policy may refuse.",
+          ]),
     );
-    w.line(`readonly getActor?: (c: ${context}) => A | undefined | Promise<A | undefined>;`);
+    w.line(`readonly getActor${pkg.guarded ? "" : "?"}: (c: ${context}) => A | undefined | Promise<A | undefined>;`);
   });
   w.blank();
   w.doc(
@@ -1212,7 +1250,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
   );
   w.block(`export function ${routes}<A = unknown>(app: ${hono}<any, any, any>, opts: ${type}HonoRoutesOptions<A>): void {`, () => {
     w.line("const { service } = opts;");
-    w.line(`const actorOf = async (c: ${context}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor?.(c)) as A | undefined });`);
+    w.line(`const actorOf = async (c: ${context}): Promise<${w.useType("OpOptions", serviceRuntime)}<A>> => ({ actor: (await opts.getActor${pkg.guarded ? "" : "?."}(c)) as A | undefined });`);
     // Hono tries routes in the order they are added, where Fastify's router prefers a fixed path
     // segment to a parameter wherever two paths differ. So the routes are added in that order,
     // `/requests/totals` before `/requests/:id`, and answer as the Fastify transport's do.

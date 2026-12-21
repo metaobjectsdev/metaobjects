@@ -38,6 +38,10 @@ export const REFERENCE_GENERATOR_NAMES = [
   // requirement walk, each test's identity and the claim digest are engine, shared with
   // `meta verify`.
   "requirement-tests",
+  // The generated HTTP security test suite (ADR-0066 Amendment 1): 401/403/granted per
+  // guarded route, limit_too_large above maxLimit, and route inventory against the adopter's
+  // harness file. The route/case plan stays engine, gated cross-port.
+  "security-tests",
   // The Cube exporter (FR-044 Plan 4): which entities get a cube, the file layout and the YAML,
   // with `buildCubeModel` and `renderCubeYaml` handed over beside it.
   "cube-model",

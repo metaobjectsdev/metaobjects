@@ -120,8 +120,24 @@ class ReportingInertTest {
     // shared-model writes no code: it publishes the model's own metadata files, named by its args,
     // which a bare in-memory model does not have. Its bytes are gated by the shared-model corpus.
     // docs-site documents every node, so it is held to its own line (DocsSiteInert), below.
+    // security-tests lists every served route in one file, so it is held to its own test below.
     private val codeGenerators get() = GENERATOR_REGISTRY.values.filter {
-        it.name != "api-docs" && it.name != "agent-docs" && it.name != "shared-model" && it.name != DocsSiteInert.GENERATOR
+        it.name != "api-docs" && it.name != "agent-docs" && it.name != "shared-model" &&
+            it.name != "security-tests" && it.name != DocsSiteInert.GENERATOR
+    }
+
+    @Test
+    fun `security tests list the view-backed report route and no sourceless report`() {
+        val info = GENERATOR_REGISTRY.getValue("security-tests")
+        val without = emit("without", listOf(info))
+        val with = emit("with", listOf(info))
+        assertEquals(without.keys, with.keys)
+        val file = "security/GeneratedSecurityTest.kt"
+        assertTrue("/api/store_totals" in with.getValue(file), "the served report route is missing")
+        assertFalse("/api/store_totals" in without.getValue(file), "the report route appeared without the report")
+        for (report in SOURCELESS_REPORTS) {
+            assertFalse(with.any { (path, text) -> report in path || report in text }, "$report leaked into security tests")
+        }
     }
 
     @Test

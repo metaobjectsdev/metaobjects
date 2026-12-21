@@ -31,6 +31,7 @@ public class InitMojoTest {
         String config = Files.readString(root.resolve(InitMojo.CONFIG));
         assertTrue(config, config.contains("\"defaultLimit\": 50"));
         assertTrue(config, config.contains("\"unknownFields\": \"reject\""));
+        assertTrue(config, config.contains("\"guard\": \"required\""));
         assertTrue(config, config.contains("\"handEdits\": \"fail\""));
         assertTrue(config, config.contains("\"foreignKeyIndexes\": true"));
         assertEquals(InitMojo.EMPTY_METADATA, Files.readString(root.resolve(InitMojo.METADATA)));

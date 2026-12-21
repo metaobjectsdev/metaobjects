@@ -1,0 +1,61 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "object.entity": {
+          "name": "LedgerEvent",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "ledger_events",
+                "@table": "ledger_events"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "id",
+                "@column": "id",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "taskId",
+                "@column": "task_id",
+                "@fileKey": "task",
+                "@required": true
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "occurredAt",
+                "@column": "occurred_at",
+                "@fileFormat": "unixMillis",
+                "@fileKey": "ts",
+                "@required": true
+              }
+            },
+            {
+              "field.boolean": {
+                "name": "acked",
+                "@column": "is_acked",
+                "@default": false,
+                "@fileFormat": "oneZero"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

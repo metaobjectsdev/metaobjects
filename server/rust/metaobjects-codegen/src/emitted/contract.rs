@@ -4,12 +4,13 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A fixed wire error code: the five the enforcing shell answers with on its own, then the
+/// A fixed wire error code: the six the enforcing shell answers with on its own, then the
 /// six the REST contract's transport does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
     NotFound,
+    Unauthenticated,
     Forbidden,
     InvalidTransition,
     TransitionConditionFailed,
@@ -23,9 +24,10 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
-    /// The codes the enforcing shell answers with on its own (ADR-0066 §6).
+    /// The codes the enforcing shell answers with on its own (ADR-0066 §6, Amendment 1 §3).
     pub const SHELL: &[ErrorCode] = &[
         ErrorCode::NotFound,
+        ErrorCode::Unauthenticated,
         ErrorCode::Forbidden,
         ErrorCode::InvalidTransition,
         ErrorCode::TransitionConditionFailed,
@@ -47,6 +49,7 @@ impl ErrorCode {
     pub const fn code(self) -> &'static str {
         match self {
             ErrorCode::NotFound => "not_found",
+            ErrorCode::Unauthenticated => "unauthenticated",
             ErrorCode::Forbidden => "forbidden",
             ErrorCode::InvalidTransition => "invalid_transition",
             ErrorCode::TransitionConditionFailed => "transition_condition_failed",
@@ -66,6 +69,7 @@ impl ErrorCode {
     pub const fn status(self) -> Option<u16> {
         match self {
             ErrorCode::NotFound => Some(404),
+            ErrorCode::Unauthenticated => Some(401),
             ErrorCode::Forbidden => Some(403),
             ErrorCode::InvalidTransition
             | ErrorCode::TransitionConditionFailed

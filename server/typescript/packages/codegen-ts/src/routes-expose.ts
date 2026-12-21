@@ -124,8 +124,10 @@ export function exposeMembers(verbs: readonly CrudVerb[] | undefined): string[] 
  *
  * The closing sentence is the part an adopter most needs and no knob can supply: a
  * row-ownership rule ("only the owner may read this row") is not expressible in a mount,
- * so the honest move is to hand-write those verbs and narrow the generated file with
- * `expose` — not to mount them and hope.
+ * and `expose` does not fix it (`list` and `get` are the verbs that leak). So the honest
+ * move is to filter the entity out of the routes and service generators and declare an
+ * owner-scoped operation with `@permission`, whose `@outputRef` is an `object.value` (an
+ * entity output would be filtered out with its entity) and whose body filters by `ctx.actor`.
  */
 export function authSeamDoc(opts: {
   framework: "fastify" | "hono";
@@ -135,7 +137,39 @@ export function authSeamDoc(opts: {
   mountPathExpr?: string;
   /** False for a read-only mount, which `expose` cannot narrow further. */
   narrowable: boolean;
+  /** True under `api.guard: required` (ADR-0066 Amendment 1). */
+  guarded?: boolean;
 }): string[] {
+  const generatorName = opts.framework === "fastify" ? "routesFile" : "routesFileHono";
+  if (opts.guarded === true) {
+    const recipe = new CodeWriter();
+    if (opts.framework === "fastify") {
+      recipe.line(`await app.register(${opts.handlerName}, { policy, getActor });`);
+    } else {
+      recipe.line(`${opts.handlerName}(app, { db, policy, getActor });`);
+    }
+    const optsName = opts.framework === "fastify" ? "opts" : "deps";
+    const rowNote = opts.narrowable
+      ? [
+        `Row ownership ("only the owner may read this row") is not checked by a CRUD guard.`,
+        `Filter this entity out of ${generatorName} and both service generators, and declare`,
+        "an operation.query with @permission and an object.value @outputRef whose body filters by ctx.actor.",
+      ]
+      : [
+        `Row ownership ("only the owner may read this row") is not checked by a CRUD guard.`,
+        "Declare an owner-scoped operation.query with @permission whose body filters by ctx.actor.",
+      ];
+    return [
+      "",
+      `Auth: guarded (\`api.guard: required\`). Every mounted verb asks \`${optsName}.policy\` for`,
+      `\`<package>.<Entity>.<verb>\` with the actor from \`${optsName}.getActor\`: no actor answers`,
+      "401 `unauthenticated`; a refused actor answers 403 `forbidden`.",
+      "",
+      ...docSample(recipe),
+      "",
+      ...rowNote,
+    ];
+  }
   const recipe = new CodeWriter();
   if (opts.framework === "fastify") {
     recipe.block("app.register(async (s) => {", () => {
@@ -157,16 +191,17 @@ export function authSeamDoc(opts: {
   // Name the generator that actually emitted this file — `routesFile` does not exist in
   // a Hono project's config, and a recipe naming the wrong symbol is the same defect
   // one size smaller.
-  const generatorName = opts.framework === "fastify" ? "routesFile" : "routesFileHono";
   const narrowNote = opts.narrowable
     ? [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      "mount. Hand-write those verbs and narrow this file with",
-      `${generatorName}({ expose: ["list", "get"] }) rather than mounting them open.`,
+      "mount, and list and get would return every user's rows. Filter this entity out of",
+      `${generatorName} and both service generators, and declare an operation.query with`,
+      "@permission and an object.value @outputRef whose body filters by ctx.actor.",
     ]
     : [
       `A row-ownership rule ("only the owner may read this row") is not expressible in a`,
-      "mount. Hand-write those reads rather than exposing this one open.",
+      "mount. Do not mount this open: declare an owner-scoped operation.query with",
+      "@permission whose body filters by ctx.actor.",
     ];
   return ["", ...guarded, "", ...docSample(recipe), "", ...narrowNote];
 }

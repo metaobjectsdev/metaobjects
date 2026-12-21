@@ -104,7 +104,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
         // Before any generator runs: a list whose controller (say) is declared without the
         // generators its output references writes code that does not compile, and this goal
         // used to exit 0 on it.
-        refuseUnmetRequires(generatorImpls);
+        refuseUnmetRequires(loader, generatorImpls);
         refuseSharedGeneratorDirs();
         noteOwnedStock();
 
@@ -427,7 +427,14 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
     /** Fail the goal, naming each missing companion, when the list does not declare what its
      *  generators' output references; with {@link #allowUnmetRequires}, warn instead. */
     void refuseUnmetRequires(List<Generator> generatorImpls) {
-        List<String> unmet = RequiresCheck.unmetFor(generatorImpls);
+        refuseUnmetRequires(null, generatorImpls);
+    }
+
+    /** As {@link #refuseUnmetRequires(List)}, also enforcing {@code api.guard: required}'s {@code service} requirement on {@code routes}. */
+    void refuseUnmetRequires(MetaDataLoader loader, List<Generator> generatorImpls) {
+        boolean guardRequired = loader != null && loader.getRoot() != null
+                && loader.getRoot().getApiSettings().isGuardRequired();
+        List<String> unmet = RequiresCheck.unmetFor(generatorImpls, guardRequired);
         if (unmet.isEmpty()) return;
         if (allowUnmetRequires) {
             for (String line : unmet) getLog().warn("MetaData Mojo > " + line);

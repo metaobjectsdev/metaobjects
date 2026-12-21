@@ -34,14 +34,26 @@ public class ApiSettingsTests
         var api = Read("""{ "schema_version": 1 }""");
         Assert.Null(api.Pagination);
         Assert.Equal(UnknownFieldsMode.Reject, api.UnknownFields);
+        Assert.Null(api.Guard);
+        Assert.False(api.IsGuarded);
     }
 
     [Fact]
     public void A_full_block_is_read()
     {
-        var api = Read("""{ "schema_version": 1, "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "drop" } }""");
+        var api = Read("""{ "schema_version": 1, "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "drop", "guard": "required" } }""");
         Assert.Equal(new ApiPagination(50, 1000), api.Pagination);
         Assert.Equal(UnknownFieldsMode.Drop, api.UnknownFields);
+        Assert.Equal(ApiGuardMode.Required, api.Guard);
+        Assert.True(api.IsGuarded);
+    }
+
+    [Fact]
+    public void Explicit_open_guard_is_distinguished_from_absent()
+    {
+        var open = Read("""{ "schema_version": 1, "api": { "guard": "open" } }""");
+        Assert.Equal(ApiGuardMode.Open, open.Guard);
+        Assert.False(open.IsGuarded);
     }
 
     [Theory]
@@ -50,6 +62,10 @@ public class ApiSettingsTests
     [InlineData("""{ "schema_version": 1, "api": { "pagination": { "defaultLimit": 5 } } }""", "\"api.pagination.maxLimit\" must be a positive integer")]
     [InlineData("""{ "schema_version": 1, "api": { "pagination": { "defaultLimit": 20, "maxLimit": 10 } } }""", "\"api.pagination.defaultLimit\" must not exceed \"api.pagination.maxLimit\"")]
     [InlineData("""{ "schema_version": 1, "api": { "unknownFields": "ignore" } }""", "\"api.unknownFields\" must be \"reject\" or \"drop\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "guard": "strict" } }""", "\"api.guard\" must be \"required\" or \"open\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "guard": true } }""", "\"api.guard\" must be \"required\" or \"open\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "guard": null } }""", "\"api.guard\" must be \"required\" or \"open\"")]
+    [InlineData("""{ "schema_version": 1, "api": { "guard": 1 } }""", "\"api.guard\" must be \"required\" or \"open\"")]
     public void A_bad_block_is_a_load_error_naming_the_key(string config, string message)
     {
         var e = Assert.Throws<MetaModelException>(() => Read(config));
@@ -135,5 +151,82 @@ public class ApiSettingsTests
         using var doc = JsonDocument.Parse("{\"Title\": \"x\"}");
         Assert.Null(UnknownFieldCheck.Reject(doc.RootElement, known, caseInsensitive: true));
         Assert.NotNull(UnknownFieldCheck.Reject(doc.RootElement, known, caseInsensitive: false));
+    }
+
+    [Fact]
+    public void Guard_required_emits_generic_routes_with_policy_and_requires_service_in_the_run()
+    {
+        var load = new MetaDataLoader().Load([new InMemoryStringSource(Model, id: "model.json")]);
+        Assert.Empty(load.Errors);
+        load.Root.Api = new ApiSettings(null, UnknownFieldsMode.Reject, ApiGuardMode.Required);
+
+        // Running routes without service in the same run refuses with a message naming service.
+        var routesOnly = new IGenerator[] { new RoutesGenerator() };
+        var ctxNoService = new GenContext
+        {
+            Entities = load.Root.Objects(),
+            Root = load.Root,
+            Generators = routesOnly,
+            Config = new GenConfig { OutDir = "/unused", Namespace = "Acme" },
+        };
+        var ex = Assert.Throws<InvalidOperationException>(() => new RoutesGenerator().Generate(ctxNoService).ToList());
+        Assert.Contains("service", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        // With service in the same run, service emits IAcmePolicy<TActor> + AcmeService.Permissions and
+        // routes emits MapPostRoutes<TActor>(actorOf, prefix) asking every CRUD verb.
+        var withService = new IGenerator[] { new ServiceGenerator(), new RoutesGenerator() };
+        var ctx = new GenContext
+        {
+            Entities = load.Root.Objects(),
+            Root = load.Root,
+            Generators = withService,
+            Config = new GenConfig { OutDir = "/unused", Namespace = "Acme" },
+        };
+        var svc = Assert.Single(new ServiceGenerator().Generate(ctx)).Content;
+        Assert.Contains("public interface IAcmePolicy<TActor>", svc);
+        Assert.Contains("public static class AcmeService", svc);
+        Assert.Contains("\"acme.Post.list\", \"acme.Post.get\", \"acme.Post.create\", \"acme.Post.update\", \"acme.Post.delete\"", svc);
+
+        var routes = Assert.Single(new RoutesGenerator().Generate(ctx)).Content;
+        Assert.Contains("MapPostRoutes<TActor>(this IEndpointRouteBuilder app, global::System.Func<HttpContext, TActor?> actorOf, string prefix = \"/api\")", routes);
+        Assert.Contains("RouteGuard.EnsurePolicyRegistered<IAcmePolicy<TActor>>(app.ServiceProvider);", routes);
+        Assert.Contains("\"acme.Post.list\"", routes);
+        Assert.Contains("\"acme.Post.get\"", routes);
+        Assert.Contains("\"acme.Post.create\"", routes);
+        Assert.Contains("\"acme.Post.update\"", routes);
+        Assert.Contains("\"acme.Post.delete\"", routes);
+    }
+
+    [Fact]
+    public void Derived_crud_permissions_are_exempt_from_require_permission_names_rule()
+    {
+        var load = new MetaDataLoader().Load([new InMemoryStringSource(Model, id: "model.json")]);
+        Assert.Empty(load.Errors);
+        load.Root.Api = new ApiSettings(null, UnknownFieldsMode.Reject, ApiGuardMode.Required);
+        load.Root.Rules = load.Root.Rules with { PermissionNames = "require" };
+
+        var ctx = new GenContext
+        {
+            Entities = load.Root.Objects(),
+            Root = load.Root,
+            Generators = [new ServiceGenerator(), new RoutesGenerator()],
+            Config = new GenConfig { OutDir = "/unused", Namespace = "Acme" },
+        };
+        Assert.Single(new ServiceGenerator().Generate(ctx));
+        Assert.Single(new RoutesGenerator().Generate(ctx));
+        var check = MetaObjects.Core.Transition.RulesCheck.Check(load.Root, load.Root.Rules);
+        Assert.Empty(check.Diagnostics);
+    }
+
+    [Fact]
+    public void ServiceRefusal_Denied_answers_401_without_actor_and_403_with_actor()
+    {
+        var noActor = ServiceRefusal.Denied<string>(null);
+        Assert.Equal(401, noActor.Status);
+        Assert.Equal("unauthenticated", noActor.Body["error"]);
+
+        var withActor = ServiceRefusal.Denied("ann");
+        Assert.Equal(403, withActor.Status);
+        Assert.Equal("forbidden", withActor.Body["error"]);
     }
 }

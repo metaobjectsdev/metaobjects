@@ -1,0 +1,38 @@
+{
+  "metadata.root": {
+    "package": "acme::notes",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "source.rdb": { "@table": "notes" } },
+            { "field.long": { "name": "id", "@sortable": true } },
+            { "field.string": { "name": "body", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "NotesApi",
+          "children": [
+            {
+              "operation.query": {
+                "name": "health",
+                "@public": true
+              }
+            },
+            {
+              "operation.command": {
+                "name": "archiveAll",
+                "@objectRef": "Note",
+                "@permission": "notes.archive"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -113,6 +113,9 @@ sections:
   - id: client
     title: "Client tier — forms, grids, hooks"
     layers: [client]
+  - id: security
+    title: "Security — guards, operation permissions and credentials"
+    layers: [api, service]
   - id: crosscutting
     title: Cross-cutting
 
@@ -1111,6 +1114,72 @@ rows:
     requirements: [apiSurface]
     generators: [client, commands]
 
+  # ── Security ──────────────────────────────────────────────────────────────
+  - id: operation-permissions
+    capability: Declared permission points on operations instead of typed handler checks
+    requirements: [operationCommand, operationQuery]
+    section: security
+    types: [operation.command, operation.query]
+    generators: [service, service-routes, service-routes-hono]
+    evidence: [fixtures/api-contract-conformance/operations]
+    hunt: |-
+      **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
+      permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
+      route or controller, and hand-coded API handlers added for owner-scoped or permissioned
+      actions instead of declaring an `operation.command` or `operation.query` with `@permission`
+      (served by `service` and `service-routes`). Authentication mechanisms (token or session
+      verification, resolving the actor) stay bespoke; authorization points belong on declared
+      operations so the generated shell asks the policy and only the body (reading the actor)
+      stays project code.
+  - id: stock-route-guards
+    capability: Guarded stock CRUD mounts and owner-scoped operations
+    requirements: [apiSurface]
+    section: security
+    ports: [typescript, csharp, java, kotlin, python, rust]
+    evidence: [docs/recipes/guarding-generated-routes.md]
+    hunt: |-
+      **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
+      framework authentication guard when the model does not intend them to be public, and hunt
+      stock CRUD mounted open over user-owned rows (narrowing to `list` and `get` still
+      leaks them) instead of excluding the entity from the stock routes and service generators
+      (and regenerating) and declaring an owner-scoped `operation.query` or
+      `operation.command` with `@permission` whose body filters by the actor.
+  - id: credential-exclusion
+    capability: Credentials excluded from generated routes and secrets kept out of code
+    requirements: [noCredentialSurface]
+    section: security
+    ports: [typescript, csharp, java, kotlin, python, rust]
+    evidence: [fixtures/api-contract-conformance]
+    hunt: |-
+      **Credentials on the wire and secrets in code** — hunt password or credential fields
+      returned by an API, accepted on create/update, or filtered/sorted in project code (generated
+      routes exclude `view.password` fields automatically), and hunt secret values stored in code,
+      settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+  - id: security-tests
+    capability: Generated HTTP security test suite for guarded routes and route inventory
+    requirements: [apiSurface]
+    section: security
+    generators: [security-tests]
+    evidence:
+      - fixtures/security-tests-conformance
+      - server/typescript/packages/integration-tests/test/security-tests-e2e.test.ts
+      - server/csharp/MetaObjects.Codegen.Tests/SecurityTestsGeneratorTests.cs
+      - server/java/codegen-spring/src/test/java/com/metaobjects/generator/spring/JUnitSecurityTestsGeneratorTest.java
+      - server/java/codegen-kotlin/src/test/kotlin/com/metaobjects/generator/kotlin/KotlinSecurityTestsGeneratorTest.kt
+      - server/python/tests/codegen/test_security_tests_generator.py
+      - server/rust/metaobjects-codegen/tests/security_tests.rs
+    aliases: [security tests, route inventory test]
+    hunt: |-
+      **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+      route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+      one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+      the exact permission), a `400 limit_too_large` check on every paginated list, and a
+      route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+      exposes no route table).
+    whenMissing: >-
+      All six ports ship the `security-tests` generator against `fixtures/security-tests-conformance/`;
+      wire it whenever guarded routes are generated.
+
   # ── Cross-cutting ─────────────────────────────────────────────────────────
   - id: entity-barrel
     notAGap: true
@@ -1334,7 +1403,6 @@ uncoveredRequirements:
   generatedCodeRunsStandalone: "A promise about all generated output, stated as a principle, not one capability."
   scaffoldAndOwn: "Ejecting is a command in the codegen skill's generated command table, not a capability row."
   failClosedLoading: "The loader's behaviour on every load; not a capability an audit hunts for."
-  noCredentialSurface: "A negative promise: nothing generated holds a credential, so there is no capability to name."
   browserBundleBudget: "A build property of the web client packages, not a capability an adopter uses."
   actionableLoaderErrors: "Every loader error's shape; not a capability an audit hunts for."
   agentContextAccuracy: "What this check itself enforces on the skills; not a capability they describe."

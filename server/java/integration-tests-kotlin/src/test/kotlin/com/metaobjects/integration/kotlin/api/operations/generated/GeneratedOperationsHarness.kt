@@ -51,7 +51,7 @@ class GeneratedOperationsHarness(
             g.execute(loader)
         }
         val pkgDir = srcDir.resolve(PKG.replace('.', '/'))
-        for (f in listOf("NotesBodies.kt", "NotesPolicy.kt", "NotesService.kt", "NotesServiceRoutes.kt")) {
+        for (f in listOf("Actors.kt", "NotesBodies.kt", "NotesPolicy.kt", "NotesService.kt", "NotesServiceRoutes.kt")) {
             check(Files.exists(pkgDir.resolve(f))) { "not generated: ${pkgDir.resolve(f)}" }
         }
         Files.writeString(pkgDir.resolve("HandNotes.kt"), HAND_NOTES)
@@ -149,7 +149,7 @@ class GeneratedOperationsHarness(
                             val id = (row["id"] as Number).toLong()
                             hand.notes[id] = Note(id, row["title"] as String, row["pinned"] as Boolean)
                         }
-                        val actors = NotesServiceRoutes.Actors<Actor?> { request ->
+                        val actors = Actors<Actor?> { request ->
                             val name = request.getHeader("x-actor")
                             if (name == null) {
                                 null

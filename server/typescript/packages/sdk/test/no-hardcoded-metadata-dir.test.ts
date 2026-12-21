@@ -93,6 +93,11 @@ const ALLOWED: ReadonlyMap<string, string> = new Map([
     "the scaffolder WRITING the default layout — creating that directory, never assuming one exists",
   ],
   [
+    "sdk/src/agent-context/guidance-integrity.ts",
+    // Source paths of the Python and JVM ports, not the metadata directory.
+    "repo-relative route-doc source paths (server/python/src/metaobjects/..., com/metaobjects/...) that the guidance gate reads. A package name in a path, not the metadata collection",
+  ],
+  [
     "cli/src/lib/dependency-transports.ts",
     "PACKAGED_MODEL_DIR — the resource folder INSIDE a Maven jar / NuGet package where a published model sits (the maven and nuget transports' default `dir`). It is a packaging convention shared with the publishers, not this project's metadata collection, which stays resolveCollection's to name",
   ],

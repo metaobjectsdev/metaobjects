@@ -34,7 +34,8 @@ internal class OperationsGeneratedApiContractConformanceTest {
             HARNESS.reset()
             for (req in scenario.requests) {
                 val res = HARNESS.exchange(req.method, req.path, req.body, req.headers)
-                ApiContractAssertions.assertResponse(scenario.name, req, res.status, HARNESS.parseBody(res.body))
+                val body = HARNESS.parseBody(res.body)
+                ApiContractAssertions.assertResponse(scenario.name, req, res.status, body)
             }
         }
     }

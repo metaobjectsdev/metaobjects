@@ -419,15 +419,17 @@ public final class NeutralConfig {
 
     /**
      * The {@code api} block: {@code pagination} ({@code defaultLimit} and {@code maxLimit}, both
-     * positive integers, {@code defaultLimit <= maxLimit}) and {@code unknownFields}
-     * ({@code "reject"} | {@code "drop"}). Refused like {@code naming}: an unknown key, a
-     * wrong-typed value or a non-object block. The messages match the TypeScript reader's.
+     * positive integers, {@code defaultLimit <= maxLimit}), {@code unknownFields}
+     * ({@code "reject"} | {@code "drop"}) and {@code guard} ({@code "required"} | {@code "open"}).
+     * Refused like {@code naming}: an unknown key, a wrong-typed value or a non-object block.
+     * The messages match the TypeScript reader's.
      */
     private static ApiSettings parseApi(JsonElement api, String origin) {
         if (api == null) return ApiSettings.DEFAULT;
         if (!api.isJsonObject()) throw bad(origin + ": \"api\" must be an object");
         ApiSettings.Pagination pagination = null;
         ApiSettings.UnknownFields unknownFields = ApiSettings.UnknownFields.REJECT;
+        ApiSettings.Guard guard = null;
         JsonObject obj = api.getAsJsonObject();
         for (String key : obj.keySet()) {
             JsonElement v = obj.get(key);
@@ -440,11 +442,18 @@ public final class NeutralConfig {
                         throw bad(origin + ": \"api.unknownFields\" must be \"reject\" or \"drop\"");
                     }
                 }
+                case "guard" -> {
+                    guard = v.isJsonPrimitive() && v.getAsJsonPrimitive().isString()
+                            ? ApiSettings.guardOf(v.getAsString()) : null;
+                    if (guard == null) {
+                        throw bad(origin + ": \"api.guard\" must be \"required\" or \"open\"");
+                    }
+                }
                 default -> throw bad(origin + ": \"api\" has an unknown key \"" + key
-                        + "\" (expected \"pagination\" or \"unknownFields\")");
+                        + "\" (expected \"pagination\", \"unknownFields\" or \"guard\")");
             }
         }
-        return new ApiSettings(pagination, unknownFields);
+        return new ApiSettings(pagination, unknownFields, guard);
     }
 
     private static ApiSettings.Pagination parsePagination(JsonElement el, String origin) {
