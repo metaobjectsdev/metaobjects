@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **49 shared conformance corpora** under
+The MetaObjects standard ships **50 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -63,6 +63,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
 | [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 49 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2) |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
+| [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | pending | pending | pending | pending | pending (no `route_inventory` on axum) |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
@@ -126,7 +127,8 @@ the contracts and the conformance corpora this repository runs against every por
   exporter's output, a TypeScript reference helper),
   `requirement-test-identity-conformance/` (which tests the `requirement-tests` reference
   generator yields from a ledger and what each is called; the text it writes is not
-  pinned), the codegen-compile gate and the eject contract (below). They check that the
+  pinned), `security-tests-conformance/` (which routes and cases the `security-tests` reference
+  generator yields from a model), the codegen-compile gate and the eject contract (below). They check that the
   reference generators emit correct code; an adopter's ejected copy is theirs and is not gated. The hand-rolled
   reference-server lane of `api-contract-conformance/` still pins the wire contract that
   the runtimes and the client speak, which is core.
@@ -884,6 +886,16 @@ outside ASCII. The case list is in the
 `server/csharp/MetaObjects.Conformance.Tests/RequirementTestIdentityConformanceTests.cs`.
 Kotlin's identity function is the Java one; the names its generator emits are asserted by
 `server/java/codegen-kotlin/src/test/kotlin/com/metaobjects/generator/kotlin/KotlinRequirementTestsGeneratorTest.kt`.
+
+### `fixtures/security-tests-conformance/` (5 cases)
+
+All 5 cases → [features/api-contract.md](features/api-contract.md) ("Guarded CRUD routes:
+`api.guard`"). It pins the route list, per-route permission name, pagination flag, `maxLimit`,
+and generated test case list (`unauthenticated`, `forbidden`, `granted`, `limit_too_large`, and
+`route_inventory`) that every port's `security-tests` generator derives from a model and config.
+TypeScript runs it in `server/typescript/packages/codegen-ts/test/security-tests-conformance.test.ts`;
+C#, Java, Kotlin, Python and Rust wire it in their own `security-tests` PRs (Rust omits
+`route_inventory` because axum exposes no route table).
 
 ### `fixtures/rules-check-conformance/` (17 cases)
 

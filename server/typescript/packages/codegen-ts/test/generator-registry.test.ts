@@ -37,6 +37,7 @@ const EXPECTED_NATIVE = [
   "api-docs",
   "trace-helper",
   "requirement-tests",
+  "security-tests",
   "cube-model",
   "shared-model",
 ] as const;

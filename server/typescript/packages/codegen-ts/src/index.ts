@@ -375,6 +375,28 @@ export {
 // behaviour must reimplement the requirement walk, and reimplementing it badly is
 // worse than the bug report this is meant to avoid.
 export { requirementTests } from "./generators/requirement-tests.js";
+export { securityTests, type SecurityTestsOpts } from "./generators/security-tests.js";
+export {
+  securityTestPlan,
+  toSecurityTestConformancePlan,
+  assertSecurityTestSurface,
+  samplePayloadForInput,
+  SECURITY_TEST_SURFACES,
+  type SecurityHttpMethod,
+  type SecurityTestCaseKind,
+  type SecurityTestSurface,
+  type SecurityTestRouteEntry,
+  type SecurityTestCase,
+  type SecurityTestPlan,
+  type SecurityTestConformancePlan,
+  type SecurityTestPlanOpts,
+} from "./security-tests-walk.js";
+export {
+  renderSecurityTests,
+  defaultHarnessImport,
+  DEFAULT_SECURITY_TESTS_PATH,
+  type RenderSecurityTestsOpts,
+} from "./templates/security-tests.js";
 export { requirementsFile } from "./generators/requirements-file.js";
 // The pages written for a coding agent. `AgentSchemaInput` is exported because the CLI SUPPLIES it —
 // codegen-ts deliberately does not compute the physical schema (see agent-schema-input.ts).

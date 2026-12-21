@@ -132,8 +132,9 @@ Contract and shared scenarios:
 service Hono; Rust; C# on the generated guarded `routes` and `service`, see
 [the C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard);
 Java and Kotlin on the generated guarded Spring controllers and `service`; Python on the generated
-`service` and `routes` in both output layouts), and
-[`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document.
+`service` and `routes` in both output layouts),
+[`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document, and
+[`fixtures/security-tests-conformance/`](../../fixtures/security-tests-conformance/) for the generated HTTP security test suite (`security-tests`, TypeScript wired; other ports pending).
 
 #### The `<entity>` segment
 

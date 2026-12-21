@@ -320,6 +320,12 @@ to nothing, and does not check that each claimed node complies).
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
   routes exclude `view.password` fields automatically), and hunt secret values stored in code,
   settings or client builds instead of read from a secret store at runtime.
+- **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
 ## Cross-cutting
 
 - **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`

@@ -809,6 +809,9 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const includeEntityModule = config.includeEntityModule ?? runEmitsEntityModule(config.generators);
   const includeQueries = config.includeQueries ?? runEmitsQueries(config.generators);
   const includeRestRoutes = config.includeRestRoutes ?? runEmitsRestRoutes(config.generators);
+  const includeServiceRoutes = config.generators.some(
+    (g) => g.name === "service-routes" || g.name === "service-routes-hono",
+  );
 
   // Same auto-detection for the CLIENT UI tier. `agent/ui.md` describes forms, grids
   // and the endpoints their hooks call; whether any of that is emitted is a generator
@@ -1073,6 +1076,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         includeEntityModule,
         includeQueries,
         includeRestRoutes,
+        ...(includeServiceRoutes && { includeServiceRoutes }),
         includeNames: namesTargets.has(selfTarget.name),
         includeReportExport: reportExportTargets.has(selfTarget.name),
         reportExportInRun: reportExportTargets.size > 0,

@@ -1,0 +1,610 @@
+// End-to-end proving tests for `security-tests` (PR 8).
+//
+// Generates real entity, route/service, and `securityTests()` artifacts into a workspace-local
+// temp directory, writes a small adopter-owned `security.harness.ts` using in-memory `bun:sqlite`
+// (zero seed data, zero Docker dependency), and executes the generated `security/security.test.ts`
+// with `bun test`:
+//   1. Green against all four TypeScript lanes (flat Fastify, flat Hono, service Fastify, service Hono)
+//      on the `guarded` model, and against service Fastify on an operations model with `@public` and `@inputRef`.
+//   2. Red with one hand-added unguarded `app.get("/api/x", ...)` on Fastify and on Hono, naming
+//      `GET /api/x` in the route-inventory failure — then green again when added to `harness.allow`.
+//   3. Red when the policy ignores the actor (fails case 1: no actor -> 401).
+//   4. Red when the policy allows any authenticated actor regardless of grants (fails case 2: 403).
+
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
+import {
+  contractTypes,
+  entityFile,
+  routesFile,
+  routesFileHono,
+  securityTests,
+  serviceFile,
+  serviceRoutesFile,
+  serviceRoutesHonoFile,
+} from "@metaobjectsdev/codegen-ts/generators";
+import { applyNearestNaming, loadMetadataFile } from "../src/load-metadata.ts";
+
+setDefaultTimeout(120_000);
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, "..", "..", "..", "..", "..");
+const GUARDED_DIR = join(REPO_ROOT, "fixtures", "api-contract-conformance", "guarded");
+const GUARDED_META = join(GUARDED_DIR, "meta.json");
+const OPS_DIR = join(REPO_ROOT, "fixtures", "security-tests-conformance", "operations-and-rules");
+const OPS_META = join(OPS_DIR, "meta.json");
+const GEN_TMP_ROOT = join(HERE, "..", ".gen-tmp");
+
+const GUARDED_SQLITE_DDL = `
+CREATE TABLE IF NOT EXISTS "items" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "name" TEXT NOT NULL,
+  "category" TEXT NOT NULL,
+  "priceCents" INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "tags" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "name" TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "item_tags" (
+  "itemId" INTEGER NOT NULL,
+  "tagId" INTEGER NOT NULL,
+  PRIMARY KEY ("itemId", "tagId")
+);
+CREATE TABLE IF NOT EXISTS "assets" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "kind" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "pages" INTEGER,
+  "durationSec" INTEGER
+);
+CREATE VIEW IF NOT EXISTS "v_item_summary" AS
+  SELECT "id", "name", "priceCents" FROM "items";
+CREATE VIEW IF NOT EXISTS "v_category_totals" AS
+  SELECT "category", COUNT("id") AS "items", SUM("priceCents") AS "totalPriceCents"
+  FROM "items" GROUP BY "category";
+`;
+
+const OPS_SQLITE_DDL = `
+CREATE TABLE IF NOT EXISTS "shipments" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "trackingNumber" TEXT NOT NULL,
+  "destination" TEXT NOT NULL,
+  "status" TEXT NOT NULL DEFAULT 'draft'
+);
+INSERT INTO "shipments" ("id", "trackingNumber", "destination", "status")
+  VALUES (1, 'TRK-1', 'Berlin', 'draft');
+`;
+
+function makeTmpDir(prefix: string): string {
+  mkdirSync(GEN_TMP_ROOT, { recursive: true });
+  return mkdtempSync(join(GEN_TMP_ROOT, prefix));
+}
+
+function writeSqliteDb(dir: string, ddl: string): void {
+  writeFileSync(
+    join(dir, "db.ts"),
+    `
+import { Database } from "bun:sqlite";
+import { drizzle } from "drizzle-orm/bun-sqlite";
+
+const sqlite = new Database(":memory:");
+sqlite.exec(${JSON.stringify(ddl)});
+export const db = drizzle(sqlite);
+`,
+    "utf8",
+  );
+}
+
+function runBunTest(testFile: string): { exitCode: number; output: string } {
+  const proc = Bun.spawnSync(["bun", "test", testFile], {
+    cwd: dirname(testFile),
+    stdout: "pipe",
+    stderr: "pipe",
+    env: process.env,
+  });
+  const output = `${new TextDecoder().decode(proc.stdout)}\n${new TextDecoder().decode(proc.stderr)}`;
+  return { exitCode: proc.exitCode, output };
+}
+
+function writeFastifyFlatHarness(
+  dir: string,
+  opts: {
+    extraRoute?: string;
+    allow?: string[];
+    policyBody?: string;
+  } = {},
+): void {
+  const policyExpr =
+    opts.policyBody ??
+    "(permission: string, actor: { grants: readonly string[] } | undefined) => actor?.grants.includes(permission) ?? false";
+  writeFileSync(
+    join(dir, "security", "security.harness.ts"),
+    `
+import Fastify, { type FastifyRequest } from "fastify";
+import { registerAllRoutes } from "../routes.index";
+
+interface Actor { readonly grants: readonly string[]; }
+
+const getActor = (req: FastifyRequest): Actor | undefined => {
+  const name = req.headers["x-actor"];
+  if (typeof name !== "string" || name === "") return undefined;
+  const raw = req.headers["x-grants"];
+  const grants = typeof raw === "string" && raw !== "" ? raw.split(",").map((s) => s.trim()) : [];
+  return { grants };
+};
+
+const policy = { allows: ${policyExpr} };
+
+export const harness = {
+  async createApp() {
+    const app = Fastify();
+    const routes: Array<{ method: string; path: string }> = [];
+    app.addHook("onRoute", (r) => {
+      for (const method of Array.isArray(r.method) ? r.method : [r.method]) {
+        routes.push({ method, path: r.url });
+      }
+    });
+    await registerAllRoutes(app, { policy, getActor });
+    ${opts.extraRoute ?? ""}
+    await app.ready();
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.inject({
+          method: method as "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+          url: path,
+          headers: body !== undefined ? { "content-type": "application/json", ...headers } : headers,
+          ...(body !== undefined ? { payload: JSON.stringify(body) } : {}),
+        });
+        return { status: res.statusCode, json: () => res.json() };
+      },
+      routes: () => routes,
+      close: () => app.close(),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> =>
+    grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(",") },
+  allow: ${JSON.stringify(opts.allow ?? [])},
+};
+`,
+    "utf8",
+  );
+}
+
+function writeHonoFlatHarness(
+  dir: string,
+  opts: { extraRoute?: string; allow?: string[] } = {},
+): void {
+  writeFileSync(
+    join(dir, "security", "security.harness.ts"),
+    `
+import { Hono, type Context } from "hono";
+import { db } from "../db";
+import { registerAllRoutes } from "../routes.index.hono";
+
+interface Actor { readonly grants: readonly string[]; }
+
+const getActor = (c: Context): Actor | undefined => {
+  const name = c.req.header("x-actor");
+  if (name === undefined || name === "") return undefined;
+  const raw = c.req.header("x-grants");
+  return { grants: raw !== undefined && raw !== "" ? raw.split(",").map((s) => s.trim()) : [] };
+};
+
+const policy = {
+  allows: (permission: string, actor: Actor | undefined) => actor?.grants.includes(permission) ?? false,
+};
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    registerAllRoutes(app, { db, policy, getActor });
+    ${opts.extraRoute ?? ""}
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const init: RequestInit = {
+          method,
+          headers: body !== undefined ? { "content-type": "application/json", ...headers } : headers,
+        };
+        if (body !== undefined) init.body = JSON.stringify(body);
+        const res = await app.request(path, init);
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> =>
+    grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(",") },
+  allow: ${JSON.stringify(opts.allow ?? [])},
+};
+`,
+    "utf8",
+  );
+}
+
+describe("security-tests end-to-end proving tests", () => {
+  test("generated security suite runs green against flat Fastify routes with zero seed data", async () => {
+    const dir = makeTmpDir("sec-e2e-fastify-");
+    try {
+      const root = applyNearestNaming(await loadMetadataFile(GUARDED_META), GUARDED_DIR);
+      await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          outputLayout: "flat",
+          dialect: "sqlite",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [entityFile(), routesFile({ registerAll: true }), securityTests({ framework: "bun" })],
+        }),
+        metadata: root,
+        projectRoot: dir,
+      });
+      writeSqliteDb(dir, GUARDED_SQLITE_DDL);
+      writeFastifyFlatHarness(dir);
+
+      const res = runBunTest(join(dir, "security", "security.test.ts"));
+      expect(res.exitCode, res.output).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("generated security suite runs green against flat Hono routes with zero seed data", async () => {
+    const dir = makeTmpDir("sec-e2e-hono-");
+    try {
+      const root = applyNearestNaming(await loadMetadataFile(GUARDED_META), GUARDED_DIR);
+      await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          outputLayout: "flat",
+          dialect: "sqlite",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [entityFile(), routesFileHono({ registerAll: true }), securityTests({ framework: "bun" })],
+        }),
+        metadata: root,
+        projectRoot: dir,
+      });
+      writeSqliteDb(dir, GUARDED_SQLITE_DDL);
+      writeHonoFlatHarness(dir);
+
+      const res = runBunTest(join(dir, "security", "security.test.ts"));
+      expect(res.exitCode, res.output).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("generated security suite runs green against service Fastify and service Hono lanes", async () => {
+    for (const flavor of ["fastify", "hono"] as const) {
+      const dir = makeTmpDir(`sec-e2e-svc-${flavor}-`);
+      try {
+        const root = applyNearestNaming(await loadMetadataFile(GUARDED_META), GUARDED_DIR);
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [
+              entityFile(),
+              contractTypes(),
+              serviceFile(),
+              flavor === "fastify" ? serviceRoutesFile() : serviceRoutesHonoFile(),
+              securityTests({ framework: "bun" }),
+            ],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, GUARDED_SQLITE_DDL);
+
+        if (flavor === "fastify") {
+          writeFileSync(
+            join(dir, "security", "security.harness.ts"),
+            `
+import Fastify, { type FastifyRequest } from "fastify";
+import { db } from "../db";
+import { createCatalogService } from "../acme/catalog/service/index";
+import { catalogServiceRoutes } from "../acme/catalog/transport/fastify";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (req: FastifyRequest): Actor | undefined => {
+  const name = req.headers["x-actor"];
+  if (typeof name !== "string" || name === "") return undefined;
+  const raw = req.headers["x-grants"];
+  return { grants: typeof raw === "string" && raw !== "" ? raw.split(",").map((s) => s.trim()) : [] };
+};
+const service = createCatalogService<Actor>({
+  db,
+  policy: { allows: (p, actor) => actor?.grants.includes(p) ?? false },
+});
+
+export const harness = {
+  async createApp() {
+    const app = Fastify();
+    const routes: Array<{ method: string; path: string }> = [];
+    app.addHook("onRoute", (r) => {
+      for (const method of Array.isArray(r.method) ? r.method : [r.method]) routes.push({ method, path: r.url });
+    });
+    await app.register(catalogServiceRoutes, { service, getActor });
+    await app.ready();
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.inject({
+          method: method as "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+          url: path,
+          headers: body !== undefined ? { "content-type": "application/json", ...headers } : headers,
+          ...(body !== undefined ? { payload: JSON.stringify(body) } : {}),
+        });
+        return { status: res.statusCode, json: () => res.json() };
+      },
+      routes: () => routes,
+      close: () => app.close(),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> =>
+    grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(",") },
+};
+`,
+            "utf8",
+          );
+        } else {
+          writeFileSync(
+            join(dir, "security", "security.harness.ts"),
+            `
+import { Hono, type Context } from "hono";
+import { db } from "../db";
+import { createCatalogService } from "../acme/catalog/service/index";
+import { catalogServiceHonoRoutes } from "../acme/catalog/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (c: Context): Actor | undefined => {
+  const name = c.req.header("x-actor");
+  if (name === undefined || name === "") return undefined;
+  const raw = c.req.header("x-grants");
+  return { grants: raw !== undefined && raw !== "" ? raw.split(",").map((s) => s.trim()) : [] };
+};
+const service = createCatalogService<Actor>({
+  db,
+  policy: { allows: (p, actor) => actor?.grants.includes(p) ?? false },
+});
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    catalogServiceHonoRoutes(app, { service, getActor });
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const init: RequestInit = {
+          method,
+          headers: body !== undefined ? { "content-type": "application/json", ...headers } : headers,
+        };
+        if (body !== undefined) init.body = JSON.stringify(body);
+        const res = await app.request(path, init);
+        return { status: res.status, json: () => res.json() };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> =>
+    grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(",") },
+};
+`,
+            "utf8",
+          );
+        }
+
+        const res = runBunTest(join(dir, "security", "security.test.ts"));
+        expect(res.exitCode, `${flavor}:\n${res.output}`).toBe(0);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("generated security suite runs green on declared operations (@public, @permission, @inputRef) and lifecycles", async () => {
+    const dir = makeTmpDir("sec-e2e-ops-");
+    try {
+      const root = applyNearestNaming(await loadMetadataFile(OPS_META), OPS_DIR);
+      await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          outputLayout: "flat",
+          dialect: "sqlite",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [
+            entityFile(),
+            contractTypes(),
+            serviceFile(),
+            serviceRoutesFile(),
+            securityTests({ framework: "bun" }),
+          ],
+        }),
+        metadata: root,
+        projectRoot: dir,
+      });
+      writeSqliteDb(dir, OPS_SQLITE_DDL);
+      writeFileSync(
+        join(dir, "security", "security.harness.ts"),
+        `
+import Fastify, { type FastifyRequest } from "fastify";
+import { db } from "../db";
+import { createShippingService } from "../acme/shipping/service/index";
+import { shippingServiceRoutes } from "../acme/shipping/transport/fastify";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (req: FastifyRequest): Actor | undefined => {
+  const name = req.headers["x-actor"];
+  if (typeof name !== "string" || name === "") return undefined;
+  const raw = req.headers["x-grants"];
+  return { grants: typeof raw === "string" && raw !== "" ? raw.split(",").map((s) => s.trim()) : [] };
+};
+const service = createShippingService<Actor>({
+  db,
+  policy: { allows: (p, actor) => actor?.grants.includes(p) ?? false },
+  bodies: {
+    track: async () => ({ id: 1, trackingNumber: "TRK-1", destination: "Berlin", status: "draft" }),
+    bookShipment: async () => ({ trackingNumber: "TRK-1" }),
+    cancelShipment: async () => "none",
+    myShipments: async () => [],
+  },
+});
+
+export const harness = {
+  async createApp() {
+    const app = Fastify();
+    const routes: Array<{ method: string; path: string }> = [];
+    app.addHook("onRoute", (r) => {
+      for (const method of Array.isArray(r.method) ? r.method : [r.method]) routes.push({ method, path: r.url });
+    });
+    await app.register(shippingServiceRoutes, { service, getActor });
+    await app.ready();
+    return {
+      async request({ method, path, headers, body }: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const res = await app.inject({
+          method: method as "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+          url: path,
+          headers: body !== undefined ? { "content-type": "application/json", ...headers } : headers,
+          ...(body !== undefined ? { payload: JSON.stringify(body) } : {}),
+        });
+        return { status: res.statusCode, json: () => res.json() };
+      },
+      routes: () => routes,
+      close: () => app.close(),
+    };
+  },
+  as: (grants: readonly string[] | null): Record<string, string> =>
+    grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(",") },
+};
+`,
+        "utf8",
+      );
+
+      const res = runBunTest(join(dir, "security", "security.test.ts"));
+      expect(res.exitCode, res.output).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("hand-added unguarded app.get('/api/x') fails route inventory naming the route (Fastify and Hono), and harness.allow clears it", async () => {
+    for (const flavor of ["fastify", "hono"] as const) {
+      const dir = makeTmpDir(`sec-e2e-inv-${flavor}-`);
+      try {
+        const root = applyNearestNaming(await loadMetadataFile(GUARDED_META), GUARDED_DIR);
+        await runGen({
+          config: defineConfig({
+            outDir: dir,
+            extStyle: "none",
+            outputLayout: "flat",
+            dialect: "sqlite",
+            dbImport: "./db",
+            apiPrefix: "/api",
+            generators: [
+              entityFile(),
+              flavor === "fastify" ? routesFile({ registerAll: true }) : routesFileHono({ registerAll: true }),
+              securityTests({ framework: "bun" }),
+            ],
+          }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        writeSqliteDb(dir, GUARDED_SQLITE_DDL);
+
+        if (flavor === "fastify") {
+          writeFastifyFlatHarness(dir, { extraRoute: 'app.get("/api/x", async () => ({ leak: true }));' });
+        } else {
+          writeHonoFlatHarness(dir, { extraRoute: 'app.get("/api/x", (c) => c.json({ leak: true }));' });
+        }
+
+        const red = runBunTest(join(dir, "security", "security.test.ts"));
+        expect(red.exitCode, `${flavor} should fail on undeclared route`).not.toBe(0);
+        expect(red.output).toContain("route inventory");
+        expect(red.output).toContain("GET /api/x");
+
+        // Adding the route to harness.allow makes the inventory check pass again.
+        if (flavor === "fastify") {
+          writeFastifyFlatHarness(dir, {
+            extraRoute: 'app.get("/api/x", async () => ({ leak: true }));',
+            allow: ["GET /api/x"],
+          });
+        } else {
+          writeHonoFlatHarness(dir, {
+            extraRoute: 'app.get("/api/x", (c) => c.json({ leak: true }));',
+            allow: ["GET /api/x"],
+          });
+        }
+        const green = runBunTest(join(dir, "security", "security.test.ts"));
+        expect(green.exitCode, `${flavor} with allow:\n${green.output}`).toBe(0);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("a policy that ignores the actor fails case 1 (no actor -> 401)", async () => {
+    const dir = makeTmpDir("sec-e2e-open-policy-");
+    try {
+      const root = applyNearestNaming(await loadMetadataFile(GUARDED_META), GUARDED_DIR);
+      await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          outputLayout: "flat",
+          dialect: "sqlite",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [entityFile(), routesFile({ registerAll: true }), securityTests({ framework: "bun" })],
+        }),
+        metadata: root,
+        projectRoot: dir,
+      });
+      writeSqliteDb(dir, GUARDED_SQLITE_DDL);
+      writeFastifyFlatHarness(dir, { policyBody: "() => true" });
+
+      const red = runBunTest(join(dir, "security", "security.test.ts"));
+      expect(red.exitCode).not.toBe(0);
+      expect(red.output).toContain("no actor -> 401");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a policy that allows any authenticated actor regardless of grants fails case 2 (actor without permission -> 403)", async () => {
+    const dir = makeTmpDir("sec-e2e-wide-policy-");
+    try {
+      const root = applyNearestNaming(await loadMetadataFile(GUARDED_META), GUARDED_DIR);
+      await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          outputLayout: "flat",
+          dialect: "sqlite",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [entityFile(), routesFile({ registerAll: true }), securityTests({ framework: "bun" })],
+        }),
+        metadata: root,
+        projectRoot: dir,
+      });
+      writeSqliteDb(dir, GUARDED_SQLITE_DDL);
+      writeFastifyFlatHarness(dir, { policyBody: "(_p: string, actor: unknown) => actor !== undefined" });
+
+      const red = runBunTest(join(dir, "security", "security.test.ts"));
+      expect(red.exitCode).not.toBe(0);
+      expect(red.output).toContain("actor without permission -> 403");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -290,6 +290,14 @@
       "eject": "full",
       "ports": ["typescript", "java", "kotlin", "python", "csharp"]
     },
+    "security-tests": {
+      "concept": "Generated HTTP security test suite proving each guarded route answers 401 with no actor, 403 without the named permission, and non-401/403 with it, plus 400 limit_too_large above maxLimit on paginated lists and a route-inventory check that fails on undeclared routes (no route inventory on Rust/axum).",
+      "tier": "native",
+      "layer": "capability",
+      "note": "TypeScript lands first with the cross-port contract (fixtures/security-tests-conformance/). C#, Java, Kotlin, Python and Rust add themselves to `ports` in their own security-tests PRs.",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "report-export": {
       "concept": "Per-report export module (CSV, JSON and XML writers over a served object.report's derived fields) plus one shared writer module per project; wires the ?format= branch into the report list routes. Standalone catalog generator, never implied by a library (ADR-0034 Amendment 5).",
       "tier": "native",
@@ -431,6 +439,7 @@
           "codegen-ts/src/requirement-walk.ts",
           "codegen-ts/src/routes-expose.ts",
           "codegen-ts/src/rules-walk.ts",
+          "codegen-ts/src/security-tests-walk.ts",
           "codegen-ts/src/service-walk.ts",
           "codegen-ts/src/source-detect.ts",
           "codegen-ts/src/templates/entity-ui-descriptor.ts",

@@ -45,6 +45,8 @@ import { extractor as refExtractor } from "../src/reference/extractor.js";
 import { outputPrompt as refOutputPrompt } from "../src/reference/output-prompt.js";
 import { renderHelper as refRenderHelper } from "../src/reference/render-helper.js";
 import { requirementTests as builtinRequirementTests } from "../src/generators/requirement-tests.js";
+import { securityTests as builtinSecurityTests } from "../src/generators/security-tests.js";
+import { securityTests as refSecurityTests } from "../src/reference/security-tests.js";
 import {
   requirementTests as refRequirementTests,
   renderRequirementTest as refRenderRequirementTest,
@@ -204,6 +206,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   "output-prompt": { builtin: builtinOutputPrompt, ref: refOutputPrompt },
   "render-helper": { builtin: builtinRenderHelper, ref: refRenderHelper },
   "requirement-tests": { builtin: builtinRequirementTests, ref: refRequirementTests },
+  "security-tests": { builtin: builtinSecurityTests, ref: refSecurityTests },
   // Over the entity-shaped fixtures above this emits nothing (none declares reporting
   // vocabulary), so the pair is compared over two empty sets there; the describe at the end
   // of this file runs both over models that DO, under both Cube dialects.
