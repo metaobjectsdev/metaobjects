@@ -4,17 +4,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A declared operation refused: the status and the body the generated routes answer with
- * ({@code 403 {"error": "forbidden"}}, {@code 404 {"error": "not_found"}}, or {@code 409
- * {"error": <code>, ...details}} for one of the operation's {@code @errors}, ADR-0066 §6).
+ * A permission point or declared operation refused: the status and the body the generated routes
+ * answer with ({@code 401 {"error": "unauthenticated"}}, {@code 403 {"error": "forbidden"}},
+ * {@code 404 {"error": "not_found"}}, or {@code 409 {"error": <code>, ...details}} for one of the
+ * operation's {@code @errors}, ADR-0066 §6 and Amendment 1).
  *
- * <p>Thrown by the generated service and by {@link BodyContext}; the generated routes map it in an
- * {@code @ExceptionHandler}. Depends on the JDK only ({@code mvn metaobjects:eject} hands it over
- * as plain source).</p>
+ * <p>Thrown by the generated service, guarded controllers, and {@link BodyContext}; the generated
+ * routes map it in an {@code @ExceptionHandler}. Depends on the JDK only ({@code mvn
+ * metaobjects:eject} hands it over as plain source).</p>
  */
 public class ServiceRefusal extends RuntimeException {
 
-    /** The {@code error} of a refused permission point. */
+    /** The {@code error} of a refused permission point when no actor is present (401). */
+    public static final String UNAUTHENTICATED = "unauthenticated";
+    /** The {@code error} of a refused permission point when an actor is present (403). */
     public static final String FORBIDDEN = "forbidden";
     /** The {@code error} of a key that names no row. */
     public static final String NOT_FOUND = "not_found";
@@ -41,6 +44,11 @@ public class ServiceRefusal extends RuntimeException {
             if (!"error".equals(e.getKey())) out.put(e.getKey(), e.getValue());
         }
         return out;
+    }
+
+    /** 401: the policy refused the permission point and no actor is present. */
+    public static ServiceRefusal unauthenticated() {
+        return new ServiceRefusal(401, Map.of("error", UNAUTHENTICATED));
     }
 
     /** 403: the policy refused the permission point. */

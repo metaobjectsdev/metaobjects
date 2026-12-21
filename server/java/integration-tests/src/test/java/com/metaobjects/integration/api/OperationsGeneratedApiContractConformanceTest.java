@@ -67,7 +67,8 @@ final class OperationsGeneratedApiContractConformanceTest {
             HARNESS.reset();
             for (ApiRequest req : scenario.requests()) {
                 TomcatHost.Response res = HARNESS.exchange(req.method(), req.path(), req.body(), req.headers());
-                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), HARNESS.parseBody(res.body()));
+                Object body = HARNESS.parseBody(res.body());
+                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), body);
             }
         });
     }

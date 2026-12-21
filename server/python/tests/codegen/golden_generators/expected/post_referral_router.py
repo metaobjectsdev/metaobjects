@@ -3,8 +3,10 @@
 # Extend in your own module (e.g. PostReferral_extra.py) — nothing imports it for you.
 """GENERATED — REST router for PostReferral entity. Implements the cross-port API contract.
 
-Auth: these endpoints are unauthenticated. To guard them, include the router with a
-dependency, e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
+Auth: these endpoints are unauthenticated (`api.guard` is not `required`). Set
+`"api": {"guard": "required"}` in `.metaobjects/config.json` (and wire `service`)
+to ask the package policy on every verb, or include the router with a dependency,
+e.g. `app.include_router(router, dependencies=[Depends(require_auth)])`.
 
 A row-ownership rule ("only the owner may read this row") cannot be expressed as a
 router dependency: omit this router and declare an owner-scoped `operation.query` or `operation.command` with

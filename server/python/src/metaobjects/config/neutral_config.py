@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from metaobjects.api_settings import (
+    API_KEY_GUARD,
     API_KEY_PAGINATION,
     API_KEY_UNKNOWN_FIELDS,
+    GUARD_MODES,
     PAGINATION_KEY_DEFAULT_LIMIT,
     PAGINATION_KEY_MAX_LIMIT,
     UNKNOWN_FIELDS_MODES,
@@ -517,10 +519,10 @@ def _read_api(raw: dict[str, object], path: Path) -> ApiSettings:
     if not isinstance(api, dict):
         raise ParseError(f'{path}: "api" must be an object', code=ErrorCode.ERR_COLLECTION_NOT_FOUND)
     for key in api:
-        if key not in (API_KEY_PAGINATION, API_KEY_UNKNOWN_FIELDS):
+        if key not in (API_KEY_PAGINATION, API_KEY_UNKNOWN_FIELDS, API_KEY_GUARD):
             raise ParseError(
                 f'{path}: "api" has an unknown key "{key}" '
-                f'(expected "{API_KEY_PAGINATION}" or "{API_KEY_UNKNOWN_FIELDS}")',
+                f'(expected "{API_KEY_PAGINATION}", "{API_KEY_UNKNOWN_FIELDS}" or "{API_KEY_GUARD}")',
                 code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
             )
     pagination: ApiPagination | None = None
@@ -557,7 +559,17 @@ def _read_api(raw: dict[str, object], path: Path) -> ApiSettings:
             f'{path}: "api.{API_KEY_UNKNOWN_FIELDS}" must be {choices}',
             code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
         )
-    return ApiSettings(pagination=pagination, unknown_fields=unknown_fields)
+    guard: str | None = None
+    if API_KEY_GUARD in api:
+        raw_guard = api[API_KEY_GUARD]
+        if not isinstance(raw_guard, str) or raw_guard not in GUARD_MODES:
+            choices = " or ".join(f'"{m}"' for m in GUARD_MODES)
+            raise ParseError(
+                f'{path}: "api.{API_KEY_GUARD}" must be {choices}',
+                code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+            )
+        guard = raw_guard
+    return ApiSettings(pagination=pagination, unknown_fields=unknown_fields, guard=guard)
 
 
 #: Every key the `enums` block accepts, and the ONLY ones it accepts (refused, not ignored, like `naming`).

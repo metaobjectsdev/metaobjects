@@ -115,12 +115,14 @@ describe("sorting and paging", () => {
       const on = inProcess(other.app);
       const view = await grid("WorkOrder", {}, on);
       expect(headers(view.container)).toEqual(["Title", "Notes"]);
-      const before = on.calls.length;
+      // Count only the work order list requests so background reference-title lookups cannot race with `before`.
+      const listCalls = () => on.calls.filter((call) => call.path.startsWith("/api/work_orders?"));
+      const before = listCalls().length;
       fireEvent.click(header(view.container, "Notes"));
       fireEvent.click(header(view.container, "Title"));
-      await waitFor(() => expect(on.calls.at(-1)?.path).toContain("sort=title%3Aasc"));
+      await waitFor(() => expect(listCalls().at(-1)?.path).toContain("sort=title%3Aasc"));
       // One request, for Title. The click on Notes asked for nothing.
-      expect(on.calls.length).toBe(before + 1);
+      expect(listCalls().length).toBe(before + 1);
     } finally {
       cleanup();
       await other.close();

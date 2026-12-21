@@ -27,9 +27,18 @@ import keyword
 import re
 from dataclasses import dataclass
 
-from metaobjects.apidocs.naming import collection_segment, snake_case
-from metaobjects.codegen.generators.tph_plan import route_segment
+from metaobjects.apidocs.naming import (
+    CRUD_VERBS,
+    collection_segment,
+    crud_permission,
+    service_module_name,
+    service_stem,
+    snake_case,
+)
+from metaobjects.codegen.generators.tph_plan import is_tph_subtype, route_segment, tph_plan_for
+from metaobjects.codegen.instance_artifacts import has_item_route
 from metaobjects.codegen.runtime.shared_predicates import emits_router, is_read_only_routed
+from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.meta.core.api.api_constants import (
     API_SUBTYPE_OPERATIONAL,
     BINDING_ATTR_METHOD,
@@ -54,6 +63,7 @@ from metaobjects.meta.core.object.object_constants import (
 from metaobjects.meta.core.relationship.relationship_constants import (
     CARDINALITY_MANY,
     RELATIONSHIP_ATTR_CARDINALITY,
+    RELATIONSHIP_ATTR_OBJECT_REF,
     RELATIONSHIP_ATTR_THROUGH,
 )
 from metaobjects.meta.core.transition.lifecycle import (
@@ -65,7 +75,7 @@ from metaobjects.meta.core.transition.lifecycle import (
     string_list,
 )
 from metaobjects.meta.meta_data import MetaData
-from metaobjects.naming_refs import effective_package_of, top_level_node_of
+from metaobjects.naming_refs import effective_package_of, ref_target, top_level_node_of
 from metaobjects.rules_check import rules_address
 from metaobjects.rules_settings import rules_settings_of
 from metaobjects.shared.base_types import (
@@ -188,20 +198,49 @@ def packages_of(root: MetaData) -> list[OperationPackage]:
     return out
 
 
-def service_stem(pkg: str) -> str:
-    """The stem the service files of metadata package *pkg* are named by: its last segment in
-    PascalCase, ``Model`` for the root package (``acme::notes`` gives ``Notes``, so
-    ``NotesService``), as TypeScript's ``serviceTypeName`` names it."""
-    last = pkg.split("::")[-1] if pkg else ""
+def _m2m_list_permissions(entity: MetaObject) -> list[str]:
+    """The ``<targetPackage>.<TargetEntity>.list`` permissions of *entity*'s M:N traversals."""
     out: list[str] = []
-    upper = True
-    for c in last:
-        if not c.isalnum():
-            upper = True
+    for rel in entity.children():
+        if (
+            rel.type == TYPE_RELATIONSHIP
+            and rel.get_meta_attr(RELATIONSHIP_ATTR_CARDINALITY) == CARDINALITY_MANY
+            and rel.get_meta_attr(RELATIONSHIP_ATTR_THROUGH)
+        ):
+            target = ref_target(rel, RELATIONSHIP_ATTR_OBJECT_REF)
+            if isinstance(target, MetaObject):
+                out.append(crud_permission(target, "list"))
+    return out
+
+
+def crud_permissions_by_package(entities: list[MetaObject]) -> dict[str, list[str]]:
+    """Per metadata package, every derived CRUD permission name its generated routers ask about
+    under ``api.guard: required``, in model order, deduplicated (ADR-0066 Amendment 1 §2)."""
+    object_index = {e.resolution_key(): e for e in entities}
+    by_pkg: dict[str, list[str]] = {}
+    for obj in entities:
+        if not emits_router(obj) or is_tph_subtype(obj):
             continue
-        out.append(c.upper() if upper else c)
-        upper = False
-    return "".join(out) or "Model"
+        perms = by_pkg.setdefault(pkg_of(obj), [])
+        if is_read_only_routed(obj):
+            perms.append(crud_permission(obj, "list"))
+            if has_item_route(obj):
+                perms.append(crud_permission(obj, "get"))
+            continue
+        plan = tph_plan_for(obj, object_index)
+        if plan is not None:
+            perms.append(crud_permission(obj, "list"))
+            perms.append(crud_permission(obj, "get"))
+            perms.extend(_m2m_list_permissions(obj))
+            for st in plan.subtypes:
+                for verb in CRUD_VERBS:
+                    perms.append(crud_permission(st.entity, verb))
+                perms.extend(_m2m_list_permissions(st.entity))
+            continue
+        for verb in CRUD_VERBS:
+            perms.append(crud_permission(obj, verb))
+        perms.extend(_m2m_list_permissions(obj))
+    return {pkg: list(dict.fromkeys(ps)) for pkg, ps in by_pkg.items() if ps}
 
 
 def covered(obj: MetaObject) -> bool:

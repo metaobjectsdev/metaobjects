@@ -21,8 +21,8 @@ import java.util.List;
  *
  * <p>It writes the port-neutral {@code .metaobjects/config.json} (the same new-project settings
  * {@code meta init} and {@code metaobjects init} write: a page size on every generated list route,
- * {@code api.unknownFields: reject}, {@code verify.handEdits: fail} and
- * {@code migrate.foreignKeyIndexes: true}) and an empty, loadable {@code metaobjects/meta.app.json}
+ * {@code api.unknownFields: reject}, {@code api.guard: required}, {@code verify.handEdits: fail}
+ * and {@code migrate.foreignKeyIndexes: true}) and an empty, loadable {@code metaobjects/meta.app.json}
  * to author into. It never overwrites a file it finds: it says it kept it, so re-running it on a
  * project that has them changes nothing.</p>
  *
@@ -56,7 +56,8 @@ public class InitMojo extends AbstractMojo {
         + "  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n"
         + "  \"api\": {\n"
         + "    \"pagination\": {\n      \"defaultLimit\": " + DEFAULT_LIMIT + ",\n      \"maxLimit\": " + MAX_LIMIT + "\n    },\n"
-        + "    \"unknownFields\": \"reject\"\n"
+        + "    \"unknownFields\": \"reject\",\n"
+        + "    \"guard\": \"required\"\n"
         + "  }\n"
         + "}\n";
 

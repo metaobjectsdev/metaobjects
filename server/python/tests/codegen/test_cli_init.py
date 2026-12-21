@@ -48,7 +48,7 @@ def test_api_prefix_in_the_config_reaches_routers_and_docs(tmp_path: Path) -> No
     )
     cfg = tmp_path / "metaobjects.config.yaml"
     cfg.write_text(cfg.read_text().replace(
-        "generators: []", "generators: [entity, filter-allowlist, routes]") + "apiPrefix: /v1\n")
+        "generators: []", "generators: [entity, filter-allowlist, service, routes]") + "apiPrefix: /v1\n")
     assert main(["gen", "--config", str(cfg)]) == 0
     assert 'APIRouter(prefix="/v1/authors"' in (tmp_path / "generated" / "app" / "author_router.py").read_text()
     assert "/v1/authors" in (tmp_path / "docs" / "api" / "python" / "app" / "Author.md").read_text()
@@ -77,17 +77,20 @@ def test_init_writes_the_new_project_api_block_that_typescript_meta_init_writes(
 ) -> None:
     # Oracle: TypeScript `meta init` writes `migrate: {foreignKeyIndexes: true}`,
     # `verify: {handEdits: "fail"}` and `api: {pagination: {defaultLimit: 50, maxLimit: 1000},
-    # unknownFields: "reject"}` into .metaobjects/config.json for a new project.
+    # unknownFields: "reject", guard: "required"}` into .metaobjects/config.json for a new project.
     assert main(["init", "--root", str(tmp_path)]) == 0
     assert "wrote .metaobjects/config.json" in capsys.readouterr().out
     neutral = read_neutral_config(tmp_path)
     assert neutral is not None
     assert neutral.api.pagination == ApiPagination(default_limit=50, max_limit=1000)
+    assert neutral.api.guard == "required"
+    assert neutral.api.guarded
     raw = json.loads((tmp_path / ".metaobjects" / "config.json").read_text())
     assert raw["api"]["unknownFields"] == "reject"
+    assert raw["api"]["guard"] == "required"
     assert raw["migrate"] == {"foreignKeyIndexes": True}
     assert raw["verify"] == {"handEdits": "fail"}
-    # The scaffolded neutral config, with the page size set, generates a router without error.
+    # Under api.guard: required, routes requires service in the same run; without it gen refuses.
     (tmp_path / "metaobjects" / "meta.app.yaml").write_text(
         "metadata:\n  package: app\n  children:\n"
         "    - object.entity:\n        name: Author\n        children:\n"
@@ -98,7 +101,14 @@ def test_init_writes_the_new_project_api_block_that_typescript_meta_init_writes(
     cfg = tmp_path / "metaobjects.config.yaml"
     cfg.write_text(cfg.read_text().replace(
         "generators: []", "generators: [entity, filter-allowlist, routes]"))
+    assert main(["gen", "--config", str(cfg)]) != 0
+    assert "service" in capsys.readouterr().err
+    # Wiring service alongside routes succeeds and emits both policy and guarded router.
+    cfg.write_text(cfg.read_text().replace(
+        "[entity, filter-allowlist, routes]", "[entity, filter-allowlist, service, routes]"))
     assert main(["gen", "--config", str(cfg)]) == 0
+    assert "def include(" in (tmp_path / "generated" / "app" / "author_router.py").read_text()
+    assert "class AppPolicy" in (tmp_path / "generated" / "app" / "app_service.py").read_text()
 
 
 def test_init_leaves_an_existing_neutral_config_alone(tmp_path: Path, capsys) -> None:

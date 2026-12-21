@@ -120,4 +120,9 @@ callers, so it does not pin load-order or validation-order differences between p
   Fastify, and service Hono, plus the `guarded` OpenAPI contract-conformance case).
 - **Rust**: wired (`server/rust/metaobjects-codegen/tests/api_contract.rs` generated lane).
 - **C#**: wired (`MetaObjects.IntegrationTests/Api/ApiContractGuardedConformanceTest.cs`).
-- **Java, Kotlin, Python**: pending each port's guarded-routes PR.
+- **Java**: wired (`GuardedGeneratedApiContractConformanceTest` over the generated Spring
+  controllers + `service`).
+- **Kotlin**: wired (`GuardedGeneratedApiContractConformanceTest` over the generated Kotlin Spring
+  controllers + Exposed + `service`).
+- **Python**: wired (`server/python/tests/integration/test_api_contract_guarded.py`: the
+  `service` and `routes` output over FastAPI's `TestClient`, both output layouts).

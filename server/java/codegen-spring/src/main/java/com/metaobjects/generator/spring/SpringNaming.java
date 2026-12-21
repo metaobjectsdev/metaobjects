@@ -376,4 +376,25 @@ public final class SpringNaming {
             ? "@com.fasterxml.jackson.annotation.JsonProperty(\"" + fieldName + "\")"
             : "";
     }
+
+    /**
+     * Render the per-package {@code Actors<A>} interface (ADR-0067 §7), shared byte-identically
+     * by {@code SpringControllerGenerator} (under {@code api.guard: required}) and
+     * {@code SpringServiceRoutesGenerator} so one Spring {@code Actors<A>} bean serves both CRUD
+     * controllers and declared-operation routes in the same package.
+     */
+    public static String renderActors(String javaPkg) {
+        SpringJavaWriter w = new SpringJavaWriter();
+        if (javaPkg != null && !javaPkg.isEmpty()) w.packageName(javaPkg);
+        w.use("jakarta.servlet.http.HttpServletRequest");
+        w.doc("GENERATED — who is calling: the project's own reading of a request (ADR-0067 §7).",
+            "{@code null} is an anonymous caller. Do not hand-edit; regenerated from metadata.",
+            "",
+            "@param <A> the actor type the project resolves from a request");
+        w.line("@FunctionalInterface");
+        try (com.metaobjects.generator.writer.CodeWriter.Block i = w.block("public interface Actors<A> {")) {
+            w.line("A actorOf(HttpServletRequest request);");
+        }
+        return w.toString();
+    }
 }
