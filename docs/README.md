@@ -104,6 +104,7 @@ this tree is documentation, not the source of truth.
 | See a worked, non-toy model end to end (projections, value objects, TPH, prompt payloads on one runnable spine) | [`../examples/advanced-modeling/`](../examples/advanced-modeling/) |
 | Serve and render every entity from the loaded metadata instead of generating a route, grid and form per entity (TypeScript; one grid and one form component, measured against the generators, with what it cannot do) | [`features/metadata-driven-runtime.md`](features/metadata-driven-runtime.md), [`../examples/dynamic-grid/`](../examples/dynamic-grid/) |
 | Read the canonical spec (target-agnostic) | [`../spec/`](../spec/) |
+| Start a new app, or see MetaObjects on a small one with no database (a file store, a TypeScript server and a browser page) | [`recipes/small-app-file-store.md`](recipes/small-app-file-store.md) |
 | Find a release recipe (Cloudflare D1, etc.) | [`recipes/`](recipes/) |
 | Keep drizzle-kit migrations while MetaObjects owns the model | [`recipes/drizzle-kit-migrations.md`](recipes/drizzle-kit-migrations.md) |
 | Put generated routes behind your own auth (Fastify, Hono, `expose`) | [`recipes/guarding-generated-routes.md`](recipes/guarding-generated-routes.md) |
