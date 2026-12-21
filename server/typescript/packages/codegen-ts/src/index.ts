@@ -489,6 +489,9 @@ export {
   assertRequirementTestGrain,
   requirementDigest,
   witnessKeyOf,
+  REQUIREMENT_TEST_FRAMEWORKS,
+  assertRequirementTestFramework,
+  detectRequirementTestFramework,
   requirementTestUnits,
   requirementTestIdentity,
   requirementTestIdentities,
@@ -499,6 +502,7 @@ export type {
   RequirementView,
   ResolvedClaim,
   WalkedRequirement,
+  RequirementTestFramework,
   RequirementTestGrain,
   RequirementTestIdentity,
 } from "./requirement-walk.js";

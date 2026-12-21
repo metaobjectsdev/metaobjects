@@ -1213,7 +1213,7 @@ export async function verifyCommand(
       if (forgeConfig !== undefined) {
         unguardedRoutes = scanForUnguardedRoutes(
           collection.apiGuard,
-          (forgeConfig.generators as readonly GeneratorEntry[]).map((g) => g.name),
+          (forgeConfig.generators as readonly GeneratorEntry[]).map((g) => (typeof g === "string" ? g : g.name)),
         );
       }
     } catch {

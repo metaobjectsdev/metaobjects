@@ -14,6 +14,7 @@ in your own tool or the Node `meta migrate` reference helper, not the runtime.
 - CRUD + query
 - Return-type contract
 - Serving the REST contract
+- Guarding generated routes and declaring access rules
 - Physical names in your repository implementation
 
 ## Construct an `ObjectManagerDb`
@@ -106,6 +107,33 @@ Protocol, not `int`. The PATCH body is typed `dict[str, Any]` **deliberately**: 
 `<Entity>Create` / `<Entity>Patch` Pydantic models already validate constraints over HTTP
 (FR-036), and the `dict` seam preserves the FR-035 present-key PATCH tristate (absent ≠
 explicit-null) — retyping the PATCH parameter to the model would collapse that tristate.
+
+### Guarding generated routes and declaring access rules
+
+Set `"api": {"guard": "required"}` in `.metaobjects/config.json` (what `metaobjects init`
+writes for a new project) and include `service` beside `routes` in `metaobjects.config.yaml`.
+Every generated router then asks your `<Stem>Policy` on every derived CRUD verb
+(`<package>.<Entity>.<verb>`, answering `401 unauthenticated` with no actor and `403 forbidden`
+when refused) and mounts through `include(app, *, policy, get_actor)` — omitting either raises
+`TypeError` at import:
+
+```python
+author_router.include(app, policy=my_policy, get_actor=actor_from_request)
+app.dependency_overrides[author_router.get_repository] = lambda: author_repo
+```
+
+**For any rule beyond derived CRUD permissions, declare it.** A named action or read is an
+`operation.command` or `operation.query` under an `api.operational` with `@permission`, served
+by `service` and `service-routes` (`<Stem>Bodies`, `<Stem>Policy`,
+`<stem>_service_routes.router` included before CRUD routers). The generated shell validates
+the input, asks your policy for `@permission` (answering 401 with no actor, 403 when refused),
+and then runs your body. Never type a permission check into a handler.
+
+**For owner-scoped rows**, omit stock CRUD for that entity (do not include its router, or
+exclude it in `metaobjects.config.yaml`) and declare an owner-scoped `operation.query` or
+`operation.command` with `@permission`. Its route, input validation and permission point are
+generated, and the body reads `ctx.actor` to filter or enforce ownership. A non-API response
+(an HTML page, SSE) may be hand-written, and asks the same policy.
 
 ## Physical names in your repository implementation
 
