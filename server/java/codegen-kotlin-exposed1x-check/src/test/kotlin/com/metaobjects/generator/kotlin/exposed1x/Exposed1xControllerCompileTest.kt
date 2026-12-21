@@ -1,11 +1,13 @@
 package com.metaobjects.generator.kotlin.exposed1x
 
+import com.metaobjects.config.ApiSettings
 import com.metaobjects.generator.Generator
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
 import com.metaobjects.generator.kotlin.KotlinRelationsGenerator
+import com.metaobjects.generator.kotlin.KotlinServiceGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
 import com.metaobjects.generator.kotlin.KotlinValidatorGenerator
 import com.metaobjects.generator.util.GeneratedFileWriter
@@ -139,6 +141,60 @@ class Exposed1xControllerCompileTest {
 
             assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
                 "exposedApi=1 controller tier over the shared fitness corpus emitted " +
+                    "${sources.size} file(s) that do not compile against Exposed 1.3.x + " +
+                    "Spring 6.2:\n${result.messages}")
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `exposedApi=1 guarded controller tier compiles against Exposed 1_3_x and Spring 6_2`() {
+        val canonical = findCorpusRoot().resolve("canonical")
+        val outDir = Files.createTempDirectory("exposed1x-guarded-controller-compile-")
+        try {
+            val loader = loadDirectory("fitness-exposed1x-guarded-controller", canonical)
+            loader.root.apiSettings = ApiSettings(null, ApiSettings.UnknownFields.REJECT, ApiSettings.Guard.REQUIRED)
+
+            val generators: List<Pair<String, Generator>> = listOf(
+                "KotlinEntityGenerator" to KotlinEntityGenerator(),
+                "KotlinExposedTableGenerator" to KotlinExposedTableGenerator(),
+                "KotlinNamesGenerator" to KotlinNamesGenerator(),
+                "KotlinRelationsGenerator" to KotlinRelationsGenerator(),
+                "KotlinFilterAllowlistGenerator" to KotlinFilterAllowlistGenerator(),
+                "KotlinValidatorGenerator" to KotlinValidatorGenerator(),
+                "KotlinServiceGenerator" to KotlinServiceGenerator(),
+                "KotlinSpringControllerGenerator" to KotlinSpringControllerGenerator(),
+            )
+
+            GeneratedFileWriter.beginRun().use { run ->
+                for ((name, gen) in generators) {
+                    run.attributeTo(name)
+                    gen.setArgs(mapOf(
+                        "outputDir" to outDir.toString(),
+                        "packageName" to "fitness",
+                        "templateRoot" to canonical.resolve("prompts").toString(),
+                        "exposedApi" to "1",
+                    ))
+                    gen.execute(loader)
+                }
+            }
+
+            val emittedPaths: List<Path> = Files.walk(outDir)
+                .filter { it.isRegularFile() && it.toString().endsWith(".kt") }
+                .toList()
+            assertTrue(emittedPaths.any { it.fileName.toString() == "FitnessPolicy.kt" })
+            assertTrue(emittedPaths.any { it.fileName.toString() == "Actors.kt" })
+
+            val sources = emittedPaths.map { SourceFile.kotlin(it.fileName.toString(), it.readText()) }
+            val result = KotlinCompilation().apply {
+                this.sources = sources
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
+                "exposedApi=1 guarded controller tier over the shared fitness corpus emitted " +
                     "${sources.size} file(s) that do not compile against Exposed 1.3.x + " +
                     "Spring 6.2:\n${result.messages}")
         } finally {

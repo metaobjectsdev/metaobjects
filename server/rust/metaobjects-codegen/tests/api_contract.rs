@@ -795,20 +795,7 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
             _ => None,
         };
         let (status, text) = send(&server.addr, method, path, &headers, body.as_deref());
-        // Pre-flip compatibility (ADR-0066 Amendment 1 §4): until the last port PR flips the
-        // shared rules/ no-actor expectations from 403 to 401, Rust strictly asserts 401
-        // `unauthenticated` on those two requests.
-        let expect = if matches!(
-            (name, id),
-            ("derived-command-forbidden", "r2") | ("declared-command-transitions", "r3")
-        ) && r["expect"]["status"].as_u64() == Some(403)
-            && r["expect"]["body"]["error"].as_str() == Some("forbidden")
-        {
-            serde_json::json!({ "status": 401, "body": { "error": "unauthenticated" } })
-        } else {
-            r["expect"].clone()
-        };
-        for f in check(status, &text, &expect) {
+        for f in check(status, &text, &r["expect"]) {
             faults.push(format!("{name} {id} {method} {path}: {f}"));
         }
     }

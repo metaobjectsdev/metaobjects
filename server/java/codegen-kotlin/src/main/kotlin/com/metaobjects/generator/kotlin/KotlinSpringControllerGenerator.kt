@@ -52,7 +52,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import org.slf4j.LoggerFactory
+import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.generator.util.GeneratorUtil
+import com.metaobjects.generator.util.OperationWalk
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.generator.util.GeneratedFileWriter
 
@@ -127,6 +129,99 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private var apiSettings: ApiSettings = ApiSettings.DEFAULT
 
     private val rejectUnknown: Boolean get() = apiSettings.rejectsUnknownFields()
+
+    private val guardRequired: Boolean get() = apiSettings.isGuardRequired
+
+    private fun policyStemOf(entity: MetaObject): String =
+        OperationWalk.serviceStem(CrudPermissions.effectivePackage(entity))
+
+    /** Write the per-package `Actors.kt` interface, byte-identical to `service-routes`. */
+    protected open fun writeActorsFile(pkg: String, outRoot: Path) {
+        val outFile = outRoot.resolve(pkg.replace('.', '/')).resolve("Actors.kt")
+        GeneratedFileWriter.write(outFile, KotlinNaming.renderActors(pkg))
+    }
+
+    private fun appendAuthDoc(w: KotlinWriter, routeBase: String, readOnly: Boolean, policyStem: String) {
+        if (guardRequired) {
+            w.commentLine(" * Auth: every route asks `${policyStem}Policy` for its derived permission")
+            w.commentLine(" * (`<package>.<Entity>.<verb>`) using the actor resolved by `Actors`, answering")
+            w.commentLine(" * 401 `unauthenticated` when no actor is present and 403 `forbidden` when the policy")
+            w.commentLine(" * refuses. Register both as Spring beans (the context fails to start without them).")
+            w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") is not enforced here —")
+            if (readOnly) {
+                w.commentLine(" * declare an owner-scoped `operation.query` with `@permission` (served by")
+                w.commentLine(" * `service` and `service-routes`) whose body filters by `ctx.actor`.")
+            } else {
+                w.commentLine(" * declare an owner-scoped `operation.query` or `operation.command` with")
+                w.commentLine(" * `@permission` (served by `service` and `service-routes`) whose body filters by `ctx.actor`.")
+            }
+            w.commentLine(" * Component scan mounts this controller even if nothing wires it. Exclude the entity in")
+            w.commentLine(" * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,")
+            w.commentLine(" * and delete this file if it is still on disk.")
+            return
+        }
+        // No `/**` glob in the example: Kotlin NESTS block comments, so a `/*` inside this
+        // KDoc would open a comment that never closes and the file would not compile.
+        if (readOnly) {
+            w.commentLine(" * Auth: these read endpoints are unauthenticated. In your Spring Security config, require")
+        } else {
+            w.commentLine(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
+        }
+        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
+        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
+        if (readOnly) {
+            w.commentLine(" * config — declare an owner-scoped `operation.query` with `@permission` (served by")
+            w.commentLine(" * `service` and `service-routes`) whose body filters by `ctx.actor`.")
+        } else {
+            w.commentLine(" * config — declare an owner-scoped `operation.query` or `operation.command` with")
+            w.commentLine(" * `@permission` (served by `service` and `service-routes`) whose body filters by `ctx.actor`.")
+        }
+        w.commentLine(" * Component scan mounts this controller even if nothing wires it. Exclude the entity in")
+        w.commentLine(" * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,")
+        w.commentLine(" * and delete this file if it is still on disk.")
+    }
+
+    private fun openTransactionHandler(w: KotlinWriter, signature: String, permission: String?) {
+        if (permission == null) {
+            w.open("$signature = transaction {")
+        } else {
+            w.open("$signature {")
+            w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+            w.open("return transaction {")
+        }
+    }
+
+    private fun reopenTransactionHandler(w: KotlinWriter, returnType: String, permission: String?) {
+        if (permission == null) {
+            w.reopen("): $returnType = transaction {")
+        } else {
+            w.reopen("): $returnType {")
+            w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+            w.open("return transaction {")
+        }
+    }
+
+    private fun closeTransactionHandler(w: KotlinWriter, permission: String?) {
+        w.close("}")
+        if (permission != null) w.close("}")
+    }
+
+    private fun appendGuardHelpers(w: KotlinWriter) {
+        w.blank()
+        w.text(
+            """
+            private fun requirePermission(permission: String, request: HttpServletRequest) {
+                val actor = actors.actorOf(request)
+                if (!policy.allows(PermissionRequest(permission, actor, null, null))) {
+                    throw if (actor == null) ServiceRefusal.unauthenticated() else ServiceRefusal.forbidden()
+                }
+            }
+
+            @ExceptionHandler(ServiceRefusal::class)
+            fun onRefusal(e: ServiceRefusal): ResponseEntity<Any> = ResponseEntity.status(e.status).body(e.body)
+            """
+        )
+    }
 
     /** `private val <Short>KnownFields`: every declared field name, as named on the wire (only under `reject`). */
     private fun appendKnownFields(w: KotlinWriter, shortName: String, names: Collection<String>) {
@@ -263,6 +358,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         for (pkg in decimalWirePackages) KotlinValidationIssuesEmitter.write(pkg, outRoot)
         if (rejectUnknown) for (pkg in decimalWirePackages) KotlinUnknownBodyKeysEmitter.write(pkg, outRoot)
         for (pkg in durationWirePackages) KotlinDurationWireEmitter.write(pkg, outRoot)
+        if (guardRequired) for (pkg in decimalWirePackages) writeActorsFile(pkg, outRoot)
     }
 
     /** #484: the call that turns a ResultRow into the response value — redacted when [creds] is non-empty. */
@@ -585,19 +681,18 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, strips)
 
+        val policyStem = policyStemOf(entity)
+        val listPerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) else null
+        val getPerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_GET) else null
+        val createPerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_CREATE) else null
+        val updatePerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_UPDATE) else null
+        val deletePerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) else null
+        val reqParam = if (guardRequired) ", request: HttpServletRequest" else ""
+
         w.line("/**")
         w.commentLine(" * GENERATED — REST controller for ${shortName} entity. Implements the cross-port API contract.")
         w.commentLine(" *")
-        // No `/**` glob in the example: Kotlin NESTS block comments, so a `/*` inside this
-        // KDoc would open a comment that never closes and the file would not compile.
-        w.commentLine(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
-        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
-        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
-        w.commentLine(" * config — declare an owner-scoped `operation.query` or `operation.command` with")
-        w.commentLine(" * `@permission` (served by `service` and `service-routes`) whose body filters by `ctx.actor`.")
-        w.commentLine(" * Component scan mounts this controller even if nothing wires it. Exclude the entity in")
-        w.commentLine(" * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,")
-        w.commentLine(" * and delete this file if it is still on disk.")
+        appendAuthDoc(w, routeBase, false, policyStem)
         w.commentLine(" */")
         w.line("@RestController")
         w.line("@RequestMapping(\"$routeBase\")")
@@ -606,15 +701,20 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // @Valid data class, which cannot see absent-vs-null) and per-field-binds present
         // values via the Spring-configured ObjectMapper — injected only when there ARE
         // settable fields (a PK + only object/jsonb columns needs no mapper).
-        if (needsMapper) {
-            w.open("class ${shortName}Controller(private val objectMapper: ObjectMapper, private val validator: Validator) {").blank()
-        } else {
-            w.open("class ${shortName}Controller(private val validator: Validator) {").blank()
+        val ctorParams = buildList {
+            if (needsMapper) add("private val objectMapper: ObjectMapper")
+            add("private val validator: Validator")
+            if (guardRequired) {
+                add("private val policy: ${policyStem}Policy<A>")
+                add("private val actors: Actors<A>")
+            }
         }
+        val typeParam = if (guardRequired) "<A>" else ""
+        w.open("class ${shortName}Controller$typeParam(${ctorParams.joinToString(", ")}) {").blank()
 
-        appendListHandler(w, shortName, readObj, sortFields, creds)
+        appendListHandler(w, shortName, readObj, sortFields, creds, listPerm)
 
-        appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds)
+        appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds, getPerm)
 
         // POST — create. FR-036: validate the bound body through the jakarta Validator and
         // 400 with the cross-port envelope on any violation BEFORE the insert. (@Valid's
@@ -635,7 +735,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // Bind the raw body so a body Jackson cannot bind as a whole (a required value missing) still
             // gets EVERY issue listed: on a failed bind each present field is bound and validated on its own,
             // and the failure itself is added at the field it names.
-            w.open("fun create(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {")
+            openTransactionHandler(w, "fun create(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", createPerm)
             w.line("val issues = MetaValidationIssues.Collector()")
             w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(issues.add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
             appendUnknownGuard(w, shortName)
@@ -668,7 +768,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("issues.addViolations(validator.validate(dto))")
         } else if (rejectUnknown) {
             // The raw body is read first so an undeclared key is refused whatever the host's ObjectMapper does.
-            w.open("fun create(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {")
+            openTransactionHandler(w, "fun create(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", createPerm)
             w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
             appendUnknownGuard(w, shortName)
             w.open("val dto: ${shortName} = try {")
@@ -678,7 +778,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close("}")
             w.line("val issues = MetaValidationIssues.Collector().addViolations(validator.validate(dto))")
         } else {
-            w.open("fun create(@RequestBody dto: ${shortName}): ResponseEntity<Any> = transaction {")
+            openTransactionHandler(w, "fun create(@RequestBody dto: ${shortName}$reqParam): ResponseEntity<Any>", createPerm)
             w.line("val issues = MetaValidationIssues.Collector().addViolations(validator.validate(dto))")
         }
         for (field in entity.metaFields) appendDecimalRangeCheck(w, field, "dto.${field.name}")
@@ -735,7 +835,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // entity) by PK so the returned entity carries the derived fields (read-your-writes).
         w.line("val saved = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq newId }.single()")
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, createPerm)
+        w.blank()
 
         // PATCH + PUT — single handler (per API contract; same body shape both verbs).
         // Both verbs MUST be expressed on one @RequestMapping with method=[PATCH, PUT].
@@ -753,7 +854,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // field.object VO binds via Jackson treeToValue and is validated in FULL (spec §0).
         // When empty, no update{} block is emitted (an empty Exposed SET throws) — a no-op read-back.
         w.line("@RequestMapping(value = [\"/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
-        w.open("fun update(@PathVariable id: $pkParamType, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {")
+        openTransactionHandler(w, "fun update(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", updatePerm)
         appendPatchHead(w, patchSettableFields, shortName)
         val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
         if (hasPatchFields) {
@@ -843,7 +944,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
         w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, updatePerm)
+        w.blank()
 
         // DELETE — Exposed's `deleteWhere` is an extension fn on Table; the import
         // above pulls it in. 204 No Content on success, 404 envelope on miss.
@@ -853,7 +955,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // "Unresolved reference: eq" compile error. (Surfaced by the SP-F
         // generated-controller HTTP lane; mirrors the hand-rolled reference server.)
         w.line("@DeleteMapping(\"/{id}\")")
-        w.open("fun delete(@PathVariable id: $pkParamType): ResponseEntity<Any> = transaction {")
+        openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm)
         if (api == ExposedApi.V1) {
             // issue #390: `eq` is a plain top-level import under 1.x — deleteWhere's lambda
             // takes the table as an ordinary (unused) parameter, not an implicit receiver, so
@@ -865,7 +967,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
         w.line("else ResponseEntity.noContent().build<Any>()")
-        w.close("}")
+        closeTransactionHandler(w, deletePerm)
 
         // FR-018 M:N traversal — GET /{id}/<relationName> exposes each
         // @cardinality:"many" + @through relationship as a sub-resource of the source,
@@ -881,6 +983,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
 
         appendConstraintHandler(w)
+        if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val source = w.toString()
 
@@ -1142,28 +1245,36 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.close(")").blank()
         appendRedactor(w, shortName, creds, strips)
 
+        val policyStem = policyStemOf(base)
+        val baseListPerm = if (guardRequired) CrudPermissions.permission(base, CrudPermissions.VERB_LIST) else null
+        val baseGetPerm = if (guardRequired) CrudPermissions.permission(base, CrudPermissions.VERB_GET) else null
+        val reqParam = if (guardRequired) ", request: HttpServletRequest" else ""
+
         w.line("/**")
         w.commentLine(" * GENERATED — TPH discriminator-base controller for $shortName (polymorphic + per-subtype CRUD).")
         w.commentLine(" *")
-        // No `/**` glob in the example: Kotlin NESTS block comments (see emit()).
-        w.commentLine(" * Auth: these endpoints are unauthenticated. In your Spring Security config, require")
-        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
-        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
-        w.commentLine(" * config — declare an owner-scoped `operation.query` or `operation.command` with")
-        w.commentLine(" * `@permission` (served by `service` and `service-routes`) whose body filters by `ctx.actor`.")
-        w.commentLine(" * Component scan mounts this controller even if nothing wires it. Exclude the entity in")
-        w.commentLine(" * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,")
-        w.commentLine(" * and delete this file if it is still on disk.")
+        appendAuthDoc(w, routeBase, false, policyStem)
         w.commentLine(" */")
         w.line("@RestController")
         w.line("@RequestMapping(\"$routeBase\")")
         // FR-036: the per-subtype PATCH tristate binds present values through the Spring-configured
         // ObjectMapper and validates them via the jakarta Validator — both injected only when a
         // subtype has a settable column (else a no-arg controller, keeping unused params out).
-        if (anyPatchFields) {
-            w.open("class ${shortName}Controller(private val objectMapper: ObjectMapper, private val validator: Validator) {").blank()
-        } else if (needsMapper) {
-            w.open("class ${shortName}Controller(private val objectMapper: ObjectMapper) {").blank()
+        val ctorParams = buildList {
+            if (anyPatchFields) {
+                add("private val objectMapper: ObjectMapper")
+                add("private val validator: Validator")
+            } else if (needsMapper) {
+                add("private val objectMapper: ObjectMapper")
+            }
+            if (guardRequired) {
+                add("private val policy: ${policyStem}Policy<A>")
+                add("private val actors: Actors<A>")
+            }
+        }
+        val typeParam = if (guardRequired) "<A>" else ""
+        if (ctorParams.isNotEmpty()) {
+            w.open("class ${shortName}Controller$typeParam(${ctorParams.joinToString(", ")}) {").blank()
         } else {
             w.open("class ${shortName}Controller {").blank()
         }
@@ -1176,7 +1287,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("@RequestParam(required = false) sort: String?,")
         w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
         w.line("request: HttpServletRequest,")
-        w.reopen("): ResponseEntity<Any> = transaction {")
+        reopenTransactionHandler(w, "ResponseEntity<Any>", baseListPerm)
         appendLimitGuard(w)
         w.line("val filterResult = parse${shortName}Filter(request.queryString)")
         w.line("if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
@@ -1198,15 +1309,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (withCount == 1) ResponseEntity.ok(mapOf(\"rows\" to rows, \"total\" to total) as Any)")
         w.line("else ResponseEntity.ok(rows as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, baseListPerm)
+        w.blank()
 
         // polymorphic get
         w.line("@GetMapping(\"/{id}\")")
-        w.open("fun get(@PathVariable id: $pkParamType): ResponseEntity<Any> = transaction {")
+        openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", baseGetPerm)
         w.line("val row = $table.selectAll().where { $table.$pkFieldName eq id }.singleOrNull()")
         w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
         w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, baseGetPerm)
+        w.blank()
 
         // Base-declared M:N — unscoped, same shape emitM2mEndpoint gives a vanilla entity.
         for (nav in baseM2mNavs) {
@@ -1217,6 +1330,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             val seg = st.routeSegment
             val disc = "$discEnum.${st.value}"   // e.g. AuthType.Bridge
             val sfx = capitalizeFirst(st.value)   // method-name suffix, e.g. Bridge
+            val stListPerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_LIST) else null
+            val stGetPerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_GET) else null
+            val stCreatePerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_CREATE) else null
+            val stUpdatePerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_UPDATE) else null
+            val stDeletePerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_DELETE) else null
             // FR-036: the annotated <Sub>Validation shape (emitted by KotlinEntityGenerator) that
             // the per-subtype POST + PATCH validate present values against — the bound union base
             // data class is annotation-free. Referenced FQN-qualified when the subtype lives in a
@@ -1239,7 +1357,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("@RequestParam(required = false) offset: Int?,")
             w.line("@RequestParam(required = false) sort: String?,")
             w.line("request: HttpServletRequest,")
-            w.reopen("): ResponseEntity<Any> = transaction {")
+            reopenTransactionHandler(w, "ResponseEntity<Any>", stListPerm)
             appendLimitGuard(w)
             w.line("val filterResult = parse${shortName}Filter(request.queryString)")
             w.line("if (filterResult.error != null) return@transaction ResponseEntity.badRequest().body(mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field) as Any)")
@@ -1262,15 +1380,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val rows = q.limit(limit ?: ${defaultLimit()}, (offset ?: 0).toLong()).map { ${wireRow(shortName, creds, "it")} }")
         }
             w.line("ResponseEntity.ok(rows as Any)")
-            w.close("}").blank()
+            closeTransactionHandler(w, stListPerm)
+            w.blank()
 
             // per-subtype get
             w.line("@GetMapping(\"/$seg/{id}\")")
-            w.open("fun get$sfx(@PathVariable id: $pkParamType): ResponseEntity<Any> = transaction {")
+            openTransactionHandler(w, "fun get$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stGetPerm)
             w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
             w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
             w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            w.close("}").blank()
+            closeTransactionHandler(w, stGetPerm)
+            w.blank()
 
             // per-subtype create (discriminator injected from URL). FR-036: validate each body
             // value against the subtype's ANNOTATED <Sub>Validation constraints BEFORE persisting,
@@ -1292,7 +1412,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("@PostMapping(\"/$seg\")")
             if (rejectUnknown) {
                 // The raw body is read first so an undeclared key is refused whatever the host's ObjectMapper does.
-                w.open("fun create$sfx(@RequestBody body: JsonNode): ResponseEntity<Any> = transaction {")
+                openTransactionHandler(w, "fun create$sfx(@RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stCreatePerm)
                 w.line("if (!body.isObject) return@transaction ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
                 appendUnknownGuard(w, shortName)
                 w.open("val dto: $shortName = try {")
@@ -1301,7 +1421,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 w.line("return@transaction ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)")
                 w.close("}")
             } else {
-                w.open("fun create$sfx(@RequestBody dto: $shortName): ResponseEntity<Any> = transaction {")
+                openTransactionHandler(w, "fun create$sfx(@RequestBody dto: $shortName$reqParam): ResponseEntity<Any>", stCreatePerm)
             }
             w.line("val issues = MetaValidationIssues.Collector()")
             for (field in stPatch) {
@@ -1349,7 +1469,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close("}[$table.$pkFieldName]")
             w.line("val saved = $table.selectAll().where { $table.$pkFieldName eq newId }.single()")
             w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
-            w.close("}").blank()
+            closeTransactionHandler(w, stCreatePerm)
+            w.blank()
 
             // per-subtype update — FR-035/FR-036 present-key PATCH tristate (mirrors the vanilla
             // update handler), scoped to THIS subtype's own effective columns; discriminator immutable;
@@ -1365,7 +1486,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // lambda). An empty effective patch skips the update{} (Exposed rejects an empty SET) — a
             // no-op read-back.
             w.line("@RequestMapping(value = [\"/$seg/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
-            w.open("fun update$sfx(@PathVariable id: $pkParamType, @RequestBody body: JsonNode): ResponseEntity<Any> = transaction {")
+            openTransactionHandler(w, "fun update$sfx(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stUpdatePerm)
             appendPatchHead(w, stPatch, shortName)
             // #203/ADR-0045: mirrors the vanilla update handler's mustStampOnUpdate control flow —
             // an onUpdate @autoSet column must bump on EVERY patch, so the "any present" guard is
@@ -1420,11 +1541,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
             w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            w.close("}").blank()
+            closeTransactionHandler(w, stUpdatePerm)
+            w.blank()
 
             // per-subtype delete (404 cross-subtype)
             w.line("@DeleteMapping(\"/$seg/{id}\")")
-            w.open("fun delete$sfx(@PathVariable id: $pkParamType): ResponseEntity<Any> = transaction {")
+            openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm)
             if (api == ExposedApi.V1) {
                 // issue #390 — see the vanilla controller's delete() for why V1 drops the
                 // `with(SqlExpressionBuilder)` wrapper (bare top-level eq/and resolve here).
@@ -1434,7 +1556,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.noContent().build<Any>()")
-            w.close("}").blank()
+            closeTransactionHandler(w, stDeletePerm)
+            w.blank()
 
             // M:N traversal scoped to THIS subtype — every relationship it resolves,
             // inherited ones (e.g. a base-declared relationship) included.
@@ -1446,6 +1569,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
         }
         appendConstraintHandler(w)
+        if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val src = w.toString()
 
@@ -2126,12 +2250,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             nav.targetPackage + "." + nav.targetType
         }
         val symMarker = if (nav.symmetric) " (symmetric — union on read)" else ""
+        val perm = if (guardRequired) nav.targetListPermission else null
+        val reqParam = if (perm != null) ", request: HttpServletRequest" else ""
         w.blank()
         w.line("/** M:N traversal: the ${nav.targetShortName} rows related to this $sourceShort through ${nav.junctionShortName}$symMarker. */")
         w.line("@GetMapping(\"/{id}/${nav.relationName}\")")
-        w.open("fun ${nav.relationName}(@PathVariable id: $pkParamType): ResponseEntity<List<${m2mReturnElement(nav, targetType)}>> = transaction {")
+        openTransactionHandler(w, "fun ${nav.relationName}(@PathVariable id: $pkParamType$reqParam): ResponseEntity<List<${m2mReturnElement(nav, targetType)}>>", perm)
         appendM2mRows(w, nav, targetType, "$sourceTable.$queryFnName(id)")
-        w.close("}")
+        closeTransactionHandler(w, perm)
     }
 
     /** #484: the element type an M:N traversal answers — `Any` (a redacted tree) when the target has a credential. */
@@ -2192,16 +2318,18 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             nav.targetPackage + "." + nav.targetType
         }
         val symMarker = if (nav.symmetric) " (symmetric — union on read)" else ""
+        val perm = if (guardRequired) nav.targetListPermission else null
+        val reqParam = if (perm != null) ", request: HttpServletRequest" else ""
         w.blank()
         w.line("/** M:N traversal scoped to $discExpr: the ${nav.targetShortName} rows related to this $discExpr through ${nav.junctionShortName}$symMarker. Verifies id names a $discExpr row, returning [] (not the sibling's rows) when it does not. */")
         w.line("@GetMapping(\"/$seg/{id}/${nav.relationName}\")")
         val elem = m2mReturnElement(nav, targetType)
-        w.open("fun ${nav.relationName}$sfx(@PathVariable id: $pkParamType): ResponseEntity<List<$elem>> = transaction {")
+        openTransactionHandler(w, "fun ${nav.relationName}$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<List<$elem>>", perm)
         w.open("if ($table.selectAll().where { ($table.$pkFieldName eq id) and ($table.$discField eq $discExpr) }.singleOrNull() == null) {")
         w.line("return@transaction ResponseEntity.ok(emptyList<$elem>())")
         w.close("}")
         appendM2mRows(w, nav, targetType, "$table.$queryFnName(id)")
-        w.close("}")
+        closeTransactionHandler(w, perm)
     }
 
     /**
@@ -2384,6 +2512,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (creds.isNotEmpty()) w.use("com.fasterxml.jackson.databind.ObjectMapper")
         w.use("org.springframework.http.HttpStatus")
         w.use("org.springframework.http.ResponseEntity")
+        if (guardRequired) w.use("org.springframework.web.bind.annotation.ExceptionHandler")
         w.use("org.springframework.web.bind.annotation.GetMapping")
         if (hasItem) {
             w.use("org.springframework.web.bind.annotation.PathVariable")
@@ -2433,34 +2562,37 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, creds.isNotEmpty())
 
+        val policyStem = policyStemOf(entity)
+        val listPerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) else null
+        val getPerm = if (guardRequired) CrudPermissions.permission(entity, CrudPermissions.VERB_GET) else null
+
         w.line("/**")
         w.commentLine(" * GENERATED — READ-ONLY REST controller for the ${shortName} $noun.")
         w.commentLine(" *")
-        // No `/**` glob in the example: Kotlin NESTS block comments (see emit()).
-        w.commentLine(" * Auth: these read endpoints are unauthenticated. In your Spring Security config, require")
-        w.commentLine(" * authentication for `$routeBase` and every path under it (`requestMatchers` + `authenticated()`).")
-        w.commentLine(" * A row-ownership rule (\"only the owner may read this row\") can't be expressed in path")
-        w.commentLine(" * config — declare an owner-scoped `operation.query` with `@permission` (served by")
-        w.commentLine(" * `service` and `service-routes`) whose body filters by `ctx.actor`.")
-        w.commentLine(" * Component scan mounts this controller even if nothing wires it. Exclude the entity in")
-        w.commentLine(" * this generator's pom `<filters>` (e.g. `<filter>!pkg::Entity</filter>`), regenerate,")
-        w.commentLine(" * and delete this file if it is still on disk.")
+        appendAuthDoc(w, routeBase, true, policyStem)
         w.commentLine(" */")
         w.line("@RestController")
         w.line("@RequestMapping(\"$routeBase\")")
-        // No constructor at all: nothing here binds a request body, so injecting an
-        // ObjectMapper or a Validator would make a consumer wire beans this controller
-        // can never use.
-        if (creds.isNotEmpty()) w.open("class ${shortName}Controller(private val objectMapper: ObjectMapper) {").blank()
+        // No constructor at all when open and no credentials: nothing here binds a request body,
+        // so injecting an ObjectMapper or a Validator would make a consumer wire unused beans.
+        val ctorParams = buildList {
+            if (creds.isNotEmpty()) add("private val objectMapper: ObjectMapper")
+            if (guardRequired) {
+                add("private val policy: ${policyStem}Policy<A>")
+                add("private val actors: Actors<A>")
+            }
+        }
+        val typeParam = if (guardRequired) "<A>" else ""
+        if (ctorParams.isNotEmpty()) w.open("class ${shortName}Controller$typeParam(${ctorParams.joinToString(", ")}) {").blank()
         else w.open("class ${shortName}Controller {").blank()
 
         if (GeneratorUtil.isReport(entity)) {
-            appendReportListHandler(w, shortName, readObj, sortFields, reportMaxRows(), reportExport(), creds)
+            appendReportListHandler(w, shortName, readObj, sortFields, reportMaxRows(), reportExport(), creds, listPerm)
         } else {
-            appendListHandler(w, shortName, readObj, sortFields, creds)
+            appendListHandler(w, shortName, readObj, sortFields, creds, listPerm)
         }
         if (hasItem) {
-            appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds)
+            appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds, getPerm)
         }
 
         w.line("@PostMapping")
@@ -2484,6 +2616,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close(") as Any")
             w.close(")")
         }
+        if (guardRequired) appendGuardHelpers(w)
         w.close("}")
         val source = w.toString()
 
@@ -2569,6 +2702,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendListHandler(
         w: KotlinWriter, shortName: String, readObj: String, sortFields: List<String>,
         creds: Collection<String> = emptyList(),
+        permission: String? = null,
     ) {
         val api = exposedApi()
         // List handler — pagination + sort + withCount + FR-009 filter operators.
@@ -2583,7 +2717,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("@RequestParam(required = false) sort: String?,")
         w.line("@RequestParam(required = false, name = \"withCount\") withCount: Int?,")
         w.line("request: HttpServletRequest,")
-        w.reopen("): ResponseEntity<Any> = transaction {")
+        reopenTransactionHandler(w, "ResponseEntity<Any>", permission)
         appendLimitGuard(w)
         w.line("// FR-009 filter operators — short-circuit 400 on invalid field/op/value.")
         w.line("val filterResult = parse${shortName}Filter(request.queryString)")
@@ -2609,7 +2743,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("if (withCount == 1) ResponseEntity.ok(mapOf(\"rows\" to rows, \"total\" to total) as Any)")
         w.line("else ResponseEntity.ok(rows as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, permission)
+        w.blank()
     }
 
     /**
@@ -2623,6 +2758,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendReportListHandler(
         w: KotlinWriter, shortName: String, readObj: String, sortFields: List<String>, maxRows: Int,
         export: Boolean, creds: Collection<String> = emptyList(),
+        permission: String? = null,
     ) {
         val api = exposedApi()
         // With the export branch wired, no answer of the list route consults Accept (the selector
@@ -2646,14 +2782,22 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.line("request: HttpServletRequest,")
         if (export) {
-            w.close("): ResponseEntity<Any> =")
-            w.indented { w.line("if (format != null) export(format, limit, offset, sort, withCount, request)") }
-            w.indented { w.line("else listRows(limit, offset, sort, withCount, request)") }.blank()
+            if (permission == null) {
+                w.close("): ResponseEntity<Any> =")
+                w.indented { w.line("if (format != null) export(format, limit, offset, sort, withCount, request)") }
+                w.indented { w.line("else listRows(limit, offset, sort, withCount, request)") }.blank()
+            } else {
+                w.reopen("): ResponseEntity<Any> {")
+                w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+                w.line("return if (format != null) export(format, limit, offset, sort, withCount, request)")
+                w.indented { w.line("else listRows(limit, offset, sort, withCount, request)") }
+                w.close("}").blank()
+            }
             w.open("private fun listRows(")
             w.line("limit: String?, offset: String?, sort: String?, withCount: String?, request: HttpServletRequest,")
             w.reopen("): ResponseEntity<Any> = transaction {")
         } else {
-            w.reopen("): ResponseEntity<Any> = transaction {")
+            reopenTransactionHandler(w, "ResponseEntity<Any>", permission)
         }
         val withCountOne = if (export) "withCount == \"1\"" else "withCount == 1"
         w.line("val maxRows = $maxRows")
@@ -2689,7 +2833,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("if (requestedLimit == null && rows.size > maxRows) return@transaction tooLarge")
         w.line("if ($withCountOne) ${okBody}mapOf(\"rows\" to rows, \"total\" to total) as Any)")
         w.line("else ${okBody}rows as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, if (export) null else permission)
+        w.blank()
         if (export) appendReportExportHandler(w, shortName, readObj, sortFields, creds)
     }
 
@@ -2767,14 +2912,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendGetHandler(
         w: KotlinWriter, shortName: String, readObj: String, pkFieldName: String, pkParamType: String,
         creds: Collection<String> = emptyList(),
+        permission: String? = null,
     ) {
         // GET /{id}
+        val reqParam = if (permission != null) ", request: HttpServletRequest" else ""
         w.line("@GetMapping(\"/{id}\")")
-        w.open("fun get(@PathVariable id: $pkParamType): ResponseEntity<Any> = transaction {")
+        openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", permission)
         w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
         w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
         w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        w.close("}").blank()
+        closeTransactionHandler(w, permission)
+        w.blank()
     }
 
     /** A single-field `identity.primary @generation: uuid` key — the one the create handler mints. */

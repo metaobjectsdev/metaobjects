@@ -1,11 +1,13 @@
 package com.metaobjects.integration.kotlin.codegen
 
+import com.metaobjects.config.ApiSettings
 import com.metaobjects.generator.Generator
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
 import com.metaobjects.generator.kotlin.KotlinRelationsGenerator
+import com.metaobjects.generator.kotlin.KotlinServiceGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
 import com.metaobjects.generator.kotlin.KotlinValidatorGenerator
 import com.metaobjects.integration.kotlin.ScenarioLoader
@@ -98,6 +100,56 @@ class FitnessCorpusControllerCompileTest {
 
             assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
                 "exposedApi=0 controller tier over the shared fitness corpus emitted " +
+                    "${sources.size} file(s) that do not compile:\n${result.messages}")
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `exposedApi=0 guarded controller tier compiles over the full shared fitness corpus`() {
+        val canonical = ScenarioLoader.findCorpusRoot().resolve("canonical")
+        val outDir = Files.createTempDirectory("fitness-controller-guarded-compile-")
+        try {
+            val loader = MetaDataLoader.fromDirectory("fitness-controller-v0-guarded", canonical)
+            loader.root.apiSettings = ApiSettings(null, ApiSettings.UnknownFields.REJECT, ApiSettings.Guard.REQUIRED)
+
+            val generators: List<Pair<String, Generator>> = listOf(
+                "KotlinEntityGenerator" to KotlinEntityGenerator(),
+                "KotlinExposedTableGenerator" to KotlinExposedTableGenerator(),
+                "KotlinNamesGenerator" to KotlinNamesGenerator(),
+                "KotlinRelationsGenerator" to KotlinRelationsGenerator(),
+                "KotlinFilterAllowlistGenerator" to KotlinFilterAllowlistGenerator(),
+                "KotlinValidatorGenerator" to KotlinValidatorGenerator(),
+                "KotlinServiceGenerator" to KotlinServiceGenerator(),
+                "KotlinSpringControllerGenerator" to KotlinSpringControllerGenerator(),
+            )
+            for ((_, gen) in generators) {
+                gen.setArgs(mapOf(
+                    "outputDir" to outDir.toString(),
+                    "packageName" to "fitness",
+                    "templateRoot" to canonical.resolve("prompts").toString(),
+                ))
+                gen.execute(loader)
+            }
+
+            val emittedPaths = Files.walk(outDir)
+                .filter { it.isRegularFile() && it.toString().endsWith(".kt") }
+                .toList()
+            assertTrue(emittedPaths.any { it.fileName.toString() == "FitnessPolicy.kt" },
+                "expected FitnessPolicy.kt; saw ${emittedPaths.map { it.fileName }}")
+            assertTrue(emittedPaths.any { it.fileName.toString() == "Actors.kt" },
+                "expected Actors.kt; saw ${emittedPaths.map { it.fileName }}")
+
+            val sources = emittedPaths.map { SourceFile.kotlin(it.fileName.toString(), it.readText()) }
+            val result = KotlinCompilation().apply {
+                this.sources = sources
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
+                "exposedApi=0 guarded controller tier over the shared fitness corpus emitted " +
                     "${sources.size} file(s) that do not compile:\n${result.messages}")
         } finally {
             outDir.toFile().deleteRecursively()

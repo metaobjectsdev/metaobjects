@@ -98,6 +98,16 @@ final class RequiresCheck {
      * {@link ConfiguredRequires} generator is asked what its configuration needs.
      */
     static List<String> unmetFor(List<Generator> generators) {
+        return unmetFor(generators, false);
+    }
+
+    /**
+     * As {@link #unmetFor(List)}, also enforcing ADR-0066 Amendment 1 when {@code guardRequired}
+     * is true: under {@code api.guard: required}, {@code routes} references the package's
+     * {@code <Stem>Policy} from {@code service}, so {@code routes} requires {@code service} in
+     * the same run.
+     */
+    static List<String> unmetFor(List<Generator> generators, boolean guardRequired) {
         List<String> classnames = new ArrayList<>();
         Map<String, List<String>> configured = new LinkedHashMap<>();
         for (Generator g : generators) {
@@ -105,10 +115,15 @@ final class RequiresCheck {
             classnames.add(classname);
             if (g instanceof ConfiguredRequires c) configured.putIfAbsent(classname, c.configuredRequires());
         }
-        return unmet(classnames, configured);
+        return unmet(classnames, configured, guardRequired);
     }
 
     private static List<String> unmet(List<String> classnames, Map<String, List<String>> configured) {
+        return unmet(classnames, configured, false);
+    }
+
+    private static List<String> unmet(List<String> classnames, Map<String, List<String>> configured,
+                                      boolean guardRequired) {
         List<Known> known = known();
         // One {@code port:stableName} index: membership and the "what class fixes this"
         // lookup read the same structure, so adding a port cannot leave one behind.
@@ -131,6 +146,9 @@ final class RequiresCheck {
             List<String> missing = new ArrayList<>();
             Set<String> seen = new LinkedHashSet<>();
             List<String> todo = new ArrayList<>(configured.getOrDefault(d.getKey(), k.requires()));
+            if (guardRequired && "routes".equals(k.stableName()) && !todo.contains("service")) {
+                todo.add("service");
+            }
             while (!todo.isEmpty()) {
                 String r = todo.remove(0);
                 String key = k.port() + ":" + r;

@@ -11,9 +11,14 @@ The module holds:
 * ``<Stem>Policy[A]``: written when an operation asks a permission, with the
   ``<STEM>_PERMISSIONS`` it may be asked about: the project's answer to whether the actor may
   pass a permission point.
-* ``<Stem>Service[A]``: generated, never hand-edited. Each operation asks the policy (403
-  ``forbidden``; a ``@public`` operation asks nothing), then calls its body with the errors it
-  may refuse with (409). The ``service-routes`` generator mounts it.
+* ``<Stem>Service[A]``: generated, never hand-edited. Each operation asks the policy (401
+  ``unauthenticated`` with no actor, 403 ``forbidden`` with one; a ``@public`` operation asks
+  nothing), then calls its body with the errors it may refuse with (409). The ``service-routes``
+  generator mounts it.
+
+Under ``api.guard: required`` (ADR-0066 Amendment 1), this generator also emits ``<Stem>Policy``
+and ``<STEM>_PERMISSIONS`` for every package with routed objects — even when the package declares
+no operations — so the guarded ``routes`` modules share the same package policy protocol.
 
 Derived CRUD and lifecycle transitions are not served here: the Python port has no service layer
 yet (no row lock, state check or guarded update), so an operation that needs one is refused at
@@ -23,17 +28,26 @@ generation (:mod:`metaobjects.codegen.operation_walk`). When that layer lands it
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
+from metaobjects.api_settings import api_of
 from metaobjects.apidocs.naming import snake_case
 from metaobjects.codegen.constants import GENERATED_MARKER
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
-from metaobjects.codegen.operation_walk import Operation, OperationPackage, packages_of, service_stem
+from metaobjects.codegen.operation_walk import (
+    Operation,
+    OperationPackage,
+    crud_permissions_by_package,
+    packages_of,
+    service_module_name,
+    service_stem,
+)
 from metaobjects.codegen.type_map import py_type_for
 from metaobjects.codegen.value_objects import local_name
-from metaobjects.codegen.writer import CodeWriter, PyWriter
+from metaobjects.codegen.writer import CodeWriter, PyWriter, group, str_lit
 from metaobjects.meta.core.object.meta_object import MetaObject
 
 #: Where the emitted module imports its helper runtime from. ``False``, the packaged
@@ -96,7 +110,7 @@ def method_name(op: Operation) -> str:
 
 def service_module(pkg: str) -> str:
     """The module the service of *pkg* is written to: ``notes_service``."""
-    return f"{snake_case(service_stem(pkg))}_service"
+    return service_module_name(pkg)
 
 
 def permissions_of(pkg: OperationPackage) -> list[str]:
@@ -140,41 +154,70 @@ class ServiceGenerator:
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         if ctx.loaded_root is None:
             return []
+        op_pkgs = {p.pkg: p for p in packages_of(ctx.loaded_root)}
+        crud_by_pkg = (
+            crud_permissions_by_package([o for o in ctx.entities if ctx.matches(o)])
+            if api_of(ctx.loaded_root).guarded
+            else {}
+        )
         files: list[EmittedFile] = []
-        for pkg in packages_of(ctx.loaded_root):
-            scope = ModuleScope(ctx.config.output_layout, pkg.pkg)
-            module = service_module(pkg.pkg)
+        for pkg_name in sorted(set(op_pkgs) | set(crud_by_pkg)):
+            pkg = op_pkgs.get(pkg_name) or OperationPackage(pkg_name, ())
+            scope = ModuleScope(ctx.config.output_layout, pkg_name)
+            module = service_module(pkg_name)
             files.append(EmittedFile(
-                path=claimed_module_path(ctx.claims, ctx.config, pkg.pkg, module, f"{pkg.pkg}::{module}"),
-                content=self.render(pkg, scope),
+                path=claimed_module_path(ctx.claims, ctx.config, pkg_name, module, f"{pkg_name}::{module}"),
+                content=self.render(pkg, scope, extra_permissions=crud_by_pkg.get(pkg_name, ())),
             ))
         if OWNED_RUNTIME and files:
             files.extend(_owned_runtime_files())
         return files
 
-    def render(self, pkg: OperationPackage, scope: ModuleScope = ModuleScope()) -> str:
+    def render(
+        self,
+        pkg: OperationPackage,
+        scope: ModuleScope = ModuleScope(),
+        *,
+        extra_permissions: Sequence[str] = (),
+    ) -> str:
         stem = service_stem(pkg.pkg)
         label = f"package {pkg.pkg}" if pkg.pkg else "the model's root package"
+        has_ops = bool(pkg.operations)
+        all_perms = list(dict.fromkeys([*permissions_of(pkg), *extra_permissions]))
         w = PyWriter()
-        w.header(
-            f"# {GENERATED_MARKER} — DO NOT EDIT.",
-            f"# Source metadata: the declared operations of {label}",
-            "# Implement the bodies and the policy in your own module; nothing here is yours to edit.",
-        )
-        w.module_doc(
-            f"GENERATED — the service of {label}'s declared operations (ADR-0066 §1, ADR-0067 layer 4).",
-            "",
-            f"Implement `{stem}Bodies` (and `{stem}Policy`, when an operation asks a permission), then build",
-            f"`{stem}Service` over them; the generated `service-routes` serve it over HTTP.",
-        )
+        if has_ops:
+            w.header(
+                f"# {GENERATED_MARKER} — DO NOT EDIT.",
+                f"# Source metadata: the declared operations of {label}",
+                "# Implement the bodies and the policy in your own module; nothing here is yours to edit.",
+            )
+            w.module_doc(
+                f"GENERATED — the service of {label}'s declared operations (ADR-0066 §1, ADR-0067 layer 4).",
+                "",
+                f"Implement `{stem}Bodies` (and `{stem}Policy`, when an operation or guarded route asks a permission), then build",
+                f"`{stem}Service` over them; the generated `service-routes` serve it over HTTP.",
+            )
+        else:
+            w.header(
+                f"# {GENERATED_MARKER} — DO NOT EDIT.",
+                f"# Source metadata: the guarded CRUD routes of {label}",
+                "# Implement the policy in your own module; nothing here is yours to edit.",
+            )
+            w.module_doc(
+                f"GENERATED — the package policy of {label}'s guarded CRUD routes (ADR-0066 Amendment 1).",
+                "",
+                f"Implement `{stem}Policy` and pass it to each generated router's `include(app, policy=..., get_actor=...)`.",
+            )
         w.use_future()
         w.use("TypeVar", "typing")
         w.gap()
         w.line('A = TypeVar("A")')
-        self.write_bodies(w, scope, pkg, stem)
-        if permissions_of(pkg):
-            self.write_policy(w, scope, pkg, stem)
-        self.write_service(w, scope, pkg, stem)
+        if has_ops:
+            self.write_bodies(w, scope, pkg, stem)
+        if all_perms:
+            self.write_policy(w, scope, pkg, stem, permissions=all_perms)
+        if has_ops:
+            self.write_service(w, scope, pkg, stem)
         return w.to_string()
 
     def write_bodies(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage, stem: str) -> None:
@@ -208,18 +251,31 @@ class ServiceGenerator:
             w.dedent()
         w.dedent()
 
-    def write_policy(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage, stem: str) -> None:
+    def write_policy(
+        self,
+        w: PyWriter,
+        scope: ModuleScope,
+        pkg: OperationPackage,
+        stem: str,
+        *,
+        permissions: Sequence[str] | None = None,
+    ) -> None:
         request = w.use("PermissionRequest", _runtime_module("service_runtime", scope))
         w.use("Protocol", "typing")
-        names = ", ".join(f'"{p}"' for p in permissions_of(pkg))
+        perms = list(permissions) if permissions is not None else permissions_of(pkg)
         w.gap()
-        w.line(f"#: Every permission an operation of {stem} asks about.")
-        w.line(f"{snake_case(stem).upper()}_PERMISSIONS: frozenset[str] = frozenset({{{names}}})")
+        w.line(f"#: Every permission an operation or guarded route of {stem} asks about.")
+        w.line(
+            f"{snake_case(stem).upper()}_PERMISSIONS: frozenset[str] = frozenset(",
+            group("{", [str_lit(p) for p in perms], "}"),
+            ")",
+        )
         w.gap()
         w.open(f"class {stem}Policy(Protocol[A]):")
         w.doc(
             "GENERATED — implement this: who holds a permission is data, and what the policy decides is",
-            "code. Asked before an operation's body runs; refusing answers 403 `forbidden`.",
+            "code. Asked before an operation or guarded route runs; refusing answers 401 `unauthenticated`",
+            "with no actor, else 403 `forbidden`.",
         )
         w.blank()
         w.open(f"def allows(self, request: {request}[A]) -> bool:")
@@ -254,9 +310,9 @@ class ServiceGenerator:
             w.use("Any", "typing")
             w.blank()
             w.open("def _check(self, permission: str, actor: A | None, key: Any, input: Any) -> None:")
-            w.doc("Ask the policy; refused, the operation answers 403 `forbidden`.")
+            w.doc("Ask the policy; refused, answers 401 `unauthenticated` with no actor, else 403 `forbidden`.")
             w.open(f"if not self._policy.allows({request}(permission, actor, key, input)):")
-            w.line(f"raise {refusal}.forbidden()")
+            w.line(f"raise {refusal}.permission_denied(actor)")
             w.dedent()
             w.dedent()
         w.dedent()

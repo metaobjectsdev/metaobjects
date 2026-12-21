@@ -1,8 +1,9 @@
 name: derived-command-forbidden
 description: >
   The permission point is asked after the row is loaded and before anything is written. An actor
-  without the derived permission, or no actor at all, is answered 403 `forbidden`, and the row
-  keeps its state. A missing row is `not_found` before the policy is asked.
+  without the derived permission is answered 403 `forbidden`, and no actor at all is answered 401
+  `unauthenticated`; in both cases the row keeps its state. A missing row is `not_found` before
+  the policy is asked.
 requests:
   - id: r1
     method: POST
@@ -15,8 +16,8 @@ requests:
     method: POST
     path: /api/purchase_requests/1/submit
     expect:
-      status: 403
-      body: { error: "forbidden" }
+      status: 401
+      body: { error: "unauthenticated" }
   - id: r3
     method: POST
     path: /api/purchase_requests/99/submit

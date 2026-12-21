@@ -56,8 +56,9 @@ These are the app's code, not the generator's, and every port's lane writes the 
   and a missing `@required` member or a member over its `@maxLength` is `400 {"error":
   "validation"}` with every issue listed. A caller with no actor still learns its input is wrong.
 - A keyed operation's borrowed input member is filled from the path.
-- A permission the policy refuses is `403 {"error": "forbidden"}`; a `@public` operation needs no
-  actor.
+- A permission the policy refuses is `401 {"error": "unauthenticated"}` when no actor is present,
+  and `403 {"error": "forbidden"}` when an actor lacks the permission; a `@public` operation needs
+  no actor.
 - A declared error is `409 {"error": "<code>"}`; a command with no output answers `204`.
 
 The corpus does not send a key that names no row to a caller without the permission. TypeScript

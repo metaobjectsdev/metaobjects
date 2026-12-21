@@ -207,8 +207,8 @@ with no generators) and an empty, loadable `metaobjects/meta.app.yaml`, and repo
 wrote. It never overwrites a file it finds; it says it kept it. `metaobjects init --with-docs`
 also adds a `docs` target running `api-docs`; without the flag no documentation generator is
 wired. Nothing writes docs until the config lists `api-docs`. It also writes `.metaobjects/config.json`
-with the `api` block (a page size and `api.unknownFields: reject`), `verify.handEdits: "fail"` and
-`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-and-undeclared-body-keys-the-api-block)). The "Model / metadata" link on
+with the `api` block (a page size, `api.unknownFields: reject`, and `api.guard: required`), `verify.handEdits: "fail"` and
+`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-undeclared-body-keys-and-guarded-routes-the-api-block)). The "Model / metadata" link on
 each api page is emitted only when `apiDocs.modelBaseUrl` is set (the Python port writes no
 model page, so a relative link would be dead).
 
@@ -300,7 +300,8 @@ hold the bodies:
 2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint answers
    `400 {"error": "validation", "issues": [...]}`, every issue listed.
 3. The service asks your policy (`allows(PermissionRequest)`) unless the operation is
-   `@public`; a refusal answers `403 {"error": "forbidden"}`.
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when there is no actor and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
 4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
    `ctx.not_found()` answers 404. A command with no `@outputRef` answers 204.
 
@@ -497,18 +498,48 @@ flat key in `<fk>`, so the finder is `find_plans_by_address_country`, as TypeScr
 project that sets neither keeps every route and finder name it has today. The shared cases are in
 `fixtures/naming-conformance/collection-segments.json`.
 
-### Page size and undeclared body keys: the `api` block
+### Page size, undeclared body keys and guarded routes: the `api` block
 
 The routers read the `api` block of `.metaobjects/config.json` from the loaded root:
 
 ```json
-{ "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
+{ "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject", "guard": "required" } }
 ```
 
 What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
 Python-specific: the unknown-key check is `unknown_body_keys` in
 `metaobjects.codegen.runtime.constraint_errors`, run before validation.
+
+**Guarded derived CRUD routes (`api.guard: required`).** Under `api.guard: required` (ADR-0066
+Amendment 1, what `metaobjects init` writes for a new project):
+
+- `service` emits `<Stem>Policy[A]` and `<STEM>_PERMISSIONS` for every metadata package with
+  routed objects, even when that package declares no operations (combining operation and derived
+  CRUD permissions when it does). `routes` requires `service` in the same run and refuses
+  generation naming it otherwise.
+- Every generated router exposes `include(app, *, policy, get_actor)` with both keyword
+  arguments required — omitting either (or passing `None`) raises `TypeError` at import:
+
+```python
+from generated.catalog_service import CatalogPolicy
+from generated import item_router
+
+item_router.include(app, policy=my_policy, get_actor=actor_from_request)
+app.dependency_overrides[item_router.get_repository] = lambda: item_repo
+```
+
+- Every derived CRUD verb asks `policy.allows(PermissionRequest(permission, actor))` with no
+  row (`key=None, input=None`), answering `401 {"error": "unauthenticated"}` when `actor` is
+  `None` and `403 {"error": "forbidden"}` when an actor is refused. `PUT` asks `update`, M:N
+  traversals ask the target entity's `list`, projections and view-backed reports ask under their
+  own names (with write verbs staying `405 {"error": "method_not_allowed"}` before any
+  permission check), and TPH subtypes ask under their own concrete names.
+- When `api.guard` is absent in `.metaobjects/config.json`, existing projects keep unguarded
+  routes and `metaobjects verify` emits the non-failing advisory `WARN_ROUTES_UNGUARDED`
+  whenever `routes` or `service-routes` is wired. Set `"api": {"guard": "open"}` to silence the
+  advisory deliberately. Gated by the api-contract `guarded/` sub-corpus in both output layouts
+  (`tests/integration/test_api_contract_guarded.py`).
 
 ### Decimals and null members on the wire
 
