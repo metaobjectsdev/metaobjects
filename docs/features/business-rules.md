@@ -34,7 +34,7 @@ which answers the same shared API tests ([Rust port](../ports/rust.md)). It also
 shell per declared command and query, and enforces at run time what this page declares: the
 permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. Java, Kotlin, Python and C# mount the declared
 commands and queries alone: their `service` writes a bodies interface, a policy and a service that
-asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations--service-and-service-routes)),
+asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
 held to the shared API tests' `operations/` corpus, and refuses an operation that needs the service
 layer they do not have yet (`@transitions`). The other ports' services are later 1.3.0 work. A lifecycle in a project that wires no service generator covering it is
 named by Node `meta verify` as an advisory (rule `unenforced-lifecycle`, never an exit code); the

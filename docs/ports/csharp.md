@@ -1407,7 +1407,7 @@ generated code), and no `migrate` surface (EF Core Migrations, or the Node `meta
 | Requirement gate + requirement tests | Yes (`dotnet meta verify`, on every run; `requirement-tests` emits xUnit and is ejectable) |
 | Security tests | Yes (`security-tests` / `SecurityTestsGenerator`, ejectable: emits xUnit `SecurityTests.g.cs` with zero MetaObjects imports proving 401/403/granted, `400 limit_too_large` above `maxLimit`, and ASP.NET Core `EndpointDataSource` route inventory) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`dotnet meta verify`, on every run; see [business rules](../features/business-rules.md)) |
-| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (ASP.NET Core minimal APIs) mount each declared command and query over a body you write; `@transitions` is refused until the C# service layer lands ([declared operations](#declared-operations--service-and-service-routes)) |
+| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (ASP.NET Core minimal APIs) mount each declared command and query over a body you write; `@transitions` is refused until the C# service layer lands ([declared operations](#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)) |
 | Runtime metadata | Loader API + render engine; ObjectManager-style runtime tier on the roadmap |
 
 ## Conformance status
