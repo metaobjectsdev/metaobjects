@@ -19,11 +19,16 @@ use serde_json::Value;
 /// The page size a list answers with when the query names no limit, the same in every port.
 pub const DEFAULT_LIMIT: u64 = 50;
 
+/// The largest `limit` a list accepts when the project sets no `api.pagination`, the same in every port.
+pub const DEFAULT_MAX_LIMIT: u64 = 1000;
+
 /// Why an operation did not complete. Each answers one wire code (ADR-0066 §6).
 #[derive(Debug)]
 pub enum ServiceError {
     /// 404 `not_found`: no row has the key.
     NotFound,
+    /// 401 `unauthenticated`: the policy refused the permission point with no actor.
+    Unauthenticated,
     /// 403 `forbidden`: the policy refused the permission point.
     Forbidden,
     /// 409 `invalid_transition`: the row is in no state the move leaves.
@@ -53,6 +58,7 @@ impl ServiceError {
     pub fn code(&self) -> &str {
         match self {
             ServiceError::NotFound => "not_found",
+            ServiceError::Unauthenticated => "unauthenticated",
             ServiceError::Forbidden => "forbidden",
             ServiceError::InvalidTransition => "invalid_transition",
             ServiceError::TransitionConditionFailed => "transition_condition_failed",
@@ -71,6 +77,7 @@ impl ServiceError {
     pub fn status(&self) -> u16 {
         match self {
             ServiceError::NotFound => 404,
+            ServiceError::Unauthenticated => 401,
             ServiceError::Forbidden => 403,
             ServiceError::InvalidTransition
             | ServiceError::TransitionConditionFailed
@@ -151,6 +158,16 @@ pub fn validated(violations: Vec<Violation>) -> Result<(), ServiceError> {
         Ok(())
     } else {
         Err(ServiceError::Validation(violations))
+    }
+}
+
+/// The error a refused permission point answers with (ADR-0066 Amendment 1 §3):
+/// 401 `unauthenticated` when there is no actor, 403 `forbidden` when there is one.
+pub fn permission_refused<A>(actor: Option<&A>) -> ServiceError {
+    if actor.is_none() {
+        ServiceError::Unauthenticated
+    } else {
+        ServiceError::Forbidden
     }
 }
 

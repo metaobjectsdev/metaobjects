@@ -2,20 +2,21 @@
 
 > Part of the `metaobjects-codegen` skill. Read it when the generated API does not fit the app, when you need derived or joined data, or when adopting onto existing code.
 
-Codegen is **granular and à la carte, not all-or-nothing.** The most powerful
-pattern when an app's API doesn't match generated CRUD: **generate the data layer,
-hand-write only the API layer** — never abandon codegen wholesale and hand-write
-the data access too.
+Codegen is **granular and à la carte, not all-or-nothing.** When an app's API doesn't match
+stock CRUD, **still generate the data layer and declare the custom API as operations** — never
+abandon codegen wholesale and rewrite the data access too.
 
-- **Generate the data layer, skip the routes.** Omit `routesFile()` from the
-  `generators` array (keep `entityFile()` + `queriesFile()` + `barrel()`): you get
-  the typed entity/table, schemas, and query/finder helpers, then write your own
-  routes by hand — *calling the generated queries*. Do this whenever the API shape
-  (custom paths, HTML responses, nested payloads) doesn't fit generated REST CRUD.
-- **Mix generated and hand-written routes.** Even with custom paths, mount the
-  standard verbs with the runtime helpers and hand-write only the custom ones (see
-  the runtime skill's `mountCrudRoutes` / `mount<Verb>Route` / `expose`). You are
-  never forced into all-generated or all-hand-written.
+- **Custom API shape → declare operations first.** Skip stock `routes` for entities whose
+  API shape does not fit stock CRUD (custom paths, owner-scoped reads, business actions),
+  keep the data layer (`entity`, `queries`, `barrel`), and declare each action or read as an
+  `operation.command` or `operation.query` under `api.operational` with `@permission`. The
+  `service` and `service-routes` generators emit the route, input validation and permission
+  point; you write only the operation body, *calling the generated queries*. Keep hand-written
+  handlers only for non-API responses (HTML pages, SSE), asking the same policy.
+- **Narrow stock CRUD, declare the rest.** Use `expose` (or omit an entity via `filter`) to
+  keep only the safe stock verbs, and declare operations for the rest (see the runtime skill's
+  `mountCrudRoutes` / `mount<Verb>Route` / `expose`). You are never forced into all-CRUD or
+  no-codegen.
 - **Entity's OWN columns + a joined extra → an entity read-view, NOT a projection.**
   The most common legacy view is `SELECT o.*, c.name AS customer_name FROM orders o
   JOIN customers c …` — the entity *with a read route*, not an independent exposure.

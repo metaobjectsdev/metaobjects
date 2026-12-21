@@ -2,8 +2,8 @@ name: default-page-of-fifty
 description: >
   A list with no `limit`, in a project that sets no `api.pagination`, answers the first 50 rows:
   the default page size of every port. The seed has 60 rows, so a port that returns the whole
-  table answers 60. An explicit `limit` above 50 is served as asked (there is no maximum without
-  the setting), and `withCount=1` still counts every row.
+  table answers 60. An explicit `limit` up to the default ceiling of 1000 is served as asked,
+  and `withCount=1` still counts every row.
 requests:
   - id: r1
     method: GET

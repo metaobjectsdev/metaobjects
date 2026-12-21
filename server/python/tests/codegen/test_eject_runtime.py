@@ -94,6 +94,9 @@ def test_routes_entry_lists_the_runtime_its_output_imports_and_nothing_else_does
         for n, e in GENERATOR_REGISTRY.items()
     }
     assert output_runtime.pop("routes") == RUNTIME_MODULES
+    # The declared-operation routes import the error envelopes and the wire writer; their
+    # own `service_runtime` is not one of the router's modules.
+    assert output_runtime.pop("service-routes") == ("constraint_errors", "decimal_wire")
     assert {n: r for n, r in output_runtime.items() if r} == {}
 
 
@@ -345,3 +348,30 @@ def test_missing_owned_runtime_is_a_clear_error(tmp_path, monkeypatch, capsys) -
     capsys.readouterr()
     with pytest.raises(FileNotFoundError, match="filter_parser"):
         main(["gen"])
+
+
+OPERATIONS = REPO / "fixtures" / "api-contract-conformance" / "operations" / "meta.json"
+
+
+def test_owned_routes_service_and_service_routes_share_one_runtime_package(tmp_path, monkeypatch) -> None:
+    """Three owned generators each emit the helper runtime their output imports into the one
+    ``_runtime/`` package: the run writes it once (no path collision) and the whole generated
+    package imports with the installed runtime unimportable."""
+    pkg = _project(
+        tmp_path, OPERATIONS,
+        "entity, filter-allowlist, codegen.generators.routes:router_generator, "
+        "codegen.generators.service:service_generator, "
+        "codegen.generators.service_routes:service_routes_generator",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["eject", "routes", "service", "service-routes"]) == 0
+    assert main(["gen"]) == 0
+    runtime = sorted(p.name for p in (tmp_path / pkg / "_runtime").glob("*.py"))
+    assert runtime == ["__init__.py", "constraint_errors.py", "decimal_wire.py", "filter_parser.py", "service_runtime.py"]
+    _block_installed_runtime(monkeypatch)
+    monkeypatch.setitem(sys.modules, f"{INSTALLED_RUNTIME}.service_runtime", None)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    try:
+        assert _import_all(tmp_path, pkg) == []
+    finally:
+        _forget(pkg)

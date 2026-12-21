@@ -10,7 +10,7 @@
 
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaLayout, MetaRoot } from "@metaobjectsdev/metadata";
-import { LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
+import { LAYOUT_SUBTYPE_DATA_GRID, apiPaginationOf, DEFAULT_MAX_PAGE_LIMIT } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 
 import {
@@ -44,12 +44,13 @@ interface GridSpec {
 }
 
 function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
+  const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const out: GridSpec[] = [];
   for (const l of entity.layouts() as MetaLayout[]) {
     if (l.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
     out.push({
       name: l.name || "default",
-      pageSize: l.pageSize ?? 25,
+      pageSize: Math.min(l.pageSize ?? 25, maxLimit),
       hasFilterPreset: l.filter !== undefined,
       // A @defaultSortField naming a credential resolves to no initial sort, as in the grid const.
       defaultSort: resolveGridDefaultSort(entity, l, root),

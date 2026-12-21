@@ -17,6 +17,7 @@
 // declared operations that act on a covered entity or on none.
 
 import {
+  API_GUARD_REQUIRED,
   BINDING_ATTR_METHOD,
   BINDING_ATTR_PATH,
   IDENTITY_ATTR_FIELDS,
@@ -30,8 +31,10 @@ import {
   TRANSITION_ATTR_CONDITION,
   TYPE_BINDING,
   TYPE_FIELD,
+  apiGuardOf,
   claimedTransitions,
   commandPermission,
+  crudPermission,
   derivedCommandsOf,
   effectivePackageOf,
   entityLineage,
@@ -134,6 +137,8 @@ export interface ServiceRelation {
   readonly targetDiscriminator: ServiceDiscriminator | undefined;
   /** Undirected self-join: both junction columns are read. */
   readonly symmetric: boolean;
+  /** The derived CRUD permission this traversal asks under `api.guard: required`: the target entity's `list`. */
+  readonly permission: string;
 }
 
 /** One entity's service operations. */
@@ -205,6 +210,8 @@ export interface ServicePackage {
   readonly permissions: readonly string[];
   /** The settings the model was loaded with (`rules.lifecycle.create` decides a create's states). */
   readonly settings: RulesSettings;
+  /** True under `api.guard: required` (ADR-0066 Amendment 1): derived CRUD and traversals ask the policy. */
+  readonly guarded: boolean;
   /**
    * False when the store cannot hold a transaction across application code (Cloudflare D1): the
    * service generator's `interactiveTransactions` option, not the model's. Absent: true.
@@ -267,6 +274,7 @@ function relationsOf(obj: MetaObject, relationMap: RelationMap, root: MetaRoot):
       targetObjects: plan === null ? [e.target] : [e.target, ...plan.subtypes.map((st) => st.entity)],
       targetDiscriminator: pin === undefined ? undefined : { field: pin.fieldName, value: pin.value },
       symmetric: e.symmetric === true,
+      permission: crudPermission(e.target, "list"),
     });
   }
   return out;
@@ -380,6 +388,7 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
 export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): ServicePackage[] {
   const matches = opts.matches ?? (() => true);
   const settings = rulesSettingsOfModel(root);
+  const guarded = apiGuardOf(root) === API_GUARD_REQUIRED;
   const claimed = claimedTransitions(root);
   const packages = new Map<string, { entities: ServiceEntity[]; operations: ServiceOperation[] }>();
   const bucket = (pkg: string) => {
@@ -416,9 +425,15 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
   return [...packages.keys()].sort().map((pkg) => {
     const { entities, operations } = packages.get(pkg)!;
     const permissions = new Set<string>();
-    for (const e of entities) for (const c of e.commands) if (c.permission !== undefined) permissions.add(c.permission);
+    for (const e of entities) {
+      if (guarded) {
+        for (const v of e.verbs) permissions.add(crudPermission(e.obj, v));
+        for (const r of e.relations) permissions.add(r.permission);
+      }
+      for (const c of e.commands) if (c.permission !== undefined) permissions.add(c.permission);
+    }
     for (const o of operations) if (o.permission !== undefined) permissions.add(o.permission);
-    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings };
+    return { package: pkg, entities, operations, permissions: [...permissions].sort(), settings, guarded };
   });
 }
 

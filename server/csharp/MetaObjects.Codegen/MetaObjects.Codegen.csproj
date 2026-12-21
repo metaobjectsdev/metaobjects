@@ -50,8 +50,11 @@
     <EmbeddedResource Include="Generators/NamesGenerator.cs" />
     <EmbeddedResource Include="Generators/RulesNamesGenerator.cs" />
     <EmbeddedResource Include="Generators/ContractTypesGenerator.cs" />
+    <EmbeddedResource Include="Generators/ServiceGenerator.cs" />
+    <EmbeddedResource Include="Generators/ServiceRoutesGenerator.cs" />
     <EmbeddedResource Include="Generators/CallableGenerator.cs" />
     <EmbeddedResource Include="Generators/RequirementTestsGenerator.cs" />
+    <EmbeddedResource Include="Generators/SecurityTestsGenerator.cs" />
     <EmbeddedResource Include="Generators/SharedModelGenerator.cs" />
     <EmbeddedResource Include="Generators/ReportExportGenerator.cs" />
     <EmbeddedResource Include="Generators/ApiDocsGenerator.cs" />
@@ -112,5 +115,6 @@
     <EmbeddedResource Include="../MetaObjects.AspNetCore/ReportExportHttp.cs" LogicalName="MetaObjects.AspNetCore.ReportExportHttp.cs" Visible="false" />
     <EmbeddedResource Include="../MetaObjects.AspNetCore/SerializerKeys.cs" LogicalName="MetaObjects.AspNetCore.SerializerKeys.cs" Visible="false" />
     <EmbeddedResource Include="../MetaObjects.AspNetCore/RouteErrors.cs" LogicalName="MetaObjects.AspNetCore.RouteErrors.cs" Visible="false" />
+    <EmbeddedResource Include="../MetaObjects.AspNetCore/ServiceRuntime.cs" LogicalName="MetaObjects.AspNetCore.ServiceRuntime.cs" Visible="false" />
   </ItemGroup>
 </Project>

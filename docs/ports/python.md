@@ -207,8 +207,8 @@ with no generators) and an empty, loadable `metaobjects/meta.app.yaml`, and repo
 wrote. It never overwrites a file it finds; it says it kept it. `metaobjects init --with-docs`
 also adds a `docs` target running `api-docs`; without the flag no documentation generator is
 wired. Nothing writes docs until the config lists `api-docs`. It also writes `.metaobjects/config.json`
-with the `api` block (a page size and `api.unknownFields: reject`), `verify.handEdits: "fail"` and
-`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-and-undeclared-body-keys-the-api-block)). The "Model / metadata" link on
+with the `api` block (a page size, `api.unknownFields: reject`, and `api.guard: required`), `verify.handEdits: "fail"` and
+`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-undeclared-body-keys-and-guarded-routes-the-api-block)). The "Model / metadata" link on
 each api page is emitted only when `apiDocs.modelBaseUrl` is set (the Python port writes no
 model page, so a relative link would be dead).
 
@@ -279,6 +279,64 @@ declares `xmlns:xsi` on the root. With `?format` set the export cap (`max_rows`,
 map or object is written as compact JSON text in CSV and XML. `routes` imports the request
 helper `metaobjects.codegen.runtime.report_export` (an owned `routes` emits it under
 `_runtime/` when export is wired).
+
+### Declared operations — `service` and `service-routes`
+
+A declared operation (`operation.command` or `operation.query` under an `api.operational`,
+ADR-0066) is mounted by these two generators, the FastAPI counterpart of TypeScript's
+`service-routes` and of the Java and Kotlin shells. Per metadata package with a declared
+operation, `service` writes `<stem>_service.py` (`acme::notes` gives `notes_service.py`):
+`NotesBodies[A]`, the `Protocol` you implement with one method per operation;
+`NotesPolicy[A]` and `NOTES_PERMISSIONS`, when an operation asks a permission; and the
+generated `NotesService[A]`, which asks the policy and then calls your body. `service-routes`
+writes `notes_service_routes.py`, an `APIRouter` under `apiPrefix` that mounts each operation at
+its `binding.rest` method and path (else GET for a query and POST for a command at the derived
+path). Both need `entity` in the run, for the input and output models, and `service-routes`
+needs `service`. Both are ejectable. The generated code holds the order of the checks and you
+hold the bodies:
+
+1. The route reads the input: the query string of a GET or DELETE, else the JSON body. A keyed
+   operation's key comes from its path and replaces the input member that borrows it.
+2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint answers
+   `400 {"error": "validation", "issues": [...]}`, every issue listed.
+3. The service asks your policy (`allows(PermissionRequest)`) unless the operation is
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when there is no actor and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
+4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
+   `ctx.not_found()` answers 404. A command with no `@outputRef` answers 204.
+
+```python
+from generated.notes_service import NotesService
+from generated import notes_service_routes as routes
+
+service = NotesService(MyBodies(), MyPolicy())
+app.include_router(routes.router)  # before the derived `routes` routers
+app.dependency_overrides[routes.get_service] = lambda: service
+app.dependency_overrides[routes.get_actor] = actor_from_request  # (request) -> actor | None
+```
+
+Include `<stem>_service_routes.router` before the derived `routes` routers: FastAPI answers with
+the first route that fits, so `GET /notes/{id}` would otherwise capture an operation at
+`/notes/<name>`. Inside the operations router the generator already declares a literal segment
+before a path variable. An operation whose `snake_case` name is a Python keyword, equals
+another operation's in its package, or equals a name the routes module defines (`router`,
+`get_service`, `get_actor`) is refused at generation.
+
+`BodyContext`, `PermissionRequest` and `ServiceRefusal` come from
+`metaobjects.codegen.runtime.service_runtime`, standard library only; an owned copy emits that
+module into the generated `_runtime/` package with the router's.
+
+**What is not there yet.** The Python port has no service layer: no row loaded under a lock, no
+state check, no guarded update. So a keyed body gets the key (`ctx.key`) and reads its own row,
+the policy is asked before that read (a key that names no row answers 403 to an actor without
+the permission, where TypeScript answers 404), and an operation with `@transitions`, or a command
+answering its target's row, is refused at generation with the follow-up named. Derived CRUD stays
+on `routes`. When the service layer lands it sits under `NotesService`: the bodies and policy
+signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. Under
+`rules.permissions.names: require` an operation that declares no `@permission` and is not
+`@public` is refused at generation, naming the permission it would derive. Gated by the
+api-contract `operations/` sub-corpus in the generated lane, both output layouts
+(`tests/integration/test_api_contract_operations.py`).
 
 ### Taking one tier and not the rest
 
@@ -440,19 +498,48 @@ flat key in `<fk>`, so the finder is `find_plans_by_address_country`, as TypeScr
 project that sets neither keeps every route and finder name it has today. The shared cases are in
 `fixtures/naming-conformance/collection-segments.json`.
 
-### Page size and undeclared body keys: the `api` block
+### Page size, undeclared body keys and guarded routes: the `api` block
 
 The routers read the `api` block of `.metaobjects/config.json` from the loaded root:
 
 ```json
-{ "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
+{ "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject", "guard": "required" } }
 ```
 
-What each setting answers, and the default with no block, are in
+What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
-Python-specific: with no `api.pagination`, `metaobjects verify` prints an `unbounded-list-pages`
-advisory that never changes the exit code, and the unknown-key check is `unknown_body_keys` in
+Python-specific: the unknown-key check is `unknown_body_keys` in
 `metaobjects.codegen.runtime.constraint_errors`, run before validation.
+
+**Guarded derived CRUD routes (`api.guard: required`).** Under `api.guard: required` (ADR-0066
+Amendment 1, what `metaobjects init` writes for a new project):
+
+- `service` emits `<Stem>Policy[A]` and `<STEM>_PERMISSIONS` for every metadata package with
+  routed objects, even when that package declares no operations (combining operation and derived
+  CRUD permissions when it does). `routes` requires `service` in the same run and refuses
+  generation naming it otherwise.
+- Every generated router exposes `include(app, *, policy, get_actor)` with both keyword
+  arguments required — omitting either (or passing `None`) raises `TypeError` at import:
+
+```python
+from generated.catalog_service import CatalogPolicy
+from generated import item_router
+
+item_router.include(app, policy=my_policy, get_actor=actor_from_request)
+app.dependency_overrides[item_router.get_repository] = lambda: item_repo
+```
+
+- Every derived CRUD verb asks `policy.allows(PermissionRequest(permission, actor))` with no
+  row (`key=None, input=None`), answering `401 {"error": "unauthenticated"}` when `actor` is
+  `None` and `403 {"error": "forbidden"}` when an actor is refused. `PUT` asks `update`, M:N
+  traversals ask the target entity's `list`, projections and view-backed reports ask under their
+  own names (with write verbs staying `405 {"error": "method_not_allowed"}` before any
+  permission check), and TPH subtypes ask under their own concrete names.
+- When `api.guard` is absent in `.metaobjects/config.json`, existing projects keep unguarded
+  routes and `metaobjects verify` emits the non-failing advisory `WARN_ROUTES_UNGUARDED`
+  whenever `routes` or `service-routes` is wired. Set `"api": {"guard": "open"}` to silence the
+  advisory deliberately. Gated by the api-contract `guarded/` sub-corpus in both output layouts
+  (`tests/integration/test_api_contract_guarded.py`).
 
 ### Decimals and null members on the wire
 
@@ -1091,7 +1178,9 @@ absolute, then relative, each in code-point order.
 | Always-on pointer | Yes — `metaobjects agent-docs` inserts a section above `## Rules` in `.metaobjects/AGENTS.md` naming the agent pages (`agent/schema.md`, `agent/requirements.md`, `requirements.toon`, ...) that the project's committed `.metaobjects/.gen-state/.hashes/` record; no recorded page, no change (`fixtures/agent-pages-pointer/`) |
 | Docs view endpoint | `META_DOCS_ROUTE_PATH` (`/_meta/docs`), `meta_docs_json(root, routes=None)` and `meta_docs(root, routes=None)` in `metaobjects` (like `/_meta`, a framework-free helper, not a mount): the body is the docs view of the loaded model alone, byte-identical to every other port's (`fixtures/explorer-conformance/model-alone/`); `meta_docs` builds it once with a strong `ETag` and `matches(if_none_match)` for the `304`. Contract: [metadata-api.md](../features/metadata-api.md#the-docs-view-endpoint-get-_metadocs) |
 | Requirement gate + requirement tests | Yes (`metaobjects verify`, on every run; `requirement-tests` emits pytest and is ejectable) |
+| Security tests | Yes (`security-tests` / `security_tests_generator`, ejectable: emits pytest `test_security.py` with zero MetaObjects imports proving 401/403/granted, `400 limit_too_large` above `maxLimit`, and FastAPI `app.routes` route inventory over `TestClient`) |
 | Business-rules gate (ADR-0066, experimental) | Yes (`metaobjects verify`, on every run; see [business rules](../features/business-rules.md)) |
+| Declared operations (ADR-0066, experimental) | Yes — `service` and `service-routes` (FastAPI) mount each declared command and query over a body you write; `@transitions` is refused until the Python service layer lands ([declared operations](#declared-operations--service-and-service-routes)) |
 | Runtime metadata | Yes (`metaobjects.runtime.ObjectManagerDb` — DB-API 2 drivers: Postgres via pg8000/psycopg, `SqliteDriver` over the standard library's `sqlite3`, `MySqlDriver` over PyMySQL with the `mysql` extra) + loader API + render engine |
 
 ## Conformance status (as of 2026-05-27)

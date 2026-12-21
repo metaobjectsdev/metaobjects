@@ -60,6 +60,9 @@ public class RulesInertTest extends SharedRegistryTestBase {
             .resolve("codegen-noop/rules/" + variant + "/meta.purchasing.json");
     }
 
+    /** The generators that act on the rules vocabulary (ADR-0067 layers 4 and 5, plus security-tests). */
+    private static final java.util.Set<String> LAYER_GENERATORS = java.util.Set.of("service", "service-routes", "security-tests");
+
     private MetaDataLoader load(String variant) throws Exception {
         String json = Files.readString(model(variant), StandardCharsets.UTF_8);
         // One loader name for both variants: the model tier stamps it into generated code.
@@ -141,6 +144,9 @@ public class RulesInertTest extends SharedRegistryTestBase {
         for (GeneratorInfo info : GeneratorRegistry.list().values()) {
             // docs-site documents every node, so it is held to its own line, below.
             if (DocsSiteInert.GENERATOR.equals(info.stableName())) continue;
+            // The ADR-0067 layer generators act ON the rules vocabulary, so this corpus does not
+            // hold them (as in TypeScript); SpringServiceGeneratorTest covers them.
+            if (LAYER_GENERATORS.contains(info.stableName())) continue;
             try {
                 assertSame(info.stableName(), emit("without", List.of(info)), emit("with", List.of(info)));
             } catch (AssertionError e) {

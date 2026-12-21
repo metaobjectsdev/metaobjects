@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ApiPagination, loadUris, type MetaObject, type MetaRoot, type UnknownFieldsMode, type WireFormat, wireFormatOf } from "@metaobjectsdev/metadata";
+import { type ApiGuardMode, type ApiPagination, loadUris, type MetaObject, type MetaRoot, type UnknownFieldsMode, type WireFormat, wireFormatOf } from "@metaobjectsdev/metadata";
 import { defineConfig, type Generator, runGen } from "../src/index.js";
 import { jsonSchemaFile, openApiFile } from "../src/generators/index.js";
 import { readTree } from "./gen-cube-model-canonical.js";
@@ -26,6 +26,7 @@ export const CONTRACT_CORPUS_DIR = join(REPO_ROOT, "fixtures", "contract-conform
 interface ApiSettings {
   readonly pagination?: ApiPagination;
   readonly unknownFields?: UnknownFieldsMode;
+  readonly guard?: ApiGuardMode;
 }
 
 /** This script, as a failing test names it. */
@@ -42,6 +43,10 @@ export interface ContractCase {
   readonly wire?: Partial<WireFormat>;
   /** The project's `api` block, as in `.metaobjects/config.json`. */
   readonly api?: ApiSettings;
+  /** Optional `components.securitySchemes` passed to `openApiFile`. */
+  readonly securitySchemes?: Record<string, unknown>;
+  /** Optional top-level `security` passed to `openApiFile`. */
+  readonly security?: readonly Record<string, readonly string[]>[];
   /** Objects the strict profile leaves out, because the strict subset cannot state them. */
   readonly strictExclude: readonly string[];
   /** The project wires `report-export`, so a report's list route takes `format`. */
@@ -53,6 +58,8 @@ interface CaseJson {
   meta?: string;
   wire?: Partial<WireFormat>;
   api?: ApiSettings;
+  securitySchemes?: Record<string, unknown>;
+  security?: readonly Record<string, readonly string[]>[];
   strictExclude?: string[];
   reportExport?: boolean;
 }
@@ -67,6 +74,8 @@ function readCase(name: string): ContractCase {
     meta: json.meta === undefined ? join(dir, "meta.json") : join(REPO_ROOT, json.meta),
     ...(json.wire !== undefined && { wire: json.wire }),
     ...(json.api !== undefined && { api: json.api }),
+    ...(json.securitySchemes !== undefined && { securitySchemes: json.securitySchemes }),
+    ...(json.security !== undefined && { security: json.security }),
     strictExclude: json.strictExclude ?? [],
     reportExport: json.reportExport ?? false,
   };
@@ -88,6 +97,7 @@ export async function loadCaseModel(c: ContractCase): Promise<MetaRoot> {
   if (c.wire !== undefined) result.root.wireFormat = { ...wireFormatOf(result.root), ...c.wire };
   if (c.api?.pagination !== undefined) result.root.apiPagination = c.api.pagination;
   if (c.api?.unknownFields !== undefined) result.root.apiUnknownFields = c.api.unknownFields;
+  if (c.api?.guard !== undefined) result.root.apiGuard = c.api.guard;
   return result.root;
 }
 
@@ -105,7 +115,12 @@ function caseGenerators(c: ContractCase, factories: ContractFactories): Generato
   return [
     factories.jsonSchemaFile(),
     factories.jsonSchemaFile({ profile: "strict", filter: inStrict }),
-    factories.openApiFile({ title: c.name, version: "1.0.0" }),
+    factories.openApiFile({
+      title: c.name,
+      version: "1.0.0",
+      ...(c.securitySchemes !== undefined && { securitySchemes: c.securitySchemes }),
+      ...(c.security !== undefined && { security: c.security }),
+    }),
     ...(c.reportExport ? [REPORT_EXPORT_MARKER] : []),
   ];
 }

@@ -13,6 +13,8 @@
 // projection is additive — it can grow, but it never hands out the node.
 
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   PACKAGE_SEPARATOR,
   TYPE_REQUIREMENT,
@@ -223,6 +225,50 @@ export interface RequirementTestArgs {
   readonly witnessKey: string;
   readonly skip: "planned" | "retired" | null;
   readonly digest: string;
+  /** The test runner the stub is written for (TypeScript only). Absent means `bun`. */
+  readonly framework?: RequirementTestFramework;
+}
+
+/** The test runners the default TypeScript stub renderer writes for. */
+export const REQUIREMENT_TEST_FRAMEWORKS = ["bun", "vitest", "jest"] as const;
+export type RequirementTestFramework = (typeof REQUIREMENT_TEST_FRAMEWORKS)[number];
+
+/**
+ * Refuse a `framework` that is not one of `REQUIREMENT_TEST_FRAMEWORKS`, when the generator
+ * is built: a stub written for a runner the project does not have never runs, and says so
+ * nowhere.
+ */
+export function assertRequirementTestFramework(framework: string): asserts framework is RequirementTestFramework {
+  if (!(REQUIREMENT_TEST_FRAMEWORKS as readonly string[]).includes(framework)) {
+    throw new Error(
+      `requirementTests: framework "${framework}" is not one of ${REQUIREMENT_TEST_FRAMEWORKS.join(", ")}.`,
+    );
+  }
+}
+
+/**
+ * The test runner a project uses, read from its `package.json`: `vitest` when it depends on
+ * vitest (in any dependency block), else `jest` when it depends on jest, else `bun`. A missing
+ * or unreadable `package.json`, or no project root at all, is `bun`, the stubs' original
+ * runner.
+ */
+export function detectRequirementTestFramework(projectRoot: string | undefined): RequirementTestFramework {
+  if (projectRoot === undefined) return "bun";
+  let pkg: unknown;
+  try {
+    pkg = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
+  } catch {
+    return "bun";
+  }
+  if (typeof pkg !== "object" || pkg === null) return "bun";
+  const deps = new Set<string>();
+  for (const block of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+    const v = (pkg as Record<string, unknown>)[block];
+    if (typeof v === "object" && v !== null) for (const k of Object.keys(v)) deps.add(k);
+  }
+  if (deps.has("vitest")) return "vitest";
+  if (deps.has("jest") || deps.has("@jest/globals")) return "jest";
+  return "bun";
 }
 
 /** Turns one stub's record into the text of its test file. */

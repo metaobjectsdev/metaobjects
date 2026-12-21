@@ -688,6 +688,9 @@ fn verify_codegen(
                 for line in rules_lines(&report) {
                     let _ = writeln!(err, "{line}");
                 }
+                if let Some(d) = &report.routes_unguarded {
+                    let _ = writeln!(err, "  {}: {}", d.code, d.message);
+                }
             }
             if s.has("--timings") {
                 print_timings(out, &report.timings);
@@ -790,7 +793,7 @@ fn init_files(transport: bool) -> [(&'static str, String); 4] {
     [
         (
             ".metaobjects/config.json",
-            "{\n  \"schema_version\": 1,\n  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n  \"api\": {\n    \"pagination\": {\n      \"defaultLimit\": 50,\n      \"maxLimit\": 1000\n    },\n    \"unknownFields\": \"reject\"\n  }\n}\n".to_string(),
+            "{\n  \"schema_version\": 1,\n  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n  \"api\": {\n    \"guard\": \"required\",\n    \"pagination\": {\n      \"defaultLimit\": 50,\n      \"maxLimit\": 1000\n    },\n    \"unknownFields\": \"reject\"\n  }\n}\n".to_string(),
         ),
         (
             ".metaobjects/.gitignore",

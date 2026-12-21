@@ -288,7 +288,8 @@ public class ReportingInertTests
                 continue;
             }
             if ((ApiDocsSharedPages.Contains(path) && selection.Contains(ApiDocsGeneratorName))
-                || (path == AgentSchemaPage && selection.Contains(AgentDocsGeneratorName)))
+                || (path == AgentSchemaPage && selection.Contains(AgentDocsGeneratorName))
+                || (path == "SecurityTests.g.cs" && selection.Contains("security-tests")))
             {
                 var added = AddedLines(content, actual[path]);
                 Assert.NotEmpty(added);

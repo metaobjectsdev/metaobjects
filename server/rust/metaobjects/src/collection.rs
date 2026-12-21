@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::config::{
-    ApiPagination, Config, DependencySpec, EnumDefaults, HandEditsPolicy, Scope, UnknownFieldsMode,
-    WireFormat, load_config,
+    ApiGuardMode, ApiPagination, Config, DependencySpec, EnumDefaults, HandEditsPolicy, Scope,
+    UnknownFieldsMode, WireFormat, load_config,
 };
 use crate::errors::{ERR_COLLECTION_NOT_FOUND, ERR_UNKNOWN, ERR_UNKNOWN_LIBRARY, MetaError};
 use crate::library::{known_library_tokens, library_sources, unknown_library_tokens};
@@ -54,6 +54,7 @@ pub struct Collection {
     pub enum_defaults: EnumDefaults,
     pub api_pagination: Option<ApiPagination>,
     pub api_unknown_fields: Option<UnknownFieldsMode>,
+    pub api_guard: Option<ApiGuardMode>,
     /// `migrate.conventions`.
     pub schema_conventions: Option<String>,
     /// `migrate.checks.skipRedundant`; false when absent.
@@ -303,6 +304,7 @@ pub fn resolve_collection(
         enum_defaults: config.enum_defaults(),
         api_pagination: config.api_pagination(),
         api_unknown_fields: config.api_unknown_fields(),
+        api_guard: config.api_guard(),
         schema_conventions: migrate.as_ref().and_then(|m| m.conventions.clone()),
         skip_redundant_checks: migrate
             .as_ref()

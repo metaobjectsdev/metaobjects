@@ -116,6 +116,7 @@ export const RULE_LIBRARY_PREFIX = "library-prefix-unprovenanced";
 export const RULE_UNINDEXED_FK = "unindexed-foreign-key";
 export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
+export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
 
 /** The next-step line for `n` rows of one advisory kind, each naming what the rows are. */
 const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (n: number) => string }> = [
@@ -133,6 +134,11 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_UNENFORCED_LIFECYCLE,
     line: (n) =>
       `${n} entit(ies) with a lifecycle no service generator enforces — see antiPatterns.rows[] (rule "${RULE_UNENFORCED_LIFECYCLE}")`,
+  },
+  {
+    matches: (r) => r === RULE_ROUTES_UNGUARDED,
+    line: () =>
+      `generated routes are unguarded because "api.guard" is absent — see antiPatterns.rows[] (rule "${RULE_ROUTES_UNGUARDED}")`,
   },
   {
     matches: (r) => r === RULE_MISSING_BASE_URL,
@@ -263,6 +269,21 @@ export function unenforcedLifecycleRows(
     file: f.file,
     line: 0,
     rule: RULE_UNENFORCED_LIFECYCLE,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/**
+ * Generated routes mounted without `api.guard` (ADR-0066 Amendment 1 §1), in the same row shape.
+ */
+export function routesUnguardedRows(
+  findings: readonly { file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: RULE_ROUTES_UNGUARDED,
     construct: f.construct,
     message: f.message,
   }));

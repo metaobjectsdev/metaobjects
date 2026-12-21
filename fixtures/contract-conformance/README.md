@@ -11,7 +11,7 @@ Each case is a directory.
   corpus model, because that is the surface every port's routes are held to.
 - `case.json` keys: `meta` (repository-relative), `wire` (the setting, as in
   `.metaobjects/config.json`; a case on an api-contract model pins what that corpus pins, because the
-  integration suite holds that corpus's answers to this document), `api` (the `api` block of the config: `pagination`, `unknownFields`), `strictExclude` (objects the strict profile leaves out, because the
+  integration suite holds that corpus's answers to this document), `api` (the `api` block of the config: `pagination`, `unknownFields`, `guard`), `strictExclude` (objects the strict profile leaves out, because the
   strict subset cannot state them) and `reportExport` (the project wires `report-export`).
 - `expected/`: the exact tree the emitters write: the canonical schemas, the strict schemas and
   `openapi.json`. Or `expected-error.txt`: the exact refusal.
@@ -36,15 +36,19 @@ document for that corpus.
 | `decimal` | The api-contract `decimal/` model. |
 | `error-name-collision` | Refused: a real object takes the name of another object's create shape. |
 | `error-name-collision-list` | Refused: a real object takes the name of another object's list response. |
+| `error-operation-route-collision` | Refused: a declared operation is bound to the method and path of an object's list route. |
 | `error-operation-id-collision` | Refused: an object's list route takes the `operationId` of another object's traversal. |
 | `error-strict-map` | Refused: the strict subset has no map. |
 | `error-strict-recursive` | Refused: the strict subset has no recursion. |
+| `guarded` | The api-contract `guarded/` model under `api.guard: required`: bearer security, `401` and `403` on every derived CRUD, M:N traversal, projection, report and TPH route. |
 | `jsonb` | The api-contract `jsonb/` model: value objects, arrays of them and maps. |
 | `list-query` | The api-contract `list-query/` model: `?search` over its text fields, the `filter[or]` / `filter[and]` combinators and the paging the list-query lane drives. |
 | `m2m` | The api-contract `m2m/` model: traversal routes, also over TPH. |
+| `operations-bearer` | Declared operations with an options-driven bearer security scheme: a command with `@errors`, a keyed command whose input borrows the key, a bound command answering 204, a query whose input is the query string, and a `@many` query. |
 | `nullable-members` | Read-only shapes whose optional members are already nullable: a value object's, an enum's and a nested object's. |
 | `projection` | The api-contract `projection/` model: read-only surfaces, keyed and keyless. |
 | `report` | The api-contract `report/` model: served reports, and the rest of the model around them. |
+| `rules` | The api-contract `rules/` model: a declared command with transitions, a permission and a business error, and a public query. |
 | `secret-fields` | The api-contract `secret-fields/` model: a credential is not on the wire. |
 | `tph` | The api-contract `tph/` model: a polymorphic base and per-subtype routes. |
 | `tph-shared-marks` | Subtypes sharing a column that only one declaration marks as a credential or `@formExclude`. |

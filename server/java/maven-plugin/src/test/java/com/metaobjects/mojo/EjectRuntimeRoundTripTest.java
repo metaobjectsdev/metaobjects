@@ -163,7 +163,12 @@ public class EjectRuntimeRoundTripTest {
             // The shared fitness corpus declares no decimal or duration value-object member, and a
             // value object names the decimal / duration wire classes only for one: that generator runs
             // over a small dedicated model that has both, so its declared set can be held exact too.
-            gen.setArgs(a).execute("value-object".equals(e.stableName) ? decimalValueObjectLoader() : loader);
+            // The service tiers write from declared operations, which the fitness corpus has none of: they
+            // run over the shared api-contract operations model.
+            MetaDataLoader model = loader;
+            if ("value-object".equals(e.stableName)) model = decimalValueObjectLoader();
+            else if ("service".equals(e.stableName) || "service-routes".equals(e.stableName)) model = operationsLoader();
+            gen.setArgs(a).execute(model);
 
             Set<String> all = imports(out);
             for (String imp : all) {
@@ -176,20 +181,21 @@ public class EjectRuntimeRoundTripTest {
                     .map(i -> i.substring(probe.length() + 1)).collect(Collectors.toCollection(TreeSet::new));
             Set<String> declared = new TreeSet<>(e.runtime);
             // ReportExport is imported only by a report's controller when the run holds a
-            // report-export generator. This probe's corpus serves no report, so it is declared (an
-            // owned routes generator needs the copy) and never used here.
-            declared.removeAll(OPTIONAL_RUNTIME);
+            // report-export generator, and PermissionRequest / ServiceRefusal are imported by
+            // routes only under api.guard: required. This probe's fitness corpus serves no report
+            // and leaves api.guard absent, so those three are optional on routes only.
+            if ("routes".equals(e.stableName)) declared.removeAll(ROUTES_OPTIONAL_RUNTIME);
             // Imports alone under-count a closure (FilterParser uses FilterParseResult without
             // importing it — same package), so compare the CLOSURE of what is imported.
             assertEquals(e.stableName + ": the runtime eject copies must be exactly what the output needs",
                     declared, closure(used));
             if (!declared.isEmpty()) withRuntime++;
         }
-        assertEquals("routes, dto, repository and value-object carry runtime", 4, withRuntime);
+        assertEquals("routes, dto, repository, value-object, service and service-routes carry runtime", 6, withRuntime);
     }
 
-    /** Runtime classes an entry declares that the probe's model cannot make its output import. */
-    private static final Set<String> OPTIONAL_RUNTIME = Set.of("ReportExport");
+    /** Runtime classes {@code routes} declares that the unguarded fitness probe does not import. */
+    private static final Set<String> ROUTES_OPTIONAL_RUNTIME = Set.of("ReportExport", "PermissionRequest", "ServiceRefusal");
 
     private static final String DECIMAL_VALUE_OBJECT_MODEL = """
         {"metadata.root":{"package":"acme","children":[
@@ -204,6 +210,16 @@ public class EjectRuntimeRoundTripTest {
         Files.writeString(file, DECIMAL_VALUE_OBJECT_MODEL, StandardCharsets.UTF_8);
         MetaDataLoader l = new MetaDataLoader(LoaderOptions.create(false, false, true),
                 MetaDataLoader.SUBTYPE_MANUAL, "eject-decimal-vo");
+        l.setSourceURIs(List.of(file.toUri()));
+        l.init();
+        l.getRoot().setWireFormat(corpusWire());
+        return l;
+    }
+
+    private MetaDataLoader operationsLoader() {
+        Path file = canonical.getParent().getParent().resolve("api-contract-conformance/operations/meta.json");
+        MetaDataLoader l = new MetaDataLoader(LoaderOptions.create(false, false, true),
+                MetaDataLoader.SUBTYPE_MANUAL, "eject-operations");
         l.setSourceURIs(List.of(file.toUri()));
         l.init();
         l.getRoot().setWireFormat(corpusWire());

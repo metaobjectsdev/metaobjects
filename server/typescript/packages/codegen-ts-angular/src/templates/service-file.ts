@@ -49,6 +49,11 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   const ANGULAR = "@metaobjectsdev/angular";
 
   w.blank();
+  w.block(`export interface ${entityName}Page {`, () => {
+    w.line(`rows: ${row}[];`);
+    w.line("total: number;");
+  });
+  w.blank();
   w.block(`export interface ${entityName}ListOpts {`, () => {
     w.line("filter?: Record<string, unknown>;");
     w.line("sort?: string;");
@@ -75,6 +80,15 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       }
       w.line(`const qs = Object.keys(params).length > 0 ? "?" + ${w.use("buildFilterQs", ANGULAR)}(params) : "";`);
       w.line(`return this.fetcher<${row}[]>(\`${path}\${qs}\`);`);
+    });
+    w.blank();
+    w.block(`listPage(opts?: Omit<${entityName}ListOpts, "withCount">): Promise<${entityName}Page> {`, () => {
+      w.line("const params: Record<string, unknown> = { ...(opts?.filter ?? {}), withCount: 1 };");
+      for (const opt of ["sort", "limit", "offset"]) {
+        w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
+      }
+      w.line(`const qs = "?" + ${w.use("buildFilterQs", ANGULAR)}(params);`);
+      w.line(`return this.fetcher<${entityName}Page>(\`${path}\${qs}\`);`);
     });
     w.blank();
     w.block(`get(id: number | string): Promise<${row}> {`, () => {

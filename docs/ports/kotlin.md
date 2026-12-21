@@ -182,6 +182,8 @@ The 22 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 | `KotlinSpringConfigGenerator` | `MetadataExposedConfig.kt` — `@Configuration` wiring `Database.connect()` + auto-validator | once per project |
 | `KotlinStoredProcGenerator` | Stored-procedure call wrappers | entities with `source.rdb @kind="storedProc"` |
 | `KotlinSpringControllerGenerator` | `<Entity>Controller.kt` — Spring `@RestController` (5 CRUD endpoints; cross-port API contract). **Select `KotlinRelationsGenerator` with it** when the model has a M:N relationship: the traversal routes call the `<rel>Query` helpers only that generator emits, and without it the controller does not compile | entities with `source.rdb @kind="table"` |
+| `KotlinServiceGenerator` (`service`) | Per metadata package with a declared operation: `<Stem>Bodies.kt` (the interface you implement), `<Stem>Policy.kt` (when an operation asks a permission), `<Stem>Service.kt` (asks the policy, then calls the body) and `MetaOperations.kt` (`ServiceRefusal`, `BodyContext`, `PermissionRequest`). See [Declared operations](#declared-operations--service-and-service-routes). Ejectable | every `operation.command` / `operation.query` under an `api.operational` |
+| `KotlinServiceRoutesGenerator` (`service-routes`) | `<Stem>ServiceRoutes.kt` — a Spring `@RestController` over `<Stem>Service`, one route per operation at its `binding.rest`, with the package's `MetaValidationIssues`, `MetaUnknownBodyKeys` and `MetaDecimalWire` beside it. Ejectable | every declared operation |
 | `KotlinRequirementTestsGenerator` | Per metamodel package that holds a tested requirement, two files in `testPackage`: `Requirements_<pkgKey>_Witnesses.kt` (an interface whose default members fail with `unimplemented requirement: ...`) and `Requirements_<pkgKey>_Test.kt` (one JUnit Jupiter `@Test` per requirement, calling a project-owned witness). See "Requirement tests" below | every tested `requirement.*` (functional, level 4 or above by default) |
 | `KotlinReportExportGenerator` | Standalone export of a served report (`?format=csv\|json\|xml`, see [Report export](#report-export)): one `<Report>Export.kt` per served report beside its controller and one shared `ReportExportWriter.kt`. Args: `outputDir` (required), `maxRows` (default `100000`), `xmlNulls` (`empty`, the default, or `nil`), `csvBom` (default `false`) and `writerPackage` (default: the package prefix the served reports share, else `export`). Never implied by a library. Ejectable | every served report |
 | `KotlinSharedModelGenerator` | `<name>.metaobjects.json` and `metaobjects.pkg.json` — the FR-023 shared-model artifact and manifest a consumer's `meta deps sync` reads. See [Publishing a shared model](#publishing-a-shared-model-shared-model) | once per project (`include` selects the nodes) |
@@ -296,6 +298,8 @@ class Witnesses : Requirements_acme_shop_Witnesses {
 A requirement that becomes live adds a failing member (a red test, no compile break); one that is retired or deleted removes its member, so a stale override stops compiling (always, in Kotlin: `override` is mandatory). A planned or retired requirement is `@Disabled` and has no member. Write the witness class in Kotlin. The interface's members have default bodies, and a witness class written in **Java** against it is untested: unless your Kotlin compiler is set to emit JVM default methods for interface members (a compiler setting of your build, which this generator does not control), Java sees every member as abstract and has to implement all of them, which turns each new live requirement into a compile break instead of a red test. The args are `grain` (`concern`, the default, or `member`), `filter` and `renderer` (class names on your project's classpath implementing `RequirementTestFilter` and `RequirementTestRenderer`; a renderer's `source` is Kotlin and its `imports` are Kotlin import names) and `warnUncovered` (`true` by default). The generated files are rewritten whole and import only `org.junit.jupiter.api`, so the test classpath needs `org.junit.jupiter:junit-jupiter-api`. A package that loses its last requirement loses its two files: the full `mvn metaobjects:generate` deletes them through the hash manifest (an edited one is refused by name), and until then `mvn metaobjects:verify` reports them stale. `mvn metaobjects:eject -Dnames=requirement-tests -Dport=kotlin` copies `KotlinRequirementTestsGenerator.kt`, with its default rendering, into a `codegen/` module under your package; `-Dport` is needed because the name is ejectable on both JVM ports, and the goal infers it only when your project declares a dependency on exactly one of `metaobjects-codegen-kotlin` and `metaobjects-codegen-spring`. The identity function, the digest and the hook types stay in the package. The Java page, [Requirement tests](java.md#requirement-tests--junitrequirementtestsgenerator), has the full arg table.
 
 **Own a generator.** `mvn metaobjects:eject -Dnames=<name,...>` copies a reference generator into a `codegen/` Maven module under your own package, and prints the module, dependency and `<classname>` to wire. See [Own your codegen → Java and Kotlin](../features/own-your-codegen.md#java-and-kotlin-mvn-metaobjectseject).
+
+**Security tests (`security-tests` / `KotlinSecurityTestsGenerator`).** Emits `GeneratedSecurityTest.kt` (JUnit Jupiter, zero MetaObjects imports) proving over Spring `MockMvc` and `RequestMappingHandlerMapping` that every guarded route answers `401` with no actor, `403` without its named permission, non-`401`/`403` with it, `400 limit_too_large` above `maxLimit` on paginated list routes, and that every route registered in `RequestMappingHandlerMapping.getHandlerMethods()` is declared in the model or listed in `harness.allow()`. Args: `testPackage` (default `security`), `harnessClass` (default `<testPackage>.SecurityHarness`), `apiPrefix` (default `/api`), `expose`, `surface`. Ejectable via `mvn metaobjects:eject -Dnames=security-tests -Dport=kotlin`.
 
 **Ejecting hands over the emitters a generator writes through.** `entity` takes `KotlinEnumEmitter` with it, `output-parser` takes `KotlinExtractSchemaEmitter`, and `output-prompt` takes `KotlinOutputFormatSpecEmitter` and `KotlinExtractSchemaEmitter`, into the same package, with the imports the copies have of one another pointed at the copies. `Fr019SharedEnum` stays in the package: it writes nothing and the type mapper takes its `ProvidedEnumConfig` as an argument. See [Own your codegen → emitters](../features/own-your-codegen.md#ejecting-a-generator-hands-over-the-emitters-it-writes-through-java-and-kotlin).
 
@@ -592,6 +596,63 @@ class AuthorService(private val db: Database) {
     }
 }
 ```
+
+### Declared operations — `service` and `service-routes`
+
+A declared operation (`operation.command` or `operation.query` under an `api.operational`,
+ADR-0066) is mounted by these two generators, as in the Java port. The generated code holds the
+order of the checks and you hold the bodies:
+
+1. The route reads the input: the query string of a GET or DELETE, else the JSON body. A keyed
+   operation's key comes from its path and replaces the input member that borrows it.
+2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint, or a
+   required member missing, answers `400 {"error": "validation", "issues": [...]}` with every
+   issue listed.
+3. The service asks your `<Stem>Policy` (`allows(PermissionRequest)`) unless the operation is
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when no actor is present and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
+4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
+   `ctx.notFound()` answers 404. A command with no `@outputRef` answers 204.
+
+```kotlin
+val service = NotesService(bodies, policy)
+val routes = NotesServiceRoutes(service, { request -> actorFrom(request) }, objectMapper, validator)
+```
+
+Register the routes object as a bean with Spring's `ObjectMapper` and `Validator`.
+
+### Guarded CRUD routes (`api.guard: required`)
+
+`mvn metaobjects:init` writes `"api": { "guard": "required" }` into `.metaobjects/config.json`.
+Under `api.guard: required` (ADR-0066 Amendment 1):
+
+- Every generated `<Entity>Controller<A>` (entities, M:N traversals, read-only projections,
+  view-backed reports, and TPH bases/subtypes) injects the package's `<Stem>Policy<A>` (emitted by
+  `KotlinServiceGenerator`, together with `MetaOperations.kt`, even when the package declares no
+  operations) and `Actors<A>` (emitted per package by `KotlinSpringControllerGenerator` and
+  `KotlinServiceRoutesGenerator`). The Spring context fails to start until both beans are
+  registered.
+- Every derived CRUD route asks `<Stem>Policy` before opening an Exposed transaction, passing
+  `<package>.<Entity>.<verb>` and the resolved actor (no row): `PUT` asks `update`, M:N traversal
+  asks the target's `list`, projections/reports ask under their own names (write verbs stay
+  `405 method_not_allowed` before any permission check), and TPH subtypes ask under their own
+  concrete names. Refusal answers `401 {"error": "unauthenticated"}` with no actor and
+  `403 {"error": "forbidden"}` with an actor.
+- `mvn metaobjects:generate` requires `KotlinServiceGenerator` (`service`) alongside
+  `KotlinSpringControllerGenerator` (`routes`) when `api.guard: required`.
+- Projects omitting `api.guard` keep open routes and receive the `WARN_ROUTES_UNGUARDED` advisory
+  from `mvn metaobjects:verify`; explicit `"open"` silences it. Gated by
+  `fixtures/api-contract-conformance/guarded/` in the generated lane and the Exposed 0.x / 1.x
+  controller compile gates.
+
+**What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
+state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own
+row, the policy is asked before that read (a key that names no row answers 403 to an actor
+without the permission, where TypeScript answers 404), and an operation with `@transitions`, or
+a command answering its target's row, is refused at generation with the follow-up named. When
+the service layer lands it sits under `<Stem>Service`: the `<Stem>Bodies` and `<Stem>Policy`
+signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. Gated by the
+api-contract `operations/` sub-corpus in the generated lane.
 
 ### Reports
 

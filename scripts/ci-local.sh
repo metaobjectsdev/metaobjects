@@ -182,7 +182,7 @@
 # the pre-release run, and the no-mistakes gate's two commands (.no-mistakes.yaml).
 #
 # Called by: hygiene.yml (--only leak-scan) · pr-ci.yml (the touched ports' lanes, with
-# --no-integration) · conformance.yml (--only gates /
+# --no-integration only for the lanes that have no docker half) · conformance.yml (--only gates /
 # ts-fast / csharp / java-fast / python, and java-slow for the reactor, all with
 # --no-integration) · integration-tests.yml (--integration-only, one job per lane) ·
 # local-ci.yml (one job per lane).
@@ -247,6 +247,26 @@ have() { command -v "$1" >/dev/null 2>&1; }
 CI_T0=$SECONDS
 CI_TMP="$(mktemp -d "${TMPDIR:-/tmp}/mo-ci-local.XXXXXX")"
 CI_RESULTS="$CI_TMP/main.tsv"; : > "$CI_RESULTS"
+# Everything this run's tools write under $DEV_SCRATCH (a RAM tmpfs shared by every checkout,
+# agent and CI job on the machine) goes in a directory of this run's own, which ci_cleanup
+# deletes. Tools clean up after themselves only when they exit normally, and they do not
+# always: a `bun test` process never fires `exit`, and a cancelled CI job is killed. Before
+# this, those leftovers filled the 16 GiB scratch area and the CI runners failed on ENOSPC.
+# The directory is named for this script's PID, so the directory of a run that was itself
+# killed (a cancelled job past its grace period) is removed by a later run of the same user,
+# once its process is gone and it has not changed for 15 minutes.
+CI_SCRATCH=""
+if [ -n "${DEV_SCRATCH:-}" ] && [ -d "$DEV_SCRATCH" ]; then
+  for ci_d in "${DEV_SCRATCH%/}"/mo-ci-scratch.*; do
+    ci_p="${ci_d##*/mo-ci-scratch.}"; ci_p="${ci_p%%.*}"
+    case "$ci_p" in ''|*[!0-9]*) continue ;; esac
+    ps -p "$ci_p" >/dev/null 2>&1 && continue
+    [ -n "$(find "$ci_d" -maxdepth 0 -type d -user "$(id -u)" -mmin +15 2>/dev/null)" ] && rm -rf "$ci_d" 2>/dev/null
+  done
+  CI_SCRATCH="$(mktemp -d "${DEV_SCRATCH%/}/mo-ci-scratch.$$.XXXXXX")" || {
+    echo "cannot create a scratch directory under DEV_SCRATCH ($DEV_SCRATCH)" >&2; rm -rf "$CI_TMP"; exit 1; }
+  export DEV_SCRATCH="$CI_SCRATCH"
+fi
 record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$CI_RESULTS"; }  # record <verdict> <secs> <name>
 fmt_dur() { if [ "$1" -ge 60 ]; then printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); else printf '%ds' "$1"; fi; }
 step_passed() { # step_passed "<name>" — true when a step of that name has PASSED in this run
@@ -271,7 +291,7 @@ step_passed() { # step_passed "<name>" — true when a step of that name has PAS
 . "$(dirname "${BASH_SOURCE[0]}")/lib/maven-private-repo.sh"
 mo_maven_private_repo
 CI_M2_OWNED="$MO_M2_OWNED"
-trap 'rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"}' EXIT  # replaced by ci_cleanup below
+trap 'rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"} ${CI_SCRATCH:+"$CI_SCRATCH"}' EXIT  # replaced by ci_cleanup below
 
 # bun exits 1 when an OPTIONAL native dep fails its install script (the
 # ssh2/cpu-features chain needs node-gyp on the machine — `npm i -g node-gyp`
@@ -993,14 +1013,13 @@ gate_rust_example() {
       cargo test --locked -q --manifest-path examples/rust-service/Cargo.toml
 }
 # The crates are publishable (ADR-0065 Amendment 3), so a change that would make `cargo publish`
-# refuse them fails here, not on the day somebody publishes: package all three, build each
+# refuse them fails here, not on the day somebody publishes: package all four, build each
 # from its packaged copy, and stop short of uploading. --allow-dirty because this checks the
 # packaging, not the working tree; nothing is uploaded, ever, by this gate. Stale unpacked
-# copies of our own crates are cleared first: cargo reuses them for the same version and would
-# verify against old source (scripts/rust-clear-stale-publish-sources.sh says how).
+# copies and stale builds of our own crates are cleared first: cargo reuses both for the same
+# version and would verify against old source (scripts/rust-publish-dry-run.sh says how).
 gate_rust_publish_dry_run() {
-  "$ROOT/scripts/rust-clear-stale-publish-sources.sh" "$PWD" \
-    && cargo publish --dry-run --workspace --locked --allow-dirty
+  "$ROOT/scripts/rust-publish-dry-run.sh" "$PWD"
 }
 # Load time per phase and per validation pass on the 20x fitness model. Record only:
 # it prints a table and never fails on a number, so a slowdown is read in the log and
@@ -1519,7 +1538,7 @@ kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c";
 ci_cleanup() {
   local p; for p in "${LANE_PID[@]:-}"; do [ -n "$p" ] && kill -0 "$p" 2>/dev/null && kill_tree "$p"; done
   stop_pg_sidecar
-  rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"}
+  rm -rf "$CI_TMP" ${CI_M2_OWNED:+"$CI_M2_OWNED"} ${CI_SCRATCH:+"$CI_SCRATCH"}
 }
 trap ci_cleanup EXIT
 trap 'exit 130' INT TERM

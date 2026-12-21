@@ -1,0 +1,21 @@
+name: command-permission-refused
+description: >
+  The permission point refuses a caller the policy does not allow: 401 `unauthenticated` when no
+  actor is present, and 403 `forbidden` when an actor holds another permission. The body never
+  runs.
+requests:
+  - id: r1
+    method: POST
+    path: /api/messages
+    body: { to: "bob", text: "hello" }
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r2
+    method: POST
+    path: /api/messages
+    headers: { x-actor: "ann", x-grants: "notes.read" }
+    body: { to: "bob", text: "hello" }
+    expect:
+      status: 403
+      body: { error: "forbidden" }

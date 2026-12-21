@@ -54,11 +54,13 @@ def _verify(tmp_path: Path, meta_dir: str, generators: str = GEN_SUITE) -> int:
     return main(as_config(["verify", "--codegen", "--generators", generators, meta_dir, "--out", str(out)]))
 
 
-def test_advises_when_routes_are_generated_and_no_page_size_is_set(
+def test_retired_advisory_not_emitted_when_no_page_size_is_set(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # Generated list routes default to 50 rows and enforce a 1000-row ceiling even without
+    # api.pagination, so the retired unbounded-list-pages advisory is never printed.
     assert _verify(tmp_path, _project(tmp_path, None)) == 0
-    assert _ADVISORY in capsys.readouterr().err
+    assert _ADVISORY not in capsys.readouterr().err
 
 
 def test_silent_when_the_project_sets_api_pagination(

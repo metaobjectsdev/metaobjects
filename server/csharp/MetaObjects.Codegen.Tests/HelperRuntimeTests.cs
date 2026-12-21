@@ -78,7 +78,7 @@ public class HelperRuntimeTests
             .Where(e => HelperRuntime.UsedBy(EjectableGenerators.ReadSourceFile(e.SourceFileName!)))
             .Select(e => e.Name)
             .ToList();
-        Assert.Equal(["filter-allowlist", "routes"], users);
+        Assert.Equal(["filter-allowlist", "routes", "service", "service-routes"], users);
 
         var rewritten = EjectableGenerators.RewriteForEject(EjectableGenerators.ReadSource("routes")!);
         Assert.DoesNotContain(HelperRuntime.GeneratorMarkerLine, rewritten);

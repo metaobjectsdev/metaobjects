@@ -14,7 +14,8 @@ repo is a helper you can copy and own. They add no vocabulary and no runtime: th
 
 **What they do.** `contract-schema` writes a JSON Schema for each object's read, create and update
 shapes, and on request a strict subset for structured output. `openapi` writes one document for the
-generated REST surface, with those shapes as its components. Both state what the routes in every
+generated REST surface and the operations an `api.operational` declares, with those shapes as its
+components. Both state what the routes in every
 port actually send and take, under the project's [`wire` setting](api-contract.md#the-wire-setting).
 
 **What they do not do.** They generate no client and no server, and they do not validate anything at
@@ -158,15 +159,14 @@ base gets no strict file of its own, because each of its subtypes has one.
 It covers what the generated routes serve: the CRUD paths, the bracketed filter grammar with each
 field's allowed operators, `sort`, `limit`, `offset` and `withCount`, M:N traversal, TPH polymorphic
 and per-subtype mounts, projections, reports (with the `format` parameter when `report-export` is
-wired), and the error envelope.
+wired), the operations an `api.operational` declares, and the error envelope.
 
 It also states what the routes do beyond the happy path:
 
-- **Page size.** When the project sets `api.pagination`, a list's `limit` carries that `default` and
-  `maximum`, and the description names the `limit_too_large` answer. Without the setting `limit`
-  carries `default: 50` and no `maximum`, because the server answers 50 rows and has no ceiling
-  ([api-contract.md](api-contract.md#sort--pagination)). A report keeps its own row cap and states
-  neither.
+- **Page size.** A list's `limit` parameter always carries `default` and `maximum`, and its
+  description names the `400 limit_too_large` answer: from `api.pagination` when set, else the
+  cross-port defaults `default: 50` and `maximum: 1000` ([api-contract.md](api-contract.md#sort--pagination)).
+  A report keeps its own row cap and states neither.
 - **Undeclared body keys.** A create, `PUT` or `PATCH` body description says an undeclared key is
   refused with `400 unknown_fields` (the default) or dropped under `api.unknownFields: drop`.
   The shapes stay open: the server still drops a declared key a client may not set, such as the
@@ -184,6 +184,34 @@ It also states what the routes do beyond the happy path:
 
 A list answers an array, or `{ rows, total }` with `withCount=1`, so its response is a `oneOf` of
 `<Name>List` and `<Name>Page`.
+
+### Declared operations
+
+The commands and queries an `api.operational` declares (ADR-0066) are in the document at the
+method and path the `service-routes` generator mounts them on: a `binding.rest`'s, else `GET` for a
+query and `POST` for a command under `/<collection>/{key}/<operation>` or `/<collection>/<operation>`.
+Each one's `operationId` is the operation's name, its tag is the API's name, and its description is
+the operation's `description`.
+
+- **Input.** A `GET` or `DELETE` takes the `@inputRef` value object's fields as query parameters;
+  any other method takes its create shape as the body. When the input borrows the target's key, the
+  key is the path parameter, and the body is `<Operation>Request`: the input without the key.
+- **Output.** `200` with the `@outputRef` shape, an array of it for a `@many` query. A command with
+  no output answers `204`. A `@many` query also takes the list routes' `filter`, `sort`, `limit` and
+  `offset`, which its body is handed.
+- **Refusals.** `400` for input that is malformed or has an undeclared key, and for a key the column
+  cannot hold; `403 forbidden` when the operation has a `@permission`; `404` when it is keyed. Every
+  command has a `409`, whose examples are the codes the model declares: `invalid_transition` and
+  `transition_condition_failed` for a command with `@transitions`, then each of its `@errors`. The
+  code stays an open string, because a hook may refuse with a code of its own and the database
+  answers `constraint_violation`.
+- **Guarded CRUD.** Under `api.guard: required`, every derived CRUD route carries `security`, `401`
+  and `403`. The rule is in [api-contract](api-contract.md#guarded-crud-routes-apiguard-adr-0066-amendment-1).
+
+An operation bound to the method and path of a CRUD route, or to another operation's, stops the run
+with `ERR_CONTRACT_NAME_COLLISION`, and so does an operation named like a CRUD route's
+`operationId`. The commands a lifecycle derives for its unclaimed transitions are not in the
+document yet.
 
 The document covers the whole model, narrowed by `filter` and the project's `scope`. It never depends
 on the run: `meta gen Author` writes the same bytes as a full `meta gen`.
@@ -245,5 +273,5 @@ removed field or filter fails: [Check an API change against the last release](..
 
 | Code | Meaning | Fix |
 |---|---|---|
-| `ERR_CONTRACT_NAME_COLLISION` | Two things would take one component name, such as an object `OrderCreate` beside the create shape of `Order`, or one `operationId`, such as the `tags` traversal of `Post` beside an object `PostTags` | Rename one, or leave one out with `filter` |
+| `ERR_CONTRACT_NAME_COLLISION` | Two things would take one component name, such as an object `OrderCreate` beside the create shape of `Order`, one `operationId`, such as the `tags` traversal of `Post` beside an object `PostTags`, or one method and path, such as a declared operation bound to the list route of an object | Rename one, or leave one out with `filter` |
 | `ERR_CONTRACT_STRICT_UNREPRESENTABLE` | The strict subset cannot state an object | Leave it out of the strict entry with `filter` |

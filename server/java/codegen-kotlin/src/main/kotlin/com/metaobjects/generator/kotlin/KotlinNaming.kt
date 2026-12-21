@@ -253,4 +253,25 @@ object KotlinNaming {
 
     /** [KotlinRelationsGenerator]: reverse batched finder name `findBy<FkField>In`. */
     fun reverseFinderInName(fkFieldName: String): String = reverseFinderName(fkFieldName) + "In"
+
+    /**
+     * Render the per-package `Actors<A>` functional interface (ADR-0067 §7), shared
+     * byte-identically by [KotlinSpringControllerGenerator] (under `api.guard: required`) and
+     * [KotlinServiceRoutesGenerator] so one Spring `Actors<A>` bean serves both CRUD controllers
+     * and declared-operation routes in the same package.
+     */
+    fun renderActors(ktPkg: String): String {
+        val w = KotlinWriter().packageName(ktPkg)
+        w.use("jakarta.servlet.http.HttpServletRequest")
+        w.doc(
+            "GENERATED — who is calling: the project's own reading of a request (ADR-0067 §7).",
+            "Return `null` for an anonymous caller. Do not hand-edit; regenerated from metadata.",
+            "",
+            "@param A the actor type the project resolves from a request",
+        )
+        w.block("fun interface Actors<A> {") {
+            w.line("fun actorOf(request: HttpServletRequest): A")
+        }
+        return w.toString()
+    }
 }

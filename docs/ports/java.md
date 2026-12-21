@@ -455,8 +455,11 @@ name in every port.
 | `repository` | `SpringRepositoryGenerator` | `metaobjects-codegen-spring` | One `<Entity>Repository.java` per writable entity as a hand-stubbed Java `interface` the consumer implements with their preferred persistence layer (Spring Data JPA / jOOQ / plain JDBC — all out of MetaObjects' concern). Nests the `SortClause` record the controller calls into. |
 | `filter-allowlist` | `SpringFilterAllowlistGenerator` | `metaobjects-codegen-spring` | One `<Entity>FilterAllowlist.java` per writable entity: the filterable field set plus the operator set permitted per field, gated by field subtype (FR-009 §5, identical across ports). Only `@filterable: true` fields appear. Emitted even when no field is filterable (with empty constants), so the generated controller delegates to it unconditionally. |
 | `value-object` | `SpringValueObjectGenerator` | `metaobjects-codegen-spring` | One Java 21 `record` per concrete `object.value` and per sourceless `object.projection`, in the value object's own package. It carries jakarta bean-validation constraints plus `@Valid` on nested members, so a VO jsonb column POSTs and PATCHes with validation cascading to depth ≥ 2. It is THE Java type for the value object (ADR-0056): `<Entity>Dto` / `<Entity>Patch` bind to it, a render helper takes it, and a response parser returns it. The template tier declares no copy, so it needs this generator in the same run. |
+| `service` | `SpringServiceGenerator` | `metaobjects-codegen-spring` | Per metadata package with a declared `operation.command` / `operation.query` (ADR-0066): `<Stem>Bodies<A>` (the interface you implement, one method per operation), `<Stem>Policy<A>` (the permission point, when an operation asks one) and the generated `<Stem>Service<A>`, which asks the policy and then calls the body. Declared operations only: derived CRUD stays on `routes`, and an operation that needs the service layer the JVM does not have yet (`@transitions`, a command answering its target's row) is refused at generation. Needs `dto` (which needs `value-object`) in the run: a keyed query answers `<Entity>Dto`. See [Declared operations](#declared-operations--service-and-service-routes). |
+| `service-routes` | `SpringServiceRoutesGenerator` | `metaobjects-codegen-spring` | One `<Stem>ServiceRoutes<A>` `@RestController` per package `service` covers, mounting each declared operation at its `binding.rest` method and path under `/api`: it reads and validates the input, resolves the actor through your `Actors<A>`, and calls `<Stem>Service`. Needs `service` in the run. |
 | `names` | `SpringNamesGenerator` | `metaobjects-codegen-spring` | One `<Entity>Names.java` per object with a declared/inherited primary `source.rdb` — `public static final` physical database name constants (table/view name, schema, per-field columns). See "`<Entity>Names`" below. |
 | `requirement-tests` | `JUnitRequirementTestsGenerator` | `metaobjects-codegen-spring` | Per metamodel package that holds a tested requirement, two files in `testPackage`: `Requirements_<pkgKey>_Witnesses.java` (an interface with one default member per non-skipped test, failing with `unimplemented requirement: ...`) and `Requirements_<pkgKey>_Test.java` (one JUnit Jupiter `@Test` per requirement, calling that member on your `witnessClass`; a planned or retired requirement is `@Disabled`). Args: `testPackage` and `witnessClass` (required), `grain` (`concern` or `member`), `filter` and `renderer` (class names on your project classpath), `warnUncovered`. Your test classpath needs `org.junit.jupiter:junit-jupiter-api`. A model with no requirement writes nothing. See "Requirement tests" below. |
+| `security-tests` | `JUnitSecurityTestsGenerator` | `metaobjects-codegen-spring` | One `GeneratedSecurityTest.java` (JUnit Jupiter) in `testPackage` proving over Spring `MockMvc` and `RequestMappingHandlerMapping` (with zero MetaObjects imports) that every guarded route answers `401` with no actor, `403` without its named permission, non-`401`/`403` with it, `400 limit_too_large` above `maxLimit` on paginated list routes, and that every route in `RequestMappingHandlerMapping.getHandlerMethods()` is declared in the model or listed in `harness.allow()`. Args: `testPackage` (default `security`), `harnessClass` (default `<testPackage>.SecurityHarness`), `apiPrefix` (default `/api`), `expose`, `surface`. Ejectable. |
 | `shared-model` | `SharedModelGenerator` | `metaobjects-codegen-base` | FR-023 publishing: writes `<name>.metaobjects.json` (the shared model artifact) and `metaobjects.pkg.json` (its manifest) into `outputDir`, from the top-level nodes your `include` (and optional `exclude`) scope selects out of `files`. Args: `outputDir`, `name`, `include` and `files` (comma-separated paths, resolved against the module basedir) are required; `version` is optional and defaults to the Maven project's `<version>`. A selection that is empty, not closed over `extends` and reference attributes, or that uses vocabulary outside the core set is refused with the reason, and nothing is written. See "Publishing a shared model" below. |
 | `entity` | `JavaObjectCodeGenerator` | `metaobjects-codegen-base` | Flavor-selected via the `flavor` generator arg (`com.metaobjects.generator.direct.object.javacode`). `flavor=pojoAware` emits `class <Name> extends PojoObject` — a concrete `MetaObjectAware` class whose inherited `getMetaData()` back-reference breaks a default Jackson/Gson mapper (see [Serializing generated objects](#serializing-generated-objects) below). `flavor=valueObject` emits a map-backed `class <Name> extends ValueObject` instead. Either flavor also emits a self-registering `ObjectClassBindingProvider`. It writes no `<Name>Extractor`: list `extractor` for those (8.0 wrote them from `entity` when no `extractor` was listed; see [the migration](../features/migrations/docs-are-generators.md#java-and-kotlin)). For a plain default-Jackson-friendly type, use the `codegen-spring` record surface instead — never `pojoAware`. |
 | `output-parser` | `SpringOutputParserGenerator` | `metaobjects-codegen-spring` | One `<Template>Parser` per **responding** `template.prompt` (ADR-0052: one carrying `@responseRef`) — a Jackson-backed throw-only parser returning the `@responseRef` value object's own record (ADR-0056). FR-006 / ADR-0010; the Java sibling of TS's `outputParser()`. See [FR-006 — response parsing](#fr-006--response-parsing) below. |
@@ -503,6 +506,62 @@ the pattern and its `**` replacement, so output cannot vanish silently. Upgrade:
 `acme::*` becomes `acme::**` wherever it must reach nested packages. `acme::*Store` keeps
 matching direct children as `acme::*Store`; nested children need `acme::**::*Store` as a
 second entry. `@` becomes `*`.
+
+### Declared operations — `service` and `service-routes`
+
+A declared operation (`operation.command` or `operation.query` under an `api.operational`,
+ADR-0066) is mounted by these two generators. The generated code holds the order of the checks
+and you hold the bodies:
+
+1. The route reads the input: the query string of a GET or DELETE, else the JSON body. A keyed
+   operation's key comes from its path and replaces the input member that borrows it.
+2. An undeclared key answers `400 {"error": "unknown_fields"}`; a failed constraint answers
+   `400 {"error": "validation", "issues": [...]}`.
+3. The service asks your `<Stem>Policy` (`allows(PermissionRequest)`) unless the operation is
+   `@public`; a refusal answers `401 {"error": "unauthenticated"}` when no actor is present and
+   `403 {"error": "forbidden"}` when an actor is present (ADR-0066 Amendment 1).
+4. Your body runs. `ctx.refuse(code)` answers one of the operation's `@errors` as 409;
+   `ctx.notFound()` answers 404. A command with no `@outputRef` answers 204.
+
+```java
+NotesService<Actor> service = new NotesService<>(bodies, policy);
+NotesServiceRoutes<Actor> routes = new NotesServiceRoutes<>(service,
+        request -> actorFrom(request), objectMapper, validator);
+```
+
+Register the routes object as a bean (or build it in a `@Configuration`) with Spring's
+`ObjectMapper` and `Validator`.
+
+### Guarded CRUD routes (`api.guard: required`)
+
+`mvn metaobjects:init` writes `"api": { "guard": "required" }` into `.metaobjects/config.json`.
+Under `api.guard: required` (ADR-0066 Amendment 1):
+
+- Every generated `<Entity>Controller<A>` (entities, M:N traversals, read-only projections,
+  view-backed reports, and TPH bases/subtypes) injects the package's `<Stem>Policy<A>` (emitted by
+  `SpringServiceGenerator`, even when the package declares no operations) and `Actors<A>` (emitted
+  per package by `SpringControllerGenerator` and `SpringServiceRoutesGenerator`). The Spring
+  context fails to start until both beans are registered.
+- Every derived CRUD route asks `<Stem>Policy` for `<package>.<Entity>.<verb>` (`PUT` asks
+  `update`, M:N traversal asks the target's `list`, projections/reports ask under their own names
+  with write verbs answering `405 method_not_allowed` before any permission check, TPH subtypes
+  ask under their own concrete names), passing the permission name and actor with no row. Refusal
+  answers `401 {"error": "unauthenticated"}` when no actor is present and `403 {"error": "forbidden"}`
+  when an actor is present.
+- `mvn metaobjects:generate` requires `SpringServiceGenerator` (`service`) in the same
+  `<generators>` list alongside `SpringControllerGenerator` (`routes`) when `api.guard: required`.
+- Existing projects without `api.guard` keep open routes and receive the non-failing
+  `WARN_ROUTES_UNGUARDED` advisory from `mvn metaobjects:verify`; explicit `"api": { "guard": "open" }`
+  silences it. Gated by `fixtures/api-contract-conformance/guarded/` in the generated lane.
+
+**What is not there yet.** The JVM ports have no service layer: no row loaded under a lock, no
+state check, no guarded update. So a keyed body gets the key (`ctx.key()`) and reads its own
+row, the policy is asked before that read (a key that names no row answers 403 to an actor
+without the permission, where TypeScript answers 404), and an operation with `@transitions`, or
+a command answering its target's row, is refused at generation with the follow-up named. When
+the service layer lands it sits under `<Stem>Service`: the `<Stem>Bodies` and `<Stem>Policy`
+signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. Gated by the
+api-contract `operations/` sub-corpus in the generated lane.
 
 ### Output paths and REST collection names
 
@@ -639,10 +698,9 @@ carries `naming` and `wire` (`NeutralConfig.getApiSettings()`, carried on the lo
 { "api": { "pagination": { "defaultLimit": 50, "maxLimit": 1000 }, "unknownFields": "reject" } }
 ```
 
-What each setting answers, and the default with no block, are in
+What each setting answers, and the default with no block (50 rows, ceiling 1000), are in
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
-Java-specific: with no `api.pagination`, `mvn metaobjects:verify` warns (`unbounded-list-pages`,
-advisory, never fails the build). The body keys are read off the raw `JsonNode`
+Java-specific: the body keys are read off the raw `JsonNode`
 (`UnknownBodyKeys`, shipped with the generated runtime) before the body is bound, so under
 `reject` the generated create handler takes `@RequestBody JsonNode body` rather than the DTO.
 

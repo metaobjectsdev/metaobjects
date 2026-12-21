@@ -184,6 +184,11 @@ def assert_no_stringified_object(
         )
 
 
+#: The package owned generators emit their helper runtime into (``OWNED_RUNTIME``), shared by
+#: every one of them: a byte-identical file there is emitted once, not refused.
+_SHARED_RUNTIME_PREFIX = "_runtime/"
+
+
 def run_gen(
     config: GenConfig,
     metadata: MetaData,
@@ -329,6 +334,16 @@ def run_gen(
         )
         for f in gen.generate(ctx):
             full = os.path.join(config.out_dir, f.path)
+            if (
+                full in emitted
+                and emitted[full][0] == f.content
+                and f.path.startswith(_SHARED_RUNTIME_PREFIX)
+            ):
+                # Owned generators (routes, service, service-routes) each emit the helper
+                # runtime they import into one shared `_runtime/` package: the same bytes there
+                # are one file. Anywhere else a duplicate stays refused, which is how a
+                # generator wired twice is caught.
+                continue
             if full in emitted:
                 raise ValueError(
                     f"Output path collision: {full!r} emitted by "

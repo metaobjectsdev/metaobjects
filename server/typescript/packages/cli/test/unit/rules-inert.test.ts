@@ -106,7 +106,8 @@ const RULES_LAYER: Record<string, string[]> = {
  * The ADR-0067 service generators: the enforcing shells, so the vocabulary is what they act on.
  * Each pins the files the vocabulary ADDS (a command per derived transition, a shell per declared
  * operation) and the files it CHANGES (the index's interfaces, the lifecycle entity's create and
- * update, which check its state, and the transport's routes); every other file stays byte-identical.
+ * update, which check its state, the transport's routes, and the OpenAPI document that states
+ * them); every other file stays byte-identical.
  */
 const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
   service: {
@@ -125,6 +126,10 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
   },
   "service-routes": { added: [], changed: ["src/generated/acme/purchasing/transport/fastify.ts"] },
   "service-routes-hono": { added: [], changed: ["src/generated/acme/purchasing/transport/hono.ts"] },
+  // The document states the routes the service transports mount, the declared operations among them.
+  openapi: { added: [], changed: ["src/generated/openapi.json"] },
+  // The generated HTTP security test suite covers declared operations and derived lifecycle commands.
+  "security-tests": { added: [], changed: ["src/generated/security/security.test.ts"] },
 };
 
 let withRules: MetaRoot;

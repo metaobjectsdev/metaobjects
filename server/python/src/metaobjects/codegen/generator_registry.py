@@ -52,10 +52,22 @@ from metaobjects.codegen.generators.requirements_generator import requirements_g
 from metaobjects.codegen.generators.requirement_tests_generator import (
     requirement_tests_generator,
 )
+from metaobjects.codegen.generators.security_tests_generator import (
+    security_tests_generator,
+)
 from metaobjects.codegen.generators.router_generator import (
     EXPORT_RUNTIME_MODULE as _EXPORT_RUNTIME,
+    GUARD_RUNTIME_MODULE as _GUARD_RUNTIME,
     RUNTIME_MODULES as _ROUTER_RUNTIME,
     router_generator,
+)
+from metaobjects.codegen.generators.service_generator import (
+    RUNTIME_MODULES as _SERVICE_RUNTIME,
+    service_generator,
+)
+from metaobjects.codegen.generators.service_routes_generator import (
+    RUNTIME_MODULES as _SERVICE_ROUTES_RUNTIME,
+    service_routes_generator,
 )
 from metaobjects.codegen.generators.shared_model_generator import shared_model_generator
 from metaobjects.codegen.generators.template_generator import template_generator
@@ -390,7 +402,38 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
             "filter-allowlist": lambda o, _objects: (o,) if emits_router(o) else (),
         },
         source=router_generator,
-        runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME,) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
+        runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME, _GUARD_RUNTIME) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
+    ),
+    "service": GeneratorEntry(
+        name="service",
+        description=(
+            "Per-package service shells of the declared operations: the bodies and policy "
+            "protocols the project implements, and the service that asks the policy before "
+            "each body (ADR-0067 layer 4; refuses @transitions until the Python service layer lands)."
+        ),
+        tier="native",
+        layer="service",
+        factory=lambda _ctx: service_generator(),
+        # The service imports each operation's input and output models from the entity
+        # generator's module.
+        requires=("entity",),
+        source=service_generator,
+        runtime=_SERVICE_RUNTIME,
+    ),
+    "service-routes": GeneratorEntry(
+        name="service-routes",
+        description=(
+            "Per-package FastAPI routes of the declared operations over the generated service: "
+            "input refused and validated (400), permission (403), declared errors (409) "
+            "(ADR-0067 layer 5)."
+        ),
+        tier="native",
+        layer="api",
+        factory=lambda _ctx: service_routes_generator(),
+        # The routes call <Stem>Service and validate against the input models.
+        requires=("service", "entity"),
+        source=service_routes_generator,
+        runtime=_SERVICE_ROUTES_RUNTIME,
     ),
     "report-export": GeneratorEntry(
         name="report-export",
@@ -478,6 +521,25 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         layer="capability",
         factory=requirement_tests_generator,
         source=requirement_tests_generator,
+    ),
+    "security-tests": GeneratorEntry(
+        name="security-tests",
+        description=(
+            "Generated pytest HTTP security suite over FastAPI TestClient and app.routes: "
+            "proves 401 with no actor, 403 without the named permission, non-401/403 with it, "
+            "400 limit_too_large above maxLimit on paginated lists, and a route-inventory check "
+            "failing on undeclared routes."
+        ),
+        tier="native",
+        layer="capability",
+        factory=lambda ctx: security_tests_generator(**ctx.options),
+        options=(
+            GeneratorOption("apiPrefix", "string", description="Path prefix prepended to every generated route (default /api)."),
+            GeneratorOption("harnessModule", "string", description="Dotted Python module defining create_app() and as_actor(grants) (default security_harness)."),
+            GeneratorOption("expose", "stringList", description="Subset of CRUD verbs (list, get, create, update, delete) to assert."),
+            GeneratorOption("surface", "string", choices=("routes", "all"), description="Route surface: routes (default) or all."),
+        ),
+        source=security_tests_generator,
     ),
     "template": GeneratorEntry(
         name="template",

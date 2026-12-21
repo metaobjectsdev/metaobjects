@@ -1,6 +1,6 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, afterEach } from "bun:test";
 import "./setup.js";
-import { renderHook } from "@testing-library/react";
+import { renderHook, cleanup } from "@testing-library/react";
 import {
   defaultCellRenderers,
   imageCell,
@@ -10,6 +10,10 @@ import {
 import type { ImageUploadAdapter } from "@metaobjectsdev/runtime-web";
 
 const ctx = (value: unknown) => ({ getValue: () => value }) as any;
+
+// Testing Library's automatic cleanup covers only the first file of a Bun run that imports it,
+// so unmount here rather than leave this file's hook roots in document.body.
+afterEach(() => { cleanup(); });
 
 describe("defaultCellRenderers", () => {
   test("text renders the value as a string", () => {

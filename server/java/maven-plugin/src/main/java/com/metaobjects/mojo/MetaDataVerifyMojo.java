@@ -213,7 +213,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         warnIfAgentContextStale();
 
         advisoriesDone = false;
-        unboundedListAdvisoryDone = false;
+        routesUnguardedAdvisoryDone = false;
         String m = mode == null ? "" : mode.trim();
         if (m.isEmpty()) {
             verifyDefaultSet();
@@ -285,8 +285,8 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /** Set once the field lint and requirement gate have run, so a two-gate run reports them once. */
     private boolean advisoriesDone;
 
-    /** Set once the pagination advisory has run, so a two-gate run reports it once. */
-    private boolean unboundedListAdvisoryDone;
+    /** Set once the {@code WARN_ROUTES_UNGUARDED} advisory has run, so a two-gate run reports it once. */
+    private boolean routesUnguardedAdvisoryDone;
 
     /**
      * Mode unset: the cross-port default gate set. Codegen drift always; template drift when
@@ -330,7 +330,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
      * Warnings ONLY: this never throws and never changes the build result.
      */
     private void runFieldLintAdvisory(MetaDataLoader loader) {
-        runUnboundedListAdvisory(loader);
+        runRoutesUnguardedAdvisory(loader);
         if (advisoriesDone || noFieldLint || "1".equals(System.getenv(FieldLint.ENV_OPT_OUT))) return;
         List<FieldLint.Finding> findings = new ArrayList<>();
         try {
@@ -348,24 +348,31 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     }
 
     /**
-     * Advisory {@code unbounded-list-pages}: a project that generates REST controllers and sets no
-     * {@code api.pagination} has list routes that answer 50 rows when {@code limit} is omitted and
-     * accept any {@code limit}. Never fails the build.
+     * Advisory {@code WARN_ROUTES_UNGUARDED} (ADR-0066 Amendment 1): a project that wires a
+     * {@code routes} or {@code service-routes} generator and omits {@code api.guard} in
+     * {@code .metaobjects/config.json} serves open CRUD routes by default. Explicit
+     * {@code "required"} or {@code "open"} silences it. Never fails the build.
      */
-    private void runUnboundedListAdvisory(MetaDataLoader loader) {
-        if (unboundedListAdvisoryDone) return;
-        unboundedListAdvisoryDone = true;
+    private void runRoutesUnguardedAdvisory(MetaDataLoader loader) {
+        if (routesUnguardedAdvisoryDone) return;
+        routesUnguardedAdvisoryDone = true;
         try {
-            if (loader.getRoot().getApiSettings().hasPagination()) return;
+            if (loader.getRoot().getApiSettings().hasGuard()) return;
             boolean generatesRoutes = false;
             for (GeneratorParam g : getGenerators() != null ? getGenerators() : List.<GeneratorParam>of()) {
                 String name = g.getClassname();
-                if (name != null && name.endsWith("ControllerGenerator")) generatesRoutes = true;
+                if (name == null) continue;
+                String stable = RequiresCheck.generatorName(name);
+                if ("routes".equals(stable) || "service-routes".equals(stable)) {
+                    generatesRoutes = true;
+                    break;
+                }
             }
             if (!generatesRoutes) return;
-            getLog().warn("metaobjects:verify — unbounded-list-pages (advisory — does not fail the build): "
-                    + "generated list routes take any limit and have no project-wide page size; "
-                    + "set api.pagination ({\"defaultLimit\": 50, \"maxLimit\": 1000}) in .metaobjects/config.json.");
+            getLog().warn(PREFIX + "WARN_ROUTES_UNGUARDED (advisory — does not fail the build): "
+                    + "generated routes have no api.guard setting in .metaobjects/config.json and default to open; "
+                    + "set \"api\": { \"guard\": \"required\" } to guard every derived CRUD route with a policy and Actors bean, "
+                    + "or \"guard\": \"open\" to silence this warning.");
         } catch (RuntimeException e) {
             // an advisory never breaks verify
         }

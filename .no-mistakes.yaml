@@ -73,6 +73,10 @@ commands:
   test: "scripts/ci-local.sh --affected --strict-toolchains"
   lint: "scripts/ci-local.sh --only gates --strict-toolchains"
 
+# The gate stops after review pass 2 and lists leftover findings in the PR body.
+review:
+  max_fix_rounds: 1
+
 # Public repository: keep PR bodies short and the run intent out of them.
 pr:
   publish_intent: false
@@ -91,6 +95,7 @@ pr:
 # and does not bound it. The bound is the host's `test_agent_timeout`. These fields are read
 # from the default branch only, so they too take effect after merge.
 test:
+  live_evidence: false
   base_attribution: true
   instructions: |
     This repository ships libraries, a code generator and command line tools. There is no server or app to start. The test command already ran the lanes this change affects, and its output begins with the lanes it selected and skipped, so do not re-run the full suites or the lanes of ports the change does not touch. Drive the changed behavior directly instead: run the affected CLI command or generator on a small fixture from the fixtures directory, or the focused tests of the module the change touches. Keep to at most three scenarios and finish in about ten minutes. Report no-surface when the change has no runtime behavior, such as documentation, comments, CI configuration or metadata.

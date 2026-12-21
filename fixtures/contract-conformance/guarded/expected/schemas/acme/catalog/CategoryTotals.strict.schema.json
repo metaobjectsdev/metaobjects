@@ -1,0 +1,25 @@
+{
+  "title": "CategoryTotals",
+  "type": "object",
+  "properties": {
+    "category": {
+      "description": "Maximum length: 40.",
+      "type": "string"
+    },
+    "items": {
+      "type": "integer"
+    },
+    "totalPriceCents": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "category",
+    "items",
+    "totalPriceCents"
+  ],
+  "additionalProperties": false
+}

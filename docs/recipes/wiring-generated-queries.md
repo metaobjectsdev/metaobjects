@@ -85,143 +85,29 @@ app.get("/users/:id", (req, res) => {
 
 ## Wiring in Hono (edge-first)
 
-Hono is the de facto edge HTTP router in 2026. Generated queries compose with
-it directly — no metaobjects-specific Hono integration needed.
-
-```ts
-import { Hono, type Context } from "hono";
-import { drizzle } from "drizzle-orm/d1";
-import {
-  findUserById,
-  listUsers,
-  createUser,
-  updateUser,
-  deleteUserById,
-} from "./generated/User.queries";
-
-type Env = { Bindings: { DB: D1Database } };
-
-const users = new Hono<Env>();
-
-const getDb = (c: Context<Env>) => drizzle(c.env.DB);
-
-users.get("/:id", async (c) => {
-  const user = await findUserById(getDb(c), c.req.param("id"));
-  return user ? c.json(user) : c.notFound();
-});
-
-users.get("/", async (c) => {
-  const limit = Number(c.req.query("limit") ?? 50);
-  return c.json(await listUsers(getDb(c), { limit }));
-});
-
-users.post("/", async (c) => {
-  const created = await createUser(getDb(c), await c.req.json());
-  return c.json(created, 201);
-});
-
-users.patch("/:id", async (c) => {
-  const updated = await updateUser(getDb(c), c.req.param("id"), await c.req.json());
-  return updated ? c.json(updated) : c.notFound();
-});
-
-users.delete("/:id", async (c) => {
-  const ok = await deleteUserById(getDb(c), c.req.param("id"));
-  return ok ? c.body(null, 204) : c.notFound();
-});
-
-const app = new Hono<Env>();
-app.route("/api/users", users);
-export default app;
-```
-
-The same shape works against [itty-router](https://itty.dev), `Hono` v5, or
-raw `fetch()` handlers — pick whichever matches your runtime.
+Build the Drizzle `db` per request from the Workers binding and pass it as the first
+argument, as in the D1 setup above. Do not hand-write endpoints around the generated
+queries. The shipped route generator, `routesFile()`, emits Fastify routes. On Hono,
+a custom `Generator` emits the equivalent (see [Wrapping into your own `Generator` factory](#wrapping-into-your-own-generator-factory)).
+An API shape the stock routes do not cover is a declared `operation.command` or
+`operation.query` with `@permission`. See [guarding-generated-routes.md](guarding-generated-routes.md).
 
 ## Wiring in Fastify (Node)
 
-For Node consumers, `routesFile()` still emits Fastify routes (unchanged in
-0.7.0; it imports its own `db` from `<dbImport>` via the runtime-ts helpers).
-If you want to hand-roll routes against the generated queries instead:
-
-```ts
-import Fastify from "fastify";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
-import { findUserById, listUsers, createUser } from "./generated/User.queries";
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const db = drizzle(pool);
-
-const app = Fastify();
-
-app.get("/users/:id", async (req) => {
-  const user = await findUserById(db, (req.params as any).id);
-  if (!user) throw app.httpErrors.notFound();
-  return user;
-});
-
-app.get("/users", async (req) => {
-  const { limit = "50" } = req.query as any;
-  return listUsers(db, { limit: Number(limit) });
-});
-
-app.post("/users", async (req, reply) => {
-  reply.code(201);
-  return createUser(db, req.body);
-});
-
-app.listen({ port: 3000 });
-```
-
-## Wiring with raw `fetch()` / itty-router
-
-No HTTP framework needed:
-
-```ts
-import { Router } from "itty-router";
-import { drizzle } from "drizzle-orm/d1";
-import { findUserById } from "./generated/User.queries";
-
-const router = Router();
-
-router.get("/users/:id", async (req, env: { DB: D1Database }) => {
-  const db = drizzle(env.DB);
-  const user = await findUserById(db, req.params.id);
-  return user ? Response.json(user) : new Response(null, { status: 404 });
-});
-
-export default { fetch: router.fetch };
-```
+For Node consumers, `routesFile()` emits Fastify routes (unchanged in 0.7.0; it imports
+its own `db` from `<dbImport>` via the runtime-ts helpers). Narrow them with `expose`,
+and guard them as described in [guarding-generated-routes.md](guarding-generated-routes.md).
 
 ## Composing generated queries with custom routes
 
 Generated queries do not lock you into "all CRUD, in this shape." Pick the
-verbs you want; hand-write whatever's interesting:
+verbs you want with `expose` on the routes generator. A custom API shape, such as
+`POST /users/:id/promote`, is a declared `operation.command` with `@permission`, not a
+hand-written endpoint: the generator writes the route and the permission check, and its
+body holds the logic. See [guarding-generated-routes.md](guarding-generated-routes.md).
 
-```ts
-import { Hono } from "hono";
-import { findUserById, updateUser } from "./generated/User.queries";
-import { drizzle } from "drizzle-orm/d1";
-
-const app = new Hono<{ Bindings: { DB: D1Database } }>();
-
-// Hand-written endpoint — custom verb, custom logic
-app.post("/users/:id/promote", async (c) => {
-  const db = drizzle(c.env.DB);
-  const user = await findUserById(db, c.req.param("id"));
-  if (!user) return c.notFound();
-  await updateUser(db, user.id, { role: "admin", promotedAt: Date.now() });
-  return c.json({ ok: true });
-});
-
-// Generated endpoint (composed via routesFile output, or hand-written from the
-// queries directly — your call)
-app.get("/users/:id", async (c) => {
-  const user = await findUserById(drizzle(c.env.DB), c.req.param("id"));
-  return user ? c.json(user) : c.notFound();
-});
-```
+Only a response that is not an API response (an HTML page, SSE) is written by hand, and it
+asks the same policy.
 
 ## Wrapping into your own `Generator` factory
 

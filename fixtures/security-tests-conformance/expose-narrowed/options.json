@@ -1,0 +1,4 @@
+{
+  "apiPrefix": "/api",
+  "expose": ["list", "get"]
+}

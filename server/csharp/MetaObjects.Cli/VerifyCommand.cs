@@ -515,6 +515,9 @@ public static class VerifyCommand
         // Object-typed fields the entity generator leaves off a view-mapped class: said once, here.
         advisories.AddRange(Codegen.Generators.EntityGenerator.UnemittedObjectFields(load.Root, generators.Select(g => g.Unwrap()))
             .Select(w => $"warning: {w}"));
+        // Advisory (ADR-0066 Amendment 1): routes or service-routes wired with no api.guard setting.
+        if (Codegen.CodegenCli.UnguardedRoutesWarning(load.Root, generators) is { } guardWarning)
+            advisories.Add($"warning: {guardWarning}");
         return Codegen.CodegenDrift.Compute(config, load.Root, generators);
     }
 

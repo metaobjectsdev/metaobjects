@@ -43,6 +43,10 @@ const SERVICE: &[&str] = &["service"];
 /// The transport (ADR-0067 layer 5): it mounts the service's operations as routes.
 const TRANSPORT: &[&str] = &["service-routes"];
 
+/// The security tests (ADR-0066 Amendment 1): they emit HTTP checks for declared operations and
+/// derived lifecycle commands as well as derived CRUD routes.
+const SECURITY_TESTS: &[&str] = &["security-tests"];
+
 /// Which shipped generators a call runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pick {
@@ -51,6 +55,7 @@ enum Pick {
     DataAccess,
     Service,
     Transport,
+    SecurityTests,
     /// The model explorer: it documents every node, so it is meant to show the rules.
     Docs,
 }
@@ -64,6 +69,8 @@ fn pick_of(name: &str) -> Pick {
         Pick::Service
     } else if TRANSPORT.contains(&name) {
         Pick::Transport
+    } else if SECURITY_TESTS.contains(&name) {
+        Pick::SecurityTests
     } else if name == "docs-site" {
         Pick::Docs
     } else {

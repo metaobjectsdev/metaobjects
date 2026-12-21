@@ -13,6 +13,8 @@
 import {
   apiPaginationOf,
   apiUnknownFieldsOf,
+  DEFAULT_MAX_PAGE_LIMIT,
+  DEFAULT_PAGE_LIMIT,
   FIELD_ATTR_DEFAULT,
   FIELD_ATTR_FORM_EXCLUDE,
   FIELD_SUBTYPE_INT,
@@ -259,7 +261,10 @@ export function mountDynamicRoutes(options: DynamicRoutesOptions): void {
     return {
       revision: current.revision,
       collections: Object.fromEntries([...current.served].map(([segment, entity]) => [entity.name, segment])),
-      pagination: apiPaginationOf(current.root) ?? null,
+      pagination: apiPaginationOf(current.root) ?? {
+        defaultLimit: DEFAULT_PAGE_LIMIT,
+        maxLimit: DEFAULT_MAX_PAGE_LIMIT,
+      },
     };
   });
 

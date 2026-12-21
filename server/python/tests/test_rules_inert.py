@@ -1,9 +1,9 @@
 """ADR-0066 — the business-rules vocabulary is INERT in every Python generator.
 
 1.3.0 registers ``api.operational``, ``operation.*``, ``binding.rest`` and ``transition.action``,
-validates them at load and checks them in ``verify``. The generated services and enforcing
-shells that act on them are later work, so until they land a model that USES the vocabulary
-must generate exactly what the same model without it generates, byte for byte, through every
+validates them at load and checks them in ``verify``. Only the ADR-0067 layer generators
+(``service`` and ``service-routes``) act on it; a model that USES the vocabulary must generate
+exactly what the same model without it generates, byte for byte, through every other
 registered generator and every documentation generator.
 
 The model pair is ``fixtures/codegen-noop/rules/{with,without}`` (see its README), shared with
@@ -95,8 +95,14 @@ DOCS_SITE = "docs-site"
 MODEL_FILES = {"site/explorer.json", "site/explorer-model.js", "site/explorer-stamp.js"}
 
 
+#: The ADR-0067 layer generators act ON the rules vocabulary (the declared operations), so this
+#: corpus does not hold them, as in TypeScript, Java and Kotlin; ``tests/codegen/
+#: test_service_generators.py`` and the api-contract ``operations/`` lane cover them.
+LAYER_GENERATORS = {"service", "service-routes", "security-tests"}
+
+
 def _inert_generators() -> list[GeneratorEntry]:
-    return [e for e in list_generators() if e.name != DOCS_SITE]
+    return [e for e in list_generators() if e.name != DOCS_SITE and e.name not in LAYER_GENERATORS]
 
 
 def test_docs_site_differs_only_in_the_model_derived_files(tmp_path: Path) -> None:

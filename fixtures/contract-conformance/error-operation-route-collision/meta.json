@@ -1,0 +1,34 @@
+{
+  "metadata.root": {
+    "package": "acme::contract",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "source.rdb": { "@table": "notes" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "body", "@maxLength": 200 } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Notes",
+          "children": [
+            {
+              "operation.query": {
+                "name": "recentNotes",
+                "@objectRef": "Note",
+                "@outputRef": "Note",
+                "@many": true,
+                "children": [{ "binding.rest": { "@method": "GET", "@path": "/notes" } }]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

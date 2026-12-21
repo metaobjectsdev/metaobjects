@@ -1,0 +1,107 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            { "source.rdb": { "@table": "shipments" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "trackingNumber", "@maxLength": 40, "@required": true } },
+            { "field.string": { "name": "destination", "@maxLength": 200, "@required": true } },
+            { "field.boolean": { "name": "delivered" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "CreateShipmentInput",
+          "children": [
+            { "field.string": { "name": "destination", "@maxLength": 200, "@required": true } },
+            { "field.int": { "name": "weightGrams", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "TrackInput",
+          "children": [
+            { "field.string": { "name": "trackingNumber", "@maxLength": 40, "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RerouteInput",
+          "children": [
+            { "field.long": { "name": "shipmentId", "extends": "Shipment.id" } },
+            { "field.string": { "name": "destination", "@maxLength": 200, "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "TrackingStatus",
+          "children": [
+            { "field.string": { "name": "trackingNumber" } },
+            { "field.string": { "name": "location" } },
+            { "field.boolean": { "name": "delivered" } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShipmentApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "bookShipment",
+                "description": "Book a shipment to a destination.",
+                "@inputRef": "CreateShipmentInput",
+                "@outputRef": "Shipment",
+                "@objectRef": "Shipment",
+                "@permission": "shipping.create",
+                "@errors": ["destination_unserved", "too_heavy"]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "reroute",
+                "@inputRef": "RerouteInput",
+                "@outputRef": "Shipment",
+                "@permission": "shipping.reroute"
+              }
+            },
+            {
+              "operation.command": {
+                "name": "markLost",
+                "@objectRef": "Shipment",
+                "@public": true,
+                "children": [{ "binding.rest": { "@method": "POST", "@path": "/shipments/lost" } }]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "track",
+                "@inputRef": "TrackInput",
+                "@outputRef": "TrackingStatus",
+                "@objectRef": "Shipment",
+                "@public": true
+              }
+            },
+            {
+              "operation.query": {
+                "name": "openShipments",
+                "@outputRef": "Shipment",
+                "@many": true,
+                "@permission": "shipping.read"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

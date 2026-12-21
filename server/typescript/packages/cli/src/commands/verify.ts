@@ -24,12 +24,14 @@ import {
   warnAdvisory,
   referentialActionConflictRows,
   unenforcedLifecycleRows,
+  routesUnguardedRows,
   advisoryHelpLines,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
 import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
+import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
@@ -1203,6 +1205,21 @@ export async function verifyCommand(
       // advisory only — never breaks verify.
     }
 
+    // ADR-0066 Amendment 1 §1 — routes or service-routes wired with `api.guard` absent from
+    // `.metaobjects/config.json`: derived CRUD routes stay open on upgrade, and verify advises
+    // setting `required` or explicit `open`. Advisory only — never fails the build.
+    let unguardedRoutes: UnguardedRoutesFinding[] = [];
+    try {
+      if (forgeConfig !== undefined) {
+        unguardedRoutes = scanForUnguardedRoutes(
+          collection.apiGuard,
+          (forgeConfig.generators as readonly GeneratorEntry[]).map((g) => (typeof g === "string" ? g : g.name)),
+        );
+      }
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     const unindexedFkSummary = summarizeUnindexedFks(unindexedFks);
     antiPatternSection = ranSection([
       ...antiPatternRows(findings),
@@ -1212,6 +1229,7 @@ export async function verifyCommand(
       ...unindexedFkRows(unindexedFkSummary === undefined ? [] : [unindexedFkSummary]),
       ...referentialActionConflictRows(actionConflicts),
       ...unenforcedLifecycleRows(unenforcedLifecycles),
+      ...routesUnguardedRows(unguardedRoutes),
     ]);
     if (findings.length > 0) {
       log.warn(
@@ -1254,6 +1272,12 @@ export async function verifyCommand(
           `enforces (advisory — does not fail the build):`,
       );
       warnAdvisory(unenforcedLifecycles.map((f) => `  ${f.message}`), flags.limit, { structured });
+    }
+    if (unguardedRoutes.length > 0) {
+      log.warn(
+        `meta verify — generated routes have no "api.guard" setting (advisory — does not fail the build):`,
+      );
+      warnAdvisory(unguardedRoutes.map((f) => `  ${f.message}`), flags.limit, { structured });
     }
     if (libraryPrefix.length > 0) {
       log.warn(

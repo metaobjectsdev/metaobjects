@@ -31,8 +31,11 @@ import com.metaobjects.generator.direct.object.javacode.PojoAwareCodeWriter;
 import com.metaobjects.generator.direct.object.javacode.ValueObjectCodeWriter;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.JUnitRequirementTestsGenerator;
+import com.metaobjects.generator.spring.JUnitSecurityTestsGenerator;
 import com.metaobjects.generator.spring.LlmTraceHelperGenerator;
 import com.metaobjects.generator.spring.SpringReportExportGenerator;
+import com.metaobjects.generator.spring.SpringServiceGenerator;
+import com.metaobjects.generator.spring.SpringServiceRoutesGenerator;
 import com.metaobjects.generator.spring.OutputFormatSpecEmitter;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
@@ -279,7 +282,8 @@ public final class GeneratorRegistry {
      *  {@code REGISTRY}: static initializers run in order. */
     private static final List<String> ROUTES_RUNTIME = List.of(
             "CanonicalDecimal", "CanonicalDuration", "ConstraintErrors", "FilterParseResult", "FilterParser", "FilterPredicate",
-            "PatchValidationException", "RecordComponentNames", "ReportExport", "UnknownBodyKeys", "UnreadableBody", "ValidationIssues");
+            "PatchValidationException", "PermissionRequest", "RecordComponentNames", "ReportExport", "ServiceRefusal",
+            "UnknownBodyKeys", "UnreadableBody", "ValidationIssues");
 
     /** The writer a generated type's package and class name are read from, and its base. */
     private static final List<String> OBJECT_NAMING = List.of(
@@ -338,7 +342,9 @@ public final class GeneratorRegistry {
             "repository", List.of("dto"),
             "output-parser", List.of("value-object"),
             "render-helper", List.of("value-object"),
-            "extractor", List.of("entity"));
+            "extractor", List.of("entity"),
+            "service", List.of("dto"),
+            "service-routes", List.of("service"));
 
     private static final Map<String, GeneratorInfo> REGISTRY = buildRegistry();
 
@@ -468,11 +474,32 @@ public final class GeneratorRegistry {
                     + "mounts the ?format branch on the `routes` generator, and it reads the cap from "
                     + "<Report>Export.MAX_ROWS (the maxRows arg of this generator). The branch also imports "
                     + "ReportExport from your runtime package, which an owned routes generator copies with it.", List.of());
+        // ADR-0067 layers 4 and 5 for declared operations only: the JVM has no service layer yet (no
+        // row lock, state check or guarded update), so derived CRUD stays on "routes" and an operation
+        // that needs that layer (@transitions, a command answering its target's row) is refused.
+        register(m, "service", SpringServiceGenerator.class.getName(),
+                "Per-package service shells of the declared operations: the <Stem>Bodies interface the project "
+                    + "implements, the <Stem>Policy permission point and the generated <Stem>Service that asks "
+                    + "the policy, then calls the body.",
+                Tier.NATIVE, Layer.SERVICE, ejectPath(SpringServiceGenerator.class), List.of("BodyContext",
+                        "PermissionRequest", "ServiceRefusal"));
+        register(m, "service-routes", SpringServiceRoutesGenerator.class.getName(),
+                "Per-package Spring @RestController mounting each declared operation at its binding.rest method "
+                    + "and path: reads and validates the input, resolves the actor, calls the <Stem>Service.",
+                Tier.NATIVE, Layer.API, ejectPath(SpringServiceRoutesGenerator.class), List.of("CanonicalDecimal",
+                        "PatchValidationException", "RecordComponentNames", "ServiceRefusal", "UnknownBodyKeys", "UnreadableBody",
+                        "ValidationIssues"));
         register(m, "requirement-tests", JUnitRequirementTestsGenerator.class.getName(),
                 "Per-package JUnit Jupiter tests, one per tested requirement, each calling a project-owned "
                     + "witness class through a generated interface; a live test with no witness fails and a "
                     + "planned or retired one is @Disabled.",
                 Tier.NATIVE, Layer.CAPABILITY, ejectPath(JUnitRequirementTestsGenerator.class));
+        register(m, "security-tests", JUnitSecurityTestsGenerator.class.getName(),
+                "Generated JUnit Jupiter HTTP security suite over Spring MockMvc and RequestMappingHandlerMapping: "
+                    + "proves 401 with no actor, 403 without the named permission, non-401/403 with it, 400 "
+                    + "limit_too_large above maxLimit on paginated lists, and a route-inventory check failing on "
+                    + "undeclared routes.",
+                Tier.NATIVE, Layer.CAPABILITY, ejectPath(JUnitSecurityTestsGenerator.class));
         // "shared-model" lives in codegen-base (language-neutral output: it publishes JSON), which ships
         // its reference source. The artifact bytes are SharedModel's, in the metadata jar, so the owned
         // copy decides the files and version and cannot change what a consumer checks.

@@ -20,21 +20,27 @@ import com.metaobjects.MetaRoot;
 
 /**
  * The project's {@code api} block in {@code .metaobjects/config.json}: how a generated REST
- * surface treats list paging and undeclared body keys.
+ * surface treats list paging, undeclared body keys, and derived CRUD route guards.
  *
  * <p>{@code api.pagination} is {@code {"defaultLimit": n, "maxLimit": m}} (both positive
  * integers, {@code defaultLimit <= maxLimit}); a list route with no {@code limit} returns
  * {@code defaultLimit} rows and a {@code limit} above {@code maxLimit} is answered with
- * {@code 400 {"error": "limit_too_large", "maxLimit": m}}. Absent, the routes page as they
- * always have ({@link #hasPagination()} is false, {@link #pagination()} is {@code null}).</p>
+ * {@code 400 {"error": "limit_too_large", "maxLimit": m}}. Absent, a list route defaults to
+ * {@link #DEFAULT_PAGE_LIMIT} (50) rows and enforces {@link #DEFAULT_MAX_PAGE_LIMIT} (1000)
+ * ({@link #hasPagination()} is false, {@link #pagination()} is {@code null}).</p>
  *
  * <p>{@code api.unknownFields} is {@code "reject"} (the default) or {@code "drop"}: what a
  * generated create, PUT or PATCH does with a body key the entity does not declare.</p>
  *
+ * <p>{@code api.guard} is {@code "required"} or {@code "open"} (ADR-0066 Amendment 1). Under
+ * {@code "required"}, every derived CRUD route asks the package's {@code <Stem>Policy} and
+ * resolves the caller via {@code Actors}; absent keeps {@code "open"} behaviour and triggers
+ * the {@code WARN_ROUTES_UNGUARDED} advisory in {@code verify}.</p>
+ *
  * <p>Read a tree's setting with {@link #of(MetaData)}; the same value is on
  * {@code MetaRoot#getApiSettings()}.</p>
  */
-public record ApiSettings(Pagination pagination, UnknownFields unknownFields) {
+public record ApiSettings(Pagination pagination, UnknownFields unknownFields, Guard guard) {
 
     /** The page size of a generated list route. */
     public record Pagination(long defaultLimit, long maxLimit) {}
@@ -54,8 +60,33 @@ public record ApiSettings(Pagination pagination, UnknownFields unknownFields) {
         public String wireName() { return wireName; }
     }
 
-    /** No pagination, {@code reject}: what a tree loaded with no project carries. */
-    public static final ApiSettings DEFAULT = new ApiSettings(null, UnknownFields.REJECT);
+    /** Whether generated CRUD routes ask the package's policy and actor resolver (ADR-0066 Amendment 1). */
+    public enum Guard {
+        /** Every derived CRUD route is a permission point; the controller injects policy and actors. */
+        REQUIRED("required"),
+        /** Derived CRUD routes stay unguarded, with no {@code WARN_ROUTES_UNGUARDED} advisory. */
+        OPEN("open");
+
+        private final String wireName;
+
+        Guard(String wireName) { this.wireName = wireName; }
+
+        /** The value as spelled in {@code .metaobjects/config.json}. */
+        public String wireName() { return wireName; }
+    }
+
+    /** The rows a list with no {@code limit} answers when {@code api.pagination} is absent. */
+    public static final long DEFAULT_PAGE_LIMIT = 50L;
+
+    /** The largest {@code limit} a list accepts when {@code api.pagination} is absent. */
+    public static final long DEFAULT_MAX_PAGE_LIMIT = 1000L;
+
+    /** No pagination, {@code reject}, no {@code guard}: what a tree loaded with no project carries. */
+    public static final ApiSettings DEFAULT = new ApiSettings(null, UnknownFields.REJECT, null);
+
+    public ApiSettings(Pagination pagination, UnknownFields unknownFields) {
+        this(pagination, unknownFields, null);
+    }
 
     public ApiSettings {
         if (unknownFields == null) unknownFields = UnknownFields.REJECT;
@@ -71,9 +102,25 @@ public record ApiSettings(Pagination pagination, UnknownFields unknownFields) {
         return unknownFields == UnknownFields.REJECT;
     }
 
+    /** True when the project explicitly set {@code api.guard} ({@code "required"} or {@code "open"}). */
+    public boolean hasGuard() {
+        return guard != null;
+    }
+
+    /** True when {@code api.guard} is {@code "required"}. */
+    public boolean isGuardRequired() {
+        return guard == Guard.REQUIRED;
+    }
+
     /** The {@code unknownFields} value spelled {@code raw}, or {@code null} when it names none. */
     public static UnknownFields unknownFieldsOf(String raw) {
         for (UnknownFields u : UnknownFields.values()) if (u.wireName.equals(raw)) return u;
+        return null;
+    }
+
+    /** The {@code guard} value spelled {@code raw}, or {@code null} when it names none. */
+    public static Guard guardOf(String raw) {
+        for (Guard g : Guard.values()) if (g.wireName.equals(raw)) return g;
         return null;
     }
 

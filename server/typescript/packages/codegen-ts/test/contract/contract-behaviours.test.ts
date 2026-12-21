@@ -398,10 +398,10 @@ describe("the document states what the routes do beyond the happy path", () => {
     (((doc["paths"] as JsonDoc)[path] as JsonDoc)[method]) as Operation;
   const document = async (name: string): Promise<JsonDoc> => jsonAt(await emit(corpusCase(name), [openApiFile({ title: "t", version: "1" })]), "openapi.json");
 
-  test("a project's page size is the limit's default and maximum, and absent it the default is 50 with no maximum", async () => {
+  test("a project's page size is the limit's default and maximum, and absent it the defaults are 50 and 1000", async () => {
     const limitOf = (doc: JsonDoc) => operation(doc, "/api/authors", "get").parameters?.find((p) => p.name === "limit")?.schema;
     expect(limitOf(await document("api-settings"))).toEqual({ type: "integer", minimum: 0, maximum: 1000, default: 50 });
-    expect(limitOf(await document("blog"))).toEqual({ type: "integer", minimum: 0, default: 50 });
+    expect(limitOf(await document("blog"))).toEqual({ type: "integer", minimum: 0, maximum: 1000, default: 50 });
   });
 
   test("a write says an undeclared key is refused by default, and dropped under api.unknownFields: drop", async () => {
@@ -432,6 +432,32 @@ describe("the document states what the routes do beyond the happy path", () => {
     expect(operation(doc, "/api/invoice_ledgers", "get").description).toContain("405");
     expect(operation(doc, "/api/invoices", "get").description).toBeUndefined();
     expect(Object.keys((doc["paths"] as JsonDoc)["/api/invoice_ledgers"] as JsonDoc)).toEqual(["get"]);
+  });
+
+  test("api.guard: required adds bearer security, 401 and 403 to every guarded route", async () => {
+    const doc = await document("guarded");
+    const schemes = (doc["components"] as { securitySchemes?: Record<string, { type: string; scheme: string }> }).securitySchemes;
+    expect(schemes?.["bearer"]?.type).toBe("http");
+    expect(schemes?.["bearer"]?.scheme).toBe("bearer");
+    for (const [path, method, perm] of [
+      ["/api/items", "get", "acme::catalog.Item.list"],
+      ["/api/items/{id}", "get", "acme::catalog.Item.get"],
+      ["/api/items", "post", "acme::catalog.Item.create"],
+      ["/api/items/{id}", "patch", "acme::catalog.Item.update"],
+      ["/api/items/{id}", "put", "acme::catalog.Item.update"],
+      ["/api/items/{id}", "delete", "acme::catalog.Item.delete"],
+      ["/api/items/{id}/tags", "get", "acme::catalog.Tag.list"],
+      ["/api/item_summaries", "get", "acme::catalog.ItemSummary.list"],
+      ["/api/item_summaries/{id}", "get", "acme::catalog.ItemSummary.get"],
+      ["/api/category_totals", "get", "acme::catalog.CategoryTotals.list"],
+      ["/api/assets", "get", "acme::catalog.Asset.list"],
+      ["/api/assets/book", "post", "acme::catalog.BookAsset.create"],
+    ] as const) {
+      const op = operation(doc, path, method) as { security?: unknown; responses?: Record<string, { description?: string }> };
+      expect(op.security, `${method} ${path}`).toEqual([{ bearer: [] }]);
+      expect(op.responses?.["401"]?.description, `${method} ${path}`).toContain("unauthenticated");
+      expect(op.responses?.["403"]?.description, `${method} ${path}`).toContain(perm);
+    }
   });
 });
 

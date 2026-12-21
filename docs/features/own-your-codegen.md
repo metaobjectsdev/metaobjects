@@ -827,8 +827,10 @@ needs `meta eject routes --force` to be honoured). To register every entity's ro
 pass `registerAll: true`: the generator also emits `routes.index.ts` (or
 `routes.index.hono.ts`) with a `registerAllRoutes(...)`, so adding an entity needs no edit
 to your host file. What neither can express is a row-ownership
-rule — "only the owner may read this row" is not a property of a mount — so hand-write
-those verbs and narrow the generated file around them.
+rule — "only the owner may read this row" is not a property of a mount. For that entity,
+filter it out of the routes and service generators and declare an owner-scoped
+`operation.query` or `operation.command` with `@permission`; the recipe is in
+[guarding-generated-routes.md](../recipes/guarding-generated-routes.md#keep-owner-scoped-entities-off-the-stock-routes).
 
 [#367]: https://github.com/metaobjectsdev/metaobjects/issues/367
 
@@ -1042,6 +1044,12 @@ generated package runs without `metaobjects.codegen.runtime` and needs no extra
 `sys.path` setup. To fix a helper bug, edit `codegen/runtime/<module>.py` and run
 `metaobjects gen`. Do not edit the emitted `_runtime/` copy, which is generated output
 like the rest of the package.
+
+The declared-operation generators work the same way. Ejecting `service` hands over
+`service_runtime` (the `BodyContext`, `PermissionRequest` and `ServiceRefusal` the generated
+service uses), and ejecting `service-routes` hands over `service_runtime`, `constraint_errors`
+and `decimal_wire`. Owned `routes`, `service` and `service-routes` all emit into the one
+`_runtime/` package: a module two of them emit is the same file, written once.
 
 - **What stays core.** Nothing else is copied. The loader, registry, `render`, `extract`
   and the `ObjectManager` runtime (`metaobjects.meta…`, `metaobjects.render…`,
@@ -1650,7 +1658,8 @@ an owned generator reaches its owned emitters and never the packaged ones of the
 **What stays in the package is the engine**, public and unchanged: the generator contract
 (`IGenerator`, `GenContext`, `GenConfig`, `EmittedFile`), the naming and type-mapping tables
 (`CSharpNaming`, `ValueObjectNames`, `PackageBindingResolver`), and the questions a generator
-asks of the model (`FindInbound`, `TphPlan`, `InstanceArtifacts`, `ReportRows`). Anything that
+asks of the model (`FindInbound`, `TphPlan`, `InstanceArtifacts`, `ReportRows`, and the
+declared-operation walk `OperationWalk`). Anything that
 returns emitted text is handed over; a table or a model question is not. The line is written
 down and checked: a test ejects each generator the registry lists into an empty project,
 compiles it against the public API and fails on any reference to a packaged emitter, generator
@@ -1713,15 +1722,17 @@ Otherwise a bug in the filter parser would still mean waiting for a MetaObjects 
 `FilterValueFormat.cs`, `ListQuery.cs`, `EfCoreFilterDispatch.cs`, `ValueObjectValidator.cs`,
 `ConstraintErrors.cs`, `ValidationIssues.cs`, `UnknownFieldCheck.cs`, `DecimalWire.cs`,
 `DurationWire.cs`, `DecimalRangeEndpointFilter.cs`, `ReportExportHttp.cs`, `SerializerKeys.cs`,
-`RouteErrors.cs` and `Iso8601TimestampConverter.cs`, the converter your host registers for the
+`RouteErrors.cs`, `ServiceRuntime.cs` (the declared operations' `ServiceRefusal`, `BodyContext`,
+`PermissionRequest` and input binding) and `Iso8601TimestampConverter.cs`, the converter your host registers for the
 api contract's timestamp spelling. Each file is the packaged source with one change: its namespace becomes
 `Codegen.Runtime`, matching the folder the way `codegen/generators/` matches
 `Codegen.Generators`. The ejected `RoutesGenerator.cs` differs from the reference in one
 more line, its `HelperRuntimeNamespace` constant, so its output says
 `using Codegen.Runtime;`. The filter allowlist's output uses the helper types too (the rule
-table the routes hand to the list parser), so `routes` and `filter-allowlist` are owned
-together: ejecting either writes both, each with that constant changed, and
-`dotnet meta eject --undo routes` gives both back. One owned and one packaged would put two
+table the routes hand to the list parser), and the declared operations' `service` and
+`service-routes` output uses them too, so `routes`, `filter-allowlist`, `service` and
+`service-routes` are owned together: ejecting any of them writes all four, each with that
+constant changed, and `dotnet meta eject --undo routes` gives all four back. One owned and one packaged would put two
 copies of the helper types in one build. Ejecting a generator whose output uses none of these,
 such as `entity` or `names`, copies nothing extra.
 

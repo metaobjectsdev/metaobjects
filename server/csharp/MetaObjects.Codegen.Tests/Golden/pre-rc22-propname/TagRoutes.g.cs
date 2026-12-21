@@ -27,10 +27,12 @@ public static class TagRoutes
 
     /// <summary>Maps <c>Tag</c> REST routes. Unauthenticated — see remarks.</summary>
     /// <remarks>
-    /// These endpoints are unauthenticated. Guard them by mapping on a group that requires
-    /// authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapTagRoutes();</c>
+    /// These endpoints are unauthenticated. Guard them by setting <c>"api": { "guard": "required" }</c>
+    /// in <c>.metaobjects/config.json</c> (with <c>service</c> in <c>codegen/Generators.cs</c>), or by mapping on a
+    /// group that requires authorization, e.g. <c>app.MapGroup("").RequireAuthorization().MapTagRoutes();</c>
     /// A row-ownership rule ("only the owner may read this row") cannot be expressed on a mount:
-    /// eject this generator with <c>dotnet meta eject</c> and hand-write those endpoints.
+    /// omit these endpoints and declare an owner-scoped <c>operation.query or operation.command</c> with <c>@permission</c>
+    /// (served by <c>service</c> and <c>service-routes</c>) whose body filters by <c>ctx.Actor</c>.
     /// </remarks>
     public static IEndpointRouteBuilder MapTagRoutes(this IEndpointRouteBuilder app, string prefix = "/api")
     {
@@ -56,10 +58,11 @@ public static class TagRoutes
             // Pagination: ?offset=N first (skip), then ?limit=N (take).
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; an explicit limit is served as asked.
+            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
+                if (__limit > 1000) return Results.BadRequest(new { error = "limit_too_large", maxLimit = 1000 });
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
             q = q.Take(__take);

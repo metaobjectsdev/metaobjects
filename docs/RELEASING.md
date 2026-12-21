@@ -68,8 +68,9 @@ while the highest `release/<M>.<m>` below `X.Y` on origin holds a commit `HEAD` 
 is not gated. To clear it, merge the maintenance branch into `main` by PR (see "Then bring the
 branch to `main`" in the maintenance-branch section).
 
-**Green `local-ci` on `HEAD` (every `scripts/release.mjs` cut).** PR checks do not run `ts-slow`,
-so a failure on `main` can sit red while every PR stays green. Right after the branch checks and
+**Green `local-ci` on `HEAD` (every `scripts/release.mjs` cut).** PR checks run `ts-slow` only when a
+pull request selects the `ts` port, and two pull requests that each pass can still break `main`
+together, so a failure on `main` can sit red while every PR stays green. Right after the branch checks and
 before anything is written, `scripts/release.mjs` queries GitHub for `.github/workflows/local-ci.yml`
 runs on `HEAD`'s exact commit (`scripts/lib/release-ci.mjs`) and refuses unless the newest run
 completed with `success`. It refuses on failure, cancellation, a still-running run, no run for that
@@ -1009,8 +1010,9 @@ live in [`scripts/lib/rust-release.mjs`](../scripts/lib/rust-release.mjs) and ar
 3. **Bump**: the workspace version and every sibling crate's version requirement move to the
    release's, then `cargo update --workspace` updates the lockfile. The commit carries them
    with npm's.
-4. **Pack-verify**: `cargo publish --dry-run --workspace` packages each crate and builds it
-   against its siblings' tarballs, so a crate that builds only from a path in the checkout
+4. **Pack-verify**: `scripts/rust-publish-dry-run.sh` runs `cargo publish --dry-run --workspace`
+   after clearing stale unpacked copies and builds of our own crates, so each crate packages and
+   builds against its siblings' tarballs and a crate that builds only from a path in the checkout
    fails before the confirm.
 5. **Publish**, after npm: `cargo publish -p <crate>` in dependency order (`metaobjects`,
    `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`). cargo waits for each crate

@@ -196,6 +196,26 @@
       <version>0.55.0</version>
       <scope>test</scope>
     </dependency>
+    <!-- compile-and-run test (KotlinSecurityTestsGeneratorTest): compiles and executes the
+         generated GeneratedSecurityTest over Spring MockMvc + RequestMappingHandlerMapping. -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-webmvc</artifactId>
+      <version>6.2.11</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-test</artifactId>
+      <version>6.2.11</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <version>6.0.0</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -265,11 +285,14 @@
                     <include>KotlinStoredProcGenerator.kt</include>
                     <include>KotlinValidatorGenerator.kt</include>
                     <include>KotlinRequirementTestsGenerator.kt</include>
+                    <include>KotlinSecurityTestsGenerator.kt</include>
                     <include>KotlinReportExportGenerator.kt</include>
                     <include>KotlinSharedModelGenerator.kt</include>
                     <include>KotlinMetamodelDocsGenerator.kt</include>
                     <include>KotlinRequirementsGenerator.kt</include>
                     <include>KotlinAgentDocsGenerator.kt</include>
+                    <include>KotlinServiceGenerator.kt</include>
+                    <include>KotlinServiceRoutesGenerator.kt</include>
                     <!-- The emitters a generator above writes through, handed over with it
                          (GeneratorInfo.ejectWith). -->
                     <include>KotlinEnumEmitter.kt</include>

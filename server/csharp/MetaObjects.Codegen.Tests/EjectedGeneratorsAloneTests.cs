@@ -77,6 +77,10 @@ public class EjectedGeneratorsAloneTests
         ["MetaObjects.Codegen.Generators.TphPlan"] = "the model plan: which entities share a table and how they are told apart",
         ["MetaObjects.Codegen.Generators.TphPlanBuilder"] = "builds the TPH plan from the model",
         ["MetaObjects.Codegen.Generators.TphSubtypePlan"] = "one subtype's place in the TPH plan",
+        ["MetaObjects.Codegen.OperationWalk"] = "the model walk: which declared operations the service shells cover, their paths and the ones refused at generation",
+        ["MetaObjects.Codegen.OperationPackage"] = "what OperationWalk returns: one package's operations and the names its service types take",
+        ["MetaObjects.Codegen.DeclaredOperation"] = "what OperationWalk returns: one declared operation, its target, input, output, permission and route",
+        ["MetaObjects.Codegen.SecurityTestsWalk"] = "the model walk: which routes and security test cases the model implies (gated cross-port by fixtures/security-tests-conformance/)",
         ["MetaObjects.Codegen.DesignTimeServicesReferences"] = "whether EF reads the generated design-time services reference: a question about the adopter's project layout, not emitted code",
         ["MetaObjects.Codegen.ObjectNames"] = "the resolved physical names of an object, what CSharpNaming returns",
         ["MetaObjects.Codegen.FieldNames"] = "the resolved physical names of a field, what CSharpNaming returns",
@@ -289,6 +293,16 @@ public class EjectedGeneratorsAloneTests
                 Path.Combine(CorpusPaths.RepoRoot(), "fixtures", "codegen-noop", "rules", "with"), strict: true);
             Assert.Empty(rules.Errors.Select(e => e.Code + ": " + e.Message));
             yield return ("rules", rules.Root);
+        }
+        // `service` and `service-routes` emit only for a declared operation the C# shells serve, which neither
+        // shared corpus has (and the rules corpus's @transitions command is refused): they run over the
+        // api-contract operations/ model their generated lane serves.
+        if (generator is "service" or "service-routes")
+        {
+            var operations = new MetaDataLoader().Load([new FileSource(Path.Combine(
+                CorpusPaths.RepoRoot(), "fixtures", "api-contract-conformance", "operations", "meta.json"))]);
+            Assert.Empty(operations.Errors.Select(e => e.Code + ": " + e.Message));
+            yield return ("operations", operations.Root);
         }
         yield return ("fitness", EjectedGeneratorCompileTests.LoadCorpus());
         var worked = MetaDataLoader.FromDirectory(

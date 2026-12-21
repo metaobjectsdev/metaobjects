@@ -228,4 +228,13 @@ describe("a declared @title reaches the column header", () => {
       expect(buildGrid(meta).config.defaultSort).toEqual({ field: "firstName", order: "asc" });
     });
   });
+
+  test("clamps @pageSize to the default server ceiling (1000) or an explicit maxLimit", async () => {
+    const meta = await loadObject(
+      SUBSCRIBER([{ "layout.dataGrid": { name: "default", "@pageSize": 5000 } }]),
+      "Subscriber",
+    );
+    expect(buildGrid(meta).config.pageSize).toBe(1000);
+    expect(buildGrid(meta, undefined, 200).config.pageSize).toBe(200);
+  });
 });

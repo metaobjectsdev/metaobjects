@@ -61,6 +61,13 @@ export const API_CONTRACT_KEY_TYPES_SCENARIOS_DIR = resolve(API_CONTRACT_KEY_TYP
 export const API_CONTRACT_RULES_DIR = resolve(API_CONTRACT_DIR, "rules");
 export const API_CONTRACT_RULES_SCENARIOS_DIR = resolve(API_CONTRACT_RULES_DIR, "scenarios");
 export const API_CONTRACT_RULES_SETTINGS_DIR = resolve(API_CONTRACT_RULES_DIR, "settings");
+export const API_CONTRACT_OPERATIONS_DIR = resolve(API_CONTRACT_DIR, "operations");
+export const API_CONTRACT_OPERATIONS_SCENARIOS_DIR = resolve(API_CONTRACT_OPERATIONS_DIR, "scenarios");
+
+// fixtures/api-contract-conformance/guarded/ — ADR-0066 Amendment 1 derived CRUD permission points
+// and the 401/403 refusal contract under `api.guard: required` (GENERATED lane only).
+export const API_CONTRACT_GUARDED_DIR = resolve(API_CONTRACT_DIR, "guarded");
+export const API_CONTRACT_GUARDED_SCENARIOS_DIR = resolve(API_CONTRACT_GUARDED_DIR, "scenarios");
 
 // `api` settings subcorpus (GENERATED lane only): `api.pagination` and `api.unknownFields: drop`.
 export const API_CONTRACT_API_SETTINGS_DIR = resolve(API_CONTRACT_DIR, "api-settings");

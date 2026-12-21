@@ -286,6 +286,31 @@ public static class GeneratorRegistry
                 SourceFileName = "ContractTypesGenerator.cs",
                 Companions = ["Generators/ContractMembers.cs", "Generators/Fr019SharedEnum.cs", "Docs/XmlDocBuilder.cs"],
             },
+            // ADR-0067 layer 4 for declared operations: per package, the bodies interface the project
+            // implements, the policy it answers and the service that asks the policy and then calls the body.
+            // Operations that need a service layer (@transitions, a command answering its target) are refused.
+            ["service"] = new()
+            {
+                Name = "service",
+                Description = "Per package: the bodies interface, the policy and the service of its declared operations (ADR-0066, ADR-0067 layer 4).",
+                Tier = GeneratorTier.Native,
+                Layer = GeneratorLayer.Service,
+                Requires = ["entity"],
+                Factory = _ => new ServiceGenerator(),
+                SourceFileName = "ServiceGenerator.cs",
+            },
+            // ADR-0067 layer 5 for declared operations: the ASP.NET Core minimal-API routes that read and
+            // validate the input, call the service and answer its refusals.
+            ["service-routes"] = new()
+            {
+                Name = "service-routes",
+                Description = "ASP.NET Core routes for the declared operations: input refused and validated, then the service (ADR-0067 layer 5).",
+                Tier = GeneratorTier.Native,
+                Layer = GeneratorLayer.Api,
+                Requires = ["entity", "service"],
+                Factory = _ => new ServiceRoutesGenerator(),
+                SourceFileName = "ServiceRoutesGenerator.cs",
+            },
             // The indexes the EF model cannot carry (an @expr key), as one SQL file to apply after the
             // schema EF builds. C#-only: meta migrate writes them into its own DDL.
             ["expression-indexes"] = new()
@@ -434,6 +459,18 @@ public static class GeneratorRegistry
                 Options = "OutDir, TestNamespace, WitnessClass, Grain, Filter, Renderer, WarnUncovered (init properties on the entry in codegen/Generators.cs; OutDir points the tests at the test project)",
                 Note = "Writes nothing for a model with no requirement. The project class named by WitnessClass must exist for the tests to compile.",
                 SourceFileName = "RequirementTestsGenerator.cs",
+            },
+            // ADR-0066 Amendment 1 — generated xUnit HTTP security test suite over generated routes.
+            ["security-tests"] = new()
+            {
+                Name = "security-tests",
+                Description = "Generated xUnit HTTP security test suite proving 401/403/granted per guarded route, 400 limit_too_large above maxLimit, and route inventory via EndpointDataSource.",
+                Tier = GeneratorTier.Native,
+                Layer = GeneratorLayer.Capability,
+                Factory = _ => new SecurityTestsGenerator(),
+                Options = "OutDir, TestNamespace, HarnessClass, ApiPrefix, Expose, Surface, Include (init properties on the entry in codegen/Generators.cs; OutDir points the tests at the test project)",
+                Note = "Writes nothing for a model with no served routes. The project class named by HarnessClass must implement ISecurityHarness.",
+                SourceFileName = "SecurityTestsGenerator.cs",
             },
         };
 

@@ -35,8 +35,12 @@ import org.springframework.web.bind.annotation.RestController;
  * your Spring Security config, e.g. {@code http.authorizeHttpRequests(a ->
  * a.requestMatchers("/api/orders/**").authenticated())}.
  * A row-ownership rule ("only the owner may read this row") can't be expressed in path
- * config — eject this generator with {@code mvn metaobjects:eject} and hand-write those
- * endpoints.
+ * config — declare an owner-scoped {@code operation.query} or {@code operation.command}
+ * with {@code @permission} (served by {@code service} and {@code service-routes}) whose
+ * body filters by {@code ctx.actor()}.
+ * Component scan mounts this controller even if nothing wires it. Exclude the entity in
+ * this generator's pom {@code <filters>} (e.g. {@code <filter>!pkg::Entity</filter>}),
+ * regenerate, and delete this file if it is still on disk.
  */
 @RestController
 @RequestMapping("/api/orders")
@@ -75,6 +79,12 @@ public class OrderController {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false, name = "withCount") Integer withCount,
             HttpServletRequest request) {
+        if (limit != null && limit < 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "pagination.invalid_value", "param", "limit", "value", String.valueOf(limit), "expected", "a non-negative integer (0 or more)"));
+        }
+        if (limit != null && limit > 1000) {
+            return ResponseEntity.badRequest().body(Map.of("error", "limit_too_large", "maxLimit", 1000));
+        }
         int actualLimit = limit != null ? limit : 50;
         int actualOffset = offset != null ? offset : 0;
         OrderRepository.SortClause sortClause = null;

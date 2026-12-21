@@ -988,6 +988,26 @@ public static class CodegenCli
         "JSON your API writes for decimals, durations or a value object's null members. Declare " +
         $"{committed.Block()} in .metaobjects/config.json, and gen and verify --codegen both read it.";
 
+    /// <summary>The advisory code verify emits when <c>routes</c> or <c>service-routes</c> is wired and
+    /// <c>api.guard</c> is absent from <c>.metaobjects/config.json</c> (ADR-0066 Amendment 1).</summary>
+    public const string WARN_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
+
+    /// <summary>
+    /// Advisory when <c>api.guard</c> is absent and a <c>routes</c> or <c>service-routes</c> generator is
+    /// wired in <paramref name="generators"/> (ADR-0066 Amendment 1). Silent when <c>api.guard</c> is
+    /// explicitly <c>"required"</c> or <c>"open"</c>, or when neither generator is wired. Never fails the build.
+    /// </summary>
+    public static string? UnguardedRoutesWarning(MetaRoot root, IEnumerable<IGenerator> generators)
+    {
+        if (root.Api.Guard is not null) return null;
+        var hasRoutes = generators.Any(g => GeneratorRegistry.StableNameOf(g.Unwrap()) is "routes" or "service-routes");
+        if (!hasRoutes) return null;
+        return $"{WARN_ROUTES_UNGUARDED}: api.guard is not set in .metaobjects/config.json, so generated routes " +
+               "are unguarded (the absent default flips to \"required\" at the next major version). Set \"api\": { \"guard\": \"required\" } " +
+               "to enforce derived CRUD permission points (with `service` in codegen/Generators.cs), or \"api\": { \"guard\": \"open\" } " +
+               "to keep them open without this warning.";
+    }
+
     private static int RunVerifyArgs(string[] rest, IReadOnlyList<IGenerator> declared, Func<GenConfig, GenConfig>? configure)
     {
         var a = OwnedArgs.Parse(rest, VerifyCommandName, VerifyValueFlags, VerifyBoolFlags);
@@ -1101,6 +1121,9 @@ public static class CodegenCli
         // once per verify, rather than on every gen.
         foreach (var w in Generators.EntityGenerator.UnemittedObjectFields(load.Root, suite.Select(Unwrapped)))
             Console.Error.WriteLine($"  warning: {w}");
+        // Advisory (ADR-0066 Amendment 1): routes or service-routes wired with no api.guard setting.
+        if (UnguardedRoutesWarning(load.Root, suite) is { } guardWarning)
+            Console.Error.WriteLine($"  warning: {guardWarning}");
         // ADR-0064: locally, an unchanged key and output that still hashes to what gen recorded answer
         // "no drift" without rendering. CI and --full always render.
         if (a.Entities is null && suite.All(g => g.Cacheable) && GenFingerprint.MayAnswerNoDrift(

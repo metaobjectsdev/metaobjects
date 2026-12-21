@@ -194,6 +194,17 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         for (GeneratorInfo info : GeneratorRegistry.list().values()) {
             // docs-site documents every node, so it is held to its own line, below.
             if (DocsSiteInert.GENERATOR.equals(info.stableName())) continue;
+            // security-tests lists every served route, so StoreTotals adds GET /api/store_totals.
+            if ("security-tests".equals(info.stableName())) {
+                Map<String, String> without = emit("without", List.of(info));
+                Map<String, String> with = emit("with", List.of(info));
+                String file = "security/GeneratedSecurityTest.java";
+                assertTrue("security-tests: " + file + " does not cover the served report",
+                    with.getOrDefault(file, "").contains("/api/store_totals"));
+                assertFalse("security-tests: " + file + " names the report without it",
+                    without.getOrDefault(file, "").contains("/api/store_totals"));
+                continue;
+            }
             String extra = SERVED_REPORT_FILES.get(info.stableName());
             if (extra != null) seen.add(info.stableName());
             try {

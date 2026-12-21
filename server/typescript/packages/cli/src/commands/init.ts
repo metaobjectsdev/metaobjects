@@ -1,7 +1,7 @@
 import { mkdir, writeFile, readFile, readdir, stat, rm, rmdir } from "node:fs/promises";
 import { join, dirname, posix } from "node:path";
 import { existsSync as existsSyncWrap, readFileSync as readFileSyncWrap } from "node:fs";
-import { INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT, UNKNOWN_FIELDS_REJECT } from "@metaobjectsdev/metadata";
+import { API_GUARD_REQUIRED, INIT_DEFAULT_LIMIT, INIT_MAX_LIMIT, UNKNOWN_FIELDS_REJECT } from "@metaobjectsdev/metadata";
 import { DEFAULT_CONFIG, ConfigSchema, saveConfig, PACKAGE_MANIFEST_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR, DEPS_DIR, LOCK_FILE } from "@metaobjectsdev/sdk";
 import {
   assemble, resolveAgentContextRoot, planScaffold,
@@ -673,9 +673,10 @@ async function writeConfigFile(opts: InitOptions, result: InitResult, agentDir: 
   // generated list route refuses a `?limit=` above 1000. They are written here and not into
   // DEFAULT_CONFIG: the merge below must not add them to an existing project on `--force` (a
   // maximum added on upgrade would refuse a client that asks for a large page; with no block a
-  // list already answers 50 rows when `limit` is absent). `pagination.defaultLimit` and
-  // `unknownFields` are written out at their defaults, so the choice is visible where a project
-  // would change it.
+  // list already answers 50 rows when `limit` is absent). `pagination.defaultLimit`,
+  // `unknownFields` and `guard` are written out so each choice is visible where a project
+  // would change it (`guard: "required"` makes every generated route ask the project's policy
+  // on every verb, ADR-0066 Amendment 1).
   // MySQL writes no `migrate` block at all: MetaObjects does not own MySQL schema, and InnoDB
   // indexes every foreign key itself.
   const freshConfig = ConfigSchema.parse({
@@ -685,6 +686,7 @@ async function writeConfigFile(opts: InitOptions, result: InitResult, agentDir: 
     api: {
       pagination: { defaultLimit: INIT_DEFAULT_LIMIT, maxLimit: INIT_MAX_LIMIT },
       unknownFields: UNKNOWN_FIELDS_REJECT,
+      guard: API_GUARD_REQUIRED,
     },
   });
   const writeFresh = (): Promise<void> =>

@@ -248,6 +248,19 @@ public final class SpringNaming {
                 + "' — declare '" + vo.getName() + "' in a package");
     }
 
+    /**
+     * The Java type a declared operation's {@code @inputRef} / {@code @outputRef} object binds to
+     * ({@code SpringServiceGenerator}, {@code SpringServiceRoutesGenerator}): a value object's record,
+     * or an entity's or projection's {@code <Name>Dto}. Fully qualified, so two packages' objects of
+     * one short name never collide in an import.
+     */
+    public static String operationTypeOf(MetaObject obj) {
+        if (MetaObject.SUBTYPE_VALUE.equals(obj.getSubType())) return valueObjectRef(obj);
+        String[] split = splitFqn(obj.getName());
+        String javaPkg = toJavaPackage(split[0]);
+        return (javaPkg.isEmpty() ? "" : javaPkg + ".") + dtoName(split[1]);
+    }
+
     /** {@code SpringRenderHelperGenerator}: {@code capitalize(templateShort) + "RenderHelper"}. */
     public static String renderHelperName(String templateShort) {
         return capitalize(templateShort) + "RenderHelper";
@@ -362,5 +375,26 @@ public final class SpringNaming {
         return isIllegalRecordComponent(fieldName)
             ? "@com.fasterxml.jackson.annotation.JsonProperty(\"" + fieldName + "\")"
             : "";
+    }
+
+    /**
+     * Render the per-package {@code Actors<A>} interface (ADR-0067 §7), shared byte-identically
+     * by {@code SpringControllerGenerator} (under {@code api.guard: required}) and
+     * {@code SpringServiceRoutesGenerator} so one Spring {@code Actors<A>} bean serves both CRUD
+     * controllers and declared-operation routes in the same package.
+     */
+    public static String renderActors(String javaPkg) {
+        SpringJavaWriter w = new SpringJavaWriter();
+        if (javaPkg != null && !javaPkg.isEmpty()) w.packageName(javaPkg);
+        w.use("jakarta.servlet.http.HttpServletRequest");
+        w.doc("GENERATED — who is calling: the project's own reading of a request (ADR-0067 §7).",
+            "{@code null} is an anonymous caller. Do not hand-edit; regenerated from metadata.",
+            "",
+            "@param <A> the actor type the project resolves from a request");
+        w.line("@FunctionalInterface");
+        try (com.metaobjects.generator.writer.CodeWriter.Block i = w.block("public interface Actors<A> {")) {
+            w.line("A actorOf(HttpServletRequest request);");
+        }
+        return w.toString();
     }
 }

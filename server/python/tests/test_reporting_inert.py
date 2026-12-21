@@ -59,14 +59,20 @@ SERVED_REPORT_FILES: dict[str, list[str]] = {
 
 
 def _code_generators() -> list[GeneratorEntry]:
-    """Every registered generator but the docs layer. Since 1.1.0 ``gen`` runs ``api-docs`` like
-    any other entry; its pages document the model, so a served report changes the index and
-    the agent page as well as adding its own. That is held to its own test,
-    :func:`test_api_docs_gain_only_the_served_report`, which compares those two pages modulo
-    the report; the tests here pin what the vocabulary does to generated code. The
-    ``requirements`` and ``agent-docs`` pages document the model the same way (the schema page
-    lists a report's view), and are held by ``tests/conformance/test_docs_page_conformance.py``."""
-    return [e for e in list_generators() if e.layer != "docs"]
+    """Every registered generator but the docs layer and security-tests (which lists every
+    served route in one file and is held to its own test below)."""
+    return [e for e in list_generators() if e.layer != "docs" and e.name != "security-tests"]
+
+
+def test_security_tests_list_the_served_report_route_and_no_sourceless_report(tmp_path: Path) -> None:
+    entry = next(e for e in list_generators() if e.name == "security-tests")
+    without = _emit("without", [entry], tmp_path / "a")
+    with_ = _emit("with", [entry], tmp_path / "b")
+    assert set(without) == set(with_)
+    assert "/api/store_totals" in with_["test_security.py"]
+    assert "/api/store_totals" not in without["test_security.py"]
+    for sourceless in ("DailyRevenue", "ProgramEngagement", "ProgramCatalogue"):
+        assert sourceless not in with_["test_security.py"]
 
 
 def _load(variant: str):

@@ -27,6 +27,8 @@
 // The contract emitters (FR-022) follow the served line in their own shapes: `contract-schema`
 // adds the report's one schema file, and `openapi`, one document for the whole model, gains the
 // report's one list path and its three schemas, which the test reads from the parsed document.
+// `security-tests` (ADR-0066 Amendment 1) is one suite for the whole model, and its route
+// inventory gains the served report's `GET` list and `POST` 405 routes.
 //
 // The model pair lives in fixtures/codegen-noop/reporting/ and is shared with the other
 // four ports' copies of this test. `with/` carries a report that declares a read-only
@@ -193,6 +195,8 @@ const AGENT_UI_PAGE = `${OUT}/agent/ui.md`;
 const AGENT_SCHEMA_PAGE = `${OUT}/agent/schema.md`;
 /** The OpenAPI document, one for the whole model, so a served report adds to it. */
 const OPENAPI_DOC = `${OUT}/openapi.json`;
+/** The security suite, one for the whole model: its route inventory gains the served report. */
+const SECURITY_SUITE = `${OUT}/security/security.test.ts`;
 /** The client UI generators that emit NOTHING for a report: a report has a list hook and no
  *  grid, grid hook or form. */
 const UI_TIER = ["grid", "grid-hook", "form"] as const;
@@ -218,6 +222,23 @@ function expectOnlyAdds(
   for (const name of SOURCELESS_REPORTS) {
     expect(Object.keys(actual).filter((p) => p.includes(name))).toEqual([]);
   }
+}
+
+/** The security suite moves by the served report's two inventory entries alone (the list, and the
+ *  `POST` that answers 405, per fixtures/security-tests-conformance/README.md). */
+function expectSecuritySuiteAddsOnlyTheServedReport(before: string, after: string): void {
+  const was = before.split("\n");
+  let kept = 0;
+  const added: string[] = [];
+  for (const line of after.split("\n")) {
+    if (line === was[kept]) kept++;
+    else added.push(line.trim());
+  }
+  expect(kept).toBe(was.length);
+  expect(added).toEqual([
+    '{ method: "GET", path: "/store_totals" },',
+    '{ method: "POST", path: "/store_totals" },',
+  ]);
 }
 
 /** A module's lines after its import block (the last line ending an import, `... from "x";`). */
@@ -279,7 +300,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         expect(actual).toEqual(expected);
         return;
       }
-      expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? [], [OPENAPI_DOC, ...(SERVICE_GROWS[name] ?? [])]);
+      expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? [], [OPENAPI_DOC, SECURITY_SUITE, ...(SERVICE_GROWS[name] ?? [])]);
       for (const path of SERVICE_GROWS[name] ?? []) {
         // A served report's service code names it, and it moves nothing it had: past the
         // imports (which gain the report's names and helpers), every line of the file is still
@@ -291,6 +312,9 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         expect(kept).toBe(before.length);
       }
       if (name === "openapi") expectOpenApiAddsOnlyTheServedReport(expected[OPENAPI_DOC]!, actual[OPENAPI_DOC]!);
+      if (name === "security-tests") {
+        expectSecuritySuiteAddsOnlyTheServedReport(expected[SECURITY_SUITE]!, actual[SECURITY_SUITE]!);
+      }
       if (name === "barrel") {
         // The barrel is the one shared file that moves, and it moves by the report's
         // export alone: every line it had is still there, in order.
@@ -410,7 +434,8 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     expect(expected["<threw>"]).toBeUndefined();
     expect(actual["<threw>"]).toBeUndefined();
     expect(Object.keys(expected).length).toBeGreaterThan(10);
-    expectOnlyAdds(expected, actual, Object.values(ADDED_FOR_WITH).flat(), [AGENT_UI_PAGE, AGENT_SCHEMA_PAGE, OPENAPI_DOC, ...Object.values(SERVICE_GROWS).flat()]);
+    expectOnlyAdds(expected, actual, Object.values(ADDED_FOR_WITH).flat(), [AGENT_UI_PAGE, AGENT_SCHEMA_PAGE, OPENAPI_DOC, SECURITY_SUITE, ...Object.values(SERVICE_GROWS).flat()]);
+    expectSecuritySuiteAddsOnlyTheServedReport(expected[SECURITY_SUITE]!, actual[SECURITY_SUITE]!);
     // The agent UI page moves by the served report's section alone: every line it had is
     // still there, in order, and the section names the report.
     const before = expected[AGENT_UI_PAGE]!.split("\n");

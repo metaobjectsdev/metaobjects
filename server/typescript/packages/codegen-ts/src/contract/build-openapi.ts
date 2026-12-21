@@ -12,22 +12,36 @@
 // It also states what the 1.3 routes do beyond the happy path: the project's page size
 // (`api.pagination`), the refusal of an undeclared body key (`api.unknownFields`) and the list of
 // validation issues.
+//
+// The declared operations of an `api.operational` (ADR-0066) are in it too, at the method and path
+// the service routes mount them on: the input, the output, and the codes each answers (its `@errors`
+// among them).
 
 import { flatSurfaceFields } from "../flattened.js";
 import { compareCodeUnits } from "../code-unit-order.js";
 import {
+  API_GUARD_REQUIRED,
   type ApiPagination,
+  DEFAULT_MAX_PAGE_LIMIT,
   DEFAULT_PAGE_LIMIT,
+  apiGuardOf,
   apiPaginationOf,
   apiUnknownFieldsOf,
+  crudPermission,
+  effectivePackageOf,
+  type MetaData,
   type MetaField,
   type MetaObject,
   type MetaRoot,
+  modelOperations,
   opsForField,
+  topLevelNodeOf,
   UNKNOWN_FIELDS_REJECT,
 } from "@metaobjectsdev/metadata";
-import { FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
+import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
+import { toPascalCase } from "../naming.js";
+import { serviceModelOf, type ServiceOperation } from "../service-walk.js";
 import { isProjection } from "../projection/projection-detector.js";
 import type { RelationMap } from "../relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "../routes-expose.js";
@@ -38,7 +52,7 @@ import { tphPlan } from "../templates/tph-discriminator.js";
 import { isTphSubtype } from "../tph.js";
 import { ContractEmitError, ERR_CONTRACT_NAME_COLLISION } from "./contract-errors.js";
 import { type ContractShape, enumSchema, type JsonSchema, scalarSchema, timestampInputSchema } from "./field-schema.js";
-import { collectContractEntries, type ContractTarget } from "./object-schema.js";
+import { collectContractEntries, type ContractTarget, objectSchema } from "./object-schema.js";
 
 export const OPENAPI_VERSION = "3.1.0";
 
@@ -102,6 +116,8 @@ interface PathRefs {
   readonly shapes: ContractTarget[];
   /** The objects a list route answers, for their list components. */
   readonly listed: Set<MetaObject>;
+  /** Components a path builds itself (`<Operation>Request`: an input less the key its path carries), by name. */
+  readonly built: Map<string, { readonly holder: string; readonly schema: JsonSchema }>;
 }
 
 function pathRef(refs: PathRefs, obj: MetaObject, shape: ContractShape): JsonSchema {
@@ -129,6 +145,19 @@ const UNKNOWN_FIELDS_REFUSED = errorResponse(
 const NOT_FOUND = errorResponse("No such row.");
 const INVALID_ID = errorResponse('The id is not one the key column can hold: error "invalid_id".');
 const CONFLICT = errorResponse("A constraint refused the write.");
+const UNAUTHENTICATED = errorResponse('No actor was supplied: error "unauthenticated".');
+
+function forbiddenResponse(permission: string): JsonSchema {
+  return errorResponse(`The policy refused the permission ${permission}: error "forbidden".`);
+}
+
+function guardResponses(guarded: boolean, permission: string): Record<string, JsonSchema> {
+  return guarded ? { "401": UNAUTHENTICATED, "403": forbiddenResponse(permission) } : {};
+}
+
+function guardSecurity(defaultSecurity: boolean): Record<string, unknown> {
+  return defaultSecurity ? { security: [{ [BEARER_SCHEME]: [] }] } : {};
+}
 
 /** The value of one filter operator, in the query string. */
 function filterValueSchema(field: MetaField, op: string): JsonSchema {
@@ -205,23 +234,23 @@ function sortParameter(obj: MetaObject, excludeField: string | undefined, root: 
 
 /**
  * The page parameters. A project that sets `api.pagination` serves `defaultLimit` rows when `limit`
- * is absent and refuses a `limit` above `maxLimit`, so the document says both; one that sets none
- * serves `DEFAULT_PAGE_LIMIT` (50) and has no maximum. A report keeps its own row cap (a generator
- * option the model does not hold), so it states neither.
+ * is absent and refuses a `limit` above `maxLimit`; one that sets none serves `DEFAULT_PAGE_LIMIT`
+ * (50) and refuses a `limit` above `DEFAULT_MAX_PAGE_LIMIT` (1000). The document always writes both
+ * `default` and `maximum` on a list's `limit` parameter. A report keeps its own row cap (a
+ * generator option the model does not hold), so it states neither.
  */
 function pageParameters(minLimit: number, page: ApiPagination | undefined, report: boolean): JsonSchema[] {
   const defaultLimit = page?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
+  const maxLimit = page?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const limit: JsonSchema = {
     type: "integer",
     minimum: minLimit,
-    ...(!report && page !== undefined && { maximum: page.maxLimit }),
+    ...(!report && { maximum: maxLimit }),
     ...(!report && { default: defaultLimit }),
   };
   const description = report
     ? undefined
-    : page !== undefined
-      ? `Rows per page. Absent, the server answers ${page.defaultLimit}; above ${page.maxLimit} it answers 400 limit_too_large.`
-      : `Rows per page. Absent, the server answers ${defaultLimit}.`;
+    : `Rows per page. Absent, the server answers ${defaultLimit}; above ${maxLimit} it answers 400 limit_too_large.`;
   return [
     {
       name: "limit",
@@ -286,6 +315,10 @@ interface ResourceOps {
   readonly refs: PathRefs;
   /** The loaded model: a credential column is read across the single-table hierarchy it sits in. */
   readonly root: MetaRoot;
+  /** True under `api.guard: required` (ADR-0066 Amendment 1). */
+  readonly guarded: boolean;
+  /** True when guarded and the caller supplied no top-level `security` override: write bearer per operation. */
+  readonly defaultSecurity: boolean;
 }
 
 function listOperation(r: ResourceOps): JsonSchema {
@@ -306,8 +339,13 @@ function listOperation(r: ResourceOps): JsonSchema {
     operationId: `list${row.name}`,
     tags: [row.name],
     ...(r.readOnly === true && { description: READ_ONLY_NOTE }),
+    ...guardSecurity(r.defaultSecurity),
     parameters,
-    responses: { "200": { description: "The rows.", content: { ...content, ...exports } }, "400": BAD_REQUEST },
+    responses: {
+      "200": { description: "The rows.", content: { ...content, ...exports } },
+      "400": BAD_REQUEST,
+      ...guardResponses(r.guarded, crudPermission(row, "list")),
+    },
   };
 }
 
@@ -330,10 +368,12 @@ function updateOperation(r: ResourceOps, operationId: string): JsonSchema {
   return {
     operationId,
     tags: [r.row.name],
+    ...guardSecurity(r.defaultSecurity),
     requestBody: writeBody(r, "update"),
     responses: {
       "200": { description: "The row.", content: jsonContent(pathRef(r.refs, r.row, "read")) },
       "400": writeRefused(r, true),
+      ...guardResponses(r.guarded, crudPermission(r.row, "update")),
       "404": NOT_FOUND,
       "409": CONFLICT,
     },
@@ -349,7 +389,13 @@ function itemOperations(r: ResourceOps): JsonSchema {
         operationId: `get${row.name}`,
         tags,
         ...(r.readOnly === true && { description: READ_ONLY_NOTE }),
-        responses: { "200": { description: "The row.", content: jsonContent(pathRef(r.refs, row, "read")) }, "400": INVALID_ID, "404": NOT_FOUND },
+        ...guardSecurity(r.defaultSecurity),
+        responses: {
+          "200": { description: "The row.", content: jsonContent(pathRef(r.refs, row, "read")) },
+          "400": INVALID_ID,
+          ...guardResponses(r.guarded, crudPermission(row, "get")),
+          "404": NOT_FOUND,
+        },
       },
     }),
     ...(verbs.has("update") && {
@@ -361,7 +407,14 @@ function itemOperations(r: ResourceOps): JsonSchema {
       delete: {
         operationId: `delete${row.name}`,
         tags,
-        responses: { "204": { description: "Deleted." }, "400": INVALID_ID, "404": NOT_FOUND, "409": CONFLICT },
+        ...guardSecurity(r.defaultSecurity),
+        responses: {
+          "204": { description: "Deleted." },
+          "400": INVALID_ID,
+          ...guardResponses(r.guarded, crudPermission(row, "delete")),
+          "404": NOT_FOUND,
+          "409": CONFLICT,
+        },
       },
     }),
   };
@@ -375,10 +428,12 @@ function collectionOperations(r: ResourceOps): JsonSchema {
       post: {
         operationId: `create${row.name}`,
         tags: [row.name],
+        ...guardSecurity(r.defaultSecurity),
         requestBody: writeBody(r, "create"),
         responses: {
           "201": { description: "The new row.", content: jsonContent(pathRef(r.refs, row, "read")) },
           "400": writeRefused(r),
+          ...guardResponses(r.guarded, crudPermission(row, "create")),
           "409": CONFLICT,
         },
       },
@@ -396,7 +451,14 @@ function resourcePaths(r: ResourceOps): Record<string, JsonSchema> {
 }
 
 /** `GET <source>/{id}/<relation>`: the M:N traversal, an array of the target's rows. */
-function m2mPaths(source: MetaObject, path: string, relationMap: RelationMap, refs: PathRefs): Record<string, JsonSchema> {
+function m2mPaths(
+  source: MetaObject,
+  path: string,
+  relationMap: RelationMap,
+  refs: PathRefs,
+  guarded: boolean,
+  defaultSecurity: boolean,
+): Record<string, JsonSchema> {
   const paths: Record<string, JsonSchema> = {};
   for (const entry of relationMap.get(source.name) ?? []) {
     if (entry.junctionEntity === undefined) continue;
@@ -405,8 +467,10 @@ function m2mPaths(source: MetaObject, path: string, relationMap: RelationMap, re
       get: {
         operationId: `list${source.name}${entry.name.charAt(0).toUpperCase()}${entry.name.slice(1)}`,
         tags: [source.name],
+        ...guardSecurity(defaultSecurity),
         responses: {
           "200": { description: "The related rows.", content: jsonContent({ type: "array", items: pathRef(refs, entry.target, "read") }) },
+          ...guardResponses(guarded, crudPermission(entry.target, "list")),
         },
       },
     };
@@ -418,32 +482,267 @@ function verbsOf(fixed: readonly CrudVerb[], obj: MetaObject, expose: ExposeOpti
   return new Set<CrudVerb>(intersectExpose([...fixed], resolveExpose(obj, expose)));
 }
 
-function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs): Record<string, JsonSchema> {
+function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guarded: boolean, defaultSecurity: boolean): Record<string, JsonSchema> {
   const { root, apiPrefix, expose, relationMap } = input;
   const path = servedPath(obj, apiPrefix);
   const report = isReport(obj);
   if (isProjection(obj)) {
     return resourcePaths({
       row: obj, path, report, reportExport: report && input.reportExport, item: hasItemRoute(obj), refs, root: input.root,
-      readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]),
+      readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]), guarded, defaultSecurity,
     });
   }
   const plan = tphPlan(obj, root);
   const paths: Record<string, JsonSchema> = {
-    ...resourcePaths({ row: obj, path, report: false, reportExport: false, item: true, refs, root: input.root, verbs: verbsOf(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj, expose) }),
-    ...m2mPaths(obj, path, relationMap, refs),
+    ...resourcePaths({ row: obj, path, report: false, reportExport: false, item: true, refs, root: input.root, verbs: verbsOf(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj, expose), guarded, defaultSecurity }),
+    ...m2mPaths(obj, path, relationMap, refs, guarded, defaultSecurity),
   };
   if (plan === null) return paths;
   for (const { entity, routeSegment } of plan.subtypes) {
     const subPath = `${path}/${routeSegment}`;
     Object.assign(paths, resourcePaths({
       row: entity, path: subPath, report: false, reportExport: false, item: true, refs, root: input.root,
-      verbs: verbsOf(CRUD_VERBS, obj, expose), excludeField: plan.discriminatorField,
-    }), m2mPaths(entity, subPath, relationMap, refs));
+      verbs: verbsOf(CRUD_VERBS, obj, expose), excludeField: plan.discriminatorField, guarded, defaultSecurity,
+    }), m2mPaths(entity, subPath, relationMap, refs, guarded, defaultSecurity));
   }
   return paths;
 }
 
+// ---------------------------------------------------------------------------
+// Declared operations (ADR-0066): an api.operational's commands and queries
+// ---------------------------------------------------------------------------
+
+/** The bearer security scheme name used by OpenAPI security options and guarded routes. */
+export const BEARER_SCHEME = "bearer";
+
+/** The list query a `@many` query's body is handed (the REST contract's grammar); the body decides what it honours. */
+const MANY_QUERY_PARAMETERS: readonly JsonSchema[] = [
+  {
+    name: "filter",
+    in: "query",
+    style: "deepObject",
+    explode: true,
+    description: "filter[<field>][<op>]=<value>, as the list routes take it. The operation's body decides which fields it honours.",
+    schema: { type: "object", additionalProperties: true },
+  },
+  { name: "sort", in: "query", description: "<field> or <field>:asc|desc.", schema: { type: "string" } },
+  { name: "limit", in: "query", schema: { type: "integer", minimum: 0 } },
+  { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
+];
+
+/** One declared operation as the document states it: the service walk's record, its node and its API. */
+interface DeclaredOperation {
+  readonly op: ServiceOperation;
+  readonly node: MetaData;
+  readonly api: MetaData;
+}
+
+/** The service walk's key for one operation: its package and its name, case ignored (O6). */
+function operationKey(node: MetaData): string {
+  return `${effectivePackageOf(topLevelNodeOf(node))}\u0000${node.name.toLowerCase()}`;
+}
+
+/**
+ * The declared operations the service routes mount, for the objects the document covers: each one
+ * whose target is among them, or that has none. Taken from the service walk, so the method, the
+ * path and the key are the routes' own.
+ */
+function declaredOperations(input: OpenApiBuildInput): DeclaredOperation[] {
+  const covered = new Set<MetaObject>(input.objects);
+  const nodes = new Map<string, MetaData[]>();
+  for (const node of modelOperations(input.root)) {
+    const key = operationKey(node);
+    nodes.set(key, [...(nodes.get(key) ?? []), node]);
+  }
+  const declared: DeclaredOperation[] = [];
+  for (const pkg of serviceModelOf(input.root, { matches: (o) => covered.has(o) })) {
+    for (const op of pkg.operations) {
+      // One operation declared identically by two APIs is one route: the first declaration names it.
+      const all = nodes.get(`${pkg.package}\u0000${op.name.toLowerCase()}`) ?? [];
+      const node = all[0];
+      if (node === undefined || node.parent === undefined) continue;
+      declared.push({ op, node, api: node.parent });
+    }
+  }
+  return declared;
+}
+
+/** The route's path in OpenAPI's form, under the API prefix: `/api/purchase-requests/{id}/decision`. */
+function operationPath(op: ServiceOperation, apiPrefix: string): string {
+  return `${apiPrefix}${op.path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, "{$1}")}`;
+}
+
+function keyParameters(op: ServiceOperation, path: string): JsonSchema[] {
+  const target = op.target?.obj;
+  return [...path.matchAll(/\{([^}]+)\}/g)].map(([, name]) => {
+    const field = target?.fields().find((f) => f.name === name);
+    return { name, in: "path", required: true, schema: field === undefined ? { type: "string" } : scalarSchema(field.subType) };
+  });
+}
+
+/** Whether a property's schema is an object, which a query string can only carry as a deep object. */
+function isObjectSchema(schema: JsonSchema): boolean {
+  return schema["$ref"] !== undefined || schema["type"] === "object";
+}
+
+/** The input's create shape, less the key the path carries. */
+function inputSchema(d: DeclaredOperation, root: MetaRoot, refs: PathRefs): JsonSchema {
+  const input = d.op.input!;
+  const refFor = (target: MetaObject, shape: ContractShape): string => {
+    refs.shapes.push({ obj: target, shape });
+    return componentRef(componentName(target, shape));
+  };
+  const schema = objectSchema(input, "create", { root, refFor, openApiDiscriminator: true });
+  const key = d.op.inputKeyField;
+  if (key === undefined) return schema;
+  const properties = { ...(schema["properties"] as Record<string, JsonSchema> | undefined) };
+  delete properties[key];
+  const required = ((schema["required"] as string[] | undefined) ?? []).filter((n) => n !== key);
+  const { required: _dropped, ...rest } = schema;
+  return { ...rest, properties, ...(required.length > 0 && { required }) };
+}
+
+/** The input as query parameters, for a GET or DELETE: the routes read it from the query string. */
+function inputParameters(schema: JsonSchema): JsonSchema[] {
+  const properties = (schema["properties"] as Record<string, JsonSchema> | undefined) ?? {};
+  const required = new Set((schema["required"] as string[] | undefined) ?? []);
+  return Object.entries(properties).map(([name, property]) => ({
+    name,
+    in: "query",
+    ...(required.has(name) && { required: true }),
+    ...(isObjectSchema(property) && { style: "deepObject", explode: true }),
+    schema: property,
+  }));
+}
+
+/** The input as the request body: the value object's create shape, or that shape less the key the path carries. */
+function inputBody(d: DeclaredOperation, schema: JsonSchema, refs: PathRefs): JsonSchema {
+  const input = d.op.input!;
+  let ref: JsonSchema;
+  if (d.op.inputKeyField === undefined) {
+    ref = pathRef(refs, input, "create");
+  } else {
+    const name = `${toPascalCase(d.op.name)}Request`;
+    refs.built.set(name, { holder: `the input of operation '${d.op.name}'`, schema: { title: name, ...schema } });
+    ref = { $ref: componentRef(name) };
+  }
+  const required = ((schema["required"] as string[] | undefined) ?? []).length > 0;
+  const keyNote = d.op.inputKeyField === undefined ? "" : ` Its ${d.op.inputKeyField} is the key in the path.`;
+  return {
+    ...(required && { required: true }),
+    description: `A top-level key the input does not declare is refused with 400 unknown_fields.${keyNote}`,
+    content: jsonContent(ref),
+  };
+}
+
+function successResponse(d: DeclaredOperation, refs: PathRefs): [string, JsonSchema] {
+  const { op } = d;
+  if (op.output === undefined) {
+    return op.kind === "command" ? ["204", { description: "Done." }] : ["200", { description: "What the operation's body answers.", content: jsonContent({}) }];
+  }
+  const ref = pathRef(refs, op.output, "read");
+  const answer = op.kind === "command" && op.output === op.target?.obj ? "The row, as the command left it." : "What the operation answers.";
+  return ["200", { description: answer, content: jsonContent(op.many ? { type: "array", items: ref } : ref) }];
+}
+
+/** 409: a refusal, after which nothing is written. Each code the model declares is an example. */
+function refusalResponse(op: ServiceOperation): JsonSchema {
+  const shell = op.transitions.length > 0 ? ["invalid_transition", "transition_condition_failed"] : [];
+  const codes = [...shell, ...op.errors];
+  const named = codes.length === 0 ? "" : ` The codes the model declares: ${codes.join(", ")}.`;
+  return {
+    description:
+      `Refused, and nothing is written. Error "constraint_violation" when the database refuses a write, ` +
+      `or the code a hook refuses with.${named}`,
+    content: {
+      "application/json": {
+        schema: { $ref: componentRef(ERROR_COMPONENT) },
+        ...(codes.length > 0 && { examples: Object.fromEntries(codes.map((code) => [code, { value: { error: code } }])) }),
+      },
+    },
+  };
+}
+
+function badRequestResponse(op: ServiceOperation): JsonSchema {
+  const why = [
+    ...(op.keyed ? ['an id the key column cannot hold answers error "invalid_id"'] : []),
+    ...(op.input !== undefined ? ['an input key the input does not declare answers error "unknown_fields", and an input that fails validation error "validation" with an issue for every problem'] : []),
+    ...(op.kind === "query" && op.many ? ["a list query the body refuses answers the list routes' codes"] : []),
+  ];
+  return errorResponse(`The request was refused: ${why.join("; ")}.`);
+}
+
+function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuildInput, refs: PathRefs, defaultSecurity: boolean): JsonSchema {
+  const { op, node, api } = d;
+  const fromQuery = op.method === "GET" || op.method === "DELETE";
+  const schema = op.input === undefined ? undefined : inputSchema(d, input.root, refs);
+  const parameters = [...keyParameters(op, path), ...(schema !== undefined && fromQuery ? inputParameters(schema) : [])];
+  if (op.kind === "query" && op.many) {
+    const taken = new Set(parameters.map((p) => p["name"]));
+    parameters.push(...MANY_QUERY_PARAMETERS.filter((p) => !taken.has(p["name"])));
+  }
+  const description = node.attr(DOC_ATTR_DESCRIPTION);
+  const [status, success] = successResponse(d, refs);
+  const responses: Record<string, JsonSchema> = { [status]: success };
+  if (op.keyed || op.input !== undefined || (op.kind === "query" && op.many)) responses["400"] = badRequestResponse(op);
+  if (op.permission !== undefined) {
+    responses["401"] = UNAUTHENTICATED;
+    responses["403"] = forbiddenResponse(op.permission);
+  }
+  if (op.keyed) responses["404"] = NOT_FOUND;
+  if (op.kind === "command") responses["409"] = refusalResponse(op);
+  const needsBearer = defaultSecurity && op.permission !== undefined;
+  return {
+    operationId: op.name,
+    tags: [api.name],
+    ...(typeof description === "string" && { description }),
+    ...(needsBearer && { security: [{ [BEARER_SCHEME]: [] }] }),
+    ...(parameters.length > 0 && { parameters }),
+    ...(schema !== undefined && !fromQuery && { requestBody: inputBody(d, schema, refs) }),
+    responses,
+  };
+}
+
+/** Add each declared operation to `paths`; a method and path the document already holds is refused. */
+function addOperationPaths(
+  paths: Record<string, JsonSchema>,
+  declared: readonly DeclaredOperation[],
+  input: OpenApiBuildInput,
+  refs: PathRefs,
+  defaultSecurity: boolean,
+): void {
+  for (const d of declared) {
+    const path = operationPath(d.op, input.apiPrefix);
+    const method = d.op.method.toLowerCase();
+    const item = paths[path] ?? {};
+    if (item[method] !== undefined) {
+      throw new ContractEmitError(
+        ERR_CONTRACT_NAME_COLLISION,
+        `the route ${d.op.method} ${path} is both operation '${d.op.name}' and '${String((item[method] as JsonSchema).operationId)}'. Bind one to another path with binding.rest.`,
+      );
+    }
+    item[method] = operationObject(d, path, input, refs, defaultSecurity);
+    paths[path] = item;
+  }
+}
+
+/** The bearer scheme, when an operation names it (via default `api.guard: required`). */
+function bearerScheme(paths: Record<string, JsonSchema>): Record<string, JsonSchema> {
+  const usesBearer = Object.values(paths).some((item) =>
+    Object.values(item).some((op) => {
+      const sec = (op as { security?: unknown }).security;
+      return Array.isArray(sec) && sec.some((req) => typeof req === "object" && req !== null && BEARER_SCHEME in req);
+    }),
+  );
+  if (!usesBearer) return {};
+  return {
+    [BEARER_SCHEME]: {
+      type: "http",
+      scheme: "bearer",
+      description: "Caller authentication, sent as Authorization: Bearer <token>. Override with openApiFile({ securitySchemes, security }).",
+    },
+  };
+}
 /** An `operationId` is unique in a document, and a client generator names a method after it. */
 function refuseDuplicateOperationIds(paths: Record<string, JsonSchema>): void {
   const seen = new Map<string, string>();
@@ -494,6 +793,10 @@ function collectSchemas(input: OpenApiBuildInput, refs: PathRefs): Record<string
       schemas[name] = schema;
     }
   }
+  for (const [name, { holder, schema }] of refs.built) {
+    claim(name, holder);
+    schemas[name] = schema;
+  }
   schemas[ERROR_COMPONENT] = {
     title: ERROR_COMPONENT,
     description: "The error envelope. `error` is the stable code; `message` is free prose.",
@@ -526,11 +829,17 @@ function collectSchemas(input: OpenApiBuildInput, refs: PathRefs): Record<string
 /** The whole document, in the key order it is written. */
 export function buildOpenApiDocument(input: OpenApiBuildInput): JsonSchema {
   const objects = [...input.objects].sort(byName);
+  const guarded = apiGuardOf(input.root) === API_GUARD_REQUIRED;
+  const defaultSecurity = guarded && input.security === undefined;
   const served = objects.filter((o) => servesReadApi(o) && !isTphSubtype(o) && (input.mounted?.(o) ?? true));
   const paths: Record<string, JsonSchema> = {};
-  const refs: PathRefs = { shapes: [], listed: new Set() };
-  for (const obj of served) Object.assign(paths, pathsOf(obj, input, refs));
+  const refs: PathRefs = { shapes: [], listed: new Set(), built: new Map() };
+  for (const obj of served) Object.assign(paths, pathsOf(obj, input, refs, guarded, defaultSecurity));
+  const declared = declaredOperations(input);
+  addOperationPaths(paths, declared, input, refs, defaultSecurity);
   refuseDuplicateOperationIds(paths);
+  // A scheme of the project's own under the same name wins: authentication is the application's.
+  const securitySchemes = { ...bearerScheme(paths), ...input.securitySchemes };
   return {
     openapi: OPENAPI_VERSION,
     info: {
@@ -543,7 +852,7 @@ export function buildOpenApiDocument(input: OpenApiBuildInput): JsonSchema {
     paths,
     components: {
       schemas: collectSchemas({ ...input, objects }, refs),
-      ...(input.securitySchemes !== undefined && { securitySchemes: input.securitySchemes }),
+      ...(Object.keys(securitySchemes).length > 0 && { securitySchemes }),
     },
   };
 }
