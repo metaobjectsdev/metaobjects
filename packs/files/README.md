@@ -29,6 +29,7 @@ a `field.boolean`) is refused at load time with `ERR_BAD_ATTR_VALUE`.
 ```ts
 // metaobjects.config.ts
 import { defineConfig } from "@metaobjectsdev/cli";
+import { effectivePackage } from "@metaobjectsdev/codegen-ts";
 import { jsonSchemaFile } from "@metaobjectsdev/codegen-ts/generators";
 import { filesProvider, recordCodecFile } from "@metaobjectsdev/pack-files";
 
@@ -38,10 +39,10 @@ export default defineConfig({
   providers: [filesProvider],
   generators: [
     recordCodecFile({
-      filter: (obj) => obj.package === "acme::fleet",
+      filter: (obj) => effectivePackage(obj) === "acme::fleet",
       keys: "literal", // "literal" (default) | "snake_case" | "kebab-case" | "upper_snake" | "pascal"
     }),
-    jsonSchemaFile({ filter: (obj) => obj.package === "acme::fleet" }),
+    jsonSchemaFile({ filter: (obj) => effectivePackage(obj) === "acme::fleet" }),
   ],
 });
 ```

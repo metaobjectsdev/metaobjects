@@ -108,7 +108,7 @@ Run `recordCodecFile()` from `@metaobjectsdev/pack-files` — and optionally `js
 
 ```ts
 import { composeRegistry, coreProviders, MetaDataLoader } from "@metaobjectsdev/metadata";
-import { runGen } from "@metaobjectsdev/codegen-ts";
+import { effectivePackage, runGen } from "@metaobjectsdev/codegen-ts";
 import { jsonSchemaFile } from "@metaobjectsdev/codegen-ts/generators";
 import { filesProvider, recordCodecFile } from "@metaobjectsdev/pack-files";
 
@@ -124,7 +124,7 @@ await runGen({
     outDir: "src/generated",
     generators: [
       // Literal wire keys by default; @fileKey overrides individual fields.
-      recordCodecFile({ filter: (o) => o.pkg === "acme::fleet" }),
+      recordCodecFile({ filter: (o) => effectivePackage(o) === "acme::fleet" }),
       // Snake-case default for a flat key=value settings file.
       recordCodecFile({ filter: (o) => o.name === "IdleExitConfig", keys: "snake_case" }),
       // Optional JSON Schema for non-TypeScript writers.
