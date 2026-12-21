@@ -419,11 +419,14 @@ fn lib_file(plan: &SecurityTestPlan) -> String {
         .expect("balanced"),
     );
 
-    let needs_resolve = plan.routes.iter().any(|r| !r.sample_params.is_empty());
+    // A route gets a generated case only with a permission or pagination; helpers follow the cases.
+    let needs_resolve = plan
+        .routes
+        .iter()
+        .any(|r| !r.sample_params.is_empty() && (r.permission.is_some() || r.paginated));
     if needs_resolve {
         items.push(
             item(|w| {
-                w.line("#[allow(dead_code)]");
                 w.block(
                     "fn resolve_path<H: SecurityHarness + ?Sized>(harness: &H, template: &str, entity: &str, method: &str, defaults: &[(&str, &str)]) -> String {",
                     |w| {
@@ -443,7 +446,7 @@ fn lib_file(plan: &SecurityTestPlan) -> String {
     let needs_query = plan
         .routes
         .iter()
-        .any(|r| r.paginated || !r.sample_query.is_empty());
+        .any(|r| r.paginated || (r.permission.is_some() && !r.sample_query.is_empty()));
     if needs_query {
         items.push(
             item(|w| {

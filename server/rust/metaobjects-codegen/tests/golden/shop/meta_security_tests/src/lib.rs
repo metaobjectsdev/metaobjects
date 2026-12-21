@@ -76,17 +76,6 @@ pub trait SecurityHarness {
 }
 
 #[rustfmt::skip]
-#[allow(dead_code)]
-fn resolve_path<H: SecurityHarness + ?Sized>(harness: &H, template: &str, entity: &str, method: &str, defaults: &[(&str, &str)]) -> String {
-    let mut out = template.to_string();
-    for &(param, default_val) in defaults {
-        let val = harness.sample_id(entity, param, method).unwrap_or_else(|| default_val.to_string());
-        out = out.replace(&format!("{{{param}}}"), &val);
-    }
-    out
-}
-
-#[rustfmt::skip]
 fn with_query(path: &str, pairs: &[(&str, &str)]) -> String {
     if pairs.is_empty() {
         return path.to_string();
