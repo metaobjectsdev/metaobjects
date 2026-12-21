@@ -118,6 +118,7 @@ open class KotlinSecurityTestsGenerator : FileEmittingGenerator() {
         w.use("org.springframework.test.web.servlet.MockMvc")
         w.use("org.springframework.test.web.servlet.MvcResult")
         w.use("org.springframework.test.web.servlet.request.MockMvcRequestBuilders")
+        w.use("org.springframework.web.bind.annotation.RequestMethod")
         w.use("org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping")
         w.use("java.net.URLEncoder")
         w.use("java.nio.charset.StandardCharsets")
@@ -282,7 +283,8 @@ open class KotlinSecurityTestsGenerator : FileEmittingGenerator() {
                     w.line("val out = mutableListOf<SecurityTestRoute>()")
                     w.block("for (info in mapping.handlerMethods.keys) {") {
                         w.line("val patterns = info.patternValues")
-                        w.line("val methods = info.methodsCondition.methods")
+                        w.line("val declared = info.methodsCondition.methods")
+                        w.line("val methods = if (declared.isEmpty()) listOf(RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE) else declared")
                         w.block("for (pattern in patterns) {") {
                             w.line("val path = if (pattern.startsWith(\"/\")) pattern else \"/\" + pattern")
                             w.block("for (m in methods) {") {

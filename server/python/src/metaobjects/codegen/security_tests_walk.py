@@ -82,6 +82,7 @@ SURFACES: tuple[str, ...] = ("routes", "all")
 
 _METHOD_ORDER: dict[str, int] = {"GET": 0, "POST": 1, "PATCH": 2, "PUT": 3, "DELETE": 4}
 _PATH_PARAM_RE = re.compile(r"\{([^}]+)\}")
+_PATH_COLON_PARAM_RE = re.compile(r":([A-Za-z_][A-Za-z0-9_]*)")
 
 
 @dataclass(frozen=True)
@@ -496,67 +497,49 @@ def security_tests_plan(
 
         if is_read_only_routed(entity):
             is_report = entity.sub_type == OBJECT_SUBTYPE_REPORT
-            if "list" in expose_set:
+            raw_routes.append(
+                SecurityTestRoute(
+                    method="GET",
+                    path=base,
+                    permission=crud_permission(entity, "list") if guarded else None,
+                    paginated=not is_report,
+                    entity_name=entity.name,
+                    sample_params=(),
+                    sample_query=(),
+                    sample_body_json=None,
+                )
+            )
+            raw_routes.append(
+                SecurityTestRoute(
+                    method="POST",
+                    path=base,
+                    permission=None,
+                    paginated=False,
+                    entity_name=entity.name,
+                    sample_params=(),
+                    sample_query=(),
+                    sample_body_json=None,
+                    read_only_refusal=True,
+                )
+            )
+            if not is_report and has_item_route(entity):
+                id_sample = _sample_param_for_field(_pk_field(entity))
                 raw_routes.append(
                     SecurityTestRoute(
                         method="GET",
-                        path=base,
-                        permission=crud_permission(entity, "list") if guarded else None,
-                        paginated=not is_report,
-                        entity_name=entity.name,
-                        sample_params=(),
-                        sample_query=(),
-                        sample_body_json=None,
-                    )
-                )
-            if "create" in expose_set:
-                raw_routes.append(
-                    SecurityTestRoute(
-                        method="POST",
-                        path=base,
-                        permission=None,
+                        path=f"{base}/{{id}}",
+                        permission=crud_permission(entity, "get") if guarded else None,
                         paginated=False,
                         entity_name=entity.name,
-                        sample_params=(),
+                        sample_params=(("id", id_sample),),
                         sample_query=(),
                         sample_body_json=None,
-                        read_only_refusal=True,
                     )
                 )
-            if not is_report and has_item_route(entity):
-                id_sample = _sample_param_for_field(_pk_field(entity))
-                if "get" in expose_set:
+                for verb in ("PATCH", "PUT", "DELETE"):
                     raw_routes.append(
                         SecurityTestRoute(
-                            method="GET",
-                            path=f"{base}/{{id}}",
-                            permission=crud_permission(entity, "get") if guarded else None,
-                            paginated=False,
-                            entity_name=entity.name,
-                            sample_params=(("id", id_sample),),
-                            sample_query=(),
-                            sample_body_json=None,
-                        )
-                    )
-                if "update" in expose_set:
-                    for verb in ("PATCH", "PUT"):
-                        raw_routes.append(
-                            SecurityTestRoute(
-                                method=verb,
-                                path=f"{base}/{{id}}",
-                                permission=None,
-                                paginated=False,
-                                entity_name=entity.name,
-                                sample_params=(("id", id_sample),),
-                                sample_query=(),
-                                sample_body_json=None,
-                                read_only_refusal=True,
-                            )
-                        )
-                if "delete" in expose_set:
-                    raw_routes.append(
-                        SecurityTestRoute(
-                            method="DELETE",
+                            method=verb,
                             path=f"{base}/{{id}}",
                             permission=None,
                             paginated=False,
@@ -644,7 +627,7 @@ def security_tests_plan(
             "GET" if kind == OPERATION_SUBTYPE_QUERY else "POST"
         )
         if isinstance(declared_path, str) and declared_path:
-            rel_path = declared_path
+            rel_path = _PATH_COLON_PARAM_RE.sub(r"{\1}", declared_path)
         elif target is None:
             rel_path = f"/{op.name}"
         else:
@@ -688,11 +671,11 @@ def security_tests_plan(
                 raw_routes.append(
                     SecurityTestRoute(
                         method="POST",
-                        path=f"{base}/{{{key_field}}}/{t.name}",
+                        path=f"{base}/{{id}}/{t.name}",
                         permission=_transition_permission(entity, t),
                         paginated=False,
                         entity_name=entity.name,
-                        sample_params=((key_field, id_sample),),
+                        sample_params=(("id", id_sample),),
                         sample_query=(),
                         sample_body_json="{}",
                     )

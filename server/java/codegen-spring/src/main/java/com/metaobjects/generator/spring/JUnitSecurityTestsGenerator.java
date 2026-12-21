@@ -137,6 +137,7 @@ public class JUnitSecurityTestsGenerator extends FileEmittingGenerator {
         w.use("java.net.URLEncoder");
         w.use("java.nio.charset.StandardCharsets");
         w.use("java.util.ArrayList");
+        w.use("java.util.EnumSet");
         w.use("java.util.LinkedHashMap");
         w.use("java.util.LinkedHashSet");
         w.use("java.util.List");
@@ -200,7 +201,8 @@ public class JUnitSecurityTestsGenerator extends FileEmittingGenerator {
                 w.line("List<SecurityTestRoute> out = new ArrayList<>();");
                 try (var f = w.block("for (RequestMappingInfo info : mapping.getHandlerMethods().keySet()) {")) {
                     w.line("Set<String> patterns = info.getPatternValues();");
-                    w.line("Set<RequestMethod> methods = info.getMethodsCondition().getMethods();");
+                    w.line("Set<RequestMethod> declared = info.getMethodsCondition().getMethods();");
+                    w.line("Set<RequestMethod> methods = declared.isEmpty() ? EnumSet.of(RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE) : declared;");
                     try (var pLoop = w.block("for (String pattern : patterns) {")) {
                         w.line("String path = pattern.startsWith(\"/\") ? pattern : \"/\" + pattern;");
                         try (var mLoop = w.block("for (RequestMethod m : methods) {")) {
@@ -382,9 +384,9 @@ public class JUnitSecurityTestsGenerator extends FileEmittingGenerator {
         if (map.isEmpty()) return "Map.of()";
         List<String> args = new ArrayList<>();
         for (Map.Entry<String, String> e : map.entrySet()) {
-            args.add(lit(e.getKey()) + ", " + lit(e.getValue()));
+            args.add("Map.entry(" + lit(e.getKey()) + ", " + lit(e.getValue()) + ")");
         }
-        return "Map.of(" + String.join(", ", args) + ")";
+        return "Map.ofEntries(" + String.join(", ", args) + ")";
     }
 
     private static String urlExpr(SecurityTestsWalk.Route r, Map.Entry<String, String> extraQuery) {

@@ -25,11 +25,11 @@ import kotlin.test.assertTrue
 /**
  * End-to-end proof for [KotlinSecurityTestsGenerator]:
  * generates `GeneratedSecurityTest.kt` for `fixtures/api-contract-conformance/guarded/` (alongside
- * `CatalogPolicy` from [KotlinServiceGenerator]) AND for `fixtures/api-contract-conformance/operations/`
- * (alongside [KotlinEntityGenerator], [KotlinServiceGenerator], and [KotlinServiceRoutesGenerator]),
- * compiles them with `KotlinCompilation`, mounts them in a real Spring
+ * `CatalogPolicy` from [KotlinServiceGenerator]), compiles it with `KotlinCompilation`, mounts them in a real Spring
  * `AnnotationConfigWebApplicationContext` + `MockMvc` + `RequestMappingHandlerMapping`, and proves:
- *  - Every generated `@Test` passes against the guarded controllers.
+ *  - Every generated `@Test` passes against the guarded controllers (a hand-written mirror here; the
+ *    controllers `KotlinSpringControllerGenerator` emits are exercised in `integration-tests-kotlin`'s
+ *    `GeneratedSecuritySuiteAgainstGeneratedControllersTest`).
  *  - Adding an undeclared `@GetMapping("/api/x")` fails `routeInventory_everyServedRouteIsDeclaredOrAllowed`
  *    naming `GET /api/x`, and listing it in `harness.allow()` restores green.
  *  - Breaking 401 (no actor treated as authenticated) fails an `unauthenticated_returns401` test.
@@ -194,35 +194,6 @@ class KotlinSecurityTestsGeneratorTest {
             mapOf("TestHarness.kt" to guardedHarness(addExtraRoute = false, allowExpr = "emptyList()", break401 = false, break403 = true)),
         )
         assertTrue(fail403.keys.any { it.endsWith("_forbidden_returns403") }, "expected 403 failure, got ${fail403.keys}")
-    }
-
-    @Test
-    fun `generated service-routes for declared operations pass generated security tests`() {
-        val corpusRoot = repoRoot().resolve("fixtures/api-contract-conformance/operations")
-        val uri = URIHelper.toURI("model:file:" + corpusRoot.resolve("meta.json").toAbsolutePath().toString().replace('\\', '/'))
-        val loader = loadUris("security_tests_ops_${System.nanoTime()}", listOf(uri))
-        assertTrue(loader.errors.isEmpty(), "load: ${loader.errors}")
-        loader.root.physicalNaming = SourceResolver.resolvePhysicalNaming(corpusRoot)
-        loader.root.wireFormat = SourceResolver.discoverWireFormat(listOf(corpusRoot.toUri())).orElse(WireFormat.DEFAULT)
-        loader.root.apiSettings = SourceResolver.discoverApiSettings(listOf(corpusRoot.toUri())).orElse(ApiSettings.DEFAULT)
-
-        val genDir = tempDir("kt-sec-ops-")
-        for (g in listOf(KotlinEntityGenerator(), KotlinServiceGenerator(), KotlinServiceRoutesGenerator())) {
-            g.setArgs(mapOf("outputDir" to genDir.toString())).execute(loader)
-        }
-        KotlinSecurityTestsGenerator().setArgs(
-            mapOf(
-                "outputDir" to genDir.toString(),
-                "testPackage" to "acme.security",
-                "harnessClass" to "acme.security.TestHarness",
-                "expose" to "",
-            ),
-        ).execute(loader)
-
-        // Note: operations/meta.json also has a persisted Order entity; allow its routes or mount only operations via surface/controller.
-        // We check the generated file compiles and runs cleanly against the generated service-routes controller.
-        val src = genDir.resolve("acme/security/GeneratedSecurityTest.kt").readText()
-        assertTrue(src.contains("/api/orders/quote") || src.contains("/api/"), src)
     }
 
     private fun guardedHarness(

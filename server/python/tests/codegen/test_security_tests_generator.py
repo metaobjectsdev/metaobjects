@@ -262,3 +262,23 @@ def test_broken_401_and_403_policies_are_caught_by_generated_tests(tmp_path: Pat
     red_403 = _run_generated_pytest(tmp_path, test_file)
     assert red_403.returncode != 0
     assert "forbidden_returns_403" in red_403.stdout
+
+
+def test_read_only_routes_ignore_expose_narrowing() -> None:
+    from metaobjects.codegen.security_tests_walk import security_tests_plan
+
+    root = _load_guarded().root
+    full = {(r.method, r.path) for r in security_tests_plan(root).routes}
+    narrowed = {(r.method, r.path) for r in security_tests_plan(root, expose=["list"]).routes}
+    for route in [
+        ("GET", "/api/item_summaries"),
+        ("POST", "/api/item_summaries"),
+        ("GET", "/api/item_summaries/{id}"),
+        ("PUT", "/api/item_summaries/{id}"),
+        ("PATCH", "/api/item_summaries/{id}"),
+        ("DELETE", "/api/item_summaries/{id}"),
+        ("GET", "/api/category_totals"),
+        ("POST", "/api/category_totals"),
+    ]:
+        assert route in full, route
+        assert route in narrowed, route

@@ -451,7 +451,14 @@ fn lib_file(plan: &SecurityTestPlan) -> String {
                     w.block("if pairs.is_empty() {", |w| {
                         w.line("return path.to_string();");
                     });
-                    w.line("let query: Vec<String> = pairs.iter().map(|(k, v)| format!(\"{k}={v}\")).collect();");
+                    w.block("fn pct(s: &str) -> String {", |w| {
+                        w.line("let mut out = String::new();");
+                        w.block("for b in s.bytes() {", |w| {
+                            w.line("if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { out.push(b as char); } else { out.push_str(&format!(\"%{b:02X}\")); }");
+                        });
+                        w.line("out");
+                    });
+                    w.line("let query: Vec<String> = pairs.iter().map(|(k, v)| format!(\"{}={}\", pct(k), pct(v))).collect();");
                     w.line("let sep = if path.contains('?') { '&' } else { '?' };");
                     w.line("format!(\"{path}{sep}{}\", query.join(\"&\"))");
                 });
