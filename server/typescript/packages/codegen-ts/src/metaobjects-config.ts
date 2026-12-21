@@ -113,6 +113,8 @@ export interface ResolvedGenConfig {
   /** Likewise for the Fastify REST routes: a routes generator that mounts them (`provides.routes`
    *  on a non-Hono generator, or a `routes-file` by name). Undefined ⇒ documented. */
   includeRestRoutes?: boolean;
+  /** Whether a service transport generator (`service-routes` or `service-routes-hono`) is active in the run. */
+  includeServiceRoutes?: boolean;
   /** The `expose` option the run's routes generators were built with (`runRoutesExpose`), per
    *  routes surface, for the api reference to document only the verbs they mount. Absent documents all five. */
   routesExpose?: RoutesExpose;
@@ -176,7 +178,7 @@ export interface NamingStrategies {
   readonly collections?: Readonly<Record<string, NamingFunction>>;
 }
 
-export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit"> {
+export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit" | "includeServiceRoutes"> {
   dbImport?: string;
   dialect?: Dialect;
   /** Import-specifier suffix in generated code. Defaults to `"js"` (`./x.js`), which is

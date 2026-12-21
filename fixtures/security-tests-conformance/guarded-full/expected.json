@@ -1,0 +1,962 @@
+{
+  "guarded": true,
+  "maxLimit": 1000,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/assets",
+      "permission": "acme::catalog.Asset.list",
+      "paginated": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book",
+      "permission": "acme::catalog.BookAsset.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/book",
+      "permission": "acme::catalog.BookAsset.create",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book/{id}",
+      "permission": "acme::catalog.BookAsset.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/book/{id}",
+      "permission": "acme::catalog.BookAsset.update",
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/book/{id}",
+      "permission": "acme::catalog.BookAsset.update",
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/book/{id}",
+      "permission": "acme::catalog.BookAsset.delete",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video",
+      "permission": "acme::catalog.VideoAsset.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/video",
+      "permission": "acme::catalog.VideoAsset.create",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video/{id}",
+      "permission": "acme::catalog.VideoAsset.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/video/{id}",
+      "permission": "acme::catalog.VideoAsset.update",
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/video/{id}",
+      "permission": "acme::catalog.VideoAsset.update",
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/video/{id}",
+      "permission": "acme::catalog.VideoAsset.delete",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/{id}",
+      "permission": "acme::catalog.Asset.get",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/category_totals",
+      "permission": "acme::catalog.CategoryTotals.list",
+      "paginated": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/category_totals",
+      "permission": null,
+      "paginated": false,
+      "readOnlyRefusal": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries",
+      "permission": "acme::catalog.ItemSummary.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/item_summaries",
+      "permission": null,
+      "paginated": false,
+      "readOnlyRefusal": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries/{id}",
+      "permission": "acme::catalog.ItemSummary.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/item_summaries/{id}",
+      "permission": null,
+      "paginated": false,
+      "readOnlyRefusal": true
+    },
+    {
+      "method": "PUT",
+      "path": "/api/item_summaries/{id}",
+      "permission": null,
+      "paginated": false,
+      "readOnlyRefusal": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/item_summaries/{id}",
+      "permission": null,
+      "paginated": false,
+      "readOnlyRefusal": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags",
+      "permission": "acme::catalog.ItemTag.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/item_tags",
+      "permission": "acme::catalog.ItemTag.create",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags/{id}",
+      "permission": "acme::catalog.ItemTag.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/item_tags/{id}",
+      "permission": "acme::catalog.ItemTag.update",
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/item_tags/{id}",
+      "permission": "acme::catalog.ItemTag.update",
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/item_tags/{id}",
+      "permission": "acme::catalog.ItemTag.delete",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "permission": "acme::catalog.Item.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "permission": "acme::catalog.Item.create",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}",
+      "permission": "acme::catalog.Item.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/items/{id}",
+      "permission": "acme::catalog.Item.update",
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{id}",
+      "permission": "acme::catalog.Item.update",
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/items/{id}",
+      "permission": "acme::catalog.Item.delete",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}/tags",
+      "permission": "acme::catalog.Tag.list",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags",
+      "permission": "acme::catalog.Tag.list",
+      "paginated": true
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags",
+      "permission": "acme::catalog.Tag.create",
+      "paginated": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags/{id}",
+      "permission": "acme::catalog.Tag.get",
+      "paginated": false
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/tags/{id}",
+      "permission": "acme::catalog.Tag.update",
+      "paginated": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tags/{id}",
+      "permission": "acme::catalog.Tag.update",
+      "paginated": false
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/tags/{id}",
+      "permission": "acme::catalog.Tag.delete",
+      "paginated": false
+    }
+  ],
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/api/assets",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets",
+      "case": "granted",
+      "permission": "acme::catalog.Asset.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.Asset.list",
+      "limit": 1001
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book",
+      "case": "granted",
+      "permission": "acme::catalog.BookAsset.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.BookAsset.list",
+      "limit": 1001
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/book",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/book",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/book",
+      "case": "granted",
+      "permission": "acme::catalog.BookAsset.create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/book/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.BookAsset.get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/book/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/book/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/book/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.BookAsset.update"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/book/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/book/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/book/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.BookAsset.update"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/book/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/book/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/book/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.BookAsset.delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video",
+      "case": "granted",
+      "permission": "acme::catalog.VideoAsset.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.VideoAsset.list",
+      "limit": 1001
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/video",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/video",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/video",
+      "case": "granted",
+      "permission": "acme::catalog.VideoAsset.create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/video/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.VideoAsset.get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/video/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/video/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/video/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.VideoAsset.update"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/video/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/video/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/video/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.VideoAsset.update"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/video/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/video/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/video/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.VideoAsset.delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Asset.get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/category_totals",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/category_totals",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/category_totals",
+      "case": "granted",
+      "permission": "acme::catalog.CategoryTotals.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries",
+      "case": "granted",
+      "permission": "acme::catalog.ItemSummary.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.ItemSummary.list",
+      "limit": 1001
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_summaries/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.ItemSummary.get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags",
+      "case": "granted",
+      "permission": "acme::catalog.ItemTag.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.ItemTag.list",
+      "limit": 1001
+    },
+    {
+      "method": "POST",
+      "path": "/api/item_tags",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/item_tags",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/item_tags",
+      "case": "granted",
+      "permission": "acme::catalog.ItemTag.create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/item_tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.ItemTag.get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/item_tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/item_tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/item_tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.ItemTag.update"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/item_tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/item_tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/item_tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.ItemTag.update"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/item_tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/item_tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/item_tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.ItemTag.delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "case": "granted",
+      "permission": "acme::catalog.Item.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.Item.list",
+      "limit": 1001
+    },
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "case": "granted",
+      "permission": "acme::catalog.Item.create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Item.get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/items/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/items/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/items/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Item.update"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Item.update"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/items/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/items/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/items/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Item.delete"
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}/tags",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}/tags",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{id}/tags",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags",
+      "case": "limit_too_large",
+      "permission": "acme::catalog.Tag.list",
+      "limit": 1001
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/tags",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.create"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.update"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.update"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/tags/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/tags/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/tags/{id}",
+      "case": "granted",
+      "permission": "acme::catalog.Tag.delete"
+    },
+    {
+      "method": null,
+      "path": null,
+      "case": "route_inventory",
+      "permission": null
+    }
+  ]
+}

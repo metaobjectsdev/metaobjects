@@ -1,0 +1,69 @@
+{
+  "guarded": true,
+  "maxLimit": 1000,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/audit_entries",
+      "permission": "acme::audit.AuditEntry.list",
+      "paginated": true
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries/{id}",
+      "permission": "acme::audit.AuditEntry.get",
+      "paginated": false
+    }
+  ],
+  "cases": [
+    {
+      "method": "GET",
+      "path": "/api/audit_entries",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries",
+      "case": "granted",
+      "permission": "acme::audit.AuditEntry.list"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries",
+      "case": "limit_too_large",
+      "permission": "acme::audit.AuditEntry.list",
+      "limit": 1001
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries/{id}",
+      "case": "unauthenticated",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries/{id}",
+      "case": "forbidden",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit_entries/{id}",
+      "case": "granted",
+      "permission": "acme::audit.AuditEntry.get"
+    },
+    {
+      "method": null,
+      "path": null,
+      "case": "route_inventory",
+      "permission": null
+    }
+  ]
+}

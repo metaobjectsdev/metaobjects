@@ -2139,6 +2139,26 @@
       ]
     },
     {
+      "id": "security-tests",
+      "capability": "Generated HTTP security test suite for guarded routes and route inventory",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [
+        "security-tests"
+      ],
+      "whenMissing": "Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.",
+      "notAGap": false,
+      "hunt": "**Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or\nroute-inventory coverage on guarded generated routes: the `security-tests` generator derives\none test per guarded route (401 with no actor, 403 without the permission, non-401/403 with\nthe exact permission), a `400 limit_too_large` check on every paginated list, and a\nroute-inventory check against an adopter-owned harness file.",
+      "layers": [
+        "api",
+        "capability",
+        "service"
+      ]
+    },
+    {
       "id": "entity-barrel",
       "capability": "One module re-exporting every generated entity",
       "kind": "generator",

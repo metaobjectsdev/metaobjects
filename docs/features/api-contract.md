@@ -127,8 +127,9 @@ Contract and shared scenarios:
 [`fixtures/api-contract-conformance/guarded/`](../../fixtures/api-contract-conformance/guarded/)
 (generated lane: TypeScript wired on flat Fastify, flat Hono, service Fastify and service Hono;
 Rust wired; C# wired on the generated guarded `routes` and `service`; Java, Kotlin and Python
-pending each port's guarded-routes PR; the C# mapping is in [the C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)), and
-[`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document.
+pending each port's guarded-routes PR; the C# mapping is in [the C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
+[`fixtures/contract-conformance/guarded/`](../../fixtures/contract-conformance/guarded/) for the OpenAPI document, and
+[`fixtures/security-tests-conformance/`](../../fixtures/security-tests-conformance/) for the generated HTTP security test suite (`security-tests`, TypeScript wired; other ports pending).
 
 #### The `<entity>` segment
 
