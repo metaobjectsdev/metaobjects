@@ -356,6 +356,7 @@ job is a finding.
 - **Data residency rules and the address list** (in TypeScript only). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 - **Web forms, grids and data hooks** (in TypeScript only). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+- **Generated HTTP security test suite for guarded routes and route inventory** (in TypeScript only). Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
 
 
 ## 6. What agents skip: check these on every change

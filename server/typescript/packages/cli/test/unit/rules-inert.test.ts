@@ -130,6 +130,8 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
   openapi: { added: [], changed: ["src/generated/openapi.json"] },
   // The client of the declared API: one file per api.operational, which a model without one lacks.
   "api-client": { added: ["src/generated/acme/purchasing/client/PurchasingClient.ts"], changed: [] },
+  // The generated HTTP security test suite covers declared operations and derived lifecycle commands.
+  "security-tests": { added: [], changed: ["src/generated/security/security.test.ts"] },
 };
 
 let withRules: MetaRoot;
