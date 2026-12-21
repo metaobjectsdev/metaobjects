@@ -160,7 +160,9 @@ export function rustPublishOrder(metadata) {
 /**
  * A crate manifest with every version the release sets moved to `version`: the
  * `[workspace.package]` version, and the version requirement on each dependency given by
- * `path` (a sibling crate). Nothing else in the text changes.
+ * `path` (a sibling crate). An exact requirement (`=1.2.0`) stays exact: without the
+ * `=`, cargo takes a newer published patch over the sibling the publish check just packaged.
+ * Nothing else in the text changes.
  *
  * @param {string} text
  * @param {string} version
@@ -174,7 +176,7 @@ export function bumpRustManifest(text, version) {
     if (header) section = (header[1] ?? "").trim();
     let next = line;
     if (section === "workspace.package") next = next.replace(/^(\s*version\s*=\s*")[^"]*(")/, `$1${version}$2`);
-    if (/\bpath\s*=/.test(next)) next = next.replace(/(\bversion\s*=\s*")[^"]*(")/, `$1${version}$2`);
+    if (/\bpath\s*=/.test(next)) next = next.replace(/(\bversion\s*=\s*"=?)[^"]*(")/, `$1${version}$2`);
     out += next;
   }
   return out;

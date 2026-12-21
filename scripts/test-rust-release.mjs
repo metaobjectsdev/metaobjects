@@ -107,6 +107,8 @@ check(bumpedMember.includes('metaobjects = { path = "../metaobjects", version = 
   "each sibling crate's requirement moves");
 check(bumpedMember.includes('clap = { version = "4.5", features = ["derive"] }'), "a registry dependency is left alone");
 check(bumpedMember.includes("version.workspace = true"), "an inherited version stays inherited");
+check(bumpRustManifest('metaobjects = { path = "../metaobjects", version = "=1.2.0" }\n', "1.3.0")
+  === 'metaobjects = { path = "../metaobjects", version = "=1.3.0" }\n', "an exact sibling requirement stays exact");
 
 // A candidate manifest for a private registry: siblings resolve from it, nothing else changes.
 const cand = candidateRustManifest(member, "1.3.0-rc.6", "mo-prerelease");
