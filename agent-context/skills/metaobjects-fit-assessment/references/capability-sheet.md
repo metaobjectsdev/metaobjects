@@ -216,7 +216,7 @@ run it, and the project writes it):
 | Declared permission points on operations instead of typed handler checks | yes | yes | yes | yes | yes | yes |
 | Guarded stock CRUD mounts and owner-scoped operations | yes | yes | yes | yes | yes | yes |
 | Credentials excluded from generated routes and secrets kept out of code | yes | yes | yes | yes | yes | yes |
-| Generated HTTP security test suite for guarded routes and route inventory | yes | — | — | — | — | — |
+| Generated HTTP security test suite for guarded routes and route inventory | yes | yes | yes | yes | yes | yes |
 | Physical-name constants | yes | yes | yes | yes | yes | — |
 | Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | — |
 | Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | yes |

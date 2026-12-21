@@ -329,7 +329,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   route-inventory coverage on guarded generated routes: the `security-tests` generator derives
   one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
   the exact permission), a `400 limit_too_large` check on every paginated list, and a
-  route-inventory check against an adopter-owned harness file.
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a

@@ -296,6 +296,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
   routes exclude `view.password` fields automatically), and hunt secret values stored in code,
   settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+- *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a
@@ -361,7 +367,6 @@ job is a finding.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
 - **Data residency rules and the address list** (in TypeScript only). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
-- **Generated HTTP security test suite for guarded routes and route inventory** (in TypeScript only). Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
 - **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (in TypeScript, C# and Rust only). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 
 

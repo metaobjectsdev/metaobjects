@@ -287,6 +287,12 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   returned by an API, accepted on create/update, or filtered/sorted in project code (generated
   routes exclude `view.password` fields automatically), and hunt secret values stored in code,
   settings or client builds instead of read from a secret store at runtime for a declared `credential.secret`.
+- *Layers: api, capability, service.* **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
+  route-inventory coverage on guarded generated routes: the `security-tests` generator derives
+  one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
+  the exact permission), a `400 limit_too_large` check on every paginated list, and a
+  route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+  exposes no route table).
 - *Layers: every change.* **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`
   + `@dbColumnType: jsonb` is the SANCTIONED untyped-column escape hatch (emits `unknown`,
   gated by every port's API-contract conformance tests) — never a finding on sight. It is a
@@ -356,7 +362,6 @@ job is a finding.
 - **Data residency rules and the address list** (in TypeScript only). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.
 - **Web forms, grids and data hooks** (in TypeScript only). The web client generators run from the Node `meta` CLI for a project on any backend.
 - **Record-admin screens through a UI component map** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
-- **Generated HTTP security test suite for guarded routes and route inventory** (in TypeScript only). Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
 
 
 ## 6. What agents skip: check these on every change

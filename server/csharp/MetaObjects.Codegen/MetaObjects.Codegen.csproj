@@ -54,6 +54,7 @@
     <EmbeddedResource Include="Generators/ServiceRoutesGenerator.cs" />
     <EmbeddedResource Include="Generators/CallableGenerator.cs" />
     <EmbeddedResource Include="Generators/RequirementTestsGenerator.cs" />
+    <EmbeddedResource Include="Generators/SecurityTestsGenerator.cs" />
     <EmbeddedResource Include="Generators/SharedModelGenerator.cs" />
     <EmbeddedResource Include="Generators/ReportExportGenerator.cs" />
     <EmbeddedResource Include="Generators/ApiDocsGenerator.cs" />

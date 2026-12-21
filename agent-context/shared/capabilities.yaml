@@ -1160,17 +1160,25 @@ rows:
     requirements: [apiSurface]
     section: security
     generators: [security-tests]
-    evidence: [fixtures/security-tests-conformance, server/typescript/packages/integration-tests/test/security-tests-e2e.test.ts]
+    evidence:
+      - fixtures/security-tests-conformance
+      - server/typescript/packages/integration-tests/test/security-tests-e2e.test.ts
+      - server/csharp/MetaObjects.Codegen.Tests/SecurityTestsGeneratorTests.cs
+      - server/java/codegen-spring/src/test/java/com/metaobjects/generator/spring/JUnitSecurityTestsGeneratorTest.java
+      - server/java/codegen-kotlin/src/test/kotlin/com/metaobjects/generator/kotlin/KotlinSecurityTestsGeneratorTest.kt
+      - server/python/tests/codegen/test_security_tests_generator.py
+      - server/rust/metaobjects-codegen/tests/security_tests.rs
     aliases: [security tests, route inventory test]
     hunt: |-
       **Generated HTTP security tests** (`security-tests`) — hunt missing 401/403 HTTP checks or
       route-inventory coverage on guarded generated routes: the `security-tests` generator derives
       one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
       the exact permission), a `400 limit_too_large` check on every paginated list, and a
-      route-inventory check against an adopter-owned harness file.
+      route-inventory check against an adopter-owned harness file (omitted on Rust/axum because axum
+      exposes no route table).
     whenMissing: >-
-      Only TypeScript ships the `security-tests` generator today; the other ports add theirs in
-      follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
+      All six ports ship the `security-tests` generator against `fixtures/security-tests-conformance/`;
+      wire it whenever guarded routes are generated.
 
   # ── Cross-cutting ─────────────────────────────────────────────────────────
   - id: entity-barrel

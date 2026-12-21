@@ -46,6 +46,7 @@ pub mod render_helper;
 pub mod repository;
 pub mod requirements_docs;
 pub mod rules_names;
+pub mod security_tests;
 pub mod service;
 pub mod service_routes;
 pub mod sha256;
@@ -73,6 +74,7 @@ pub use render_helper::{RenderHelperGenerator, TemplateCheck, check_templates};
 pub use repository::RepositoryGenerator;
 pub use requirements_docs::RequirementsGenerator;
 pub use rules_names::RulesNamesGenerator;
+pub use security_tests::{ConfiguredSecurityTests, SecurityTestsGenerator};
 pub use service::ServiceGenerator;
 pub use service_routes::ServiceRoutesGenerator;
 pub use shared_model::SharedModelGenerator;
@@ -91,6 +93,7 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(RenderHelperGenerator),
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
+        Box::new(SecurityTestsGenerator),
         Box::new(SharedModelGenerator),
         Box::new(MetamodelDocsGenerator),
         Box::new(RequirementsGenerator),
