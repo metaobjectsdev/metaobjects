@@ -169,7 +169,7 @@ export function runCoreFloorTest(packName, opts = {}) {
 
 if (import.meta.main) {
   const argv = process.argv.slice(2);
-  const packName = argv.find((a) => !a.startsWith("--"));
+  const packName = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--core-version");
   const floorIdx = argv.indexOf("--core-version");
   const coreVersion = floorIdx !== -1 ? argv[floorIdx + 1] : undefined;
   if (!packName) {

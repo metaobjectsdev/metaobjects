@@ -520,6 +520,63 @@ describe("@fileFormat, @fileListFormat, and keys matrix", () => {
       }
     }
   });
+
+  test("key=value round-trips strings holding quotes, backslashes, and newlines; array-of-map encodes as an array", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::escapes",
+          children: [
+            {
+              "object.value": {
+                name: "Escapes",
+                children: [
+                  { "field.string": { name: "sAuto", "@required": true } },
+                  { "field.string": { name: "sQuoted", "@required": true, "@fileFormat": "quoted" } },
+                  { "field.string": { name: "sSingle", "@required": true, "@fileFormat": "singleQuoted" } },
+                  { "field.string": { name: "sJson", isArray: true, "@required": true, "@fileListFormat": "json" } },
+                ],
+              },
+            },
+            {
+              "object.value": {
+                name: "MapArray",
+                children: [{ "field.map": { name: "rows", isArray: true, "@required": true, "@valueType": "int" } }],
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const emitted = await emitCodecs(root);
+    try {
+      assertTypeScriptCompiles(emitted.dir, emitted.files, STRICT_TSC_INIT);
+      const mod = await import(pathToFileURL(join(emitted.dir, "Escapes.codec.ts")).href);
+      const nasty = [
+        'say "hi"',
+        "a\nb",
+        "C:\\path\\n",
+        "it's \"both\"",
+        "tab\there \\ end",
+        "a='b'",
+      ];
+      for (const v of nasty) {
+        const value = { sAuto: v, sQuoted: v, sSingle: v, sJson: [v, "x"] };
+        const parsed = mod.parseEscapesKeyValue(mod.formatEscapesKeyValue(value));
+        expect(parsed.issues).toEqual([]);
+        expect(parsed.value).toEqual(value);
+      }
+
+      const arr = await import(pathToFileURL(join(emitted.dir, "MapArray.codec.ts")).href);
+      const wire = { rows: [{ a: 1 }, { b: 2 }] };
+      const dec = arr.decodeMapArray(wire);
+      expect(dec).toEqual({ ok: true, value: wire });
+      expect(arr.encodeMapArray(dec.value)).toEqual(wire);
+    } finally {
+      emitted.cleanup();
+    }
+  });
 });
 
 describe("recordCodecFile guard errors", () => {

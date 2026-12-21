@@ -811,10 +811,14 @@ export function renderCodecRuntime(): string {
         }
         const raw = trimmed.slice(eq + 1).trim();
         let value = raw;
-        if (
-          value.length >= 2 &&
-          ((value[0] === '"' && value[value.length - 1] === '"') || (value[0] === "'" && value[value.length - 1] === "'"))
-        ) {
+        if (value.length >= 2 && value[0] === '"' && value[value.length - 1] === '"') {
+          try {
+            const unescaped: unknown = JSON.parse(value);
+            value = typeof unescaped === "string" ? unescaped : value.slice(1, -1);
+          } catch {
+            value = value.slice(1, -1);
+          }
+        } else if (value.length >= 2 && value[0] === "'" && value[value.length - 1] === "'") {
           value = value.slice(1, -1);
         }
         entries.set(k, { value, raw, line: lineNo });
@@ -886,7 +890,7 @@ export function renderCodecRuntime(): string {
       if (typeof value !== "string") return \`\${k}=\${String(value)}\`;
       if (stringFormat === "raw") return \`\${k}=\${value}\`;
       if (stringFormat === "quoted") {
-        return !value.includes('"') && !/[\\r\\n]/.test(value) ? \`\${k}="\${value}"\` : \`\${k}=\${JSON.stringify(value)}\`;
+        return !/["\\\\\\r\\n]/.test(value) ? \`\${k}="\${value}"\` : \`\${k}=\${JSON.stringify(value)}\`;
       }
       if (stringFormat === "singleQuoted") {
         return !value.includes("'") && !/[\\r\\n]/.test(value) ? \`\${k}='\${value}'\` : \`\${k}=\${JSON.stringify(value)}\`;
@@ -900,7 +904,7 @@ export function renderCodecRuntime(): string {
         value.startsWith("'") ||
         /[\\r\\n]/.test(value);
       if (!needsQuotes) return \`\${k}=\${value}\`;
-      if (!value.includes('"') && !/[\\r\\n]/.test(value)) return \`\${k}="\${value}"\`;
+      if (!/["\\\\\\r\\n]/.test(value)) return \`\${k}="\${value}"\`;
       if (!value.includes("'") && !/[\\r\\n]/.test(value)) return \`\${k}='\${value}'\`;
       return \`\${k}=\${JSON.stringify(value)}\`;
     }
@@ -1796,12 +1800,15 @@ function encodeFieldExpr(
   if (field.subType === FIELD_SUBTYPE_MAP) {
     const ref = field.attr(FIELD_ATTR_OBJECT_REF);
     const target = typeof ref === "string" && ref.length > 0 ? objectRefTarget(field) : undefined;
+    const isArray = field.resolvedIsArray();
+    const item = isArray ? "_m" : acc;
+    let mapExpr = `{ ...${item} }`;
     if (target !== undefined) {
       const imp = targetImport(target);
-      const mapExpr = `Object.fromEntries(Object.entries(${acc}).map(([_k, _v]) => [_k, ${imp.encodeFn}(_v)]))`;
-      return nullable ? `${acc} === null ? null : ${mapExpr}` : mapExpr;
+      mapExpr = `Object.fromEntries(Object.entries(${item}).map(([_k, _v]) => [_k, ${imp.encodeFn}(_v)]))`;
     }
-    return nullable ? `${acc} === null ? null : { ...${acc} }` : `{ ...${acc} }`;
+    const expr = isArray ? `${acc}.map((_m) => (${mapExpr}))` : mapExpr;
+    return nullable ? `${acc} === null ? null : ${expr}` : expr;
   }
 
   if (field.resolvedIsArray()) {

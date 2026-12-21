@@ -55,7 +55,7 @@ export default defineConfig({
   and concrete TPH subtypes), importing only `_codec.ts` and sibling `<Target>.codec.ts` modules
   (no `zod`, no `@metaobjectsdev/*` runtime):
   - `decode<Name>(raw: unknown)` — tolerant of unknown members (dropped), reports field paths
-    using the logical field name (or wire key on discriminator errors), checks `@required`,
+    using the resolved wire key, checks `@required`,
     `@default`, enum values, validators, and formats; on a TPH base dispatches on the discriminator
     and returns `code: "unknown_variant"` for unrecognized variants.
   - `encode<Name>(value)` — returns a plain JSON-ready object with only declared fields in model

@@ -593,10 +593,14 @@ export function parseKeyValueLines(text: string): {
     }
     const raw = trimmed.slice(eq + 1).trim();
     let value = raw;
-    if (
-      value.length >= 2 &&
-      ((value[0] === '"' && value[value.length - 1] === '"') || (value[0] === "'" && value[value.length - 1] === "'"))
-    ) {
+    if (value.length >= 2 && value[0] === '"' && value[value.length - 1] === '"') {
+      try {
+        const unescaped: unknown = JSON.parse(value);
+        value = typeof unescaped === "string" ? unescaped : value.slice(1, -1);
+      } catch {
+        value = value.slice(1, -1);
+      }
+    } else if (value.length >= 2 && value[0] === "'" && value[value.length - 1] === "'") {
       value = value.slice(1, -1);
     }
     entries.set(k, { value, raw, line: lineNo });
@@ -668,7 +672,7 @@ export function formatKvLine(
   if (typeof value !== "string") return `${k}=${String(value)}`;
   if (stringFormat === "raw") return `${k}=${value}`;
   if (stringFormat === "quoted") {
-    return !value.includes('"') && !/[\r\n]/.test(value) ? `${k}="${value}"` : `${k}=${JSON.stringify(value)}`;
+    return !/["\\\r\n]/.test(value) ? `${k}="${value}"` : `${k}=${JSON.stringify(value)}`;
   }
   if (stringFormat === "singleQuoted") {
     return !value.includes("'") && !/[\r\n]/.test(value) ? `${k}='${value}'` : `${k}=${JSON.stringify(value)}`;
@@ -682,7 +686,7 @@ export function formatKvLine(
     value.startsWith("'") ||
     /[\r\n]/.test(value);
   if (!needsQuotes) return `${k}=${value}`;
-  if (!value.includes('"') && !/[\r\n]/.test(value)) return `${k}="${value}"`;
+  if (!/["\\\r\n]/.test(value)) return `${k}="${value}"`;
   if (!value.includes("'") && !/[\r\n]/.test(value)) return `${k}='${value}'`;
   return `${k}=${JSON.stringify(value)}`;
 }

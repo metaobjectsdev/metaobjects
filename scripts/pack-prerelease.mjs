@@ -186,7 +186,7 @@ async function fetchNpmVersions(registryUrl, packageName, authHeader) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const packName = argv.find((a) => !a.startsWith("--"));
+  const packName = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--iter");
   const dryRun = argv.includes("--dry-run");
   const skipFloorTest = argv.includes("--skip-floor-test");
   const iterIdx = argv.indexOf("--iter");
