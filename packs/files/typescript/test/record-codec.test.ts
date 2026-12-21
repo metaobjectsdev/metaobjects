@@ -1,0 +1,731 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+import ts from "typescript";
+import { composeRegistry, coreProviders, MetaDataLoader, ParseError, type MetaRoot } from "@metaobjectsdev/metadata";
+import { runGen } from "@metaobjectsdev/codegen-ts";
+import type { OutputLayout } from "@metaobjectsdev/codegen-ts/engine";
+import { jsonSchemaFile } from "@metaobjectsdev/codegen-ts/generators";
+import { filesProvider, FilesCodecError, recordCodecFile, type RecordCodecFileOptions } from "../src/index.js";
+
+const FIXTURES = join(import.meta.dir, "fixtures");
+const GOLDENS = join(FIXTURES, "golden");
+const UPDATE_GOLDENS = process.env["UPDATE_GOLDENS"] === "1";
+
+const REGISTRY = composeRegistry([...coreProviders, filesProvider]);
+
+async function loadMetaJson(content: string): Promise<MetaRoot> {
+  const res = await MetaDataLoader.fromString(content, "json", { registry: REGISTRY, strict: true });
+  if (res.errors.length > 0 || !res.root) {
+    throw new Error(
+      `MetaDataLoader failed: ${res.errors.map((e) => `${e instanceof ParseError ? e.code : "ERR"}: ${e.message}`).join("; ")}`,
+    );
+  }
+  return res.root;
+}
+
+function readTree(dir: string, base = dir): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      Object.assign(out, readTree(full, base));
+    } else {
+      out[relative(base, full).replace(/\\/g, "/")] = readFileSync(full, "utf8");
+    }
+  }
+  return out;
+}
+
+async function emitCodecs(
+  root: MetaRoot,
+  opts: RecordCodecFileOptions = {},
+  outputLayout: OutputLayout = "flat",
+): Promise<{ dir: string; files: Record<string, string>; cleanup: () => void }> {
+  const dir = mkdtempSync(join(tmpdir(), "mo-pack-files-"));
+  await runGen({
+    metadata: root,
+    config: {
+      outDir: dir,
+      outputLayout,
+      generators: [recordCodecFile(opts)],
+    },
+  });
+  return {
+    dir,
+    files: readTree(dir),
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+function assertZeroExternalImports(files: Record<string, string>): void {
+  const importRe = /^\s*(?:import|export)\s+(?:type\s+)?[\s\S]*?\s+from\s+["']([^"']+)["']/gm;
+  for (const [path, content] of Object.entries(files)) {
+    for (const match of content.matchAll(importRe)) {
+      const spec = match[1] ?? "";
+      if (!spec.startsWith("./") && !spec.startsWith("../")) {
+        throw new Error(`Emitted file ${path} imports external module "${spec}"`);
+      }
+    }
+  }
+}
+
+function assertTypeScriptCompiles(
+  dir: string,
+  files: Record<string, string>,
+  compilerOptions: ts.CompilerOptions,
+): void {
+  const pkgPath = join(dir, "package.json");
+  if (!existsSync(pkgPath)) {
+    writeFileSync(pkgPath, JSON.stringify({ type: "module" }) + "\n", "utf8");
+  }
+  const filePaths = Object.keys(files)
+    .filter((f) => f.endsWith(".ts"))
+    .map((f) => join(dir, f));
+  const program = ts.createProgram(filePaths, compilerOptions);
+  const diags = ts.getPreEmitDiagnostics(program);
+  if (diags.length > 0) {
+    const formatted = diags
+      .map((d) => {
+        const msg = ts.flattenDiagnosticMessageText(d.messageText, "\n");
+        if (!d.file || d.start === undefined) return msg;
+        const pos = d.file.getLineAndCharacterOfPosition(d.start);
+        return `${relative(dir, d.file.fileName)}:${pos.line + 1}:${pos.character + 1} - TS${d.code}: ${msg}`;
+      })
+      .join("\n");
+    throw new Error(`TypeScript compile failed:\n${formatted}`);
+  }
+}
+
+const PERMISSIVE_TS: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  noEmit: true,
+  types: [],
+};
+
+const STRICT_TSC_INIT: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  strict: true,
+  noUncheckedIndexedAccess: true,
+  exactOptionalPropertyTypes: true,
+  verbatimModuleSyntax: true,
+  isolatedModules: true,
+  noEmit: true,
+  types: [],
+};
+
+function assertMatchesGolden(name: string, files: Record<string, string>): void {
+  const goldenDir = join(GOLDENS, name);
+  if (UPDATE_GOLDENS) {
+    rmSync(goldenDir, { recursive: true, force: true });
+    for (const [rel, content] of Object.entries(files)) {
+      const target = join(goldenDir, rel);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content, "utf8");
+    }
+    return;
+  }
+  const expected = readTree(goldenDir);
+  expect(Object.keys(files).sort()).toEqual(Object.keys(expected).sort());
+  for (const [rel, content] of Object.entries(expected)) {
+    expect(files[rel]).toBe(content);
+  }
+}
+
+describe("recordCodecFile golden + runtime conformance", () => {
+  test("fleet-ledger: TPH JSONL with @fileKey, @fileFormat unixSeconds, skipUnknownVariants, rest reassembly", async () => {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "fleet-ledger/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root);
+    try {
+      assertZeroExternalImports(emitted.files);
+      assertTypeScriptCompiles(emitted.dir, emitted.files, PERMISSIVE_TS);
+      assertTypeScriptCompiles(emitted.dir, emitted.files, STRICT_TSC_INIT);
+      assertMatchesGolden("fleet-ledger", emitted.files);
+
+      const mod = await import(pathToFileURL(join(emitted.dir, "FleetEvent.codec.ts")).href);
+      const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+      const sample = readFileSync(join(FIXTURES, "fleet-ledger/sample.jsonl"), "utf8");
+
+      // Default decodeLines: unknown variant reported as issue, trailing partial line held in rest.
+      const rDefault = rt.decodeLines(sample, mod.decodeFleetEvent);
+      expect(rDefault.records).toHaveLength(3);
+      expect(rDefault.records[0]).toEqual({
+        version: 1,
+        type: "task.dispatched",
+        occurredAt: "2025-12-20T00:00:00Z",
+        taskId: "t-101",
+        branch: "fm/codec",
+        note: null,
+      });
+      expect(rDefault.records[1]).toEqual({
+        version: 1,
+        type: "task.status",
+        occurredAt: "2025-12-20T00:01:00Z",
+        taskId: "t-101",
+        state: "working",
+        decisionKey: null,
+      });
+      expect(rDefault.records[2]).toEqual({
+        version: 1,
+        type: "task.status",
+        occurredAt: "2025-12-20T00:04:00Z",
+        taskId: "t-101",
+        state: "done",
+        decisionKey: "dec-42",
+      });
+      // Unknown fields dropped from decoded output.
+      expect("extra_field" in rDefault.records[0]).toBe(false);
+      // 3 issues: unknown variant line 4, bad enum line 5, malformed JSON line 7.
+      expect(rDefault.issues.map((i: { line: number; code: string; path: string }) => [i.line, i.code, i.path])).toEqual([
+        [4, "unknown_variant", "type"],
+        [5, "bad_value", "state"],
+        [7, "bad_json", ""],
+      ]);
+      expect(rDefault.rest).toBe('{"v":1,"type":"task.dispatched","ts":1766189100,"task":"t-102"');
+
+      // skipUnknownVariants: true silently drops line 4 (unknown_variant).
+      const rSkip = rt.decodeLines(sample, mod.decodeFleetEvent, { skipUnknownVariants: true });
+      expect(rSkip.records).toHaveLength(3);
+      expect(rSkip.issues.map((i: { line: number; code: string }) => [i.line, i.code])).toEqual([
+        [5, "bad_value"],
+        [7, "bad_json"],
+      ]);
+
+      // Chunk reassembly: append remainder of line 8 + newline to rSkip.rest.
+      const completed = rt.decodeLines(rSkip.rest + ',"branch":"fm/next"}\n', mod.decodeFleetEvent);
+      expect(completed.issues).toHaveLength(0);
+      expect(completed.rest).toBe("");
+      expect(completed.records).toEqual([
+        {
+          version: 1,
+          type: "task.dispatched",
+          occurredAt: "2025-12-20T00:05:00Z",
+          taskId: "t-102",
+          branch: "fm/next",
+          note: null,
+        },
+      ]);
+
+      // eof: true decodes trailing incomplete line as an issue rather than buffering in rest.
+      const rEof = rt.decodeLines(rSkip.rest, mod.decodeFleetEvent, { eof: true });
+      expect(rEof.rest).toBe("");
+      expect(rEof.issues).toHaveLength(1);
+      expect(rEof.issues[0].line).toBe(1);
+      expect(rEof.issues[0].code).toBe("bad_json");
+
+      // Encode: maps back to wire keys (v, ts, task, key), Unix seconds, top-level optional fields written as null.
+      const encodedDispatched = mod.encodeFleetEvent(rDefault.records[0]);
+      expect(encodedDispatched).toEqual({
+        v: 1,
+        type: "task.dispatched",
+        ts: 1766188800,
+        task: "t-101",
+        branch: "fm/codec",
+        note: null,
+      });
+      const encodedStatus = mod.encodeFleetEvent(rDefault.records[1]);
+      expect(encodedStatus).toEqual({
+        v: 1,
+        type: "task.status",
+        ts: 1766188860,
+        task: "t-101",
+        state: "working",
+        key: null,
+      });
+      // Round-trip encoded JSON back through decodeFleetEvent.
+      const rtDec = mod.decodeFleetEvent(encodedDispatched);
+      expect(rtDec).toEqual({ ok: true, value: rDefault.records[0] });
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("idle-exit: flat key=value with onOff booleans, keys: snake_case, quoted string, comma array", async () => {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, "idle-exit/meta.json"), "utf8"));
+    const emitted = await emitCodecs(root, { keys: "snake_case" });
+    try {
+      assertZeroExternalImports(emitted.files);
+      assertTypeScriptCompiles(emitted.dir, emitted.files, PERMISSIVE_TS);
+      assertTypeScriptCompiles(emitted.dir, emitted.files, STRICT_TSC_INIT);
+      assertMatchesGolden("idle-exit", emitted.files);
+
+      const mod = await import(pathToFileURL(join(emitted.dir, "IdleExitConfig.codec.ts")).href);
+      const sample = readFileSync(join(FIXTURES, "idle-exit/sample.conf"), "utf8");
+
+      const parsed = mod.parseIdleExitConfigKeyValue(sample);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.value).toEqual({
+        workers: true,
+        secondmates: false,
+        graceSeconds: 180,
+        label: "fleet primary",
+        watchedQueues: ["alpha", "beta", "gamma"],
+      });
+
+      // Format back to key=value and re-parse cleanly.
+      const formatted = mod.formatIdleExitConfigKeyValue(parsed.value);
+      expect(formatted).toBe(
+        [
+          "workers=on",
+          "secondmates=off",
+          "grace_seconds=180",
+          'label="fleet primary"',
+          "watched_queues=alpha,beta,gamma",
+          "",
+        ].join("\n"),
+      );
+      const reparsed = mod.parseIdleExitConfigKeyValue(formatted);
+      expect(reparsed).toEqual({ ok: true, value: parsed.value, issues: [] });
+
+      // Bad value falls back to @default and reports issue naming the field path.
+      const bad = mod.parseIdleExitConfigKeyValue("workers=maybe\ngrace_seconds=notanint\n");
+      expect(bad.ok).toBe(false);
+      expect(bad.value.workers).toBe(true);
+      expect(bad.value.secondmates).toBe(false);
+      expect(bad.value.graceSeconds).toBe(300);
+      expect(bad.issues.map((i: { path: string }) => i.path)).toEqual(["workers", "grace_seconds"]);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
+describe("@fileFormat, @fileListFormat, and keys matrix", () => {
+  test("all @fileFormat values decode and encode accurately in JSON and key=value", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::formats",
+          children: [
+            {
+              "object.value": {
+                name: "AllFormats",
+                children: [
+                  { "field.timestamp": { name: "tsIso", "@required": true, "@fileFormat": "iso8601" } },
+                  { "field.timestamp": { name: "tsSec", "@required": true, "@fileFormat": "unixSeconds" } },
+                  { "field.timestamp": { name: "tsMs", "@required": true, "@fileFormat": "unixMillis" } },
+                  { "field.date": { name: "dIso", "@required": true, "@fileFormat": "isoDate" } },
+                  { "field.date": { name: "dBasic", "@required": true, "@fileFormat": "basicDate" } },
+                  { "field.boolean": { name: "bTf", "@required": true, "@fileFormat": "trueFalse" } },
+                  { "field.boolean": { name: "bOnOff", "@required": true, "@fileFormat": "onOff" } },
+                  { "field.boolean": { name: "bYesNo", "@required": true, "@fileFormat": "yesNo" } },
+                  { "field.boolean": { name: "bOneZero", "@required": true, "@fileFormat": "oneZero" } },
+                  { "field.string": { name: "sAuto", "@required": true, "@fileFormat": "auto" } },
+                  { "field.string": { name: "sQuoted", "@required": true, "@fileFormat": "quoted" } },
+                  { "field.string": { name: "sSingle", "@required": true, "@fileFormat": "singleQuoted" } },
+                  { "field.string": { name: "sRaw", "@required": true, "@fileFormat": "raw" } },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const emitted = await emitCodecs(root);
+    try {
+      assertZeroExternalImports(emitted.files);
+      assertTypeScriptCompiles(emitted.dir, emitted.files, STRICT_TSC_INIT);
+
+      const mod = await import(pathToFileURL(join(emitted.dir, "AllFormats.codec.ts")).href);
+
+      const wireJson = {
+        tsIso: "2026-12-20T12:34:56.000Z",
+        tsSec: 1797770096,
+        tsMs: 1797770096123,
+        dIso: "2026-12-20",
+        dBasic: "20261220",
+        bTf: true,
+        bOnOff: "on",
+        bYesNo: "no",
+        bOneZero: 1,
+        sAuto: "hello world",
+        sQuoted: "plain",
+        sSingle: "keep $var",
+        sRaw: '"verbatim"',
+      };
+
+      const decoded = mod.decodeAllFormats(wireJson);
+      expect(decoded.ok).toBe(true);
+      expect(decoded.value).toEqual({
+        tsIso: "2026-12-20T12:34:56.000Z",
+        tsSec: "2026-12-20T12:34:56Z",
+        tsMs: "2026-12-20T12:34:56.123Z",
+        dIso: "2026-12-20",
+        dBasic: "2026-12-20",
+        bTf: true,
+        bOnOff: true,
+        bYesNo: false,
+        bOneZero: true,
+        sAuto: "hello world",
+        sQuoted: "plain",
+        sSingle: "keep $var",
+        sRaw: '"verbatim"',
+      });
+
+      expect(mod.encodeAllFormats(decoded.value)).toEqual(wireJson);
+
+      // Verify key=value formatting and parsing for every format.
+      const kv = mod.formatAllFormatsKeyValue(decoded.value);
+      expect(kv).toContain("tsSec=1797770096\n");
+      expect(kv).toContain("tsMs=1797770096123\n");
+      expect(kv).toContain("dBasic=20261220\n");
+      expect(kv).toContain("bTf=true\n");
+      expect(kv).toContain("bOnOff=on\n");
+      expect(kv).toContain("bYesNo=no\n");
+      expect(kv).toContain("bOneZero=1\n");
+      expect(kv).toContain("sAuto=hello world\n");
+      expect(kv).toContain('sQuoted="plain"\n');
+      expect(kv).toContain("sSingle='keep $var'\n");
+      expect(kv).toContain('sRaw="verbatim"\n');
+
+      // auto quoting adds double quotes when a value has leading/trailing whitespace or '#'.
+      const kvWithHash = mod.formatAllFormatsKeyValue({ ...decoded.value, sAuto: "a # b" });
+      expect(kvWithHash).toContain('sAuto="a # b"\n');
+      expect(mod.parseAllFormatsKeyValue(kvWithHash).value.sAuto).toBe("a # b");
+
+      const parsedKv = mod.parseAllFormatsKeyValue(kv);
+      expect(parsedKv.issues).toEqual([]);
+      expect(parsedKv.value).toEqual(decoded.value);
+
+      // Invalid basicDate rejected (month 13 / day 32).
+      const badDate = mod.decodeAllFormats({ ...wireJson, dBasic: "20260230" });
+      expect(badDate.ok).toBe(false);
+      expect(badDate.issues[0].path).toBe("dBasic");
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("all @fileListFormat values (comma, space, colon, json) compose with @fileFormat", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::lists",
+          children: [
+            {
+              "object.value": {
+                name: "ListRecord",
+                children: [
+                  { "field.string": { name: "tags", isArray: true, "@required": true, "@fileListFormat": "comma" } },
+                  { "field.string": { name: "args", isArray: true, "@required": true, "@fileListFormat": "space" } },
+                  { "field.string": { name: "paths", isArray: true, "@required": true, "@fileListFormat": "colon" } },
+                  { "field.int": { name: "ports", isArray: true, "@required": true, "@fileListFormat": "json" } },
+                  {
+                    "field.timestamp": {
+                      name: "checkpoints",
+                      isArray: true,
+                      "@required": true,
+                      "@fileFormat": "unixSeconds",
+                      "@fileListFormat": "comma",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const emitted = await emitCodecs(root);
+    try {
+      assertTypeScriptCompiles(emitted.dir, emitted.files, STRICT_TSC_INIT);
+      const mod = await import(pathToFileURL(join(emitted.dir, "ListRecord.codec.ts")).href);
+
+      // JSON decode + encode: comma/space/colon become delimited strings; json stays a native JSON array.
+      const wireJson = {
+        tags: "a,b,c",
+        args: "--fast --quiet",
+        paths: "/usr/bin:/usr/local/bin",
+        ports: [80, 443],
+        checkpoints: "1766188800,1766188860",
+      };
+      const decoded = mod.decodeListRecord(wireJson);
+      expect(decoded.ok).toBe(true);
+      expect(decoded.value).toEqual({
+        tags: ["a", "b", "c"],
+        args: ["--fast", "--quiet"],
+        paths: ["/usr/bin", "/usr/local/bin"],
+        ports: [80, 443],
+        checkpoints: ["2025-12-20T00:00:00Z", "2025-12-20T00:01:00Z"],
+      });
+      expect(mod.encodeListRecord(decoded.value)).toEqual(wireJson);
+
+      // key=value round-trip including @fileListFormat: "json".
+      const kv = mod.formatListRecordKeyValue(decoded.value);
+      expect(kv).toContain("tags=a,b,c\n");
+      expect(kv).toContain("args=--fast --quiet\n");
+      expect(kv).toContain("paths=/usr/bin:/usr/local/bin\n");
+      expect(kv).toContain("ports=[80,443]\n");
+      expect(kv).toContain("checkpoints=1766188800,1766188860\n");
+
+      const parsedKv = mod.parseListRecordKeyValue(kv);
+      expect(parsedKv.issues).toEqual([]);
+      expect(parsedKv.value).toEqual(decoded.value);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("keys option supports literal, snake_case, kebab-case, upper_snake, pascal, and custom fn with @fileKey override", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::keys",
+          children: [
+            {
+              "object.value": {
+                name: "Item",
+                children: [
+                  { "field.string": { name: "taskId", "@required": true } },
+                  { "field.int": { name: "retryCount", "@required": true, "@fileKey": "r" } },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const cases: Array<[NonNullable<RecordCodecFileOptions["keys"]>, string]> = [
+      ["literal", "taskId"],
+      ["snake_case", "task_id"],
+      ["kebab-case", "task-id"],
+      ["upper_snake", "TASK_ID"],
+      ["pascal", "TaskId"],
+      [(field) => `x_${field.name}`, "x_taskId"],
+    ];
+
+    for (const [keysOpt, expectedKey] of cases) {
+      const emitted = await emitCodecs(root, { keys: keysOpt });
+      try {
+        const mod = await import(pathToFileURL(join(emitted.dir, "Item.codec.ts")).href);
+        const wire: Record<string, unknown> = { [expectedKey]: "t-1", r: 3 };
+        const dec = mod.decodeItem(wire);
+        expect(dec).toEqual({ ok: true, value: { taskId: "t-1", retryCount: 3 } });
+        expect(mod.encodeItem(dec.value)).toEqual(wire);
+      } finally {
+        emitted.cleanup();
+      }
+    }
+  });
+
+  test("key=value round-trips strings holding quotes, backslashes, and newlines; array-of-map encodes as an array", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::escapes",
+          children: [
+            {
+              "object.value": {
+                name: "Escapes",
+                children: [
+                  { "field.string": { name: "sAuto", "@required": true } },
+                  { "field.string": { name: "sQuoted", "@required": true, "@fileFormat": "quoted" } },
+                  { "field.string": { name: "sSingle", "@required": true, "@fileFormat": "singleQuoted" } },
+                  { "field.string": { name: "sJson", isArray: true, "@required": true, "@fileListFormat": "json" } },
+                ],
+              },
+            },
+            {
+              "object.value": {
+                name: "MapArray",
+                children: [{ "field.map": { name: "rows", isArray: true, "@required": true, "@valueType": "int" } }],
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const emitted = await emitCodecs(root);
+    try {
+      assertTypeScriptCompiles(emitted.dir, emitted.files, STRICT_TSC_INIT);
+      const mod = await import(pathToFileURL(join(emitted.dir, "Escapes.codec.ts")).href);
+      const nasty = [
+        'say "hi"',
+        "a\nb",
+        "C:\\path\\n",
+        "it's \"both\"",
+        "tab\there \\ end",
+        "a='b'",
+      ];
+      for (const v of nasty) {
+        const value = { sAuto: v, sQuoted: v, sSingle: v, sJson: [v, "x"] };
+        const parsed = mod.parseEscapesKeyValue(mod.formatEscapesKeyValue(value));
+        expect(parsed.issues).toEqual([]);
+        expect(parsed.value).toEqual(value);
+      }
+
+      const arr = await import(pathToFileURL(join(emitted.dir, "MapArray.codec.ts")).href);
+      const wire = { rows: [{ a: 1 }, { b: 2 }] };
+      const dec = arr.decodeMapArray(wire);
+      expect(dec).toEqual({ ok: true, value: wire });
+      expect(arr.encodeMapArray(dec.value)).toEqual(wire);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
+describe("recordCodecFile guard errors", () => {
+  test("refuses @fileListFormat on a non-array field", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::err",
+          children: [
+            {
+              "object.value": {
+                name: "Bad",
+                children: [{ "field.string": { name: "name", "@fileListFormat": "comma" } }],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    await expect(emitCodecs(root)).rejects.toThrow(/@fileListFormat is only allowed on isArray: true fields/);
+    expect(new FilesCodecError("x")).toBeInstanceOf(FilesCodecError);
+  });
+
+  test("refuses delimited @fileListFormat on an array of objects", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::err",
+          children: [
+            {
+              "object.value": {
+                name: "Item",
+                children: [{ "field.string": { name: "k", "@required": true } }],
+              },
+            },
+            {
+              "object.value": {
+                name: "Holder",
+                children: [
+                  {
+                    "field.object": {
+                      name: "items",
+                      "@objectRef": "acme::err::Item",
+                      isArray: true,
+                      "@fileListFormat": "comma",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    await expect(emitCodecs(root)).rejects.toThrow(/requires a scalar array field/);
+  });
+
+  test("refuses duplicate resolved wire keys on the same object", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::err",
+          children: [
+            {
+              "object.value": {
+                name: "Dup",
+                children: [
+                  { "field.string": { name: "first", "@fileKey": "k" } },
+                  { "field.string": { name: "second", "@fileKey": "k" } },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    await expect(emitCodecs(root)).rejects.toThrow(/both map to file key "k"/);
+  });
+});
+
+describe("package layout and jsonSchemaFile() Ajv agreement", () => {
+  test("emitted code compiles under strict tsc in package layout and agrees with jsonSchemaFile() via Ajv", async () => {
+    const root = await loadMetaJson(
+      JSON.stringify({
+        "metadata.root": {
+          package: "acme::records",
+          children: [
+            {
+              "object.value": {
+                name: "AuditEntry",
+                children: [
+                  { "field.string": { name: "actor", "@required": true } },
+                  { "field.int": { name: "code", "@required": true } },
+                  { "field.timestamp": { name: "occurredAt", "@required": true } },
+                  { "field.string": { name: "reason" } },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const dir = mkdtempSync(join(tmpdir(), "mo-pack-files-pkg-"));
+    try {
+      await runGen({
+        metadata: root,
+        config: {
+          outDir: dir,
+          outputLayout: "package",
+          generators: [recordCodecFile(), jsonSchemaFile()],
+        },
+      });
+      const files = readTree(dir);
+      const tsFiles = Object.fromEntries(Object.entries(files).filter(([k]) => k.endsWith(".ts")));
+      assertZeroExternalImports(tsFiles);
+      assertTypeScriptCompiles(dir, tsFiles, STRICT_TSC_INIT);
+
+      const codecRel = Object.keys(files).find((k) => k.endsWith("AuditEntry.codec.ts"));
+      const schemaRel = Object.keys(files).find((k) => k.endsWith("AuditEntry.schema.json"));
+      expect(codecRel).toBeDefined();
+      expect(schemaRel).toBeDefined();
+
+      const mod = await import(pathToFileURL(join(dir, codecRel!)).href);
+      const schema = JSON.parse(files[schemaRel!]!);
+      const ajv = new Ajv2020({ strict: false });
+      addFormats(ajv);
+      const validate = ajv.compile(schema);
+
+      const validRecord = {
+        actor: "alice",
+        code: 200,
+        occurredAt: "2026-12-20T12:00:00.000Z",
+        reason: null,
+      };
+      const dec = mod.decodeAuditEntry(validRecord);
+      expect(dec.ok).toBe(true);
+      const encoded = mod.encodeAuditEntry(dec.value);
+      expect(validate(encoded)).toBe(true);
+
+      const invalidRecord = {
+        actor: "alice",
+        code: "not-an-int",
+        occurredAt: "2026-12-20T12:00:00.000Z",
+      };
+      expect(mod.decodeAuditEntry(invalidRecord).ok).toBe(false);
+      expect(validate(invalidRecord)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
