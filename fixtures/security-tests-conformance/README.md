@@ -106,5 +106,8 @@ Finally, when `routes.length > 0`:
 
 ## Port coverage
 
-- **TypeScript**: wired (`codegen-ts/test/security-tests-conformance.test.ts`).
-- **C#, Java, Kotlin, Python, Rust**: pending each port's `security-tests` PR.
+- **TypeScript**: wired (`server/typescript/packages/codegen-ts/test/security-tests-conformance.test.ts`).
+- **C#**: wired (`server/csharp/MetaObjects.Codegen.Tests/SecurityTestsConformanceTests.cs`).
+- **Java & Kotlin**: wired (`server/java/codegen-base/src/test/java/com/metaobjects/generator/util/SecurityTestsConformanceTest.java`; shared JVM `SecurityTestsWalk`).
+- **Python**: wired (`server/python/tests/conformance/test_security_tests_conformance.py`).
+- **Rust**: wired (`server/rust/metaobjects-codegen/tests/security_tests_conformance.rs`; omits `route_inventory` because axum exposes no route table).

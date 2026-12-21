@@ -98,7 +98,7 @@ MODEL_FILES = {"site/explorer.json", "site/explorer-model.js", "site/explorer-st
 #: The ADR-0067 layer generators act ON the rules vocabulary (the declared operations), so this
 #: corpus does not hold them, as in TypeScript, Java and Kotlin; ``tests/codegen/
 #: test_service_generators.py`` and the api-contract ``operations/`` lane cover them.
-LAYER_GENERATORS = {"service", "service-routes"}
+LAYER_GENERATORS = {"service", "service-routes", "security-tests"}
 
 
 def _inert_generators() -> list[GeneratorEntry]:

@@ -63,7 +63,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
 | [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 49 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | planned (RS-V2) |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | — |
-| [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | pending | pending | pending | pending | pending (no `route_inventory` on axum) |
+| [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | ✓ (`SecurityTestsConformanceTest`) | inherits via Java (`SecurityTestsWalk`); emitted Kotlin suite proved in `KotlinSecurityTestsGeneratorTest` | ✓ (`SecurityTestsConformanceTests.cs`) | ✓ (`test_security_tests_conformance.py`) | ✓ (`security_tests_conformance.rs`; no `route_inventory` on axum) |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
 | [`fixtures/naming-conformance/`](../fixtures/naming-conformance/) | 8 cases + 23 collection segments (`@collectionName`, `naming.collections`) | ✓ | ✓ | inherits via Java (`RouteNaming.pluralize`, `RouteNaming.collectionSegment`) | ✓ | ✓ | ✓ |
 | [`fixtures/wire-conformance/`](../fixtures/wire-conformance/) (the `wire` setting, ADR-0019 Amendment 2) | 6 cases + 8 refusals | ✓ | ✓ | inherits via Java (one config reader) | ✓ | ✓ | the config blocks (`wire_block_corpus`) |
@@ -893,9 +893,10 @@ All 5 cases → [features/api-contract.md](features/api-contract.md) ("Guarded C
 `api.guard`"). It pins the route list, per-route permission name, pagination flag, `maxLimit`,
 and generated test case list (`unauthenticated`, `forbidden`, `granted`, `limit_too_large`, and
 `route_inventory`) that every port's `security-tests` generator derives from a model and config.
-TypeScript runs it in `server/typescript/packages/codegen-ts/test/security-tests-conformance.test.ts`;
-C#, Java, Kotlin, Python and Rust wire it in their own `security-tests` PRs (Rust omits
-`route_inventory` because axum exposes no route table).
+All six ports run it: TypeScript (`security-tests-conformance.test.ts`), C#
+(`SecurityTestsConformanceTests.cs`), Java/Kotlin (shared `SecurityTestsConformanceTest` on
+`SecurityTestsWalk`), Python (`test_security_tests_conformance.py`), and Rust
+(`security_tests_conformance.rs`, omitting `route_inventory` because axum exposes no route table).
 
 ### `fixtures/rules-check-conformance/` (17 cases)
 

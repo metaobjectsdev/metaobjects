@@ -325,7 +325,7 @@ to nothing, and does not check that each claimed node complies).
   one test per guarded route (401 with no actor, 403 without the permission, non-401/403 with
   the exact permission), a `400 limit_too_large` check on every paginated list, and a
   route-inventory check against an adopter-owned harness file.
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript ships the `security-tests` generator today; the other ports add theirs in follow-up PRs against the same `fixtures/security-tests-conformance/` contract.
+  - **CALIBRATION — generated in all six ports (TypeScript, C#, Java, Kotlin, Python and Rust).** Rust/axum omits the route-inventory check because axum exposes no route table; gated by `fixtures/security-tests-conformance/`.
 ## Cross-cutting
 
 - **Open JSON bag vs a shape the readers already know (drift signature 12).** `field.string`

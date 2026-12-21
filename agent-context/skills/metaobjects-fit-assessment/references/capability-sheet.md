@@ -146,7 +146,8 @@ messaging binding is reserved); a generator can still emit per-transport code fr
   declared commands and queries served by generated routes over a hand-written body ship in
   all six ports (TypeScript, C#, Java, Kotlin, Python and Rust).
 - **Security**: declared permission points on operations instead of typed handler checks, guarded
-  stock CRUD mounts and owner-scoped operations, and credentials (`view.password`) excluded from
-  generated routes across all six ports.
+  stock CRUD mounts (`api.guard: required`) and owner-scoped operations, generated HTTP security
+  tests (`security-tests`, omitting route inventory on Rust/axum), and credentials (`view.password`)
+  excluded from generated routes across all six ports.
 - **Not shipped, never promise**: eventing/batch APIs (`api.eventing`, `api.batch`); the cut
   `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`; native PG enums.

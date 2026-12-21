@@ -76,7 +76,7 @@ public class RulesInertTests
     /// </summary>
     private static readonly HashSet<string> LayerGenerators = new(StringComparer.Ordinal)
     {
-        "rules-names", "docs-site", "service", "service-routes",
+        "rules-names", "docs-site", "service", "service-routes", "security-tests",
     };
 
     /// <summary>The registry's flat generators: every entry but the layer ones.</summary>
