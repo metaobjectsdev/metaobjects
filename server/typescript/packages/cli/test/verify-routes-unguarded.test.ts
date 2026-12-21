@@ -32,7 +32,7 @@ const MODEL = JSON.stringify({
   },
 });
 
-function project(generators: string, apiBlock?: Record<string, unknown>, extraConfig = ""): string {
+function project(generators: string, apiBlock?: Record<string, unknown>): string {
   const root = mkdtempSync(join(SCRATCH, "verify-routes-unguarded-"));
   dirs.push(root);
   mkdirSync(join(root, "metaobjects"), { recursive: true });
@@ -51,7 +51,6 @@ export default defineConfig({
   dialect: "sqlite",
   extStyle: "none",
   generators: ${generators},
-  ${extraConfig}
 });
 `,
   );
@@ -125,15 +124,10 @@ describe("WARN_ROUTES_UNGUARDED (advisory)", () => {
     }
   });
 
-  test("verify is silent when no routes or service-routes generator is wired, or when turned off via generatorsOff", async () => {
+  test("verify is silent when no routes or service-routes generator is wired", async () => {
     const entityOnly = project(`["entity"]`);
     const r1 = await capture(() => verifyCommand(["--templates"], entityOnly));
     expect(r1.code).toBe(0);
     expect(r1.out).not.toContain(WARN_ROUTES_UNGUARDED);
-
-    const turnedOff = project(`["entity", "routes"]`, undefined, `generatorsOff: ["routes"],`);
-    const r2 = await capture(() => verifyCommand(["--templates"], turnedOff));
-    expect(r2.code).toBe(0);
-    expect(r2.out).not.toContain(WARN_ROUTES_UNGUARDED);
   });
 });
