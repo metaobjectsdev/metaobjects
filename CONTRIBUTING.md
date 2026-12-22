@@ -162,7 +162,7 @@ a selection without running anything. The flagless run above is unchanged and is
 `scripts/test-ci-lane-selection.sh` (in the `gates` lane) pins what each kind of change selects.
 
 The full run does its tree-writing steps first (install, the drift gates, one workspace
-build), then runs the rest as parallel lanes: at most `MO_CI_JOBS` at once, default 8. Each
+build), then runs the rest as parallel lanes: at most `MO_CI_JOBS` at once, default 3. Each
 lane's output prints as one block when the lane finishes, so lanes never interleave. The
 summary gives every step's time, the slowest steps and each lane's wall time. A waiting lane
 starts only while the machine has `MO_CI_LANE_MIN_FREE_MB` of memory available (default
